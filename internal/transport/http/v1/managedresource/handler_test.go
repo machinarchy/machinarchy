@@ -63,6 +63,7 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	secretService.SetPinChecker(stores.ResourceProfiles)
 	policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
 	application, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return policy },

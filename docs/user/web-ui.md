@@ -24,6 +24,11 @@ steps again, and **Sign out** ends the session.
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
 
+To put Machinarchy on a phone's home screen, open its address and choose
+**Share**, **Add to Home Screen** in Safari, or **Add to Home screen** in
+Chrome's menu. The icon opens the normal browser, so the address stays in sight
+and sign-in works as before.
+
 ## Add your first Host
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
@@ -38,8 +43,36 @@ optionally, labels as `key=value`. With an environment picked at the top, the
 Host is added to it. Nothing is installed or changed on the machine.
 
 With no Hosts listed, the page also offers **Install an agent**, which shows the
-CLI command that adds an agent Host. The foot of the sidebar says whether the
-server is ready and which release it runs.
+CLI command that adds an agent Host.
+
+The menu on the left has **Hosts**, **Runs** and **Approvals**, then the groups
+**Automation** and **Configuration**. A group opens and closes; the group of your
+page is open (**Automation** on a page outside both), and this browser remembers
+what you opened. **Settings** is the gear at the top: on its pages the menu lists
+only them, with **Back to Hosts**. While a Hosts page is open, the menu says how
+many Hosts need you, are unreachable or are being worked on; a state with no Host
+has no row. `[` or the button at the foot collapses the menu to icons, and this
+browser remembers that; a group's icon then opens its first page, and pointing at
+it or focusing it with the keyboard lists the others. The foot also says whether
+the server is ready and which release it runs, and opens **Server**.
+
+Above the foot, **Running now** shows the newest run that is running: its kind,
+its time and how many of its Hosts are done; it opens the run, and says how many
+more run. Outside Settings, when nothing runs and nothing needs you, Rivet says
+so. In a low window Rivet gives way to the menu.
+
+On a phone the menu opens from the button at the left of the top bar, and pages
+get the full width. It is the same list, without the states under Hosts, and at
+its foot are the run in progress, your account (theme, quiet mode, **Setup
+guide**, **Sign out**), the gear and the server line. The gear swaps the list for
+the pages of Settings; **Back to the menu** swaps it back. The menu closes when
+you pick a page, press the cross or tap beside it. The environments open as a
+panel under the bar, and the search window fills the screen.
+
+The search window (⌘K, or Ctrl+K) lists, before you type, the three Hosts you
+opened last in this browser (**Recently opened**) and then the pages; Enter goes
+back to the last Host. Typing searches Hosts, runs and pages. Signing out forgets
+the opened Hosts.
 
 Access profiles are made with the CLI, for example:
 
@@ -87,6 +120,15 @@ machine before you use it.
 
 The first run that succeeds is marked on the Hosts list and the setup guide,
 until you press **Got it**.
+
+## Pick an environment
+
+The button at the top left names the environment whose Hosts you see. Its menu
+has **All environments** and then each one with its number of Hosts and its
+state: how many need you, how many are still being checked, or **All healthy**.
+A protected environment has a lock: a run or a change to a Host there asks you
+to type its name. **Manage environments** opens **Settings**, where the list is.
+The arrow keys move in the menu, Enter picks and Esc closes it.
 
 ## Find a Host
 
@@ -188,7 +230,7 @@ decided first, or the request expired, the page says so.
 
 ## Read configurations and assignments
 
-The **Configuration** tab reads, and an owner or an operator can create a
+The **Configuration** pages read, and an owner or an operator can create a
 configuration and publish a new revision of one, create and change an assignment,
 and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
 shows the command next to what it describes.

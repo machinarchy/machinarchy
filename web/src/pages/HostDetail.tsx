@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Capacity } from "../api";
 import { Failure } from "../components/Failure";
@@ -6,6 +7,7 @@ import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { rememberHost } from "../recent";
 import { quote } from "../run/shared";
 import { ago, conditionText, hostHelp, hostState, keyPending, via } from "../status";
 
@@ -24,6 +26,12 @@ export function HostDetail() {
       void queries.invalidateQueries({ queryKey: ["hosts"] });
     },
   });
+
+  // Only a host that was read counts as opened.
+  const opened = query.data?.metadata.id;
+  useEffect(() => {
+    if (opened) rememberHost(opened);
+  }, [opened]);
 
   // The list may already know the name, so it shows at once.
   const known = hosts.find((h) => h.metadata.id === id)?.metadata.name;

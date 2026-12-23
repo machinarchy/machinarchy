@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798015441-47e2`, 83 screens. New: the nine of the new sidebar and its icons (124). Changed: the settings icon in `TopBar`, `Sidebar` and `SidebarHome`; the pictures of the other screens still show the older gear. The export before was `1797971750-05a4` of 2026-12-22.
+- **Exported:** 2026-12-23, design version `1798038828-c2e7`, 139 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), 9 for editing a host (106.6), 8 for getting the CLI (130.2), 2 for a host on a phone (112), and 6 for the catalog of ready commands (116). The export before was `1798032754-3f0c` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -15,7 +15,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 ## What is here
 
 - `screens/`: a picture of each screen. Pictures are scaled: a 1280 px screen is 916 px wide here (about 0.72); a tall one is scaled to fit. Read sizes from the source, not from the picture.
-- `source/`: each screen's source (`.dc.html`): exact texts, sizes, spacing, token names and which states a screen shows. `TopBar.dc.html` and `Sidebar.dc.html` are the shared top bar and section sidebar; other screens include them with `<dc-import name="TopBar" …>` and `<dc-import name="Sidebar" section="…" active="…">`, and the props say which tab, item, counts and footer state are shown. `<x-import component-from-global-scope="Machinarchy.X">` is a component from `docs/brand/components/`. `canvas.json` lists every screen with its title and page.
+- `source/`: each screen's source (`.dc.html`): exact texts, sizes, spacing, token names and which states a screen shows. `TopBar.dc.html` and `SidebarNew.dc.html` are the shared top bar and section sidebar; other screens include them with `<dc-import name="TopBar" …>` and `<dc-import name="SidebarNew" active="…">`, and the props say which item, counts, environment and footer state are shown. `<x-import component-from-global-scope="Machinarchy.X">` is a component from `docs/brand/components/`. `canvas.json` lists every screen with its title and page.
 - `assets/`: the logo marks and Rivet pictures the sources use (the same drawings as `docs/brand/assets/`). The top bar, sign-in, invite and phone screens use the small mark (32 px and below); the loading screen uses the full mark.
 
 ## How to check a screen
@@ -27,160 +27,232 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 ## Which screen is for which stage
 
-- Screens marked **(K6)** or **(K7)** are the read-only Configuration and Automation pages of the first release: every action that writes is shown as a dashed chip with its CLI command to copy, never as a button. Build those.
-- The older Configuration and Automation screens without a mark (Configurations, Assignments and drift, Plan, Rollout, Policies and compliance, Workflow run, Schedules, Groups) show the editing buttons of a later stage (K8). Use them for layout and words, not for which buttons exist, until the plan says K8.
+- **A dashed chip with a CLI command** (`ConfigRevisions`, `AssignmentRO`, `PlansApplies`, `ApplyResult`, `RolloutsList`, `WorkflowsList`, `Templates`, `SchedulesRO`) stands where the app had no button when the screen was drawn. Where the app has a button now (configurations, assignments and plans: 99.4 to 99.6), keep the button.
+- `Rollout`, `Compliance`, `Workflows`, `Groups` and `HostDetail` show some buttons that the app does not have. Use them for layout and words; build a button only when a step in the plan says so.
 - **Add a host has two forms.** The step page (`AddHostSteps`, `AddHostStepsNewKey`, `AddHostStepsAgent`) is for the first host, for the agent, and when no access profile exists yet (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`) is for adding more SSH hosts once a sign-in exists: the Hosts page's "Add host" opens it.
-- **The page "Next" holds planned screens; the app has none of them yet.** Build each with its step in `.plan/PLAN.md`:
-  - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
-  - `RunPicker`: 107.3c. Finding hosts by tag is 119.9. A locked host shows the same reason and next step as its host page.
-  - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
-  - `Home`, `HomeCalm`, `SidebarHome`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts, and `Sidebar` stays as it is.
-- **The new sidebar** (`SidebarNew` and the eight around it: 124). It replaces `Sidebar` in the app; the older screens keep the old one until they are drawn again.
-  - `SidebarNew` is one component: `section`, `collapsed` and `calm` give the other pictures. `IconSet` shows each icon large, at 20 px, at 16 px, and beside the one it replaces.
-  - Leave out **Home** until 119.5 builds that page. `SidebarNew` with Home replaces `SidebarHome`.
+- **The frame of every screen is partly ahead of the app.** The app has the one menu and the one-row top bar without tabs (126.3, ADR-113: `SidebarNew` with its four small pictures, `TopBar`), and the environment menu (126.4: `EnvMenu`, without "Add an environment" until 127.4). The search window before anything is typed (126.5) and the phone form (126.6) are built too.
+  - `SidebarNew` is one component: `active`, `open`, `collapsed`, `calm`, `server` and `rivet` give every form. `active="fresh"` is a new server with nothing to count.
+  - The group of the page is open; without one, Automation is. Settings is the gear in the top bar (`settings` lights it); on its pages the menu lists only them, with a way back. List only pages that exist: until they are built, Workspace and Server instead of the six in the picture.
+  - "Recently opened" (124.3) is in the search window now, not in the menu: `PaletteEmpty`, 126.5.
+  - Leave out **Home** until 119.5 builds that page.
   - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
-  - The yellow number on Assignments is sample data: show it only when the server gives the count.
+  - The yellow numbers on Assignments and Configuration are sample data: show one only when the server gives the count.
+- **On a phone** (126.6): `PhoneBar` is the top bar, and its `open` gives the menu, Settings, the environments and the search; `PhoneHosts` has the page under it. The menu is `SidebarNew` with `phone`: the same list, rows of 44 px, and at the bottom the account and the gear. `PhoneApprove` has the new bar too.
+- **Environments.** `EnvMenu` and `EnvMenuLight`: 126.4. `Environments` and the seven around it: 127.4, after the ADR of 127.1; one component, its `view` gives the others. The lock means that the server's "protected" is on. `Workspaces` shows where the workspace picker goes (ADR-104); nothing of it is planned.
+- **The Run window** (`RunPanel` and the 22 around it: 125). `RunPanelFailed`, `RunPanelMixed`, `RunPanelNoStart` and `RunPanelRetry` are for a run that went wrong (125.3); `PhoneRun` and the four around it are the same component with `phone` (125.2, 125.3).
+  - `RunPanel` is one component; its `view` gives the other pictures, and four more forms without a picture: `free`, `asked`, `reader`, `reader-wait`. `RunNew` and `RunNewLight` show it on the Hosts page.
+  - "You used lately" waits for 119.1, because the list of runs does not send commands yet. Leave it out until then.
+  - `RunPanelHosts` also shows the (i) beside a locked host (107.3c): the same reason and next step as its host page.
+  - `RunPanelReaderInfo` and the view `reader-wait` wait for the ADR of 125.5. Until it is accepted a reader gets no button, as today.
+  - "1 hour" is sample data: show the time the server gives. Not drawn: the typed name of a protected environment (it stays in the foot, above the approval box) and a run with failures (follow `Live` and `RunRetry`).
+- **Other planned screens.** Build each with its step in `.plan/PLAN.md`:
+  - `HostDetail`, `PhoneHost`: 112.1 to 112.3. "Checked" is `lastObservedAt`, which also moves after a failed check, so never call it "last answered"; "for 12 min" is the `lastTransitionTime` of the condition. The drift check names the item only, not what is wrong with it.
+  - `HostProblem`, `PhoneHostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `Catalog` and the five around it: 116.5, after the ADR of 116.1. The pictures show all 20 commands of the plan; 116.3 builds 5. `Catalog` is one component, its `view` gives `CatalogMine`, `CatalogAdd` and `TemplatesEmpty` (nothing of your own yet); `PhoneCatalog` and `PhoneCatalogAdd` are the same for a phone. That a built-in command can be run without a copy is a proposal for the ADR.
+  - `GetCli` and the seven around it: 130.2. `GetCliPanel` is the window, its `view` gives the others, also two that have no picture (`nocopy`, `noversion`). The links to it on `AccountMenu`, `SignIn` and `SchedulesRO` belong to the same step.
+  - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
+  - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
+  - `Home`, `HomeCalm`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts.
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
   - Leave out "Your account" in the menu until that page exists.
   - The command and the person's name in the approval rows wait for 119.1, because the list does not send them yet; until then a row names the kind of run and the number of hosts. A row opens the place where the thing is fixed; nothing is approved from the bell, because the exact command is not in sight there.
-- Settings pages wait for decision 98.2 in the plan; they may change.
+- **Settings:** the app has two read-only pages, Workspace and Server (98.2). `Environments`, `Members`, `Access` and `Audit` show parts of Workspace, `Settings` and `Agents` parts of Server; use them for layout and words.
 
 ## Screens
 
-### Operate
+"Planned" means that the app does not have it yet.
+
+### Start
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| First visit: Start here | [FirstRun.png](screens/FirstRun.png) | [FirstRun.dc.html](source/FirstRun.dc.html) | 1280×1040 |
-| Hosts | [Main.png](screens/Main.png) | [Main.dc.html](source/Main.dc.html) | 1280×1040 |
-| Hosts, sidebar collapsed | [MainCollapsed.png](screens/MainCollapsed.png) | [MainCollapsed.dc.html](source/MainCollapsed.dc.html) | 1280×1040 |
-| Check a host key | [TrustKey.png](screens/TrustKey.png) | [TrustKey.dc.html](source/TrustKey.dc.html) | 1280×1040 |
-| Run on hosts (drawer) | [Run.png](screens/Run.png) | [Run.dc.html](source/Run.dc.html) | 1280×1040 |
-| Runs | [Runs.png](screens/Runs.png) | [Runs.dc.html](source/Runs.dc.html) | 1280×1040 |
-| A run, one host failed | [Live.png](screens/Live.png) | [Live.dc.html](source/Live.dc.html) | 1280×1040 |
-| Approvals (light theme) | [Approvals.png](screens/Approvals.png) | [Approvals.dc.html](source/Approvals.dc.html) | 1280×1040 |
-| Host detail | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
-| Sign in | [SignIn.png](screens/SignIn.png) | [SignIn.dc.html](source/SignIn.dc.html) | 1280×1040 |
-| Top bar and tabs (shared) | [TopBar.png](screens/TopBar.png) | [TopBar.dc.html](source/TopBar.dc.html) | 1280×104 |
-| Section sidebar (shared) | [Sidebar.png](screens/Sidebar.png) | [Sidebar.dc.html](source/Sidebar.dc.html) | 240×936 |
-
-### Flows and states
-
-| Screen | Picture | Source | Size |
-|---|---|---|---|
-| Add a host, connection tested | [AddHost.png](screens/AddHost.png) | [AddHost.dc.html](source/AddHost.dc.html) | 1280×1040 |
-| Run drawer, Program tab | [RunProgram.png](screens/RunProgram.png) | [RunProgram.dc.html](source/RunProgram.dc.html) | 1280×1040 |
-| Search or jump (⌘K) | [Palette.png](screens/Palette.png) | [Palette.dc.html](source/Palette.dc.html) | 1280×1040 |
-| Needs you (bell) | [Inbox.png](screens/Inbox.png) | [Inbox.dc.html](source/Inbox.dc.html) | 1280×1040 |
-| Needs you, nothing waiting | [InboxEmpty.png](screens/InboxEmpty.png) | [InboxEmpty.dc.html](source/InboxEmpty.dc.html) | 488×176 |
-| Account menu (avatar) | [AccountMenu.png](screens/AccountMenu.png) | [AccountMenu.dc.html](source/AccountMenu.dc.html) | 1280×1040 |
-| Approve on a phone | [PhoneApprove.png](screens/PhoneApprove.png) | [PhoneApprove.dc.html](source/PhoneApprove.dc.html) | 390×844 |
-| Database unreachable | [ServerProblem.png](screens/ServerProblem.png) | [ServerProblem.dc.html](source/ServerProblem.dc.html) | 1280×1040 |
-| Page not found | [NotFound.png](screens/NotFound.png) | [NotFound.dc.html](source/NotFound.dc.html) | 1280×1040 |
-| No permission (Reader) | [NoAccess.png](screens/NoAccess.png) | [NoAccess.dc.html](source/NoAccess.dc.html) | 1280×1040 |
-| Hosts, Day shift | [MainLight.png](screens/MainLight.png) | [MainLight.dc.html](source/MainLight.dc.html) | 1280×1040 |
-| A failed run, Day shift | [LiveLight.png](screens/LiveLight.png) | [LiveLight.dc.html](source/LiveLight.dc.html) | 1280×1040 |
-| Add a host as steps, SSH (first host, agent, no sign-in) | [AddHostSteps.png](screens/AddHostSteps.png) | [AddHostSteps.dc.html](source/AddHostSteps.dc.html) | 1280×1040 |
-| Add a host as steps, agent | [AddHostStepsAgent.png](screens/AddHostStepsAgent.png) | [AddHostStepsAgent.dc.html](source/AddHostStepsAgent.dc.html) | 1280×1040 |
-| Add a host as steps, no sign-in yet: new key (100.4) | [AddHostStepsNewKey.png](screens/AddHostStepsNewKey.png) | [AddHostStepsNewKey.dc.html](source/AddHostStepsNewKey.dc.html) | 1280×1040 |
-
-### Loading and empty
-
-| Screen | Picture | Source | Size |
-|---|---|---|---|
-| Starting up (first load) | [AppLoading.png](screens/AppLoading.png) | [AppLoading.dc.html](source/AppLoading.dc.html) | 1280×1040 |
+| Starting up | [AppLoading.png](screens/AppLoading.png) | [AppLoading.dc.html](source/AppLoading.dc.html) | 1280×1040 |
 | Server not reachable | [ServerDown.png](screens/ServerDown.png) | [ServerDown.dc.html](source/ServerDown.dc.html) | 1280×1040 |
-| Hosts loading | [HostsLoading.png](screens/HostsLoading.png) | [HostsLoading.dc.html](source/HostsLoading.dc.html) | 1280×1040 |
-| Host detail loading | [HostLoading.png](screens/HostLoading.png) | [HostLoading.dc.html](source/HostLoading.dc.html) | 1280×1040 |
-| No hosts, guide skipped | [HostsEmpty.png](screens/HostsEmpty.png) | [HostsEmpty.dc.html](source/HostsEmpty.dc.html) | 1280×1040 |
-| Filter matches nothing | [HostsNoMatch.png](screens/HostsNoMatch.png) | [HostsNoMatch.dc.html](source/HostsNoMatch.dc.html) | 1280×1040 |
-| Host failed to load | [HostError.png](screens/HostError.png) | [HostError.dc.html](source/HostError.dc.html) | 1280×1040 |
-| Run drawer, starting | [RunStarting.png](screens/RunStarting.png) | [RunStarting.dc.html](source/RunStarting.dc.html) | 1280×1040 |
+| Sign in | [SignIn.png](screens/SignIn.png) | [SignIn.dc.html](source/SignIn.dc.html) | 1280×1040 |
+| Accept an email invitation | [Invite.png](screens/Invite.png) | [Invite.dc.html](source/Invite.dc.html) | 1280×1040 |
+| Start here | [FirstRun.png](screens/FirstRun.png) | [FirstRun.dc.html](source/FirstRun.dc.html) | 1280×1040 |
+| Add the first host: SSH | [AddHostSteps.png](screens/AddHostSteps.png) | [AddHostSteps.dc.html](source/AddHostSteps.dc.html) | 1280×1040 |
+| Add the first host: a new key | [AddHostStepsNewKey.png](screens/AddHostStepsNewKey.png) | [AddHostStepsNewKey.dc.html](source/AddHostStepsNewKey.dc.html) | 1280×1040 |
+| Add the first host: agent | [AddHostStepsAgent.png](screens/AddHostStepsAgent.png) | [AddHostStepsAgent.dc.html](source/AddHostStepsAgent.dc.html) | 1280×1040 |
+| First check passed | [FirstSuccess.png](screens/FirstSuccess.png) | [FirstSuccess.dc.html](source/FirstSuccess.dc.html) | 1280×1040 |
+| Get the CLI: macOS | [GetCli.png](screens/GetCli.png) | [GetCli.dc.html](source/GetCli.dc.html) | 1280×1040 |
+| Get the CLI, Day shift | [GetCliLight.png](screens/GetCliLight.png) | [GetCliLight.dc.html](source/GetCliLight.dc.html) | 1280×1040 |
+| Linux | [GetCliLinux.png](screens/GetCliLinux.png) | [GetCliLinux.dc.html](source/GetCliLinux.dc.html) | 664×780 |
+| Windows | [GetCliWindows.png](screens/GetCliWindows.png) | [GetCliWindows.dc.html](source/GetCliWindows.dc.html) | 664×860 |
+| Copied | [GetCliCopied.png](screens/GetCliCopied.png) | [GetCliCopied.dc.html](source/GetCliCopied.dc.html) | 664×780 |
+| A development server has no release | [GetCliDev.png](screens/GetCliDev.png) | [GetCliDev.dc.html](source/GetCliDev.dc.html) | 664×556 |
+| On a phone: open it on a computer | [PhoneGetCli.png](screens/PhoneGetCli.png) | [PhoneGetCli.dc.html](source/PhoneGetCli.dc.html) | 390×844 |
+| The window | [GetCliPanel.png](screens/GetCliPanel.png) | [GetCliPanel.dc.html](source/GetCliPanel.dc.html) | 600×716 |
 
-### Runs and approvals, more
+### Hosts
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
+| Hosts | [Main.png](screens/Main.png) | [Main.dc.html](source/Main.dc.html) | 1280×1040 |
+| Hosts, Day shift | [MainLight.png](screens/MainLight.png) | [MainLight.dc.html](source/MainLight.dc.html) | 1280×1040 |
+| Hosts, sidebar collapsed | [MainCollapsed.png](screens/MainCollapsed.png) | [MainCollapsed.dc.html](source/MainCollapsed.dc.html) | 1280×1040 |
+| Hosts, all selected (planned) | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
+| Add another host | [AddHost.png](screens/AddHost.png) | [AddHost.dc.html](source/AddHost.dc.html) | 1280×1040 |
+| Check a host key | [TrustKey.png](screens/TrustKey.png) | [TrustKey.dc.html](source/TrustKey.dc.html) | 1280×1040 |
+| A host (planned) | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
+| A host that needs help (planned) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
+| Hosts, loading | [HostsLoading.png](screens/HostsLoading.png) | [HostsLoading.dc.html](source/HostsLoading.dc.html) | 1280×1040 |
+| Hosts, none yet | [HostsEmpty.png](screens/HostsEmpty.png) | [HostsEmpty.dc.html](source/HostsEmpty.dc.html) | 1280×1040 |
+| Hosts, the filter matches nothing | [HostsNoMatch.png](screens/HostsNoMatch.png) | [HostsNoMatch.dc.html](source/HostsNoMatch.dc.html) | 1280×1040 |
+| A host, loading | [HostLoading.png](screens/HostLoading.png) | [HostLoading.dc.html](source/HostLoading.dc.html) | 1280×1040 |
+| A host, failed to load | [HostError.png](screens/HostError.png) | [HostError.dc.html](source/HostError.dc.html) | 1280×1040 |
+| Edit a host: a wrong address | [HostEdit.png](screens/HostEdit.png) | [HostEdit.dc.html](source/HostEdit.dc.html) | 1280×1240 |
+| Just opened | [HostEditStart.png](screens/HostEditStart.png) | [HostEditStart.dc.html](source/HostEditStart.dc.html) | 624×600 |
+| Saved, and checking the new address | [HostEditCheck.png](screens/HostEditCheck.png) | [HostEditCheck.dc.html](source/HostEditCheck.dc.html) | 624×450 |
+| Another environment, one more tag | [HostEditMove.png](screens/HostEditMove.png) | [HostEditMove.dc.html](source/HostEditMove.dc.html) | 624×936 |
+| An operator: address and access are locked | [HostEditOperator.png](screens/HostEditOperator.png) | [HostEditOperator.dc.html](source/HostEditOperator.dc.html) | 624×640 |
+| Somebody was faster | [HostEditStale.png](screens/HostEditStale.png) | [HostEditStale.dc.html](source/HostEditStale.dc.html) | 624×712 |
+| A host with an agent | [HostEditAgent.png](screens/HostEditAgent.png) | [HostEditAgent.dc.html](source/HostEditAgent.dc.html) | 624×520 |
+| On a phone | [HostEditPhone.png](screens/HostEditPhone.png) | [HostEditPhone.dc.html](source/HostEditPhone.dc.html) | 390×844 |
+| The window | [HostEditPanel.png](screens/HostEditPanel.png) | [HostEditPanel.dc.html](source/HostEditPanel.dc.html) | 560×530 |
+
+### Run window (planned)
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| The Run window | [RunNew.png](screens/RunNew.png) | [RunNew.dc.html](source/RunNew.dc.html) | 1280×1040 |
+| The Run window, Day shift | [RunNewLight.png](screens/RunNewLight.png) | [RunNewLight.dc.html](source/RunNewLight.dc.html) | 1280×1040 |
+| Just opened | [RunPanel.png](screens/RunPanel.png) | [RunPanel.dc.html](source/RunPanel.dc.html) | 640×1040 |
+| Choosing the hosts | [RunPanelHosts.png](screens/RunPanelHosts.png) | [RunPanelHosts.dc.html](source/RunPanelHosts.dc.html) | 640×1040 |
+| From a template, options open | [RunPanelTemplate.png](screens/RunPanelTemplate.png) | [RunPanelTemplate.dc.html](source/RunPanelTemplate.dc.html) | 640×1040 |
+| You may run. Asking is your choice | [RunPanelInfo.png](screens/RunPanelInfo.png) | [RunPanelInfo.dc.html](source/RunPanelInfo.dc.html) | 640×1040 |
+| You choose to ask | [RunPanelAsk.png](screens/RunPanelAsk.png) | [RunPanelAsk.dc.html](source/RunPanelAsk.dc.html) | 640×1040 |
+| A rule asks for approval | [RunPanelReady.png](screens/RunPanelReady.png) | [RunPanelReady.dc.html](source/RunPanelReady.dc.html) | 640×1040 |
+| A rule asks, but you are the only owner | [RunPanelAlone.png](screens/RunPanelAlone.png) | [RunPanelAlone.dc.html](source/RunPanelAlone.dc.html) | 640×1040 |
+| You may only look. The button asks | [RunPanelReaderInfo.png](screens/RunPanelReaderInfo.png) | [RunPanelReaderInfo.dc.html](source/RunPanelReaderInfo.dc.html) | 640×1040 |
+| Waiting for approval | [RunPanelWaiting.png](screens/RunPanelWaiting.png) | [RunPanelWaiting.dc.html](source/RunPanelWaiting.dc.html) | 640×1040 |
+| Running | [RunPanelLive.png](screens/RunPanelLive.png) | [RunPanelLive.dc.html](source/RunPanelLive.dc.html) | 640×1040 |
+| Done | [RunPanelDone.png](screens/RunPanelDone.png) | [RunPanelDone.dc.html](source/RunPanelDone.dc.html) | 640×1040 |
+| One host failed | [RunPanelFailed.png](screens/RunPanelFailed.png) | [RunPanelFailed.dc.html](source/RunPanelFailed.dc.html) | 640×1040 |
+| Different problems at once | [RunPanelMixed.png](screens/RunPanelMixed.png) | [RunPanelMixed.dc.html](source/RunPanelMixed.dc.html) | 640×1040 |
+| Nothing started | [RunPanelNoStart.png](screens/RunPanelNoStart.png) | [RunPanelNoStart.dc.html](source/RunPanelNoStart.dc.html) | 640×1040 |
+| One host failed, Day shift | [RunPanelFailedLight.png](screens/RunPanelFailedLight.png) | [RunPanelFailedLight.dc.html](source/RunPanelFailedLight.dc.html) | 640×1040 |
+| Retry: the same window, filled in | [RunPanelRetry.png](screens/RunPanelRetry.png) | [RunPanelRetry.dc.html](source/RunPanelRetry.dc.html) | 640×1040 |
+
+### Runs and approvals
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| Runs | [Runs.png](screens/Runs.png) | [Runs.dc.html](source/Runs.dc.html) | 1280×1040 |
+| Runs, nothing yet | [RunsEmpty.png](screens/RunsEmpty.png) | [RunsEmpty.dc.html](source/RunsEmpty.dc.html) | 1280×1040 |
+| A run, one host failed | [Live.png](screens/Live.png) | [Live.dc.html](source/Live.dc.html) | 1280×1040 |
+| A run, Day shift | [LiveLight.png](screens/LiveLight.png) | [LiveLight.dc.html](source/LiveLight.dc.html) | 1280×1040 |
+| Waiting for approval | [RunWaiting.png](screens/RunWaiting.png) | [RunWaiting.dc.html](source/RunWaiting.dc.html) | 1280×1040 |
+| Rejected or expired | [RunRejected.png](screens/RunRejected.png) | [RunRejected.dc.html](source/RunRejected.dc.html) | 1280×1040 |
 | Retry failed hosts | [RetryFailed.png](screens/RetryFailed.png) | [RetryFailed.dc.html](source/RetryFailed.dc.html) | 1280×1040 |
-| Run waiting for approval | [RunWaiting.png](screens/RunWaiting.png) | [RunWaiting.dc.html](source/RunWaiting.dc.html) | 1280×1040 |
-| Run rejected or expired | [RunRejected.png](screens/RunRejected.png) | [RunRejected.dc.html](source/RunRejected.dc.html) | 1280×1040 |
-| A retry run, output limits | [RunRetry.png](screens/RunRetry.png) | [RunRetry.dc.html](source/RunRetry.dc.html) | 1280×1040 |
+| A retry, and output limits | [RunRetry.png](screens/RunRetry.png) | [RunRetry.dc.html](source/RunRetry.dc.html) | 1280×1040 |
 | Approvals, every kind | [ApprovalsAll.png](screens/ApprovalsAll.png) | [ApprovalsAll.dc.html](source/ApprovalsAll.dc.html) | 1280×1780 |
+| Approvals, Day shift | [Approvals.png](screens/Approvals.png) | [Approvals.dc.html](source/Approvals.dc.html) | 1280×1040 |
+| Approvals, nothing waiting | [ApprovalsEmpty.png](screens/ApprovalsEmpty.png) | [ApprovalsEmpty.dc.html](source/ApprovalsEmpty.dc.html) | 1280×1040 |
+| Approve on a phone | [PhoneApprove.png](screens/PhoneApprove.png) | [PhoneApprove.dc.html](source/PhoneApprove.dc.html) | 390×844 |
+
+### Automation
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| Templates | [Templates.png](screens/Templates.png) | [Templates.dc.html](source/Templates.dc.html) | 1280×1040 |
+| Workflows | [WorkflowsList.png](screens/WorkflowsList.png) | [WorkflowsList.dc.html](source/WorkflowsList.dc.html) | 1280×1040 |
+| A workflow run | [Workflows.png](screens/Workflows.png) | [Workflows.dc.html](source/Workflows.dc.html) | 1280×1040 |
+| Schedules | [SchedulesRO.png](screens/SchedulesRO.png) | [SchedulesRO.dc.html](source/SchedulesRO.dc.html) | 1280×1040 |
+| Groups and relationships | [Groups.png](screens/Groups.png) | [Groups.dc.html](source/Groups.dc.html) | 1280×1040 |
+| Catalog: built-in (planned) | [Catalog.png](screens/Catalog.png) | [Catalog.dc.html](source/Catalog.dc.html) | 1280×1840 |
+| Catalog: copy one and edit it (planned) | [CatalogAdd.png](screens/CatalogAdd.png) | [CatalogAdd.dc.html](source/CatalogAdd.dc.html) | 1280×1840 |
+| Catalog: mine (planned) | [CatalogMine.png](screens/CatalogMine.png) | [CatalogMine.dc.html](source/CatalogMine.dc.html) | 1280×1040 |
+| Catalog: mine, nothing yet (planned) | [TemplatesEmpty.png](screens/TemplatesEmpty.png) | [TemplatesEmpty.dc.html](source/TemplatesEmpty.dc.html) | 1280×1040 |
+| Catalog on a phone (planned) | [PhoneCatalog.png](screens/PhoneCatalog.png) | [PhoneCatalog.dc.html](source/PhoneCatalog.dc.html) | 390×844 |
+| Catalog on a phone, copy and edit (planned) | [PhoneCatalogAdd.png](screens/PhoneCatalogAdd.png) | [PhoneCatalogAdd.dc.html](source/PhoneCatalogAdd.dc.html) | 390×844 |
 
 ### Configuration
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
 | Configurations | [Configs.png](screens/Configs.png) | [Configs.dc.html](source/Configs.dc.html) | 1280×1040 |
+| Configurations, nothing yet | [ConfigsEmpty.png](screens/ConfigsEmpty.png) | [ConfigsEmpty.dc.html](source/ConfigsEmpty.dc.html) | 1280×1040 |
+| Revisions and compare | [ConfigRevisions.png](screens/ConfigRevisions.png) | [ConfigRevisions.dc.html](source/ConfigRevisions.dc.html) | 1280×1040 |
 | Assignments and drift | [Assignments.png](screens/Assignments.png) | [Assignments.dc.html](source/Assignments.dc.html) | 1280×1040 |
-| Plan and apply | [Plan.png](screens/Plan.png) | [Plan.dc.html](source/Plan.dc.html) | 1280×1040 |
-| Rollout with canary batches | [Rollout.png](screens/Rollout.png) | [Rollout.dc.html](source/Rollout.dc.html) | 1280×1040 |
+| One assignment | [AssignmentRO.png](screens/AssignmentRO.png) | [AssignmentRO.dc.html](source/AssignmentRO.dc.html) | 1280×1040 |
+| Plans and applies | [PlansApplies.png](screens/PlansApplies.png) | [PlansApplies.dc.html](source/PlansApplies.dc.html) | 1280×1040 |
+| A plan | [Plan.png](screens/Plan.png) | [Plan.dc.html](source/Plan.dc.html) | 1280×1040 |
+| An apply, one host failed | [ApplyResult.png](screens/ApplyResult.png) | [ApplyResult.dc.html](source/ApplyResult.dc.html) | 1280×1040 |
+| Rollouts | [RolloutsList.png](screens/RolloutsList.png) | [RolloutsList.dc.html](source/RolloutsList.dc.html) | 1280×1040 |
+| A rollout in batches | [Rollout.png](screens/Rollout.png) | [Rollout.dc.html](source/Rollout.dc.html) | 1280×1040 |
 | Policies and compliance | [Compliance.png](screens/Compliance.png) | [Compliance.dc.html](source/Compliance.dc.html) | 1280×1040 |
-| Configurations, read-only (K6) | [ConfigsRO.png](screens/ConfigsRO.png) | [ConfigsRO.dc.html](source/ConfigsRO.dc.html) | 1280×1040 |
-| Revisions and compare (K6) | [ConfigRevisions.png](screens/ConfigRevisions.png) | [ConfigRevisions.dc.html](source/ConfigRevisions.dc.html) | 1280×1040 |
-| Assignment: drift, explain, pauses (K6) | [AssignmentRO.png](screens/AssignmentRO.png) | [AssignmentRO.dc.html](source/AssignmentRO.dc.html) | 1280×1040 |
-| Plans and applies (K6) | [PlansApplies.png](screens/PlansApplies.png) | [PlansApplies.dc.html](source/PlansApplies.dc.html) | 1280×1040 |
-| Apply result, one host failed (K6) | [ApplyResult.png](screens/ApplyResult.png) | [ApplyResult.dc.html](source/ApplyResult.dc.html) | 1280×1040 |
-| Rollouts list (K6) | [RolloutsList.png](screens/RolloutsList.png) | [RolloutsList.dc.html](source/RolloutsList.dc.html) | 1280×1040 |
 
-### Automation
+### Environments (planned)
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| Workflow run | [Workflows.png](screens/Workflows.png) | [Workflows.dc.html](source/Workflows.dc.html) | 1280×1040 |
-| Schedules | [Schedules.png](screens/Schedules.png) | [Schedules.dc.html](source/Schedules.dc.html) | 1280×1040 |
-| Host groups and relationships | [Groups.png](screens/Groups.png) | [Groups.dc.html](source/Groups.dc.html) | 1280×1040 |
-| Workflows and runs (K7) | [WorkflowsList.png](screens/WorkflowsList.png) | [WorkflowsList.dc.html](source/WorkflowsList.dc.html) | 1280×1040 |
-| Templates (K7) | [Templates.png](screens/Templates.png) | [Templates.dc.html](source/Templates.dc.html) | 1280×1040 |
-| Schedules, read-only (K7) | [SchedulesRO.png](screens/SchedulesRO.png) | [SchedulesRO.dc.html](source/SchedulesRO.dc.html) | 1280×1040 |
+| The environment menu | [EnvMenu.png](screens/EnvMenu.png) | [EnvMenu.dc.html](source/EnvMenu.dc.html) | 1280×1040 |
+| The environment menu, Day shift | [EnvMenuLight.png](screens/EnvMenuLight.png) | [EnvMenuLight.dc.html](source/EnvMenuLight.dc.html) | 1280×1040 |
+| Later: several workspaces | [Workspaces.png](screens/Workspaces.png) | [Workspaces.dc.html](source/Workspaces.dc.html) | 1280×1040 |
+| Environments | [Environments.png](screens/Environments.png) | [Environments.dc.html](source/Environments.dc.html) | 1280×1040 |
+| Add an environment | [EnvironmentsAdd.png](screens/EnvironmentsAdd.png) | [EnvironmentsAdd.dc.html](source/EnvironmentsAdd.dc.html) | 1280×1040 |
+| Edit: rename one | [EnvironmentsEdit.png](screens/EnvironmentsEdit.png) | [EnvironmentsEdit.dc.html](source/EnvironmentsEdit.dc.html) | 1280×1040 |
+| Edit: turn the protection off | [EnvironmentsOff.png](screens/EnvironmentsOff.png) | [EnvironmentsOff.dc.html](source/EnvironmentsOff.dc.html) | 1280×1040 |
+| Edit: the default one keeps its name | [EnvironmentsDefault.png](screens/EnvironmentsDefault.png) | [EnvironmentsDefault.dc.html](source/EnvironmentsDefault.dc.html) | 1280×1040 |
+| Delete an empty one | [EnvironmentsDelete.png](screens/EnvironmentsDelete.png) | [EnvironmentsDelete.dc.html](source/EnvironmentsDelete.dc.html) | 1280×1040 |
+| It still has hosts, so it stays | [EnvironmentsInUse.png](screens/EnvironmentsInUse.png) | [EnvironmentsInUse.dc.html](source/EnvironmentsInUse.dc.html) | 1280×1040 |
+| A reader can only look | [EnvironmentsReader.png](screens/EnvironmentsReader.png) | [EnvironmentsReader.dc.html](source/EnvironmentsReader.dc.html) | 1280×1040 |
 
 ### Settings and account
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| Audit log (Settings › Workspace) | [Audit.png](screens/Audit.png) | [Audit.dc.html](source/Audit.dc.html) | 1280×1040 |
-| Your account (avatar menu) | [Account.png](screens/Account.png) | [Account.dc.html](source/Account.dc.html) | 1280×1040 |
-| Accept an email invitation | [Invite.png](screens/Invite.png) | [Invite.dc.html](source/Invite.dc.html) | 1280×1040 |
 | Members and invitations | [Members.png](screens/Members.png) | [Members.dc.html](source/Members.dc.html) | 1280×1040 |
 | SSH access and secrets | [Access.png](screens/Access.png) | [Access.dc.html](source/Access.dc.html) | 1280×1040 |
-| Agents and enrolment | [Agents.png](screens/Agents.png) | [Agents.dc.html](source/Agents.dc.html) | 1280×1040 |
-| Server settings | [Settings.png](screens/Settings.png) | [Settings.dc.html](source/Settings.dc.html) | 1280×1040 |
+| Audit log | [Audit.png](screens/Audit.png) | [Audit.dc.html](source/Audit.dc.html) | 1280×1040 |
+| No permission | [NoAccess.png](screens/NoAccess.png) | [NoAccess.dc.html](source/NoAccess.dc.html) | 1280×1040 |
+| Server | [Settings.png](screens/Settings.png) | [Settings.dc.html](source/Settings.dc.html) | 1280×1040 |
+| Agents | [Agents.png](screens/Agents.png) | [Agents.dc.html](source/Agents.dc.html) | 1280×1040 |
+| Your account | [Account.png](screens/Account.png) | [Account.dc.html](source/Account.dc.html) | 1280×1040 |
 
-### Calm moments
-
-| Screen | Picture | Source | Size |
-|---|---|---|---|
-| First check passed | [FirstSuccess.png](screens/FirstSuccess.png) | [FirstSuccess.dc.html](source/FirstSuccess.dc.html) | 1280×1040 |
-| Runs, nothing yet | [RunsEmpty.png](screens/RunsEmpty.png) | [RunsEmpty.dc.html](source/RunsEmpty.dc.html) | 1280×1040 |
-| Approvals, nothing waiting | [ApprovalsEmpty.png](screens/ApprovalsEmpty.png) | [ApprovalsEmpty.dc.html](source/ApprovalsEmpty.dc.html) | 1280×1040 |
-| Configurations, nothing yet | [ConfigsEmpty.png](screens/ConfigsEmpty.png) | [ConfigsEmpty.dc.html](source/ConfigsEmpty.dc.html) | 1280×1040 |
-
-### Next
-
-Planned screens, not built yet.
+### Home (planned)
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| A host that needs help (112.1, 107.3) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
-| Run drawer, picking hosts (107.3c) | [RunPicker.png](screens/RunPicker.png) | [RunPicker.dc.html](source/RunPicker.dc.html) | 1280×1080 |
-| Hosts, select all | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
-| Home (119.5) | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
-| Home on a good day (119.5) | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
-| Sidebar with Home (119.5) | [SidebarHome.png](screens/SidebarHome.png) | [SidebarHome.dc.html](source/SidebarHome.dc.html) | 240×936 |
+| Home | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
+| Home on a good day | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
 
-### Sidebar and icons
-
-Planned (124), not built yet.
+### On a phone (planned)
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| The new sidebar, Operate | [SidebarNew.png](screens/SidebarNew.png) | [SidebarNew.dc.html](source/SidebarNew.dc.html) | 248×936 |
-| The new sidebar on a good day | [SidebarNewCalm.png](screens/SidebarNewCalm.png) | [SidebarNewCalm.dc.html](source/SidebarNewCalm.dc.html) | 248×936 |
-| The new sidebar, Configuration | [SidebarNewConfig.png](screens/SidebarNewConfig.png) | [SidebarNewConfig.dc.html](source/SidebarNewConfig.dc.html) | 248×936 |
-| The new sidebar, Settings | [SidebarNewSettings.png](screens/SidebarNewSettings.png) | [SidebarNewSettings.dc.html](source/SidebarNewSettings.dc.html) | 248×936 |
-| The new sidebar, collapsed | [SidebarNewNarrow.png](screens/SidebarNewNarrow.png) | [SidebarNewNarrow.dc.html](source/SidebarNewNarrow.dc.html) | 64×936 |
-| Hosts with the new sidebar | [HostsNewSidebar.png](screens/HostsNewSidebar.png) | [HostsNewSidebar.dc.html](source/HostsNewSidebar.dc.html) | 1280×1040 |
-| Hosts with the new sidebar, Day shift | [HostsNewSidebarLight.png](screens/HostsNewSidebarLight.png) | [HostsNewSidebarLight.dc.html](source/HostsNewSidebarLight.dc.html) | 1280×1040 |
-| Hosts, the new sidebar collapsed | [HostsNewSidebarNarrow.png](screens/HostsNewSidebarNarrow.png) | [HostsNewSidebarNarrow.dc.html](source/HostsNewSidebarNarrow.dc.html) | 1280×1040 |
+| Hosts | [PhoneHosts.png](screens/PhoneHosts.png) | [PhoneHosts.dc.html](source/PhoneHosts.dc.html) | 390×844 |
+| The menu, open | [PhoneMenu.png](screens/PhoneMenu.png) | [PhoneMenu.dc.html](source/PhoneMenu.dc.html) | 390×844 |
+| Settings, from the gear | [PhoneSettings.png](screens/PhoneSettings.png) | [PhoneSettings.dc.html](source/PhoneSettings.dc.html) | 390×844 |
+| The environments | [PhoneEnv.png](screens/PhoneEnv.png) | [PhoneEnv.dc.html](source/PhoneEnv.dc.html) | 390×844 |
+| Search, just opened | [PhoneSearch.png](screens/PhoneSearch.png) | [PhoneSearch.dc.html](source/PhoneSearch.dc.html) | 390×844 |
+| The menu, Day shift | [PhoneMenuLight.png](screens/PhoneMenuLight.png) | [PhoneMenuLight.dc.html](source/PhoneMenuLight.dc.html) | 390×844 |
+| Top bar on a phone | [PhoneBar.png](screens/PhoneBar.png) | [PhoneBar.dc.html](source/PhoneBar.dc.html) | 390×56 |
+| The Run window, just opened | [PhoneRun.png](screens/PhoneRun.png) | [PhoneRun.dc.html](source/PhoneRun.dc.html) | 390×844 |
+| Ready to run | [PhoneRunReady.png](screens/PhoneRunReady.png) | [PhoneRunReady.dc.html](source/PhoneRunReady.dc.html) | 390×844 |
+| Choosing the hosts | [PhoneRunHosts.png](screens/PhoneRunHosts.png) | [PhoneRunHosts.dc.html](source/PhoneRunHosts.dc.html) | 390×844 |
+| Running | [PhoneRunLive.png](screens/PhoneRunLive.png) | [PhoneRunLive.dc.html](source/PhoneRunLive.dc.html) | 390×844 |
+| One host failed | [PhoneRunFailed.png](screens/PhoneRunFailed.png) | [PhoneRunFailed.dc.html](source/PhoneRunFailed.dc.html) | 390×844 |
+| A host | [PhoneHost.png](screens/PhoneHost.png) | [PhoneHost.dc.html](source/PhoneHost.dc.html) | 390×844 |
+| A host that needs help | [PhoneHostProblem.png](screens/PhoneHostProblem.png) | [PhoneHostProblem.dc.html](source/PhoneHostProblem.dc.html) | 390×844 |
+
+### Shared parts
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| Top bar | [TopBar.png](screens/TopBar.png) | [TopBar.dc.html](source/TopBar.dc.html) | 1280×56 |
+| The menu | [SidebarNew.png](screens/SidebarNew.png) | [SidebarNew.dc.html](source/SidebarNew.dc.html) | 248×984 |
+| On a good day | [SidebarNewCalm.png](screens/SidebarNewCalm.png) | [SidebarNewCalm.dc.html](source/SidebarNewCalm.dc.html) | 248×984 |
+| In Configuration | [SidebarNewConfig.png](screens/SidebarNewConfig.png) | [SidebarNewConfig.dc.html](source/SidebarNewConfig.dc.html) | 248×984 |
+| In Settings | [SidebarNewSettings.png](screens/SidebarNewSettings.png) | [SidebarNewSettings.dc.html](source/SidebarNewSettings.dc.html) | 248×984 |
+| Collapsed | [SidebarNewNarrow.png](screens/SidebarNewNarrow.png) | [SidebarNewNarrow.dc.html](source/SidebarNewNarrow.dc.html) | 64×984 |
 | The icon set | [IconSet.png](screens/IconSet.png) | [IconSet.dc.html](source/IconSet.dc.html) | 1120×588 |
+| Search, just opened | [PaletteEmpty.png](screens/PaletteEmpty.png) | [PaletteEmpty.dc.html](source/PaletteEmpty.dc.html) | 1280×1040 |
+| Search, while typing | [Palette.png](screens/Palette.png) | [Palette.dc.html](source/Palette.dc.html) | 1280×1040 |
+| The bell | [Inbox.png](screens/Inbox.png) | [Inbox.dc.html](source/Inbox.dc.html) | 1280×1040 |
+| Account menu | [AccountMenu.png](screens/AccountMenu.png) | [AccountMenu.dc.html](source/AccountMenu.dc.html) | 1280×1040 |
+| The bell, nothing waiting | [InboxEmpty.png](screens/InboxEmpty.png) | [InboxEmpty.dc.html](source/InboxEmpty.dc.html) | 488×176 |
+| Database unreachable | [ServerProblem.png](screens/ServerProblem.png) | [ServerProblem.dc.html](source/ServerProblem.dc.html) | 1280×1040 |
+| Page not found | [NotFound.png](screens/NotFound.png) | [NotFound.dc.html](source/NotFound.dc.html) | 1280×1040 |

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -31,6 +32,14 @@ func TestDeniedTargetRejected(t *testing.T) {
 	for _, endpoint := range []string{"169.254.169.254:22", "10.0.0.5:22", "192.0.2.10:2222"} {
 		_, err := s.CreateHost(ctx, f.operator, "bad", nil, at(endpoint))
 		denied("create "+endpoint, err)
+	}
+
+	// The refusal names the rule's setting and no address.
+	for endpoint, setting := range map[string]string{"10.0.0.5:22": "ssh.allowPrivate", "192.0.2.10:2222": "ssh.allowedPorts"} {
+		_, err := s.CreateHost(ctx, f.operator, "bad", nil, at(endpoint))
+		if err == nil || !strings.Contains(err.Error(), setting) || strings.Contains(err.Error(), "10.0.0.5") {
+			t.Errorf("create %s = %v, want it to name %s", endpoint, err, setting)
+		}
 	}
 
 	// Import: the denied item fails alone, in a dry run too.

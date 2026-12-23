@@ -165,7 +165,7 @@ func (c *SSHConnector) params(ctx context.Context, host *resource.Host, revision
 	}
 	policy := c.policy()
 	if err := policy.CheckHost(address); err != nil {
-		return sshclient.DialParams{}, func() {}, domain.ErrTargetNotAllowed
+		return sshclient.DialParams{}, func() {}, notAllowed(err)
 	}
 	request := secrets.ResolutionRequest{WorkloadID: c.workload, Ref: secrets.Ref{ID: revision.Spec.Credential.ID, Version: revision.Spec.Credential.Version},
 		Purpose: secrets.PurposeSSHCredential, WorkspaceID: host.Metadata.WorkspaceID, AccessProfileID: string(revision.ProfileID),
@@ -221,7 +221,7 @@ func classify(err error) error {
 		return ErrAuth
 	}
 	if errors.Is(err, domain.ErrTargetNotAllowed) {
-		return domain.ErrTargetNotAllowed
+		return notAllowed(err)
 	}
 	if errors.Is(err, domain.ErrConnectionRefused) {
 		return ErrRefused
@@ -233,6 +233,16 @@ func classify(err error) error {
 		return ErrNameUnknown
 	}
 	return ErrConnection
+}
+
+// notAllowed keeps the rule that refused a target and drops the rest, which
+// may name an address a hostname resolved to.
+func notAllowed(err error) error {
+	var refusal *netpolicy.Refusal
+	if errors.As(err, &refusal) {
+		return &netpolicy.Refusal{Rule: refusal.Rule}
+	}
+	return domain.ErrTargetNotAllowed
 }
 
 func wipe(value []byte) {
@@ -271,7 +281,7 @@ func (c *SSHConnector) ScanHostKeys(ctx context.Context, host *resource.Host) ([
 	}
 	policy := c.policy()
 	if err := policy.CheckHost(address); err != nil {
-		return nil, domain.ErrTargetNotAllowed
+		return nil, notAllowed(err)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()

@@ -61,9 +61,17 @@ type SessionStore interface {
 	// and returns how many.
 	RevokeUserSessions(ctx context.Context, userID int, reason string, now time.Time) (int, error)
 	// ChangePassword stores a new password hash and revokes every active
-	// session of the user in one transaction (audited). It returns how many
-	// sessions ended.
-	ChangePassword(ctx context.Context, userID int, passwordHash string, now time.Time) (int, error)
+	// session of the user in one transaction (audited). With revokeTokens it
+	// revokes the user's live API tokens in the same transaction.
+	ChangePassword(ctx context.Context, userID int, passwordHash string, revokeTokens bool, now time.Time) (PasswordChange, error)
+}
+
+// PasswordChange reports what a password change ended and what it left.
+type PasswordChange struct {
+	RevokedSessions int
+	RevokedTokens   int
+	// LiveTokens is how many of the user's API tokens still work.
+	LiveTokens int
 }
 
 // SessionPruner removes login sessions that ended long ago, for every user.

@@ -1,22 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Link, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
 import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
+import { forgetHosts } from "../recent";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
 import { Bell } from "./Bell";
+import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { Palette } from "./Palette";
 import { Segmented } from "./Segmented";
-import { ServerStatus } from "./ServerStatus";
+import { Sidebar } from "./Sidebar";
+import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
 
 const themes = [
@@ -56,12 +59,18 @@ export function useShell(): Shell {
   return shell;
 }
 
-// Only sections that have pages; an address without a page shows Not found.
-const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: string; icon: IconName }[] = [
-  { id: "operate", to: "/hosts", name: "Operate", icon: "operate" },
-  { id: "configuration", to: "/configurations", name: "Configuration", icon: "configuration" },
-  { id: "settings", to: "/settings", name: "Settings", icon: "settings" },
-];
+// Up to 720 px wide, as in styles.css.
+const narrow = () => window.matchMedia?.("(max-width: 720px)");
+function usePhone() {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = narrow();
+      media?.addEventListener("change", changed);
+      return () => media?.removeEventListener("change", changed);
+    },
+    () => !!narrow()?.matches,
+  );
+}
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
@@ -71,6 +80,7 @@ export function Frame({ me }: { me: Me }) {
   const [theme, setTheme] = usePreference("theme", "system");
   const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand } | null>(null);
   const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
@@ -95,11 +105,16 @@ export function Frame({ me }: { me: Me }) {
   const held = waitingNow.forYou;
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
-  // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
-  const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
-  const settings = pathname.startsWith("/settings");
-  const operate = !configuration && !settings;
-  const section = configuration ? "configuration" : settings ? "settings" : "operate";
+  // Only a list that was read whole may say that nothing waits.
+  const { runs, rollouts, workflows, enforcement } = waitingNow;
+  const nothingWaits =
+    waiting === 0 &&
+    !hosts.error &&
+    [runs, rollouts, workflows, enforcement].every((q) => q.data !== undefined && !q.error) &&
+    !workflows.data?.truncated &&
+    !enforcement.data?.truncated;
+  const settings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const phone = usePhone();
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -111,19 +126,25 @@ export function Frame({ me }: { me: Me }) {
     return () => dark?.removeEventListener("change", apply);
   }, [theme]);
 
+  const toggleSidebar = () => setCollapsed(collapsed === "open" ? "closed" : "open");
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setDrawer(false);
         setPalette(true);
         return;
       }
       const typing = (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]");
-      if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey) setCollapsed(collapsed === "open" ? "closed" : "open");
+      if (e.key === "[" && !phone && !typing && !e.metaKey && !e.ctrlKey) toggleSidebar();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [collapsed, setCollapsed]);
+  }, [collapsed, setCollapsed, phone]);
+
+  // The phone's menu is shut by another page, and by a screen turned wide.
+  useEffect(() => setDrawer(false), [pathname, search, phone]);
 
   useEffect(() => {
     if (!menu) return;
@@ -157,21 +178,84 @@ export function Frame({ me }: { me: Me }) {
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
   };
-  const closed = collapsed === "closed";
+  const closed = !phone && collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
+
+  // Under the round button, and on a phone under the account row of the menu.
+  const accountPanel = (
+    <div className="menu account-menu" role="region" aria-label="Your account">
+      <div className="mx-menu-head">
+        <span className="mx-menu-avatar" aria-hidden="true">
+          {me.username.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="mx-menu-who">
+          <div className="mx-menu-name">{me.username}</div>
+          {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
+        </div>
+      </div>
+      <div className="mx-menu-group">
+        <div className="mx-menu-set">
+          <span className="mx-hint" aria-hidden="true">
+            Theme
+          </span>
+          <Segmented label="Theme" options={themes} value={theme} onChange={setTheme} />
+        </div>
+        <div className="mx-menu-set">
+          <Switch label="Quiet mode" hint="Hides Rivet and the friendly lines" checked={quiet} onChange={setQuiet} />
+        </div>
+      </div>
+      <div className="mx-menu-group">
+        <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
+          <Icon name="guide" size={18} />
+          <span>Setup guide</span>
+        </Link>
+      </div>
+      <div className="mx-menu-group">
+        <button
+          type="button"
+          className="mx-menu-item"
+          onClick={() => {
+            forgetHosts();
+            void api.logout().finally(() => window.location.assign("/"));
+          }}
+        >
+          <Icon name="signOut" size={18} />
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+  );
+  const logo = (
+    <Link to="/hosts" className="logo" aria-label="Machinarchy home">
+      <img src="/favicon.svg" alt="" width={28} height={28} />
+      <span>MACHINARCHY</span>
+    </Link>
+  );
+  const sidebar = (
+    <Sidebar
+      settings={settings}
+      phone={phone}
+      counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
+      closed={closed}
+      onToggle={toggleSidebar}
+      account={{ name: me.username, role: me.role, panel: accountPanel }}
+    >
+      <SideExtras hosts={hosts.error ? undefined : hosts.data} nothingWaits={nothingWaits} onlyRunning={settings || phone} closed={closed} />
+    </Sidebar>
+  );
 
   return (
     <ShellContext.Provider value={shell}>
       <div className={run ? "app drawer-open" : "app"}>
         <header className="topbar">
           <div className="topbar-row">
-            <Link to="/hosts" className="logo" aria-label="Machinarchy home">
-              <img src="/favicon.svg" alt="" width={28} height={28} />
-              <span>MACHINARCHY</span>
-            </Link>
-            <span className="slash" aria-hidden="true">
-              /
-            </span>
+            {phone ? (
+              <button type="button" className="icon-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+                <Icon name="menu" size={22} />
+              </button>
+            ) : (
+              logo
+            )}
             {/* The slot a workspace picker takes when there are several (ADR-104). */}
             <EnvironmentPicker
               environments={environments.data ?? []}
@@ -209,196 +293,30 @@ export function Frame({ me }: { me: Me }) {
                 <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
-            <div className="menu-slot">
-              <button
-                type="button"
-                ref={accountButton}
-                className="avatar"
-                aria-label="Your account"
-                aria-expanded={menu === "account"}
-                onClick={() => setMenu(menu === "account" ? null : "account")}
-              >
-                {me.username.slice(0, 1).toUpperCase()}
-              </button>
-              {menu === "account" && (
-                <div className="menu account-menu" role="region" aria-label="Your account">
-                  <div className="mx-menu-head">
-                    <span className="mx-menu-avatar" aria-hidden="true">
-                      {me.username.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="mx-menu-who">
-                      <div className="mx-menu-name">{me.username}</div>
-                      {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
-                    </div>
-                  </div>
-                  <div className="mx-menu-group">
-                    <div className="mx-menu-set">
-                      <span className="mx-hint" aria-hidden="true">
-                        Theme
-                      </span>
-                      <Segmented label="Theme" options={themes} value={theme} onChange={setTheme} />
-                    </div>
-                    <div className="mx-menu-set">
-                      <Switch label="Quiet mode" hint="Hides Rivet and the friendly lines" checked={quiet} onChange={setQuiet} />
-                    </div>
-                  </div>
-                  <div className="mx-menu-group">
-                    <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
-                      <Icon name="guide" size={18} />
-                      <span>Setup guide</span>
-                    </Link>
-                  </div>
-                  <div className="mx-menu-group">
-                    <button type="button" className="mx-menu-item" onClick={() => void api.logout().finally(() => window.location.assign("/"))}>
-                      <Icon name="signOut" size={18} />
-                      <span>Sign out</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          <nav className="tabs" aria-label="Sections">
-            {tabs.map((tab) => (
-              <Link
-                key={tab.to}
-                to={tab.to}
-                className={tab.id === section ? "tab active" : "tab"}
-                aria-current={tab.id === section ? "true" : undefined}
-              >
-                <Icon name={tab.icon} />
-                <span>{tab.name}</span>
+            {!phone && (
+              <Link to="/settings" className="icon-button gear" aria-label="Settings" aria-current={settings ? "true" : undefined} title="Settings">
+                <Icon name="settings" />
               </Link>
-            ))}
-          </nav>
+            )}
+            {!phone && (
+              <div className="menu-slot">
+                <button
+                  type="button"
+                  ref={accountButton}
+                  className="avatar"
+                  aria-label="Your account"
+                  aria-expanded={menu === "account"}
+                  onClick={() => setMenu(menu === "account" ? null : "account")}
+                >
+                  {me.username.slice(0, 1).toUpperCase()}
+                </button>
+                {menu === "account" && accountPanel}
+              </div>
+            )}
+          </div>
         </header>
         <div className="body">
-          {operate && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Operate">
-              <Link to="/hosts" className={sideClass(pathname.startsWith("/hosts") && !search)} title="Hosts">
-                <Icon name="hosts" />
-                <span className="side-label">Hosts</span>
-                {list.length > 0 && <span className="count">{list.length}</span>}
-                {closed && needsYou > 0 && <span className="side-dot" aria-hidden="true" />}
-              </Link>
-              {/* Nothing to sort while there is no host; collapsed, the dot on Hosts stands for them. */}
-              {!closed && list.length > 0 && (
-                <>
-                  <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
-                  <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
-                  <SideView view="working" name="Working" lamp="working" count={count("working")} />
-                </>
-              )}
-              <NavLink to="/runs" className={({ isActive }) => sideClass(isActive)} title="Runs">
-                <Icon name="runs" />
-                <span className="side-label">Runs</span>
-              </NavLink>
-              <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
-                <Icon name="approvals" />
-                <span className="side-label">Approvals</span>
-                {held > 0 && !closed && <span className="count count-attention">{held}</span>}
-                {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
-              </NavLink>
-              <NavLink to="/workflows" className={({ isActive }) => sideClass(isActive)} title="Workflows">
-                <Icon name="automation" />
-                <span className="side-label">Workflows</span>
-              </NavLink>
-              <NavLink to="/templates" className={({ isActive }) => sideClass(isActive)} title="Templates">
-                <Icon name="runs" />
-                <span className="side-label">Templates</span>
-              </NavLink>
-              <NavLink to="/schedules" className={({ isActive }) => sideClass(isActive)} title="Schedules">
-                <Icon name="automation" />
-                <span className="side-label">Schedules</span>
-              </NavLink>
-              <NavLink to="/groups" className={({ isActive }) => sideClass(isActive)} title="Groups">
-                <Icon name="hosts" />
-                <span className="side-label">Groups</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
-          {configuration && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Configuration">
-              <NavLink to="/configurations" className={({ isActive }) => sideClass(isActive)} title="Configurations">
-                <Icon name="configuration" />
-                <span className="side-label">Configurations</span>
-              </NavLink>
-              <NavLink to="/assignments" className={({ isActive }) => sideClass(isActive)} title="Assignments">
-                <Icon name="automation" />
-                <span className="side-label">Assignments</span>
-              </NavLink>
-              <NavLink to="/plans" className={({ isActive }) => sideClass(isActive)} title="Plans and applies">
-                <Icon name="runs" />
-                <span className="side-label">Plans</span>
-              </NavLink>
-              <NavLink to="/rollouts" className={({ isActive }) => sideClass(isActive)} title="Rollouts">
-                <Icon name="runs" />
-                <span className="side-label">Rollouts</span>
-              </NavLink>
-              <NavLink to="/policies" className={({ isActive }) => sideClass(isActive)} title="Policies">
-                <Icon name="approvals" />
-                <span className="side-label">Policies</span>
-              </NavLink>
-              <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
-                <Icon name="hosts" />
-                <span className="side-label">Compliance</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
-          {settings && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Settings">
-              <NavLink to="/settings" end className={({ isActive }) => sideClass(isActive)} title="Workspace">
-                <Icon name="settings" />
-                <span className="side-label">Workspace</span>
-              </NavLink>
-              <NavLink to="/settings/server" className={({ isActive }) => sideClass(isActive)} title="Server">
-                <Icon name="operate" />
-                <span className="side-label">Server</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
+          {!phone && sidebar}
           <main>
             <Outlet />
           </main>
@@ -406,29 +324,22 @@ export function Frame({ me }: { me: Me }) {
         {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
-        {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
+        {phone && drawer && (
+          <Dialog label="Menu" className="phone-menu" onClose={() => setDrawer(false)}>
+            {/* A link leads away, so the menu closes, also for the page that is open. */}
+            <div className="phone-menu-in" onClick={(e) => (e.target as HTMLElement).closest("a") && setDrawer(false)}>
+              <div className="phone-menu-head">
+                {logo}
+                <button type="button" className="icon-button" aria-label="Close the menu" onClick={() => setDrawer(false)}>
+                  <Icon name="close" size={20} />
+                </button>
+              </div>
+              {sidebar}
+            </div>
+          </Dialog>
+        )}
+        {palette && <Palette hosts={list} phone={phone} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>
-  );
-}
-
-function sideClass(active: boolean): string {
-  return active ? "side-item active" : "side-item";
-}
-
-function SideView({ view, name, lamp, count }: { view: string; name: string; lamp: string; count: number }) {
-  const { search, pathname } = useLocation();
-  const active = pathname === "/hosts" && new URLSearchParams(search).get("view") === view;
-  return (
-    <Link to={`/hosts?view=${view}`} className={`${sideClass(active)} side-view`} title={name}>
-      <span className={`lamp lamp-${lamp}`} aria-hidden="true">
-        <span className="eyes">
-          <span className="eye" />
-          <span className="eye" />
-        </span>
-      </span>
-      <span className="side-label">{name}</span>
-      {count > 0 && <span className={lamp === "attention" ? "count count-attention" : "count"}>{count}</span>}
-    </Link>
   );
 }

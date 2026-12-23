@@ -23,7 +23,7 @@ React and TypeScript, built by Vite, in `web/`. TanStack Query holds server data
 ### 2. Serving
 
 - `vite build` writes `web/dist`, embedded with `go:embed` (package `web`) and served by the API listener. A UI route that is not a file answers `index.html`; `/api`, health, metrics and API docs routes are unchanged. A binary built without the UI serves no UI.
-- UI responses carry their own policy: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`.
+- UI responses carry their own policy: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. `manifest-src` was added on 2026-12-23, for the icon on a phone's home screen.
 - In development, Vite's server proxies `/api` to the Go server.
 
 ### 3. Live updates

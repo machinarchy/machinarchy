@@ -65,6 +65,19 @@ The saved token was removed from this computer. It still works until it expires 
 {next}
 ```
 
+### `auth.password_tokens_unknown`
+
+The server did not say what happened to your API tokens, so they may all still work.
+
+*Why:* It is older than this CLI and cannot end them with a password change.
+
+*Next:*
+
+```text
+machinarchy login {server}
+machinarchy tokens revoke NAME
+```
+
 ### `host.added_no_connect`
 
 {host} added, but the server cannot connect to it{reason}.

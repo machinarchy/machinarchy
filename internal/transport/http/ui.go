@@ -10,10 +10,10 @@ import (
 )
 
 // uiContentSecurityPolicy replaces the API's policy on UI responses: scripts,
-// styles, fonts, images and requests of this origin only, nothing inline
-// (ADR-105 §2).
+// styles, fonts, images, requests and the web app manifest of this origin only,
+// nothing inline (ADR-105 §2).
 const uiContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
-	"font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // reservedPaths belong to the server: an unknown address under them is a 404,
 // never the UI's page.

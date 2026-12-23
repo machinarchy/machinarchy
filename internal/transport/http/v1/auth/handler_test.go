@@ -61,8 +61,8 @@ func (f *fakeAuth) RevokeSession(context.Context, domain.Principal, string) erro
 func (f *fakeAuth) RevokeAllSessions(context.Context, domain.Principal) (int, error) {
 	return 0, nil
 }
-func (f *fakeAuth) ChangePassword(context.Context, domain.Principal, string, string) error {
-	return nil
+func (f *fakeAuth) ChangePassword(context.Context, domain.Principal, string, string, bool) (domain.PasswordChange, error) {
+	return domain.PasswordChange{}, nil
 }
 
 func serve(h *Handler, method, path, body string, username string) *httptest.ResponseRecorder {

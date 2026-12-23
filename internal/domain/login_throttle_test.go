@@ -19,9 +19,11 @@ func TestAccountDelayBacksOffAndCaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []LoginThrottlePolicy{
-		{}, {FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Millisecond, IPMaxFailures: 20, Window: time.Hour},
-		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 0, Window: time.Hour},
-		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 20, Window: time.Second},
+		{}, {FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Millisecond, IPMaxFailures: 20, AccountMaxFailures: 100, Window: time.Hour},
+		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 0, AccountMaxFailures: 100, Window: time.Hour},
+		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 20, AccountMaxFailures: 100, Window: time.Second},
+		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 20, AccountMaxFailures: 4, Window: time.Hour},
+		{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute, IPMaxFailures: 20, AccountMaxFailures: 100001, Window: time.Hour},
 	} {
 		if err := bad.Validate(); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%+v accepted", bad)

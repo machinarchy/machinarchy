@@ -30,7 +30,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_HTTP_MAX_BODY_BYTES` | Largest request body, default `1048576` (1 MiB). |
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
-| `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. See [sessions](#login-sessions). |
+| `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. See [sessions](#login-sessions). |
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
@@ -74,6 +74,22 @@ curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bea
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
+### Network rules for SSH
+
+A new server reaches no Host until a port is listed, not even 22. A refusal says which rule refused and names the one setting that lifts it:
+
+| Refused | Setting |
+|---|---|
+| the port | `ssh.allowedPorts` |
+| a private address | `ssh.allowPrivate` |
+| a loopback address | `ssh.allowLoopback` |
+| a link-local address | `ssh.allowedCIDRs` |
+| a blocked address | `ssh.deniedCIDRs` |
+
+Cloud metadata, multicast, broadcast and unspecified addresses are never allowed.
+
+The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
+
 ### Behind a reverse proxy
 
 Behind a load balancer or ingress every connection comes from the proxy, so
@@ -116,7 +132,7 @@ active, so ending a session takes effect at once:
 | List my sessions | `GET /api/v1/sessions` | Active sessions with time, client IP and user agent; `current` marks this one |
 | End one session | `DELETE /api/v1/sessions/{id}` | E.g. a lost laptop |
 | Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
-| Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller |
+| Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller. API tokens stay, unless the request has `"revokeTokens": true` |
 
 The session cookie is `__Host-auth_token` in production (`Secure`, `Path=/`,
 no `Domain`) and `auth_token` in development; it expires with the session,
@@ -124,35 +140,61 @@ after `MACHINARCHY_SESSION_TTL`. Upgrading from a release that named the
 production cookie `auth_token` signs browsers out once: log in again. Bearer
 tokens are not affected.
 
-These need a login session: API tokens are refused, and they are not
-affected by logout or a password change (revoke them with
-`DELETE /api/v1/tokens/{id}`). A user keeps at most 50 active sessions; a new
+These need a login session: API tokens are refused, and logout does not
+affect them (revoke them with `DELETE /api/v1/tokens/{id}`).
+
+**A password change keeps API tokens** unless it asks for more, so scripts and
+CI go on working. That includes the token a device got at sign-in, and any
+token made with a stolen session. If the password may be known to someone
+else, send `"revokeTokens": true`: it ends all your API tokens in the same
+step, and every script and device that used one needs a new one. The answer
+says how many were ended (`revokedTokens`) and how many still work
+(`liveTokens`). The change is audited with both numbers, and each ended token
+as `api_token.revoked`. A user keeps at most 50 active sessions; a new
 login past that ends the oldest. Logout, session ends and password changes
 are audited (`auth.session_revoked`, `auth.sessions_revoked`,
 `user.password_changed`).
 
-**Failed logins are throttled**, never locked, so an attacker cannot lock an
-owner out:
+**Failed logins are throttled**, so that someone who guesses waits and the
+account's owner does not:
 
-- **Per account:** after `MACHINARCHY_LOGIN_FREE_FAILURES` (5) failures within
-  `_FAILURE_WINDOW` (15 min), each attempt must wait 1 s, doubling up to
-  `_MAX_BACKOFF` (15 min). The correct password waits too.
+- **Per account and client network:** after `MACHINARCHY_LOGIN_FREE_FAILURES`
+  (5) failures from one network on one account within `_FAILURE_WINDOW`
+  (15 min), that network waits before each further attempt on it: 1 s,
+  doubling up to `_MAX_BACKOFF` (15 min), the right password too. Other
+  networks do not wait. A successful login clears this count.
 - **Per client network:** `_IP_MAX_FAILURES` (20) failures across all accounts
   block that network until the window ends. IPv6 clients count per /64.
+- **Per account, over all networks:** `_ACCOUNT_MAX_FAILURES` (100) failures
+  block the account until the window ends. A successful login does not clear
+  this count. It bounds guesses spread over many networks: at most 100 wrong
+  passwords per account per window, about 9 600 a day.
+- **Guesses sent at the same moment** are counted before the password is
+  checked, so they pass no limit. At once, only as many attempts are checked
+  as could all fail within a limit; past it, one at a time. The others get 429
+  and are not counted, the right password too: many sign-ins at the same
+  moment on one account (more than 5 from one network with the defaults) must
+  retry. A right password costs no failure.
+- **What a stranger can still do:** someone with enough networks (at least 5
+  with the defaults) can reach the account limit and keep its owner from
+  signing in, window after window, for as long as they keep guessing. Someone
+  behind the owner's own network address shares the owner's counts.
 - **Unknown accounts** count exactly like real ones, and cost the same bcrypt
   time, so neither the timing nor the throttle reveals which usernames exist.
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
-  login.
+  login. These attempts have their own delay, which failed logins from any
+  network do not set; the account limit holds for them too.
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
-so every replica enforces the same limits. An account entering backoff is
-audited once per window (`auth.login_throttled`, outcome `denied`). The first
+so every replica enforces the same limits. A network entering backoff on an
+account, and an account reaching its limit, are each audited once per window
+(`auth.login_throttled`, outcome `denied`; details `limit` = `network` or
+`account`, `network`, `failures`, `retry_after`). The first
 failed login of an existing account per window is audited as
 `auth.login_failed` (outcome `denied`; details `network`, `reason`; never the
 password or submitted name), so a guessing loop adds one event per account per
 window. Unknown accounts have no workspace chain: the first failure per name
-per window is a `Warn` log line with the client network only. A successful
-login clears the account's count.
+per window is a `Warn` log line with the client network only.
 
 **Rejected tokens.** A token refused with 401 is counted in
 `machinarchy_auth_token_rejected_total{reason}`; the response does not say why.

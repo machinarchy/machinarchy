@@ -18,10 +18,10 @@ input,select{font:inherit}
 </style>
 </helmet>
 <div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" settings="{{ true }}" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="settings" active="members" hint-size="240px,860px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="members" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 
@@ -36,8 +36,8 @@ input,select{font:inherit}
 <sc-for list="{{people}}" as="p" hint-placeholder-count="5">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
 <span style="width: 32px; height: 32px; border-radius: 999px; background: var(--surface-raised); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex: none">{{p.initial}}</span>
-<div style="flex: 1 1 200px; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 500">{{p.name}}</span><span class="small" style="color: var(--ink-muted)">{{p.email}}</span></div>
-<span class="small" style="color: var(--ink-muted); width: 120px">{{p.seen}}</span>
+<div style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 500">{{p.name}}</span><span class="small" style="color: var(--ink-muted)">{{p.email}}</span></div>
+<span class="small" style="color: var(--ink-muted); width: 90px">{{p.seen}}</span>
 <select aria-label="Role" style="height: 32px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 13px; width: 110px"><option>{{p.role}}</option></select>
 <x-import component-from-global-scope="Machinarchy.Button" size="sm" variant="ghost">Remove</x-import>
 </div>

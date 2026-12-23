@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Environments</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.ev main a{color:var(--accent-text)}
+.ev h1{margin:0;font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:600}
+.ev .q{color:var(--ink-muted)}
+.ev .mono{font-family:var(--font-mono)}
+.ev .g{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 130px 76px;align-items:center;gap:16px;padding:0 20px}
+.ev .th{height:40px;font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--ink-muted)}
+.ev .tr{min-height:66px;border-top:1px solid var(--line);font-size:14px}
+.ev .tr:hover{background:var(--surface-raised)}
+.ev .nm{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:15px;font-weight:500}
+.ev .nm svg{color:var(--ink-muted)}
+.ev .st{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+.ev .card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);overflow:hidden}
+.dl{position:relative;width:520px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised);color:var(--ink)}
+.dl h2{margin:0;font-family:var(--font-display);font-size:20px;line-height:26px;font-weight:600}
+.dl label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.dl .in{height:40px;box-sizing:border-box;width:100%;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font:inherit;font-weight:400;font-size:14px}
+.dl .in.mono{font-family:var(--font-mono);font-size:15px}
+.dl .in::placeholder{color:var(--ink-muted);opacity:1}
+.dl .in:disabled{color:var(--ink-muted);background:var(--surface-raised)}
+.dl .in:focus-visible,.dl button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.dl .hint{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.dl .bad{color:var(--danger-text, var(--danger))}
+.dl .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer}
+.dl .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.dl .sw{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--ground)}
+.dl .sw.on{border-color:var(--select)}
+.dl .why{position:relative;display:inline-flex}
+.dl .tip{position:absolute;z-index:5;bottom:100%;left:-90px;width:340px;padding-bottom:10px}
+.dl .tipbox{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-raised);font-size:13px;line-height:19px;font-weight:400}
+.dl .note{display:flex;gap:10px;padding:12px 14px;border-radius:10px;background:var(--attention-soft);font-size:13px;line-height:19px}
+.dl .del{color:var(--danger-text, var(--danger));background:transparent;border:0;font:inherit;font-size:14px;padding:8px 10px;margin-left:-10px;border-radius:8px;cursor:pointer}
+.dl .del:hover{background:var(--surface-raised)}
+.dl .go[disabled]{opacity:.45;cursor:default;filter:none}
+</style>
+</helmet>
+<div class="ev" style="position: relative; height: 1040px; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" settings="{{ true }}" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex">
+<div style="flex: 0 0 248px; display: flex"><dc-import name="SidebarNew" active="environments" hint-size="248px,984px" style="width: 100%"></dc-import></div>
+<main style="flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: flex-end; gap: 16px">
+<div style="flex-grow: 1"><h1>Environments</h1><p class="q" style="margin: 4px 0 0; font-size: 14px; line-height: 20px">Where your hosts live. Every host is in exactly one.</p></div>
+<sc-if value="{{may}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-primary" onClick="{{add}}">Add environment</button></sc-if>
+</div>
+<sc-if value="{{reader}}" hint-placeholder-val="{{false}}"><p class="card" style="margin: 0; padding: 12px 16px; font-size: 14px; line-height: 20px">Your role can look, but not change environments. An operator or an owner can.</p></sc-if>
+<section class="card" aria-label="Environments">
+<div class="g th"><span>NAME</span><span>HOSTS</span><span>STATE</span><span>PROTECTED</span><span></span></div>
+<sc-for list="{{rows}}" as="e" hint-placeholder-count="5"><div class="g tr">
+<div style="min-width: 0; padding: 10px 0"><span class="nm">{{e.name}}<sc-if value="{{e.prot}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></sc-if></span><div class="q" style="font-size: 13px; line-height: 18px">{{e.desc}}</div></div>
+<span><sc-if value="{{e.n}}" hint-placeholder-val="{{true}}"><a href="Main.dc.html">{{e.hosts}}</a></sc-if><sc-if value="{{e.none}}" hint-placeholder-val="{{false}}"><span class="q">None</span></sc-if></span>
+<span><sc-if value="{{e.say}}" hint-placeholder-val="{{true}}"><span class="st"><span class="{{e.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{e.say}}</span></sc-if></span>
+<span>{{e.protSay}}</span>
+<span style="text-align: right"><sc-if value="{{may}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-sm" aria-label="{{e.editSay}}" onClick="{{e.edit}}">Edit</button></sc-if></span>
+</div></sc-for>
+</section>
+<div class="card" style="padding: 16px 20px; display: flex; gap: 14px; font-size: 14px; line-height: 21px"><span class="q" style="padding-top: 3px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span><div><strong style="font-weight: 600">What does “protected” mean?</strong><p class="q" style="margin: 4px 0 0">A run, or changing, moving or removing a host, asks you to type the name of the environment first. The server checks it, also for the CLI and for scripts. It is not an approval: nobody else has to say yes.</p></div></div>
+<p class="q" style="margin: 0; font-size: 13px">Sample data · in the CLI: <span class="mono">machinarchy envs</span></p>
+</main>
+</div>
+<sc-if value="{{d}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center; padding-top: 150px; background: rgba(4, 6, 10, .62)">
+<div class="dl" role="dialog" aria-modal="true" aria-labelledby="ev-t">
+<header style="display: flex; align-items: center; padding: 18px 16px 0 24px"><h2 id="ev-t" style="flex-grow: 1">{{d.title}}</h2><button type="button" class="ib" aria-label="Close" onClick="{{shut}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<sc-if value="{{form}}" hint-placeholder-val="{{true}}">
+<div style="padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 18px">
+<label class="f">Name<input class="in mono" value="{{d.name}}" placeholder="staging" spellcheck="false" autocomplete="off" disabled="{{fixed}}" onChange="{{setName}}"><sc-if value="{{nameSay}}" hint-placeholder-val="{{true}}"><span class="{{nameCls}}">{{nameSay}}</span></sc-if></label>
+<label class="f"><span>What is it for? <span class="hint">Optional</span></span><input class="in" value="{{d.desc}}" placeholder="Pre-production, safe to break" onChange="{{setDesc}}"></label>
+<div class="{{swCls}}">
+<span class="q" style="color: var(--ink-muted); display: flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span>
+<div style="flex-grow: 1"><div style="display: flex; align-items: center; gap: 8px"><label for="ev-p" style="font-size: 14px; line-height: 20px; font-weight: 600">Protected</label>
+<span class="why" onMouseEnter="{{tipOn}}" onMouseLeave="{{tipOff}}"><button type="button" class="mx-info" style="width: 20px; height: 20px; font-size: 11px" aria-label="What protected means" aria-expanded="{{tipSay}}" onClick="{{tipOn}}" onFocus="{{tipOn}}" onBlur="{{tipOff}}">i</button><sc-if value="{{tip}}" hint-placeholder-val="{{false}}"><span class="tip"><span class="tipbox" role="tooltip"><strong>What protected means</strong><span>A run, or changing, moving or removing a host here, asks for the name of the environment. The server checks it, also for the CLI and for scripts.</span><span>An operator can turn it on. Only an owner can turn it off.</span></span></span></sc-if></span></div>
+<div class="hint">{{protSay}}</div></div>
+<input id="ev-p" type="checkbox" role="switch" class="mx-switch-track" checked="{{d.prot}}" onChange="{{flip}}">
+</div>
+<sc-if value="{{off}}" hint-placeholder-val="{{false}}"><div class="note"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none; margin-top: 2px"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>After you save, nobody is asked for the name here any more. You can do this because you are an owner. The audit log keeps it.</span></div></sc-if>
+</div>
+<footer style="padding: 14px 24px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line-strong); background: var(--surface-raised); border-radius: 0 0 13px 13px">
+<sc-if value="{{canDelete}}" hint-placeholder-val="{{false}}"><button type="button" class="del" onClick="{{askDelete}}">Delete…</button></sc-if>
+<sc-if value="{{adding}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-ghost" style="margin-left: -12px; padding: 0 12px; gap: 8px" disabled="{{stop}}" title="{{cli}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h8l2 2v9H9zM5 15V4h10"></path></svg>Copy as CLI</button></sc-if>
+<span style="flex-grow: 1"></span>
+<button type="button" class="mx-btn mx-btn-ghost" onClick="{{shut}}">Cancel</button>
+<button type="button" class="mx-btn mx-btn-primary go" disabled="{{stop}}" onClick="{{save}}">{{saveSay}}</button>
+</footer>
+</sc-if>
+<sc-if value="{{used}}" hint-placeholder-val="{{false}}">
+<div style="padding: 12px 24px 24px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 21px">
+<p style="margin: 0"><span class="mono" style="font-weight: 500">{{d.name}}</span> still has {{used}}, and every host needs an environment. Move or remove them first, then come back.</p>
+<p class="q" style="margin: 0; color: var(--ink-muted)">Nothing was deleted.</p></div>
+<footer style="padding: 14px 24px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line-strong); background: var(--surface-raised); border-radius: 0 0 13px 13px"><button type="button" class="mx-btn mx-btn-ghost" onClick="{{shut}}">Close</button><a href="Main.dc.html" class="mx-btn" style="text-decoration: none; color: var(--ink)">{{showSay}}</a></footer>
+</sc-if>
+<sc-if value="{{sure}}" hint-placeholder-val="{{false}}">
+<div style="padding: 12px 24px 24px; display: flex; flex-direction: column; gap: 16px; font-size: 14px; line-height: 21px">
+<p style="margin: 0">It has no hosts, so no host is touched. This can’t be undone, but you can add an environment with the same name again.</p>
+<label class="f"><span>Type <span class="mono">{{d.name}}</span> to delete it</span><input class="in mono" value="{{d.typed}}" spellcheck="false" autocomplete="off" onChange="{{setTyped}}"></label></div>
+<footer style="padding: 14px 24px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line-strong); background: var(--surface-raised); border-radius: 0 0 13px 13px"><button type="button" class="mx-btn mx-btn-ghost" onClick="{{shut}}">Cancel</button><button type="button" class="mx-btn mx-btn-danger go" disabled="{{notTyped}}" onClick="{{del}}">{{delSay}}</button></footer>
+</sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["list","add","edit","off","inuse","delete","default","reader"],"default":"list"},"$preview":{"width":1280,"height":1040}}'>
+// The server's rules: every host is in one environment · "default" keeps its name and can't be deleted · one with hosts can't be deleted · only an owner turns protection off
+const START = [
+  { name: 'default', desc: 'A new host lands here if you pick no other', n: 0 },
+  { name: 'edge', desc: 'Small machines at the sites', n: 2, say: 'All healthy', state: 'ok' },
+  { name: 'old-lab', desc: 'Test machines from last year', n: 0 },
+  { name: 'production', desc: 'Customers use these', n: 14, say: '2 need you', state: 'attention', prot: true },
+  { name: 'staging', desc: 'Pre-production, safe to break', n: 6, say: 'All healthy', state: 'ok' },
+];
+const many = (n) => n === 1 ? '1 host' : n + ' hosts';
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const v = props.view || 'list', of = (n) => START.find((e) => e.name === n), open = (n, o = {}) => ({ mode: 'edit', was: n, desc: '', prot: false, typed: '', ...of(n), ...o });
+    this.state = { list: START, tip: false, d: v === 'add' ? { mode: 'add', name: 'lab', desc: 'For trying things out', prot: false, typed: '' } : v === 'edit' ? open('staging', { name: 'pre-prod' }) : v === 'off' ? open('production', { prot: false }) : v === 'default' ? open('default')
+      : v === 'inuse' ? open('production', { mode: 'delete' }) : v === 'delete' ? open('old-lab', { mode: 'delete' }) : null };
+  }
+  renderVals() {
+    const s = this.state, d = s.d, set = (o) => this.setState(o), edit = (o) => set({ d: { ...d, ...o } });
+    const reader = this.props.view === 'reader', orig = d && d.was ? s.list.find((e) => e.name === d.was) : null;
+    const name = d ? d.name.trim() : '', taken = d && s.list.some((e) => e.name === name && e.name !== d.was), fixed = !!d && d.was === 'default';
+    const renamed = !!orig && d.mode === 'edit' && name && name !== d.was;
+    const nameSay = !d ? false : taken ? 'There is already an environment with this name.' : fixed ? 'This one keeps its name, because new hosts land here.' : renamed ? 'Scripts that type “' + d.was + '” have to use the new name.' : d.mode === 'add' ? 'Short names read best: staging, edge, lab.' : false;
+    const quote = (x) => /^[\w.-]+$/.test(x) ? x : '"' + x + '"';
+    return {
+      reader, may: !reader,
+      rows: s.list.map((e) => ({ ...e, none: !e.n, hosts: many(e.n), say: e.say || false, lamp: 'mx-lamp mx-lamp-' + (e.state || 'idle'), protSay: e.prot ? 'Asks for the name' : 'No', editSay: 'Edit ' + e.name,
+        edit: () => set({ d: { mode: 'edit', was: e.name, typed: '', prot: false, ...e } }) })),
+      add: () => set({ d: { mode: 'add', name: '', desc: '', prot: false, typed: '' } }), shut: () => set({ d: null, tip: false }),
+      d: d && { ...d, title: d.mode === 'add' ? 'Add an environment' : d.mode === 'edit' ? 'Edit ' + d.was : d.n ? d.name + ' can’t be deleted yet' : 'Delete ' + d.name + '?' },
+      form: !!d && d.mode !== 'delete', adding: !!d && d.mode === 'add', used: !!d && d.mode === 'delete' && d.n ? many(d.n) : false, sure: !!d && d.mode === 'delete' && !d.n,
+      showSay: d && d.n ? 'Show the ' + many(d.n) : '', delSay: d ? 'Delete ' + d.name : '',
+      fixed, nameSay, nameCls: 'hint' + (taken ? ' bad' : ''), setName: (e) => edit({ name: e.target.value }), setDesc: (e) => edit({ desc: e.target.value }), setTyped: (e) => edit({ typed: e.target.value }),
+      flip: () => edit({ prot: !d.prot }), swCls: 'sw' + (d && d.prot ? ' on' : ''), protSay: d && d.prot ? 'A run or a change to a host asks for this name.' : 'Runs and changes start without asking for the name.',
+      off: !!orig && !!orig.prot && !d.prot && d.mode === 'edit',
+      tip: s.tip, tipSay: s.tip ? 'true' : 'false', tipOn: () => set({ tip: true }), tipOff: () => set({ tip: false }),
+      canDelete: !!d && d.mode === 'edit' && !fixed, askDelete: () => set({ d: { ...orig, was: d.was, mode: 'delete', typed: '' } }),
+      stop: !name || taken, saveSay: d && d.mode === 'add' ? 'Add environment' : 'Save',
+      cli: d ? 'machinarchy envs add ' + quote(name) + (d.desc ? ' --description ' + quote(d.desc) : '') + (d.prot ? ' --protected' : '') : '',
+      save: () => { const e = { name, desc: d.desc, prot: d.prot }; set({ d: null, list: (d.mode === 'add' ? [...s.list, { ...e, n: 0 }] : s.list.map((x) => x.name === d.was ? { ...x, ...e } : x)).sort((a, b) => a.name.localeCompare(b.name)) }); },
+      notTyped: !d || d.typed !== d.name, del: () => set({ d: null, list: s.list.filter((x) => x.name !== d.was) }),
+    };
+  }
+}
+</script>
+</body>
+</html>

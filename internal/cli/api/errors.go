@@ -112,6 +112,9 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusConflict && e.Fields["code"] == "protected_environment_confirmation_required":
 		return "The server holds this environment as protected and the call did not confirm it.",
 			"Type the environment's name when asked, or pass --confirm-env NAME (repeat it for each protected environment)."
+	case e.Status == http.StatusConflict && e.Fields["code"] == "already_exists" && strings.HasPrefix(e.Message, "a stored key or password "):
+		return "Secret names are unique, and a stored secret stays until it is retired.",
+			"Choose another name. Listing and retiring secrets: 'machinarchy secret --help'."
 	case e.Status == http.StatusConflict && e.Fields["code"] == "already_exists":
 		return "A resource with that name already exists.",
 			"Choose another name, or look at the existing ones with 'machinarchy hosts'."

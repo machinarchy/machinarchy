@@ -67,6 +67,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Commands: []cli.CommandBuilder{
 				account.NewWhoamiCommand,
 				account.NewSwitchCommand,
+				account.NewPasswordCommand,
 				account.NewLogoutCommand,
 			},
 		},

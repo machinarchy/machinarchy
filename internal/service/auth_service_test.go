@@ -137,11 +137,11 @@ func (m *memSessions) revokeAll(userID int, reason string, now time.Time) int {
 	return n
 }
 
-func (m *memSessions) ChangePassword(_ context.Context, userID int, hash string, now time.Time) (int, error) {
+func (m *memSessions) ChangePassword(_ context.Context, userID int, hash string, _ bool, now time.Time) (domain.PasswordChange, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.hashes[userID] = hash
-	return m.revokeAll(userID, domain.SessionRevokedPasswordChanged, now), nil
+	return domain.PasswordChange{RevokedSessions: m.revokeAll(userID, domain.SessionRevokedPasswordChanged, now)}, nil
 }
 
 func newTestAuth(t *testing.T, users domain.UserStore, ttl time.Duration) (*authService, *memSessions) {
@@ -414,14 +414,14 @@ func TestChangePassword(t *testing.T) {
 		"too common":     {"correct-horse-battery", "1q2w3e4r5t6y", domain.ErrInvalidInput},
 		"has username":   {"correct-horse-battery", "alice-in-wonderland", domain.ErrInvalidInput},
 	} {
-		if err := auth.ChangePassword(ctx, me, tc.current, tc.next); !errors.Is(err, tc.want) {
+		if _, err := auth.ChangePassword(ctx, me, tc.current, tc.next, true); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)
 		}
 	}
 	if len(sessions.hashes) != 0 {
 		t.Fatal("a refused change stored a password")
 	}
-	if err := auth.ChangePassword(ctx, me, "correct-horse-battery", "a-brand-new-password"); err != nil {
+	if _, err := auth.ChangePassword(ctx, me, "correct-horse-battery", "a-brand-new-password", false); err != nil {
 		t.Fatal(err)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(sessions.hashes[me.UserID]), []byte("a-brand-new-password")) != nil {
@@ -481,7 +481,13 @@ func (c *countingThrottle) RecordLoginFailure(_ context.Context, f domain.LoginF
 	return c.counts[f.Account], nil
 }
 
-func (c *countingThrottle) ResetLoginFailures(context.Context, string) error { return nil }
+func (c *countingThrottle) AdmitLogin(context.Context, string, string, domain.LoginThrottlePolicy, time.Time) (time.Time, error) {
+	return time.Time{}, nil
+}
+
+func (c *countingThrottle) ReleaseLogin(context.Context, string, string) error { return nil }
+
+func (c *countingThrottle) ResetLoginFailures(context.Context, string, string) error { return nil }
 
 func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) {
 	t.Parallel()
@@ -530,7 +536,7 @@ func TestChangePasswordRefusesEmailLocalPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = auth.ChangePassword(ctx, principalFor(t, first.Token), "correct-horse-battery", "my-wonderland-phrase")
+	_, err = auth.ChangePassword(ctx, principalFor(t, first.Token), "correct-horse-battery", "my-wonderland-phrase", false)
 	var weak *domain.WeakPasswordError
 	if !errors.As(err, &weak) {
 		t.Fatalf("err = %v, want a weak password error", err)

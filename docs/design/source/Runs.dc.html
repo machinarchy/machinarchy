@@ -28,16 +28,16 @@ input,select,button{font:inherit}
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="operate" active="runs" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="runs" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
 <div style="flex-grow: 1"><h1 class="title" style="margin: 0">Runs</h1>
 <p class="small muted" style="margin: 4px 0 0">Every command Machinarchy ran or will run, newest first. Schedules and workflows show here too.</p></div>
-<a href="Run.dc.html" class="mx-btn" style="text-decoration: none">Run on hosts</a>
+<a href="RunNew.dc.html" class="mx-btn" style="text-decoration: none">Run on hosts</a>
 </header>
 <div style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><button type="button" class="chip chip-on">All</button><button type="button" class="chip">Running <span class=mx-count>1</span></button><button type="button" class="chip">Waiting <span class=mx-count>1</span></button><button type="button" class="chip">Failed <span class=mx-count>2</span></button><button type="button" class="chip">Started by me</button></div>
 <div role="table" aria-label="Runs" class="card" style="overflow: hidden">

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api } from "../api";
 
 // The sidebar's foot: whether the server is ready, and which release it runs.
@@ -11,14 +12,15 @@ export function ServerStatus() {
   });
   let lamp = "idle";
   let text = "Checking server…";
+  let release = "";
   if (status.isError) [lamp, text] = ["danger", "Server not reachable"];
   else if (status.data) {
     const { ready, version } = status.data;
-    const release = /^\d/.test(version) ? `v${version}` : version;
-    [lamp, text] = ready ? ["ok", `Server ok · ${release}`] : ["danger", "Server not ready"];
+    if (ready) [lamp, text, release] = ["ok", "Server ok", /^\d/.test(version) ? `v${version}` : version];
+    else [lamp, text] = ["danger", "Server not ready"];
   }
   return (
-    <div className="side-item side-status" title={text}>
+    <Link to="/settings/server" className="side-status" title={release ? `${text}, ${release}` : text}>
       <span className={`lamp lamp-${lamp}`} aria-hidden="true">
         <span className="eyes">
           <span className="eye" />
@@ -26,6 +28,7 @@ export function ServerStatus() {
         </span>
       </span>
       <span className="side-label">{text}</span>
-    </div>
+      {release && <span className="side-release">{release}</span>}
+    </Link>
   );
 }

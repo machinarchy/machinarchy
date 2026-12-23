@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
@@ -114,9 +115,37 @@ func testSessions(t *testing.T, f *fixture) {
 
 	// A password change stores the hash and ends every session at once.
 	a3 := newSession(alice, now.Add(2*time.Second), time.Hour)
-	n, err := f.stores.Sessions.ChangePassword(ctx, alice.ID, "new-hash", now)
-	if err != nil || n != 2 {
-		t.Fatalf("password change = %d, %v; want alice's 2 active sessions revoked", n, err)
+	newToken := func(user *domain.User, name string, ttl time.Duration) string {
+		t.Helper()
+		hash := fmt.Sprintf("%064x", sha256.Sum256([]byte(user.Username+name)))
+		expires := now.Add(ttl)
+		if err := f.stores.Access.CreateAPIToken(ctx, &domain.APIToken{UserID: user.ID, WorkspaceID: user.WorkspaceID, Name: name,
+			Role: domain.RoleReader, TokenHash: hash, CreatedAt: now.Add(-2 * time.Hour), ExpiresAt: &expires}); err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	live, bobs := newToken(alice, "live", time.Hour), newToken(bob, "live", time.Hour)
+	newToken(alice, "expired", -time.Hour) // neither counted nor revoked
+	change, err := f.stores.Sessions.ChangePassword(ctx, alice.ID, "kept-hash", false, now)
+	if err != nil || change != (domain.PasswordChange{RevokedSessions: 2, LiveTokens: 1}) {
+		t.Fatalf("password change = %+v, %v; want alice's 2 active sessions revoked, 1 token left", change, err)
+	}
+	if _, err := f.stores.Access.ResolveAPIToken(ctx, live); err != nil {
+		t.Fatalf("a password change ended a token nobody asked about: %v", err)
+	}
+	change, err = f.stores.Sessions.ChangePassword(ctx, alice.ID, "new-hash", true, now)
+	if err != nil || change != (domain.PasswordChange{RevokedTokens: 1}) {
+		t.Fatalf("password change with tokens = %+v, %v; want 1 token revoked", change, err)
+	}
+	if _, err := f.stores.Access.ResolveAPIToken(ctx, live); !errors.Is(err, domain.ErrAPITokenNotFound) {
+		t.Fatalf("the token survived revokeTokens: %v", err)
+	}
+	if _, err := f.stores.Access.ResolveAPIToken(ctx, bobs); err != nil {
+		t.Fatalf("another user's token was revoked: %v", err)
+	}
+	if countAudit(domain.AuditAPITokenRevoked) != 1 {
+		t.Fatal("the revoked token was not audited once")
 	}
 	for _, id := range []string{a2, a3} {
 		if _, err := f.stores.Sessions.GetSessionRole(ctx, id, alice.ID, alice.WorkspaceID, now); !errors.Is(err, domain.ErrSessionNotFound) {
@@ -126,10 +155,10 @@ func testSessions(t *testing.T, f *fixture) {
 	if stored, err := f.stores.Users.GetUserByUsername(ctx, "alice"); err != nil || stored.PasswordHash != "new-hash" {
 		t.Fatalf("stored hash = %v", err)
 	}
-	if countAudit(domain.AuditPasswordChanged) != 1 {
+	if countAudit(domain.AuditPasswordChanged) != 2 {
 		t.Fatal("the password change was not audited")
 	}
-	if _, err := f.stores.Sessions.ChangePassword(ctx, 999999, "x", now); !errors.Is(err, domain.ErrUserNotFound) {
+	if _, err := f.stores.Sessions.ChangePassword(ctx, 999999, "x", true, now); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Fatalf("password change for no user = %v", err)
 	}
 
@@ -179,7 +208,7 @@ func testSessions(t *testing.T, f *fixture) {
 	expiredOld := insert(alice, old, time.Time{})
 	revokedOld := insert(bob, now.Add(24*time.Hour), old)
 	expiredRecent := insert(alice, recent, time.Time{})
-	n, err = pruner.PruneSessions(ctx, now.Add(-domain.SessionHistory), 1)
+	n, err := pruner.PruneSessions(ctx, now.Add(-domain.SessionHistory), 1)
 	if err != nil || n != 1 {
 		t.Fatalf("first bounded prune = %d, %v; want 1", n, err)
 	}

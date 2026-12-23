@@ -6,6 +6,7 @@ import { useQuiet } from "../quiet";
 const POSES = {
   wrench: { label: "Rivet holding a wrench", view: [14, 70, 140, 146] },
   banner: { label: "Rivet holding the Machinarchy banner", view: [10, 4, 186, 212] },
+  rest: { label: "Rivet resting on a crate", view: [14, 46, 140, 172] },
 } as const;
 
 // The banner's emblem is the small logo (ADR-109): the M in its gear ring.
@@ -32,43 +33,72 @@ export function Rivet({ pose = "wrench", size = 120 }: { pose?: keyof typeof POS
           </g>
         </>
       )}
-      {/* body */}
-      <rect x="44" y="132" width="60" height="62" rx="16" fill="var(--iron)" />
-      <rect x="60" y="148" width="28" height="18" rx="5" fill="var(--on-ember)" />
-      <circle cx="68" cy="157" r="3" fill="var(--ember)" />
-      <circle cx="80" cy="157" r="3" fill="var(--ok)" />
-      {pose === "banner" ? (
+      {/* Resting, he sits on a crate: body and head lie higher. */}
+      {pose === "rest" && (
         <>
-          <rect x="104" y="140" width="40" height="12" rx="6" fill="var(--iron)" />
-          <circle cx="140" cy="146" r="8" fill="var(--line-strong)" />
-        </>
-      ) : (
-        <>
-          {/* wrench and the arm holding it */}
-          <g transform="rotate(-35 128 120)" fill="var(--steel)">
-            <rect x="124" y="96" width="9" height="50" rx="3" />
-            <path d="M118 82 a14 14 0 1 0 22 0 l-5 9 h-12 z" />
-          </g>
-          <rect x="100" y="132" width="30" height="12" rx="6" fill="var(--iron)" transform="rotate(-40 104 138)" />
-          <circle cx="124" cy="122" r="7" fill="var(--line-strong)" />
+          <rect x="26" y="176" width="96" height="40" rx="3" fill="var(--rust-deep)" />
+          <path d="M26 189 H122 M26 202 H122" stroke="var(--on-ember)" strokeWidth="2" />
         </>
       )}
-      {/* other arm and legs */}
-      <rect x="22" y="146" width="26" height="12" rx="6" fill="var(--iron)" transform="rotate(30 35 152)" />
-      <rect x="52" y="192" width="14" height="18" rx="5" fill="var(--iron)" />
-      <rect x="82" y="192" width="14" height="18" rx="5" fill="var(--iron)" />
-      {/* head */}
-      <line x1="74" y1="82" x2="74" y2="96" stroke="var(--line-strong)" strokeWidth="4" strokeLinecap="round" />
-      <circle className="rivet-tip" cx="74" cy="80" r="5" fill="var(--ember)" />
-      <rect x="38" y="94" width="72" height="44" rx="18" fill="var(--iron)" stroke="var(--line-strong)" strokeWidth="2.5" />
-      <rect x="46" y="104" width="56" height="22" rx="11" fill="var(--on-ember)" />
-      <g className="rivet-eyes">
-        <circle cx="62" cy="115" r="6" fill="var(--ember)" />
-        <circle cx="86" cy="115" r="6" fill="var(--ember)" />
-        <circle cx="64" cy="113" r="1.8" fill="var(--ember-text)" />
-        <circle cx="88" cy="113" r="1.8" fill="var(--ember-text)" />
+      <g transform={pose === "rest" ? "translate(0,-26)" : undefined}>
+        {/* body */}
+        <rect x="44" y="132" width="60" height="62" rx="16" fill="var(--iron)" />
+        <rect x="60" y="148" width="28" height="18" rx="5" fill="var(--on-ember)" />
+        <circle cx="68" cy="157" r="3" fill="var(--ember)" />
+        <circle cx="80" cy="157" r="3" fill="var(--ok)" />
+        {pose === "rest" ? (
+          <rect x="100" y="146" width="26" height="12" rx="6" fill="var(--iron)" transform="rotate(-30 113 152)" />
+        ) : pose === "banner" ? (
+          <>
+            <rect x="104" y="140" width="40" height="12" rx="6" fill="var(--iron)" />
+            <circle cx="140" cy="146" r="8" fill="var(--line-strong)" />
+          </>
+        ) : (
+          <>
+            {/* wrench and the arm holding it */}
+            <g transform="rotate(-35 128 120)" fill="var(--steel)">
+              <rect x="124" y="96" width="9" height="50" rx="3" />
+              <path d="M118 82 a14 14 0 1 0 22 0 l-5 9 h-12 z" />
+            </g>
+            <rect x="100" y="132" width="30" height="12" rx="6" fill="var(--iron)" transform="rotate(-40 104 138)" />
+            <circle cx="124" cy="122" r="7" fill="var(--line-strong)" />
+          </>
+        )}
+        {/* other arm and legs */}
+        <rect x="22" y="146" width="26" height="12" rx="6" fill="var(--iron)" transform="rotate(30 35 152)" />
+        {pose !== "rest" && (
+          <>
+            <rect x="52" y="192" width="14" height="18" rx="5" fill="var(--iron)" />
+            <rect x="82" y="192" width="14" height="18" rx="5" fill="var(--iron)" />
+          </>
+        )}
+        {/* head */}
+        <line x1="74" y1="82" x2="74" y2="96" stroke="var(--line-strong)" strokeWidth="4" strokeLinecap="round" />
+        <circle className="rivet-tip" cx="74" cy="80" r="5" fill="var(--ember)" />
+        <rect x="38" y="94" width="72" height="44" rx="18" fill="var(--iron)" stroke="var(--line-strong)" strokeWidth="2.5" />
+        <rect x="46" y="104" width="56" height="22" rx="11" fill="var(--on-ember)" />
+        {pose === "rest" ? (
+          <path d="M56 116 q6 4 12 0 M80 116 q6 4 12 0" fill="none" stroke="var(--ember)" strokeWidth="3" strokeLinecap="round" />
+        ) : (
+          <g className="rivet-eyes">
+            <circle cx="62" cy="115" r="6" fill="var(--ember)" />
+            <circle cx="86" cy="115" r="6" fill="var(--ember)" />
+            <circle cx="64" cy="113" r="1.8" fill="var(--ember-text)" />
+            <circle cx="88" cy="113" r="1.8" fill="var(--ember-text)" />
+          </g>
+        )}
+        <circle cx="102" cy="131" r="2.4" fill="var(--rust)" />
       </g>
-      <circle cx="102" cy="131" r="2.4" fill="var(--rust)" />
+      {pose === "rest" && (
+        <>
+          <rect x="52" y="166" width="14" height="16" rx="5" fill="var(--iron)" />
+          <rect x="82" y="166" width="14" height="16" rx="5" fill="var(--iron)" />
+          <g fill="var(--steel)" fontFamily="var(--font-display)" fontWeight="600">
+            <text x="118" y="92" fontSize="16">z</text>
+            <text x="132" y="74" fontSize="22">z</text>
+          </g>
+        </>
+      )}
     </svg>
   );
 }

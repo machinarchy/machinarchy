@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Host } from "../api";
+import { useRecentHosts } from "../recent";
 import { runLook, shortRun, taskName } from "../run/states";
 import { hostState } from "../status";
 import { Dialog } from "./Dialog";
@@ -26,25 +27,33 @@ const pages = [
   { name: "Settings: Server", to: "/settings/server" },
 ];
 
-type Found = { name: string; to: string; kind: "Host" | "Run" | "Page"; host?: Host; id?: string; state?: string; text?: string };
-const groupName = { Host: "Hosts", Run: "Runs", Page: "Pages" };
+type Found = { name: string; to: string; kind: "Recent" | "Host" | "Run" | "Page"; host?: Host; id?: string; state?: string; text?: string };
+const groupName = { Recent: "Recently opened", Host: "Hosts", Run: "Runs", Page: "Pages" };
 
-export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void }) {
+export function Palette({ hosts, phone, onClose }: { hosts: Host[]; phone: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const wanted = text.trim().toLowerCase();
   // The newest runs only: the Runs page has the rest. A failed read leaves hosts and pages searchable.
   const runs = useQuery({ queryKey: ["palette-runs"], queryFn: () => api.runs(""), staleTime: 10_000 });
-  const found: Found[] = [
-    ...hosts.map((h): Found => ({ name: h.metadata.name, to: `/hosts/${h.metadata.id}`, kind: "Host", host: h })),
-    ...(runs.data?.items ?? []).map(
-      (r): Found => ({ name: taskName(r.task), to: `/runs/${r.id}`, kind: "Run", id: r.id, state: r.state, text: `${taskName(r.task)} ${r.task} r-${r.id} ${r.state}` }),
-    ),
-    ...pages.map((p): Found => ({ ...p, kind: "Page" })),
-  ]
-    .filter((item) => (item.text ?? item.name).toLowerCase().includes(wanted))
-    .slice(0, 12);
+  // Only the hosts the API gives this person: one they can no longer see drops out.
+  const recent = useRecentHosts().flatMap((id) => hosts.find((h) => h.metadata.id === id) ?? []);
+  const asHost = (kind: "Recent" | "Host") => (h: Host): Found => ({ name: h.metadata.name, to: `/hosts/${h.metadata.id}`, kind, host: h });
+  const pageItems = pages.map((p): Found => ({ ...p, kind: "Page" }));
+  // Nothing typed: back to where you were. Otherwise everything that matches.
+  const found: Found[] =
+    !wanted && recent.length > 0
+      ? [...recent.map(asHost("Recent")), ...pageItems]
+      : [
+          ...hosts.map(asHost("Host")),
+          ...(runs.data?.items ?? []).map(
+            (r): Found => ({ name: taskName(r.task), to: `/runs/${r.id}`, kind: "Run", id: r.id, state: r.state, text: `${taskName(r.task)} ${r.task} r-${r.id} ${r.state}` }),
+          ),
+          ...pageItems,
+        ]
+          .filter((item) => (item.text ?? item.name).toLowerCase().includes(wanted))
+          .slice(0, 12);
   const go = (to: string) => {
     onClose();
     navigate(to);
@@ -52,33 +61,52 @@ export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void
 
   return (
     <Dialog label="Search or jump to" className="palette" onClose={onClose}>
-      <input
-        data-autofocus
-        className="field"
-        aria-label="Search hosts and pages"
-        placeholder="Search or jump to…"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setAt(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setAt((i) => (i + (e.key === "ArrowDown" ? 1 : found.length - 1)) % Math.max(found.length, 1));
-          }
-          if (e.key === "Enter" && found[at]) go(found[at].to);
-        }}
-      />
+      <div className="palette-head">
+        <input
+          data-autofocus
+          className="field"
+          aria-label="Search hosts and pages"
+          placeholder="Search or jump to…"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setAt((i) => (i + (e.key === "ArrowDown" ? 1 : found.length - 1)) % Math.max(found.length, 1));
+            }
+            if (e.key === "Enter" && found[at]) {
+              // Closing puts the focus back on the button that opened the search,
+              // and the same Enter would press it again.
+              e.preventDefault();
+              go(found[at].to);
+            }
+          }}
+        />
+        {/* A phone has no Esc key, and the window covers the whole screen. */}
+        {phone && (
+          <button type="button" className="btn palette-close" onClick={onClose}>
+            Close
+          </button>
+        )}
+      </div>
       <ul className="palette-list">
         {found.map((item, i) => (
           <li key={item.to}>
             {(i === 0 || found[i - 1].kind !== item.kind) && (
               <p className="palette-group label">{groupName[item.kind]}</p>
             )}
-            <button type="button" className={i === at ? "palette-item selected" : "palette-item"} onClick={() => go(item.to)}>
+            <button
+              type="button"
+              className={i === at ? "palette-item selected" : "palette-item"}
+              // The arrows can mark a row below the edge of the list.
+              ref={i === at ? (row) => row?.scrollIntoView?.({ block: "nearest" }) : undefined}
+              onClick={() => go(item.to)}
+            >
               <span>
-                <span className={item.kind === "Host" ? "mono" : ""}>{item.name}</span>
+                <span className={item.host ? "mono" : ""}>{item.name}</span>
                 {item.host && <HostLabels host={item.host} />}
                 {item.id && <span className="small muted mono"> {shortRun(item.id)}</span>}
               </span>

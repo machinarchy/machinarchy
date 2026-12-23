@@ -8177,7 +8177,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the current password, stores the new one (12–72 bytes) and revokes every login session of the caller, including this one: log in again. API tokens are not affected.",
+                "description": "Checks the current password, stores the new one (12–72 bytes) and revokes every login session of the caller, including this one: log in again. API tokens stay valid unless revokeTokens is true; the answer counts those that still work.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8190,7 +8190,7 @@
                 "summary": "Change my password",
                 "parameters": [
                     {
-                        "description": "Current and new password",
+                        "description": "Current and new password, and whether to end the API tokens",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -8203,7 +8203,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/auth.PasswordChangeResponse"
                         }
                     },
                     "400": {
@@ -10399,6 +10399,26 @@
                 },
                 "newPassword": {
                     "type": "string"
+                },
+                "revokeTokens": {
+                    "description": "RevokeTokens ends the caller's API tokens too; off by default.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "auth.PasswordChangeResponse": {
+            "type": "object",
+            "properties": {
+                "liveTokens": {
+                    "description": "LiveTokens is how many of the caller's API tokens still work.",
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "revokedTokens": {
+                    "description": "RevokedTokens is how many API tokens this change ended.",
+                    "type": "integer"
                 }
             }
         },

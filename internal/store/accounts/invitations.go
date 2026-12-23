@@ -215,6 +215,10 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 		return user, nil
 	}
 
+	replaced, err := s.releaseByEmail(ctx, tx, email)
+	if err != nil {
+		return nil, err
+	}
 	created := now.UTC()
 	userID, err := insertID(ctx, tx, s.bind(`INSERT INTO users (username, email, password_hash, created_at)
 		VALUES (?, NULLIF(?, ''), ?, ?)`), username, email, passwordHash, sqldialect.Time(created))
@@ -232,7 +236,8 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	if err := s.appendAudit(auditCtx, tx, domain.AuditEvent{
 		WorkspaceID: workspaceID, Action: domain.AuditMemberJoined,
 		TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(userID),
-		Details: map[string]string{"username": username, "email": email, "role": role, "invitation_id": fmt.Sprint(id)},
+		Details: replacedDetail(map[string]string{"username": username, "email": email, "role": role,
+			"invitation_id": fmt.Sprint(id)}, replaced),
 	}); err != nil {
 		return nil, err
 	}

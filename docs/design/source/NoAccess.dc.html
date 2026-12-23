@@ -28,13 +28,13 @@ input,select,button{font:inherit}
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="settings" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" settings="{{ true }}" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="settings" active="settings" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="server" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-<header><h1 class="title" style="margin: 0">Settings</h1>
+<header><h1 class="title" style="margin: 0">Server</h1>
 <p class="small muted" style="margin: 4px 0 0">Settings that change while the server runs.</p></header>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent)">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color: var(--accent-text)"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>

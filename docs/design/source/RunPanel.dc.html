@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run on hosts, the new window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+
+* { color-scheme: dark; scrollbar-width: thin; }
+[data-theme="light"] * { color-scheme: light; }
+.rn{--soft:10px}
+.rn button{font:inherit}
+.rn .lab{margin:0;font-size:14px;line-height:20px;font-weight:600}
+.rn .mono{font-family:var(--font-mono)}
+.rn .q{color:var(--ink-muted)}
+.rn .txt{background:transparent;border:0;padding:4px 8px;margin:-4px -8px;border-radius:6px;color:var(--accent-text);font-size:13px;cursor:pointer}
+.rn .txt:hover{background:var(--surface-raised)}
+.rn .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:transparent;border:0;border-radius:8px;color:var(--ink-muted);cursor:pointer;flex:none}
+.rn .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.rn .cmd{display:flex;align-items:center;gap:10px;min-height:50px;box-sizing:border-box;padding:0 8px 0 14px;border:1px solid var(--line-strong);border-radius:var(--soft);background:var(--ground);color:var(--ink-muted)}
+.rn .cmd:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.rn .cmd input{flex:1 1 auto;min-width:0;height:48px;border:0;outline:0;background:transparent;color:var(--ink);font-family:var(--font-mono);font-size:15px}
+.rn input::placeholder{color:var(--ink-muted);opacity:1}
+.rn .pick{width:100%;box-sizing:border-box;height:38px;display:flex;align-items:center;gap:12px;padding:0 14px;border:0;background:transparent;color:var(--ink);text-align:left;font-size:14px;cursor:pointer}
+.rn .pick:hover,.rn .pick:focus-visible{background:var(--select-soft);outline:0}
+.rn .pick .q{margin-left:auto;font-size:13px;white-space:nowrap}
+.rn .part{display:inline-block;padding:1px 7px;border:1px solid var(--line-strong);border-radius:5px;font-family:var(--font-mono);font-size:13px;line-height:22px;color:var(--ink);background:var(--ground)}
+.rn .part0{border-color:transparent;background:var(--select-soft);font-weight:500}
+.rn .box{border:1px solid var(--line);border-radius:var(--soft);background:var(--ground)}
+.rn .row{display:flex;align-items:center;gap:12px;min-height:40px;box-sizing:border-box;padding:0 14px}
+.rn .row+.row{border-top:1px solid var(--line)}
+.rn label.row{cursor:pointer}
+.rn label.row:hover{background:var(--surface-raised)}
+.rn label.row:has(input:checked){background:var(--select-soft)}
+.rn input[type=checkbox].ck{width:16px;height:16px;margin:0;accent-color:var(--select);flex:none}
+.rn .st{font-size:13px;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
+.rn .fld{height:40px;box-sizing:border-box;width:100%;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font-family:var(--font-mono);font-size:14px}
+.rn button:focus-visible,.rn .fld:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.rn .go[disabled]{opacity:.45;cursor:default;filter:none}
+.rn .gate{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--soft);background:var(--ground)}
+.rn .gate>span:first-child{align-self:flex-start}
+.rn .gate.on{border-color:var(--select)}
+.rn .gate.must{border-color:transparent;background:var(--attention-soft)}
+.rn .gate.must .q{color:var(--ink)}
+.rn .why{position:relative;display:inline-flex}
+.rn .tip{position:absolute;z-index:5;bottom:100%;left:-120px;width:360px;padding-bottom:10px;cursor:default}
+.rn .tipbox{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line-strong);border-radius:var(--soft);background:var(--surface-raised);box-shadow:var(--shadow-raised);color:var(--ink);font-size:13px;line-height:19px;font-weight:400}
+.rn .tipbox strong{font-size:14px;line-height:20px;font-weight:600}
+.rn .bar{height:5px;border-radius:999px;background:var(--line);transition:background-color .25s ease}
+.rn .bad{border:1px solid var(--line);border-left:3px solid var(--danger);border-radius:var(--soft);background:var(--ground);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.rn .bad.dunno{border-left-color:var(--attention)}
+.rn .bad pre{margin:0;padding:12px 14px;border-radius:8px;background:var(--surface);font-size:13px;line-height:20px;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.rn .bad p{margin:0;font-size:14px;line-height:21px}
+.rn .bad .do{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;line-height:20px}.rn .bad .do a{color:var(--accent-text)}
+.rn .good{width:100%;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.rn .again{display:flex;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--soft);background:var(--ground);font-size:14px;line-height:20px}
+/* a phone: the window is the screen */
+.rn.ph *{scrollbar-width:none}
+.rn.ph .top{flex:none;padding:0 4px 0 16px!important;height:56px!important}.rn.ph .top .ib{width:44px;height:44px}
+.rn.ph .body{padding:18px 16px 20px!important;gap:22px!important}
+.rn.ph .foot{padding:12px 16px 20px!important}
+.rn.ph .acts{flex-wrap:wrap}.rn.ph .acts .sp,.rn.ph .acts .cli{display:none}.rn.ph .acts .mx-btn{flex:1 1 0!important;height:48px;justify-content:center;font-size:15px;white-space:nowrap}.rn.ph .acts .go{flex:2 1 0!important}
+.rn.ph .acts .say{flex:1 0 100%}.rn.ph .acts .wide{order:-1;flex:1 0 100%!important}.rn.ph .acts:has(.wide) .mx-btn:not(.wide){flex:1 1 0!important}
+.rn.ph .cmd input,.rn.ph .fld{font-size:16px!important}.rn.ph .cmd .ib{width:44px;height:44px}.rn.ph .cmd{padding:0 2px 0 12px!important;gap:8px!important}.rn.ph .cmd .ib{width:40px}
+.rn.ph .pick{height:auto;min-height:48px;flex-wrap:wrap;gap:0 12px;padding:6px 14px}.rn.ph .pick .q{margin-left:28px;width:100%;font-size:12px;line-height:16px}
+.rn.ph .row{min-height:48px}.rn.ph .row .tag{display:none}.rn.ph label.row .st{margin-left:auto}
+.rn.ph .txt{padding:12px;margin:-12px}
+.rn.ph .mx-chip{height:36px}.rn.ph .mx-info{width:24px!important;height:24px!important;position:relative}.rn.ph .mx-info::after{content:"";position:absolute;inset:-11px}
+.rn.ph .lock{flex-wrap:wrap;gap:2px 12px;padding:10px 8px 10px 14px}.rn.ph .lock .nm{width:auto!important;flex:1 0 calc(100% - 40px)}.rn.ph .lock .st{margin-left:28px}
+.rn.ph .bad{padding:14px}
+@media (prefers-reduced-motion: reduce){.rn .bar{transition:none}}
+</style>
+</helmet>
+<div class="rn {{size}}" role="dialog" aria-labelledby="rn-t" style="box-sizing: border-box; width: {{wide}}px; height: {{high}}px; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line-strong); font-family: var(--font-sans); color: var(--ink)">
+<header class="top" style="display: flex; align-items: center; gap: 12px; height: 60px; box-sizing: border-box; padding: 0 16px 0 24px; border-bottom: 1px solid var(--line)">
+<h2 id="rn-t" style="margin: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 600">{{title}}</h2>
+<span class="q" style="font-size: 13px; flex-grow: 1">production</span>
+<button type="button" class="ib" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</header>
+
+<sc-if value="{{form}}" hint-placeholder-val="{{true}}">
+<div class="body" style="flex: 1 1 auto; min-height: 0; overflow: auto; padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 26px">
+
+<sc-if value="{{again}}" hint-placeholder-val="{{false}}"><div class="again"><span class="q" style="display: flex; padding-top: 1px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"></path></svg></span><span><strong style="font-weight: 600">{{again.head}}</strong><br><span class="q" style="font-size: 13px">{{again.say}}</span></span></div></sc-if>
+<section aria-label="What to run" style="display: flex; flex-direction: column; gap: 10px">
+<h3 class="lab">What</h3>
+<sc-if value="{{typing}}" hint-placeholder-val="{{true}}">
+<div class="cmd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12.5 17H19"></path></svg><input aria-label="Command or template" placeholder="{{hint}}" spellcheck="false" autocomplete="off" value="{{text}}" onChange="{{type}}" onFocus="{{openList}}"><sc-if value="{{text}}" hint-placeholder-val="{{false}}"><button type="button" class="ib" aria-label="Clear the command" onClick="{{clear}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></div>
+</sc-if>
+<sc-if value="{{tpl}}" hint-placeholder-val="{{false}}">
+<div class="cmd"><span style="display: flex; color: var(--select)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg></span><span style="flex-grow: 1; color: var(--ink); font-size: 15px; font-weight: 600">{{tpl.name}} <span class="q" style="font-size: 13px; font-weight: 400">template, revision {{tpl.rev}}</span></span><button type="button" class="ib" aria-label="Choose something else" onClick="{{clear}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px">{{tpl.label}}<input class="fld" spellcheck="false" value="{{param}}" onChange="{{setParam}}"></label>
+</sc-if>
+<sc-if value="{{list}}" hint-placeholder-val="{{true}}">
+<div class="box" role="listbox" aria-label="Commands and templates" style="overflow: hidden; padding: 6px 0">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div style="padding: 8px 14px 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted)">{{g.head}}</div>
+<sc-for list="{{g.items}}" as="i" hint-placeholder-count="3">
+<button type="button" class="pick" role="option" aria-selected="false" onClick="{{i.pick}}"><span style="display: flex; color: var(--ink-muted)"><sc-if value="{{i.clock}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.6V12l3 2.2"></path></svg></sc-if><sc-if value="{{i.tpl}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg></sc-if><sc-if value="{{i.look}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg></sc-if></span><span style="{{i.face}}">{{i.say}}</span><span class="q">{{i.more}}</span></button>
+</sc-for>
+</sc-for>
+<sc-if value="{{nothing}}" hint-placeholder-val="{{false}}"><div class="q" style="padding: 10px 14px; font-size: 13px">Nothing you used before starts like this. Press Enter to use it as typed.</div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{shell}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; line-height: 18px; color: var(--attention-text)">No shell runs here, so {{shell}} is passed on as plain text. Run one program at a time.</p></sc-if>
+</section>
+
+<section aria-label="Where to run it" style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline"><h3 class="lab" style="flex-grow: 1">Where</h3><button type="button" class="txt" aria-expanded="{{hostsOpen}}" onClick="{{toggleHosts}}">{{hostsWord}}</button></div>
+<sc-if value="{{hostsShut}}" hint-placeholder-val="{{true}}">
+<div class="box row" style="min-height: 48px"><span class="mx-lamp mx-lamp-ok" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span class="mono" style="font-size: 14px; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{names}}</span><span class="q" style="font-size: 13px; white-space: nowrap">{{hostsSay}}</span></div>
+</sc-if>
+<sc-if value="{{hostsOpen}}" hint-placeholder-val="{{false}}">
+<div class="cmd" style="min-height: 42px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg><input aria-label="Find hosts by name or tag" placeholder="Find by name or tag" spellcheck="false" value="{{query}}" onChange="{{find}}" style="height: 40px; font-size: 14px"></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{tags}}" as="t" hint-placeholder-count="4"><button type="button" class="mx-chip" aria-pressed="{{t.on}}" onClick="{{t.pick}}"><span class="mono" style="font-size: 12px">{{t.say}}</span><span class="q" style="font-size: 12px">{{t.n}}</span></button></sc-for></div>
+<div class="box" style="overflow: hidden">
+<sc-if value="{{all}}" hint-placeholder-val="{{true}}"><label class="row" style="background: var(--surface)"><input type="checkbox" class="ck" checked="{{all.on}}" onChange="{{all.flip}}"><span style="font-size: 14px">{{all.say}}</span></label></sc-if>
+<sc-for list="{{ready}}" as="h" hint-placeholder-count="5"><label class="row"><input type="checkbox" class="ck" checked="{{h.on}}" onChange="{{h.flip}}"><span class="mono" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><span class="q tag" style="margin-left: auto; font-size: 13px">{{h.tag}}</span></label></sc-for>
+<sc-if value="{{locked}}" hint-placeholder-val="{{true}}"><div class="row" style="min-height: 32px; font-size: 12px; font-weight: 500; color: var(--ink-muted); background: var(--surface); border-top: 1px solid var(--line)">Can't run now</div>
+<sc-for list="{{locked}}" as="h" hint-placeholder-count="2"><div class="row lock" style="border-top: 1px solid var(--line)"><span class="q" style="display: flex; width: 16px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span><span class="mono q nm" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><a href="{{h.href}}" style="margin-left: auto; font-size: 13px; color: var(--accent-text)">{{h.fix}}</a><span class="why" onMouseEnter="{{h.show}}" onMouseLeave="{{h.hide}}"><button type="button" class="mx-info" style="width: 20px; height: 20px; font-size: 11px" aria-label="{{h.why}}" aria-expanded="{{h.open}}" onClick="{{h.show}}" onFocus="{{h.show}}" onBlur="{{h.hide}}" onKeyDown="{{h.key}}">i</button><sc-if value="{{h.tipBy}}" hint-placeholder-val="{{false}}"><span class="tip" style="left: auto; right: 0; width: 320px"><span role="tooltip" class="tipbox"><strong>{{h.why}}</strong><sc-for list="{{h.full}}" as="f" hint-placeholder-count="2"><span>{{f}}</span></sc-for></span></span></sc-if></span><sc-if value="{{h.tipIn}}" hint-placeholder-val="{{false}}"><span class="tipbox" role="status" style="flex: 1 0 100%; margin: 8px 6px 4px 0; box-sizing: border-box"><strong>{{h.why}}</strong><sc-for list="{{h.full}}" as="f" hint-placeholder-count="2"><span>{{f}}</span></sc-for></span></sc-if></div></sc-for></sc-if>
+</div>
+</sc-if>
+</section>
+
+<section aria-label="How to run it" style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline"><h3 class="lab" style="flex-grow: 1">How</h3><button type="button" class="txt" aria-expanded="{{howOpen}}" onClick="{{toggleHow}}">{{howWord}}</button></div>
+<sc-if value="{{howShut}}" hint-placeholder-val="{{true}}"><p class="q" style="margin: 0; font-size: 14px; line-height: 20px">{{howSay}}</p></sc-if>
+<sc-if value="{{howOpen}}" hint-placeholder-val="{{false}}">
+<div class="box" style="padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<label style="display: flex; align-items: center; gap: 16px; font-size: 14px"><span style="flex-grow: 1">Hosts at once <span class="q" style="font-size: 13px">{{paceMost}}</span></span><input class="fld" inputmode="numeric" placeholder="{{paceUsual}}" value="{{pace}}" onChange="{{setPace}}" style="width: 88px; text-align: right"><span class="q" style="width: 58px">hosts</span></label>
+<label style="display: flex; align-items: center; gap: 16px; font-size: 14px"><span style="flex-grow: 1">Stop on a host after</span><input class="fld" inputmode="numeric" value="{{limit}}" onChange="{{setLimit}}" style="width: 88px; text-align: right"><span class="q" style="width: 58px">seconds</span></label>
+<x-import component-from-global-scope="Machinarchy.Switch" label="Show the output while it runs" checked="{{live}}" on-change="{{setLive}}"></x-import>
+</div>
+</sc-if>
+</section>
+</div>
+
+<footer class="foot" style="padding: 16px 24px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--line-strong); background: var(--surface-raised)">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{can}}" hint-placeholder-val="{{false}}"><div aria-label="Exactly what will run" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 96px; overflow: auto; font-size: 14px; line-height: 24px"><span>Runs</span><sc-for list="{{parts}}" as="p" hint-placeholder-count="3"><span class="{{p.cls}}">{{p.t}}</span></sc-for><span>on <strong style="font-weight: 600">{{count}}</strong></span></div></sc-if>
+<sc-if value="{{cannot}}" hint-placeholder-val="{{true}}"><p class="q" style="margin: 0; font-size: 14px; line-height: 22px">{{cannot}}</p></sc-if>
+</div>
+<sc-if value="{{gate}}" hint-placeholder-val="{{true}}"><div class="gate {{gate.tone}}">
+<span style="flex: none; padding-top: 2px"><span class="{{gate.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span>
+<div style="flex: 1 1 auto; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px">
+<label for="rn-ask" style="font-size: 14px; line-height: 20px; font-weight: 600">{{gate.title}}</label>
+<span class="why" onMouseEnter="{{tipOn}}" onMouseLeave="{{tipOff}}">
+<button type="button" class="mx-info" style="width: 20px; height: 20px; font-size: 11px" aria-label="{{gate.why}}" aria-expanded="{{tipSay}}" aria-describedby="rn-why" onClick="{{tipOn}}" onFocus="{{tipOn}}" onBlur="{{tipOff}}" onKeyDown="{{tipKey}}">i</button>
+<sc-if value="{{tipBy}}" hint-placeholder-val="{{false}}"><span class="tip"><span id="rn-why" role="tooltip" class="tipbox"><strong>{{gate.why}}</strong><sc-for list="{{gate.full}}" as="f" hint-placeholder-count="2"><span>{{f}}</span></sc-for></span></span></sc-if>
+</span>
+</div>
+<div class="q" style="font-size: 13px; line-height: 18px">{{gate.short}}<sc-if value="{{gate.add}}" hint-placeholder-val="{{false}}"> <a href="Members.dc.html">Add a second owner</a></sc-if></div><sc-if value="{{tipIn}}" hint-placeholder-val="{{false}}"><div role="status" style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; line-height: 19px"><sc-for list="{{gate.full}}" as="f" hint-placeholder-count="2"><span>{{f}}</span></sc-for></div></sc-if>
+</div>
+<sc-if value="{{mayAsk}}" hint-placeholder-val="{{true}}"><input id="rn-ask" type="checkbox" role="switch" class="mx-switch-track" checked="{{ask}}" onChange="{{flipAsk}}"></sc-if>
+</div></sc-if>
+<div class="acts" style="display: flex; align-items: center; gap: 8px">
+<button type="button" class="mx-btn mx-btn-ghost cli" style="margin-left: -12px; padding: 0 12px; gap: 8px" disabled="{{cannotFlag}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h8l2 2v9H9zM5 15V4h10"></path></svg>Copy as CLI</button>
+<span class="sp" style="flex-grow: 1"></span>
+<button type="button" class="mx-btn mx-btn-ghost">Cancel</button>
+<button type="button" class="mx-btn mx-btn-primary go" disabled="{{cannotFlag}}" onClick="{{go}}">{{button}}</button>
+</div>
+</footer>
+</sc-if>
+
+<sc-if value="{{after}}" hint-placeholder-val="{{false}}">
+<div class="body" style="flex: 1 1 auto; min-height: 0; overflow: auto; padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="mono" style="font-size: 15px; line-height: 22px; overflow-wrap: anywhere">{{line}}</div>
+<sc-if value="{{bars}}" hint-placeholder-val="{{true}}"><div aria-hidden="true" style="{{barsStyle}}"><sc-for list="{{bars}}" as="b" hint-placeholder-count="2"><span class="bar" style="{{b.style}}"></span></sc-for></div></sc-if>
+<p class="q" role="status" style="margin: 0; font-size: 13px; line-height: 18px">{{progress}}</p>
+</div>
+<sc-if value="{{waiting}}" hint-placeholder-val="{{false}}">
+<div class="box" style="padding: 18px; display: flex; flex-direction: column; gap: 12px; background: var(--attention-soft); border-color: transparent">
+<div style="display: flex; align-items: center; gap: 10px"><span class="mx-lamp mx-lamp-attention" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><strong style="font-weight: 600; font-size: 15px">{{yes}}</strong></div>
+<p style="margin: 0; font-size: 14px; line-height: 21px">Nothing has started. They see this exact command and these hosts on their bell. If nobody answers in 1 hour, it is cancelled.{{mind}}</p>
+<button type="button" class="mx-btn mx-btn-sm" style="align-self: flex-start">Copy a link for them</button>
+</div>
+</sc-if>
+<sc-for list="{{problems}}" as="p" hint-placeholder-count="0"><section aria-label="{{p.label}}" class="bad {{p.tone}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px"><span class="mono" style="font-size: 15px; font-weight: 500">{{p.who}}</span><span class="st"><span class="{{p.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{p.state}}</span><span class="q" style="margin-left: auto; font-size: 13px">{{p.took}}</span></div>
+<p>{{p.say}}</p>
+<sc-if value="{{p.text}}" hint-placeholder-val="{{false}}"><pre class="mono" tabindex="0" aria-label="{{p.textLabel}}">{{p.text}}</pre></sc-if>
+<div class="do"><sc-for list="{{p.links}}" as="l" hint-placeholder-count="2"><a href="{{l.href}}" onClick="{{l.act}}">{{l.say}}</a></sc-for></div>
+</section></sc-for>
+<sc-if value="{{fine}}" hint-placeholder-val="{{false}}"><section class="box" aria-label="Hosts where it worked" style="overflow: hidden"><button type="button" class="row good" aria-expanded="{{fine.open}}" onClick="{{fine.flip}}"><span class="st" style="white-space: nowrap"><span class="mx-lamp mx-lamp-done" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{fine.say}}</span><span class="mono q" style="flex: 1 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{fine.who}}</span><span style="flex: none; font-size: 13px; color: var(--accent-text)">{{fine.word}}</span></button><sc-if value="{{fine.shown}}" hint-placeholder-val="{{false}}"><div class="q" style="padding: 10px 14px 14px; border-top: 1px solid var(--line); font-size: 13px">{{fine.text}}</div></sc-if></section></sc-if>
+<sc-if value="{{plain}}" hint-placeholder-val="{{true}}"><section aria-label="Hosts" class="box" style="overflow: hidden"><sc-for list="{{targets}}" as="h" hint-placeholder-count="2"><div class="row"><span class="mono" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><span class="q" style="margin-left: auto; font-size: 13px">{{h.took}}</span></div></sc-for></section></sc-if>
+<sc-for list="{{outputs}}" as="o" hint-placeholder-count="1"><section aria-label="Output" style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: baseline; gap: 10px"><h3 class="lab">{{o.head}}</h3><span class="q mono" style="font-size: 12px">{{o.who}}</span></div><pre class="box mono" style="margin: 0; padding: 14px; font-size: 13px; line-height: 21px; overflow: auto; white-space: pre">{{o.text}}</pre></section></sc-for>
+</div>
+<footer class="foot acts" style="padding: 16px 24px 18px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line-strong); background: var(--surface-raised)">
+<sc-if value="{{closing}}" hint-placeholder-val="{{true}}"><span class="q say" style="flex-grow: 1; font-size: 13px; line-height: 18px">{{closing}}</span></sc-if><sc-if value="{{silent}}" hint-placeholder-val="{{false}}"><span class="sp" style="flex-grow: 1"></span></sc-if>
+<sc-if value="{{active}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-ghost" style="white-space: nowrap; flex: none" onClick="{{back}}">Cancel the run</button></sc-if>
+<sc-if value="{{finished}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn mx-btn-ghost" style="white-space: nowrap" onClick="{{other}}">{{otherWord}}</button></sc-if>
+<a href="Live.dc.html" class="mx-btn" style="text-decoration: none; white-space: nowrap; flex: none">{{pageWord}}</a>
+<sc-if value="{{retry}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn mx-btn-primary wide" style="white-space: nowrap; flex: none" onClick="{{retry.go}}">{{retry.say}}</button></sc-if>
+</footer>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","ready","hosts","template","waiting","live","done","failed","mixed","nostart","retry"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":640,"height":1040}}'>
+// Sample data
+const HOSTS = [
+  ['web-01', 'ok', 'Healthy', 'role=web'], ['web-02', 'ok', 'Healthy', 'role=web'], ['web-03', 'ok', 'Healthy', 'role=web'],
+  ['db-primary', 'working', 'Working', 'role=db'], ['db-replica-1', 'ok', 'Healthy', 'role=db'], ['worker-03', 'ok', 'Healthy', 'role=worker'], ['edge-lviv-01', 'ok', 'Healthy', 'site=lviv'],
+].map(([name, lamp, state, tag]) => ({ name, state, tag, lamp: 'mx-lamp mx-lamp-' + lamp }));
+const LOCKED = [
+  { name: 'web-14', state: 'Key not checked', tag: 'role=web', lamp: 'mx-lamp mx-lamp-attention', fix: 'Check the key', href: 'TrustKey.dc.html', why: 'The key of web-14 is not checked', full: ['Locked, because nobody has confirmed yet that this is the right machine.', 'Next: compare its SSH key once. It takes a minute.'] },
+  { name: 'web-09', state: "Can't connect", tag: 'role=web', lamp: 'mx-lamp mx-lamp-danger', fix: 'See why', href: 'HostProblem.dc.html', why: 'web-09 refused the connection', full: ['Locked, because a run can\u2019t reach it: SSH doesn\u2019t answer on port 22.', 'Next: start SSH on the machine, then check again.'] },
+];
+const RECENT = [['systemctl restart nginx', 'yesterday'], ['df -h /var', 'yesterday'], ['journalctl -u nginx -n 50', 'Monday']];
+const TEMPLATES = [
+  { name: 'Restart a service', rev: '4', label: 'Service', def: 'nginx.service', argv: (v) => ['systemctl', 'restart', v] },
+  { name: 'Recent errors', rev: '2', label: 'Service', def: 'nginx.service', argv: (v) => ['journalctl', '-p', 'err', '-u', v] },
+  { name: 'What fills the disk', rev: '1', label: 'Folder', def: '/var', argv: (v) => ['du', '-xhd1', v] },
+];
+const SAFE = [['uptime', 'how long it is on, and the load'], ['df -h', 'free disk space'], ['free -m', 'memory']];
+const ASKS = ['systemctl', 'apt-get']; // what the server's rules hold for a second person
+const OUT = {
+  df: (n) => 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        40G   18G   20G  48% /var',
+  uptime: () => ' 10:41:02 up 12 days,  3:11,  0 users,  load average: 0.42',
+  free: () => '               total        used        free\nMem:            3919        1204        1630\nSwap:              0           0           0',
+};
+// How a run can end badly. "again": the server starts it there again on Retry (Failed, TimedOut); an unknown result is only named, because the command may have run
+const NGINX = 'Job for nginx.service failed because the control process exited with error code.\nSee "systemctl status nginx.service" and "journalctl -xeu nginx.service" for details.';
+const ENDS = {
+  failed: { hosts: ['web-01', 'web-02', 'web-03'], secs: '4 s', bad: [{ names: ['web-03'], state: 'Failed', took: 'exit code 1 · 2.1 s', say: 'The command ran and ended with an error. This is what it said:', text: NGINX, again: true }] },
+  mixed: { hosts: ['web-01', 'web-02', 'web-03', 'worker-03', 'edge-lviv-01'], secs: '1 min 2 s', bad: [
+    { names: ['web-02', 'web-03'], state: 'Failed', took: 'exit code 1', say: 'The command ran and ended with an error. Both hosts said the same:', text: NGINX, again: true },
+    { names: ['edge-lviv-01'], state: 'Timed out', took: '60 s', say: 'It was still running after 60 seconds, so it was stopped. It printed nothing.', again: true },
+    { names: ['worker-03'], state: 'Result unknown', took: '', say: 'The connection broke while the command ran. It may have finished, or not. Look at the host before you run it again.', tone: 'dunno' }] },
+  nostart: { hosts: ['web-01', 'web-02'], secs: '1 s', none: true, bad: [{ names: ['web-01', 'web-02'], state: 'Can\u2019t sign in', took: 'the command did not start', say: 'Both hosts refused the login of deploy-key, so nothing ran and nothing changed. Check that its key is still on the hosts.', again: true, fix: ['Open the access entry', 'Access.dc.html'] }] },
+};
+// As the app does it: only quotes and backslashes are read, nothing is expanded
+function split(text) {
+  const words = []; let w, q = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === q) q = ''; else w += c; }
+    else if (c === '"' || c === "'") { q = c; w = w ?? ''; }
+    else if (/\s/.test(c)) { if (w !== undefined) words.push(w); w = undefined; }
+    else w = (w ?? '') + c;
+  }
+  if (w !== undefined) words.push(w);
+  return words;
+}
+const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const v = props.view || 'start';
+    const later = ['live', 'done', 'ask', 'asked', 'free', 'free-info'].includes(v);
+    this.state = {
+      text: later ? 'df -h /var' : ['ready', 'hosts', 'waiting', 'alone', 'reader', 'reader-info', 'reader-wait', 'failed', 'mixed', 'nostart', 'retry'].includes(v) ? 'systemctl restart nginx' : '',
+      open: v === 'start', tpl: v === 'template' ? 0 : -1, param: 'nginx.service',
+      end: ENDS[v] || null, again: v === 'retry' ? { from: 3, left: [] } : null, seeFine: false,
+      picked: ENDS[v] ? ENDS[v].hosts : v === 'retry' ? ['web-03'] : v === 'hosts' ? ['web-01', 'web-02', 'web-03'] : ['web-01', 'web-02'], hostsOpen: v === 'hosts', query: v === 'hosts' ? 'role=web' : '',
+      howOpen: v === 'template', pace: '', limit: '60', live: true,
+      ask: v === 'ask' || v === 'asked', tip: v.endsWith('-info'), tipHost: v === 'hosts' ? 'web-09' : '',
+      run: v === 'waiting' || v === 'asked' || v === 'reader-wait' ? 'waiting' : v === 'live' ? 1 : v === 'done' || ENDS[v] ? 99 : null,
+    };
+    this.timers = [];
+  }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  renderVals() {
+    const phone = this.props.phone === true || this.props.phone === 'true';
+    const s = this.state, set = (o) => this.setState(o);
+    const tpl = s.tpl >= 0 ? TEMPLATES[s.tpl] : null;
+    const argv = tpl ? tpl.argv(s.param || '…') : split(s.text);
+    const line = argv.map((a) => (/^[\w./:=@%+,-]+$/.test(a) ? a : "'" + a + "'")).join(' ');
+    const n = s.picked.length;
+    const asks = ASKS.includes((argv[0] || '').split('/').pop()) ? argv[0] : false;
+    const view = this.props.view || 'start', alone = view === 'alone', reader = view.startsWith('reader');
+    const must = reader || !!asks, who = reader ? 'An owner' : 'Another owner';
+    const lampOf = (x) => 'mx-lamp mx-lamp-' + x;
+    const rest = who + ' sees this exact command and these hosts, then says yes or no. Nothing starts before that, and no answer in 1 hour cancels it.';
+    const gate = reader ? { tone: 'must', lamp: lampOf('attention'), title: 'Your role can look, not run', short: 'Ask, and an owner can start this for you.', why: 'Why you have to ask', full: ['In production your role is Reader: you see everything, but you can’t start a run. You can still prepare one here and ask.', rest] }
+      : asks && alone ? { tone: 'must', lamp: lampOf('attention'), title: 'Nobody can approve this', short: 'It needs a second owner, and you are the only one.', add: true, why: 'Why this can’t run', full: ['This server has a rule: ' + asks + ' always needs a yes from a second person.', 'You can’t approve your own run. Add a second owner, or take ' + asks + ' out of the rule in the server’s configuration.'] }
+      : asks ? { tone: 'must', lamp: lampOf('attention'), title: 'Needs approval', short: 'A rule here asks for it for ' + asks + '.', why: 'Why this needs approval', full: ['This server has a rule: ' + asks + ' always needs a yes from a second person. It counts for everyone, owners too.', rest] }
+      : alone ? false
+      : { tone: s.ask ? 'on' : '', lamp: lampOf(s.ask ? 'attention' : 'idle'), title: 'Ask for approval first', short: s.ask ? 'It starts when another owner says yes.' : 'Optional. You may run this yourself.', why: 'Ask for approval first', full: ['Turn this on when you want a second pair of eyes before anything happens.', rest, 'You can’t approve your own run.'] };
+    const cannot = !argv.length ? 'Type a command, or pick one from the list.' : !n ? 'Pick at least one host.' : false;
+
+    // the list under the command box
+    const t = s.text.trim().toLowerCase(), hit = (x) => !t || x.toLowerCase().includes(t);
+    const use = (text) => () => set({ text, tpl: -1, open: false });
+    const cmd = 'font-family: var(--font-mono); font-size: 13px;';
+    const groups = [
+      { head: 'You used lately', items: RECENT.filter((r) => hit(r[0])).map((r) => ({ say: r[0], more: r[1], clock: true, face: cmd, pick: use(r[0]) })) },
+      { head: 'Templates of your team', items: TEMPLATES.map((x, i) => [x, i]).filter(([x]) => hit(x.name)).map(([x, i]) => ({ say: x.name, more: 'asks for: ' + x.label.toLowerCase(), tpl: true, face: '', pick: () => set({ tpl: i, param: x.def, text: '', open: false }) })) },
+      { head: 'Only look, change nothing', items: SAFE.filter((r) => hit(r[0])).map((r) => ({ say: r[0], more: r[1], look: true, face: cmd, pick: use(r[0]) })) },
+    ].filter((g) => g.items.length);
+
+    // hosts
+    const q = s.query.trim().toLowerCase(), fits = (h) => !q || h.name.includes(q) || h.tag.includes(q);
+    const flip = (name) => () => set({ picked: s.picked.includes(name) ? s.picked.filter((x) => x !== name) : HOSTS.map((h) => h.name).filter((x) => x === name || s.picked.includes(x)) });
+    const ready = HOSTS.filter(fits), full = ready.length > 0 && ready.every((h) => s.picked.includes(h.name));
+    const tags = ['role=web', 'role=db', 'role=worker', 'site=lviv'].map((x) => ({ say: x, n: [...HOSTS, ...LOCKED].filter((h) => h.tag === x).length, on: s.query === x ? 'true' : 'false', pick: () => set({ query: s.query === x ? '' : x }) }));
+    const locked = LOCKED.filter(fits).map((h) => ({ ...h, tipBy: s.tipHost === h.name && !phone, tipIn: s.tipHost === h.name && phone, open: s.tipHost === h.name ? 'true' : 'false', show: () => set({ tipHost: h.name }), hide: () => set({ tipHost: '' }), key: (e) => { if (e.key === 'Escape') set({ tipHost: '' }); } }));
+
+    // after the button
+    const go = () => {
+      if (must || s.ask) return set({ run: 'waiting' });
+      set({ run: 0 });
+      s.picked.forEach((_, i) => this.timers.push(setTimeout(() => this.setState((x) => (typeof x.run === 'number' ? { run: x.run + 1 } : null)), 1100 + i * 700)));
+    };
+    const waiting = s.run === 'waiting', done = waiting ? 0 : Math.min(s.run ?? 0, n), finished = !waiting && s.run !== null && done === n;
+    const lamp = (x) => 'mx-lamp mx-lamp-' + x;
+    const targets = s.picked.map((name, i) => ({ name, ...(waiting ? { lamp: lamp('idle'), state: 'Not started', took: '' } : i < done ? { lamp: lamp('done'), state: 'Done', took: (0.8 + i * 0.3).toFixed(1) + ' s' } : { lamp: lamp('working'), state: 'Running', took: '' }) }));
+    const said = OUT[(argv[0] || '').split('/').pop()];
+    const outputs = waiting || !done ? [] : [{ head: done > 1 ? 'The same answer from ' + plural(done, 'host') : 'Answer', who: s.picked.slice(0, done).join(', '), text: said ? said() : '(no output, which is normal for this command)' }];
+    const end = finished ? s.end : null, badNames = end ? end.bad.flatMap((b) => b.names) : [], okNames = end ? s.picked.filter((x) => !badNames.includes(x)) : [];
+    const againNames = end ? end.bad.filter((b) => b.again).flatMap((b) => b.names) : [], unknown = end ? end.bad.filter((b) => !b.again).flatMap((b) => b.names) : [];
+    const fresh = { run: null, open: false, end: null, hostsOpen: false, seeFine: false, tip: false, ask: false };
+    const problems = end ? end.bad.map((b) => ({ ...b, who: b.names.join(', '), tone: b.tone || '', label: b.state + ': ' + b.names.join(', '), textLabel: 'Output from ' + b.names.join(', '), lamp: lamp(b.tone ? 'attention' : 'danger'), text: b.text || false,
+      links: [b.fix ? { say: b.fix[0], href: b.fix[1] } : { say: b.names.length > 1 ? 'Run another command there' : 'Run another command on ' + b.names[0], href: '#', act: (e) => { e.preventDefault(); set({ ...fresh, picked: b.names, text: '', tpl: -1, open: true, again: null }); } }, ...(b.names.length === 1 ? [{ say: 'Open the host', href: 'HostProblem.dc.html' }] : [])] })) : [];
+    const failedN = badNames.length - unknown.length;
+    const secs = s.limit || '60', most = s.live ? 20 : 200, usual = s.live ? 5 : 200, together = Math.min(+s.pace || usual, most);
+    return {
+      form: s.run === null, after: s.run !== null,
+      size: phone ? 'ph' : '', hint: phone ? 'Command or template' : 'Type a command, or find a template', wide: phone ? 390 : 640, high: phone ? 844 : 1040,
+      again: s.again ? { head: 'Again, only where it failed', say: 'This is a new run. The run before stays as it is.' + (s.again.left.length ? ' ' + s.again.left.join(', ') + ' is left out: the command may have run there.' : '') } : false,
+      problems, plain: !end, fine: okNames.length ? { say: 'Done on ' + plural(okNames.length, 'host'), who: okNames.join(', '), open: s.seeFine ? 'true' : 'false', shown: s.seeFine, word: s.seeFine ? 'Hide' : 'Show', text: 'No output, which is normal for this command.', flip: () => set({ seeFine: !s.seeFine }) } : false,
+      retry: end && againNames.length ? { say: 'Retry ' + (againNames.length === 1 ? 'on ' + againNames[0] : 'on ' + plural(againNames.length, 'host')), go: () => set({ ...fresh, picked: againNames, again: { from: n, left: unknown } }) } : false,
+      pageWord: end && phone ? 'Run page' : 'Open the run page', otherWord: end && phone ? 'New run' : 'Run something else', other: () => { this.timers.forEach(clearTimeout); this.timers = []; set({ ...fresh, again: null }); }, silent: !waiting && finished && !unknown.length,
+      title: s.run === null ? (s.again ? 'Retry' : 'Run on hosts') : end ? (end.none ? 'Nothing started' : 'Failed on ' + failedN + ' of ' + plural(n, 'host')) : waiting ? 'Waiting for approval' : finished ? 'Done on ' + plural(n, 'host') : 'Running on ' + plural(n, 'host'),
+      typing: !tpl, tpl: tpl || false, text: s.text, type: (e) => set({ text: e.target.value, open: true }), openList: () => set({ open: true }), clear: () => set({ text: '', tpl: -1, open: true }),
+      param: s.param, setParam: (e) => set({ param: e.target.value }),
+      list: !tpl && s.open, groups, nothing: groups.length === 0,
+      parts: argv.map((a, i) => ({ t: a, cls: i ? 'part' : 'part part0' })),
+      shell: argv.find((a) => /^(\|\|?|&&?|;|>>?|<)$|;$/.test(a)) || false,
+      hostsOpen: s.hostsOpen, hostsShut: !s.hostsOpen, hostsWord: s.hostsOpen ? 'Done' : 'Change', toggleHosts: () => set({ hostsOpen: !s.hostsOpen, open: false }),
+      names: s.picked.slice(0, 4).join(', ') + (n > 4 ? ' and ' + (n - 4) + ' more' : '') || 'No host yet', hostsSay: n ? plural(n, 'host') + ' · all ready' : '',
+      query: s.query, find: (e) => set({ query: e.target.value }), tags, ready: ready.map((h) => ({ ...h, on: s.picked.includes(h.name), flip: flip(h.name) })), locked: locked.length ? locked : false,
+      all: ready.length > 1 ? { on: full, say: (full ? 'All ' : 'Pick all ') + ready.length + (q ? ' that match' : ' that can run') + (full ? ' are picked' : ''), flip: () => set({ picked: full ? s.picked.filter((x) => !ready.some((h) => h.name === x)) : HOSTS.map((h) => h.name).filter((x) => s.picked.includes(x) || ready.some((h) => h.name === x)) }) } : false,
+      howOpen: s.howOpen, howShut: !s.howOpen, howWord: s.howOpen ? 'Done' : 'Change', toggleHow: () => set({ howOpen: !s.howOpen, open: false }),
+      howSay: (together >= n ? 'All at once' : together === 1 ? 'One host after another' : together + ' hosts at a time') + ', up to ' + secs + ' seconds on each. ' + (s.live ? 'You see the output as it comes.' : 'You see the output at the end.'),
+      paceMost: 'At most ' + most, paceUsual: String(Math.max(1, Math.min(n, usual))), pace: s.pace, setPace: (e) => set({ pace: e.target.value.replace(/\D/g, '') }),
+      limit: s.limit, setLimit: (e) => set({ limit: e.target.value.replace(/\D/g, '') }), live: s.live, setLive: (live) => set({ live }),
+      can: !cannot, cannot, cannotFlag: !!cannot || !!(alone && asks), line, count: plural(n, 'host'), gate: phone && !argv.length ? false : gate, mayAsk: !must && !alone, ask: s.ask, flipAsk: () => set({ ask: !s.ask }),
+      tipBy: s.tip && !phone, tipIn: s.tip && phone, tipSay: s.tip ? 'true' : 'false', tipOn: () => set({ tip: true }), tipOff: () => set({ tip: false }), tipKey: (e) => { if (e.key === 'Escape') set({ tip: false }); },
+      yes: who + ' has to say yes', button: must || s.ask ? 'Ask for approval' : 'Run on ' + plural(n, 'host'), go,
+      mind: must ? '' : ' You asked for this yourself, so you can cancel it and run without asking.',
+      waiting, active: !finished, finished, targets, outputs: end ? [] : outputs,
+      bars: waiting ? false : end ? [...end.bad.flatMap((b) => b.names.map(() => ({ style: 'background: var(' + (b.tone ? '--attention' : '--danger') + ');' }))), ...okNames.map(() => ({ style: 'background: var(--done);' }))] : targets.map((h, i) => ({ style: 'background: var(' + (i < done ? '--done' : '--accent') + ');' })), barsStyle: 'display: grid; grid-template-columns: repeat(' + n + ', minmax(0, 1fr)); gap: 4px;',
+      progress: end ? (end.none ? 'Tried on ' + plural(n, 'host') : [failedN + ' failed', unknown.length ? unknown.length + ' unknown' : '', okNames.length ? okNames.length + ' done' : ''].filter(Boolean).join(', ')) + ' · took ' + end.secs : waiting ? 'Asked just now, for ' + plural(n, 'host') : done + ' of ' + plural(n, 'host') + ' done' + (finished ? ', none failed' : ''),
+      closing: end ? (unknown.length ? 'Retry leaves out ' + unknown.join(', ') + '.' : '') : waiting ? 'You can close this. The bell tells you the answer.' : finished ? '' : 'You can close this. It keeps running.',
+      back: () => { this.timers.forEach(clearTimeout); this.timers = []; set({ run: null, open: false }); },
+    };
+  }
+}
+</script>
+</body>
+</html>

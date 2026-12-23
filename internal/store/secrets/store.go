@@ -16,6 +16,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
+// maxNameBytes is the longest secret name; PostgreSQL stores VARCHAR(128).
+const maxNameBytes = 128
+
 type auditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
 type Store struct {
@@ -62,7 +65,13 @@ func (s *Store) CreateSecret(ctx context.Context, m domainsecrets.Metadata, v do
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "create secret")
+	if err = s.freeName(ctx, tx, v.Ref.WorkspaceID, m.Name); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO secret_metadata(id,workspace_id,name,description,purpose,current_version,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)`), m.ID, v.Ref.WorkspaceID, m.Name, m.Description, string(m.Purpose), m.CurrentVersion, ts(m.CreatedAt), ts(m.UpdatedAt), v.CreatedBy); err != nil {
+		if sqldialect.IsUniqueViolation(err) { // another request took the name first
+			return domainsecrets.ErrNameTaken
+		}
 		return err
 	}
 	if err = s.insertSecretVersion(ctx, tx, v); err != nil {
@@ -74,6 +83,36 @@ func (s *Store) CreateSecret(ctx context.Context, m domainsecrets.Metadata, v do
 	}
 	return tx.Commit()
 }
+
+// freeName makes name usable for a new secret of the workspace. Names are
+// unique in the installation. A retired secret of the same workspace is
+// renamed, never revived; any other holder keeps the name, and its ID is told
+// only to its own workspace.
+func (s *Store) freeName(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, name string) error {
+	var id string
+	var holder domain.WorkspaceID
+	var retired sql.NullString
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT id,workspace_id,retired_at FROM secret_metadata WHERE name=?`), name).Scan(&id, &holder, &retired)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("look up secret name: %w", err)
+	case holder != workspaceID:
+		return domainsecrets.ErrNameTaken
+	case !retired.Valid:
+		return &domainsecrets.NameTakenError{ID: id}
+	}
+	suffix := " (retired " + id + ")"
+	if keep := maxNameBytes - len(suffix); len(name) > keep {
+		name = strings.ToValidUTF8(name[:max(keep, 0)], "")
+	}
+	if _, err = tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET name=? WHERE id=?`), name+suffix, id); err != nil {
+		return fmt.Errorf("rename retired secret: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uint64, v domainsecrets.StoredVersion) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

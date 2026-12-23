@@ -192,43 +192,91 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int, reason strin
 }
 
 // ChangePassword implements domain.SessionStore.
-func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash string, now time.Time) (int, error) {
+func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash string, revokeTokens bool, now time.Time) (domain.PasswordChange, error) {
+	var none domain.PasswordChange
 	if userID <= 0 || passwordHash == "" {
-		return 0, fmt.Errorf("%w: user and password hash are required", domain.ErrInvalidInput)
+		return none, fmt.Errorf("%w: user and password hash are required", domain.ErrInvalidInput)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("begin password change: %w", err)
+		return none, fmt.Errorf("begin password change: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "password change")
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?`),
 		passwordHash, userID)
 	if err != nil {
-		return 0, fmt.Errorf("update password: %w", err)
+		return none, fmt.Errorf("update password: %w", err)
 	}
 	if err := sqldialect.RowsAffected(result, domain.ErrUserNotFound); err != nil {
-		return 0, err
+		return none, err
 	}
 	revoked, _, err := s.revokeAll(ctx, tx, userID, domain.SessionRevokedPasswordChanged, now)
 	if err != nil {
-		return 0, err
+		return none, err
+	}
+	change := domain.PasswordChange{RevokedSessions: revoked}
+	if revokeTokens {
+		if change.RevokedTokens, err = s.revokeAPITokens(ctx, tx, userID, now); err != nil {
+			return none, err
+		}
+	}
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM api_tokens
+		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`), userID, sqldialect.Time(now)).Scan(&change.LiveTokens); err != nil {
+		return none, fmt.Errorf("count live API tokens: %w", err)
 	}
 	var workspaceID domain.WorkspaceID
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM workspace_memberships WHERE user_id = ? ORDER BY workspace_id LIMIT 1`),
 		userID).Scan(&workspaceID); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("read membership for audit: %w", err)
+		return none, fmt.Errorf("read membership for audit: %w", err)
 	}
 	if workspaceID > 0 {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditPasswordChanged,
 			TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(userID),
-			Details: map[string]string{"sessions_revoked": fmt.Sprint(revoked)}}); err != nil {
-			return 0, err
+			Details: map[string]string{"sessions_revoked": fmt.Sprint(revoked),
+				"tokens_revoked": fmt.Sprint(change.RevokedTokens), "tokens_live": fmt.Sprint(change.LiveTokens)}}); err != nil {
+			return none, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit password change: %w", err)
+		return none, fmt.Errorf("commit password change: %w", err)
 	}
-	return revoked, nil
+	return change, nil
+}
+
+// revokeAPITokens revokes every live API token of userID, one audit event
+// each, as RevokeAPIToken writes it, and returns how many.
+func (s *Store) revokeAPITokens(ctx context.Context, tx *sql.Tx, userID int, now time.Time) (int, error) {
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, workspace_id, name FROM api_tokens
+		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY id`), userID, sqldialect.Time(now))
+	if err != nil {
+		return 0, fmt.Errorf("list API tokens to revoke: %w", err)
+	}
+	defer func() { sqldialect.CloseRows(rows, s.logger, "revoke API tokens") }()
+	var events []domain.AuditEvent
+	for rows.Next() {
+		var id int
+		var workspaceID domain.WorkspaceID
+		var name string
+		if err := rows.Scan(&id, &workspaceID, &name); err != nil {
+			return 0, fmt.Errorf("scan API token to revoke: %w", err)
+		}
+		events = append(events, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditAPITokenRevoked,
+			TargetType: domain.AuditTargetAPIToken, TargetID: fmt.Sprint(id),
+			Details: map[string]string{"name": name, "reason": domain.SessionRevokedPasswordChanged}})
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("list API tokens to revoke: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE api_tokens SET revoked_at = ?
+		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`), sqldialect.Time(now), userID, sqldialect.Time(now)); err != nil {
+		return 0, fmt.Errorf("revoke API tokens: %w", err)
+	}
+	for _, event := range events {
+		if err := s.appendAudit(ctx, tx, event); err != nil {
+			return 0, err
+		}
+	}
+	return len(events), nil
 }
 
 // revokeAll ends every active session of userID and returns the count and

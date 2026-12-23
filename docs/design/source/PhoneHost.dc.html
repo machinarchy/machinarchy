@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A host on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:var(--accent-text)}
+.mono{font-family:var(--font-mono)}.muted{color:var(--ink-muted)}
+.need{box-shadow:inset 3px 0 0 var(--attention)}
+.card{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.b{height:44px;box-sizing:border-box;justify-content:center;text-decoration:none}
+.h2{margin:0;flex-grow:1;font-size:15px;line-height:22px;font-weight:600}
+.ch{display:flex;align-items:center;padding:0 16px;min-height:48px}.ch a{font-size:13px;line-height:44px}
+.r{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-top:1px solid var(--line);font-size:14px;line-height:20px;color:var(--ink);text-decoration:none}
+.r>:first-child{flex-grow:1;min-width:0;display:flex;flex-direction:column}.r small{font-size:13px;line-height:18px;color:var(--ink-muted)}
+.r .s{flex:none;font-size:13px}
+summary{cursor:pointer;min-height:48px;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:22px;font-weight:600}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}</style></helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="PhoneBar" hint-size="390px,56px" style="display: block; width: 100%; flex: none"></dc-import>
+<main style="flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<header style="flex: none; display: flex; flex-direction: column; gap: 6px">
+<a href="PhoneHosts.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; text-decoration: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Hosts</a>
+<div style="display: flex; align-items: center; gap: 10px"><h1 class="mono" style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 600">db-primary</h1><span class="mx-tag">Agent</span><span style="flex-grow: 1"></span><a href="HostEditPhone.dc.html" class="mx-btn b">Edit</a></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import><span class="muted" style="font-size: 13px">checked 1 min ago</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=db</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
+</header>
+<section aria-label="Is it OK" class="card"><div style="padding: 14px 16px"><h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">db-primary is working</h2><p style="margin: 4px 0 0; font-size: 14px; line-height: 20px">The agent is online, so runs can start here.</p></div>
+<div class="need" style="padding: 12px 16px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 20px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 item drifted"></x-import><div><span class="mono" style="font-size: 13px">ssh.service</span> is not as the configuration <span class="mono" style="font-size: 13px">base-hardening</span> says.</div><a href="Assignments.dc.html" class="mx-btn b">See the drift</a></div></section>
+<section class="card"><div class="ch"><h2 class="h2">Last runs</h2><a href="Runs.dc.html">All runs</a></div><a class="r" href="Live.dc.html"><span>System health<small>3 h ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a><a class="r" href="Live.dc.html"><span>Disk usage<small>yesterday</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a><a class="r" href="Live.dc.html"><span>Recent errors<small>2 days ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a></section>
+<section class="card"><div class="ch"><h2 class="h2">Configurations</h2><a href="Assignments.dc.html">Assignments</a></div><div class="r"><span class="mono" style="font-size: 13px">base-hardening</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Drift: ssh.service"></x-import></span></div><div class="r"><span class="mono" style="font-size: 13px">postgres</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></span></div><div class="r"><span class="mono" style="font-size: 13px">users-and-keys</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></span></div></section>
+<details class="card"><summary>Details <span class="muted" style="font-size: 13px; font-weight: 400">reported 3 h ago</span></summary><div class="r"><span class="muted">System</span><span class="mono" style="font-size: 12px; text-align: right">Ubuntu 24.04.1 LTS</span></div><div class="r"><span class="muted">Kernel</span><span class="mono" style="font-size: 12px; text-align: right">6.8.0-49-generic</span></div><div class="r"><span class="muted">CPU</span><span class="mono" style="font-size: 12px; text-align: right">16 cores · amd64</span></div><div class="r"><span class="muted">Memory</span><span class="mono" style="font-size: 12px; text-align: right">64 GiB</span></div><div class="r"><span class="muted">Disk /</span><span class="mono" style="font-size: 12px; text-align: right">48% of 200 GiB</span></div><div class="r"><span class="muted">Disk /var/lib/postgresql</span><span class="mono" style="font-size: 12px; text-align: right">71% of 1 TiB</span></div><div class="r"><span class="muted">Address</span><span class="mono" style="font-size: 12px; text-align: right">10.0.2.10 (eth0)</span></div><div class="r"><span class="muted">Reached over</span><span class="mono" style="font-size: 12px; text-align: right">Agent</span></div><div style="padding: 12px 16px; border-top: 1px solid var(--line)"><button type="button" class="mx-btn b" style="width: 100%">Collect details</button></div></details>
+</main>
+<div style="flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px"><div style="display: flex; gap: 10px"><button type="button" class="mx-btn b">Check now</button><a href="PhoneRun.dc.html" class="mx-btn mx-btn-primary b" style="flex-grow: 1">Run a command</a></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

@@ -189,7 +189,7 @@ fingerprints in the message.
 | `HostKeyChanged` | the host presents an untrusted key; nothing was sent | verify out of band, then `hosts trust NAME --replace` |
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
-| `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
+| `TargetNotAllowed` | the address policy refused the endpoint; the message names the setting | change that [network rule](settings.md#network-rules-for-ssh) or fix the endpoint |
 | `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](execution.md#executor-upload)) | none |
 | `ExecutorPlatformUnsupported`, `ExecutorCannotRun` | `Executor` condition: not Linux amd64/arm64, or the binary does not start; the host is inventory only | use a supported host |
 | `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
@@ -261,8 +261,13 @@ orchestrator grace period (`stop_grace_period`,
 an outage. Check the audit trail (`GET /api/v1/audit/events?action=auth.login_throttled`):
 it records which account and network.
 
-- One account: someone (or a stale script) keeps trying a wrong password. It
-  clears by itself, and a successful login resets it.
+- One network on one account (`limit` = `network`): someone (or a stale
+  script) there keeps trying a wrong password. It clears by itself, and the
+  account still signs in from other networks.
+- One account everywhere (`limit` = `account`): more than
+  `MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES` wrong passwords came from several
+  networks in the window. The owner waits until the window ends. If it repeats,
+  block the sources in front of the server.
 - A whole network: more than `MACHINARCHY_LOGIN_IP_MAX_FAILURES` failures from
   it in the window. Behind a proxy, check that `MACHINARCHY_TRUSTED_PROXIES` is
   set, or every client shares the proxy's address.

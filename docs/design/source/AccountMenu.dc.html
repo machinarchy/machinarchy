@@ -28,10 +28,10 @@ input,select,button{font:inherit}
 </style>
 </helmet>
 <div data-theme="{{look}}" style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="operate" inbox="4" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" inbox="4" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="operate" active="hosts" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="hosts" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
@@ -150,6 +150,7 @@ input,select,button{font:inherit}
 <div class="mx-menu-group">
 <a href="Account.dc.html" class="mx-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6"></path></svg><span>Your account</span></a>
 <a href="FirstRun.dc.html" class="mx-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11"></path></svg><span>Setup guide</span></a>
+<a href="GetCli.dc.html" class="mx-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12.5 17H19"></path></svg><span>Get the CLI</span></a>
 </div>
 <div class="mx-menu-group">
 <a href="SignIn.dc.html" class="mx-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8V5H5v14h9v-3M10 12h11M18 9l3 3-3 3"></path></svg><span>Sign out</span></a>

@@ -39,10 +39,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="operate" inbox="" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" inbox="" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="SidebarHome" active="home" calm="{{ true }}" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="home" calm="{{ true }}" rivet="{{ false }}" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-direction: column; gap: var(--space-3)">
@@ -56,7 +56,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 <p class="mx-voice" style="margin: 0; font-size: 15px">The crew has it in hand. Go and have a coffee.</p>
 <p class="small muted" style="margin: 0">No approvals are waiting and nothing is running. The next schedule is nightly-health at 01:00.</p>
 </div>
-<a href="Run.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run on hosts</a>
+<a href="RunNew.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run on hosts</a>
 </section>
 <div class="card" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 10px var(--space-4)">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--ink-muted)"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"></path></svg>

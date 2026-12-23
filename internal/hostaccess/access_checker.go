@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
 
 type ProfileReader interface {
@@ -316,16 +317,17 @@ func fingerprints(keys []resource.ObservedHostKey) []string {
 	return out
 }
 
-// targetNotAllowedMessage names the controller policy behind a denied target,
+// failureMessage says which network rule refused a target and what to change,
 // so an owner is not left guessing at a network fault.
-const targetNotAllowedMessage = "the controller's network policy does not allow this address or port; " +
-	"allow it with MACHINARCHY_SSH_ALLOW_LOOPBACK, MACHINARCHY_SSH_ALLOW_PRIVATE, MACHINARCHY_SSH_ALLOWED_CIDRS or MACHINARCHY_SSH_ALLOWED_PORTS"
-
 func failureMessage(err error) string {
-	if errors.Is(err, domain.ErrTargetNotAllowed) {
-		return targetNotAllowedMessage
+	if !errors.Is(err, domain.ErrTargetNotAllowed) {
+		return ""
 	}
-	return ""
+	var refusal *netpolicy.Refusal
+	if errors.As(err, &refusal) {
+		return refusal.Advice()
+	}
+	return "the server's network rules do not allow this address or port"
 }
 
 func failureReason(err error) string {

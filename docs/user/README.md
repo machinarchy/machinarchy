@@ -57,6 +57,7 @@ In a script or CI, set `MACHINARCHY_SERVER` and `MACHINARCHY_TOKEN` instead; not
 machinarchy hosts [--status ready|attention|all] | hosts show|tag|remove NAME | hosts add|enroll|trust ...
 machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
 machinarchy logout [--everywhere]
+machinarchy password [--revoke-tokens] [--password-stdin]
 machinarchy whoami
 machinarchy switch [SERVER]
 machinarchy tokens | tokens create NAME --role reader|operator [--expires 90d] [--out FILE] | tokens revoke NAME

@@ -232,3 +232,24 @@ test("a run that is still going has no failure banner or Run again", async () =>
   expect(screen.queryByRole("region", { name: "What failed" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
 });
+
+test("selected hosts are listed in the order of the Hosts table", async () => {
+  const listed = (id: string, name: string) => ({ metadata: { id, name, createdAt: "", updatedAt: "" }, spec: {}, status: { phase: "Ready" } });
+  replies["/api/v1/managed/hosts?limit=100"] = { items: [listed("3", "web-03"), listed("1", "web-01"), listed("2", "web-02")] };
+  mount("/hosts");
+  await userEvent.click(await screen.findByRole("checkbox", { name: /web-03/ }));
+  await userEvent.click(screen.getByRole("checkbox", { name: /web-01/ }));
+  expect(screen.getByText("web-01, web-03")).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Run on 2 hosts" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const names = () => dialog.getAllByRole("button", { name: /^Remove / }).map((chip) => chip.getAttribute("aria-label"));
+  const rows = () => within(dialog.getByRole("table", { name: /Will run on/ })).getAllByRole<HTMLTableRowElement>("row").map((row) => row.cells[0].textContent);
+  expect(names()).toEqual(["Remove web-01", "Remove web-03"]);
+  expect(rows()).toEqual(["web-01", "web-03"]);
+
+  // A host added in the window takes its place, not the last one.
+  const add = dialog.getByRole("combobox", { name: "Add a host" });
+  await userEvent.selectOptions(add, "2");
+  expect(rows()).toEqual(["web-01", "web-02", "web-03"]);
+});

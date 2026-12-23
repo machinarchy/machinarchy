@@ -6,6 +6,7 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
+import { compareHosts } from "../status";
 import { SAFE_COMMANDS, shellWord, splitCommand, type StartCommand } from "./command";
 import { RunProgress } from "./RunProgress";
 import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, SubmitBar, useConfirmation, type Submit } from "./shared";
@@ -42,7 +43,8 @@ export function RunDrawer({
   const everywhere = useQuery({ queryKey: ["hosts", 0], queryFn: () => api.hosts() });
   const picked = hostIds
     .map((id) => hosts.find((h) => h.metadata.id === id) ?? everywhere.data?.find((h) => h.metadata.id === id))
-    .filter((h) => h !== undefined);
+    .filter((h) => h !== undefined)
+    .sort(compareHosts);
   const templates = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
   // Templates come first, unless there are none.
   const tab = chosenTab ?? (templates.isPending || templates.data?.length ? "template" : "program");

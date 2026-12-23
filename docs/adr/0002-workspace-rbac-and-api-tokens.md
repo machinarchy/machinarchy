@@ -3,6 +3,7 @@
 - **Status:** Accepted and implemented as the authorization baseline; the account-to-workspace assignment (decisions 1 and 6 and the matching consequences) is superseded by [ADR 0003](0003-shared-workspace-bootstrap-owner-and-member-roles.md)
 - **Date:** 2026-10-26
 - **Supersedes:** The pending workspace design in ADR 0001
+- **Amended by:** [ADR-115](ADR-115-sign-in-through-one-identity-provider.md) (decision 7: people may sign in through an outside identity provider)
 
 ## Context
 

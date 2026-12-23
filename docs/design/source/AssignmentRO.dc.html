@@ -17,7 +17,7 @@ a{color:var(--accent-text)}a:hover{color:var(--ink)}
 input,select,button{font:inherit}
 .card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
 .muted{color:var(--ink-muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
 .chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
 .field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
 .mono{font-family:var(--font-mono)}
@@ -32,14 +32,15 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
 table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
 table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
 .tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+aside .cli-act{white-space:normal;height:auto;overflow-wrap:anywhere}
 .tabs{display:flex;gap:var(--space-2)}
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="config" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="config" active="assignments" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="assignments" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
@@ -50,7 +51,7 @@ table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical
 <div style="flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap: var(--space-4)">
 <div class="tabs"><button type="button" class="chip chip-on">All 14</button><button type="button" class="chip">Differs 1</button><button type="button" class="chip">Paused 1</button></div>
 <div class="card " style="overflow: hidden"><table class="t"><thead><tr><th>Host</th><th>State</th><th></th></tr></thead><tbody><tr class="needs"><td><span class="mono" style="white-space:nowrap">db-primary</span></td><td><span style="white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 item differs"></x-import></span></td><td><a href="#" style="white-space:nowrap">Explain</a></td></tr><tr class=""><td><span class="mono" style="white-space:nowrap">db-replica-1</span></td><td><span style="white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></span></td><td></td></tr><tr class=""><td><span class="mono" style="white-space:nowrap">web-01</span></td><td><span style="white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></span></td><td></td></tr><tr class=""><td><span class="mono" style="white-space:nowrap">web-02</span></td><td><span style="white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></span></td><td></td></tr><tr class=""><td><span class="mono" style="white-space:nowrap">edge-lviv-01</span></td><td><span style="white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Paused until 06:00"></x-import></span></td><td></td></tr></tbody></table></div>
-</div><aside class="card" style="flex: 0 0 380px; padding: var(--space-4); display:flex; flex-direction:column; gap: var(--space-3); box-shadow: inset 3px 0 0 var(--attention)">
+</div><aside class="card" style="flex: 0 1 480px; min-width: 0; box-sizing: border-box; padding: var(--space-4); display:flex; flex-direction:column; gap: var(--space-3); box-shadow: inset 3px 0 0 var(--attention)">
 <div style="display:flex;align-items:center"><h2 style="margin:0;font-size:15px;font-weight:600;flex-grow:1">Explain: ssh.service on db-primary</h2><span class="muted">×</span></div>
 <div><div class="small muted" style="margin-bottom:4px">Should be (base-hardening r12)</div><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; white-space: pre-wrap">state: running<br>enabled: true</code></div>
 <div><div class="small muted" style="margin-bottom:4px">Found on the host, 00:58</div><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; white-space: pre-wrap">state: running<br>enabled: <span style='color:var(--danger)'>false</span></code></div>

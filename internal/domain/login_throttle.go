@@ -8,15 +8,18 @@ import (
 	"time"
 )
 
-// Login throttling (AUDIT S-09). Failures are counted per account and per
-// client network in the database, so the limits hold across replicas. An
-// account is never locked: past a few failures each further attempt must wait
-// longer, so an attacker cannot lock an owner out.
+// Login throttling (AUDIT S-09). Failures are counted in the database, so the
+// limits hold across replicas: per account and client network together, per
+// client network, and per account over all networks. Past a few failures a
+// network must wait longer before each attempt on that account, while the
+// account's owner signs in from another network. The limit over all networks
+// bounds guesses spread over many; whoever reaches it keeps the owner waiting
+// too, until the window ends.
 
 // LoginThrottlePolicy sets the limits.
 type LoginThrottlePolicy struct {
-	// FreeFailures is how many failures an account may have in Window
-	// before attempts are delayed.
+	// FreeFailures is how many failures one client network may have on one
+	// account in Window before its attempts on it are delayed.
 	FreeFailures int
 	// BaseDelay is the first delay; each further failure doubles it, up to
 	// MaxDelay.
@@ -26,26 +29,31 @@ type LoginThrottlePolicy struct {
 	// Window, across all accounts; past it the network waits until the
 	// window ends.
 	IPMaxFailures int
+	// AccountMaxFailures is how many failures one account may have in Window,
+	// over all networks; past it the account waits until the window ends.
+	AccountMaxFailures int
 	// Window is how long failures are remembered.
 	Window time.Duration
 }
 
 // DefaultLoginThrottlePolicy: 5 free failures, then 1 s doubling to 15 min;
-// 20 failures per network per 15 minutes.
+// 20 failures per network and 100 per account per 15 minutes.
 func DefaultLoginThrottlePolicy() LoginThrottlePolicy {
-	return LoginThrottlePolicy{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: 15 * time.Minute, IPMaxFailures: 20, Window: 15 * time.Minute}
+	return LoginThrottlePolicy{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: 15 * time.Minute, IPMaxFailures: 20, AccountMaxFailures: 100, Window: 15 * time.Minute}
 }
 
 // Validate checks the policy's bounds.
 func (p LoginThrottlePolicy) Validate() error {
 	if p.FreeFailures < 1 || p.FreeFailures > 100 || p.BaseDelay <= 0 || p.MaxDelay < p.BaseDelay || p.MaxDelay > 24*time.Hour ||
-		p.IPMaxFailures < 1 || p.IPMaxFailures > 10000 || p.Window < time.Minute || p.Window > 24*time.Hour {
+		p.IPMaxFailures < 1 || p.IPMaxFailures > 10000 ||
+		p.AccountMaxFailures < p.FreeFailures || p.AccountMaxFailures > 100000 || p.Window < time.Minute || p.Window > 24*time.Hour {
 		return fmt.Errorf("%w: login throttle policy is out of bounds", ErrInvalidInput)
 	}
 	return nil
 }
 
-// AccountDelay is the wait after an account's failures-th failure.
+// AccountDelay is the wait after a network's failures-th failure on an
+// account.
 func (p LoginThrottlePolicy) AccountDelay(failures int) time.Duration {
 	if failures <= p.FreeFailures {
 		return 0
@@ -83,16 +91,27 @@ type LoginFailure struct {
 	UserID      int
 }
 
-// LoginThrottleStore counts failures.
+// LoginThrottleStore counts failures, and the attempts still being checked.
 type LoginThrottleStore interface {
-	// LoginBlockedUntil returns when the account and the network may try
-	// again (zero when they may now).
+	// AdmitLogin decides, before the password is checked, whether the network
+	// may try the account now. A zero time admits the attempt, which then
+	// counts against the limits until ReleaseLogin; otherwise it is the time
+	// to try again. Attempts sent at once are admitted only as far as the
+	// limits would allow if they all failed; past that, one at a time.
+	AdmitLogin(ctx context.Context, account, network string, policy LoginThrottlePolicy, now time.Time) (time.Time, error)
+	// ReleaseLogin ends an admitted attempt, after its failure was recorded or
+	// its password was right.
+	ReleaseLogin(ctx context.Context, account, network string) error
+	// LoginBlockedUntil returns when the network may try the account again
+	// (zero when it may now).
 	LoginBlockedUntil(ctx context.Context, account, network string, now time.Time) (time.Time, error)
 	// RecordLoginFailure counts a failure under policy and returns the
-	// account's failure count in the window.
+	// account's failure count in the window, over all networks.
 	RecordLoginFailure(ctx context.Context, failure LoginFailure, policy LoginThrottlePolicy, now time.Time) (int, error)
-	// ResetLoginFailures forgets an account's failures after a success.
-	ResetLoginFailures(ctx context.Context, account string) error
+	// ResetLoginFailures forgets the network's failures on the account after a
+	// success. The account's count over all networks stays until its window
+	// ends, so a success does not give other networks more guesses.
+	ResetLoginFailures(ctx context.Context, account, network string) error
 }
 
 // ClientKey groups client addresses for limits: an IPv4 address as is, an

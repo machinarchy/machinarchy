@@ -2,6 +2,222 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — ADR-115: sign-in through one identity provider (143.1, 143.2)
+
+- **Decision:** accepted by the owner. One outside provider at a time (OpenID Connect first, GitHub second, no LDAP or SAML), for invited people only; roles stay in Machinarchy and local sign-in stays on for everyone by default. Amends ADR 0002, decision 7.
+- **Not built:** documentation only; there is still no single sign-on. The work is planned as Phase 143.
+- **Checks:** ADR index and back-link tests (`go test ./docs/`).
+
+## 2026-12-23 — A removed member can be added or invited again (128.11)
+
+- **Fixed:** the account of a removed member kept its username and email for good: `members add` was refused, and an invitation was mailed that failed on accept.
+- **How:** when the name or email is given out again, the old account is renamed to `NAME (removed ID)`, loses its email and gets a locked password. The person gets a new account, so no session, token, role or stored work comes back. `member.added` and `member.joined` record `replaces_user_id`.
+- **Removal:** also deletes the member's unused invitations and activation tokens.
+- **Limit:** an invited person may take a removed member's username only with that account's email; otherwise an owner adds them with `members add`. Open signup still refuses a removed name.
+- **Docs:** user commands, which also said wrongly that a removed member can still sign in.
+- **Checks:** new contract test (failed first) on SQLite and PostgreSQL (`make test-postgres`); race tests of store, service, transport and CLI.
+
+## 2026-12-23 — `machinarchy password` changes your password (128.10)
+
+- **Command:** `machinarchy password [--revoke-tokens] [--password-stdin]`. Passwords are typed without echo or read from stdin, never a flag. It uses the saved login session; an API token is refused before anything is asked.
+- **After it:** the ended session is removed from this computer, and the device token too when the server ended the tokens. The output says how to sign in again and how many API tokens ended and still work.
+- **Older server:** one that counts no tokens gets a warning that they may all still work.
+- **Docs:** CLI spec 02 and 04, user commands and overview.
+- **Not done:** the web page (104).
+
+## 2026-12-23 — A password change can end the API tokens too (128.9)
+
+- **Field:** `POST /api/v1/me/password` takes `revokeTokens`, off by default. With it, the user's live API tokens end in the same transaction as the password and the sessions.
+- **Answer:** now says `revokedTokens` and `liveTokens`; `message` names the tokens that still work.
+- **Audit:** `user.password_changed` carries `tokens_revoked` and `tokens_live`; each ended token is also an `api_token.revoked` event with reason `password_changed`.
+- **Limit:** a token being made at the same instant as the change can outlive it; look at `GET /api/v1/tokens` afterwards. No CLI or web page sent the field at this step (128.10).
+
+## 2026-12-23 — Design: the host page and the catalog of ready commands
+
+- **Design export:** `docs/design/` is version `1798038828-c2e7`, 139 screens (was 131). Only the changed screens were written.
+- **Host page (112):** `HostDetail` and `HostProblem` answer "is it OK, what happened, what can I do" without tabs; new are `PhoneHost` and `PhoneHostProblem`. The list on a phone (`PhoneHosts`) opens them.
+- **Catalog (116):** six new screens: built-in, mine, nothing yet, copy and edit, and two for a phone. All 20 commands of the plan are drawn; 116.3 still builds 5.
+- **Planned, not implemented:** no code changed. That a built-in command can be run without a copy is a proposal for the ADR of 116.1.
+- **Checks:** every screen in `canvas.json` has a source, a picture and a row in the README, and the links of the README open. The docs tests (`go test ./docs/...`) were not run.
+
+## 2026-12-23 — Guesses sent at once are counted before the password is checked (128.8)
+
+- **Fault (F2 of the sign-in read):** the throttle was read before the password check and counted after it, so guesses sent at the same moment all passed: 30 of 30 reached bcrypt with 5 free failures.
+- **Fix:** an attempt is admitted and counted in one database transaction before the check, and released after it. At once, only as many are checked as could all fail within a limit (network on account, account over all networks, network); past that, one at a time. Sign-in and the current password of a password change. No migration: the attempts in progress are rows of `login_failures` with a `pending:` subject; one that is never released stops counting a minute after the last admitted one.
+- **Also:** a client that hangs up during the check is still counted.
+- **Change in behaviour:** many right sign-ins at the same moment on one account (more than 5 from one network with the defaults) get 429 for some and must retry. One after another, the limits are as before. `docs/operator/settings.md` says both.
+- **Checks:** `go test -race` of `internal/store`, `service`, `domain`, `transport/http/...`, `bootstrap`, the sign-in store tests 15 times with race, `make lint` and `make test-postgres` passed. Security review: by the author, of the diff. `make test-ha`, e2e and security scanners not run.
+
+## 2026-12-23 — The demo and the screenshots show the new menu
+
+- **README:** `demo-dark.gif`, `demo-light.gif` and the four screenshots of Hosts and Approvals in `docs/brand/screenshots/` were taken again: they still had the tabs that 126 removed. The story is the same: olena asks, maria approves, three hosts report Done.
+- **How:** the web UI and the server of `d2b85fb4`, with one line of CSS more (the "Template" and "Program" buttons of the Run window, broken since 126.3; see its own entry), against practice SSH servers on one machine. `systemctl` there is a stand-in, so no nginx was restarted.
+- **Again when** the new Run window (125) is in the app.
+
+## 2026-12-23 — A stranger's wrong passwords no longer delay the owner (128.7)
+
+- **Sign-in:** the delay after 5 wrong passwords now applies to the client network that sent them, on that account. Before, it applied to the account, so anyone who knew a username could keep its owner from signing in and from changing the password.
+- **Backstop:** one account takes at most 100 wrong passwords per 15 minutes over all networks, then waits until the window ends. New setting `MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES` (flag `--login-account-max-failures`). A successful login no longer clears this count.
+- **Audit:** `auth.login_throttled` has a new detail `limit` (`network` or `account`). It is written once per window for each network that enters backoff, not once per account.
+- **Database:** no migration; the new counts are rows of scope `account` with their own subject.
+- **Fix:** a delay for a name longer than the stored key is now found again.
+- **Known limits:** with 5 or more networks a stranger can still reach the account limit and keep the owner waiting. Guesses sent at the same moment can pass the limits (128.8).
+- **Checks:** the new end-to-end test failed before the change. `go test ./...`, the race detector on the domain, service, store, boot configuration and bootstrap packages, `make test-postgres`, `make lint` and `make fmt-check` pass. Not run: the web tests (no web change), e2e. Security review by the author only.
+
+## 2026-12-23 — The advice to delete a stored key names configurations
+
+- **Server:** the refusal of a taken secret name now offers `machinarchy secret delete` only "if no configuration or anything else uses it". Retiring a secret does not check configurations, and they are not searched here either.
+- **Change log:** the 128.2 entry now says which checks ran.
+- **Checks:** the new assertion failed before the fix. `make fmt`, the secrets, store, CLI, HTTP transport and docs tests, `make test-postgres` and `golangci-lint` on the secrets and store packages pass. Not run: the web tests (no web change), the race detector, e2e. Security review by the author only.
+
+## 2026-12-23 — Sign-in code read for security (128.4)
+
+- **Read:** sign-in, sessions, cookies, CSRF, API tokens, invitations, password change and login throttling. No way past authentication or to a higher role was found. The follow-ups are planned as their own steps.
+- **Unchanged:** no code. PostgreSQL was not run, and nothing was tried in a browser.
+
+## 2026-12-23 — Getting the CLI, drawn
+
+- **Design:** `docs/design/` has 8 new screens (version `1798032754-3f0c`, 131 screens): a window that installs the CLI and signs in, for macOS (both themes), Linux and Windows, after copying, on a development server and on a phone. The account menu, the sign-in page and Schedules lead to it.
+- **Why:** many pages say that something is done in the CLI, and none says how to get it.
+- **A switch for macOS, Linux and Windows,** chosen already from the browser. The command finds the processor by itself, so nobody has to know which chip a Mac has. It takes the version of the server, not the latest one, because both are released together.
+- **Windows** is drawn for the first release that has a Windows CLI (130.4). It installs for one person, without an administrator, and says that the file is not signed.
+- **Checked:** each new screen was looked at, and the Copy buttons were clicked through. The install commands were not run as a whole, and the PowerShell one not at all: 130.2 and 130.4 have to run them on real computers. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — A removed access entry's name can be used again (128.3)
+
+- **Server:** adding a secret or an access entry under a taken name answered HTTP 500. It now answers 409 `already_exists`. A retired secret and a removed access entry give their names up: they are renamed to "name (retired ID)" or "name (removed ID)" when a new one takes the name, stay retired or removed, and are not used again.
+- **A kept key:** `access remove` does not retire the stored key or password, so the same name is refused until it is retired. The message gives the `machinarchy secret delete` command only when no access entry or unfinished run uses that secret.
+- **CLI:** its own "Why" and "Next" lines for a taken secret name.
+- **Known limits:** secret names stay unique across the installation, not per workspace. An access entry that names a secret that does not exist still answers 500 (seen while testing, not changed).
+- **Checks:** tests of the changed packages, `make lint`, `make test-postgres`; by hand with the CLI against a local server. Security review by the author only. Not run: the web UI, the race detector, e2e.
+
+## 2026-12-23 — A refused address or port says why and what to change (128.2)
+
+- **Server:** a refusal by the network rules names the rule and the one setting: `ssh.allowedPorts`, `ssh.allowPrivate`, `ssh.allowLoopback`, `ssh.allowedCIDRs` (link-local) or `ssh.deniedCIDRs`; what no setting allows says so. It tells who is not an owner to ask one, and shows no value of a setting and no address. Adding, importing and editing a Host and the Host condition use the same words (before: "check the address and port", or four environment variables that do nothing once the database exists).
+- **Web UI:** a Host that the rules refuse shows the server's message.
+- **Unchanged:** what is allowed. Port 22 is still not allowed by default (owner's decision, 128.6).
+- **Docs:** settings, runbook and threat model. The ADR-099 row now says that egress can still be changed at runtime, which its Decision 2 excludes.
+- **Checks:** this entry first named none. The plan records L2 and a security review by the author only; `go test ./...`, `make test-postgres`, the web tests and `golangci-lint` on `pkg` and `internal` passed in a review the same day. Nothing was tried in a browser.
+
+## 2026-12-23 — The deadline test no longer depends on the machine's speed (128.1)
+
+- **Tests:** `TestDeadlineAndPolicyStopDispatch` gave an Operation 150 ms before its deadline, so on a busy machine nothing was dispatched and the test panicked (it broke the first build of 0.50.0). The deadline is now an hour away, and the test moves the controller's clock past it after the dispatch (`export_test.go`). No product behaviour changed.
+- **Checked:** 200 runs with the race detector, four processes at a time, pass; the `internal/controlmanager` tests with race and `golangci-lint` on that package pass. With a 1 ns deadline the old test panics as reported; without the clock move the new test fails. The full test suite was not run.
+
+## 2026-12-23 — Editing a host, drawn
+
+- **Design:** `docs/design/` has 9 new screens (version `1798031165-0acf`, 123 screens): one window for the address, the access entry, the environment and the tags of a host, on the page of a host and on a phone. It lists old → new before anything is saved, and each change can be undone.
+- **From the server's rules:** the name never changes; only an owner changes the address or the access entry; a new address forgets the trusted key, so the window goes on to the check and to comparing the key; a protected environment asks for its name, but not for a change of tags; a host with an agent has no address to edit; a host changed by somebody else meanwhile is not overwritten.
+- **Corrected:** `HostDetail` and `HostProblem` showed `environment=production` as a tag. `environment` is a reserved name, so the environment is a mark of its own there.
+- **Checked:** each new screen was looked at; changing, undoing, a wrong address, a reserved tag, the typed name, saving and the newer version were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — On a phone the menu opens from a button (126.6)
+
+- **Web UI:** the 56 px column of icons is gone and pages get the full width. A button opens the same menu as a dialog, with rows of 44 px, the running run, the account (theme, quiet mode, setup guide, sign out), the gear and the server line. The gear swaps the list for the pages of Settings without changing the page behind.
+- **Also on a phone:** the top bar has no logo, gear or account; the environments are a panel as wide as the screen with the page dimmed; the search fills the screen and has **Close**.
+- **Fixed:** a press beside any dialog closes it and the focus stays where closing puts it, not on the page.
+- **Checked:** `npm --prefix web test` (259 pass) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` passes. Looked at in a browser with a mock API at 360×640 and 390×844, both themes, and 1280 px; no page scrolled sideways at 360 px. Not tried on a real phone or against a real server.
+
+## 2026-12-23 — "Recently opened" is in the search window (126.5)
+
+- **Web UI:** the sidebar no longer lists hosts. ⌘K, before anything is typed, lists the three hosts opened last with their state, then the pages; Enter goes back to the last host. The first letter typed brings the search as before. The list scrolls, and the arrows keep the marked row in view.
+- **Fixed:** Enter in the search window could open the window again, when it was opened with the search button: the same key press reached the button.
+- **Unchanged:** only host IDs are kept in the browser, a host the person can no longer see is not listed, and signing out forgets them.
+- **Checked:** `npm --prefix web test` (255 pass) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` passes. Looked at in the browser with a mock API, 1280 and 390 px, both themes; not with a real server.
+
+## 2026-12-23 — The Run window when something failed, and on a phone, drawn
+
+- **Design:** `docs/design/` has 10 new screens (version `1798030564-d806`, 114 screens): one host failed (both themes), different problems at once, nothing started, the retry, and the Run window on a phone in five states.
+- **When something failed:** hosts with a problem come first, each with its state, what happened in words, and its output; equal answers are one group; hosts where it worked are one line. A retry is the same window filled in with the failed hosts, not another dialog, so it says about approval what every run says.
+- **An unknown result is not a failure:** the host is named apart, and Retry leaves it out, because the command may have run there. That is what the server and `run ID --retry-failed` do already.
+- **On a phone** the window is the whole screen; the full message of an (i) opens under its line instead of beside it.
+- **Checked:** each new screen was looked at; showing the hosts that are done, the retry, asking for approval and the (i) were clicked through with sample data; the 13 older screens of the Run window did not change. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — The environment menu says what each one holds (126.4)
+
+- **Web UI:** the environment button has a lock when the environment is protected, in place of the yellow dot. Its menu lists "All environments" and each one with its hosts and its state in words, a check mark at the chosen one, what "protected" means, and "Manage environments". Arrows, Enter and Esc work.
+- **Requests:** the hosts of all environments are read when the menu opens, not for every page. Counts that did not load are left out, so nothing is called healthy.
+- **Checked:** `npm --prefix web test` (253 tests) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` passes; looked at in a browser with a mock API and 500 hosts, both themes, 1280 and 390 px. Not run against a real server.
+
+## 2026-12-23 — One menu and a one-row top bar (126.3)
+
+- **Web UI:** the tabs and the sidebar per tab are one menu (ADR-113): Hosts, Runs, Approvals, then the groups Automation and Configuration, which open, close and are remembered. Settings is a gear in the top bar; on its pages the menu lists only them, with "Back to Hosts". Collapsed, a group's icon opens its first page and shows the others in a small menu. On a phone the icon column ends with the gear and has no gear in the top bar. No address changed.
+- **Not built:** a number on a closed group, as no page inside a group has a count yet.
+- **Docs:** web UI guide, design parity, design notes and the ADR-113 index row.
+- **Checked:** `npm --prefix web test` (249 passed; one app test failed in one earlier run and passed in the seven runs after), `npm --prefix web run build`, `GOWORK=off go test ./docs/...`; browser with a mock API at 1280 px in both themes and 390 px light. Not checked against a real server.
+
+## 2026-12-23 — ADR-113 accepted (126.2)
+
+- **Docs:** the owner accepted ADR-113 as drafted: one menu on the left, a one-row top bar, a lock for a protected environment. The frame itself is not built yet.
+- **Checked:** `GOWORK=off go test ./docs/...`. No code changed.
+
+## 2026-12-23 — Draft ADR for one menu (126.1)
+
+- **Docs:** ADR-113 (proposed, the owner has not accepted it) would amend ADR-103: one menu on the left with groups instead of tabs, a one-row top bar with a gear for Settings, a menu button on a phone, and a lock for a protected environment. ADR-103 and the ADR index point to it. Nothing is built.
+- **Checked:** `GOWORK=off go test ./docs/...`. No code changed.
+
+## 2026-12-23 — The menu on a phone, drawn
+
+- **Design:** `docs/design/` has 7 new screens, and `PhoneApprove` has the new top bar (version `1798027676-f604`, 104 screens): a menu button opens the one menu from the left, with the account and the gear for Settings at the bottom; the environments and the search have their own form on a phone.
+- **Why a menu button and not a bar at the bottom:** a bar would be a second menu to keep in step, and it would lie on the buttons that belong at the bottom of a phone, such as "Approve run". The page gets back the 56 px that the column of icons takes today. What waits is still seen without the menu: the bell has the number.
+- **Checked:** each new screen was looked at, the menu in both themes; the menu, Settings and the way back, the environments and the search were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — One menu and a one-row top bar in the design, and screens for environments
+
+- **Decision:** the owner chose, from three drawn ideas, one row at the top and one menu on the left instead of tabs with a sidebar for each (2026-12-23). Workspaces and new sections then have a place, and every page gains 48 px. Settings is a gear next to the bell, and "Recently opened" moved from the menu to the search window: the owner found the menu too full. Rundeck and Vercel moved from tabs to a menu on the left as well. ADR-103 §1 still says tabs: 126.1 drafts the ADR that amends it, before anything is built.
+- **Design:** `docs/design/` is exported again (version `1798025207-8dce`), 97 screens. All of them with a frame have the new one. New are the environment menu in the top bar, the Environments page and its window: add, edit, turn protection off, delete, and what a reader sees.
+- **Protected** is shown by a lock. The yellow dot means "needs you" everywhere else.
+- **From the server's rules:** an environment with hosts cannot be deleted, `default` keeps its name, only an owner turns protection off.
+- **Checked:** each screen was looked at, the environment menu in both themes; adding, a name that is taken, deleting and switching were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — The sidebar shows what runs now and the hosts opened last (124.3)
+
+- **Web UI:** above the foot, "Running now" (the newest running run, its time, one bar piece per host or one shared bar over 10, "and N more"; small when collapsed), "Recently opened" (the last three hosts, in Operate) and, when the host and approval lists loaded, nothing needs you and nothing runs, a resting Rivet with "Nothing needs you." In a low window they give way to the menu; a phone shows none.
+- **Storage:** host IDs only, under `machinarchy.recent`, cleared by Sign out.
+- **API use:** no new route. Every page now also reads `GET /managed/operations?state=Running`: every 15 s, every 3 s while something runs.
+- **Limits:** the run shows its kind, not its program. A run being cancelled is no longer "running" here.
+- **Checked:** `npm --prefix web test` (244 tests) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` run for this commit. On a heavily loaded machine some older tests time out; they passed when run again. The build now warns that the script is over 500 kB (505 kB). Browser with a mock API, not with real hosts.
+
+## 2026-12-23 — A softer sidebar (124.2)
+
+- **Web UI:** the current row has a soft purple highlight that slides to the next one, with no box or bar. Rows are grouped ("Automation"; "Changes", "Rules"). Under Hosts only the states that are not 0 show, in words. The foot is one line: the server's state and release (opens Server) and the collapse button. 248 px wide, 64 px collapsed, where names stay as tooltips and for screen readers. On a phone the collapse button, which did nothing there, is hidden.
+- **Code:** the three sidebars in `Frame.tsx` are one component, `Sidebar.tsx`.
+- **Not built:** a number on Assignments (no list the UI reads gives it); "Running now", "Recently opened" and Rivet (124.3).
+- **Checked:** `npm --prefix web test` (227 tests, new ones written with the change), `npm --prefix web run build` and `GOWORK=off go test ./docs/...` pass. Looked at in a browser with a mock API: 1280 px in both themes, open and collapsed, the focus ring and the slide; 390 px in dark. A screen reader was not tried.
+
+## 2026-12-23 — Every page has its own icon (124.1)
+
+- **Web UI:** every tab and sidebar item has the design's own icon (`IconSet`); Settings is a gear, not a sun. Before, seven items shared four icons. Small controls are unchanged. The look of the sidebar is 124.2; the icons of Home and Agents come with their pages.
+- **Docs:** the brand's "Iconography" says which icons are its own and which stay Tabler; design parity and the design notes say what is built.
+- **Checked:** the new test failed before the change; `npm --prefix web test` (223 tests), `npm --prefix web run build` and `GOWORK=off go test ./docs/...` pass. Looked at in a browser with a mock API at 1280 px: the tabs and all three sidebars, both themes between them; the collapsed sidebar and ⌘K were not looked at.
+
+## 2026-12-23 — The design file is tidied and exported again
+
+- **Design:** `docs/design/` is exported as a whole (version `1798022083-04a9`). It now has 85 screens instead of 100, in nine pages that follow the app: Start, Hosts, Run window, Runs and approvals, Automation, Configuration, Settings and account, Home, Shared parts.
+- **One look:** every screen has the new sidebar and top bar (124). About 60 screens still had the old ones.
+- **Removed:** 15 screens that were replaced or shown twice: the old sidebar and the pages drawn to compare it, the old Run window, four near-copies in the new one, `ConfigsRO` and `Schedules`. The owner agreed (2026-12-23). Git history and the design file's versions keep them.
+- **Corrected in the screens:** an approval waits 1 hour, not 24; a new server shows no warnings to count; labels and tables that were cut off on Templates, one assignment, Members and SSH access.
+- **Design parity:** the rows for the sidebar, the top bar and the Run drawer now say `differs`, because the design is ahead of the app until 124 and 125.
+- **Checked:** each of the 85 screens was looked at. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
+## 2026-12-23 — Selected hosts keep the table's order (123.1b)
+
+- **Web UI:** the bar "N selected", the chips, "Will run on" and the "Add a host" list of the Run window follow the order of the Hosts table (needs you first, then by name). Before, they followed the API or the order of picking. A run started in the window now sends its hosts in that order.
+- **Unchanged:** the run page shows the order the run was submitted with, so runs from the CLI, the API or a schedule keep the caller's order, and an old run does not reorder when a host's state changes. The Approvals page lists no host names.
+- **Checked:** the new test failed before the fix; `npm --prefix web test` and `npm --prefix web run build` pass. Not looked at in a browser.
+
+## 2026-12-23 — The new Run window in the design
+
+- **Design:** `docs/design/` gets 17 screens (version `1798020321-a8db`): the Run window as what, where and how; choosing hosts; waiting, running and done in the same window; and every form of the approval box.
+- **Decision:** the owner asked for one button that follows what a person may do: Run for who may run, with asking for approval as a choice, and Ask for approval for who may only look. The second part changes what a reader may do, so it waits for an ADR (2026-12-23).
+- **Checked:** each screen was looked at, the Hosts page in both themes; the form was used by mouse and keyboard with sample data. No code in `web/` or on the server changed.
+
+## 2026-12-23 — An icon on a phone's home screen (123.1)
+
+- **Web UI:** `web/public/` gets four PNG icons and `manifest.json`, and `index.html` names them. A phone that adds the UI to its home screen shows the M in its ring; before, the page named only an SVG tab icon. `display` is `browser`, so the address stays in sight and sign-in is unchanged.
+- **Security:** the UI's content security policy gets one directive, `manifest-src 'self'`; `default-src 'none'` blocked the manifest. ADR-105 §2 and the web UI guide say so; the drawings are in `docs/brand/assets/source/`.
+- **Checks:** `make fmt`, `GOWORK=off go test ./internal/transport/http/... ./docs/...`, `go vet` of the HTTP package, `npm --prefix web run build` and `npm --prefix web test` (221) pass; the new test failed before the change. In a browser on a local development server, the sign-in page and Hosts showed no policy error and no 404 (only the expected 401 before sign-in), and the manifest and four icons loaded. Security review of the policy by the author only: one directive, this origin only, and the new files are public static pictures. Not run: a phone (123.2), a separate security review.
+
 ## 2026-12-23 — The new sidebar and its icons in the design
 
 - **Design:** `docs/design/` gets nine screens (version `1798015441-47e2`): the sidebar for Operate, Configuration and Settings, collapsed and on a good day, three full Hosts pages, and a set of 17 page icons. The settings icon in the shared bars is a gear.

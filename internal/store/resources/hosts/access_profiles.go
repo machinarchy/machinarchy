@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -31,8 +32,14 @@ func (s *Store) CreateAccessProfile(ctx context.Context, profile *resource.Acces
 		return fmt.Errorf("begin Access Profile creation: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "Access Profile creation")
+	if err = s.freeAccessProfileName(ctx, tx, profile.WorkspaceID, profile.Name); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profiles(id,workspace_id,name,description,current_revision,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, profile.Name, profile.Description, 1, sqldialect.Time(profile.CreatedAt), sqldialect.Time(profile.UpdatedAt), profile.CreatedBy)
 	if err != nil {
+		if sqldialect.IsUniqueViolation(err) {
+			return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
+		}
 		return fmt.Errorf("insert Access Profile: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, 1, doc, checksum, sqldialect.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
@@ -42,6 +49,27 @@ func (s *Store) CreateAccessProfile(ctx context.Context, profile *resource.Acces
 		return err
 	}
 	return tx.Commit()
+}
+
+// freeAccessProfileName renames a deleted profile that still holds name, so
+// the name can be used again. History keeps referring to it by ID.
+func (s *Store) freeAccessProfileName(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, name string) error {
+	var id string
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT id FROM access_profiles WHERE workspace_id=? AND name=? AND deleted_at IS NOT NULL`), workspaceID, name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("look up Access Profile name: %w", err)
+	}
+	suffix := " (removed " + id + ")"
+	if keep := 128 - len(suffix); len(name) > keep { // the limit of AccessProfile.Validate
+		name = strings.ToValidUTF8(name[:max(keep, 0)], "")
+	}
+	if _, err = tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET name=? WHERE workspace_id=? AND id=?`), name+suffix, workspaceID, id); err != nil {
+		return fmt.Errorf("rename removed Access Profile: %w", err)
+	}
+	return nil
 }
 
 const accessProfileColumns = `id,workspace_id,name,description,current_revision,created_at,updated_at,created_by,deleted_at`

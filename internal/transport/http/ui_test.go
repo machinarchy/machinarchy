@@ -79,3 +79,29 @@ func TestNoUIIsServedWhenItWasNotBuilt(t *testing.T) {
 		t.Fatalf("GET / = %d, want 404", response.Code)
 	}
 }
+
+// A phone takes its home screen icon from these files (123.1).
+func TestUIServesTheHomeScreenIcon(t *testing.T) {
+	server := uiServer(fstest.MapFS{
+		"index.html":           {Data: []byte("<!doctype html><title>ui</title>")},
+		"manifest.json":        {Data: []byte(`{"name":"Machinarchy"}`)},
+		"apple-touch-icon.png": {Data: []byte("png bytes")},
+	})
+	for path, want := range map[string]struct{ contentType, body string }{
+		"/manifest.json":        {contentType: "application/json", body: `"name":"Machinarchy"`},
+		"/apple-touch-icon.png": {contentType: "image/png", body: "png bytes"},
+	} {
+		response := httptest.NewRecorder()
+		server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), want.body) {
+			t.Errorf("GET %s = %d %q, want the file", path, response.Code, response.Body)
+		}
+		if got := response.Header().Get("Content-Type"); !strings.HasPrefix(got, want.contentType) {
+			t.Errorf("GET %s Content-Type = %q, want %q", path, got, want.contentType)
+		}
+	}
+	// Without this directive default-src 'none' blocks the manifest.
+	if !strings.Contains(uiContentSecurityPolicy, "; manifest-src 'self';") {
+		t.Errorf("policy %q does not allow a manifest of this origin only", uiContentSecurityPolicy)
+	}
+}
