@@ -62,6 +62,8 @@ func schedulesServer(t *testing.T) *apiServer {
 			// Held for approval, so that the command ends without watching.
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write([]byte(`{"id":"11111111-1111-7111-8111-111111111111","spec":{},"status":{"state":"PendingApproval","targets":[]}}`))
+		case "GET /api/v1/managed/operations/11111111-1111-7111-8111-111111111112":
+			_, _ = w.Write([]byte(`{"id":"11111111-1111-7111-8111-111111111112","spec":{"reason":"rotate\u001b[31m logs","task":{"name":"exec.run","input":{"argv":["uptime"]},"timeoutSeconds":60}},"status":{"state":"PendingApproval","targets":[]}}`))
 		case "GET /api/v1/managed/schedules/narrow":
 			_, _ = w.Write([]byte(strings.Replace(nightlySchedule, `"maxTargets":5`, `"maxTargets":1`, 1)))
 		case "GET /api/v1/managed/schedules/paused":

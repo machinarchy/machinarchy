@@ -160,6 +160,9 @@ type OperationInput struct {
 	// RetryOf is the run this one retries. A server that predates it refuses
 	// the unknown field and creates nothing.
 	RetryOf string `json:"retryOf,omitempty"`
+	// Reason says why. A server that predates it refuses the unknown field or
+	// ignores it.
+	Reason string `json:"reason,omitempty"`
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
@@ -182,6 +185,8 @@ type OperationSpec struct {
 	Template *RunTemplateRef `json:"template,omitempty" yaml:"template,omitempty"`
 	// RetryOf is the run this one retries.
 	RetryOf string `json:"retryOf,omitempty" yaml:"retryOf,omitempty"`
+	// Reason says why the run was started; hidden from who may not run.
+	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.

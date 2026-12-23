@@ -160,7 +160,9 @@ not press Run.
    so `|`, `>` and `$HOME` are plain text and the panel says so. An argument can
    also have its own box, where everything stays as typed. **Exactly what will
    run** shows each argument.
-3. Set the time limit per Host, then press **Run on N hosts**.
+3. Set the time limit per Host. **Why (optional)** takes one line for whoever
+   approves or reads the run; do not write passwords there.
+4. Press **Run on N hosts**.
 
 The panel shows each Host's state, exit code and output, and **Cancel run**
 stops a run that has not finished. The panel also shows the matching
@@ -181,7 +183,8 @@ stops a run that has not finished. The panel also shows the matching
 
 **Approvals** lists the runs and configuration applies that wait for a second
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
-page has the same buttons. Each shows the Hosts, when the request expires, and
+page has the same buttons. Each shows the Hosts, when the request expires, the
+reason if one was given, and
 the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. An apply split into several runs is decided one run at a time.

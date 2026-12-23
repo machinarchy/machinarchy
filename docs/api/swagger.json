@@ -11382,6 +11382,10 @@
                         "type": "string"
                     }
                 },
+                "reason": {
+                    "description": "why, one line of at most 200 characters; shown as the arguments are",
+                    "type": "string"
+                },
                 "retry": {
                     "$ref": "#/definitions/resource.RetrySpec"
                 },
@@ -13558,6 +13562,10 @@
                     "type": "integer"
                 },
                 "deadline": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason says why, for whoever approves or reads the run later. It is set\nat submission and never changes. People write secrets into such fields,\nso it is shown only to who may see the arguments.",
                     "type": "string"
                 },
                 "retry": {

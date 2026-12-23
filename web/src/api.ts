@@ -212,6 +212,8 @@ export interface Operation {
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
+    /** Why it was started; left out for a reader. */
+    reason?: string;
   };
   status: {
     state: string;

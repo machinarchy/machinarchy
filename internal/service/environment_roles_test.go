@@ -471,6 +471,20 @@ func TestIdempotentReplayFollowsRunVisibility(t *testing.T) {
 	if strings.Contains(string(shown.Spec.Task.Input), "secret") {
 		t.Fatalf("a reader's replay shows the arguments: %s", shown.Spec.Task.Input)
 	}
+	// The reason of a run goes the same way as its arguments.
+	why := request
+	why.Reason = "secret reason"
+	if _, err := s.SubmitIdempotent(ctx, f.owner, "vis-2", why, func(ctx context.Context) (*resource.Operation, error) {
+		return s.SubmitOperation(ctx, f.owner, why.HostIDs, why.TaskRequest)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shown, err = s.SubmitIdempotent(ctx, reader, "vis-2", why, func(context.Context) (*resource.Operation, error) {
+		return nil, errors.New("must not submit")
+	})
+	if err != nil || shown.Spec.Reason != "" {
+		t.Fatalf("a limited reader token sees the reason %q, %v", shown.Spec.Reason, err)
+	}
 }
 
 // retryOf must not tell a limited token anything about a run it cannot see: a

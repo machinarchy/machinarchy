@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A run can say why (132.2)
+
+- **What:** an optional reason, one line of at most 200 characters, set at submission: `machinarchy run --reason`, a "Why" field in the Run window, `reason` in the API. The person who approves sees it above the command, in the browser and in `machinarchy run ID`.
+- **Who sees it:** as the arguments; readers and limited reader tokens do not. It is part of the idempotency request. Retry and "Run again" do not copy it.
+- **Decided by the owner:** it is not masked (like arguments), and the audit event says only `reason: given`. Schedules take none (they have a description).
+- **Storage:** inside the sealed run spec; no migration.
+- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. NOT checked in a browser: the Run window field and the reason on a real server.
+
 ## 2026-12-23 — Run a schedule's command now (132.14)
 
 - **CLI:** `machinarchy schedules run NAME` runs what the schedule runs, on the hosts it reaches now, to try it without waiting for the night.

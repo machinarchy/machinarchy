@@ -49,6 +49,8 @@ type RunRequest struct {
 
 	// idempotencyKey is --idempotency-key, "" for none.
 	IdempotencyKey string
+	// Reason is --reason, "" for none.
+	Reason string
 }
 
 // scope is the server and env of a command, as the context line says them.
@@ -227,6 +229,9 @@ func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, ind
 		}
 		_, _ = fmt.Fprintf(out, "  Command   %s\n", line)
 	}
+	if r.Reason != "" {
+		_, _ = fmt.Fprintf(out, "  Reason    %s\n", sanitize.Line(r.Reason))
+	}
 	for i, line := range r.Skipped {
 		label := "          "
 		if i == 0 {
@@ -337,7 +342,7 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey}
+	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason}
 	if r.Template != nil {
 		input.Template = r.Template
 		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
@@ -358,6 +363,10 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 		}
 		if r.IdempotencyKey != "" && op.IdempotencyKey != r.IdempotencyKey {
 			WriteLine(f.Streams.ErrOut, "Warning: the server ignored --idempotency-key. The run was created; sending it again would run it again.")
+		}
+
+		if r.Reason != "" && op.Spec.Reason == "" {
+			WriteLine(f.Streams.ErrOut, "Warning: the server ignored --reason. The run was created without it.")
 		}
 
 		if r.Run != nil && r.Run.Retry != nil && op.Spec.Retry == nil {

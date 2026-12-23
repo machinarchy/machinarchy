@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -19,6 +20,8 @@ type TaskRequest struct {
 	Retry       *resource.RetrySpec `json:"retry,omitempty"`
 	// RetryOf names the run this submission retries. A schedule never sets it.
 	RetryOf resource.ID `json:"retryOf,omitempty"`
+	// Reason says why. A schedule never sets it, and a retry does not copy it.
+	Reason string `json:"reason,omitempty"`
 }
 
 // SubmitRequest is what an idempotency key stands for: the task, how it is
@@ -35,6 +38,7 @@ type SubmitRequest struct {
 func (r SubmitRequest) fingerprint() ([]byte, error) {
 	r.HostIDs = slices.Clone(r.HostIDs)
 	slices.Sort(r.HostIDs)
+	r.Reason = strings.TrimSpace(r.Reason)
 	// A default left out and given are the same request; a task that cannot be
 	// normalized is refused by the submission itself.
 	if task, err := r.Task.Normalized(); err == nil {

@@ -150,6 +150,22 @@ function AllowHint({ message }: { message: string }) {
   );
 }
 
+// Why the run is started, for whoever approves it or reads it later.
+export function ReasonField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <>
+      <label>
+        Why (optional)
+        <input className="field" maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
+      </label>
+      <p className="small muted">Whoever approves or reads the run sees this. Do not write passwords here.</p>
+    </>
+  );
+}
+
+/** What a submission says about its reason: nothing when there is none. */
+export const reasonBody = (reason: string) => (reason.trim() ? { reason: reason.trim() } : {});
+
 export function SubmitBar({
   submit,
   confirmation,

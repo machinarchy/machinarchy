@@ -13,6 +13,7 @@ import { RunTargets } from "../run/RunTargets";
 import type { StartCommand } from "../run/command";
 import { useCanRun } from "../run/shared";
 import { hostCounts, runActive, runCancellable, runLook, shortRun, targetLook, taskName } from "../run/states";
+import { visible } from "../visible";
 import { ago } from "../status";
 
 export function RunPage() {
@@ -144,6 +145,7 @@ function Follow({ initial }: { initial: Operation }) {
             {hostCounts(counts)}
             {operation.createdAt && ` · started ${ago(operation.createdAt)}`}
           </p>
+          {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
           {operation.spec?.template && (
             <p className="small muted">
               From template <span className="mono">{operation.spec.template.name}</span>, revision {operation.spec.template.revision}
