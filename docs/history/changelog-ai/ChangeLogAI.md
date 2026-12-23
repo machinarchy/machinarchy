@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The deadline test no longer depends on the machine's speed (128.1)
+
+- **Tests:** `TestDeadlineAndPolicyStopDispatch` gave an Operation 150 ms before its deadline, so on a busy machine nothing was dispatched and the test panicked (it broke the first build of 0.50.0). The deadline is now an hour away, and the test moves the controller's clock past it after the dispatch (`export_test.go`). No product behaviour changed.
+- **Checked:** 200 runs with the race detector, four processes at a time, pass; the `internal/controlmanager` tests with race and `golangci-lint` on that package pass. With a 1 ns deadline the old test panics as reported; without the clock move the new test fails. The full test suite was not run.
+
 ## 2026-12-23 — Editing a host, drawn
 
 - **Design:** `docs/design/` has 9 new screens (version `1798031165-0acf`, 123 screens): one window for the address, the access entry, the environment and the tags of a host, on the page of a host and on a phone. It lists old → new before anything is saved, and each change can be undone.

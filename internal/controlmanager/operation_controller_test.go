@@ -437,14 +437,19 @@ func TestDeadlineAndPolicyStopDispatch(t *testing.T) {
 		t.Fatalf("queued past its deadline = %s", got.Status.State)
 	}
 
-	soon := time.Now().Add(150 * time.Millisecond)
+	// The controller's clock is moved past the deadline, so a slow machine
+	// cannot reach it before the first dispatch.
+	soon := time.Now().Add(time.Hour)
 	cut := e.operation(2, nil)
 	cut.Spec.Deadline = &soon
 	if err := e.stores.Operations.CreateOperation(context.Background(), cut); err != nil {
 		t.Fatal(err)
 	}
 	e.step(controller, cut)
-	time.Sleep(200 * time.Millisecond)
+	if got := e.load(cut); got.Status.State != resource.OperationRunning || dispatcher.count() != 1 {
+		t.Fatalf("running before its deadline = %s %q, %d dispatches", got.Status.State, reason(got), dispatcher.count())
+	}
+	controller.SetClock(func() time.Time { return soon.Add(time.Second) })
 	if err := e.complete(dispatcher.started[0], 1); err != nil {
 		t.Fatal(err)
 	}
