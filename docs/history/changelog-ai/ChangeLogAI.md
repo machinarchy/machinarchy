@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Decided: the SSH network rules stay changeable at runtime (128.16)
+
+- **Docs:** the owner accepted ADR-116. ADR-099's back-link and the index rows of ADR-041, ADR-099 and ADR-116 now say so. The execution policy, which ADR-099 also calls deploy-time, is not decided by it. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
 ## 2026-12-23 — Proposed: the SSH network rules may change at runtime (128.15)
 
 - **Docs:** ADR-116 (proposed, waits for the owner) puts to the owner that ADR-099 says egress is set at deployment only while an owner can change it at runtime in production. It recommends keeping the code's behavior and sets out what refusing would take. Index rows and ADR-099's back-link updated. No behavior changes.

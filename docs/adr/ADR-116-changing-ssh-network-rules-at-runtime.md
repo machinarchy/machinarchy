@@ -1,6 +1,6 @@
 # ADR-116: An owner may change the SSH network rules while the server runs, in production too
 
-**Status:** Proposed 2026-12-23 (Claude, for the owner).
+**Status:** Accepted 2026-12-23 (owner). Proposed 2026-12-23.
 **Date:** 2026-12-23
 **Decides:** whether the egress settings of `ssh.*` are set at deployment only, as ADR-099 says, or by an owner at runtime, as the code does
 **Amends:** ADR-099 (Decision 2: the network rules are runtime configuration; the `MACHINARCHY_SSH_*` variables only fill a new database)
@@ -33,7 +33,7 @@ One stolen or misused owner session can open the server to any network and port 
 
 ## Consequences
 
-- No code changes. ADR-099 and its index row then describe what the server does.
+- No code changes. For the network rules, ADR-099 as amended describes what the server does. Its Decision 2 also names the execution policy, which an owner changes at runtime too; this ADR does not decide that.
 - A changed deployment variable does nothing on a server that already has a configuration. A deployment review therefore does not show the current network rules; the runtime configuration and its audit trail do.
 - 104.1 has one more action to decide on. If it declines the fresh code, or codes are optional for owners, widening egress stays guarded by the session alone.
 - ADR-041 stays partially implemented: step-up is missing for egress and execution, the second person for execution only.
@@ -50,4 +50,4 @@ One stolen or misused owner session can open the server to any network and port 
 
 ## Owner decisions
 
-Open: accept (keep runtime changes), change, or reject (refuse them in production; the code change then becomes a roadmap step of its own).
+2026-12-23: the network rules stay changeable at runtime.
