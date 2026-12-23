@@ -22,10 +22,24 @@ var (
 	ErrInvalid        = errors.New("invalid secret request")
 	ErrKeyUnavailable = errors.New("secret encryption key unavailable")
 	ErrConflict       = errors.New("secret version conflict")
+	// ErrNameTaken refuses a new secret under the name of one that is not
+	// retired. Its texts are safe to show: they hold at most a secret ID.
+	// A NameTakenError is one too.
+	ErrNameTaken = errors.New("a stored key or password already has this name (removing an access entry keeps it); use another name")
 	// ErrVersionPinned refuses retiring a version that a current Access
 	// Profile revision or an unfinished Operation target still pins (ADR-064).
 	ErrVersionPinned = errors.New("secret version is still pinned")
 )
+
+// NameTakenError names the unretired secret of the caller's workspace that
+// holds the name.
+type NameTakenError struct{ ID string }
+
+func (e *NameTakenError) Error() string {
+	return ErrNameTaken.Error() + ", or, if nothing else uses it, run 'machinarchy secret delete " + e.ID + "' and try again"
+}
+
+func (e *NameTakenError) Is(target error) bool { return target == ErrNameTaken }
 
 // Ref names one secret version inside a workspace. Service sets WorkspaceID
 // from the authenticated caller; it is never read from a request body.

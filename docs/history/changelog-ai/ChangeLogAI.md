@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A removed access entry's name can be used again (128.3)
+
+- **Server:** adding a secret or an access entry under a taken name answered HTTP 500. It now answers 409 `already_exists`. A retired secret and a removed access entry give their names up: they are renamed to "name (retired ID)" or "name (removed ID)" when a new one takes the name, stay retired or removed, and are not used again.
+- **A kept key:** `access remove` does not retire the stored key or password, so the same name is refused until it is retired. The message gives the `machinarchy secret delete` command only when no access entry or unfinished run uses that secret.
+- **CLI:** its own "Why" and "Next" lines for a taken secret name.
+- **Known limits:** secret names stay unique across the installation, not per workspace. An access entry that names a secret that does not exist still answers 500 (seen while testing, not changed).
+- **Checks:** tests of the changed packages, `make lint`, `make test-postgres`; by hand with the CLI against a local server. Security review by the author only. Not run: the web UI, the race detector, e2e.
+
 ## 2026-12-23 — A refused address or port says why and what to change (128.2)
 
 - **Server:** a refusal by the network rules names the rule and the one setting: `ssh.allowedPorts`, `ssh.allowPrivate`, `ssh.allowLoopback`, `ssh.allowedCIDRs` (link-local) or `ssh.deniedCIDRs`; what no setting allows says so. It tells who is not an owner to ask one, and shows no value of a setting and no address. Adding, importing and editing a Host and the Host condition use the same words (before: "check the address and port", or four environment variables that do nothing once the database exists).

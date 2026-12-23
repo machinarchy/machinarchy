@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -40,10 +41,35 @@ func (s *Service) create(ctx context.Context, actor domain.Principal, id string,
 	}
 	stored.PublicKey, stored.Fingerprint = pub.line, pub.fingerprint
 	if err = s.repo.CreateSecret(ctx, meta, stored); err != nil {
-		return Metadata{}, Version{}, err
+		return Metadata{}, Version{}, s.adviseOnTakenName(ctx, actor, err)
 	}
 	return meta, stored.Version, nil
 }
+
+// adviseOnTakenName keeps the advice to delete the holder of a name only when
+// no access entry or unfinished run pins any of its versions, because retiring
+// a secret does not check. Anything unknown drops the advice.
+func (s *Service) adviseOnTakenName(ctx context.Context, actor domain.Principal, err error) error {
+	var taken *NameTakenError
+	if !errors.As(err, &taken) {
+		return err
+	}
+	if s.pins == nil {
+		return ErrNameTaken
+	}
+	versions, listErr := s.repo.ListSecretVersions(ctx, actor.WorkspaceID, taken.ID)
+	if listErr != nil {
+		return ErrNameTaken
+	}
+	for _, version := range versions {
+		pins, pinErr := s.pins.SecretVersionPins(ctx, version.Ref)
+		if pinErr != nil || len(pins) > 0 {
+			return ErrNameTaken
+		}
+	}
+	return err
+}
+
 func (s *Service) Rotate(ctx context.Context, actor domain.Principal, id string, expected uint64, input Input) (Metadata, error) {
 	meta, _, err := s.rotate(ctx, actor, id, expected, input, publicKey{}, nil)
 	return meta, err

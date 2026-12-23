@@ -195,6 +195,7 @@ var contractTests = []struct {
 	{"login throttling", testLoginThrottle},
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},
+	{"secret name reuse", testSecretNameReuse},
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},

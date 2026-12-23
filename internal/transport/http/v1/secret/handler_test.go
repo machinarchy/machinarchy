@@ -56,6 +56,7 @@ func newRouter(t *testing.T, principal domain.Principal) (*echo.Echo, *secrets.S
 			return next(c)
 		}
 	})
+	service.SetPinChecker(stores.ResourceProfiles)
 	RegisterRoutes(group, NewHandler(service, nil))
 	return e, service
 }
@@ -253,5 +254,23 @@ func TestSecretAPIRefusesUnusableSSHKey(t *testing.T) {
 				t.Fatalf("%s: answer repeats the key: %s", name, body)
 			}
 		}
+	}
+}
+
+// A taken name is a 409 that says what to do, never a 500.
+func TestSecretNameTaken(t *testing.T) {
+	e, _ := newRouter(t, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner})
+	body, err := json.Marshal(secrets.Input{Name: "deploy-key", Purpose: secrets.PurposeSSHCredential, Value: value})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first := do(e, http.MethodPost, "/api/v1/secrets", string(body)); first.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", first.Code, first.Body)
+	}
+	second := do(e, http.MethodPost, "/api/v1/secrets", string(body))
+	got := second.Body.String()
+	if second.Code != http.StatusConflict || !strings.Contains(got, `"code":"already_exists"`) ||
+		!strings.Contains(got, "machinarchy secret delete ") || strings.Contains(got, keyBody()) {
+		t.Fatalf("create under a taken name = %d %s", second.Code, got)
 	}
 }
