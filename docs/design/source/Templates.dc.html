@@ -31,15 +31,15 @@ input,select,button{font:inherit}
 table.t{width:100%;border-collapse:collapse;font-size:13px}
 table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
 table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
-.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.tag{white-space:nowrap;display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
 .tabs{display:flex;gap:var(--space-2)}
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="automation" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="automation" active="templates" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" section="operate" active="templates" hint-size="248px,936px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
@@ -50,7 +50,7 @@ table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical
 <div style="flex:1 1 300px"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Restart a service, r3</div>
 <code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; white-space: pre-wrap">exec /usr/bin/systemctl restart <span style="color:var(--accent-text)">{{service}}</span></code>
 <p class="small muted" style="margin:8px 0 0"><b style="color:var(--ink)">service</b> is one of nginx.service, php-fpm.service, postgresql.service · one host at a time · stop after the first failure · 30 s timeout</p></div>
-<div style="flex:0 0 220px" class="small muted">Used 41 times this month · last by token claude-oncall, 4 min ago<br><br><a href="Run.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Run on hosts</a></div></div>
+<div style="flex:0 0 220px" class="small muted">Used 41 times this month · last by token claude-oncall, 4 min ago<br><br><a href="RunNew.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Run on hosts</a></div></div>
 <span class="small muted">Sample data · running a template is the same Run drawer as on Operate</span>
 </main>
 </div>

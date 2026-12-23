@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The design file is tidied and exported again
+
+- **Design:** `docs/design/` is exported as a whole (version `1798022083-04a9`). It now has 85 screens instead of 100, in nine pages that follow the app: Start, Hosts, Run window, Runs and approvals, Automation, Configuration, Settings and account, Home, Shared parts.
+- **One look:** every screen has the new sidebar and top bar (124). About 60 screens still had the old ones.
+- **Removed:** 15 screens that were replaced or shown twice: the old sidebar and the pages drawn to compare it, the old Run window, four near-copies in the new one, `ConfigsRO` and `Schedules`. The owner agreed (2026-12-23). Git history and the design file's versions keep them.
+- **Corrected in the screens:** an approval waits 1 hour, not 24; a new server shows no warnings to count; labels and tables that were cut off on Templates, one assignment, Members and SSH access.
+- **Design parity:** the rows for the sidebar, the top bar and the Run drawer now say `differs`, because the design is ahead of the app until 124 and 125.
+- **Checked:** each of the 85 screens was looked at. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — Selected hosts keep the table's order (123.1b)
 
 - **Web UI:** the bar "N selected", the chips, "Will run on" and the "Add a host" list of the Run window follow the order of the Hosts table (needs you first, then by name). Before, they followed the API or the order of picking. A run started in the window now sends its hosts in that order.

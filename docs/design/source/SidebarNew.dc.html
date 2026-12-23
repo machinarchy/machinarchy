@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The new section sidebar</title>
+<title>Sidebar</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -75,13 +75,13 @@ body{margin:0}
 <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px"><x-import component-from-global-scope="Machinarchy.Rivet" pose="rest" size="60"></x-import><span style="font-size: 13px; line-height: 18px; color: var(--ink-muted)">Nothing needs you.</span></div>
 </sc-if>
 <div style="{{footStyle}}">
-<a href="Settings.dc.html" title="Server ok, v0.50" style="{{serverStyle}}"><span class="mx-lamp mx-lamp-ok" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span style="{{serverLabel}}">Server ok</span><sc-if value="{{wide}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
+<a href="Settings.dc.html" title="{{serverTitle}}" style="{{serverStyle}}"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span style="{{serverLabel}}">{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
 <button type="button" class="tog" aria-label="{{toggle}}" title="{{toggle}}  [" aria-expanded="{{wide}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13l3 3v11H4zM9.5 5v14"></path></svg></button>
 </div>
 </div>
 </nav>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["operate","config","settings"],"default":"operate"},"active":{"editor":"text","default":""},"collapsed":{"editor":"boolean","default":false},"calm":{"editor":"boolean","default":false},"$preview":{"width":248,"height":936}}'>
+<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["operate","config","settings","account"],"default":"operate"},"active":{"editor":"text","default":""},"collapsed":{"editor":"boolean","default":false},"calm":{"editor":"boolean","default":false},"rivet":{"editor":"boolean","default":true},"server":{"editor":"enum","options":["ok","down"],"default":"ok"},"$preview":{"width":248,"height":936}}'>
 // Machinarchy icons, 24×24: cut corners, and two lamps where a machine is meant. s = lines, f = filled parts
 const I = {
  "home": {
@@ -151,7 +151,11 @@ const I = {
  "agents": {
   "s": "M6 8h9l3 3v8H9l-3-3zM12 8V4.6M3.4 12v3.4M20.6 12v3.4",
   "f": "M8.65 13.4a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0zM12.85 13.4a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0zM10.8 3.6a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z"
- }
+ },
+ "account": { "s": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6", "f": "" },
+ "sessions": { "s": "M3 5h18v11H3zM8 20h8M12 16v4", "f": "" },
+ "tokens": { "s": "M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM10.8 13.2L3 21M6 18l2 2", "f": "" },
+ "guide": { "s": "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11", "f": "" }
 };
 const mask = (name, size) => {
   const i = I[name];
@@ -160,23 +164,30 @@ const mask = (name, size) => {
   return 'display: block; flex: none; width: ' + size + 'px; height: ' + size + 'px; background: currentColor; -webkit-mask: ' + url + ' center / contain no-repeat; mask: ' + url + ' center / contain no-repeat;';
 };
 
+// where each row leads, in Play
+const TO = { home: 'Home', hosts: 'Main', runs: 'Runs', approvals: 'Approvals', templates: 'Templates', workflows: 'WorkflowsList', schedules: 'SchedulesRO', groups: 'Groups',
+  configuration: 'Configs', assignments: 'Assignments', plans: 'PlansApplies', rollouts: 'RolloutsList', policies: 'Compliance', compliance: 'Compliance',
+  settings: 'Members', server: 'Settings', account: 'Account', sessions: 'Account', tokens: 'Account', guide: 'FirstRun' };
+
 const yes = (v) => v === true || v === 'true';
 class Component extends DCLogic {
   state = { on: '' };
   renderVals() {
     const section = this.props.section || 'operate';
     const narrow = yes(this.props.collapsed);
-    const busy = !yes(this.props.calm); // calm: a good day, nothing runs and nothing needs anyone
-    const first = { operate: 'hosts', config: 'configuration', settings: 'settings' }[section];
-    const on = this.state.on || this.props.active || first;
-    const L = (id, main, o = {}) => ({ id, main, h: 40, href: '#' + id, title: narrow ? main : '', head: false, line: false, sub: false, icon: mask(id, 20), current: id === on ? 'page' : undefined,
-      pick: (e) => { e.preventDefault(); this.setState({ on: id }); }, count: false, waiting: false, dot: false, ...o, ...(narrow ? { count: false } : { dot: false }) });
-    const V = (sub, state, last) => narrow ? null : ({ sub, h: 30, href: '#hosts', main: false, head: false, line: false, stem: last ? '15px' : '30px', lamp: 'mx-lamp mx-lamp-' + state, stay: (e) => { e.preventDefault(); this.setState({ on: 'hosts' }); } });
+    const fresh = this.props.active === 'fresh'; // a new server: no hosts, nothing to count
+    const down = this.props.server === 'down';
+    const busy = !fresh && !yes(this.props.calm); // calm: a good day, nothing runs and nothing needs anyone
+    const first = { operate: 'hosts', config: 'configuration', settings: 'settings', account: 'account' }[section];
+    const on = this.state.on || (fresh ? 'hosts' : this.props.active) || first; // 'none': no row is lit
+    const L = (id, main, o = {}) => ({ id, main, h: 40, href: TO[id] + '.dc.html', title: narrow ? main : '', head: false, line: false, sub: false, icon: mask(id, 20), current: id === on ? 'page' : undefined,
+      pick: () => this.setState({ on: id }), count: false, waiting: false, dot: false, ...o, ...(narrow ? { count: false } : { dot: false }) });
+    const V = (sub, state, last) => narrow ? null : ({ sub, h: 30, href: 'Main.dc.html', main: false, head: false, line: false, stem: last ? '15px' : '30px', lamp: 'mx-lamp mx-lamp-' + state, stay: () => this.setState({ on: 'hosts' }) });
     const H = (head) => narrow ? { line: true, h: 17 } : { head, h: 38 };
     const S = {
       operate: ['Operate', [
         L('home', 'Home'),
-        L('hosts', 'Hosts', { count: '14', dot: busy }),
+        L('hosts', 'Hosts', { count: fresh ? false : '14', dot: busy }),
         ...(busy ? [V('1 needs you', 'attention'), V('1 unreachable', 'danger'), V('1 working', 'working', true)] : []),
         L('runs', 'Runs'),
         L('approvals', 'Approvals', busy ? { waiting: '2' } : {}),
@@ -188,10 +199,11 @@ class Component extends DCLogic {
         H('Rules'), L('policies', 'Policies'), L('compliance', 'Compliance'),
       ]],
       settings: ['Settings', [L('settings', 'Workspace'), L('server', 'Server')]],
+      account: ['Your account', [L('account', 'Profile and password'), L('sessions', 'Where you are signed in'), L('tokens', 'Your API tokens'), L('guide', 'Setup guide')]],
     };
     const [label, list] = S[section] || S.operate;
     const rows = list.filter(Boolean);
-    let top = 0, at = 0;
+    let top = 0, at = -1;
     for (const r of rows) { if (r.id === on) at = top; top += r.h; }
     const lamp = (s) => 'mx-lamp mx-lamp-' + s;
     const hidden = 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);';
@@ -199,7 +211,7 @@ class Component extends DCLogic {
     return {
       label, rows, wide: !narrow, toggle: narrow ? 'Expand the sidebar' : 'Collapse the sidebar',
       navStyle: 'box-sizing: border-box; width: 100%; height: 936px; padding: 20px ' + (narrow ? '7px' : '12px') + ' 12px; display: flex; flex-direction: column; background: var(--ground); border-right: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink);',
-      glow: 'position: absolute; left: 0; right: 0; height: 40px; border-radius: 10px; background: var(--select-soft); top: ' + at + 'px;',
+      glow: 'position: absolute; left: 0; right: 0; height: 40px; border-radius: 10px; background: var(--select-soft); top: ' + Math.max(at, 0) + 'px;' + (at < 0 ? ' display: none;' : ''),
       rowStyle: 'position: relative; box-sizing: border-box; height: 40px; display: flex; align-items: center; border-radius: 10px; font-size: 14px; font-weight: 500;' + (narrow ? ' justify-content: center;' : ' gap: 12px; padding: 0 10px;'),
       labelStyle: narrow ? hidden : 'flex-grow: 1; min-width: 0;',
       headStyle: 'position: relative; box-sizing: border-box; height: 38px; padding: 18px 10px 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted);',
@@ -207,9 +219,10 @@ class Component extends DCLogic {
       footStyle: 'display: flex; align-items: center; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line);' + (narrow ? ' flex-direction: column;' : ''),
       serverStyle: 'box-sizing: border-box; height: 32px; display: flex; align-items: center; border-radius: 8px; font-size: 13px;' + (narrow ? ' width: 100%; justify-content: center;' : ' flex-grow: 1; gap: 10px; padding: 0 10px;'),
       serverLabel: narrow ? hidden : '',
-      now: busy && !narrow, nowSmall: busy && narrow,
-      rest: !busy && !narrow && operate,
-      recent: narrow || !operate ? false : [
+      now: busy && !down && !narrow, nowSmall: busy && !down && narrow,
+      serverLamp: lamp(down ? 'danger' : 'ok'), serverText: down ? 'Database unreachable' : 'Server ok', serverTitle: down ? 'Database unreachable' : 'Server ok, v0.50', version: !narrow && !down,
+      rest: !busy && !fresh && !narrow && operate && !(this.props.rivet === false || this.props.rivet === 'false'), // off where the page already shows him
+      recent: narrow || !operate || fresh ? false : [
         busy ? { name: 'web-14', say: 'key check', lamp: lamp('attention') } : { name: 'web-14', say: 'healthy', lamp: lamp('ok') },
         { name: 'web-01', say: 'healthy', lamp: lamp('ok') },
         { name: 'db-replica-1', say: 'healthy', lamp: lamp('ok') },

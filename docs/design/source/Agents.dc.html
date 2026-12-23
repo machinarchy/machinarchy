@@ -21,8 +21,8 @@ th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
 <div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
 <dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="settings" active="agents" hint-size="240px,860px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" section="settings" active="server" hint-size="248px,936px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 
@@ -38,7 +38,7 @@ th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
 <x-import component-from-global-scope="Machinarchy.Button" size="sm">Make a new token</x-import>
 </div>
 <div style="display: flex; gap: var(--space-2); align-items: stretch">
-<code class="code" style="flex-grow: 1; min-width: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); white-space: nowrap; overflow-x: auto">curl -fsSL https://machinarchy.example.com/install-agent.sh | sudo sh -s -- --token <span style="color: var(--accent-text)">mch_enr_7Qx…f2</span> --environment production</code>
+<code class="code" style="flex-grow: 1; min-width: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere">curl -fsSL https://machinarchy.example.com/install-agent.sh | sudo sh -s -- --token <span style="color: var(--accent-text)">mch_enr_7Qx…f2</span> --environment production</code>
 <x-import component-from-global-scope="Machinarchy.Button" variant="primary">Copy</x-import>
 </div>
 <span class="small" style="color: var(--ink-muted)">The script checks the agent's checksum before installing it. Already reaching the host over SSH? Use <b style="font-weight: 600">Move to agent</b> on its page instead.</span>

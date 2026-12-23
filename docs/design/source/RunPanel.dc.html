@@ -103,7 +103,7 @@ body{margin:0}
 <sc-if value="{{all}}" hint-placeholder-val="{{true}}"><label class="row" style="background: var(--surface)"><input type="checkbox" class="ck" checked="{{all.on}}" onChange="{{all.flip}}"><span style="font-size: 14px">{{all.say}}</span></label></sc-if>
 <sc-for list="{{ready}}" as="h" hint-placeholder-count="5"><label class="row"><input type="checkbox" class="ck" checked="{{h.on}}" onChange="{{h.flip}}"><span class="mono" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><span class="q" style="margin-left: auto; font-size: 13px">{{h.tag}}</span></label></sc-for>
 <sc-if value="{{locked}}" hint-placeholder-val="{{true}}"><div class="row" style="min-height: 32px; font-size: 12px; font-weight: 500; color: var(--ink-muted); background: var(--surface); border-top: 1px solid var(--line)">Can't run now</div>
-<sc-for list="{{locked}}" as="h" hint-placeholder-count="2"><div class="row" style="border-top: 1px solid var(--line)"><span class="q" style="display: flex; width: 16px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span><span class="mono q" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><a href="{{h.href}}" style="margin-left: auto; font-size: 13px; color: var(--accent-text)">{{h.fix}}</a></div></sc-for></sc-if>
+<sc-for list="{{locked}}" as="h" hint-placeholder-count="2"><div class="row" style="border-top: 1px solid var(--line)"><span class="q" style="display: flex; width: 16px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span><span class="mono q" style="width: 130px; font-size: 14px">{{h.name}}</span><span class="st"><span class="{{h.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{h.state}}</span><a href="{{h.href}}" style="margin-left: auto; font-size: 13px; color: var(--accent-text)">{{h.fix}}</a><span class="why" onMouseEnter="{{h.show}}" onMouseLeave="{{h.hide}}"><button type="button" class="mx-info" style="width: 20px; height: 20px; font-size: 11px" aria-label="{{h.why}}" aria-expanded="{{h.open}}" onClick="{{h.show}}" onFocus="{{h.show}}" onBlur="{{h.hide}}" onKeyDown="{{h.key}}">i</button><sc-if value="{{h.tip}}" hint-placeholder-val="{{false}}"><span class="tip" style="left: auto; right: 0; width: 320px"><span role="tooltip" class="tipbox"><strong>{{h.why}}</strong><sc-for list="{{h.full}}" as="f" hint-placeholder-count="2"><span>{{f}}</span></sc-for></span></span></sc-if></span></div></sc-for></sc-if>
 </div>
 </sc-if>
 </section>
@@ -182,8 +182,8 @@ const HOSTS = [
   ['db-primary', 'working', 'Working', 'role=db'], ['db-replica-1', 'ok', 'Healthy', 'role=db'], ['worker-03', 'ok', 'Healthy', 'role=worker'], ['edge-lviv-01', 'ok', 'Healthy', 'site=lviv'],
 ].map(([name, lamp, state, tag]) => ({ name, state, tag, lamp: 'mx-lamp mx-lamp-' + lamp }));
 const LOCKED = [
-  { name: 'web-14', state: 'Key not checked', tag: 'role=web', lamp: 'mx-lamp mx-lamp-attention', fix: 'Check the key', href: 'TrustKey.dc.html' },
-  { name: 'web-09', state: "Can't connect", tag: 'role=web', lamp: 'mx-lamp mx-lamp-danger', fix: 'See why', href: 'HostProblem.dc.html' },
+  { name: 'web-14', state: 'Key not checked', tag: 'role=web', lamp: 'mx-lamp mx-lamp-attention', fix: 'Check the key', href: 'TrustKey.dc.html', why: 'The key of web-14 is not checked', full: ['Locked, because nobody has confirmed yet that this is the right machine.', 'Next: compare its SSH key once. It takes a minute.'] },
+  { name: 'web-09', state: "Can't connect", tag: 'role=web', lamp: 'mx-lamp mx-lamp-danger', fix: 'See why', href: 'HostProblem.dc.html', why: 'web-09 refused the connection', full: ['Locked, because a run can\u2019t reach it: SSH doesn\u2019t answer on port 22.', 'Next: start SSH on the machine, then check again.'] },
 ];
 const RECENT = [['systemctl restart nginx', 'yesterday'], ['df -h /var', 'yesterday'], ['journalctl -u nginx -n 50', 'Monday']];
 const TEMPLATES = [
@@ -223,7 +223,7 @@ class Component extends DCLogic {
       open: v === 'start', tpl: v === 'template' ? 0 : -1, param: 'nginx.service',
       picked: v === 'hosts' ? ['web-01', 'web-02', 'web-03'] : ['web-01', 'web-02'], hostsOpen: v === 'hosts', query: v === 'hosts' ? 'role=web' : '',
       howOpen: v === 'template', pace: '', limit: '60', live: true,
-      ask: v === 'ask' || v === 'asked', tip: v.endsWith('-info'),
+      ask: v === 'ask' || v === 'asked', tip: v.endsWith('-info'), tipHost: v === 'hosts' ? 'web-09' : '',
       run: v === 'waiting' || v === 'asked' || v === 'reader-wait' ? 'waiting' : v === 'live' ? 1 : v === 'done' ? 99 : null,
     };
     this.timers = [];
@@ -262,7 +262,7 @@ class Component extends DCLogic {
     const flip = (name) => () => set({ picked: s.picked.includes(name) ? s.picked.filter((x) => x !== name) : HOSTS.map((h) => h.name).filter((x) => x === name || s.picked.includes(x)) });
     const ready = HOSTS.filter(fits), full = ready.length > 0 && ready.every((h) => s.picked.includes(h.name));
     const tags = ['role=web', 'role=db', 'role=worker', 'site=lviv'].map((x) => ({ say: x, n: [...HOSTS, ...LOCKED].filter((h) => h.tag === x).length, on: s.query === x ? 'true' : 'false', pick: () => set({ query: s.query === x ? '' : x }) }));
-    const locked = LOCKED.filter(fits);
+    const locked = LOCKED.filter(fits).map((h) => ({ ...h, tip: s.tipHost === h.name, open: s.tipHost === h.name ? 'true' : 'false', show: () => set({ tipHost: h.name }), hide: () => set({ tipHost: '' }), key: (e) => { if (e.key === 'Escape') set({ tipHost: '' }); } }));
 
     // after the button
     const go = () => {

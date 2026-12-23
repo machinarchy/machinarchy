@@ -21,8 +21,8 @@ th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
 <div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
 <dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="settings" active="access" hint-size="240px,860px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" section="settings" active="settings" hint-size="248px,936px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 
@@ -62,9 +62,9 @@ th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
 <sc-for list="{{secrets}}" as="s" hint-placeholder-count="4">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="color: var(--ink-muted); flex: none"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
-<span style="font-family: var(--font-mono); font-size: 13px; flex: 1 1 160px">{{s.name}}</span>
+<span style="font-family: var(--font-mono); font-size: 13px; flex: 1 1 140px">{{s.name}}</span>
 <span style="font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); letter-spacing: 2px">••••••••</span>
-<span class="small" style="color: var(--ink-muted); flex: 1 1 200px">{{s.meta}}</span>
+<span class="small" style="color: var(--ink-muted); flex: 1 1 150px">{{s.meta}}</span>
 <x-import component-from-global-scope="Machinarchy.Button" size="sm">New version</x-import>
 </div>
 </sc-for>

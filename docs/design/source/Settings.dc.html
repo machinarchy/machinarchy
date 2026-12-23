@@ -20,8 +20,8 @@ input{font:inherit}
 <div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
 <dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
-<div style="flex: 1 1 220px; max-width: 240px; display: flex">
-<dc-import name="Sidebar" section="settings" active="settings" hint-size="240px,860px" style="width: 100%"></dc-import>
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" section="settings" active="server" hint-size="248px,936px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 
@@ -81,7 +81,7 @@ class Component extends DCLogic {
     const dot = (c) => 'width: 10px; height: 10px; border-radius: 999px; background: var(' + c + ');';
     return {
       status: [
-        { k: 'Server', state: 'ok', v: 'v0.38.3 · ready' },
+        { k: 'Server', state: 'ok', v: 'v0.50.0 · ready' },
         { k: 'Database', state: 'ok', v: 'PostgreSQL 16' },
         { k: 'Running commands', state: 'ok', v: 'On · 12 programs allowed' },
         { k: 'Audit anchor', state: 'ok', v: 'Last 6 min ago' },
@@ -91,7 +91,6 @@ class Component extends DCLogic {
         { name: 'SSH connect timeout', help: 'Before a host counts as unreachable', value: '10s', changed: 'was 15s', bg: 'background: var(--accent-soft);' },
         { name: 'Drift check every', help: 'How often detect assignments are checked', value: '15m', changed: '', bg: '' },
         { name: 'Output kept for', help: 'Run output is cleared after this', value: '30d', changed: '', bg: '' },
-        { name: 'Approval expires after', help: 'Unanswered approvals close', value: '24h', changed: '', bg: '' },
         { name: 'Agent lease', help: 'How long an offline agent keeps its authority', value: '24h', changed: '', bg: '' },
       ],
       envs: [
