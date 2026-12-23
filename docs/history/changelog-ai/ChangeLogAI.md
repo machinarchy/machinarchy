@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A failure in the web UI shows the request ID (132.9)
+
+- **What:** a part of a page that did not load shows the server's `X-Request-ID` with **Copy**: time, page, status, request ID and server version. Never a command, a host name, output or the address's query. Nothing is added when there was no answer or no ID.
+- **Why:** the server logged the ID and the web UI dropped it, so a report could not be matched to a log line.
+- **Affects:** `web/src/api.ts` (`ApiError`), `web/src/components/Failure.tsx`, the runbook. A refused (403) page and the inline errors of forms are unchanged.
+- **Checks:** `npm --prefix web test` (287), `tsc --noEmit`, browser against a local server (the shown ID is in its log; Copy checked in tests only).
+
 ## 2026-12-23 — `/metrics` counts what waits (132.7)
 
 - **What:** pending approvals, Hosts by state, suspended schedules, and the age of the oldest queued run and of the oldest unhandled event; `machinarchy_backlog_collection_success` says when the database could not be read. Alert rules are in the observability guide.

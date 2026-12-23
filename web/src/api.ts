@@ -549,10 +549,15 @@ export interface WaitingWorkflowRun {
 }
 
 export class ApiError extends Error {
+  /** When the answer came, to find it in the server log. */
+  readonly at = new Date();
+
   constructor(
     readonly status: number,
     message: string,
     readonly code?: string,
+    /** The server's X-Request-ID, which its log line holds too. */
+    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -575,6 +580,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       response.status,
       problem.detail ?? problem.message ?? problem.error ?? problem.title ?? `Request failed (${response.status})`,
       problem.code,
+      response.headers.get("X-Request-ID") ?? undefined,
     );
   }
   return body as T;
