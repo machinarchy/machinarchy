@@ -321,7 +321,14 @@ func fingerprints(keys []resource.ObservedHostKey) []string {
 const targetNotAllowedMessage = "the controller's network policy does not allow this address or port; " +
 	"allow it with MACHINARCHY_SSH_ALLOW_LOOPBACK, MACHINARCHY_SSH_ALLOW_PRIVATE, MACHINARCHY_SSH_ALLOWED_CIDRS or MACHINARCHY_SSH_ALLOWED_PORTS"
 
+// extraQuestionMessage explains a password login that asks for more.
+const extraQuestionMessage = "the server asked for more than the password, such as a one-time code, " +
+	"which Machinarchy does not answer; use an SSH key, or a login that needs only the password"
+
 func failureMessage(err error) string {
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return extraQuestionMessage
+	}
 	if errors.Is(err, domain.ErrTargetNotAllowed) {
 		return targetNotAllowedMessage
 	}

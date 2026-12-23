@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Password login works with keyboard-interactive only servers (111.4)
+
+- **Before:** a password profile used only the SSH `password` method, so a server with `PasswordAuthentication no` refused it.
+- **Now:** a single hidden question is answered with the password. The password is sent once, also when the server offers both methods. A visible question, several at once or a second one (such as a one-time code) is not answered; the Host's condition says why, without the server's own text.
+- **Docs:** `docs/operator/execution.md`.
+- **Checks:** `go build ./...`, `make lint`, tests with the race detector of `pkg/sshclient` and `internal/hostaccess`, and tests of `internal` and `docs` pass, negative cases included. Not run: a try against a real OpenSSH with `PasswordAuthentication no` (the test server stands in), e2e.
+
 ## 2026-12-23 — The CLI trusts only the host keys that were checked (111.3b)
 
 - **Before:** `hosts trust` (also `--fingerprint` and `--replace`) and `hosts add` checked one key and then trusted every key the server had seen, so someone on the network could slip in a key.

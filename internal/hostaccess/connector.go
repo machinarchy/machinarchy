@@ -217,6 +217,9 @@ func classify(err error) error {
 	if errors.As(err, &unknownHostKey) {
 		return ErrHostKey
 	}
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return fmt.Errorf("%w: %w", ErrAuth, domain.ErrSSHExtraQuestion)
+	}
 	if errors.Is(err, domain.ErrAuthenticationFailed) {
 		return ErrAuth
 	}

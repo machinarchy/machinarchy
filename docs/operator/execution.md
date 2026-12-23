@@ -125,6 +125,16 @@ host keys has its own rule, above. The log names the number of tries
 If the second line shows often for one server, raise its `MaxStartups` or lower
 the run's `concurrency`.
 
+## Password login
+
+A password profile signs in with the SSH `password` method. A server with
+`PasswordAuthentication no` and `KbdInteractiveAuthentication yes` asks for the
+password as a question instead; the controller answers one hidden question with
+the password and nothing else. The password is sent once. A server that asks
+for more, such as a one-time code, is not answered: the Host says that the
+server asked for more than the password. Use an SSH key there, or let that
+login user sign in with the password alone.
+
 ## Detached execution
 
 A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout over 15 minutes) does not keep an SSH session open.

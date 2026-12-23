@@ -318,7 +318,10 @@ func handshakeError(ctx context.Context, addr string, err error) error {
 	if errors.As(err, &unknownKey) {
 		return unknownKey
 	}
-	if strings.Contains(err.Error(), "unable to authenticate") {
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return domain.ErrSSHExtraQuestion
+	}
+	if errors.Is(err, errPasswordUsed) || strings.Contains(err.Error(), "unable to authenticate") {
 		return domain.ErrAuthenticationFailed
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -354,7 +357,7 @@ func authMethods(params DialParams) ([]ssh.AuthMethod, error) {
 		if params.SecretData == "" {
 			return nil, fmt.Errorf("%w: SSH password is required", domain.ErrInvalidInput)
 		}
-		return []ssh.AuthMethod{ssh.Password(params.SecretData)}, nil
+		return passwordMethods(params.SecretData), nil
 	case AuthPrivateKey:
 		if params.SecretData == "" {
 			return nil, fmt.Errorf("%w: SSH private key is required", domain.ErrInvalidInput)
