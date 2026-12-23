@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/leasekeep"
 )
 
 // Sink is what an adapter reports to and holds leases with. All fields are
@@ -32,6 +33,8 @@ type Sink struct {
 	watchMu sync.Mutex
 	// watches holds the running cancellation poller of each watched Operation.
 	watches map[resource.OperationKey]*cancelWatch
+	// leases are the target leases being kept, also guarded by watchMu.
+	leases map[targetLease]*leasekeep.Keeper
 }
 
 const (
@@ -39,7 +42,16 @@ const (
 	// cancelReadTimeout keeps one hung read from blinding every target that
 	// shares the poller.
 	cancelReadTimeout = 5 * time.Second
+	// A result is tried at least this often, then as long as its lease lasts.
+	reportMinTries = 6
+	reportMaxDelay = 5 * time.Second
 )
+
+// targetLease names one target a worker of this process holds.
+type targetLease struct {
+	operation resource.OperationKey
+	host      resource.ID
+}
 
 // cancelWatch is one Operation's poller, shared by everyone watching it.
 type cancelWatch struct {
@@ -66,45 +78,77 @@ func (s *Sink) Panic(message string, recovered any, args ...any) {
 }
 
 // Lease keeps one target's lease while its remote work runs. The returned
-// context ends when the worker stops or the lease cannot be kept: remote
-// work stops as soon as ownership is uncertain.
+// context ends when the worker stops or the lease cannot be kept: a renewal
+// that fails is tried again, and the work stops before the stored lease ends.
 func (s *Sink) Lease(key resource.OperationKey, hostID resource.ID, attempt func() int) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(s.Context)
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(s.LeaseTTL / 4)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case now := <-ticker.C:
-				err := s.Progress.RenewTargetLease(ctx, resource.RenewTargetLeaseCommand{
-					WorkspaceID: key.WorkspaceID,
-					OperationID: key.ID,
-					HostID:      hostID,
-					Owner:       s.Owner,
-					Attempt:     attempt(),
-					LeaseUntil:  now.Add(s.LeaseTTL),
-				})
-				if err != nil {
-					if ctx.Err() == nil && !errors.Is(err, resource.ErrOperationFinished) {
-						s.Logger.Warn("renew Operation target lease failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-					}
-					cancel()
-					return
-				}
-			}
+	id := targetLease{key, hostID}
+	warn := func(err error) {
+		if !errors.Is(err, resource.ErrOperationFinished) {
+			s.Logger.Warn("renew Operation target lease failed", "operation_id", key.ID, "host_id", hostID, "error", err)
 		}
-	}()
-	return ctx, func() {
-		close(stop)
-		<-done
-		cancel()
 	}
+	// The dispatch stored the lease a moment before this worker began, so it
+	// ends a little earlier than one TTL from now.
+	ctx, kept := leasekeep.Start(s.Context, leasekeep.Config{TTL: s.LeaseTTL, Every: s.LeaseTTL / 4, Failed: warn, Lost: warn,
+		Renew: func(ctx context.Context) error {
+			err := s.Progress.RenewTargetLease(ctx, resource.RenewTargetLeaseCommand{
+				WorkspaceID: key.WorkspaceID,
+				OperationID: key.ID,
+				HostID:      hostID,
+				Owner:       s.Owner,
+				Attempt:     attempt(),
+				LeaseUntil:  time.Now().Add(s.LeaseTTL),
+			})
+			// No row matched: taken over, expired or finished.
+			if errors.Is(err, resource.ErrOperationFinished) {
+				return fmt.Errorf("%w: %w", leasekeep.ErrGone, err)
+			}
+			return err
+		}}, time.Now().Add(s.LeaseTTL*3/4))
+	s.watchMu.Lock()
+	if s.leases == nil {
+		s.leases = map[targetLease]*leasekeep.Keeper{}
+	}
+	s.leases[id] = kept
+	s.watchMu.Unlock()
+	return ctx, func() {
+		kept.Stop()
+		s.watchMu.Lock()
+		defer s.watchMu.Unlock()
+		if s.leases[id] == kept {
+			delete(s.leases, id)
+		}
+	}
+}
+
+type reportUntilKey struct{}
+
+// WithReportLimit bounds how long Report tries for a caller that holds a lease
+// of its own, such as the poller's on a host. The limit outlives ctx.
+func WithReportLimit(ctx context.Context, until func() time.Time) context.Context {
+	return context.WithValue(ctx, reportUntilKey{}, until)
+}
+
+// reportUntil is how long a result is worth trying to store: until the lease
+// under which it was made ends.
+func (s *Sink) reportUntil(ctx context.Context, key resource.OperationKey, hostID resource.ID) time.Time {
+	if until, ok := ctx.Value(reportUntilKey{}).(func() time.Time); ok {
+		return until()
+	}
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	if kept := s.leases[targetLease{key, hostID}]; kept != nil {
+		return kept.Until()
+	}
+	return time.Now().Add(s.LeaseTTL)
+}
+
+// stopping is closed once the process stops dispatching.
+func (s *Sink) stopping() <-chan struct{} {
+	if s.Context == nil {
+		return nil
+	}
+	return s.Context.Done()
 }
 
 // ReleaseLease marks a target whose outcome no longer depends on this
@@ -188,54 +232,72 @@ func (s *Sink) pollCancellation(ctx context.Context, key resource.OperationKey, 
 
 // Complete records one target's outcome with a single-row write
 // (AUDIT Q-02, Q-03). Because it no longer competes on the Operation
-// revision, it cannot be starved by conflicts; transient database errors are
-// retried with jittered backoff, and a result that still cannot be stored is
-// logged with its real error. A terminal target or Operation is final.
+// revision, it cannot be starved by conflicts; a database that refuses or does
+// not answer is tried again until the target's lease ends, and a result that
+// still cannot be stored is logged with its real error. A terminal target or
+// Operation is final.
 func (s *Sink) Complete(ctx context.Context, key resource.OperationKey, hostID resource.ID, state resource.TargetState, result *resource.TargetResult) {
 	s.Report(ctx, key, hostID, 0, state, result)
 }
 
 // Report is Complete for one attempt (0: any): the outcome of an
-// earlier attempt is refused.
+// earlier attempt is refused. A stopping process tries only a few times.
 func (s *Sink) Report(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int, state resource.TargetState, result *resource.TargetResult) {
+	until := s.reportUntil(ctx, key, hostID)
+	stopping := s.stopping()
 	delay := 50 * time.Millisecond
 	for try := 1; ; try++ {
-		var err error
-		if attempt == 0 {
-			err = s.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
-				WorkspaceID: key.WorkspaceID,
-				OperationID: key.ID,
-				HostID:      hostID,
-				State:       state,
-				Result:      result,
-			})
-		} else {
-			err = s.Progress.CompleteTargetAttempt(ctx, resource.CompleteTargetAttemptCommand{
-				WorkspaceID: key.WorkspaceID,
-				OperationID: key.ID,
-				HostID:      hostID,
-				Attempt:     attempt,
-				State:       state,
-				Result:      result,
-			})
-		}
+		err := s.storeTarget(ctx, key, hostID, attempt, state, result)
 		if err == nil {
 			s.Metrics.Targets.WithLabelValues(string(state)).Inc()
 		}
 		if err == nil || errors.Is(err, resource.ErrOperationFinished) || errors.Is(err, resource.ErrOperationNotFound) {
 			return
 		}
-		if try == 6 || ctx.Err() != nil {
+		stopped := s.Context != nil && s.Context.Err() != nil
+		if ctx.Err() != nil || errors.Is(err, resource.ErrInvalidResource) ||
+			(try >= reportMinTries && (stopped || !time.Now().Before(until))) {
 			s.Logger.Error("persist Operation target result failed", "operation_id", key.ID, "host_id", hostID,
 				"target_state", state, "attempts", try, "error", err)
 			return
 		}
+		if stopped {
+			stopping = nil // the last tries still wait their turn
+		}
 		timer := time.NewTimer(delay/2 + time.Duration(rand.Int64N(int64(delay)))) // #nosec G404 -- retry jitter only
 		select {
 		case <-ctx.Done():
-			timer.Stop()
+		case <-stopping:
 		case <-timer.C:
 		}
-		delay *= 2
+		timer.Stop()
+		delay = min(2*delay, reportMaxDelay)
 	}
+}
+
+// storeTarget is one try of Report, limited in time when the lease is known.
+func (s *Sink) storeTarget(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int, state resource.TargetState,
+	result *resource.TargetResult) error {
+	if limit := leasekeep.TryTimeout(s.LeaseTTL); limit > 0 {
+		var done context.CancelFunc
+		ctx, done = context.WithTimeout(ctx, limit)
+		defer done()
+	}
+	if attempt == 0 {
+		return s.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+			WorkspaceID: key.WorkspaceID,
+			OperationID: key.ID,
+			HostID:      hostID,
+			State:       state,
+			Result:      result,
+		})
+	}
+	return s.Progress.CompleteTargetAttempt(ctx, resource.CompleteTargetAttemptCommand{
+		WorkspaceID: key.WorkspaceID,
+		OperationID: key.ID,
+		HostID:      hostID,
+		Attempt:     attempt,
+		State:       state,
+		Result:      result,
+	})
 }

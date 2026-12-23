@@ -203,6 +203,10 @@ func restartPostgres(t *testing.T, topo *topology) {
 	container := topo.pgName
 	id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "20"}, "detach": true}, "timeoutSeconds": 300}, "concurrency": 6})
 	waitFor(t, time.Minute, "every target launched", func() bool { return allRunning(topo.operation(id)) })
+	// An attached run lives in its Control Manager: it must keep its lease
+	// through the outage and store its result afterwards.
+	attached := topo.submit(map[string]any{"hostIds": topo.sshHosts[:4], "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "60"}}, "timeoutSeconds": 180}, "concurrency": 4})
+	waitFor(t, time.Minute, "every attached target running", func() bool { return allRunning(topo.operation(attached)) })
 
 	var notReady atomic.Int32
 	stop := make(chan struct{})
@@ -246,6 +250,9 @@ func restartPostgres(t *testing.T, topo *topology) {
 	op := topo.waitTerminal(id, 5*time.Minute)
 	if op.Status.State != "Succeeded" || len(op.relaunches()) > 0 {
 		t.Errorf("detached Operation across the restart: %s %v %v", op.Status.State, op.states(), op.relaunches())
+	}
+	if op := topo.waitTerminal(attached, 5*time.Minute); op.Status.State != "Succeeded" {
+		t.Errorf("attached Operation across the restart: %s %v", op.Status.State, op.states())
 	}
 	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
 	if op := topo.waitTerminal(after, 2*time.Minute); op.Status.State != "Succeeded" {

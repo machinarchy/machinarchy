@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — CI holds SSH reliability at 99 % (111.11)
+
+- **Now:** `make test-ssh-reliability` fails when fewer than 99 % of its 1,000 connections work. CI runs it in the `real-hosts` job (SQLite leg), so it gates `ci-gate` and releases; like that job, it is skipped on pull requests that cannot affect a Host.
+- **Docs:** `docs/user/commands.md` still said a ready SSH Host is checked weekly; it is every 10 minutes (ADR-114). Also `CONTRIBUTING.md` and `.github/WORKFLOWS.md`.
+- **Limit:** the margin is small: 99.0 to 99.5 % on a very busy developer machine. The failures left are `MaxStartups` drops after all 4 tries. Not yet run on a GitHub runner.
+- **Checks:** with retries switched off the target fails (63.8 %); restored, 99.6 %. Format, tidy, vet, lint, race tests (`internal/bootstrap`, `internal/dispatch` and `internal/hostaccess` timed out at a load near 190 and passed on a rerun), PostgreSQL tests, govulncheck, shellcheck, hook tests and actionlint pass. `make gosec` fails on 2 G101 findings in files that 111 does not change. Not run: zizmor (not installed), `make test-ha`.
+
+## 2026-12-23 — A short database outage does not kill or lose a run (111.7b)
+
+- **Before:** one failed lease renewal stopped the remote command, with about three quarters of the lease still valid; a result was tried 6 times in about 1.5 s, so a command that ended during a longer outage was recorded `dispatch_lost`. A reconcile gave up its lease after one failed renewal, and a detached poll never renewed its 2-minute host lease.
+- **Now:** one keeper (`internal/platform/leasekeep`) for target, reconcile and poll leases: a renewal that fails or hangs is tried again every few seconds, and the work stops one eighth of the lease before the stored lease ends. A taken-over or finished target stops at once. A result is tried until its lease ends; a stopping process tries 6 times only, each limited in time.
+- **Limit:** before the first renewal the dispatch's lease is taken to be three quarters of its length, so a database that is away from the start of a run allows about 75 s with the default 120 s.
+- **Tests:** refusing and hanging database with a fake clock (dispatcher), a failed renewal in a reconcile and a slow poll; the HA restart of PostgreSQL now also has an attached `sleep 60`. Docs: `docs/operator/deploy.md`.
+
 ## 2026-12-23 — Phase 111 and the last 128.10 fix joined with 132
 
 - **Merged:** `ai/p111-ssh-reliability` up to 111.7, and the schedule warning of `machinarchy password`. Open work of 128 and 111 is not in it.

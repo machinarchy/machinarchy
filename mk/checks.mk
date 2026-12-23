@@ -92,7 +92,7 @@ SOAK ?= 2h
 test-soak: ## Run the leak soak on the HA topology for SOAK (default 2h; needs Docker and ../machinarchy-agent)
 	MACHINARCHY_HA=1 MACHINARCHY_HA_SOAK=$(SOAK) $(GO) test -v -count=1 -timeout 3h -run '^TestSoak$$' ./test/ha/
 
-test-ssh-reliability: ## Measure the share of 1,000 SSH connections, 32 at once, that work against a stock OpenSSH server (needs Docker)
+test-ssh-reliability: ## Fail if under 99% of 1,000 SSH connections, 32 at once, work against a stock OpenSSH server (needs Docker)
 	MACHINARCHY_SSH_RELIABILITY=1 $(GO) test -v -count=1 -timeout 20m ./test/sshreliability/
 
 # CI narrows TEST_PKGS to run one shard of the packages per job.
