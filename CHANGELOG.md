@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.50.0](https://github.com/machinarchy/machinarchy/compare/v0.49.1...v0.50.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **authz:** a target rule run by an API token limited to environments now runs on the hosts of those environments instead of being refused. Members who are operator in some environments only can no longer change saved work that acts elsewhere unless they saved it last. A deleted Access Profile is audited as access_profile.deleted, not resource_host.updated. An offline catalog lasts at most 4 h, and a new or changed assignment above a 4 h window or 2 h interval is refused.
+
+### Features
+
+* **authz:** environment roles hold everywhere (120) ([#220](https://github.com/machinarchy/machinarchy/issues/220)) ([295bdb2](https://github.com/machinarchy/machinarchy/commit/295bdb2ebf017afce80a9ffbd0ae9a5b557f6f9a))
+* **web:** the account menu and the bell look finished, and the bell ([295bdb2](https://github.com/machinarchy/machinarchy/commit/295bdb2ebf017afce80a9ffbd0ae9a5b557f6f9a))
+
+
+### Bug Fixes
+
+* **ci:** only a tested commit is released, and images are tagged after ([295bdb2](https://github.com/machinarchy/machinarchy/commit/295bdb2ebf017afce80a9ffbd0ae9a5b557f6f9a))
+
 ## [0.49.1](https://github.com/machinarchy/machinarchy/compare/v0.49.0...v0.49.1) (2026-12-22)
 
 
