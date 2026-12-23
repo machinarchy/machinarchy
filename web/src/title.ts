@@ -1,0 +1,26 @@
+// The browser tab: what waits for you, and where you are. The title goes into the
+// browser's history, so it holds only fixed words and a run's short ID: never a
+// command, an argument or a name somebody typed.
+const pages: Record<string, string> = {
+  approvals: "Approvals",
+  assignments: "Assignments",
+  compliance: "Compliance",
+  configurations: "Configurations",
+  groups: "Groups",
+  hosts: "Hosts",
+  plans: "Plans",
+  policies: "Policies",
+  rollouts: "Rollouts",
+  runs: "Runs",
+  schedules: "Schedules",
+  settings: "Settings",
+  start: "Setup guide",
+  templates: "Templates",
+  workflows: "Workflows",
+};
+
+/** "(2) Hosts · Machinarchy". `own` is what the open page says about itself. */
+export function pageTitle(pathname: string, waiting: number, own?: string): string {
+  const page = own ?? pages[pathname.split("/")[1] ?? ""];
+  return `${waiting > 0 ? `(${waiting}) ` : ""}${page ? `${page} · ` : ""}Machinarchy`;
+}

@@ -29,6 +29,12 @@ To put Machinarchy on a phone's home screen, open its address and choose
 Chrome's menu. The icon opens the normal browser, so the address stays in sight
 and sign-in works as before.
 
+The browser tab names the page, with the number of things that need you first,
+as the bell counts them: **(2) Hosts · Machinarchy**. A run's page says how the
+run ended (**Failed: r-1a2b3c4d**), so you can wait in another tab. No command,
+argument or name you typed is in a title, because titles stay in the browser's
+history.
+
 ## Add your first Host
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check

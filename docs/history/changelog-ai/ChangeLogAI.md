@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The browser tab says what goes on (132.3)
+
+- **What:** the title names the page, with the bell's count first ("(2) Hosts · Machinarchy"); a run's page adds its short ID and, when ended, how it ended.
+- **Privacy:** only fixed words and a run's short ID, never a command, argument, reason or name, because titles stay in the browser's history. Quiet mode changes nothing.
+- **Affects:** web UI only (`title.ts`, `Frame`, `RunPage`), the web UI guide.
+- **Checks:** web tests (271 of 271, with one worker and a longer timeout: the machine was loaded and tests timed out otherwise), `tsc` and build, the titles seen in a browser. No Go change.
+
 ## 2026-12-23 — Phase 111 and the last 128.10 fix joined with 132
 
 - **Merged:** `ai/p111-ssh-reliability` up to 111.7, and the schedule warning of `machinarchy password`. Open work of 128 and 111 is not in it.

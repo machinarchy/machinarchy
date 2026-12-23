@@ -13,6 +13,7 @@ import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
 import { scheduleProblem } from "../schedules";
 import { hostState } from "../status";
+import { pageTitle } from "../title";
 import { Bell } from "./Bell";
 import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
@@ -50,6 +51,8 @@ export interface Shell {
   openAddHost: () => void;
   /** Opens the host key check. */
   openTrust: (hostId: string) => void;
+  /** What the open page says about itself in the browser tab. */
+  setOwnTitle: (title?: string) => void;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -85,6 +88,7 @@ export function Frame({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
+  const [ownTitle, setOwnTitle] = useState<string>();
   const [quiet, setQuiet] = useQuiet();
   const accountButton = useRef<HTMLButtonElement>(null);
   const bellButton = useRef<HTMLButtonElement>(null);
@@ -130,6 +134,12 @@ export function Frame({ me }: { me: Me }) {
     dark?.addEventListener("change", apply);
     return () => dark?.removeEventListener("change", apply);
   }, [theme]);
+
+  useEffect(() => {
+    document.title = pageTitle(pathname, waiting, ownTitle);
+  }, [pathname, waiting, ownTitle]);
+  // Signed out, nothing waits and no page is open.
+  useEffect(() => () => void (document.title = "Machinarchy"), []);
 
   const toggleSidebar = () => setCollapsed(collapsed === "open" ? "closed" : "open");
 
@@ -182,6 +192,7 @@ export function Frame({ me }: { me: Me }) {
     openRun: (hostIds, command) => setRun({ hostIds, command }),
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
+    setOwnTitle,
   };
   const closed = !phone && collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
