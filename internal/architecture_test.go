@@ -1,6 +1,7 @@
 package internal_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -377,17 +378,16 @@ const maxFileLines = 600
 // current length. The list only shrinks: split a file below the limit and
 // delete its entry. Never add a file or raise a cap.
 var oversizedFiles = map[string]int{
-	"bootstrap/runtime.go":                                967,
-	"cli/commands/account/login.go":                       762,
-	"cli/commands/assignments/assignments.go":             619,
-	"cli/commands/hosts/hostsadd.go":                      792,
-	"cli/commands/hosts/hostsgroup.go":                    671,
-	"cli/commands/schedules/schedules.go":                 843,
-	"cli/profile/config.go":                               607,
-	"controlmanager/engine.go":                            806,
-	"service/managed_resources.go":                        894,
-	"transport/http/v1/managedresource/configurations.go": 625,
-	"transport/http/v1/managedresource/handler.go":        824,
+	"bootstrap/runtime.go":                         967,
+	"cli/commands/account/login.go":                762,
+	"cli/commands/assignments/assignments.go":      619,
+	"cli/commands/hosts/hostsadd.go":               792,
+	"cli/commands/hosts/hostsgroup.go":             671,
+	"cli/commands/schedules/schedules.go":          843,
+	"cli/profile/config.go":                        607,
+	"controlmanager/engine.go":                     806,
+	"service/managed_resources.go":                 894,
+	"transport/http/v1/managedresource/handler.go": 824,
 }
 
 // TestNoFileExceedsSizeLimit keeps files readable: a non-test Go file over
@@ -461,5 +461,99 @@ func TestCommandPackagesDoNotImportEachOther(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// CI skips the real-Host tests for a pull request that changes only the CLI
+// (ci.yml, changes), so nothing outside the CLI may import it.
+func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
+	checked := 0
+	err := filepath.WalkDir("..", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(file)
+		if d.IsDir() {
+			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || d.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		// Of the test files, real-hosts runs only those under test/.
+		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") && !strings.HasPrefix(slash, "../test/") {
+			return nil
+		}
+		checked++
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range parsed.Imports {
+			imported, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			if imported == modulePrefix+"cli" || strings.HasPrefix(imported, modulePrefix+"cli/") {
+				t.Errorf("%s imports %s: the real-hosts job skips CLI changes", slash, imported)
+			}
+		}
+		return nil
+	})
+	if err != nil || checked == 0 {
+		t.Fatalf("checked %d files: %v", checked, err)
+	}
+}
+
+// A fuzz function that FUZZ_TARGETS (mk/checks.mk) does not name is never
+// fuzzed, and a name without a function passes without running anything.
+func TestEveryFuzzFunctionIsAFuzzTarget(t *testing.T) {
+	makefile, err := os.ReadFile("../mk/checks.mk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, found := strings.Cut(string(makefile), "\nFUZZ_TARGETS :=")
+	if !found {
+		t.Fatal("no FUZZ_TARGETS in mk/checks.mk")
+	}
+	list, _, _ = strings.Cut(list, "\n\n")
+	named := map[string]bool{}
+	for _, field := range strings.Fields(list) {
+		if field != `\` {
+			named[field] = true
+		}
+	}
+	err = filepath.WalkDir("..", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "node_modules" {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			return err
+		}
+		pkg := strings.TrimPrefix(filepath.ToSlash(filepath.Dir(file)), "../")
+		for _, decl := range parsed.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Fuzz") {
+				continue
+			}
+			target := pkg + ":" + fn.Name.Name
+			if !named[target] {
+				t.Errorf("add %s to FUZZ_TARGETS in mk/checks.mk", target)
+			}
+			delete(named, target)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for target := range named {
+		t.Errorf("FUZZ_TARGETS names %s, which does not exist", target)
 	}
 }

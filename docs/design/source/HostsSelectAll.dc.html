@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hosts, everything selected</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; min-height: 1080px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="operate" active="hosts" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Hosts</h1>
+<p class="small muted" style="margin: 4px 0 0">14 hosts in production · checked 1 min ago · sample data</p>
+</div>
+<label style="display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); width: 260px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color: var(--ink-muted)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input aria-label="Filter hosts" placeholder="Filter: role=web, os=ubuntu" style="border: 0; background: transparent; color: var(--ink); font-size: 14px; outline: none; flex-grow: 1; min-width: 0">
+</label>
+<a href="AddHost.dc.html" class="mx-btn" style="text-decoration: none">Add host</a>
+</header>
+
+<section aria-label="Needs you" class="card" style="overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4)">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Needs you</h2><span class="mx-count mx-count-attention">2</span>
+<span style="flex-grow: 1"></span><span class="small muted">Each one has a fix button. Nothing else on this page needs you.</span>
+</div>
+<div class="needs" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Key check"></x-import>
+<div style="flex: 1 1 300px"><span class="mono" style="font-weight: 500">web-14</span> sent its SSH key for the first time. <span class="muted small">Compare it once before Machinarchy talks to it.</span></div>
+<a href="TrustKey.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Check the key</a>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Not now</button>
+</div>
+<div class="needs" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import>
+<div style="flex: 1 1 300px"><span class="mono" style="font-weight: 500">web-09</span> hasn't answered for 12 min. <span class="muted small">Port 22 refused the connection.</span></div>
+<button type="button" class="mx-btn mx-btn-sm">Test connection</button>
+<button type="button" class="mx-btn mx-btn-link mx-btn-sm">What can cause this?</button>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: var(--space-3)">
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><button type="button" class="chip chip-on">All <span class="mx-count">14</span></button><button type="button" class="chip">Needs you <span class="mx-count">2</span></button><button type="button" class="chip">Unreachable <span class="mx-count">1</span></button><button type="button" class="chip">Working <span class="mx-count">1</span></button><button type="button" class="chip">Agent <span class="mx-count">9</span></button><button type="button" class="chip">SSH <span class="mx-count">5</span></button>
+<span style="flex-grow: 1"></span><span class="small muted">Needs you first, then problems, then by name</span></div>
+<sc-if value="{{any}}" hint-placeholder-val="{{true}}"><div role="toolbar" aria-label="Selected hosts" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border: 1px solid var(--select); border-radius: var(--radius-md); background: var(--select-soft)">
+<span style="font-size: 14px; font-weight: 600">{{count}}</span><span class="small" style="color: var(--ink-muted)">{{note}}</span>
+<span style="flex-grow: 1"></span>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Add to group</button>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" onClick="{{clear}}">Clear</button>
+<sc-if value="{{canRun}}" hint-placeholder-val="{{true}}"><a href="RunPicker.dc.html" class="mx-btn mx-btn-primary mx-btn-sm" style="text-decoration: none">{{runText}}</a></sc-if>
+</div></sc-if>
+<div role="table" aria-label="Hosts" class="card" style="overflow: hidden">
+<div role="row" class="label muted" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 8px var(--space-4); text-transform: uppercase">
+<input type="checkbox" class="{{allClass}}" checked="{{allOn}}" aria-checked="{{allAria}}" aria-label="Select all 14 hosts" onChange="{{all}}"><span>Host</span><span>Via</span><span>State</span><span>Last seen</span><span></span></div>
+<sc-for list="{{rows}}" as="h" hint-placeholder-count="8">
+<div role="row" class="{{h.cls}}" style="{{h.style}}">
+<input type="checkbox" class="mx-check-box" checked="{{h.on}}" aria-label="{{h.pick}}" onChange="{{h.toggle}}">
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="{{h.href}}" style="color: var(--ink); text-decoration: none">{{h.name}}</a></div><div class="small muted">{{h.tag}}</div></div>
+<span class="mx-tag" style="justify-self: start">{{h.via}}</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{h.state}}" label="{{h.status}}"></x-import>
+<span class="small muted">{{h.seen}}</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{hidden}}" hint-placeholder-val="{{true}}"><span class="small muted">Showing 8 of 14 · <button type="button" onClick="{{more}}" style="border: 0; padding: 0; background: none; font: inherit; color: var(--accent-text); text-decoration: underline; cursor: pointer">Show all</button></span></sc-if>
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+  names = 'web-14 web-09 db-primary web-01 web-02 db-replica-1 worker-03 edge-lviv-01 backup-01 cache-01 edge-lviv-02 web-03 worker-01 worker-02'.split(' ');
+  state = { on: Object.fromEntries(this.names.map((n) => [n, true])), open: false };
+  renderVals() {
+    const T = { web: 'role=web', db: 'role=db', worker: 'role=worker', edge: 'site=lviv', backup: 'role=backup', cache: 'role=cache' };
+    const special = { 'web-14': ['attention', 'Waiting for key check', 'just now'], 'web-09': ['danger', "Can't connect", '12 min ago'], 'db-primary': ['working', 'Applying plan', 'just now'] };
+    const seen = { 'worker-03': '2 min ago', 'edge-lviv-01': '4 min ago', 'edge-lviv-02': '4 min ago', 'web-03': '3 min ago' };
+    const ssh = ['web-14', 'web-09', 'web-03', 'edge-lviv-01', 'edge-lviv-02'], stuck = ['web-14', 'web-09'];
+    const os = (n) => (n === 'worker-03' ? 'debian 12' : n === 'web-09' || n.startsWith('edge') ? 'ubuntu 22.04' : 'ubuntu 24.04');
+    const s = this.state, all = this.names, shown = s.open ? all : all.slice(0, 8);
+    const on = all.filter((n) => s.on[n]), run = on.filter((n) => !stuck.includes(n)).length;
+    const full = on.length === all.length, some = on.length > 0 && !full;
+    const cant = on.length - run, far = on.filter((n) => !shown.includes(n)).length;
+    return {
+      any: on.length > 0, count: full ? 'All 14 hosts selected' : on.length + ' selected',
+      note: [far ? far + ' of them not shown below' : '', cant ? cant + " can't run now" : ''].filter(Boolean).join(' · '),
+      canRun: run > 0, runText: 'Run on ' + run + (run === 1 ? ' host' : ' hosts'),
+      allOn: full, allClass: 'mx-check-box' + (some ? ' mx-check-some' : ''), allAria: full ? 'true' : some ? 'mixed' : 'false',
+      all: () => this.setState({ on: full ? {} : Object.fromEntries(all.map((n) => [n, true])) }),
+      clear: () => this.setState({ on: {} }), hidden: !s.open, more: () => this.setState({ open: true }),
+      rows: shown.map((n) => { const x = special[n] || ['ok', 'Healthy', seen[n] || '1 min ago']; return {
+        name: n, tag: T[n.split('-')[0]] + ' · ' + os(n), via: ssh.includes(n) ? 'SSH' : 'Agent', state: x[0], status: x[1], seen: x[2],
+        href: n === 'web-09' ? 'HostProblem.dc.html' : 'HostDetail.dc.html', on: !!s.on[n], pick: 'Select ' + n, cls: stuck.includes(n) ? 'needs' : '',
+        toggle: () => this.setState({ on: { ...s.on, [n]: !s.on[n] } }),
+        style: 'display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line);' + (s.on[n] ? ' background: var(--select-soft);' : '') }; }),
+    };
+  }
+}
+</script>
+</body>
+</html>

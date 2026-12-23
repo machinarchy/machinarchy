@@ -10,6 +10,7 @@ import (
 )
 
 func TestListConfigRollouts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})

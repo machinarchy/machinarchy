@@ -87,7 +87,22 @@ func RowsAffected(result sql.Result, notFound error) error {
 const (
 	sqliteConstraintPrimaryKey = 1555
 	sqliteConstraintUnique     = 2067
+	sqliteConstraintForeignKey = 787
 )
+
+// IsForeignKeyViolation reports whether err is a foreign-key violation from
+// either driver: PostgreSQL SQLSTATE 23503, or SQLite's extended code 787.
+func IsForeignKeyViolation(err error) bool {
+	var postgres interface{ SQLState() string }
+	if errors.As(err, &postgres) {
+		return postgres.SQLState() == "23503"
+	}
+	var sqlite interface{ Code() int }
+	if errors.As(err, &sqlite) {
+		return sqlite.Code() == sqliteConstraintForeignKey
+	}
+	return false
+}
 
 // IsUniqueViolation reports whether err is a unique or primary-key violation
 // from either driver: PostgreSQL SQLSTATE 23505, or SQLite's extended codes.

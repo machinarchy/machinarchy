@@ -15,6 +15,7 @@ import (
 // ADR-076 and ADR-078 §2: nobody, an owner included, submits or schedules a
 // configuration task; the input being valid changes nothing.
 func TestConfigurationTasksCannotBeSubmitted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 1)

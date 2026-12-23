@@ -19,6 +19,9 @@ func testAuditAnchors(t *testing.T, f *fixture) {
 	if h := heads[0]; h.WorkspaceID != 1 || h.EventID != newest.ID || h.Hash != newest.Hash || h.Events != len(events) || h.CheckpointHash != "" {
 		t.Errorf("head = %+v, want workspace 1, event %d, hash %s, %d events", h, newest.ID, newest.Hash, len(events))
 	}
+	if age := time.Since(heads[0].FirstEventAt); age < 0 || age > time.Minute {
+		t.Errorf("head.FirstEventAt = %v, want the time of the oldest event (just now)", heads[0].FirstEventAt)
+	}
 	if last, err := f.stores.AuditAnchors.LastAnchor(ctx, 1); err != nil || last != nil {
 		t.Fatalf("LastAnchor() before any anchor = %+v, %v", last, err)
 	}

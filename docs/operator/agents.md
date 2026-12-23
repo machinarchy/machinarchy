@@ -42,7 +42,9 @@ is refused. Unset, production with a served listener means `required` and
 development means `optional` (ADR-100). Agents from 0.2.0 present one over TLS;
 `required` locks out older agents. Before relying on the production default:
 
-1. Upgrade the controller, then every agent.
+1. Upgrade the controller, then every agent. An upgraded agent keeps its key and
+   renews its lease; the controller stores the version it reports at that renewal,
+   so `agent_version_unsupported` clears without a new enrolment.
 2. Check `GET /api/v1/agents`: every agent that is not revoked must show
    `"clientCertificate": true` (the state of its last registration or lease
    renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls
@@ -197,6 +199,9 @@ new token. `GET /api/v1/agents/enrollment-tokens` lists tokens with their
 state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
 revokes an unused one. Issuing and revoking are audited, and an agent's
 `agent.registered` event names the token it used.
+A known key that enrols again
+is audited as `agent.re_enrolled`, with the new and the previous host name, the
+version and the enrolment used.
 
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
 distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
@@ -256,7 +261,7 @@ targets, whose final state then comes from the agent.
 | `succeeded` | `Succeeded`, with the agent's output |
 | `failed`, `rejected` | `Failed`; the error class is the agent's code |
 | `timed_out` / `cancelled` | `TimedOut` / `Cancelled` |
-| `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried |
+| `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried. An agent older than 0.13.4 stops waiting for a package install after 5 min 15 s, although the controller allows 15 min, and the install goes on as root. On hosts that install packages through such an agent, upgrade it, or set `MACHINARCHY_AGENT_OPERATION_TIMEOUT=1h` in `/etc/machinarchy-agent/agent.env` and restart the agent; this also raises the limit for the other operations it runs |
 | no result by lifetime + timeout + 2 min | `Lost` (`no_result`) |
 | any result after the host was rebound or the agent revoked | `Interrupted` (`stale_assignment`): no output or facts are stored |
 

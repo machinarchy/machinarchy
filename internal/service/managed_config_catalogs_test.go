@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,6 +60,7 @@ func openCatalog(t *testing.T, key ed25519.PublicKey, c *resource.ConfigCatalog)
 }
 
 func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		key := catalogFixture(t, f, 2)
@@ -121,6 +124,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		catalogFixture(t, f, 2)
@@ -152,6 +156,7 @@ func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	setDependency(t, f.service, "agentBindings", &boundAgent{})
@@ -165,6 +170,7 @@ func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	ctx := context.Background()
 	catalogFixture(t, f, 2)
@@ -190,18 +196,21 @@ func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
 }
 
 func TestLocalConvergenceNeedsEnforce(t *testing.T) {
+	t.Parallel()
 	spec := resource.ConfigAssignmentSpec{ConfigurationID: "0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12", Revision: 1, MaxTargets: 1,
 		Targets: domain.TargetRule{All: true}, LocalConvergence: true}
 	for name, mutate := range map[string]func(*resource.ConfigAssignmentSpec){
 		"detect mode":      func(*resource.ConfigAssignmentSpec) {},
 		"interval too low": func(s *resource.ConfigAssignmentSpec) { s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 60 },
 		"interval too high": func(s *resource.ConfigAssignmentSpec) {
-			s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 25*3600
+			s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 2*3600+1
 		},
 		"window under two intervals": func(s *resource.ConfigAssignmentSpec) {
 			s.Mode, s.LocalIntervalSeconds, s.LocalWindowSeconds = resource.ModeEnforce, 900, 1000
 		},
-		"window over a day": func(s *resource.ConfigAssignmentSpec) { s.Mode, s.LocalWindowSeconds = resource.ModeEnforce, 25*3600 },
+		"window over 4h": func(s *resource.ConfigAssignmentSpec) {
+			s.Mode, s.LocalWindowSeconds = resource.ModeEnforce, 4*3600+1
+		},
 		"tuning without the flag": func(s *resource.ConfigAssignmentSpec) {
 			s.Mode, s.LocalConvergence, s.LocalWindowSeconds = resource.ModeEnforce, false, 3600
 		},
@@ -217,9 +226,20 @@ func TestLocalConvergenceNeedsEnforce(t *testing.T) {
 	if err := ok.Validate(); err != nil || ok.LocalIntervalSeconds != 900 || ok.LocalWindowSeconds != 3600 {
 		t.Fatalf("valid = %+v, %v", ok, err)
 	}
+	longest := spec
+	longest.Mode, longest.LocalIntervalSeconds = resource.ModeEnforce, 2*3600
+	if err := longest.Validate(); err != nil || longest.LocalWindowSeconds != 4*3600 {
+		t.Fatalf("longest = %+v, %v", longest, err)
+	}
+	over := spec
+	over.Mode, over.LocalWindowSeconds = resource.ModeEnforce, 24*3600
+	if err := over.Validate(); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "14400") {
+		t.Fatalf("refusal = %v", err)
+	}
 }
 
 func TestCatalogItemsLeaveSecretsOut(t *testing.T) {
+	t.Parallel()
 	doc := "apiVersion: machinarchy.io/config/v1\nitems:\n" +
 		"  - id: motd\n    type: file\n    spec:\n      path: /etc/motd\n      content: hi\n" +
 		"  - id: key\n    type: file\n    spec:\n      path: /etc/app.key\n      contentFrom:\n        secret: {id: 0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12, version: 1}\n" +

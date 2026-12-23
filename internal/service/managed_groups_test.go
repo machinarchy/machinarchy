@@ -12,6 +12,7 @@ import (
 // A server that cannot evaluate a group's selector refuses the group instead of
 // resolving it as if every Host had reported nothing.
 func TestGroupResolutionNeedsItsStores(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	if _, err := f.service.CreateHostGroup(ctx, f.owner, "linux", resource.HostGroupSpec{Selector: "!facts.os"}); err != nil {

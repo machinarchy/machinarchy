@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    # main is the stable channel; beta and alpha publish pre-releases
-    # (.github/WORKFLOWS.md, "Release channels").
-    branches: [main, beta, alpha]
+    branches: [main]
   pull_request:
 
 # Default-deny; jobs grant only what they need.
@@ -24,24 +22,33 @@ env:
   # machinarchy imports github.com/machinarchy/machinarchy-agent/protocol as a
   # tagged module version (ADR-068), so it builds alone. Only the jobs that run
   # or build the real agent (e2e, agent image) also check out machinarchy-agent;
-  # set MACHINARCHY_AGENT_REF to pin that revision and AGENT_REPO_TOKEN if the
-  # agent repository is private.
-  AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
+  # set AGENT_REPO_TOKEN if the agent repository is private.
+  # The agent those jobs use, pinned so that a change there cannot turn a run
+  # here red or green. Raise it by hand (.github/WORKFLOWS.md, "The agent
+  # repository").
+  AGENT_REF: 5ce70b63a4e93929c3abfc33ff58a3082bdfa74d # v0.13.4
 
 jobs:
   # Pull requests that change only files these jobs never use skip checks, test,
   # coverage, security, images and real-hosts: documents nothing builds or tests
-  # read, the infrastructure compose file (`make infra-*` only), the release
-  # workflows (run after the merge) and a Release Please pull request (only the
+  # read, the infrastructure compose file (`make infra-*` only) and a Release Please pull request (only the
   # version manifest and the changelog; main already ran every check). Keep the list narrow: tests read README.md,
   # docs/user/*.md and docs/operator/runbook.md, the build embeds docs/api, and
   # real-hosts builds deployments/testing. A skipped job still reports its
   # check. Pushes always run everything.
+  #
+  # real-hosts alone takes about 17 minutes, so it also skips a pull request
+  # that changes only files that cannot matter to a Host: the web UI, the CLI
+  # (nothing else imports it; internal/architecture_test.go checks that) and
+  # Markdown. Any other file runs it.
   changes:
     name: Detect changes CI does not test
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       untested_only: ${{ steps.detect.outputs.untested_only }}
+      # Empty on a push, so test for != 'false'.
+      real_hosts: ${{ steps.detect.outputs.real_hosts }}
     steps:
       - name: Checkout the merge commit and its base
         if: github.event_name == 'pull_request'
@@ -61,6 +68,8 @@ jobs:
           files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
           untested_only=true
           [ -n "$files" ] || untested_only=false
+          real_hosts=false
+          [ -n "$files" ] || real_hosts=true
           while IFS= read -r file; do
             case "$file" in
               CONTRIBUTING.md | AGENTS.md) ;;
@@ -72,15 +81,21 @@ jobs:
               docs/operator/agents.md | docs/operator/execution.md) ;;
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
               deployments/infra.docker-compose.yml) ;;
-              .github/workflows/release.yml) ;;
               .github/release-please/manifest.*.json) ;;
-              CHANGELOG.md | CHANGELOG.beta.md | CHANGELOG.alpha.md) ;;
-              .github/workflows/template-docker.yml) ;;
+              CHANGELOG.md) ;;
               *) untested_only=false ;;
+            esac
+            case "$file" in
+              web/* | internal/cli/* | cmd/machinarchy/* | *.md) ;;
+              deployments/infra.docker-compose.yml) ;;
+              .github/ISSUE_TEMPLATE/*) ;;
+              .github/release-please/manifest.*.json) ;;
+              *) real_hosts=true ;;
             esac
           done <<<"$files"
           printf '%s\n' "$files"
           echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
+          echo "real_hosts=$real_hosts" | tee -a "$GITHUB_OUTPUT"
 
   # test runs the link check with the other tests; a pull request that skips
   # test still gets the check (standard library only) here.
@@ -89,6 +104,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.untested_only == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,20 +120,18 @@ jobs:
       - name: Check Markdown links
         run: go test ./docs/
 
-  # checks, test, coverage, security and images run on a Release Please pull
-  # request and are skipped when it is merged (a push whose commit is
-  # "chore(<branch>): release"): the merge changes nothing the pull request did
-  # not test.
+  # Every push runs every check, the merge of a Release Please pull request too:
+  # that pull request changes only the changelog and the manifest, so the
+  # release commit is tested here and nowhere else.
   checks:
     name: Build, vet, lint, smoke
     needs: changes
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: machinarchy
@@ -168,6 +182,13 @@ jobs:
       - name: Shell scripts (shellcheck)
         run: make shellcheck
 
+      # Pinned like the other tools; raise by hand.
+      - name: Install zizmor
+        run: pipx install zizmor==1.33.1
+
+      - name: Workflow files (actionlint, zizmor)
+        run: make lint-workflows
+
       - name: Repository hooks
         run: make test-hooks
 
@@ -179,6 +200,9 @@ jobs:
 
       - name: Build
         run: make build
+
+      - name: CLI builds for every released platform
+        run: make build-cli-cross
 
       - name: CLI smoke test against a fresh monolith
         run: make smoke
@@ -210,10 +234,9 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -335,9 +358,12 @@ jobs:
   coverage:
     name: Coverage report
     needs: test
-    # Without !cancelled() a failed change detection would skip this job.
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    # It gates nothing and starts only after the slowest shard, so a pull
+    # request does not wait for it. Without !cancelled() a failed change
+    # detection would skip this job.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: machinarchy
@@ -392,10 +418,9 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: machinarchy
@@ -426,15 +451,18 @@ jobs:
             go-v1-security-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+        run: go install golang.org/x/vuln/cmd/govulncheck@"${GOVULNCHECK_VERSION}"
 
       # Fails on called vulnerabilities unless a reviewed, unexpired entry in
       # scripts/security/govulncheck-allowlist.txt accepts one with no fix.
       - name: govulncheck
         run: make vuln
 
+      # weekly.yml fuzzes each target longer.
       - name: Fuzz parsers (short)
-        run: make fuzz FUZZTIME=15s
+        env:
+          FUZZTIME: ${{ github.event_name == 'pull_request' && '5s' || '15s' }}
+        run: make fuzz FUZZTIME="$FUZZTIME"
 
       - name: Save Go caches
         if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
@@ -448,12 +476,9 @@ jobs:
   ha:
     name: HA scenarios (PostgreSQL, two replicas, ${{ matrix.engine }} delivery)
     # About 25 minutes of scenarios, one job per delivery engine (about 9), so
-    # not on pull requests: they run once the change is on main, beta or alpha.
+    # not on pull requests: they run once the change is on main.
     # Run `make test-ha` locally to check before merging.
-    # The release commit is skipped too: its code was tested on the push before.
-    if: >-
-      github.event_name == 'push' &&
-      !startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name))
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -509,10 +534,9 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -583,8 +607,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.real_hosts != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -624,10 +647,23 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
           cache: false
+
+      # Read only: test saves this cache.
+      - name: Restore Go caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       # Uses no database, so one leg is enough.
       - name: Pinned executor on a systemd Host
@@ -649,6 +685,7 @@ jobs:
     if: always()
     needs: [changes, docs, checks, test, coverage, security, images, real-hosts]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Fail if a needed job failed or was cancelled
         env:
@@ -659,16 +696,16 @@ jobs:
 
   orchestrate-release:
     name: Evaluate and create semantic release
-    # The checks are skipped on a release merge, and a skipped need would skip
-    # this job too without the status functions.
+    # The status functions let a skipped need pass; no check is skipped on a
+    # push today.
     # A check that was cancelled on its own (not a failure()) must still block.
     # ha is a need (D11): a release waits for the HA scenarios of the same
-    # commit. On the release commit itself ha is skipped, which passes.
+    # commit.
     if: >-
       !cancelled() && !failure() &&
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
-      contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
+      github.ref == 'refs/heads/main'
     needs: [checks, test, coverage, security, images, ha, real-hosts]
     uses: ./.github/workflows/release.yml
     permissions:
@@ -692,6 +729,8 @@ jobs:
         needs.orchestrate-release.outputs.new_release_published == 'true'
       }}
     strategy:
+      # One image with a finding must not stop the other two.
+      fail-fast: false
       matrix:
         command: [api, controlmanager, monolith]
     uses: ./.github/workflows/template-docker.yml

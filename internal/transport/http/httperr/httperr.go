@@ -248,13 +248,14 @@ const maxInvalidResourceMessage = 300
 // ErrInvalidResource with a reason it wrote for the caller; that reason is
 // shown. A wrap that also carries another error (a second %w, which may hold
 // a library or database error), or whose reason is empty, long or has control
-// characters, keeps the generic text and is logged with the request ID.
+// characters, keeps the generic text and is logged with the request ID at Debug (a caller
+// can trigger it with every request, so it is not a warning).
 func invalidResourceMessage(c echo.Context, err error, generic string) string {
 	reason, ok := invalidResourceReason(err)
 	if ok {
 		return reason
 	}
-	slog.WarnContext(c.Request().Context(), "invalid resource reason not shown to the client",
+	slog.DebugContext(c.Request().Context(), "invalid resource reason not shown to the client",
 		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "method", c.Request().Method,
 		"route", c.Path(), "error", err)
 	return generic

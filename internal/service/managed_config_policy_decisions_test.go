@@ -37,6 +37,7 @@ func (u unreadablePolicies) ListConfigPolicies(context.Context, domain.Workspace
 }
 
 func TestConfigPolicyBlocksApply(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -118,6 +119,7 @@ func TestConfigPolicyBlocksApply(t *testing.T) {
 }
 
 func TestConfigPolicyThatDoesNotEnforceRecordsNothing(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -146,6 +148,7 @@ func TestConfigPolicyThatDoesNotEnforceRecordsNothing(t *testing.T) {
 }
 
 func TestConfigPolicyBlocksApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -208,6 +211,7 @@ func TestConfigPolicyBlocksApproval(t *testing.T) {
 }
 
 func TestListConfigPolicyDecisions(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

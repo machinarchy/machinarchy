@@ -55,6 +55,7 @@ func sent(t *testing.T, f *managedFixture, id resource.ID, name string, hosts []
 // A failed step that says compensate undoes the steps that succeeded, last
 // first, and then the Host stops.
 func TestWorkflowRunFailedStepCompensates(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("compensate"), 2, 2, 1)
 		id := started.ID
@@ -89,6 +90,7 @@ func TestWorkflowRunFailedStepCompensates(t *testing.T) {
 
 // onFailure: stop, the default, sends nothing more to the Host.
 func TestWorkflowRunFailedStepStopsWithoutCompensating(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("stop"), 1, 1, 1)
 		id, host := started.ID, []resource.ID{started.Hosts[0].Target.HostID}
@@ -105,6 +107,7 @@ func TestWorkflowRunFailedStepStopsWithoutCompensating(t *testing.T) {
 // A failed compensation pauses the run below its threshold, and the Host takes
 // no further compensation, also after a resume.
 func TestWorkflowRunFailedCompensationPauses(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("compensate"), 2, 1, 2)
 		id := started.ID
@@ -128,6 +131,7 @@ func TestWorkflowRunFailedCompensationPauses(t *testing.T) {
 
 // A compensation that never answers fails like any step.
 func TestWorkflowRunTimedOutCompensationPauses(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("compensate"), 1, 1, 1)
 		id, host := started.ID, []resource.ID{started.Hosts[0].Target.HostID}
@@ -144,6 +148,7 @@ func TestWorkflowRunTimedOutCompensationPauses(t *testing.T) {
 
 // An aborted run sends no compensation.
 func TestWorkflowRunAbortSendsNoCompensation(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("compensate"), 1, 1, 1)
 		id, host := started.ID, []resource.ID{started.Hosts[0].Target.HostID}
@@ -166,6 +171,7 @@ func TestWorkflowRunAbortSendsNoCompensation(t *testing.T) {
 // A step the execution policy refuses counts as failed, and its compensation is
 // checked against the policy too.
 func TestWorkflowRunRefusedCompensationIsNotSent(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		started := newRun(t, f, compensated("compensate"), 1, 1, 1)
 		id, host := started.ID, []resource.ID{started.Hosts[0].Target.HostID}
@@ -195,6 +201,7 @@ func TestWorkflowRunRefusedCompensationIsNotSent(t *testing.T) {
 // A failure in a parallel stage compensates after the stage ended, including the
 // steps of the stage that succeeded.
 func TestWorkflowRunCompensatesAfterAParallelStage(t *testing.T) {
+	t.Parallel()
 	const document = `apiVersion: machinarchy.io/workflow/v1
 stages:
   - parallel: true

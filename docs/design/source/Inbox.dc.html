@@ -28,7 +28,7 @@ input,select,button{font:inherit}
 </style>
 </helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" section="operate" inbox="4" run="quiet" hint-size="100%,104px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 220px; max-width: 240px; display: flex">
 <dc-import name="Sidebar" section="operate" active="hosts" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
@@ -70,7 +70,7 @@ input,select,button{font:inherit}
 <span style="flex-grow: 1"></span><span class="small muted">Needs you first, then problems, then by name</span></div>
 <div role="table" aria-label="Hosts" class="card" style="overflow: hidden">
 <div role="row" class="label muted" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); padding: 8px var(--space-4); text-transform: uppercase">
-<span></span><span>Host</span><span>Via</span><span>State</span><span>Last seen</span><span></span></div>
+<input type="checkbox" class="mx-check-box mx-check-some" aria-checked="mixed" aria-label="Select all 14 hosts"><span>Host</span><span>Via</span><span>State</span><span>Last seen</span><span></span></div>
 <div role="row" class="needs" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
 <span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
 <div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">web-14</a></div><div class="small muted">role=web · ubuntu 24.04</div></div>
@@ -141,27 +141,31 @@ input,select,button{font:inherit}
 
 </main>
 </div>
-<div role="dialog" aria-label="Needs you" style="position: absolute; top: 58px; right: 52px; width: 400px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-raised); overflow: hidden">
-<div style="display: flex; align-items: center; gap: var(--space-2); padding: 12px 16px"><span style="font-size: 15px; font-weight: 600">Needs you</span><span class="mx-count mx-count-attention">2</span><span style="flex-grow: 1"></span><a href="#" class="small">Mark all seen</a></div>
-<div class="needs" style="padding: 12px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px">
-<div class="small" style="color: var(--attention-text)">Approval · 4 min ago</div>
-<div style="font-size: 14px; font-weight: 600">Restart nginx on 3 web hosts</div>
-<div class="small muted">Asked by token claude-oncall · <span class='mono'>systemctl restart nginx.service</span></div>
-<div style="display: flex; gap: var(--space-2); margin-top: 2px"><button type="button" class="mx-btn mx-btn-primary mx-btn-sm">Approve run</button><button type="button" class="mx-btn mx-btn-sm">Reject</button><a href="Approvals.dc.html" class="mx-btn mx-btn-link mx-btn-sm" style="text-decoration: none">Details</a></div>
+<section role="region" aria-label="Needs you" class="mx-float" style="position: absolute; top: 58px; right: 68px; width: 440px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-2); padding: 14px var(--space-4)"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Needs you</h2><span class="mx-count mx-count-attention">4</span></div>
+<div style="display: flex; align-items: baseline; padding: 12px var(--space-4) 6px; border-top: 1px solid var(--line)"><h3 class="small muted" style="margin: 0; flex-grow: 1; font-weight: 600">Hosts</h3><a href="Main.dc.html" class="small">See all</a></div>
+<div class="needs" style="display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-4); border-top: 1px solid var(--line)">
+<span class="mx-lamp mx-lamp-attention" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<div style="flex: 1 1 auto; min-width: 0"><div class="mono" style="font-size: 13px; line-height: 20px; font-weight: 500">web-14</div><div class="small muted">First SSH key, compare it once</div></div>
+<a href="TrustKey.dc.html" class="mx-btn mx-btn-sm" style="flex: none; text-decoration: none">Check the key</a>
 </div>
-<div class="needs" style="padding: 12px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px">
-<div class="small" style="color: var(--attention-text)">Approval · 18 min ago</div>
-<div style="font-size: 14px; font-weight: 600">Apply base-hardening r12 to the canary batch</div>
-<div class="small muted">Asked by anna · 2 hosts</div>
-<div style="display: flex; gap: var(--space-2); margin-top: 2px"><a href="Approvals.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Review</a></div>
+<div class="needs" style="display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-4); border-top: 1px solid var(--line)">
+<span class="mx-lamp mx-lamp-danger" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<div style="flex: 1 1 auto; min-width: 0"><div class="mono" style="font-size: 13px; line-height: 20px; font-weight: 500">web-09</div><div class="small muted">Refused the connection · 12 min ago</div></div>
+<a href="HostProblem.dc.html" class="mx-btn mx-btn-sm" style="flex: none; text-decoration: none">See how to fix it</a>
 </div>
-<div class="label muted" style="padding: 10px 16px 4px; text-transform: uppercase; border-top: 1px solid var(--line)">Earlier</div>
-<div style="padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 8px">
-<div class="small"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="done" label="anna approved your run: Rotate the deploy key · 09:40"></x-import></div>
-<div class="small"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Your run on web-03 failed · 01:17"></x-import> <a href="Live.dc.html" class="small" style="margin-left: 24px">Open</a></div>
+<div style="display: flex; align-items: baseline; padding: 12px var(--space-4) 6px; border-top: 1px solid var(--line)"><h3 class="small muted" style="margin: 0; flex-grow: 1; font-weight: 600">Approvals</h3><a href="Approvals.dc.html" class="small">See all</a></div>
+<div class="needs" style="display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-4); border-top: 1px solid var(--line)">
+<span class="mx-lamp mx-lamp-attention" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<div style="flex: 1 1 auto; min-width: 0"><div style="font-size: 14px; line-height: 20px; font-weight: 500">Restart nginx on 3 web hosts</div><div class="small muted">claude-oncall · 4 min ago</div></div>
+<a href="Approvals.dc.html" class="mx-btn mx-btn-sm" style="flex: none; text-decoration: none">Review</a>
 </div>
-<a href="Approvals.dc.html" class="small" style="display: block; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--ground)">See all approvals</a>
+<div class="needs" style="display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-4); border-top: 1px solid var(--line)">
+<span class="mx-lamp mx-lamp-attention" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<div style="flex: 1 1 auto; min-width: 0"><div style="font-size: 14px; line-height: 20px; font-weight: 500">Apply base-hardening r12 to 2 hosts</div><div class="small muted">anna · 18 min ago</div></div>
+<a href="Approvals.dc.html" class="mx-btn mx-btn-sm" style="flex: none; text-decoration: none">Review</a>
 </div>
+</section>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>

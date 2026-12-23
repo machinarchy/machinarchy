@@ -14,6 +14,7 @@ import (
 
 // A revision keeps the review its publisher reported (ADR-094 §1).
 func TestConfigurationRevisionReview(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -79,6 +80,7 @@ func TestConfigurationRevisionReview(t *testing.T) {
 
 // An enforcing policy can require a review (ADR-094 §3).
 func TestConfigPolicyRequiresAReview(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

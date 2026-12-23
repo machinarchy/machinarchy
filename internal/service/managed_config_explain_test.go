@@ -21,6 +21,7 @@ func hasReason(entry ExplainEntry, source, itemID, class string) bool {
 }
 
 func TestExplain(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

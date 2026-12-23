@@ -36,6 +36,7 @@ func limitedPlan(t *testing.T, f *managedFixture, limit int) (*resource.ConfigAs
 // The exit check of vision G3 for limits: nothing that would change more Hosts
 // at once than maxBatchSize starts.
 func TestMaxBatchSizeLimitsAppliesAndRollouts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		_, plan := limitedPlan(t, f, 2)
@@ -62,6 +63,7 @@ func TestMaxBatchSizeLimitsAppliesAndRollouts(t *testing.T) {
 }
 
 func TestMaxBatchSizeAllowsAnApplyAtTheLimit(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	_, plan := limitedPlan(t, f, 3)
 	if _, err := f.service.ApplyConfigPlan(context.Background(), f.operator, plan.ID, plan.Hash); err != nil {
@@ -72,6 +74,7 @@ func TestMaxBatchSizeAllowsAnApplyAtTheLimit(t *testing.T) {
 // The limit is checked again before each batch: a stored rollout with a larger
 // batch than the assignment allows pauses and sends nothing.
 func TestMaxBatchSizeIsCheckedBeforeABatch(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		assignment, view := limitedPlan(t, f, 1)
@@ -108,6 +111,7 @@ func TestMaxBatchSizeIsCheckedBeforeABatch(t *testing.T) {
 }
 
 func TestMaxBatchSizeValidation(t *testing.T) {
+	t.Parallel()
 	id, err := resource.NewResourceID()
 	if err != nil {
 		t.Fatal(err)

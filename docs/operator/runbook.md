@@ -108,7 +108,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
 | `wrong_target` | The service's `host-id` is not this host's ID |
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
-| `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
+| `agent_version_unsupported` | The agent is too old for the task: privileged tasks need 0.4.0, configurations 0.6.0, and 0.7.0 when they hold secret references. Upgrade it; the server learns the new version when the agent renews its lease |
 | `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
 
 `executor.prepare` ([preparing an SSH host](execution.md#preparing-an-ssh-host)):
@@ -126,7 +126,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `outcome_unknown` | The connection ended during the root step; run again |
 | `audit_failed` | The audit event could not be written; nothing changed |
 | `approval_missing` | No second person approved the run; nothing changed |
-| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it |
+| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it. A package install through an agent older than 0.13.4 is reported this way after 5 min 15 s and goes on as root: upgrade the agent, or [raise its limit](agents.md#capability-operations) |
 
 ## A target is TimedOut or Failed
 

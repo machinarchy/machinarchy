@@ -46,6 +46,7 @@ func (f *auditFakeStore) VerifyAuditChain(_ context.Context, workspaceID domain.
 }
 
 func TestAuditServiceRequiresAHumanOwner(t *testing.T) {
+	t.Parallel()
 	denied := map[string]domain.Principal{
 		"operator":     {UserID: 3, WorkspaceID: 7, Role: domain.RoleOperator},
 		"reader":       {UserID: 2, WorkspaceID: 7, Role: domain.RoleReader},
@@ -79,6 +80,7 @@ func TestAuditServiceRequiresAHumanOwner(t *testing.T) {
 }
 
 func TestAuditServiceListAndVerifyUseTheCallersWorkspace(t *testing.T) {
+	t.Parallel()
 	store := &auditFakeStore{events: []domain.AuditEvent{{ID: 2}, {ID: 1}}}
 	svc, _ := NewAuditService(store, nil)
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
@@ -98,6 +100,7 @@ func TestAuditServiceListAndVerifyUseTheCallersWorkspace(t *testing.T) {
 }
 
 func TestAuditServiceRejectsBadFiltersAndPropagatesStoreErrors(t *testing.T) {
+	t.Parallel()
 	store := &auditFakeStore{}
 	svc, _ := NewAuditService(store, nil)
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
@@ -121,6 +124,7 @@ func TestAuditServiceRejectsBadFiltersAndPropagatesStoreErrors(t *testing.T) {
 }
 
 func TestAuditServicePruneValidatesAndScopes(t *testing.T) {
+	t.Parallel()
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
 	hash := strings.Repeat("A", 64)
 	for name, req := range map[string]domain.AuditPruneRequest{
@@ -159,6 +163,7 @@ type fakeGuard struct{ err error }
 func (g fakeGuard) CheckAnchorFresh(context.Context, domain.WorkspaceID) error { return g.err }
 
 func TestAuditServicePruneWaitsForAFreshAnchor(t *testing.T) {
+	t.Parallel()
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
 	req := domain.AuditPruneRequest{BeforeID: 5, ArchiveCount: 4, ArchiveHeadHash: strings.Repeat("a", 64)}
 	for name, tc := range map[string]struct {

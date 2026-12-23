@@ -26,6 +26,7 @@ func newStoredEnvFixture(t *testing.T) *envFixture {
 // A schedule saved on an environment role alone fires while the role stands
 // and is suspended, naming the environment, once the role is cleared (ADR-111 §6).
 func TestStoredScheduleFollowsEnvironmentRole(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStoredEnvFixture(t)
 	if err := f.stores.Users.SetMemberEnvironmentRole(ctx, f.owner.WorkspaceID, f.member.UserID, f.production.ID, domain.RoleOperator); err != nil {
@@ -73,6 +74,7 @@ func TestStoredScheduleFollowsEnvironmentRole(t *testing.T) {
 // A role lowered in one of several environments pauses the work that spans them,
 // naming only the environment that is lost.
 func TestStoredMissingNamesLostEnvironments(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStoredEnvFixture(t)
 	actors := f.service.actorDirectory

@@ -183,7 +183,7 @@ func (s *WorkflowRunService) GetWorkflowRun(ctx context.Context, principal domai
 // PauseWorkflowRun stops a running run from starting further steps. Operations
 // already created go on.
 func (s *WorkflowRunService) PauseWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
-	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, true, func(r *resource.WorkflowRun, _ time.Time) error {
 		if r.State != resource.WorkflowRunRunning {
 			return workflowRunRefused("it is %s, not running", r.State)
 		}
@@ -195,7 +195,7 @@ func (s *WorkflowRunService) PauseWorkflowRun(ctx context.Context, principal dom
 // AbortWorkflowRun ends a run, also one that waits for approval. Operations
 // already created are not cancelled.
 func (s *WorkflowRunService) AbortWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
-	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, true, func(r *resource.WorkflowRun, _ time.Time) error {
 		if r.State.Final() {
 			return workflowRunRefused("it is already %s", r.State)
 		}
@@ -208,7 +208,7 @@ func (s *WorkflowRunService) AbortWorkflowRun(ctx context.Context, principal dom
 // failure count, acting for the caller from now on. The caller confirms the
 // protected environments of the Hosts with steps, or compensation, left.
 func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
-	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, now time.Time) error {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, false, func(r *resource.WorkflowRun, now time.Time) error {
 		if r.State != resource.WorkflowRunPaused {
 			return workflowRunRefused("it is %s, not paused", r.State)
 		}
@@ -221,11 +221,13 @@ func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal do
 		}
 		compensating := r.Compensations(document)
 		var environments []int
+		var left []resource.ID
 		for i, host := range r.Hosts {
 			if host.State != resource.WorkflowHostPending &&
 				!slices.ContainsFunc(compensating, func(c resource.WorkflowCompensation) bool { return c.Host == i }) {
 				continue
 			}
+			left = append(left, host.Target.HostID)
 			current, err := s.hosts.GetHost(ctx, r.WorkspaceID, host.Target.HostID)
 			if errors.Is(err, resource.ErrHostNotFound) {
 				continue // left to the step
@@ -234,6 +236,10 @@ func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal do
 				return err
 			}
 			environments = append(environments, current.Metadata.EnvironmentID)
+		}
+		// Having started the run is not enough to resume it (ADR-112 §3).
+		if err := requireStopWork(ctx, s.scope.environments, s.hosts, principal, false, left, domain.PermissionRunsExecute); err != nil {
+			return err
 		}
 		if err := s.scope.guardEnvironments(ctx, r.WorkspaceID, environments...); err != nil {
 			return err
@@ -249,7 +255,7 @@ func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal do
 // is "" for the approval before the first step, so that a decision about one
 // never covers another.
 func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
-	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, false, func(r *resource.WorkflowRun, now time.Time) error {
 		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
 		}
@@ -263,7 +269,7 @@ func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal d
 
 // RejectWorkflowRun ends a run that waits for approval.
 func (s *WorkflowRunService) RejectWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
-	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, false, func(r *resource.WorkflowRun, now time.Time) error {
 		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalRejected); err != nil {
 			return err
 		}
@@ -293,10 +299,22 @@ func decideWorkflowRun(r *resource.WorkflowRun, stepID string, by int, now time.
 }
 
 // changeWorkflowRun authorizes, then writes what change did against the
-// revision it read, trying again when the controller wrote in between.
-func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
+// revision it read, trying again when the controller wrote in between. A change
+// that needs runs:execute is judged by the hosts of the run as they are now; the
+// person who started the run may also pause or abort it (byStarter, ADR-112 §3).
+// Approving and rejecting stay with the workspace role.
+func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission, byStarter bool,
 	change func(*resource.WorkflowRun, time.Time) error) (*resource.WorkflowRun, error) {
-	if err := s.authorizeWorkflowRuns(principal, permission); err != nil {
+	byEnvironment := permission == domain.PermissionRunsExecute
+	if byEnvironment {
+		// Runs:execute in at least one environment; the hosts of the run decide below.
+		if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
+			return nil, err
+		}
+		if !principal.AllowsSomewhere(permission) {
+			return nil, domain.ErrPermissionDenied
+		}
+	} else if err := s.authorizeWorkflowRuns(principal, permission); err != nil {
 		return nil, err
 	}
 	var err error
@@ -304,6 +322,11 @@ func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal do
 		var run *resource.WorkflowRun
 		if run, err = s.workflowRuns.GetWorkflowRun(ctx, principal.WorkspaceID, id); err != nil {
 			return nil, err
+		}
+		if byEnvironment && byStarter {
+			if err = s.requireRunControl(ctx, principal, run); err != nil {
+				return nil, err
+			}
 		}
 		now := s.rules.now()
 		if err = change(run, now); err != nil {
@@ -318,4 +341,16 @@ func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal do
 		}
 	}
 	return nil, err
+}
+
+// requireRunControl is the check for pausing or aborting a run by the hosts it
+// has now (ADR-112 §3): whoever started it may, otherwise runs:execute is needed
+// in the environment of every host that still exists. Resuming has its own check.
+func (s *WorkflowRunService) requireRunControl(ctx context.Context, principal domain.Principal, run *resource.WorkflowRun) error {
+	hostIDs := make([]resource.ID, len(run.Hosts))
+	for i, host := range run.Hosts {
+		hostIDs[i] = host.Target.HostID
+	}
+	started := principal.UserID == run.CreatedByUserID
+	return requireStopWork(ctx, s.scope.environments, s.hosts, principal, started, hostIDs, domain.PermissionRunsExecute)
 }

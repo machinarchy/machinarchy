@@ -22,8 +22,10 @@ terminal or through the API, and the same rules hold in all three.
 [Try it](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
-  <img src="docs/brand/screenshots/hosts-dark.png" alt="The Hosts page: two hosts need a person, each with the reason in words and a button to fix it, above the list of all hosts">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/screenshots/hosts-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/demo-light.gif">
+  <img src="docs/brand/screenshots/demo-dark.gif" alt="A run in 24 seconds: olena picks three hosts and types systemctl restart nginx, sees exactly what will run, and it waits; maria opens the bell, checks the same command and approves it; all three hosts report Done.">
 </picture>
 
 ## Why Machinarchy
@@ -163,6 +165,13 @@ CLI answers "Update the CLI", the server is newer than the CLI; see
 [supported servers](docs/user/commands.md). Release notes list breaking changes.
 
 ## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/assets/how-it-works-light.png">
+  <img src="docs/brand/assets/how-it-works-dark.png" alt="A run in four steps: you ask in the browser, the terminal or through the API; you see the exact command and every host; someone else says yes when your rules ask for it; it runs over SSH or through an agent. Every action is written down.">
+</picture>
+
+The parts behind it:
 
 ```text
  browser ─┐

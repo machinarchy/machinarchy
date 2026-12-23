@@ -14,6 +14,9 @@ type Head struct {
 	Hash           string
 	Events         int
 	CheckpointHash string
+	// FirstEventAt is when the oldest event of the workspace happened: the lag
+	// of a workspace that was never anchored counts from it.
+	FirstEventAt time.Time
 }
 
 // Last is the newest anchor acknowledged by the sink.

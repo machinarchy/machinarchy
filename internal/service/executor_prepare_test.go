@@ -15,6 +15,7 @@ import (
 // ADR-075 §4.4: only an owner submits executor.prepare, it always waits for
 // another owner, its targets carry the sudo profile and it cannot be scheduled.
 func TestExecutorPrepareSubmission(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 1)

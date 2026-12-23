@@ -11,6 +11,7 @@ import (
 )
 
 func TestConfigurationRevisionSource(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

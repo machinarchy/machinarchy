@@ -46,6 +46,7 @@ func finishOperation(t *testing.T, f *managedFixture, op *resource.Operation, fa
 }
 
 func TestWorkflowRunParallelStageWaitsForEveryStep(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		now := time.Now()
 		started := newRun(t, f, parallelSteps, 2, 2, 2)
@@ -80,6 +81,7 @@ func TestWorkflowRunParallelStageWaitsForEveryStep(t *testing.T) {
 
 // A false condition skips its step for that Host, records why, and is no failure.
 func TestWorkflowRunConditionSkipsAStep(t *testing.T) {
+	t.Parallel()
 	const document = `apiVersion: machinarchy.io/workflow/v1
 stages:
   - steps:
@@ -125,6 +127,7 @@ stages:
 
 // An approval in a parallel stage holds all of it.
 func TestWorkflowRunApprovalHoldsItsParallelStage(t *testing.T) {
+	t.Parallel()
 	const document = `apiVersion: machinarchy.io/workflow/v1
 stages:
   - parallel: true

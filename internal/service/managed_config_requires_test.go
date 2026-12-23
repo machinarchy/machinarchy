@@ -40,6 +40,7 @@ func requiresOf(items []configv1.TaskItem) map[string][]string {
 // carries every edge, the apply only the edges between the items it changes,
 // and a skipped item is shown with what blocked it.
 func TestConfigRequires(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -132,6 +133,7 @@ func TestConfigRequires(t *testing.T) {
 }
 
 func TestSetPlanDependents(t *testing.T) {
+	t.Parallel()
 	item := func(id string, status configv1.Status, requires ...string) ConfigPlanItemView {
 		return ConfigPlanItemView{ID: id, Status: status, Requires: requires}
 	}

@@ -414,6 +414,53 @@ func TestOfflineQueueIsDeliveredOnReconnectAndUnackedIsRedelivered(t *testing.T)
 	}
 }
 
+// An acknowledgement that names another command (one that arrives late, after
+// its own command was redelivered) must not settle the command now in flight.
+func TestAcknowledgementOfAnotherCommandDoesNotSettleTheOneSent(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.mustRegister(2, "web-01")
+	e.publish(a.id, "op-0000000001")
+	e.publish(a.id, "op-0000000002")
+
+	stream, _ := e.mustOpen(a)
+	first, err := recv(t, stream, 3*time.Second)
+	if err != nil || first.OperationID != "op-0000000001" {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	ack(t, stream, "cmd-op-0000009999") // a late acknowledgement of something else
+	// Unacknowledged, the first command comes again after the ack timeout; if
+	// the wrong acknowledgement had settled it, the second would come now.
+	again, err := recv(t, stream, 3*time.Second)
+	if err != nil || again.CommandID != first.CommandID {
+		t.Fatalf("the wrong acknowledgement settled the command, or it was not redelivered: %+v, %v", again, err)
+	}
+	ack(t, stream, again.CommandID)
+	second, err := recv(t, stream, 3*time.Second)
+	if err != nil || second.OperationID != "op-0000000002" {
+		t.Fatalf("second = %+v, %v", second, err)
+	}
+}
+
+// The agent answers "discarded" for a command it cannot authenticate or whose
+// ID it cannot send back. That settles the command in flight.
+func TestDiscardedAcknowledgementSettlesTheCommandSent(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.mustRegister(2, "web-01")
+	e.publish(a.id, "op-0000000001")
+	e.publish(a.id, "op-0000000002")
+
+	stream, _ := e.mustOpen(a)
+	first, err := recv(t, stream, 3*time.Second)
+	if err != nil || first.OperationID != "op-0000000001" {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	ack(t, stream, "discarded")
+	second, err := recv(t, stream, 3*time.Second)
+	if err != nil || second.OperationID != "op-0000000002" {
+		t.Fatalf("second = %+v, %v (the discarded command must not come again)", second, err)
+	}
+}
+
 func TestRegistrationSecurity(t *testing.T) {
 	e := newEnv(t, nil)
 	e.store.addToken("good-token-0123456789abcdef0123456789", "web-01", time.Hour)

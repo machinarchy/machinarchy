@@ -54,7 +54,7 @@ Decided 2026-12-08 (owner), for stage E item types, each on Linux amd64 and arm6
 
 This is the target list for the stage E test harness (E1), which is not built yet, so no item type is verified on these distributions. Rocky Linux results do not cover Red Hat Enterprise Linux.
 
-## Open questions
+## Owner decisions
 
-- Confirm the scale profile (D6).
-- Confirm whether one broker engine is enough for production (D8).
+- 2026-12-09 (D6): up to about 500 hosts per installation, with a 15-minute drift check. Not measured at that size yet.
+- 2026-12-01 (D8): the database delivers agent commands by default; NATS and RabbitMQ stay as optional engines (ADR-082).

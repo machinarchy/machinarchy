@@ -5,7 +5,7 @@
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
 .PHONY: test test-short test-race test-postgres test-ha test-soak coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
-.PHONY: verify verify-full ci
+.PHONY: verify verify-full ci build-cli-cross lint-workflows
 
 ##@ Code quality
 fmt: ## Format Go source files
@@ -31,6 +31,24 @@ shellcheck: ## Lint shell scripts under scripts/, .claude/hooks/ and .githooks/
 	$(call require_tool,$(SHELLCHECK),Install shellcheck from your package manager.)
 	find scripts .claude/hooks -type f -name '*.sh' -exec $(SHELLCHECK) {} +
 	$(SHELLCHECK) .githooks/*
+
+# The platforms release.yml publishes, built the way it builds them, so a change
+# that breaks one fails its pull request and not the release.
+CLI_PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+
+build-cli-cross: ## Check that the CLI builds for every released platform (writes nothing)
+	@for platform in $(CLI_PLATFORMS); do \
+		echo "CLI for $$platform"; \
+		CGO_ENABLED=0 GOOS=$${platform%/*} GOARCH=$${platform#*/} $(GO) build -trimpath -buildvcs=false -o /dev/null ./cmd/machinarchy || exit 1; \
+	done
+
+ACTIONLINT_VERSION ?= v1.7.12
+ZIZMOR ?= zizmor
+
+lint-workflows: ## Lint .github with actionlint and zizmor (.github/zizmor.yml)
+	$(call require_tool,$(ZIZMOR),Install with: pipx install zizmor.)
+	$(GO) run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	$(ZIZMOR) --offline .github/
 
 ##@ Testing
 test-hooks: ## Test the Git and Claude Code hooks and the change log rotation (needs jq)
@@ -83,9 +101,9 @@ coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the t
 
 FUZZTIME ?= 30s
 FUZZ_TARGETS := internal/domain:FuzzParseSelector internal/domain:FuzzGlobMatch \
-	internal/domain:FuzzSanitizeOutput internal/domain/resource:FuzzParseOperationCursor internal/domain/resource:FuzzParseTimetable \
-	internal/domain/resource:FuzzParseResourceID internal/domain/resource:FuzzParseConfigurationDocument pkg/netpolicy:FuzzParsePrefixes \
-	internal/cli/sanitize:FuzzClean internal/cli/sanitize:FuzzStream internal/cli/target:FuzzParse \
+	internal/domain:FuzzSanitizeOutput internal/domain:FuzzArgumentTemplates internal/domain/resource:FuzzParseOperationCursor internal/domain/resource:FuzzParseTimetable \
+	internal/domain/resource:FuzzParseResourceID internal/domain/resource:FuzzParseConfigurationDocument pkg/netpolicy:FuzzParsePrefixes pkg/netpolicy:FuzzEmbeddedIPv4 \
+	internal/cli/sanitize:FuzzClean internal/cli/sanitize:FuzzStream internal/cli/target:FuzzParse internal/cli/commands/hosts:FuzzParseHostImport \
 	internal/cli/group:FuzzNormalise internal/cli/profile:FuzzReadDocument internal/cli/api:FuzzNewError \
 	internal/cli/api:FuzzDecodeResponse
 

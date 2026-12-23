@@ -43,3 +43,20 @@ func TestCORSPreflightRejectsUnlistedOrigins(t *testing.T) {
 		t.Errorf("allow-origin = %q for an unlisted origin, want none", got)
 	}
 }
+
+// A page on an allowed other origin sends Idempotency-Key when it starts a run;
+// the preflight must allow that header or the browser blocks the call.
+func TestCORSPreflightAllowsTheIdempotencyKeyHeader(t *testing.T) {
+	e := echo.New()
+	e.Use(middleware.CORS([]string{"https://console.example.test"}))
+	e.POST("/runs", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+	req := httptest.NewRequest(http.MethodOptions, "/runs", nil)
+	req.Header.Set(echo.HeaderOrigin, "https://console.example.test")
+	req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodPost)
+	req.Header.Set(echo.HeaderAccessControlRequestHeaders, "authorization,content-type,idempotency-key")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if allowed := strings.ToLower(rec.Header().Get(echo.HeaderAccessControlAllowHeaders)); !strings.Contains(allowed, "idempotency-key") {
+		t.Errorf("allow-headers = %q; browsers would block Idempotency-Key", allowed)
+	}
+}

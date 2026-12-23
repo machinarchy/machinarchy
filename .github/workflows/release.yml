@@ -36,130 +36,89 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Evaluate and create release with Release Please
+  prepare:
+    name: Build release binaries before the release exists
     runs-on: ubuntu-24.04
-    # Write operations use the release App's token. Keep the automatically
-    # generated GITHUB_TOKEN read-only.
+    timeout-minutes: 20
+    # The attestation step signs with the job's OIDC token and stores the
+    # attestation, so it needs id-token and attestations write; the caller
+    # (ci.yml) must grant the same, a reusable workflow cannot exceed it.
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     outputs:
-      new_release_published: ${{ steps.release_please.outputs.release_created || 'false' }}
-      new_release_version: ${{ steps.release_please.outputs.version || '' }}
-      new_release_tag: ${{ steps.release_please.outputs.tag_name || '' }}
-      release_sha: ${{ steps.release_please.outputs.sha || '' }}
-      release_body: ${{ steps.release_please.outputs.body || '' }}
+      release_tag: ${{ steps.pending.outputs.release_tag || '' }}
     steps:
-      - name: Explain dry-run mode
-        if: ${{ inputs.dry_run }}
-        run: |
-          echo "::notice::dry_run=true: Release Please was not executed."
-          echo "No release PR, tag, GitHub Release, or asset will be created or changed."
-
-      # The branch decides the release channel: main is stable, beta and
-      # alpha publish pre-releases (v1.3.0-beta.1, v1.3.0-alpha.1). Each
-      # channel has its own config, manifest and changelog file so the
-      # branches never conflict when one is merged into the next.
-      - name: Select the release channel
-        id: channel
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          case "$BRANCH" in
-            main)  channel=stable ;;
-            beta)  channel=beta ;;
-            alpha) channel=alpha ;;
-            *) echo "::error::Branch '$BRANCH' has no release channel (main, beta or alpha)."; exit 1 ;;
-          esac
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "::notice::Release channel: $channel (branch $BRANCH)"
-
-      # GitHub signs commits an App makes through the API, so release pull
-      # requests satisfy the verified-signature rule. A personal token does not.
-      - name: Create the release App token
-        id: app_token
+      - name: Create a read-only release App token
+        id: read_token
         if: ${{ !inputs.dry_run }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
+          permission-pull-requests: read
 
-      - name: Run Release Please
-        id: release_please
+      - name: Checkout the tested commit
         if: ${{ !inputs.dry_run }}
-        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
-        with:
-          token: ${{ steps.app_token.outputs.token }}
-          config-file: .github/release-please/config.${{ steps.channel.outputs.channel }}.json
-          manifest-file: .github/release-please/manifest.${{ steps.channel.outputs.channel }}.json
-          target-branch: ${{ github.ref_name }}
-          # Do not set skip-github-release: true. We need Release Please to
-          # create the GitHub Release before the asset job can upload binaries.
-
-  publish-assets:
-    name: Build and upload release binaries
-    runs-on: ubuntu-24.04
-    needs: release
-    if: >-
-      ${{
-        !cancelled() &&
-        needs.release.result == 'success' &&
-        !inputs.dry_run &&
-        needs.release.outputs.new_release_published == 'true'
-      }}
-    # gh uses the release App's token for edits and uploads; checkout only needs
-    # read. The attestation step signs with the job's OIDC token and stores
-    # the attestation, so it needs id-token and attestations write; the
-    # caller (ci.yml) must grant the same, a reusable workflow cannot exceed it.
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - name: Validate release metadata
-        env:
-          RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
-          RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          [[ -n "$RELEASE_TAG" ]] || { echo "Missing Release Please tag output." >&2; exit 1; }
-          [[ -n "$RELEASE_SHA" ]] || { echo "Missing Release Please SHA output." >&2; exit 1; }
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || {
-            echo "Unexpected release tag: $RELEASE_TAG" >&2
-            exit 1
-          }
-          # The tag's suffix must match the branch it was released from.
-          case "$BRANCH" in
-            main)  [[ "$RELEASE_TAG" != *-* ]] || { echo "Stable branch released a pre-release tag: $RELEASE_TAG" >&2; exit 1; } ;;
-            beta)  [[ "$RELEASE_TAG" == *-beta.* ]] || { echo "Branch beta must release -beta.N tags, got $RELEASE_TAG" >&2; exit 1; } ;;
-            alpha) [[ "$RELEASE_TAG" == *-alpha.* ]] || { echo "Branch alpha must release -alpha.N tags, got $RELEASE_TAG" >&2; exit 1; } ;;
-          esac
-
-      - name: Checkout exact release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.release_sha }}
           fetch-depth: 1
           path: machinarchy
           persist-credentials: false
 
-      - name: Set up Go
+      # Release Please tags the merge commit of a merged release pull request
+      # that still carries "autorelease: pending". Only this run's commit has
+      # passed the checks, so any other one stops the release here, before a
+      # tag exists (WORKFLOWS.md, "A release that failed").
+      - name: Find the release this commit publishes
+        id: pending
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ steps.read_token.outputs.token }}
+          BRANCH: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          numbers="$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/issues" \
+            -f state=closed -f labels='autorelease: pending' -f per_page=100 \
+            --jq '.[] | select(.pull_request.merged_at != null) | .number')"
+          releasing=false
+          for number in $numbers; do
+            pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              --jq '.base.ref + " " + .merge_commit_sha')"
+            read -r base sha <<<"$pull"
+            [[ "$base" == "$BRANCH" ]] || continue
+            [[ "$sha" == "$GITHUB_SHA" ]] || {
+              echo "::error::Release pull request #$number was merged as $sha, but this run tested $GITHUB_SHA. See .github/WORKFLOWS.md, \"A release that failed\"."
+              exit 1
+            }
+            releasing=true
+          done
+          if [[ "$releasing" == "true" ]]; then
+            version="$(jq -er '."."' "machinarchy/.github/release-please/manifest.stable.json")"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+              echo "::error::Unexpected version in manifest.stable.json: $version"
+              exit 1
+            }
+            echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
+            echo "::notice::This commit releases v$version."
+          fi
+
+      - if: ${{ steps.pending.outputs.release_tag != '' }}
+        name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
           cache: true
           cache-dependency-path: machinarchy/go.sum
 
-      - name: Build CLI binaries
+      - if: ${{ steps.pending.outputs.release_tag != '' }}
+        name: Build CLI binaries
         working-directory: machinarchy
         env:
-          RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
-          RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
+          RELEASE_TAG: ${{ steps.pending.outputs.release_tag }}
+          RELEASE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -183,13 +142,122 @@ jobs:
           build_binary darwin amd64 ./cmd/machinarchy machinarchy-darwin-amd64
           build_binary darwin arm64 ./cmd/machinarchy machinarchy-darwin-arm64
 
-      - name: Generate SHA-256 checksums
+      - if: ${{ steps.pending.outputs.release_tag != '' }}
+        name: Generate SHA-256 checksums
         shell: bash
         run: |
           set -euo pipefail
           # Runs only after the build step succeeded; refuses empty output and
           # verifies the manifest it wrote.
           machinarchy/scripts/release/checksums.sh dist-binaries
+
+      - if: ${{ steps.pending.outputs.release_tag != '' }}
+        name: Attest release binaries
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist-binaries/machinarchy-*
+
+      - if: ${{ steps.pending.outputs.release_tag != '' }}
+        name: Keep the binaries for the upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-binaries
+          path: dist-binaries/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Evaluate and create release with Release Please
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Write operations use the release App's token. Keep the automatically
+    # generated GITHUB_TOKEN read-only.
+    permissions:
+      contents: read
+    outputs:
+      new_release_published: ${{ steps.release_please.outputs.release_created || 'false' }}
+      new_release_version: ${{ steps.release_please.outputs.version || '' }}
+      new_release_tag: ${{ steps.release_please.outputs.tag_name || '' }}
+      release_sha: ${{ steps.release_please.outputs.sha || '' }}
+      release_body: ${{ steps.release_please.outputs.body || '' }}
+    steps:
+      - name: Explain dry-run mode
+        if: ${{ inputs.dry_run }}
+        run: |
+          echo "::notice::dry_run=true: Release Please was not executed."
+          echo "No release PR, tag, GitHub Release, or asset will be created or changed."
+
+      # GitHub signs commits an App makes through the API, so release pull
+      # requests satisfy the verified-signature rule. A personal token does not.
+      - name: Create the release App token
+        id: app_token
+        if: ${{ !inputs.dry_run }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Run Release Please
+        id: release_please
+        if: ${{ !inputs.dry_run }}
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ steps.app_token.outputs.token }}
+          config-file: .github/release-please/config.stable.json
+          manifest-file: .github/release-please/manifest.stable.json
+          target-branch: ${{ github.ref_name }}
+          # Tag only the release that prepare found on this run's commit. Without
+          # this, a release pull request merged after prepare looked would be
+          # tagged by this run, before its own checks have run.
+          skip-github-release: ${{ needs.prepare.outputs.release_tag == '' }}
+
+  publish-assets:
+    name: Upload release binaries and notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [prepare, release]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.release.result == 'success' &&
+        !inputs.dry_run &&
+        needs.release.outputs.new_release_published == 'true'
+      }}
+    # gh uses the release App's token for edits and uploads.
+    permissions:
+      contents: read
+    steps:
+      - name: Validate release metadata
+        env:
+          RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
+          RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
+          BUILT_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ -n "$RELEASE_TAG" ]] || { echo "Missing Release Please tag output." >&2; exit 1; }
+          [[ -n "$RELEASE_SHA" ]] || { echo "Missing Release Please SHA output." >&2; exit 1; }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Unexpected release tag: $RELEASE_TAG" >&2
+            exit 1
+          }
+          [[ "$RELEASE_SHA" == "$GITHUB_SHA" ]] || {
+            echo "Release Please tagged $RELEASE_SHA, but this run tested $GITHUB_SHA." >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" == "$BUILT_TAG" ]] || {
+            echo "The binaries were built for '$BUILT_TAG', not for $RELEASE_TAG." >&2
+            exit 1
+          }
+
+      - name: Download the binaries built before the release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binaries
+          path: dist-binaries
 
       - name: Generate release notes
         env:
@@ -215,7 +283,7 @@ jobs:
 
           ## Install
 
-          Download and unpack the asset for your OS and architecture, then install it:
+          Download the asset for your OS and architecture, then install it:
 
           ```bash
           chmod +x machinarchy-linux-amd64
@@ -248,18 +316,16 @@ jobs:
 
           ```bash
           gh attestation verify machinarchy-linux-amd64 \
-            --repo "${REPOSITORY}" \
-            --signer-workflow ${REPOSITORY}/.github/workflows/release.yml
+            --repo @REPOSITORY@ \
+            --signer-workflow @REPOSITORY@/.github/workflows/release.yml
           ```
 
           ## Changes
           EOF
+          # The quoted here-document expands nothing, so the name goes in here.
+          sed -i "s|@REPOSITORY@|${REPOSITORY}|g" CUSTOM_RELEASE_NOTES.md
 
           {
-            case "$RELEASE_TAG" in
-              *-alpha.*) printf '\n> **Alpha pre-release.** Unstable: interfaces and stored data may change without notice. Not for production.\n' ;;
-              *-beta.*)  printf '\n> **Beta pre-release.** Feature-complete for the next stable version, but still being tested. Not recommended for production.\n' ;;
-            esac
             printf '\nRelease: %s\n\n' "$RELEASE_TAG"
             printf '%s\n' '### Direct download links'
             for asset in \
@@ -304,8 +370,3 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             dist-binaries/* \
             --clobber
-
-      - name: Attest release binaries
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist-binaries/machinarchy-*

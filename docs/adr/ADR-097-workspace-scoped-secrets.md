@@ -1,6 +1,6 @@
 # ADR-097: A secret belongs to one workspace, and its ciphertext binds that workspace
 
-**Status:** Proposed 2026-12-11 (roadmap 87.3). Records what shipped in roadmap 61.1 (#151, v0.38.0, migration `000045`).
+**Status:** Accepted 2026-12-22 (owner, roadmap 120.1). Proposed 2026-12-11 (roadmap 87.3). Records what shipped in roadmap 61.1 (#151, v0.38.0, migration `000045`).
 **Date:** 2026-12-11
 **Decides:** the workspace boundary of the Secret Store, left open by ADR-026, ADR-027 and ADR-083 §2
 **Amends:** ADR-083 (§2: secrets are no longer installation-wide; their audit events still go to the default workspace's chain)

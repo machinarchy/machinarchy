@@ -88,6 +88,7 @@ func mustID(t *testing.T) resource.ID {
 // an Access Profile, or changing the endpoint or trusted key of a bound host,
 // decides where an owner's SSH credential is presented and needs the owner.
 func TestOperatorCannotRedirectOwnerCredential(t *testing.T) {
+	t.Parallel()
 	svc, hosts, _ := newManagedService(t)
 	ctx := context.Background()
 	operator, owner := principal(domain.RoleOperator), principal(domain.RoleOwner)
@@ -146,6 +147,7 @@ func TestOperatorCannotRedirectOwnerCredential(t *testing.T) {
 // role every self-signup receives) see operation state but not the command
 // line or captured output, which may contain secrets.
 func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
+	t.Parallel()
 	svc, _, operations := newManagedService(t)
 	id := mustID(t)
 	exit := 0
@@ -186,6 +188,7 @@ func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
 
 // A missing required dependency fails construction, not the first call.
 func TestNewManagedResourceServiceRequiresItsDependencies(t *testing.T) {
+	t.Parallel()
 	complete := ManagedResourceDeps{Hosts: &memHosts{}, Profiles: &memProfiles{}, Operations: &memOperations{},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }}
 	if _, err := NewManagedResourceService(complete); err != nil {

@@ -48,6 +48,7 @@ func (f *bootstrapFakeUsers) UpdateWorkspaceMemberRole(ctx context.Context, work
 const bootstrapTestPassword = "correct horse battery"
 
 func TestBootstrapOwnerCreatesAndPromotesWhenNoOwnerExists(t *testing.T) {
+	t.Parallel()
 	users := &bootstrapFakeUsers{}
 	created, err := BootstrapOwner(context.Background(), users, " Admin ", "", bootstrapTestPassword)
 	if err != nil || !created {
@@ -73,6 +74,7 @@ func TestBootstrapOwnerCreatesAndPromotesWhenNoOwnerExists(t *testing.T) {
 }
 
 func TestBootstrapOwnerIsNoOpWhenOwnerExists(t *testing.T) {
+	t.Parallel()
 	users := &bootstrapFakeUsers{owners: 1}
 	created, err := BootstrapOwner(context.Background(), users, "admin", "", bootstrapTestPassword)
 	if err != nil || created {
@@ -84,10 +86,13 @@ func TestBootstrapOwnerIsNoOpWhenOwnerExists(t *testing.T) {
 }
 
 func TestBootstrapOwnerRejectsWeakInput(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ user, pass string }{
-		"short password": {"admin", "short"},
-		"long password":  {"admin", string(make([]byte, 73))},
-		"empty username": {"  ", bootstrapTestPassword},
+		"short password":    {"admin", "short"},
+		"long password":     {"admin", string(make([]byte, 73))},
+		"empty username":    {"  ", bootstrapTestPassword},
+		"space in username": {"my admin", bootstrapTestPassword},
+		"at in username":    {"admin@example.test", bootstrapTestPassword},
 	} {
 		t.Run(name, func(t *testing.T) {
 			users := &bootstrapFakeUsers{}
@@ -101,7 +106,18 @@ func TestBootstrapOwnerRejectsWeakInput(t *testing.T) {
 	}
 }
 
+// An upgraded server whose owner exists must still start, even when its
+// bootstrap username would not be accepted for a new account.
+func TestBootstrapOwnerChecksUsernameOnlyWhenCreating(t *testing.T) {
+	t.Parallel()
+	users := &bootstrapFakeUsers{owners: 1}
+	if created, err := BootstrapOwner(context.Background(), users, "old admin@example.test", "", bootstrapTestPassword); err != nil || created {
+		t.Fatalf("BootstrapOwner() = %v, %v; want a no-op", created, err)
+	}
+}
+
 func TestBootstrapOwnerExistingNonOwnerUsernameIsAnError(t *testing.T) {
+	t.Parallel()
 	users := &bootstrapFakeUsers{createErr: domain.ErrUserAlreadyExists}
 	created, err := BootstrapOwner(context.Background(), users, "admin", "", bootstrapTestPassword)
 	if err == nil || created {
@@ -110,6 +126,7 @@ func TestBootstrapOwnerExistingNonOwnerUsernameIsAnError(t *testing.T) {
 }
 
 func TestBootstrapOwnerRefusesGuessablePasswords(t *testing.T) {
+	t.Parallel()
 	for name, password := range map[string]string{
 		"common":       "123qweasdzxc",
 		"sequence":     "123456789012",
@@ -125,6 +142,7 @@ func TestBootstrapOwnerRefusesGuessablePasswords(t *testing.T) {
 }
 
 func TestBootstrapOwnerSkipsPolicyWhenOwnerExists(t *testing.T) {
+	t.Parallel()
 	users := &bootstrapFakeUsers{owners: 1}
 	created, err := BootstrapOwner(context.Background(), users, "admin", "admin@example.test", "123qweasdzxc")
 	if created || err != nil {

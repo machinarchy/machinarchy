@@ -1,6 +1,6 @@
 # ADR-098: Production may trust host keys on first use, and the server reminds the owner at every start
 
-**Status:** Proposed 2026-12-11 (roadmap 87.4). Records what shipped and decides D14 as the owner chose it.
+**Status:** Accepted 2026-12-11 (owner confirmed the option, roadmap 87.4; recorded in roadmap 120.9). Proposed 2026-12-11. Records what shipped and decides D14 as the owner chose it.
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` D14 (may production use `tofu` host keys?): yes, with a reminder
 **Amends:** ADR-029 (Alternatives: trust on first use is no longer rejected outright; Consequences: "no automatic host-key acceptance" is true only for `approve`, `pinned` and `ca`)

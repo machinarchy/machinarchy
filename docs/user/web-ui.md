@@ -15,10 +15,11 @@ the [CLI](README.md).
 Open the server's address and sign in with your username or email and your
 password, the same account the CLI's `login` uses. On a new server that is
 `admin` with the password set in `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` before
-the first start. To sign out, open your account menu (top right) and choose
-**Sign out**; the menu also sets the light or dark theme and **Quiet mode**,
-which hides the mascot and friendly lines and stops small animations. Both are
-kept per browser.
+the first start. Your account menu (the round button, top right) says who you
+are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
+**Quiet mode** hides the mascot and friendly lines and stops small animations.
+Both apply at once and are kept per browser. **Setup guide** opens the first
+steps again, and **Sign out** ends the session.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
@@ -169,8 +170,15 @@ assignments, and says so when it did not check everything; use
 
 The bell at the top counts the approvals that wait for you together with Hosts
 that need you, such as a key to check. Runs and rollouts you started yourself are
-not counted: they wait for someone else. It opens a menu that lists what waits, with a link to
-each Host and to **Approvals**. The frame and
+not counted: they wait for someone else.
+
+It opens a panel with two groups, **Hosts** and **Approvals**, each with up to
+five rows and **See all**. A Host row says why it needs you in a few words, when
+it was last checked, and has one button: an owner can **Check the key** of a new
+Host from there, others open its page. An approval row names the kind of run and
+the number of hosts, or the workflow or assignment; **Review** opens
+**Approvals**. Nothing is approved from the bell, because the exact command is
+not shown there. A list that could not be read is said in the panel. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
 Only an `owner` who did not start the run can approve or reject it; others see

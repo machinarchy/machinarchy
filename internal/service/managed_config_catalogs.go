@@ -298,8 +298,11 @@ func (s *ConfigCatalogService) issueCatalog(ctx context.Context, assignment *res
 	if err != nil {
 		return false, err
 	}
-	window := time.Duration(assignment.LocalWindowSeconds) * time.Second
-	interval := time.Duration(assignment.LocalIntervalSeconds) * time.Second
+	// An assignment stored before the ceiling may hold a longer window or
+	// interval. Both are limited, so a catalog never expires before its next run.
+	window := min(time.Duration(assignment.LocalWindowSeconds)*time.Second, resource.MaxLocalWindow)
+	interval := min(time.Duration(assignment.LocalIntervalSeconds)*time.Second, resource.MaxLocalInterval)
+	intervalSeconds := int(interval / time.Second)
 	previous, err := s.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, hostID)
 	switch {
 	case errors.Is(err, resource.ErrConfigCatalogNotFound):
@@ -307,7 +310,7 @@ func (s *ConfigCatalogService) issueCatalog(ctx context.Context, assignment *res
 	case err != nil:
 		return false, err
 	case previous.AssignmentVersion == assignment.ResourceVersion && previous.AgentID == agent.ID &&
-		previous.IntervalSeconds == assignment.LocalIntervalSeconds && now.Before(previous.IssuedAt.Add(window/2)) &&
+		previous.IntervalSeconds == intervalSeconds && now.Before(previous.IssuedAt.Add(window/2)) &&
 		now.Before(previous.ExpiresAt):
 		if kept, err := s.keepCatalog(ctx, previous, now); kept || err != nil {
 			return true, err
@@ -348,7 +351,7 @@ func (s *ConfigCatalogService) issueCatalog(ctx context.Context, assignment *res
 	}
 	record := &resource.ConfigCatalog{WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, HostID: hostID,
 		CatalogID: catalog.CatalogID, AgentID: agent.ID, AssignmentVersion: assignment.ResourceVersion, Revision: revision,
-		IssuedAt: catalog.IssuedAt, ExpiresAt: catalog.ExpiresAt, IntervalSeconds: assignment.LocalIntervalSeconds,
+		IssuedAt: catalog.IssuedAt, ExpiresAt: catalog.ExpiresAt, IntervalSeconds: intervalSeconds,
 		ExcludedItems: excluded, Envelope: envelope,
 		Delivery: resource.CatalogInstalling, OperationID: install.AgentOperationID, CommandExpiresAt: install.ExpiresAt}
 	commands := []resource.AgentCommand{install}

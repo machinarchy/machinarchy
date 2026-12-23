@@ -69,6 +69,7 @@ func queuedIDs(t *testing.T, f *managedFixture) map[resource.ID]bool {
 }
 
 func TestRunApprovalIsOffByDefaultAndFollowsThePolicy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 3)
@@ -102,6 +103,7 @@ func TestRunApprovalIsOffByDefaultAndFollowsThePolicy(t *testing.T) {
 }
 
 func TestPendingRunNeverReachesTheQueueUntilApproved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
@@ -147,6 +149,7 @@ func TestPendingRunNeverReachesTheQueueUntilApproved(t *testing.T) {
 }
 
 func TestApprovalIsRefusedForTheWrongPeople(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
@@ -208,6 +211,7 @@ func TestApprovalIsRefusedForTheWrongPeople(t *testing.T) {
 }
 
 func TestRejectCancelsAPendingRunAndNothingRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
@@ -258,6 +262,7 @@ func TestRejectCancelsAPendingRunAndNothingRuns(t *testing.T) {
 }
 
 func TestExpiredApprovalCancelsInsteadOfApproving(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
@@ -300,6 +305,7 @@ func TestExpiredApprovalCancelsInsteadOfApproving(t *testing.T) {
 }
 
 func TestCapabilityRunsFollowTheApprovalPolicy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	profile, err := f.service.CreateAccessProfile(ctx, f.owner, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})

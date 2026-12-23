@@ -43,6 +43,7 @@ func waitingForSecondApproval(t *testing.T, f *managedFixture, now time.Time) *r
 
 // An unapproved second stage sends nothing (ADR-087).
 func TestConfigRolloutSecondApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -105,6 +106,7 @@ func TestConfigRolloutSecondApproval(t *testing.T) {
 
 // The second approval is asked only once the canary's gate has passed.
 func TestConfigRolloutSecondApprovalFollowsTheGate(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	now := time.Now()
 	delay := 0
@@ -127,6 +129,7 @@ func TestConfigRolloutSecondApprovalFollowsTheGate(t *testing.T) {
 }
 
 func TestConfigRolloutSecondApprovalRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	untouched := func(t *testing.T, f *managedFixture, r *resource.ConfigRollout) {
 		t.Helper()
@@ -196,6 +199,7 @@ func TestConfigRolloutSecondApprovalRefused(t *testing.T) {
 
 // Without a canary one approval still covers the rollout.
 func TestConfigRolloutWithoutACanaryHasOneStage(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 	id := requestRollout(t, f, 2, resource.ConfigRolloutSettings{BatchSize: 1}).RolloutID

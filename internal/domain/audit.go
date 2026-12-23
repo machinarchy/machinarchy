@@ -19,8 +19,17 @@ const (
 	AuditUserCreated = "user.created"
 	// AuditEnvironmentProtection records an environment protected or unprotected.
 	AuditEnvironmentProtection = "environment.protection_changed"
-	AuditMemberRoleChanged     = "member.role_changed"
-	AuditMemberRemoved         = "member.removed"
+	// AuditEnvironmentCreated and AuditEnvironmentDeleted record an environment
+	// made or removed; a delete names how many member roles and token scopes went with it.
+	AuditEnvironmentCreated = "environment.created"
+	AuditEnvironmentDeleted = "environment.deleted"
+	// Access Profile lifecycle. Before 120.7 a deletion was recorded as
+	// resource_host.updated with {"action":"tombstoned"}; old events keep that name.
+	AuditAccessProfileCreated = "access_profile.created"
+	AuditAccessProfileRevised = "access_profile.revised"
+	AuditAccessProfileDeleted = "access_profile.deleted"
+	AuditMemberRoleChanged    = "member.role_changed"
+	AuditMemberRemoved        = "member.removed"
 	// AuditMemberEnvironmentRoleChanged records a member's role in one environment set or cleared (ADR-111).
 	AuditMemberEnvironmentRoleChanged = "member.environment_role_changed"
 	AuditMemberInvited                = "member.invited"
@@ -179,6 +188,9 @@ const (
 	AuditAPITokenRevoked      = "api_token.revoked"
 	AuditAgentRegistered      = "agent.registered"
 	AuditAgentRevoked         = "agent.revoked"
+	// AuditAgentReEnrolled records a known key enrolling again, which replaces
+	// the host name and other facts stored for the agent.
+	AuditAgentReEnrolled = "agent.re_enrolled"
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"

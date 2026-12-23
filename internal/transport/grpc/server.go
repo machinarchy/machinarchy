@@ -54,6 +54,10 @@ const (
 	maxAckBytes           = 128
 )
 
+// discardedAck is what an agent sends for a command it cannot authenticate, or
+// whose ID is empty or too long to send back: it settles the command sent.
+const discardedAck = "discarded"
+
 // Config tunes the service. Zero values use the defaults above.
 type Config struct {
 	Gateway *agentgateway.Gateway
@@ -360,6 +364,13 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	defer s.logger.Info("agent stream closed", "agent_id", agentID)
 
 	// 2. Acknowledgements arrive on the same stream.
+	// An acknowledgement counts only when it names the command sent last, so
+	// one that arrives late cannot settle the next command. discardedAck names
+	// none and settles the command sent.
+	// sentMu makes "is it for this command" and the signal one step, so none
+	// slips in while the next command is being sent.
+	var sentMu sync.Mutex
+	sent := "" // the ID of the command sent last
 	acks := make(chan struct{}, 1)
 	go func() {
 		defer cancel()
@@ -371,10 +382,14 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 			if len(in.data) == 0 || len(in.data) > maxAckBytes {
 				return // a malformed acknowledgement ends the stream
 			}
-			select {
-			case acks <- struct{}{}:
-			default:
+			sentMu.Lock()
+			if sent != "" && (string(in.data) == sent || string(in.data) == discardedAck) {
+				select {
+				case acks <- struct{}{}:
+				default:
+				}
 			}
+			sentMu.Unlock()
 		}
 	}()
 
@@ -396,10 +411,13 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		if !ok {
 			continue
 		}
+		sentMu.Lock()
+		sent = delivery.CommandID
 		select { // drop a stale acknowledgement
 		case <-acks:
 		default:
 		}
+		sentMu.Unlock()
 		if err := stream.SendMsg(&frame{data: delivery.Payload}); err != nil {
 			delivery.Nack()
 			return err

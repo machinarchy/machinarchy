@@ -45,6 +45,7 @@ func lastDecision(t *testing.T, f *managedFixture, assignment resource.ID, path,
 }
 
 func TestConfigPolicyBlocksRolloutStart(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -70,6 +71,7 @@ func TestConfigPolicyBlocksRolloutStart(t *testing.T) {
 }
 
 func TestConfigPolicyPausesRolloutBatchAndRefusesResume(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -120,6 +122,7 @@ func TestConfigPolicyPausesRolloutBatchAndRefusesResume(t *testing.T) {
 }
 
 func TestConfigPolicyBlocksRolloutApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
@@ -143,6 +146,7 @@ func TestConfigPolicyBlocksRolloutApproval(t *testing.T) {
 }
 
 func TestConfigPolicyBlocksWorkflowStartAndApplyStep(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -182,6 +186,7 @@ func TestConfigPolicyBlocksWorkflowStartAndApplyStep(t *testing.T) {
 
 // A blocked apply step lets nothing else of its parallel stage start.
 func TestConfigPolicyBlocksAParallelStage(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		settings, _ := plannedWorkflow(t, f, 1, 1)
@@ -207,6 +212,7 @@ stages:
 }
 
 func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		setDependency(t, f.service, "identities", f.stores.Access)
 		hosts := approvalHosts(t, f, 2)
@@ -290,6 +296,7 @@ func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
 }
 
 func TestConfigPolicyWithholdsAndWithdrawsCatalogs(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		catalogFixture(t, f, 2)

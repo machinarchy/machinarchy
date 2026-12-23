@@ -14,6 +14,7 @@ import (
 )
 
 func TestListConfigPlans(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		approvalHosts(t, f, 2)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestImpactedRelationships(t *testing.T) {
+	t.Parallel()
 	rel := func(id, from, to string) resource.HostRelationship {
 		return resource.HostRelationship{ID: resource.ID(id), From: resource.HostRelationshipEnd{HostID: resource.ID(from)},
 			To: resource.HostRelationshipEnd{HostID: resource.ID(to)}}
@@ -65,6 +66,7 @@ func TestImpactedRelationships(t *testing.T) {
 }
 
 func TestConfigPlanImpact(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -126,6 +128,7 @@ func TestConfigPlanImpact(t *testing.T) {
 }
 
 func TestHostTouched(t *testing.T) {
+	t.Parallel()
 	plan := &resource.ConfigPlan{Items: []resource.ConfigPlanItem{{ID: "a"}, {ID: "b"}}}
 	ok := ConfigPlanItemView{Status: configv1.StatusCompliant}
 	host := func(state string, items ...ConfigPlanItemView) ConfigPlanHostView {

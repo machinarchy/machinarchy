@@ -257,7 +257,9 @@ func (s *ConfigEnforcementService) EnforceConfigCheck(ctx context.Context, check
 	case err != nil:
 		return nil, err
 	}
-	if _, err := finish(resource.EnforceApplying, message, attempts, cleared); err != nil {
+	recorded, err := finish(resource.EnforceApplying, message, attempts, cleared)
+	if err != nil || recorded == nil {
+		// nil without an error: another replica handled this check first.
 		return nil, err
 	}
 	if err := s.configurations.CreateConfigApply(ctx, plan, operations, decision); err != nil {

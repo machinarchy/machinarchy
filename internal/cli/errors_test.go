@@ -55,6 +55,20 @@ func TestAPIErrorsShowWhyAndNext(t *testing.T) {
 	}
 }
 
+// A refusal about environments must not send the reader to owner sessions for
+// runtime settings.
+func TestEnvironmentRefusalHints(t *testing.T) {
+	for message, want := range map[string]string{
+		"permission denied in environment: production":                         "Ask an owner",
+		"this token is limited to some environments and cannot use this route": "not limited to environments",
+	} {
+		hint := (&api.Error{Status: 403, Message: message}).ErrorHint()
+		if !strings.Contains(hint, want) || strings.Contains(hint, "runtime configuration") {
+			t.Errorf("%q: hint = %q, want %q", message, hint, want)
+		}
+	}
+}
+
 // N-03: every documented exit code can be produced and has its own name.
 func TestEveryExitCode(t *testing.T) {
 	none := filepath.Join(t.TempDir(), "absent.yaml")

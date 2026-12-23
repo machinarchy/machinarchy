@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home on a good day</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-weight:500}
+.t thead th{font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);padding:8px 12px}
+.t tbody th,.t td{border-top:1px solid var(--line);padding:9px 12px;vertical-align:middle}
+.t th:first-child,.t td:first-child{padding-left:16px}
+.t th:last-child,.t td:last-child{padding-right:16px}
+.t tbody a{color:var(--ink);text-decoration:none}.t tbody a:hover{text-decoration:underline}
+.h2{margin:0;font-size:15px;line-height:22px;font-weight:600}
+summary{cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.off{opacity:.55;cursor:not-allowed}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="operate" inbox="" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="SidebarHome" active="home" calm="{{ true }}" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-direction: column; gap: var(--space-3)">
+<h1 class="title" style="margin: 0">All 14 hosts are healthy.</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4)"><a href="Main.dc.html" style="text-decoration: none"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="14 healthy"></x-import></a><span style="flex-grow: 1"></span><span class="small muted">production · newest check 1 min ago, oldest 3 days ago</span></div>
+</header>
+<section class="card" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8)">
+<x-import component-from-global-scope="Machinarchy.Rivet" pose="rest" size="104"></x-import>
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600">Nothing needs you</h2>
+<p class="mx-voice" style="margin: 0; font-size: 15px">The crew has it in hand. Go and have a coffee.</p>
+<p class="small muted" style="margin: 0">No approvals are waiting and nothing is running. The next schedule is nightly-health at 01:00.</p>
+</div>
+<a href="Run.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run on hosts</a>
+</section>
+<div class="card" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 10px var(--space-4)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--ink-muted)"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"></path></svg>
+<span style="flex: 1 1 300px; font-size: 14px; line-height: 20px">3 assignments have drifted <span class="small muted">· some hosts no longer match their configuration</span></span>
+<a href="Assignments.dc.html" class="small">See what differs</a>
+</div>
+<section class="card" style="overflow: hidden">
+<div style="display: flex; align-items: center; padding: var(--space-3) var(--space-4) 4px"><h2 class="h2" style="flex-grow: 1">Last runs</h2><a href="Runs.dc.html" class="small">All runs</a></div>
+<table class="t" aria-label="Last runs"><thead><tr><th scope="col" style="width: 42%">Run</th><th scope="col" style="width: 24%">Result</th><th scope="col" style="width: 22%">Who</th><th scope="col" style="width: 12%">When</th></tr></thead><tbody>
+<tr><th scope="row"><a href="Live.dc.html">Certificate expiry on role=web</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">schedule cert-check</span></td><td><span class="small muted">22:00</span></td></tr>
+<tr><th scope="row"><a href="Live.dc.html">System health on db-replica-1</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">taras</span></td><td><span class="small muted">21:47</span></td></tr>
+<tr><th scope="row"><a href="Live.dc.html">Package updates on all hosts</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">anna</span></td><td><span class="small muted">18:30</span></td></tr>
+<tr><th scope="row"><a href="Live.dc.html">What fills the disk on db-primary</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">maxim</span></td><td><span class="small muted">16:12</span></td></tr>
+<tr><th scope="row"><a href="Live.dc.html">System health on all hosts</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">schedule nightly-health</span></td><td><span class="small muted">01:00</span></td></tr>
+</tbody></table>
+</section>
+<span class="small muted">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

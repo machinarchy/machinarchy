@@ -172,6 +172,7 @@ func parseSession(t *testing.T, token, secret string) *domain.JWTCustomClaims {
 }
 
 func TestSignUp(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, sessions := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()
@@ -202,6 +203,9 @@ func TestSignUp(t *testing.T) {
 
 	for name, request := range map[string]domain.AuthSignUpRequest{
 		"no username":        {Username: " ", Password: "correct-horse-battery"},
+		"space in username":  {Username: "bob smith", Password: "correct-horse-battery"},
+		"at in username":     {Username: "bob@example.test", Password: "correct-horse-battery"},
+		"username too long":  {Username: strings.Repeat("u", 65), Password: "correct-horse-battery"},
 		"short password":     {Username: "bob", Password: "elevenbytes"},
 		"over bcrypt's 72 B": {Username: "bob", Password: strings.Repeat("p", 73)},
 		"too common":         {Username: "bob", Password: "123qweasdzxc"},
@@ -220,6 +224,7 @@ func TestSignUp(t *testing.T) {
 }
 
 func TestLogin(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, 0)
 	ctx := context.Background()
@@ -263,6 +268,7 @@ func TestLogin(t *testing.T) {
 }
 
 func TestSessionTokensAreBoundToTheSecret(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, time.Hour)
 	session, err := auth.SignUp(context.Background(), domain.AuthSignUpRequest{Username: "alice", Password: "correct-horse-battery"})
@@ -283,6 +289,7 @@ func TestSessionTokensAreBoundToTheSecret(t *testing.T) {
 }
 
 func TestVerifySession(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()
@@ -303,6 +310,7 @@ func TestVerifySession(t *testing.T) {
 }
 
 func TestSessionRequiresAWorkspace(t *testing.T) {
+	t.Parallel()
 	service, _ := newTestAuth(t, &memUsers{}, time.Hour)
 	if _, err := service.startSession(context.Background(), &domain.User{ID: 1, Username: "orphan"}, domain.ClientInfo{}); err == nil {
 		t.Fatal("a session was issued for a user without a workspace")
@@ -320,6 +328,7 @@ func principalFor(t *testing.T, token string) domain.Principal {
 
 // S-08: logout and "log out everywhere" end sessions on the server.
 func TestLogoutAndRevocation(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, sessions := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()
@@ -382,6 +391,7 @@ func TestLogoutAndRevocation(t *testing.T) {
 // S-08: a password change checks the current password and revokes every
 // session of the user.
 func TestChangePassword(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, sessions := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()
@@ -425,6 +435,7 @@ func TestChangePassword(t *testing.T) {
 // S-09: an unknown account costs the same bcrypt work as a wrong password,
 // so response time does not reveal which usernames exist.
 func TestLoginTimingDoesNotRevealAccounts(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()
@@ -473,6 +484,7 @@ func (c *countingThrottle) RecordLoginFailure(_ context.Context, f domain.LoginF
 func (c *countingThrottle) ResetLoginFailures(context.Context, string) error { return nil }
 
 func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, 0)
 	var logs strings.Builder
@@ -510,6 +522,7 @@ func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) 
 }
 
 func TestChangePasswordRefusesEmailLocalPart(t *testing.T) {
+	t.Parallel()
 	users := &memUsers{}
 	auth, _ := newTestAuth(t, users, time.Hour)
 	ctx := context.Background()

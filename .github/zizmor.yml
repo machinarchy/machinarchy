@@ -1,0 +1,10 @@
+# Rules for `make lint-workflows`. Every other finding fails it.
+rules:
+  # GitHub's own default wait of 3 days is enough here.
+  dependabot-cooldown:
+    config:
+      days: 3
+  # The "$/..." form it asks for is newer than the actionlint pinned in
+  # mk/checks.mk; "./..." means the same commit.
+  self-repository:
+    disable: true

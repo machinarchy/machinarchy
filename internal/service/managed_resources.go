@@ -384,7 +384,7 @@ func (s *OperationService) SubmitOperation(ctx context.Context, principal domain
 	if err != nil {
 		return nil, err
 	}
-	if err = s.linkRetry(ctx, operation, request.RetryOf); err != nil {
+	if err = s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {
 		return nil, err
 	}
 	if err = s.createOperation(ctx, operation); err != nil {
@@ -497,7 +497,7 @@ func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Princip
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	set, err := s.resolveTargets(ctx, principal.WorkspaceID, rule)
+	set, err := s.resolveTargetsFor(ctx, principal, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -521,102 +521,6 @@ func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Princip
 		ids[i] = host.Metadata.ID
 	}
 	return ids, nil
-}
-
-func (s *OperationService) GetOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
-		return nil, err
-	}
-	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
-	if err != nil {
-		return nil, err
-	}
-	execute, err := s.mayShowOutput(ctx, principal, op)
-	if err != nil {
-		return nil, err
-	}
-	if !execute {
-		return redactOperation(op), nil
-	}
-	return withoutPlanKey(op), nil
-}
-
-// redactOperation removes the task input and captured output, which can
-// carry secrets, for principals who may only read operations. This matches
-// the legacy runs API, which shows output only to callers allowed to execute
-// (AUDIT S-04). State, timing, exit codes and error classes stay visible.
-func redactOperation(op *resource.Operation) *resource.Operation {
-	redacted := *op
-	redacted.Spec.Task = op.Spec.Task.Redacted()
-	redacted.Status.Targets = make([]resource.OperationTarget, len(op.Status.Targets))
-	for i, target := range op.Status.Targets {
-		if target.Result != nil {
-			result := *target.Result
-			result.Output, result.Stdout, result.Stderr = "", "", ""
-			target.Result = &result
-		}
-		target.Live = nil
-		redacted.Status.Targets[i] = target
-	}
-	return &redacted
-}
-
-// ExportOperation returns a finished Operation with its stored output as one
-// document (ADR-066). Output can carry secrets, so it needs the permission to
-// execute runs, as the output endpoint does; the export is audited before the
-// data is returned, and refused when it cannot be recorded.
-func (s *OperationService) ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error) {
-	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
-		return nil, err
-	}
-	if !principal.Role.Allows(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
-	}
-	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
-	if err != nil {
-		return nil, err
-	}
-	if !op.IsTerminal() {
-		return nil, resource.ErrOperationNotFinished
-	}
-	if err := s.operations.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
-		return nil, fmt.Errorf("record Operation export: %w", err)
-	}
-	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: withoutPlanKey(op)}, nil
-}
-
-// TargetOutput returns one output stream of one Operation target: live
-// while a detached command runs, final afterwards. Output can carry
-// secrets, so only principals allowed to execute runs may read it, as with
-// GetOperation's unredacted view (AUDIT S-04).
-func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Principal, id, hostID resource.ID, stream resource.OutputStream, from int64) (*resource.TargetOutput, error) {
-	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
-		return nil, err
-	}
-	if !principal.Scoped() && !principal.Role.Allows(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
-	}
-	if (stream != resource.StreamStdout && stream != resource.StreamStderr) || from < 0 {
-		return nil, fmt.Errorf("%w: stream must be stdout or stderr", domain.ErrInvalidInput)
-	}
-	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
-	if err != nil {
-		return nil, err
-	}
-	if principal.Scoped() {
-		if execute, err := s.mayShowOutput(ctx, principal, op); err != nil {
-			return nil, err
-		} else if !execute {
-			return nil, domain.ErrPermissionDenied
-		}
-	}
-	for _, target := range op.Status.Targets {
-		if target.Spec.HostID == hostID {
-			output := target.OutputOf(op.ID, stream, from)
-			return &output, nil
-		}
-	}
-	return nil, resource.ErrOperationNotFound
 }
 
 func (s *HostService) GetHost(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Host, error) {
@@ -712,8 +616,12 @@ func (s *HostService) GetHostPackages(ctx context.Context, principal domain.Prin
 	return result, nil
 }
 
+// CancelOperation asks a run to stop. Whoever started it may, while they hold
+// runs:execute somewhere; anyone else needs it in the environment of every host
+// the run has now (ADR-112 §3). A caller without runs:execute in the workspace
+// role gets the run without arguments and output, as GetOperation does.
 func (s *OperationService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	for attempt := 0; attempt < 8; attempt++ {
@@ -721,21 +629,42 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
+		hostIDs := make([]resource.ID, len(op.Spec.Targets))
+		for i, target := range op.Spec.Targets {
+			hostIDs[i] = target.HostID
+		}
+		started := sameActor(principal, op.CreatedBy.UserID, op.CreatedBy.APITokenID)
+		if err = requireStopWork(ctx, s.scope.environments, s.scope.hosts, principal, started, hostIDs, domain.PermissionRunsExecute); err != nil {
+			return nil, err
+		}
 		if op.Status.CancelAsked {
-			return withoutPlanKey(op), nil
+			return s.shownTo(ctx, principal, op)
 		}
 		expected := op.Revision
 		if err = op.RequestCancel(s.builder.rules.now()); err != nil {
 			return nil, err
 		}
 		if err = s.operations.UpdateOperation(ctx, op, expected); err == nil {
-			return withoutPlanKey(op), nil
+			return s.shownTo(ctx, principal, op)
 		}
 		if !errors.Is(err, resource.ErrConflict) {
 			return nil, err
 		}
 	}
 	return nil, resource.ErrConflict
+}
+
+// shownTo is op as principal may read it: without arguments and output unless
+// they may run commands where it ran.
+func (s *OperationService) shownTo(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.Operation, error) {
+	execute, err := s.mayShowOutput(ctx, principal, op)
+	if err != nil {
+		return nil, err
+	}
+	if !execute {
+		return redactOperation(op), nil
+	}
+	return withoutPlanKey(op), nil
 }
 
 // ApproveOperation releases a run that waits for approval to the queue

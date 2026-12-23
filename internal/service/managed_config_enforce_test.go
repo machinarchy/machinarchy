@@ -97,6 +97,7 @@ func enforceStatus(t *testing.T, f *managedFixture, assignment *resource.ConfigA
 // enforce assignment is saved but acts as detect until an owner other than its
 // last editor approves it; the approval ends with any change (ADR-078 §3).
 func TestEnforceNeedsStandingApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -225,6 +226,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 // TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply: an owner has nothing to
 // approve where the policy lets config.apply run, and enforcement is active.
 func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -252,6 +254,7 @@ func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
 // TestEnforceProtectedEnvironmentBoundToHosts: in a protected environment the
 // approval names the exact Hosts; one that newly matches is observed only.
 func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -324,6 +327,7 @@ func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
 }
 
 func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -429,6 +433,7 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 }
 
 func TestEnforceFailsClosed(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -481,6 +486,51 @@ func TestEnforceFailsClosed(t *testing.T) {
 		}
 		if result, err := f.service.EnforceConfigCheck(ctx, *pending, enforceInterval, now.Add(3*time.Hour)); err != nil || result != nil {
 			t.Fatalf("pending plan = %+v, %v", result, err)
+		}
+	})
+}
+
+// conflictOnApplying stands for another replica that handled the check between
+// this one's read and its record: the record of an apply is a conflict.
+type conflictOnApplying struct {
+	resource.ConfigEnforcementRepository
+}
+
+func (c conflictOnApplying) RecordConfigEnforcement(ctx context.Context, record *resource.ConfigEnforcement, attempts []resource.ConfigEnforcementAttempt, cleared []resource.ConfigEnforcementKey) error {
+	if record.Outcome == resource.EnforceApplying {
+		return resource.ErrConflict
+	}
+	return c.ConfigEnforcementRepository.RecordConfigEnforcement(ctx, record, attempts, cleared)
+}
+
+func TestEnforceStopsWhenAnotherReplicaHandledTheCheck(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		setDependency(t, s, "identities", f.stores.Access)
+		approvalHosts(t, f, 1)
+		assignment := enforcing(t, f, "motd")
+		setDependency(t, s, "enforcements", conflictOnApplying{f.stores.ResourceHosts.(resource.ConfigEnforcementRepository)})
+		at := time.Now().UTC().Truncate(time.Second)
+		auditCtx := domain.WithAuditActor(ctx, domain.AuditActor{Source: "drift-enforce"})
+		entry, err := s.CheckConfigAssignment(auditCtx, assignment, at)
+		if err != nil || entry == nil {
+			t.Fatalf("check = %+v, %v", entry, err)
+		}
+		plan, err := f.stores.ResourceHosts.(resource.ConfigurationRepository).GetConfigPlan(ctx, assignment.WorkspaceID, entry.PlanID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, host := range plan.Hosts {
+			finishObserve(t, f, host.OperationID, answerWith(drifted("motd")))
+		}
+		result, err := s.EnforceConfigCheck(auditCtx, *entry, enforceInterval, at)
+		if err != nil || result != nil {
+			t.Fatalf("handled elsewhere = %+v, %v; want nothing to do", result, err)
+		}
+		if _, err := s.GetConfigApply(ctx, f.owner, plan.ID); err == nil {
+			t.Fatal("an apply was requested for a check another replica handled")
 		}
 	})
 }

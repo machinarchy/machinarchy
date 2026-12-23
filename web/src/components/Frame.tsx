@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
@@ -9,13 +9,27 @@ import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
-import { taskName } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
+import { Bell } from "./Bell";
 import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
+import { Segmented } from "./Segmented";
 import { ServerStatus } from "./ServerStatus";
+import { Switch } from "./Switch";
+
+const themes = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+const roleLine: Record<string, string> = {
+  owner: "Owner of this server",
+  operator: "Operator on this server",
+  reader: "Reader on this server",
+};
 
 export interface Shell {
   me: Me;
@@ -61,6 +75,8 @@ export function Frame({ me }: { me: Me }) {
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const bellButton = useRef<HTMLButtonElement>(null);
 
   const environments = useQuery({
     queryKey: ["environments"],
@@ -77,8 +93,6 @@ export function Frame({ me }: { me: Me }) {
   // Shared with the Approvals page.
   const waitingNow = useWaiting(me.id);
   const held = waitingNow.forYou;
-  const heldRuns = waitingNow.runsForYou;
-  const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
@@ -117,7 +131,10 @@ export function Frame({ me }: { me: Me }) {
       if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(null);
+      if (e.key !== "Escape") return;
+      setMenu(null);
+      if (menu === "account") accountButton.current?.focus();
+      if (menu === "bell") bellButton.current?.focus();
     };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
@@ -179,6 +196,7 @@ export function Frame({ me }: { me: Me }) {
             <div className="menu-slot">
               <button
                 type="button"
+                ref={bellButton}
                 className="icon-button"
                 aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
                 aria-expanded={menu === "bell"}
@@ -188,41 +206,13 @@ export function Frame({ me }: { me: Me }) {
                 {waiting > 0 && <span className="badge">{waiting}</span>}
               </button>
               {menu === "bell" && (
-                <div className="menu bell-menu" role="region" aria-label="Notifications">
-                  <h2 className="bell-title">
-                    Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
-                  </h2>
-                  {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
-                  {heldRuns.map((r) => (
-                    <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">Approval</span>
-                      <span>{taskName(r.task)}</span>
-                    </Link>
-                  ))}
-                  {held - heldRuns.length > 0 && (
-                    <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">Approval</span>
-                      <span>
-                        {held - heldRuns.length} more{" "}
-                        {held - heldRuns.length === 1 ? "change waits" : "changes wait"} for a second person
-                      </span>
-                    </Link>
-                  )}
-                  {keyChecks.map((h) => (
-                    <Link key={h.metadata.id} to={`/hosts/${h.metadata.id}`} className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">{hostState(h).label}</span>
-                      <span className="mono">{h.metadata.name}</span>
-                    </Link>
-                  ))}
-                  <Link to="/approvals" className="small" onClick={() => setMenu(null)}>
-                    See all approvals
-                  </Link>
-                </div>
+                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
             <div className="menu-slot">
               <button
                 type="button"
+                ref={accountButton}
                 className="avatar"
                 aria-label="Your account"
                 aria-expanded={menu === "account"}
@@ -231,30 +221,39 @@ export function Frame({ me }: { me: Me }) {
                 {me.username.slice(0, 1).toUpperCase()}
               </button>
               {menu === "account" && (
-                <div className="menu">
-                  <p className="small muted">Signed in as {me.username}</p>
-                  <label className="small">
-                    Theme
-                    <select className="field" value={theme} onChange={(e) => setTheme(e.target.value)}>
-                      <option value="system">Same as system</option>
-                      <option value="light">Light</option>
-                      <option value="dark">Dark</option>
-                    </select>
-                  </label>
-                  <label className="check">
-                    <input type="checkbox" role="switch" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
-                    Quiet mode
-                  </label>
-                  <Link to="/start" className="small" onClick={() => setMenu(null)}>
-                    Setup guide
-                  </Link>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => void api.logout().finally(() => window.location.assign("/"))}
-                  >
-                    Sign out
-                  </button>
+                <div className="menu account-menu" role="region" aria-label="Your account">
+                  <div className="mx-menu-head">
+                    <span className="mx-menu-avatar" aria-hidden="true">
+                      {me.username.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="mx-menu-who">
+                      <div className="mx-menu-name">{me.username}</div>
+                      {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
+                    </div>
+                  </div>
+                  <div className="mx-menu-group">
+                    <div className="mx-menu-set">
+                      <span className="mx-hint" aria-hidden="true">
+                        Theme
+                      </span>
+                      <Segmented label="Theme" options={themes} value={theme} onChange={setTheme} />
+                    </div>
+                    <div className="mx-menu-set">
+                      <Switch label="Quiet mode" hint="Hides Rivet and the friendly lines" checked={quiet} onChange={setQuiet} />
+                    </div>
+                  </div>
+                  <div className="mx-menu-group">
+                    <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
+                      <Icon name="guide" size={18} />
+                      <span>Setup guide</span>
+                    </Link>
+                  </div>
+                  <div className="mx-menu-group">
+                    <button type="button" className="mx-menu-item" onClick={() => void api.logout().finally(() => window.location.assign("/"))}>
+                      <Icon name="signOut" size={18} />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

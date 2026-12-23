@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -61,4 +62,112 @@ func (s *inventoryScope) requireHostIn(ctx context.Context, principal domain.Pri
 		return resource.ErrHostNotFound
 	}
 	return s.requireIn(ctx, principal, permission, append(extra, host.Metadata.EnvironmentID)...)
+}
+
+// sameActor reports whether principal is the person who saved or started
+// something (ADR-112 §2, §3), also when they did it with an API token and are
+// signed in now: their own token's work is theirs to stop. A token limited to
+// some environments stands only for itself.
+func sameActor(principal domain.Principal, userID, tokenID int) bool {
+	return principal.UserID == userID && (!principal.Scoped() || principal.APITokenID == tokenID)
+}
+
+// requireStoredWork is the check for changing or stopping saved work (a
+// schedule, an assignment) by what it acts on today (ADR-112 §2), for anyone but
+// its last saver (sameActor), who may while they hold the rights somewhere. They
+// need permissions in every environment of environmentIDs, the stored targets as
+// they resolve now. With none (the rule matches nothing, or cannot be resolved)
+// only the workspace role counts.
+func (s *actorDirectory) requireStoredWork(ctx context.Context, principal domain.Principal,
+	environmentIDs []int, permissions ...domain.Permission) error {
+	for _, permission := range permissions {
+		if len(environmentIDs) == 0 {
+			if !principal.Role.Allows(permission) {
+				return domain.ErrPermissionDenied
+			}
+			continue
+		}
+		var environments EnvironmentNames
+		if s != nil {
+			environments = s.environments
+		}
+		if err := requireInEnvironments(ctx, environments, principal, permission, environmentIDs...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hostEnvironments lists the environments of the hosts that still exist.
+func (s *actorDirectory) hostEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]int, error) {
+	if s.hosts == nil {
+		return nil, nil
+	}
+	out := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		host, err := s.hosts.GetHost(ctx, workspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, host.Metadata.EnvironmentID)
+	}
+	return out, nil
+}
+
+// ruleEnvironments lists the environments of the hosts rule matches now, over
+// every host. A rule that cannot be resolved (a deleted group) has none; a
+// failed read is an error.
+func (s *targetResolver) ruleEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) ([]int, error) {
+	set, err := s.resolveTargets(ctx, workspaceID, rule)
+	if errors.Is(err, domain.ErrInvalidInput) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, len(set.Matched))
+	for i := range set.Matched {
+		out[i] = set.Matched[i].Metadata.EnvironmentID
+	}
+	return out, nil
+}
+
+// requireStopWork is the check for stopping or resuming a run by the hosts it
+// acts on now (ADR-112 §3). The caller has checked that principal holds
+// permission somewhere. Whoever started the run may stop it (started);
+// anyone else needs permission in the environment of every host that still
+// exists. With none left only the starter and the workspace role count. A
+// limited token keeps the workspace role: the routes stay closed to it.
+func requireStopWork(ctx context.Context, environments EnvironmentNames, hosts resource.HostStore, principal domain.Principal,
+	started bool, hostIDs []resource.ID, permission domain.Permission) error {
+	if started {
+		return nil
+	}
+	if principal.Scoped() || hosts == nil {
+		if principal.Role.Allows(permission) {
+			return nil
+		}
+		return domain.ErrPermissionDenied
+	}
+	ids := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		host, err := hosts.GetHost(ctx, principal.WorkspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		ids = append(ids, host.Metadata.EnvironmentID)
+	}
+	if len(ids) == 0 {
+		if principal.Role.Allows(permission) {
+			return nil
+		}
+		return domain.ErrPermissionDenied
+	}
+	return requireInEnvironments(ctx, environments, principal, permission, ids...)
 }

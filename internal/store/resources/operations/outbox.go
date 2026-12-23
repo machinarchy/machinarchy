@@ -81,13 +81,13 @@ func (s *Store) Claim(ctx context.Context, consumer, owner string, now time.Time
 		var schemaVersion int
 		var actorUser, actorToken sql.NullInt64
 		var attempts int
-		if schemaVersion < 0 || schemaVersion > int(^uint16(0)) {
-			return nil, fmt.Errorf("schema version %d is out of uint16 range", schemaVersion)
-		}
 		if err := rows.Scan(&eventID, &eventType, &schemaVersion, &occurred, &event.Producer,
 			&event.WorkspaceID, &subjectKind, &subjectID, &event.Subject.Generation, &event.Subject.Revision,
 			&event.CorrelationID, &event.CausationID, &actorUser, &actorToken, &payload, &attempts); err != nil {
 			return nil, fmt.Errorf("scan outbox event: %w", err)
+		}
+		if schemaVersion < 0 || schemaVersion > int(^uint16(0)) {
+			return nil, fmt.Errorf("schema version %d is out of uint16 range", schemaVersion)
 		}
 		event.ID, event.Type, event.SchemaVersion = resource.ID(eventID), eventType, uint16(schemaVersion)
 		event.Subject.Kind, event.Subject.ID = subjectKind, resource.ID(subjectID)

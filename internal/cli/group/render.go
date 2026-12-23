@@ -215,16 +215,20 @@ func (r *renderer) render(s Summary) {
 // groups (lore and the next step).
 func (r *renderer) header(s Summary) (string, []string) {
 	ok := s.Count(ClassSucceeded)
+	left := s.Count(ClassRunning) + s.Count(ClassPending)
 	vars := msg.Vars{
-		"ok": strconv.Itoa(ok), "total": strconv.Itoa(s.Total), "failed": strconv.Itoa(s.Total - ok),
-		"id": r.o.RunID, "host": sanitize.Line(s.FirstHost()),
+		"ok": strconv.Itoa(ok), "total": strconv.Itoa(s.Total), "failed": strconv.Itoa(s.Total - ok - left),
+		"left": strconv.Itoa(left),
+		"id":   r.o.RunID, "host": sanitize.Line(s.FirstHost()),
 	}
 
 	var m msg.Message
-	switch ok {
-	case s.Total:
+	switch {
+	case left > 0: // nothing is final yet: no verdict and no retry
+		m = msg.Get("run.unfinished")
+	case ok == s.Total:
 		m = msg.Get("run.all_ok")
-	case 0:
+	case ok == 0:
 		m = msg.Get("run.all_failed")
 	default:
 		m = msg.Get("run.partial")

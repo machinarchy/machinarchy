@@ -2,8 +2,6 @@ package agent
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -37,9 +35,9 @@ func forwardsPrivileged(task resource.TaskSpec, version string) bool {
 
 // recordResultRootExecutor keeps what a privileged result told about the
 // Host's root executor service.
-func (a *Adapter) recordResultRootExecutor(ctx context.Context, c resource.AgentCommand, result agentv1.Result) {
-	// The result's capability is the agent's claim: it only avoids loading the
-	// Operation for every other result.
+func (a *Adapter) recordResultRootExecutor(ctx context.Context, c resource.AgentCommand, op *resource.Operation, result agentv1.Result) {
+	// The result's capability is the agent's claim: it only skips the rest for
+	// every other result; the stored task decides below.
 	switch result.Capability {
 	case agentv1.TaskExecutorProbe, agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
 	default:
@@ -55,14 +53,7 @@ func (a *Adapter) recordResultRootExecutor(ctx context.Context, c resource.Agent
 		return
 	}
 	err := func() error {
-		op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-		if errors.Is(err, resource.ErrOperationNotFound) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("read the Operation of a privileged result: %w", err)
-		}
-		if !op.Spec.Task.Privileged() {
+		if op == nil || !op.Spec.Task.Privileged() {
 			return nil
 		}
 		for _, target := range op.Spec.Targets {

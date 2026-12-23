@@ -328,6 +328,45 @@ test("Quiet mode hides Rivet and the friendly lines, and is remembered", async (
   expect(localStorage.getItem("machinarchy.quiet")).toBe("on");
 });
 
+test("the account menu says who you are, and its theme and Quiet mode apply at once", async () => {
+  localStorage.setItem("machinarchy.theme", "light");
+  localStorage.setItem("machinarchy.quiet", "on");
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: "Your account" }));
+  const menu = within(screen.getByRole("region", { name: "Your account" }));
+  expect(menu.getByText("maria")).toBeInTheDocument();
+  expect(menu.getByText("Owner of this server")).toBeInTheDocument();
+  const theme = within(menu.getByRole("radiogroup", { name: "Theme" }));
+  expect(theme.getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["System", "Light", "Dark"]);
+  expect(theme.getByRole("radio", { name: "Light" })).toBeChecked();
+  expect(menu.getByRole("switch", { name: "Quiet mode" })).toBeChecked();
+  expect(menu.getByRole("switch", { name: "Quiet mode" })).toHaveAccessibleDescription("Hides Rivet and the friendly lines");
+  expect(menu.getByRole("link", { name: "Setup guide" })).toHaveAttribute("href", "/start");
+  expect(menu.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  await userEvent.click(theme.getByRole("radio", { name: "Dark" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("machinarchy.theme")).toBe("dark");
+});
+
+test("the account menu works by keyboard: arrows change the theme, Esc gives the focus back", async () => {
+  await open();
+  const button = screen.getByRole("button", { name: "Your account" });
+  await userEvent.click(button);
+  await userEvent.tab();
+  expect(screen.getByRole("radio", { name: "System" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(localStorage.getItem("machinarchy.theme")).toBe("light");
+  await userEvent.tab();
+  expect(screen.getByRole("switch", { name: "Quiet mode" })).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("link", { name: "Setup guide" })).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Your account" })).toBeNull();
+  expect(button).toHaveFocus();
+});
+
 test("a host's page shows its way in, labels, fact tiles and Check now", async () => {
   const gib = 1024 ** 3;
   const calls: string[] = [];

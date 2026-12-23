@@ -64,6 +64,7 @@ func (f *firingFixture) operationCount(t *testing.T) int {
 }
 
 func TestFireScheduleCreatesOneOperation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFiringFixture(t, 2)
 	schedule := f.create(t, f.operator, "nightly", scheduleSpec([]string{"echo", "secret-argument"}, f.hosts...))
@@ -113,6 +114,7 @@ func TestFireScheduleCreatesOneOperation(t *testing.T) {
 }
 
 func TestFireScheduleSuspendsWhenAccessIsLost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		token  bool
@@ -192,6 +194,7 @@ func TestFireScheduleSuspendsWhenAccessIsLost(t *testing.T) {
 }
 
 func TestFireScheduleRefusals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFiringFixture(t, 2)
 	rule := scheduleSpec([]string{"uptime"})
@@ -256,6 +259,7 @@ func TestFireScheduleRefusals(t *testing.T) {
 }
 
 func TestFireScheduleHeldForApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFiringFixture(t, 2)
 	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
@@ -292,6 +296,7 @@ func (i *failingIdentities) GetWorkspaceRole(ctx context.Context, userID int, wo
 }
 
 func TestFireScheduleRetriesAndYields(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFiringFixture(t, 1)
 	identities := &failingIdentities{ScheduleIdentities: f.stores.Access, err: errors.New("storage is down")}

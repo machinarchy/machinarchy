@@ -107,7 +107,7 @@ func (b *Broker) Serve(ctx context.Context) error {
 
 // EnsureAgent creates the agent's durable pull consumer (M-6).
 func (b *Broker) EnsureAgent(ctx context.Context, agentID string) error {
-	if b.js == nil {
+	if !b.Ready() { // before b.js is read: Serve sets it while the bus starts
 		return broker.ErrUnavailable
 	}
 	subject, err := agentv1.CommandSubject(agentID)

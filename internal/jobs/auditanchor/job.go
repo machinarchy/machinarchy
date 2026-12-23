@@ -38,6 +38,9 @@ type Anchorer struct {
 	failures prometheus.Counter
 	mu       sync.Mutex
 	lag      float64
+	// failingSince is when the passes began to fail without a clean one since;
+	// it keeps the lag growing while the store cannot be read.
+	failingSince time.Time
 }
 
 // New builds an Anchorer. registerer and logger may be nil.
@@ -85,15 +88,33 @@ func (a *Anchorer) Start(ctx context.Context) error {
 }
 
 // Once anchors every workspace whose head needs it and reports the first error.
+// The lag gauge is the age of the oldest head the sink has not acknowledged:
+// counted from the last anchor, or from the oldest event when there never was
+// one. A read or save that fails raises it too, so a broken store is not
+// shown as healthy.
 func (a *Anchorer) Once(ctx context.Context) error {
+	now := a.now()
+	lag, first := a.pass(ctx, now)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if first == nil {
+		a.failingSince = time.Time{}
+	} else {
+		if a.failingSince.IsZero() {
+			a.failingSince = now
+		}
+		lag = max(lag, now.Sub(a.failingSince))
+	}
+	a.lag = lag.Seconds()
+	return first
+}
+
+func (a *Anchorer) pass(ctx context.Context, now time.Time) (lag time.Duration, first error) {
 	heads, err := a.store.AuditHeads(ctx)
 	if err != nil {
 		a.failures.Inc()
-		return fmt.Errorf("read audit heads: %w", err)
+		return 0, fmt.Errorf("read audit heads: %w", err)
 	}
-	now := a.now()
-	var first error
-	var lag time.Duration
 	for _, head := range heads {
 		last, err := a.store.LastAnchor(ctx, head.WorkspaceID)
 		if err != nil {
@@ -106,8 +127,11 @@ func (a *Anchorer) Once(ctx context.Context) error {
 		}
 		since := time.Duration(0)
 		prev := ""
-		if last != nil {
+		switch {
+		case last != nil:
 			since, prev = now.Sub(last.AnchoredAt), last.AnchorHash
+		case !head.FirstEventAt.IsZero():
+			since = max(0, now.Sub(head.FirstEventAt))
 		}
 		if last != nil && since < a.interval && last.CheckpointHash == head.CheckpointHash {
 			continue // changed, but inside the interval; the lag gauge stays 0 until it is overdue
@@ -122,14 +146,12 @@ func (a *Anchorer) Once(ctx context.Context) error {
 		if err := a.store.SaveAnchor(ctx, record, now); err != nil {
 			a.failures.Inc()
 			first = errors.Join(first, err)
+			lag = max(lag, since)
 			continue
 		}
 		a.anchors.Inc()
 	}
-	a.mu.Lock()
-	a.lag = lag.Seconds()
-	a.mu.Unlock()
-	return first
+	return lag, first
 }
 
 // Guard refuses audit prunes while anchors are stale (MACHINARCHY_AUDIT_ANCHOR_REQUIRED).

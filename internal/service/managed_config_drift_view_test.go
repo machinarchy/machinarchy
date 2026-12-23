@@ -21,6 +21,7 @@ func hostDrift(view *ConfigDriftView, id resource.ID) ConfigDriftHostView {
 }
 
 func TestConfigDriftClassification(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -109,6 +110,7 @@ func TestConfigDriftClassification(t *testing.T) {
 }
 
 func TestConfigDriftRefusedCheckIsAnError(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		approvalHosts(t, f, 1)
@@ -132,6 +134,7 @@ func TestConfigDriftRefusedCheckIsAnError(t *testing.T) {
 }
 
 func TestWorseDrift(t *testing.T) {
+	t.Parallel()
 	if got := worseDrift(DriftCompliant, DriftDrifted); got != DriftDrifted {
 		t.Fatalf("drift outranks compliant: %s", got)
 	}

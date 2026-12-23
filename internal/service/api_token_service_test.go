@@ -32,6 +32,7 @@ func (s *memAccess) RevokeAPIToken(_ context.Context, id, userID int, workspaceI
 }
 
 func TestAPITokenService(t *testing.T) {
+	t.Parallel()
 	store := &memAccess{}
 	tokens, err := NewAPITokenService(store)
 	if err != nil {

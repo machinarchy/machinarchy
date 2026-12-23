@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Machinarchy","components":[{"name":"Button"},{"name":"StatusLamp"},{"name":"Flag"},{"name":"CommandPreview"},{"name":"HostRow"},{"name":"ApprovalBanner"},{"name":"Count"},{"name":"Rivet"},{"name":"EmptyState"},{"name":"Spinner"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Machinarchy","components":[{"name":"Button"},{"name":"StatusLamp"},{"name":"Flag"},{"name":"CommandPreview"},{"name":"HostRow"},{"name":"ApprovalBanner"},{"name":"Count"},{"name":"Rivet"},{"name":"EmptyState"},{"name":"Spinner"},{"name":"Checkbox"},{"name":"Switch"},{"name":"Field"},{"name":"Select"},{"name":"Table"},{"name":"Chip"},{"name":"Tabs"},{"name":"Segmented"},{"name":"Dialog"},{"name":"Drawer"},{"name":"Popover"},{"name":"Menu"},{"name":"Notice"}]} */
 (function () {
   function h() { var R = window.React; return R.createElement.apply(R, arguments); }
   function cx() { return Array.prototype.filter.call(arguments, Boolean).join(' '); }
@@ -152,7 +152,133 @@
 
   function Count(p) { return h('span', { className: cx('mx-count', p.tone === 'attention' && 'mx-count-attention') }, p.children); }
 
+  /* ---- Everyday controls ---- */
+  function without(p, names) { var o = Object.assign({}, p); names.forEach(function (n) { delete o[n]; }); return o; }
+  function glyph(d) { return h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: d })); }
+  function Close(p) { return h('button', { type: 'button', className: 'mx-close', 'aria-label': 'Close', onClick: p.onClick }, glyph('M6 6l12 12M18 6L6 18')); }
+  function told(fn) { return fn ? function (e) { fn(e.target.checked); } : undefined; }
+
+  function Checkbox(p) {
+    var some = !!p.indeterminate, rest = without(p, ['indeterminate', 'label', 'onChange', 'className']);
+    if (p.checked !== undefined && !p.onChange) rest.readOnly = true;
+    return h('label', { className: cx('mx-check', p.disabled && 'mx-off', p.className) },
+      h('input', Object.assign(rest, { type: 'checkbox', className: cx('mx-check-box', some && 'mx-check-some'), 'aria-checked': some ? 'mixed' : undefined,
+        ref: function (el) { if (el) el.indeterminate = some; }, onChange: told(p.onChange) })),
+      p.label ? h('span', null, p.label) : null);
+  }
+
+  function Switch(p) {
+    var rest = without(p, ['label', 'hint', 'onChange', 'className']);
+    if (p.checked !== undefined && !p.onChange) rest.readOnly = true;
+    return h('label', { className: cx('mx-switch', p.disabled && 'mx-off', p.className) },
+      h('span', { className: 'mx-switch-words' }, h('span', null, p.label), p.hint ? h('span', { className: 'mx-hint' }, p.hint) : null),
+      h('input', Object.assign(rest, { type: 'checkbox', role: 'switch', className: 'mx-switch-track', onChange: told(p.onChange) })));
+  }
+
+  function wrapField(p, id, control) {
+    return h('div', { className: cx('mx-field', p.className) },
+      h('label', { className: 'mx-field-label', htmlFor: id }, p.label), control,
+      p.error ? h('span', { className: 'mx-error', id: id + '-note' }, p.error) : p.hint ? h('span', { className: 'mx-hint', id: id + '-note' }, p.hint) : null);
+  }
+  function Field(p) {
+    var own = window.React.useId(), id = p.id || own;
+    return wrapField(p, id, h('input', Object.assign({ type: 'text' }, without(p, ['label', 'hint', 'error', 'mono', 'className']), {
+      id: id, className: cx('mx-input', p.mono && 'mx-input-mono', p.error && 'mx-input-bad'),
+      'aria-invalid': p.error ? 'true' : undefined, 'aria-describedby': p.error || p.hint ? id + '-note' : undefined })));
+  }
+  function Select(p) {
+    var own = window.React.useId(), id = p.id || own;
+    return wrapField(p, id, h('span', { className: 'mx-select' },
+      h('select', Object.assign({}, without(p, ['label', 'hint', 'error', 'mono', 'options', 'className']), {
+        id: id, className: cx('mx-input', p.mono && 'mx-input-mono', p.error && 'mx-input-bad'), 'aria-describedby': p.error || p.hint ? id + '-note' : undefined }),
+        (p.options || []).map(function (o) { return h('option', { key: o.value, value: o.value }, o.label); })),
+      glyph('M6 9l6 6 6-6')));
+  }
+
+  function Table(p) {
+    var rows = p.rows || [], picked = p.selected || [], ids = p.allIds || rows.map(function (r) { return r.id; });
+    var on = ids.filter(function (i) { return picked.indexOf(i) >= 0; }).length, pick = p.onSelect;
+    return h('div', null, h('table', { className: 'mx-table', 'aria-label': p.label },
+      h('thead', null, h('tr', null,
+        pick ? h('th', { scope: 'col', className: 'mx-table-pick' }, h(Checkbox, { 'aria-label': 'Select all ' + ids.length, checked: on > 0 && on === ids.length, indeterminate: on > 0 && on < ids.length,
+          onChange: function () { pick(on === ids.length ? [] : ids.slice()); } })) : null,
+        p.columns.map(function (c) { return h('th', { key: c.key, scope: 'col', style: c.width ? { width: c.width } : undefined }, c.label); }))),
+      h('tbody', null, rows.map(function (r) {
+        var isOn = picked.indexOf(r.id) >= 0;
+        return h('tr', { key: r.id, className: cx(isOn && 'mx-picked', r.needs && 'mx-needs') || undefined },
+          pick ? h('td', { className: 'mx-table-pick' }, h(Checkbox, { 'aria-label': 'Select ' + r.id, checked: isOn,
+            onChange: function () { pick(isOn ? picked.filter(function (i) { return i !== r.id; }) : picked.concat(r.id)); } })) : null,
+          p.columns.map(function (c, n) { return h(n ? 'td' : 'th', { key: c.key, scope: n ? undefined : 'row' }, r[c.key]); }));
+      }))), p.foot ? h('div', { className: 'mx-table-foot' }, p.foot) : null);
+  }
+
+  function Chip(p) {
+    return h('button', Object.assign({ type: 'button' }, without(p, ['on', 'count', 'tone', 'className', 'children']), { className: cx('mx-chip', p.className), 'aria-pressed': p.on ? 'true' : 'false' }),
+      p.children, p.count != null ? h(Count, { tone: p.tone }, p.count) : null);
+  }
+
+  function Tabs(p) {
+    var items = p.items || [], change = p.onChange || function () {};
+    function key(e) {
+      var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!step) return;
+      var now = items.findIndex(function (i) { return i.id === p.value; }), next = (now + step + items.length) % items.length;
+      e.preventDefault(); change(items[next].id); e.currentTarget.children[next].focus();
+    }
+    return h('div', { className: 'mx-tabs', role: 'tablist', 'aria-label': p.label, onKeyDown: key }, items.map(function (i) {
+      var on = i.id === p.value;
+      return h('button', { key: i.id, type: 'button', role: 'tab', className: 'mx-tab', 'aria-selected': on ? 'true' : 'false', tabIndex: on ? 0 : -1, onClick: function () { change(i.id); } },
+        i.label, i.count != null ? h(Count, { tone: i.tone }, i.count) : null);
+    }));
+  }
+
+  function Segmented(p) {
+    var name = window.React.useId();
+    return h('div', { className: 'mx-seg', role: 'radiogroup', 'aria-label': p.label }, (p.options || []).map(function (o) {
+      return h('label', { key: o.value, className: 'mx-seg-item' },
+        h('input', { type: 'radio', name: name, value: o.value, checked: o.value === p.value, onChange: function () { if (p.onChange) p.onChange(o.value); } }), h('span', null, o.label));
+    }));
+  }
+
+  function panel(kind, p) {
+    var id = window.React.useId();
+    return h('div', { className: 'mx-float ' + kind, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id },
+      h('div', { className: 'mx-float-head' }, h('h2', { className: 'mx-float-title', id: id }, p.title), h(Close, { onClick: p.onClose })),
+      h('div', { className: 'mx-float-body' }, p.children),
+      p.actions ? h('div', { className: 'mx-float-foot' }, p.aside || h('span'), p.actions) : null);
+  }
+  function Dialog(p) { return panel('mx-dialog', p); }
+  function Drawer(p) { return panel('mx-drawer', p); }
+
+  function Popover(p) {
+    return h('div', { className: 'mx-float mx-popover', role: 'dialog', 'aria-label': p.title },
+      h('div', { className: 'mx-popover-title' }, p.title), p.children ? h('div', { className: 'mx-hint' }, p.children) : null,
+      p.next ? h('div', null, h('b', { style: { fontWeight: 600 } }, 'Next: '), p.next) : null,
+      p.actions ? h('div', { className: 'mx-popover-actions' }, p.actions) : null);
+  }
+
+  function MenuItem(p) {
+    var rest = without(p, ['icon', 'children', 'className']);
+    return h(p.href ? 'a' : 'button', Object.assign(p.href ? {} : { type: 'button' }, rest, { className: cx('mx-menu-item', p.className) }), p.icon ? glyph(p.icon) : null, h('span', null, p.children));
+  }
+  function MenuGroup(p) { return h('div', { className: 'mx-menu-group' }, p.children); }
+  function Menu(p) {
+    return h('div', { className: 'mx-float mx-menu', role: 'region', 'aria-label': p.label },
+      p.name ? h('div', { className: 'mx-menu-head' }, h('span', { className: 'mx-menu-avatar', 'aria-hidden': 'true' }, String(p.name).charAt(0).toUpperCase()),
+        h('div', { style: { minWidth: 0 } }, h('div', { style: { fontSize: 14, lineHeight: '20px', fontWeight: 600 } }, p.name), p.detail ? h('div', { className: 'mx-hint' }, p.detail) : null)) : null,
+      p.children);
+  }
+
+  function Notice(p) {
+    var state = p.state || 'ok';
+    return h('div', { className: 'mx-float mx-notice', role: state === 'danger' ? 'alert' : 'status' },
+      h('span', { className: cx('mx-lamp', 'mx-lamp-' + state), 'aria-hidden': 'true' }, h('span', { className: 'mx-eyes' }, h('span', { className: 'mx-eye' }), h('span', { className: 'mx-eye' }))),
+      h('div', { className: 'mx-notice-words' }, h('span', { className: 'mx-notice-title' }, p.title), p.children ? h('span', null, p.children) : null,
+        p.action ? h('span', { className: 'mx-notice-action' }, p.action) : null),
+      h(Close, { onClick: p.onClose }));
+  }
+
   window.Machinarchy = Object.assign(window.Machinarchy || {}, {
-    Rivet: Rivet, EmptyState: EmptyState, Spinner: Spinner, Count: Count, Button: Button, StatusLamp: StatusLamp, Flag: Flag, CommandPreview: CommandPreview, HostRow: HostRow, ApprovalBanner: ApprovalBanner
+    Rivet: Rivet, EmptyState: EmptyState, Spinner: Spinner, Count: Count, Button: Button, StatusLamp: StatusLamp, Flag: Flag, CommandPreview: CommandPreview, HostRow: HostRow, ApprovalBanner: ApprovalBanner,
+    Checkbox: Checkbox, Switch: Switch, Field: Field, Select: Select, Table: Table, Chip: Chip, Tabs: Tabs, Segmented: Segmented, Dialog: Dialog, Drawer: Drawer, Popover: Popover, Menu: Menu, Notice: Notice, MenuGroup: MenuGroup, MenuItem: MenuItem
   });
 })();

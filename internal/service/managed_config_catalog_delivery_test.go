@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
@@ -70,6 +73,7 @@ func syncAt(t *testing.T, f *managedFixture, assignment *resource.ConfigAssignme
 }
 
 func TestCatalogIsInstalledAndRemovedOnPause(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		key := catalogFixture(t, f, 1)
@@ -153,6 +157,7 @@ func TestCatalogIsInstalledAndRemovedOnPause(t *testing.T) {
 }
 
 func TestCatalogIsRemovedFromASuspendedHost(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 2)
 		assignment := localAssignment(t, f, nil)
@@ -187,7 +192,48 @@ func TestCatalogIsRemovedFromASuspendedHost(t *testing.T) {
 	})
 }
 
+func TestCatalogOfAnAssignmentStoredAboveTheCeiling(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		key := catalogFixture(t, f, 1)
+		assignment := localAssignment(t, f, nil)
+		// Saved before the ceiling: interval 6h, window 24h.
+		if _, err := f.stores.DB.ExecContext(ctx, `UPDATE config_assignments SET local_interval_seconds=21600, local_window_seconds=86400`); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := f.service.GetConfigAssignment(ctx, f.operator, string(assignment.ID))
+		if err != nil || stored.LocalWindowSeconds != 86400 {
+			t.Fatalf("stored = %+v, %v", stored, err)
+		}
+		now := time.Now().UTC().Truncate(time.Second)
+		syncAt(t, f, assignment, now)
+		commands := queued(t, f, now)
+		if len(commands) != 1 {
+			t.Fatalf("commands = %+v", commands)
+		}
+		sent := openCatalog(t, key, &resource.ConfigCatalog{Envelope: commands[0].Input})
+		if got := sent.ExpiresAt.Sub(sent.IssuedAt); got != resource.MaxLocalWindow {
+			t.Fatalf("catalog lasts %s", got)
+		}
+		// The interval is limited too: a catalog lasts at least two of them.
+		if got := sent.Interval(); got != resource.MaxLocalInterval {
+			t.Fatalf("catalog interval = %s", got)
+		}
+		// The next pass keeps that catalog instead of signing it again.
+		syncAt(t, f, assignment, now.Add(time.Minute))
+		kept, err := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, resource.ID(sent.HostID))
+		if err != nil || kept.Revision != sent.Revision {
+			t.Fatalf("catalog after the next pass = %+v, %v", kept, err)
+		}
+		if _, err := f.service.UpdateConfigAssignment(ctx, f.operator, stored.ID, stored.ResourceVersion, stored.ConfigAssignmentSpec, ""); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("a change above the ceiling = %v", err)
+		}
+	})
+}
+
 func TestCatalogIsRemovedWhenLocalConvergenceIsTurnedOff(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	assignment := localAssignment(t, f, nil)
@@ -206,6 +252,7 @@ func TestCatalogIsRemovedWhenLocalConvergenceIsTurnedOff(t *testing.T) {
 }
 
 func TestCatalogNotConvergingLocally(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -232,6 +279,7 @@ func TestCatalogNotConvergingLocally(t *testing.T) {
 }
 
 func TestCatalogInstallUnanswered(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -292,6 +340,7 @@ func localRuns(t *testing.T, f *managedFixture, assignment *resource.ConfigAssig
 // An offline agent keeps running its catalog; on reconnect it reports every
 // run, some more than once, and each is stored once.
 func TestLocalRunsAreStoredOnceOnReconnect(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		catalogFixture(t, f, 1)
@@ -349,6 +398,7 @@ func TestLocalRunsAreStoredOnceOnReconnect(t *testing.T) {
 }
 
 func TestLocalRunsKeptPerHostAreBounded(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -368,6 +418,7 @@ func TestLocalRunsKeptPerHostAreBounded(t *testing.T) {
 // A catalog an offline agent never got is not sent after it expired: the agent
 // that reconnects gets a new revision with a new window.
 func TestExpiredCatalogIsNeverSent(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		key := catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -397,6 +448,7 @@ func TestExpiredCatalogIsNeverSent(t *testing.T) {
 // A paused Host that is offline past the catalog's expiry is sent no removal:
 // the catalog stopped on its own.
 func TestExpiredCatalogNeedsNoRemoval(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	assignment := localAssignment(t, f, nil)

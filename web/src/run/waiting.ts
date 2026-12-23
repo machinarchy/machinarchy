@@ -12,6 +12,7 @@ export function useWaiting(me: number) {
   const rollouts = useQuery({ queryKey: ["approvals-rollouts"], queryFn: api.pendingRollouts, refetchInterval: 10_000 });
   const count = (runs.data?.length ?? 0) + (rollouts.data?.length ?? 0) + (workflows.data?.items.length ?? 0) + (enforcement.data?.items.length ?? 0);
   const runsForYou = (runs.data ?? []).filter((r) => r.createdBy?.userId !== me);
-  const mine = (runs.data?.length ?? 0) - runsForYou.length + (rollouts.data ?? []).filter((r) => r.actor?.userId === me).length;
-  return { runs, rollouts, workflows, enforcement, count, runsForYou, forYou: count - mine };
+  const rolloutsForYou = (rollouts.data ?? []).filter((r) => r.actor?.userId !== me);
+  const mine = (runs.data?.length ?? 0) - runsForYou.length + (rollouts.data?.length ?? 0) - rolloutsForYou.length;
+  return { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, forYou: count - mine };
 }

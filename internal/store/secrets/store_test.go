@@ -267,3 +267,43 @@ func TestSecretResolutionRequiresScopedWorkloadAuthorization(t *testing.T) {
 		t.Fatalf("unscoped resolution err=%v", err)
 	}
 }
+
+// A stored time that cannot be read is an error, not the year 1.
+func TestSecretWithDamagedStoredTimeIsAnError(t *testing.T) {
+	ctx := context.Background()
+	f := openFixture(t, filepath.Join(t.TempDir(), "damaged.db"))
+	defer f.db.Close()
+	svc, err := domainsecrets.New(f.repo, &domainsecrets.LocalProvider{KeyID: "k1", Key: []byte("0123456789abcdef0123456789abcdef")}, allowSecretResolution{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := domain.Principal{UserID: 3, WorkspaceID: 1, Role: domain.RoleOwner}
+	meta, err := svc.Create(ctx, owner, domainsecrets.Input{Name: "ssh-prod", Purpose: domainsecrets.PurposeSSHCredential, Value: "v"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := domainsecrets.Ref{ID: meta.ID, Version: 1, WorkspaceID: 1}
+	if _, err = f.repo.GetSecret(ctx, 1, meta.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`UPDATE secret_metadata SET updated_at='not a time'`,
+		`UPDATE secret_versions SET created_at='not a time'`,
+	} {
+		if _, err = f.db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = f.repo.GetSecret(ctx, 1, meta.ID); err == nil {
+		t.Error("GetSecret read a damaged time")
+	}
+	if _, err = f.repo.ListSecrets(ctx, 1, 10); err == nil {
+		t.Error("ListSecrets read a damaged time")
+	}
+	if _, err = f.repo.GetSecretVersion(ctx, ref); err == nil {
+		t.Error("GetSecretVersion read a damaged time")
+	}
+	if _, err = f.repo.ListSecretVersions(ctx, 1, meta.ID); err == nil {
+		t.Error("ListSecretVersions read a damaged time")
+	}
+}

@@ -42,7 +42,7 @@ func (h *Handler) ListConfigPolicies(c echo.Context) error {
 }
 
 // @Summary Create a config policy
-// @Description Stores the rules, YAML or JSON text, as revision 1 (ADR-089). Needs an owner session, not an API token; audited. 409 when the name is taken or the workspace already has 20. Plans do not evaluate config policies yet.
+// @Description Stores the rules, YAML or JSON text, as revision 1 (ADR-089). Needs an owner session, not an API token; audited. 409 when the name is taken or the workspace already has 20. Plans evaluate config policies and show violations (ADR-089).
 // @Tags Managed
 // @Accept json
 // @Produce json

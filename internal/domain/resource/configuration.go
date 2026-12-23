@@ -326,7 +326,11 @@ const (
 	DefaultLocalInterval = 15 * time.Minute
 	DefaultLocalWindow   = time.Hour
 	MinLocalInterval     = 5 * time.Minute
-	MaxLocalWindow       = 24 * time.Hour
+	// MaxLocalWindow is the controller's ceiling (ADR-095 §3): a withdrawal
+	// reaches an offline Host only when its catalog expires. The agent itself
+	// accepts up to agentv1.MaxCatalogLifetime.
+	MaxLocalWindow   = 4 * time.Hour
+	MaxLocalInterval = MaxLocalWindow / 2
 )
 
 // validateLocal checks the local convergence fields and fills their defaults.
@@ -353,10 +357,10 @@ func (s *ConfigAssignmentSpec) validateLocal() error {
 	}
 	interval, window := time.Duration(s.LocalIntervalSeconds)*time.Second, time.Duration(s.LocalWindowSeconds)*time.Second
 	switch {
-	case interval < MinLocalInterval || interval > MaxLocalWindow:
-		return fmt.Errorf("%w: localIntervalSeconds is from %d to %d", domain.ErrInvalidInput, int(MinLocalInterval/time.Second), int(MaxLocalWindow/time.Second))
+	case interval < MinLocalInterval || interval > MaxLocalInterval:
+		return fmt.Errorf("%w: localIntervalSeconds is from %d to %d", domain.ErrInvalidInput, int(MinLocalInterval/time.Second), int(MaxLocalInterval/time.Second))
 	case window > MaxLocalWindow || window < 2*interval:
-		return fmt.Errorf("%w: localWindowSeconds is at least twice the interval and at most %d", domain.ErrInvalidInput, int(MaxLocalWindow/time.Second))
+		return fmt.Errorf("%w: localWindowSeconds is at least twice the interval and at most %d (4h)", domain.ErrInvalidInput, int(MaxLocalWindow/time.Second))
 	}
 	return nil
 }

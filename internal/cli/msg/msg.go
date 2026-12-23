@@ -353,6 +353,8 @@ func init() {
 	register(Message{ID: "run.all_failed", Kind: KindFailure,
 		Primary: "{failed} of {total} hosts failed",
 		Next:    "machinarchy run {id} --host {host}"})
+	register(Message{ID: "run.unfinished", Kind: KindInfo,
+		Primary: "{ok} of {total} hosts succeeded, {failed} did not, {left} not finished"})
 	register(Message{ID: "run.unknown", Kind: KindWarning,
 		Primary: `A command on a "timed out" or "outcome unknown" host may still have run.`})
 	register(Message{ID: "run.drift", Kind: KindWarning,

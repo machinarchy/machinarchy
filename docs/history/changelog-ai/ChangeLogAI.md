@@ -2,6 +2,268 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The new sidebar and its icons in the design
+
+- **Design:** `docs/design/` gets nine screens (version `1798015441-47e2`): the sidebar for Operate, Configuration and Settings, collapsed and on a good day, three full Hosts pages, and a set of 17 page icons. The settings icon in the shared bars is a gear.
+- **Decision:** the owner chose, from three drawn ideas, a softer sidebar that also shows what runs now and the hosts opened last; and own icons for the pages, standard ones for small controls (2026-12-23).
+- **Checked:** each screen was looked at, the Hosts page in both themes. No code in `web/` changed.
+
+## 2026-12-23 — An earlier run can no longer tag an untested release (118.1 review)
+
+- **Release:** if a release pull request was merged after a run's `prepare` job had looked for it, that run's Release Please step tagged the new commit before its checks ran, and published a release without binaries. The step now creates a tag and release only when `prepare` found the release on its own commit (`skip-github-release`).
+- **Checks:** actionlint v1.7.12 and `GOWORK=off go test ./docs/...` pass. The input exists in the pinned action. Not run: `zizmor` (not installed) and the workflow on GitHub.
+
+## 2026-12-23 — The root-executor test is faster (118.2c)
+
+- **Measured first:** nearly all the time was spent waiting on the server's timers, in three flows that ran one after another: the configuration path over SSH (about 5 minutes), agent-local convergence (about 5 minutes) and the configuration path over agents (about 4–5 minutes). Image builds, host start and the other checks took about 80 s.
+- **Changed:** the three flows now run side by side, each on its own Hosts, after the socket-count checks. This needs one more systemd container; local convergence finds its agent by name. No assertion was removed, and no production limit or server setting changed.
+- **Time, same machine:** SQLite 1036 s before, 323 s after; PostgreSQL 868 s before, 250 s after (the two databases ran side by side both times). Three more runs on each passed: SQLite 419, 464, 275 s; PostgreSQL 278, 402, 472 s (also side by side; the spread depends mostly on when the server's timers fire).
+- **What remains:** the waits follow the 1-minute minimum drift check interval and the 5-minute minimum local convergence interval, which are production limits. The CI time is not measured yet, so whether the `real-hosts` job is under 8 minutes is open; 118.2b's pull requests will show it.
+
+## 2026-12-23 — A pull request gets its answer sooner (118.2b)
+
+- **Before:** three recent pull request runs with code changes took 913, 1058 and 1210 s. The slowest job was `real-hosts` (834–1168 s), of which the root-executor test is 715–1041 s; then `test (service)` 215–391 s and `security` 269–282 s.
+- **`real-hosts`:** a pull request that changes only `web/`, `internal/cli/`, `cmd/machinarchy/`, Markdown or other files that cannot matter to a Host skips it; pushes always run it. A test fails if anything else starts to import the CLI.
+- **`real-hosts` build:** it restores `test`'s Go caches as `ha` does, and `test/systemd/run.sh` builds only the Dockerfile's `executors` stage, not the whole server image.
+- **Service tests:** all 239 tests of `internal/service` run in parallel; each already had its own database. Three race runs took 443 s before and 177 s after on the owner's machine (SQLite), and passed on PostgreSQL 16. `internal/store` and `internal/bootstrap` are unchanged: their jobs were not the slowest.
+- **Fuzz and coverage:** a pull request fuzzes each target for 5 s instead of 15 s; `weekly.yml` now fuzzes each for 60 s. The coverage report runs on pushes only; it gates nothing and ran after the slowest test shard.
+- **Fuzz targets:** `FuzzArgumentTemplates`, `FuzzEmbeddedIPv4` and `FuzzParseHostImport` existed but were not in `FUZZ_TARGETS`, so they were never fuzzed; a test now compares the list with the code.
+- **Not done:** image builds and the `checks` steps were left as they are: those jobs took 100–167 s and are not what a pull request waits for. A pull request that does run `real-hosts` still takes about as long as before, because the root-executor test is unchanged.
+- **Checks:** `make fuzz FUZZTIME=5s`, actionlint v1.7.12 and `sh test/systemd/run.sh` pass. Not run: `zizmor` (not installed) and the two pull requests on GitHub, so the time after the change is not measured in CI.
+
+## 2026-12-23 — CI finds problems before a release does (118.2)
+
+- **CLI:** every pull request builds it for Linux and macOS, amd64 and arm64 (`make build-cli-cross`); before, the macOS and ARM builds ran first after the release existed.
+- **Time limits:** every job has `timeout-minutes`; a stuck job could run for 6 hours.
+- **Weekly:** `weekly.yml` runs `make vuln` and Trivy on the published `latest` images; a failure opens an issue. Schedules run only from `main`, so it starts after the merge.
+- **Agent:** CI builds the agent from the pinned commit of v0.13.4, not from its `main`; the variable `MACHINARCHY_AGENT_REF` is no longer read.
+- **Workflow check:** `make lint-workflows` (actionlint v1.7.12, zizmor 1.33.1) runs in `checks`; `.github/zizmor.yml` keeps GitHub's 3-day Dependabot wait. A change to the release workflows now runs every check, so that it is linted.
+- **Channels:** the alpha and beta release channels are gone; only `main` releases. The remote `beta` branches were not touched.
+- **Docs:** `WORKFLOWS.md` no longer says the workflows never ran or that the manifests start empty, and lists `real-hosts` under `ci-gate`; the bug report asks whether the host uses SSH or the agent.
+- **Checks:** `make build-cli-cross` and `make lint-workflows` pass, `GOWORK=off go test ./docs/...` passes. Not run: the workflows on GitHub (the accept points need one pull request).
+
+## 2026-12-23 — The README opens with a demo
+
+- **README:** a 24-second recording of the web UI replaces the Hosts screenshot at the top: pick three hosts, see the exact command, a second person approves, the result of each host. Someone who asked their system for less motion still gets the screenshot.
+- **Brand:** `demo-dark.gif` and `demo-light.gif` in `docs/brand/screenshots/`; `release-picture.html` in `docs/brand/assets/source/`, a template for the picture of a bigger release, with a note on how to use it.
+- **Checked:** recorded from a real server built from 30c4dca0, with practice hosts over SSH and a stand-in for `systemctl`; the pointer and the caption strip are added, and the wait while it runs is shortened. Frames looked at in both themes. `GOWORK=off go test ./docs/...` passed on a copy. How GitHub shows it is not checked. No code changed.
+
+## 2026-12-23 — Only a tested commit is released (118.1)
+
+- **CI:** the release commit now runs every check, `ha` included; before, neither the release pull request nor its merge tested it (about 25 minutes more per release).
+- **Release:** a new `prepare` job stops the run when the merged release pull request is not the commit the run tested, and builds, checksums and attests the CLI binaries before the tag and release exist.
+- **Images:** pushed by digest, scanned and signed, then tagged; one failing image no longer cancels the other two.
+- **Notes:** the copied `gh attestation verify` command now names the repository. `.github/WORKFLOWS.md` says what happens, and what to do when a release fails.
+- **Checks:** actionlint passes; zizmor (offline) reports only two low `self-repository` findings that were there before; guard script tried with a fake `gh`; `go test ./docs/...`. Not run: the workflows on GitHub (the owner watches the first release, 118.3), the failed-release recovery, image tagging against a registry.
+
+## 2026-12-22 — The bell has words for every reason (122.2 review)
+
+- **Web:** seven host reasons had no short text, so a bell row said only "Needs attention" (for example a missing access profile). `status.ts` now has one for each.
+- **Tests:** the bell's rollout, workflow and enforcement rows, the "Not everything was checked" note, a failed host list with Retry, and a text for each reason.
+- **Checked:** `vitest run` (221 tests) and `tsc --noEmit` in `web/`. Not looked at in a browser again.
+
+## 2026-12-22 — A picture of how a run works, for the README
+
+- **Picture:** the four steps of a run (you ask, you see it first, someone says yes, it runs; every action is written down), at the top of "How it works" in `README.md`. The diagram of the parts stays below it.
+- **Brand:** `how-it-works-dark.png` and `how-it-works-light.png` in `docs/brand/assets/`, with their source in `source/how-it-works.html`.
+- **Checked:** the wording against the code: the audit trail records who asked, who approved and that the run ended, not a count of hosts, so the picture says only that. Looked at in both themes at README width and at phone width, where the small text is hard to read. Docs tests not run. No code changed.
+
+## 2026-12-22 — Pictures for GitHub, and the avatar is the logo
+
+- **Brand:** three ready-made pictures in `docs/brand/assets/`: `github-avatar.png`, `github-social-preview.png` and `poster.png`. The GitHub avatar is now the small mark instead of Rivet, because it stays readable at 20 px and matches the favicon. The brand book and the assets README say so.
+- **Sources:** `docs/brand/assets/source/` holds an SVG for each of them, and for the banner and icons of the organization page, with the fonts inside and a note on how to make the PNG again.
+- **Checked:** the pictures were looked at, the avatar also at small sizes; each SVG was rendered and compared with its picture (two icons differ only in how round the corners are). The Chrome command was not tried on a Mac. Docs tests not run. No code changed.
+
+## 2026-12-22 — The bell says why and what to do (122.2)
+
+- **Web:** the bell panel has two groups, Hosts and Approvals, each with "See all N" and at most five rows: a lamp, a title, a short reason (hosts) or when it was asked, and one button. An owner gets **Check the key**; others only open the host. A list that failed to load, or was not fully checked, is said in the panel and never shown as "Nothing is waiting for you". Esc gives the focus back to the bell. New `components/Bell.tsx`; `visible` moved to `web/src/visible.ts`.
+- **Limits:** approval rows name the kind and number of hosts, not the command or person (waits for 119.1). The short reasons are in `status.ts` until the server sends them (107.3).
+- **Docs:** `docs/user/web-ui.md` and the design-parity row.
+- **Checked:** `npm test` (195 tests) and `npm run build` in `web/`, `GOWORK=off go test ./docs/...`; in a browser against a local server with a closed port, a bad DNS name, a first key and a waiting run: dark theme at desktop width, light theme at 375 px. A screen reader was not tried.
+
+## 2026-12-22 — The account menu looks as designed (122.1)
+
+- **Web:** the account menu shows the initial, name and role; the theme is three parts (System, Light, Dark) and Quiet mode a switch with its hint; Setup guide and Sign out are lines with icons. Esc gives the focus back to the round button. New `Segmented` and `Switch` components, ported from the design system. Stored theme and Quiet mode values are unchanged.
+- **Docs:** `docs/user/web-ui.md` and a design-parity row.
+- **Checked:** `npm test` (191 tests) and `npm run build` in `web/`, `GOWORK=off go test ./docs/...`; in a browser both themes at 1280 px and the light theme at 375 px. Keyboard order and arrow keys were checked by test, not by hand; reduced motion and a screen reader were not tried.
+
+## 2026-12-22 — ADR-095, ADR-111 and ADR-112 marked implemented
+
+- **Docs:** the three ADR index rows are now "Implemented" (roadmap 120.10), on the owner's word that the owner step is done. Claude did not run the staging-only account and token trial, and the security reviews of phase 120 are not recorded as run.
+- **Checked:** `GOWORK=off go test` for `docs`, `internal/bootstrap`, `internal/service`, `internal/transport` and `internal/domain` passed, the environment role tests among them.
+
+## 2026-12-22 — Everyday controls, a new account menu and bell, select all in the design
+
+- **Design system:** thirteen controls added, with notes and a copy in `docs/brand/components/`: Checkbox, Switch, Field, Select, Segmented, Table, Chip, Tabs, Dialog, Drawer, Popover, Menu, Notice. The ten older ones did not change.
+- **Design:** `docs/design/` is version `1797971750-05a4`, 74 screens. The account menu is drawn for the first time, and the bell again: hosts and approvals apart, each row with its reason and one button. "Mark all seen", "Earlier" and approving from the bell are gone, because the API has nothing for the first two and the exact command is not in sight for the third. The Hosts table has a select-all box in its head.
+- **Checked:** the controls were looked at in both themes; the theme choice, Quiet mode and the select-all boxes were tried. No code in `web/` changed. Docs tests not run.
+
+## 2026-12-22 — Six planned screens added to the design export
+
+- **Design:** `docs/design/` is exported again (version `1797971131-004f`, 72 screens). New on the page "Next": a host that needs help (112.1, 107.3), picking hosts in the Run drawer (107.3c), Hosts with a select-all box, and drafts of Home and its sidebar (119.5). The other 66 screens did not change. Its README says which step builds which screen.
+- **Decision:** Home is a page of its own, "Needs you" moves there from Hosts, and one quiet line names the drift (owner, 2026-12-22; `.plan/119.3.md`). The ADR is still to be written.
+- **Checked:** each new screen was looked at, and the controls of the picker and the select-all box were tried. Docs tests not run.
+
+## 2026-12-22 — Late acknowledgements, and a test that no longer depends on timing
+
+- **Fixed:** a late agent acknowledgement can no longer settle the next command in the moment it is sent (`internal/transport/grpc`). No test: the window cannot be hit on purpose.
+- **Tests:** the outbox clean-up test waits for the loop to start instead of sleeping 30 ms.
+- **Checks:** as in the entry below.
+
+## 2026-12-22 — Findings of the phase 120 review
+
+- **Fixed:** a person can stop, change or delete work that their own API token started or saved, also where they hold no role any more (ADR-112 §2, §3); before, only the same token counted. A token limited to environments still stands only for itself. Affects cancelling runs, schedules and assignments (`internal/service`).
+- **Fixed:** when the hosts of saved work cannot be read, the answer is that error, not "permission denied".
+- **Checks:** `go test ./...`, `make test-race`, `make test-postgres`, `make lint`. Not run: `make test-ha`.
+
+## 2026-12-22 — Stale interval help and ADR-036 note
+
+- **Fixed:** `assignments create/update --help` gave the range of `--local-interval` as 5m to 24h; it is 5m to 2h. The ADR-036 index row no longer says that environment changes are not audited. Found by the review of phase 120.
+- **Checks:** `go test ./internal/cli/... ./docs/... ./internal`, `make lint`.
+
+## 2026-12-22 — An agent that enrols again is audited
+
+- **Fixed:** a known agent key enrolling again replaced the stored host name, version, OS, architecture and capabilities with no audit event of its own. It now writes `agent.re_enrolled` in the same transaction (new and previous host name, version, enrolment used); a retried request writes none. Found by the security review of phase 120. Affects `internal/store/agents`, `internal/domain` and `docs/operator/agents.md`.
+
+## 2026-12-22 — The package install cut affects only agents before 0.13.4
+
+- **Changed:** `docs/operator/agents.md` and `runbook.md` limit the 5 min 15 s cut to agents older than 0.13.4, which gives a forwarded task the time it was signed for, and say to upgrade or raise the limit.
+- **Checks:** none run (two sentences of operator docs).
+
+## 2026-12-22 — Two misleading CLI messages
+
+- **Fixed:** A 403 for a missing environment role, or for a token limited to environments, now says what to do about that instead of pointing to owner sessions for runtime settings. A run with hosts that have not finished is headlined `N of M hosts succeeded, N did not, N not finished`, not `FAILED`, and suggests no retry. `-o json` and exit codes are unchanged. Affects `internal/cli/api`, `internal/cli/group`, `internal/cli/msg` and the CLI brand spec. Checked: `make fmt`, `go test ./internal/cli/... ./docs/...`.
+
+## 2026-12-22 — The interval of an old assignment is limited with its window (120.9b)
+
+- **Fixed:** a catalog for an assignment saved before the 4 h ceiling lasted 4 h but kept an interval of up to 24 h, so an offline agent could let it expire before its next run. The signed interval (and so the run timeout) is now at most 2 h; the stored assignment is unchanged. `upgrade-notes.md` and ADR-095 §3 say so.
+- **Checks:** the extended `TestCatalogOfAnAssignmentStoredAboveTheCeiling` failed without the change and passes with it; `GOWORK=off go test ./...`, `golangci-lint` on new code: pass. Not run: the separate security review, `make test-ha`.
+
+## 2026-12-22 — Upgrade notes for the limited-token and saved-work rules (120)
+
+- **Docs:** `upgrade-notes.md` says that a limited token's target rule now runs on its own environments instead of being refused (120.2), and that some members can no longer change saved work (120.3). The phase 120 rows name 0.49.1 as the last release.
+- **Checked:** `GOWORK=off go test ./docs/...`.
+
+## 2026-12-22 — Review blockers of phase 120 fixed
+
+- **Fixed:** the gRPC stream ignored the agent's `discarded` acknowledgement (since 120.8), so a command the agent could not authenticate was sent again up to the send limit. It settles the command in flight again.
+- **Restored:** four phase 105 commits that the squash merge of that phase left out (ADR-112 and the ADR index corrections, the 105.9 log level and wrap guard), cherry-picked onto this branch. The statements they made stale (ADR-112, the 4 h ceiling and the agent version "not implemented") now match the code.
+- **Checked:** the new ack test failed before the fix; see the commit for the checks run.
+
+## 2026-12-22 — Three files split to fit their size limits (120)
+
+- **Changed:** no behaviour. Run reads moved from `managed_resources.go` to `operation_read.go`, the periodic rescan from `engine.go` to `resync.go`, and the drift, provenance and explain handlers from `configurations.go` to `config_explain.go`, which takes `configurations.go` off the oversized list. `TestNoFileExceedsSizeLimit` failed on this branch before.
+- **Checked:** build, `go test` for `internal/...` and `docs/...`, race for the three packages, lint, `make api-docs` with no change.
+
+## 2026-12-22 — A retry no longer reveals a hidden run (120.2)
+
+- **Fixed:** `retryOf` naming a run that a limited token cannot see is answered like a run that does not exist. Before, the error text told whether it had finished and whether a guessed command matched it. Found by the security review of this branch.
+- **Checked:** `GOWORK=off go test ./internal/service/...`; the new test fails without the check.
+
+## 2026-12-22 — Agent package install limit documented (120.9c)
+
+- **Docs:** `agents.md` and `runbook.md` say that an agent stops waiting for a package install after 5 min 15 s while the install goes on, and to set `MACHINARCHY_AGENT_OPERATION_TIMEOUT=1h` on such hosts. No behaviour change; the agent fix is not released.
+- **Checked:** `GOWORK=off go test ./docs/...`.
+
+## 2026-12-22 — Lint findings of this branch fixed (120)
+
+- **Changed:** no behaviour. `Anchorer.pass` returns its error last; the environment matrix test names every switch case and leaves unused parameters unnamed. These findings came with 120.5 and 120.8f.
+- **Checked:** `make lint`, `go test` for `internal/service` and `internal/jobs/auditanchor`.
+
+## 2026-12-22 — The offline window is at most 4 h (120.9b)
+
+- **Changed (breaking):** an assignment with `localConvergence` takes a window of at most 4 h and an interval of at most 2 h (before: 24 h each) (ADR-095 §3, vision D17 (b)). A stored assignment above it is still read, its next catalogs last at most 4 h, and any change to it is refused until both values fit. A catalog already on a Host keeps its expiry. The agent's own 24 h limit is unchanged.
+- **Docs:** ADR-095 and its index row, `commands.md`, `observability.md`, upgrade note, CLI help, API description.
+- **Checked:** focused Go tests for domain, service, transport, store and assignments packages; `make api-docs`, docs tests, `make test-postgres` and the catalog service tests on PostgreSQL. `make lint` fails on 12 older findings in `environment_roles_matrix_test.go` and `auditanchor/job.go`, none in files changed here.
+
+## 2026-12-22 — ADR status lines match the index (120.9)
+
+- **Fixed:** ADR-095 to 100 said "Proposed" in their own status line while the index lists them as Implemented or Partially implemented. 095–097 now say Accepted (owner, roadmap 120.1); 098–100 say Accepted (the owner confirmed D14–D16 in roadmap 87). Docs only.
+- **Added:** `TestADRIndex` fails when an ADR's own status line says "Proposed" and the index says Implemented or Partially implemented; a draft listed as Deferred passes. Checked: `GOWORK=off go test ./docs/...`; no other checks run.
+
+## 2026-12-22 — Small faults from the review (120.8)
+
+One commit each; this entry grows with them.
+
+- **Fixed:** the outbox clean-up first ran 24 h after a start, so never on a server restarted daily; it now runs one minute after the start, then daily (`dispatchLoop`). Test `TestDispatchLoopPrunesSoonAfterStart`.
+- **Fixed:** `EnforceConfigCheck` went on to create the apply after another replica had handled the check (the last record was a conflict, its nil result was ignored); it now returns with nothing to do. Test `TestEnforceStopsWhenAnotherReplicaHandledTheCheck`.
+- **Fixed:** sign-up and the bootstrap owner accepted a username with spaces or `@` (or over 64 characters); both now use `validUsername`. The bootstrap check runs only when an owner is about to be created, so an existing owner with an old name still starts the server. Existing accounts are untouched. Tests: sign-up and bootstrap cases, `TestBootstrapOwnerChecksUsernameOnlyWhenCreating`.
+- **Fixed:** a damaged stored time in the secrets store (metadata, versions) and the runtime configuration store (revisions, process status) became year 1 without an error; both now read with `sqldialect.ParseTime` / `ParseNullTime` and return the error. Tests: `TestSecretWithDamagedStoredTimeIsAnError`, `TestDamagedStoredTimeIsAnError`.
+- **Fixed:** `Claim` in the outbox store checked the event's schema version before reading the row (always 0), so a value over 65535 was cut to another version; it now checks after `Scan`. Test: store contract `outbox refuses an event with an out-of-range schema version`.
+- **Fixed:** the audit anchor lag gauge stayed 0 when the sink never worked (no anchor to count from) and ignored failed reads and saves. `auditanchor.Head` gets `FirstEventAt` (oldest event of the workspace); with no anchor the lag counts from it, a failed save counts too, and a pass that fails (including an unreadable store) keeps the lag growing from the first failure until a clean pass. Tests: three in `internal/jobs/auditanchor`, the store contract for `FirstEventAt`.
+- **Fixed:** an acknowledgement that came late counted for the next command on the gRPC stream (any non-empty message settled whatever was in flight). `agentgateway.Delivery` now carries `CommandID`, and the stream counts only an acknowledgement that names the command sent last (the agent already sends the ID). Test `TestAcknowledgementOfAnotherCommandDoesNotSettleTheOneSent`.
+- **Fixed:** `Idempotency-Key` could not be sent from an allowed other origin (the CORS preflight did not list it); it is now in `AllowHeaders`. Test `TestCORSPreflightAllowsTheIdempotencyKeyHeader`.
+- **Fixed:** an agent that connected while the NATS bus was starting raced with the connection (`EnsureAgent` read `b.js` while `Serve` set it) and could create a consumer before the stream existed; it now asks `Ready()` first, as `Next` and `Publish` do. Test `TestEnsureAgentDuringStartIsUnavailableNotARace` (a data race under `-race` without the fix).
+- **Changed:** `HandleResult` read (and decrypted) its Operation up to twice per result (sanitize, facts or packages, root executor); `sanitizeResult` now returns the Operation and `resultFacts`, `resultPackages` and `recordResultRootExecutor` take it. Behaviour is the same: the stored task still decides. Test `TestResultReadsItsOperationOnce`.
+- **Docs:** two API texts that were no longer true: the submit-operation text named `run` and `capability` (the body takes `task` or `template`), and the config policy text said plans do not evaluate policies (they do, ADR-089). `make api-docs` regenerated `docs/api/swagger.json` and `swagger.yaml`.
+- **Checks (120.8 as a whole):** each fault has a test that failed first (the NATS one as a data race under `-race`); `go test -race` for `internal/controlmanager`, `internal/service` (touched tests), `internal/store/...`, `internal/transport/grpc`, `internal/broker/nats`, `internal/dispatch/...`, `internal/jobs/auditanchor`, `internal/agentgateway`; the store contract on SQLite. `make test-postgres`: every store package passes; the schema-version contract test is skipped on PostgreSQL (its column is SMALLINT, so a value over 65535 cannot be stored there). Not run: the full `internal/service` suite, security review.
+
+## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
+
+- **Fixed:** `CreateEnvironment` and `DeleteEnvironment` now write `environment.created` / `environment.deleted` in the same transaction as the change; the delete names the environment and counts the member roles and token scopes that went with it (`ON DELETE CASCADE`). A failed audit write leaves everything as it was. A Host created between the count and the delete makes the delete answer `ErrEnvironmentInUse` (409), not 500 (`sqldialect.IsForeignKeyViolation`).
+- **Changed:** deleting an Access Profile is `access_profile.deleted` (was `resource_host.updated`; old events keep that name); created and revised use constants. `UpdateAccessProfile` answers "not found" only for `sql.ErrNoRows`. Binding a Host to a profile (`CreateHost`, spec changes) takes the profile row `FOR SHARE` inside its transaction, and `DeleteAccessProfile` takes it `FOR UPDATE` before counting, so the two cannot interleave on PostgreSQL.
+- **Moved:** the environment methods to `internal/store/accounts/environments.go` (file-size limit); no change in behaviour.
+- **Docs:** `docs/operator/observability.md` (audit events), `docs/operator/upgrade-notes.md` (filters on `resource_host.updated`).
+- **Tests:** store contract `environments leave an audit trail` (events, actor, counts, failed audit write, chain verifies), `Access Profile audit trail`, and two-transaction races for the Host/environment and Host/profile cases (PostgreSQL; skipped on SQLite, which has one writer). No test for the non-`ErrNoRows` error of `UpdateAccessProfile` (no way to force a database error there).
+- **Checks:** `go test ./internal/...` and `go vet` (see the report for the one failure that was already there), `make test-postgres` store contract: pass. Not run: security review, full `make test-postgres`.
+
+## 2026-12-22 — The server knows the version of an upgraded agent (120.6)
+
+- **Fixed:** a lease renewal now stores the `agent_version` it carries (one statement with the lease; no version keeps the stored one), so upgrading an agent clears `agent_version_unsupported` without a new enrolment. A known key enrolling again now stores request ID, host name, version, OS, architecture and capabilities, so a re-enrolment whose answer was lost can be retried with the same token. `RenewAgentLeaseCommand` gets `AgentVersion`; `handleRenew` passes it. A used token still enrols nobody else and a revoked key is still refused. The agent keeps its key and only renews when upgraded (checked in `../machinarchy-agent`).
+- **Tests:** store contract `agent upgrade` (version after renewal, kept for "", facts after re-enrolment, retried re-enrolment, no token refused, revoked refused) on SQLite and PostgreSQL; gateway test for the renewal path. The protocol already refuses an invalid or empty version.
+- **Docs:** `docs/operator/agents.md` upgrade steps. The runbook had no re-enrolment workaround to remove.
+- **Checks:** `go test -race` for `internal/agentgateway`, `internal/store/...`, `internal/dispatch/...`, `internal/domain/...`; `make test-postgres`: pass. Not run: security review.
+
+## 2026-12-22 — A test that fails when a route forgets the environment check (120.5)
+
+- **Added (tests only):** `internal/service/environment_roles_matrix_test.go` runs one table of 30 rows (hosts, runs, replays, saved schedules and assignments, workflow runs) with four callers (a reader who is operator in staging only, a token limited to staging, a workspace operator, an owner) on an object in staging, one in production and one in both; each row says allowed, refused naming `production`, permission denied, or not found, and for the token no answer or error may contain `production`, the production host's ID or its address. `internal/bootstrap/environment_matrix_test.go` gives every managed route rows or a written reason: a route without either fails, a route a limited token can reach needs rows, and a change that needs the workspace role must refuse the staging-only member with 403.
+- **Checked by hand:** taking out the check of 120.2 (token rule visibility), 120.3 (`requireStoredWork`) or 120.4 (`requireStopWork`) each made the matrix fail; the changes were reverted.
+- **Checks:** `go test ./internal/service/ ./internal/bootstrap/` (the matrix takes about 6 s on SQLite), race run, `go vet`: pass. Not run: `make test-postgres`.
+
+## 2026-12-22 — Whoever started a run can stop it (120.4)
+
+- **Fixed:** a member who is operator in staging only could start a run there but not cancel it, because `CancelOperation` asked the workspace role alone; pausing and aborting a workflow run had the same rule. Now cancel, pause and abort are allowed for whoever started the run while they hold `runs:execute` somewhere, or for a caller with it in the environment of every host the run has now (ADR-112 §3). Resume needs `runs:execute` in the environment of every host with steps or compensation left; having started the run is not enough. Deleted hosts are left out; with none left the starter and the workspace role decide. Approve, reject and rollouts are unchanged. Limited tokens keep the workspace-role check (their routes stay closed). The answer to `CancelOperation` hides arguments and output from a caller without the workspace right, as `GetOperation` does; cancelling twice or a finished run answers as before.
+- **Changed (upgrade note):** members with environment roles can now stop what they started; members cannot stop or resume runs that reach environments where they lack the role. Files: `internal/service/environment_roles.go` (`requireStopWork`), `managed_resources.go`, `managed_workflow_runs.go`, `docs/user/commands.md`, tests in `environment_roles_stop_test.go`.
+- **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...`, `go vet ./internal/service/`: pass. Not run: the separate security review, `make test-postgres`, golangci-lint.
+
+## 2026-12-22 — Changing or stopping saved work needs rights where it acts today (120.3)
+
+- **Fixed (security):** a member who is operator in staging only could update, enable, disable and delete a schedule that runs on production, and update or delete a Configuration assignment over production; the check looked at the new definition, never at the stored one. Now `UpdateSchedule`, `EnableSchedule`, `DisableSchedule`, `DeleteSchedule`, `UpdateConfigAssignment` and `DeleteConfigAssignment` also need the rights in every environment the stored hosts or rule reach now (ADR-112 §2), unless the caller saved it last (`RunsAs`, `UpdatedBy` and token) and still holds the rights somewhere. A rule that matches nothing or cannot be read (deleted group) counts the saver and the workspace role only; deleted hosts are left out. The new definition is checked as before. Refusals name the missing environment and write nothing.
+- **Changed (upgrade note):** `DeleteConfigAssignment` no longer asks the workspace role alone: a member with environment roles can delete what they saved. Members who only hold a role in some environments can no longer change or stop work they did not save that reaches other environments. Owners and workspace operators: unchanged. Files: `internal/service/environment_roles.go` (`requireStoredWork`), `managed_schedules.go`, `managed_configurations.go`, `managed_services.go`, tests in `environment_roles_stored_work_test.go`.
+- **Checks:** `go test ./internal/service/... ./internal/bootstrap/...`, `golangci-lint run ./internal/service/...`, `make test-postgres`: pass. The new tests fail without the change. Not run: the separate security review, the ADR-112 index row (the ADR is not in the index yet).
+
+## 2026-12-22 — A limited token never learns about other environments (120.2)
+
+- **Fixed (security):** a token limited to some environments now resolves a target rule (`all`, `include`, `groups`, selector) over its listed environments only, in the preview (`PreviewTargets`), the targets hash and the run (`ruleHosts`). Hidden hosts are missing from matched, excluded and counts; a hidden host named in `include` is an unknown one. A replay under the same `Idempotency-Key` (`SubmitIdempotent`) goes through `mayShowOutput`: a run the token cannot see answers not found (and nothing new is created), a run it may only read hides arguments and output. Members with environment roles still get the refusal naming the missing environment.
+- **Changed:** `run --all` with a limited token runs on its own environments instead of being refused (upgrade note). Shared `resolveTargets` is unchanged for drift, plans and schedules. Files: `internal/service/managed_queries.go`, `managed_resources.go`, `operation_idempotency.go`, tests in `environment_roles_test.go`, `docs/user/commands.md`, `docs/operator/threat-model.md`.
+- **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...` and `golangci-lint run ./internal/service/...`: pass. Not run: the separate security review, the swagger text (no mention found to change), `make test-postgres`.
+
+## 2026-12-22 — Review fixes for 105.3 and 105.9
+
+- **Changed:** `invalidResourceMessage` (`internal/transport/http/httperr/httperr.go`) logs a reason it does not show at Debug, not Warn, since a caller can trigger it with every request; the request ID is still logged.
+- **Changed:** the guard `TestInvalidResourceIsNotFormattedWithAnotherError` also flags `e`, `cause`, `inner`, fields such as `x.Err` and calls such as `x.Err()` or `errors.Unwrap(x)` formatted next to `ErrInvalidResource`. A scratch file with such a call made it fail (then removed). **Limit:** still by name, not by type.
+- **Checks:** `GOWORK=off go test ./internal/transport/http/httperr/`: pass; `gofmt -l` on the package: clean. Not run: full suite, race, lint.
+
+## 2026-12-22 — ADR index checked against the code
+
+- **Fixed:** index rows that called shipped things missing: ADR-022 (run output retention), 025, 031 (Operations on agent Hosts), 036 (audit of refused requests and failed logins), 039 (client certificates of agents), 094, 107 and 109. ADR-025, 031, 094, 107 and 109 are now "Implemented". ADR-041 says more exactly what is not built: a fresh sign-in and a second person before the execution policy is widened. ADR-067 lists D6 and D8 as decided instead of open.
+- **How:** every path, setting and code name in the 112 ADRs was looked up in the repository; the "Partially implemented", "Accepted" and "Deferred" rows were read, and the corrected ones checked in the code. The other decisions were not compared with the code line by line.
+- **Checks:** `GOWORK=off go test ./docs/...`: pass. Not run: anything else (docs only).
+
+## 2026-12-22 — ADR-112 accepted, and ADR and operator texts corrected
+
+- **Added (accepted by the owner, not implemented yet):** `docs/adr/ADR-112-environment-roles-and-existing-work.md` settles what ADR-111 left open: who may change or stop existing work, what a limited token is told about other environments, and that hosts that join later are checked each time.
+- **Changed:** ADR-111 links to it and has implementation notes; its index row says "Partially implemented". ADR-098, 099 and 100 said "Proposed" although they record the owner's decisions D14, D15 and D16; their status lines now say "Accepted 2026-12-11". The owner accepted ADR-095, 096 and 097 on 2026-12-22, ADR-095 with vision D17 (b): the controller will allow an offline window of at most 4 h (24 h today; not implemented yet). `docs/product/product-vision.md` marks D14 to D17 as decided. The ADR index explains how a draft is listed.
+- **Fixed:** `docs/operator/threat-model.md` said that no API or CLI creates workflows and did not name the environment limits of tokens. `docs/operator/runbook.md` said that upgrading an agent clears `agent_version_unsupported`; the server keeps the version of the first enrollment, so the agent must also be enrolled again. **Known limit:** the server does not learn an upgraded agent's version yet.
+- **Checks:** `GOWORK=off go test ./docs/...`: pass. Not run: anything else (docs only).
+
+## 2026-12-22 — 105.9 Review leftovers
+
+- **Changed:** `classify` in `internal/hostaccess/connector.go` logs a failed dial at Debug, not Warn; the failure is already shown on the run and the host status.
+- **Added:** `internal/transport/http/httperr/invalid_resource_wrap_test.go` scans non-test Go files under `internal/` and fails when a `fmt.Errorf` that carries `ErrInvalidResource` formats an error-named value through `%v`, `%s` or `%q`, since the text after `ErrInvalidResource` is shown to callers. A deliberate violation made it fail (then undone). **Limit:** it matches names (`err`, `xxxErr`), not types.
+- **Checked, no change:** ADR-081 says concurrency 1–20 and 1–200 detached, matching `MaxRunConcurrency` and `MaxDetachedRunConcurrency`; the README row states no limit.
+- **Checks:** `go test ./internal/transport/http/httperr/ ./internal/hostaccess/`: pass. Not run: full suite, lint.
+
 ## 2026-12-22 — CI fix: lint on the invalid-resource check (105.3)
 
 - **Fixed:** `errorlint` rejected `m.Target == resource.ErrInvalidResource` in `lookup` (`internal/transport/http/httperr/httperr.go`); it now uses `errors.Is`. Same result for a sentinel target.
@@ -1618,7 +1880,6 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Audit:** `config_assignment.rollout_batch_released`, `rollout_paused`, `rollout_aborted`, `rollout_completed`, by `rollout-controller`.
 - **Not implemented:** there is no API or CLI, so nothing can start, approve, resume or abort a rollout yet (73.5); reading the apply of a rolled-out plan still shows only its latest batch.
 - **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, the rollout and apply service tests on PostgreSQL 15, `make vuln` and `make smoke` pass. `make test-ha` not run.
-
 
 ## 2026-12-10 — Rollout state is stored (Phase 73.3)
 

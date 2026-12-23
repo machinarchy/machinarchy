@@ -54,6 +54,33 @@ const reasons: Record<string, string> = {
   AgentDisconnected: "Its agent stopped reporting. Check that the machine is on and the agent is running.",
 };
 
+// The same in a few words, for a row of the bell.
+const shortReasons: Record<string, string> = {
+  HostKeyChanged: "Shows a different SSH key",
+  HostKeyNotTrusted: "SSH key is not trusted",
+  HostKeyRejected: "SSH key was not accepted",
+  ConnectionRefused: "Refused the connection",
+  ConnectionTimedOut: "Did not answer in time",
+  ConnectionFailed: "Connection broke before sign-in",
+  HostNameNotResolved: "Name not found in DNS",
+  TargetNotAllowed: "Address not allowed here",
+  AuthenticationFailed: "Refused the sign-in",
+  AccessProfileRequired: "No way to sign in yet",
+  AccessProfileDisabled: "Access profile is off",
+  AgentGatewayDisabled: "Agents are off on this server",
+  AgentNotEnrolled: "Agent has not reported yet",
+  AgentDisconnected: "Agent stopped reporting",
+  AgentBindingUnavailable: "Its agent could not be looked up",
+  AccessProfileUnavailable: "Access profile is missing",
+  AccessUnavailable: "The server could not check it",
+  ConnectorAtCapacity: "Waiting for a free connection",
+  ConnectorUnavailable: "This server cannot check hosts",
+  HostKeyTrusting: "Saving its first SSH key",
+  ProbeOverdue: "No check result in time",
+};
+
+export const shortReason = (reason: string): string | undefined => shortReasons[reason];
+
 /** Why, in words, with one next step; the server's own text when there are none. */
 export const explain = (reason: string, message?: string): string => reasons[reason] ?? (message || reason);
 

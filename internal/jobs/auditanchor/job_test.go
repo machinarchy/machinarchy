@@ -15,6 +15,8 @@ type fakeStore struct {
 	last  map[domain.WorkspaceID]*auditanchor.Last
 	saved []auditanchor.Record
 	err   error
+	// saveErr fails SaveAnchor.
+	saveErr error
 }
 
 func (f *fakeStore) AuditHeads(context.Context) ([]auditanchor.Head, error) { return f.heads, f.err }
@@ -22,6 +24,9 @@ func (f *fakeStore) LastAnchor(_ context.Context, ws domain.WorkspaceID) (*audit
 	return f.last[ws], f.err
 }
 func (f *fakeStore) SaveAnchor(_ context.Context, r auditanchor.Record, at time.Time) error {
+	if f.saveErr != nil {
+		return f.saveErr
+	}
 	f.saved = append(f.saved, r)
 	f.last[r.WorkspaceID] = &auditanchor.Last{EventID: r.EventID, Hash: r.Hash, CheckpointHash: r.CheckpointHash, AnchorHash: r.AnchorHash, AnchoredAt: at}
 	return nil
@@ -137,5 +142,47 @@ func TestNewRejectsMissingParts(t *testing.T) {
 	}
 	if _, err := New(&fakeStore{}, &fakeSink{}, 0, nil, nil); err == nil {
 		t.Error("a zero interval must be rejected")
+	}
+}
+
+// A sink that never worked has no anchor to count from: the lag counts from the
+// oldest event, so it is not 0 while nothing has ever been acknowledged.
+func TestLagCountsFromTheOldestEventWhenNothingWasEverAnchored(t *testing.T) {
+	a, store, sink, now := setup(t)
+	store.heads[0].FirstEventAt = now.Add(-20 * time.Minute)
+	sink.fail = errors.New("down")
+	_ = a.Once(context.Background())
+	if a.lag < 19*60 {
+		t.Errorf("lag = %v seconds, want about 1200", a.lag)
+	}
+}
+
+func TestLagGrowsWhenSavingTheAnchorFails(t *testing.T) {
+	a, store, _, now := setup(t)
+	store.heads[0].FirstEventAt = now.Add(-20 * time.Minute)
+	store.saveErr = errors.New("database is read-only")
+	if err := a.Once(context.Background()); err == nil {
+		t.Fatal("a failing save must be reported")
+	}
+	if a.lag < 19*60 {
+		t.Errorf("lag = %v seconds, want about 1200", a.lag)
+	}
+}
+
+func TestLagGrowsWhileTheStoreCannotBeRead(t *testing.T) {
+	a, store, _, now := setup(t)
+	store.err = errors.New("database is down")
+	if err := a.Once(context.Background()); err == nil {
+		t.Fatal("a failing read must be reported")
+	}
+	*now = now.Add(20 * time.Minute)
+	_ = a.Once(context.Background())
+	if a.lag < 19*60 {
+		t.Errorf("lag = %v seconds, want about 1200", a.lag)
+	}
+	store.err = nil
+	*now = now.Add(time.Second)
+	if err := a.Once(context.Background()); err != nil || a.lag != 0 {
+		t.Fatalf("after recovery: lag = %v, err = %v; want 0", a.lag, err)
 	}
 }

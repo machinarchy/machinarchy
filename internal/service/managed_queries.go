@@ -266,11 +266,29 @@ func (s *HostService) PreviewTargets(ctx context.Context, principal domain.Princ
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
-	return s.targets.resolveTargets(ctx, principal.WorkspaceID, rule)
+	return s.targets.resolveTargetsFor(ctx, principal, rule)
 }
 
-//nolint:gocognit // predates the limit; split when next reworked
+// resolveTargetsFor resolves rule over the Hosts the principal can see: a
+// token limited to some environments resolves over those alone, so a Host of
+// another environment is in no list, count or hash and a name that points at it
+// is an unknown one (ADR-111 §5, ADR-112 §1).
+func (s *targetResolver) resolveTargetsFor(ctx context.Context, principal domain.Principal, rule domain.TargetRule) (*resource.HostTargetSet, error) {
+	if !principal.Scoped() {
+		return s.resolveTargets(ctx, principal.WorkspaceID, rule)
+	}
+	return s.resolveVisibleTargets(ctx, principal.WorkspaceID, rule, principal.SeesEnvironment)
+}
+
 func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) (*resource.HostTargetSet, error) {
+	return s.resolveVisibleTargets(ctx, workspaceID, rule, nil)
+}
+
+// resolveVisibleTargets resolves rule over the Hosts whose environment passes
+// visible (nil: every Host).
+//
+//nolint:gocognit // predates the limit; split when next reworked
+func (s *targetResolver) resolveVisibleTargets(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule, visible func(environmentID int) bool) (*resource.HostTargetSet, error) {
 	if err := rule.Validate(); err != nil {
 		return nil, err
 	}
@@ -320,6 +338,9 @@ func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID domain.
 				// A Host keeps the facts and packages it was first kept with,
 				// and carries them into ResolveHostTargets.
 				id := batch[i].Metadata.ID
+				if visible != nil && !visible(batch[i].Metadata.EnvironmentID) {
+					continue
+				}
 				if seen[id] {
 					continue
 				}

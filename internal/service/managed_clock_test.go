@@ -11,6 +11,7 @@ import (
 )
 
 func TestApprovalExpiryAndScheduleTimesFollowTheClock(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)

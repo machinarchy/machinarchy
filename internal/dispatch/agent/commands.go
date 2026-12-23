@@ -208,9 +208,13 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 		return nil // accepted: the target is already Running
 	}
 	// Before anything of the result is kept (ADR-079 §4).
-	task, err := a.sanitizeResult(ctx, c, &result)
+	op, err := a.sanitizeResult(ctx, c, &result)
 	if err != nil {
 		return err
+	}
+	var task *resource.TaskSpec
+	if op != nil {
+		task = &op.Spec.Task
 	}
 	state, stored, _ := targetOutcome(result)
 	// A configuration task that ran can still have failed items.
@@ -220,11 +224,11 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 			stored.Output = ""
 		}
 	}
-	facts, err := a.resultFacts(ctx, c, result)
+	facts, err := a.resultFacts(c, op, result)
 	if err != nil {
 		return err
 	}
-	packages, err := a.resultPackages(ctx, c, result)
+	packages, err := a.resultPackages(c, op, result)
 	if err != nil {
 		return err
 	}
@@ -243,7 +247,7 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 		a.sink.Logger.Warn("agent result refused: the host binding was replaced or the agent revoked",
 			"agent_id", result.AgentID, "operation_id", c.OperationID, "host_id", c.HostID)
 	} else if err == nil {
-		a.recordResultRootExecutor(ctx, c, result)
+		a.recordResultRootExecutor(ctx, c, op, result)
 	}
 	a.sink.WakeOperation(key)
 	return nil
@@ -274,24 +278,13 @@ func targetOutcome(result agentv1.Result) (resource.TargetState, *resource.Targe
 }
 
 // resultFacts returns the facts a successful system.facts result reports for
-// the command's Host, or nil. Output that cannot be used is logged (never its
-// content) and dropped, so it does not hold back the result's
-// acknowledgement; an error means storage failed and the agent should send the
-// result again.
-func (a *Adapter) resultFacts(ctx context.Context, c resource.AgentCommand, result agentv1.Result) (*resource.HostFacts, error) {
-	// The result's capability is the agent's claim: it only avoids loading
-	// the Operation for every other result.
-	if a.facts == nil || result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemFacts {
-		return nil, nil
-	}
-	op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-	if errors.Is(err, resource.ErrOperationNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read the Operation of a facts result: %w", err)
-	}
-	if op.Spec.Task.Name != agentv1.CapabilitySystemFacts {
+// the command's Host, or nil. op is the result's Operation, nil when it is
+// gone. Output that cannot be used is logged (never its content) and dropped,
+// so it does not hold back the result's acknowledgement.
+func (a *Adapter) resultFacts(c resource.AgentCommand, op *resource.Operation, result agentv1.Result) (*resource.HostFacts, error) {
+	// The result's capability is the agent's claim; the stored task decides.
+	if a.facts == nil || op == nil || result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemFacts ||
+		op.Spec.Task.Name != agentv1.CapabilitySystemFacts {
 		return nil, nil
 	}
 	facts, err := core.DecodeHostFacts(c, result.Output)

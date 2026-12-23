@@ -1,8 +1,8 @@
 # ADR-095: An agent re-applies only a signed, short-lived catalog the controller issued, and expiry is the only bound while it is offline
 
-**Status:** Proposed 2026-12-11 (roadmap 87.1). Records what shipped as agent-local convergence (vision F4; #115, v0.22.0) and checks it rule by rule against ADR-080 §2. The window ceiling (§3) is a question for the owner.
+**Status:** Accepted 2026-12-22 (owner, roadmap 120.1). Proposed 2026-12-11 (roadmap 87.1). Records what shipped as agent-local convergence (vision F4; #115, v0.22.0) and checks it rule by rule against ADR-080 §2. The owner chose D17 (b): a controller ceiling of 4 h (§3, implemented 2026-12-22, roadmap 120.9b).
 **Date:** 2026-12-11
-**Decides:** `docs/product/product-vision.md` D17 (how long an agent may apply a catalog without contact), as a recommendation only
+**Decides:** `docs/product/product-vision.md` D17 (how long an agent may apply a catalog without contact): (b), a controller ceiling of 4 h
 **Builds on:** ADR-080 (§2: the rules any local convergence must keep), ADR-078 (enforce mode, standing approval, flapping limits), ADR-079 (secrets), ADR-092 (Config Policy), agent ADR-0015 (the agent side)
 
 ## Context
@@ -18,7 +18,7 @@
 | ADR-080 §2 rule | Shipped | Where |
 |---|---|---|
 | Off by default; only `enforce` assignments with a valid approval | Per-assignment opt-in on `enforce`; the catalog is issued only where an enforce apply would be: standing approval holds, last editor can still run it, no maintenance window or suppression, protected-environment Hosts named by the approval, no blocking Config Policy. The agent also needs `MACHINARCHY_AGENT_LOCAL_CONVERGENCE_ENABLED=true`, else `catalog.install` is refused as `local_convergence_disabled` | `managed_config_catalogs.go`; agent ADR-0015 §1 |
-| One signed catalog, its own expiry, a short maximum validity set by this ADR | A separate signed object (kind `catalog`), not a long-lived command. Validity: default 1 h, at least twice the interval, at most 24 h | `configuration.go` (`DefaultLocalWindow`, `MaxLocalWindow`); see §3 |
+| One signed catalog, its own expiry, a short maximum validity set by this ADR | A separate signed object (kind `catalog`), not a long-lived command. Validity: default 1 h, at least twice the interval, at most 4 h | `configuration.go` (`DefaultLocalWindow`, `MaxLocalWindow`); see §3 |
 | After expiry nothing is applied; no local setting extends it; the root service checks it too | The agent drops expired catalogs; the root executor service opens the envelope on every run and refuses it after `expires_at`. Host clock based | agent ADR-0015 §4 |
 | Items with secret references excluded | Items that refer to a secret, items that require one, and items a second assignment also manages are left out and listed on the stored catalog; the agent and the root service refuse a catalog with secret bindings (`catalog_unusable`) | `catalogItems`; agent ADR-0015 §3 |
 | Rebinding, revocation or a newer revision replaces or removes the catalog at the next contact; offline, expiry is the only bound, and the documentation says so | Re-sign at about half validity (a higher revision replaces); `catalog.remove` on every reason above, resent until the agent answers or the catalog expires; a catalog of another Host is forgotten. A deleted assignment's catalogs only expire. Documented in `docs/user/commands.md` | same |
@@ -34,19 +34,19 @@
 
 ### 3. The offline window
 
-The window an offline Host keeps enforcing is the assignment's `localWindowSeconds`: 1 h by default, up to 24 h. The controller has no ceiling of its own below the agent's 24 h.
+The window an offline Host keeps enforcing is the assignment's `localWindowSeconds`: 1 h by default, up to 4 h (vision D17 (b), owner 2026-12-22), because a withdrawal or revocation reaches an offline Host only at expiry. The interval is therefore at most 2 h. The agent's own limit stays 24 h.
 
-**Recommendation, not decided:** vision D17 recommends a controller ceiling lower than 24 h (for example 4 h) with the agent's limit unchanged, because a withdrawal or revocation reaches an offline Host only at expiry. That ceiling is **not implemented**; the owner has not answered D17. Until then the documentation states 24 h as the longest window.
+The controller refuses a new or changed assignment above the ceiling. An assignment saved with a longer window or interval before the ceiling is still read, and each catalog signed for it lasts at most 4 h and re-applies at most every 2 h. A catalog already on a Host keeps the expiry it was signed with.
 
 ## Consequences
 
 - An offline Host enforces the last catalog for up to its window, then stops. A revoked or wrong configuration keeps being enforced there until expiry.
 - Secret-bearing items are never converged locally; they are corrected only by a pushed apply.
 - A catalog that is withdrawn needs the agent online. The controller shows the Host as not converging locally or the catalog as removing until the agent answers.
-- Tightening the ceiling (§3) is a code change with a validation test and an upgrade note, and is not planned yet.
+- Changing the ceiling (§3) is a code change with a validation test and an upgrade note.
 
 ## Alternatives considered
 
-- **Keep the controller's ceiling at the agent's 24 h:** what ships; simplest, but the longest window for a bad revision.
-- **A lower controller ceiling (4 h):** narrows the offline exposure; not implemented, needs the owner's decision and an upgrade note for assignments above it.
+- **Keep the controller's ceiling at the agent's 24 h:** what shipped before 120.9b; simplest, but the longest window for a bad revision.
+- **A lower controller ceiling (4 h):** narrows the offline exposure; chosen (§3).
 - **A protocol capability flag for support:** avoided; trying the command is enough and needs no protocol change.

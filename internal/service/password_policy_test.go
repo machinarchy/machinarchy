@@ -9,6 +9,7 @@ import (
 )
 
 func TestCheckPasswordPolicy(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, password string
 		ids            []string
@@ -40,6 +41,7 @@ func TestCheckPasswordPolicy(t *testing.T) {
 }
 
 func TestCommonPasswordListIsLowercaseAndInRange(t *testing.T) {
+	t.Parallel()
 	lines := strings.Split(strings.TrimSpace(commonPasswordsRaw), "\n")
 	if len(lines) < 9000 {
 		t.Fatalf("list has %d entries", len(lines))

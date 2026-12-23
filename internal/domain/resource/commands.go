@@ -182,4 +182,6 @@ type RenewAgentLeaseCommand struct {
 	ExpiresAt  time.Time
 	Now        time.Time
 	ClientCert bool
+	// AgentVersion is what the agent says about itself; "" keeps the stored one.
+	AgentVersion string
 }

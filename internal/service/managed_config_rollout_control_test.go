@@ -38,6 +38,7 @@ func requestRollout(t *testing.T, f *managedFixture, n int, settings resource.Co
 // The exit check of vision G1: a 100-Host rollout pauses at the threshold,
 // reports every batch and leaves the later ones untouched.
 func TestConfigRolloutOfAHundredHostsPausesAtTheThreshold(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		apply := requestRollout(t, f, 100, resource.ConfigRolloutSettings{BatchSize: 10, FailureThreshold: 5})
@@ -118,6 +119,7 @@ func TestConfigRolloutOfAHundredHostsPausesAtTheThreshold(t *testing.T) {
 }
 
 func TestConfigRolloutApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	held := func(t *testing.T) (*managedFixture, resource.ID) {
 		f := newManagedFixture(t)
@@ -173,6 +175,7 @@ func TestConfigRolloutApproval(t *testing.T) {
 
 // Resume checks approval and protected environments again.
 func TestConfigRolloutResumeFailsClosed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	paused := func(t *testing.T) (*managedFixture, resource.ID) {
 		f := newManagedFixture(t)

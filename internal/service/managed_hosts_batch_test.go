@@ -16,6 +16,7 @@ func batchItem(name string) HostCreate {
 }
 
 func TestBatchPartialSuccessAndDuplicates(t *testing.T) {
+	t.Parallel()
 	svc, hosts, _ := newManagedService(t)
 	ctx := context.Background()
 	got, err := svc.CreateHostsBatch(ctx, principal(domain.RoleOperator), []HostCreate{
@@ -36,6 +37,7 @@ func TestBatchPartialSuccessAndDuplicates(t *testing.T) {
 }
 
 func TestBatchValidateOnlyWritesNothing(t *testing.T) {
+	t.Parallel()
 	svc, hosts, _ := newManagedService(t)
 	ctx := context.Background()
 	got, err := svc.CreateHostsBatch(ctx, principal(domain.RoleOperator), []HostCreate{batchItem("web-1"), batchItem("web-2")}, true)
@@ -50,6 +52,7 @@ func TestBatchValidateOnlyWritesNothing(t *testing.T) {
 }
 
 func TestBatchValidateOnlyReportsExistingHost(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newManagedService(t)
 	ctx, op := context.Background(), principal(domain.RoleOperator)
 	if _, err := svc.CreateHost(ctx, op, "web-1", nil, batchItem("x").Spec); err != nil {
@@ -62,6 +65,7 @@ func TestBatchValidateOnlyReportsExistingHost(t *testing.T) {
 }
 
 func TestBatchSizeBounds(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newManagedService(t)
 	owner := principal(domain.RoleOwner)
 	if _, err := svc.CreateHostsBatch(context.Background(), owner, nil, false); !errors.Is(err, ErrBatchSize) {
@@ -80,6 +84,7 @@ func TestBatchSizeBounds(t *testing.T) {
 }
 
 func TestBatchPermissions(t *testing.T) {
+	t.Parallel()
 	svc, hosts, _ := newManagedService(t)
 	ctx := context.Background()
 	if _, err := svc.CreateHostsBatch(ctx, principal(domain.RoleReader), []HostCreate{batchItem("a")}, false); !errors.Is(err, domain.ErrPermissionDenied) {
@@ -103,6 +108,7 @@ func TestBatchPermissions(t *testing.T) {
 }
 
 func TestBatchCancelledContextCreatesNothing(t *testing.T) {
+	t.Parallel()
 	svc, hosts, _ := newManagedService(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

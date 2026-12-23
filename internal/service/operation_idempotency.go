@@ -80,19 +80,39 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 	if err != nil {
 		return nil, err
 	}
-	// replay returns the Operation the key created, or ErrOperationNotFound.
-	replay := func() (*resource.Operation, error) {
+	// replay returns the Operation the key created as GetOperation shows it to
+	// the caller: one a scoped token cannot see is not found, and one it may
+	// only read has no arguments or output. found is false when the key has no
+	// Operation yet; an Operation the caller cannot see is found but not shown,
+	// so the key is never reused to create another one.
+	replay := func() (operation *resource.Operation, found bool, err error) {
 		id, stored, err := s.operations.FindOperationByKey(ctx, principal.WorkspaceID, principal.UserID, key)
+		if errors.Is(err, resource.ErrOperationNotFound) {
+			return nil, false, nil
+		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !bytes.Equal(stored, fingerprint) {
-			return nil, resource.ErrIdempotencyKeyReused
+			return nil, true, resource.ErrIdempotencyKeyReused
 		}
-		return s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+		operation, err = s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+		if errors.Is(err, resource.ErrOperationNotFound) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, true, err
+		}
+		execute, err := s.mayShowOutput(ctx, principal, operation)
+		if err != nil {
+			return nil, true, err
+		}
+		if !execute {
+			return redactOperation(operation), true, nil
+		}
+		return withoutPlanKey(operation), true, nil
 	}
-	operation, err := replay()
-	if !errors.Is(err, resource.ErrOperationNotFound) {
+	if operation, found, err := replay(); found || err != nil {
 		return operation, err
 	}
 	operation, submitErr := submit(context.WithValue(ctx, idempotencyContextKey{}, idempotency{key: key, fingerprint: fingerprint}))
@@ -100,8 +120,8 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 		return operation, nil
 	}
 	// A concurrent duplicate may have stored the Operation first.
-	existing, err := replay()
-	if errors.Is(err, resource.ErrOperationNotFound) {
+	existing, found, err := replay()
+	if !found && err == nil {
 		return nil, submitErr
 	}
 	return existing, err

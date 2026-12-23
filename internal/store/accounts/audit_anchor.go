@@ -9,22 +9,29 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ auditanchor.Store = (*Store)(nil)
 
 // AuditHeads implements auditanchor.Store.
 func (s *Store) AuditHeads(ctx context.Context) ([]auditanchor.Head, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT workspace_id, MAX(id), COUNT(*) FROM audit_events GROUP BY workspace_id ORDER BY workspace_id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT workspace_id, MAX(id), COUNT(*), MIN(occurred_at) FROM audit_events GROUP BY workspace_id ORDER BY workspace_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list audit heads: %w", err)
 	}
 	var heads []auditanchor.Head
 	for rows.Next() {
 		var h auditanchor.Head
-		if err := rows.Scan(&h.WorkspaceID, &h.EventID, &h.Events); err != nil {
+		var first string
+		if err := rows.Scan(&h.WorkspaceID, &h.EventID, &h.Events, &first); err != nil {
 			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return nil, fmt.Errorf("scan audit head: %w", err)
+		}
+		var err error
+		if h.FirstEventAt, err = sqldialect.ParseTime(first); err != nil {
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
+			return nil, fmt.Errorf("audit head: %w", err)
 		}
 		heads = append(heads, h)
 	}

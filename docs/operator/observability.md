@@ -170,6 +170,18 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
 
+## Audit events for environments and access profiles
+
+| Action | Target | Details |
+|---|---|---|
+| `environment.created` | `environment` (its ID) | `name`, `protected` |
+| `environment.protection_changed` | `environment` | `name`, `protected` |
+| `environment.deleted` | `environment` | `name`, `member_roles_removed`, `token_scopes_removed` (rows that went with it) |
+| `access_profile.created`, `access_profile.revised` | `access-profile` | `revision`, `checksum` |
+| `access_profile.deleted` | `access-profile` | `action` (`tombstoned`) |
+
+Each event is written in the same transaction as the change, and the actor is the caller. Access Profile deletions made before this list existed were recorded as `resource_host.updated` with `{"action":"tombstoned"}`; they keep that name, so a filter over history needs both.
+
 ## Audit anchors
 
 The audit trail is hash-chained inside the database, so a database
@@ -408,7 +420,8 @@ last editor, rebuilt from storage each time; if that member left, lost
   Times are absolute UTC instants: there is no recurrence or time zone.
 - Agent-local convergence (F4, `localConvergence`; migrations `000027` to
   `000029`): the controller signs a short-lived catalog per Host, which the
-  agent re-applies until it expires, also while offline. A pause or suspension
+  agent re-applies until it expires (at most 4 h after it was signed), also while
+  offline. A pause or suspension
   sends `catalog.remove`; an offline Host runs its catalog until it expires.
   The drift API (field `local`) and `assignments drift` show per Host the
   catalog's delivery state, `notConvergingLocally`, the last local run, and

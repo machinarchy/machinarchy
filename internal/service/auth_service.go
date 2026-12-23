@@ -83,8 +83,11 @@ func validPassword(password string) bool {
 func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) (*domain.AuthTokenResponse, error) {
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	if req.Username == "" || !validPassword(req.Password) {
-		return nil, fmt.Errorf("%w: username is required and password must be between 12 and 72 bytes", domain.ErrInvalidInput)
+	if !validUsername(req.Username) {
+		return nil, fmt.Errorf("%w: username is required, at most 64 characters, without spaces or @", domain.ErrInvalidInput)
+	}
+	if !validPassword(req.Password) {
+		return nil, fmt.Errorf("%w: password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
 
 	if err := checkPasswordPolicy(req.Password, req.Username, req.Email); err != nil {

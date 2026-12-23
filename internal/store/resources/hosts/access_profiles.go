@@ -166,8 +166,10 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, cmd resource.UpdateAcce
 		query += " FOR UPDATE"
 	}
 	var current uint64
-	if err = tx.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&current); err != nil {
+	if err = tx.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&current); errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrAccessProfileNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("lock Access Profile %s: %w", id, err)
 	}
 	if current != expected {
 		return nil, resource.ErrConflict
@@ -243,6 +245,18 @@ func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.Work
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "Access Profile deletion")
+	// Lock the row first, so a Host being bound at this moment either commits
+	// before the count or finds the profile deleted (120.7).
+	lockQuery := `SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`
+	if s.dialect == sqldialect.PostgreSQL {
+		lockQuery += ` FOR UPDATE`
+	}
+	var live int
+	if err = tx.QueryRowContext(ctx, s.bind(lockQuery), workspaceID, string(id)).Scan(&live); errors.Is(err, sql.ErrNoRows) {
+		return resource.ErrAccessProfileNotFound
+	} else if err != nil {
+		return fmt.Errorf("lock Access Profile %s: %w", id, err)
+	}
 	var refs int
 	if err = tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM managed_hosts WHERE workspace_id=? AND access_profile_id=?`), workspaceID, string(id)).Scan(&refs); err != nil {
 		return err
@@ -257,16 +271,16 @@ func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.Work
 	if err = sqldialect.RowsAffected(res, resource.ErrAccessProfileNotFound); err != nil {
 		return err
 	}
-	if err = s.audit(ctx, tx, workspaceID, domain.AuditResourceHostUpdated, "access-profile", string(id), map[string]string{"action": "tombstoned"}); err != nil {
+	if err = s.audit(ctx, tx, workspaceID, domain.AuditAccessProfileDeleted, "access-profile", string(id), map[string]string{"action": "tombstoned"}); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 func (s *Store) accessProfileAuditAndEvent(ctx context.Context, tx *sql.Tx, workspace domain.WorkspaceID, p resource.AccessProfile, r resource.AccessProfileRevision, created bool) error {
-	action := "access_profile.revised"
+	action := domain.AuditAccessProfileRevised
 	if created {
-		action = "access_profile.created"
+		action = domain.AuditAccessProfileCreated
 	}
 	if err := s.audit(ctx, tx, workspace, action, "access-profile", string(p.ID), map[string]string{"revision": fmt.Sprint(r.Revision), "checksum": r.Checksum}); err != nil {
 		return err
@@ -300,9 +314,17 @@ func profileDocument(spec resource.AccessProfileSpec) (string, string, error) {
 	return string(b), hex.EncodeToString(sum[:]), nil
 }
 
-func (s *Store) validateHostAccessProfile(ctx context.Context, q queryRower, workspaceID domain.WorkspaceID, id resource.ID) error {
+// validateHostAccessProfile checks that a live profile exists. Inside a
+// transaction (lock true) it holds the profile row FOR SHARE on PostgreSQL, so
+// DeleteAccessProfile, which takes the row FOR UPDATE, cannot tombstone the
+// profile between this check and the Host that binds it (120.7).
+func (s *Store) validateHostAccessProfile(ctx context.Context, q queryRower, workspaceID domain.WorkspaceID, id resource.ID, lock bool) error {
 	var exists int
-	err := q.QueryRowContext(ctx, s.bind(`SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`), workspaceID, string(id)).Scan(&exists)
+	query := `SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`
+	if lock && s.dialect == sqldialect.PostgreSQL {
+		query += ` FOR SHARE`
+	}
+	err := q.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return resource.ErrAccessProfileNotFound
 	}

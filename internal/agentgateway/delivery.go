@@ -28,9 +28,11 @@ const (
 // Delivery is one signed command for a stream. Ack records that the agent
 // accepted it; Nack offers it again.
 type Delivery struct {
-	Payload []byte
-	Ack     func()
-	Nack    func()
+	// CommandID is the ID inside Payload; only an acknowledgement naming it counts.
+	CommandID string
+	Payload   []byte
+	Ack       func()
+	Nack      func()
 }
 
 type deliveryMetrics struct {
@@ -96,7 +98,7 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 		}
 		return Delivery{}, false, nil
 	}
-	return Delivery{Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
+	return Delivery{CommandID: item.ID, Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
 		// The stream may have ended by now; the acknowledgement still counts.
 		ackCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
 		defer cancel()

@@ -97,6 +97,12 @@ func (e *Error) advice() (why, next string) {
 			"An owner can add a matching entry, such as \"systemctl is-active {unit}\",\n" +
 				"to operations.allowedPrograms: read the settings with 'machinarchy runtime-config get', then publish the change with\n" +
 				"'machinarchy runtime-config publish'."
+	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "permission denied in environment: "):
+		return "Your role does not cover every environment this touches.",
+			"Ask an owner, or someone with that role in the environments named above."
+	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "this token is limited to some environments"):
+		return "A token limited to some environments can only read hosts, environments and runs, and start runs.",
+			"Sign in as yourself, or use a token that is not limited to environments."
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."

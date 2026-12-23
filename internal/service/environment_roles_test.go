@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -64,6 +65,7 @@ func wantMissing(t *testing.T, what string, err error, names ...string) {
 }
 
 func TestEnvironmentRoleHostChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -117,6 +119,7 @@ func TestEnvironmentRoleHostChanges(t *testing.T) {
 }
 
 func TestEnvironmentRoleBatchCreate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.21:22"}}
@@ -131,6 +134,7 @@ func TestEnvironmentRoleBatchCreate(t *testing.T) {
 }
 
 func TestEnvironmentRoleRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -176,6 +180,7 @@ func TestEnvironmentRoleRuns(t *testing.T) {
 }
 
 func TestEnvironmentRoleSavedWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -213,6 +218,7 @@ func TestEnvironmentRoleSavedWork(t *testing.T) {
 // A token limited to some environments sees only them and runs only in them
 // (ADR-111 §5); everything else about it answers as if it did not exist.
 func TestScopedTokenHostsAndRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -251,8 +257,11 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Metadata.ID != f.stagingHost {
 		t.Fatalf("limit 1 list = %+v, %v; want the staging host", page, err)
 	}
-	_, err = s.SubmitOperationForRule(ctx, token, domain.TargetRule{All: true}, "", run("uptime"))
-	wantMissing(t, "rule over every environment", err, "default", "production")
+	// A rule resolves over the listed environments only: --all runs on staging.
+	op, err := s.SubmitOperationForRule(ctx, token, domain.TargetRule{All: true}, "", run("uptime"))
+	if err != nil || len(op.Status.Targets) != 1 || op.Status.Targets[0].Spec.HostID != f.stagingHost {
+		t.Fatalf("rule over every environment = %+v, %v; want a run on the staging host only", op, err)
+	}
 
 	// A reader role in staging reads but does not run; a change of host needs the role too.
 	reader := token
@@ -275,6 +284,7 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 // in its environments (ADR-111 §5); every other run is not found, and a list
 // page is never short while a cursor remains.
 func TestScopedTokenReadsRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -369,4 +379,138 @@ func mustRevision(t *testing.T, f *envFixture, id resource.ID) uint64 {
 		t.Fatal(err)
 	}
 	return host.Metadata.Revision
+}
+
+// A token limited to some environments previews, hashes and runs a rule over
+// its own environments only, and nothing of the others shows (ADR-112 §1).
+func TestScopedTokenRuleSeesOnlyListedEnvironments(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+	group, err := s.CreateHostGroup(ctx, f.owner, "everything", resource.HostGroupSpec{Selector: "environment in (staging,production)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := map[string]domain.TargetRule{
+		"all":      {All: true},
+		"include":  {Include: []string{"staging-1", "production-1"}},
+		"groups":   {Groups: []string{group.Name}},
+		"selector": {Selector: "environment in (staging,production)"},
+	}
+	for name, rule := range rules {
+		set, err := s.PreviewTargets(ctx, token, rule)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(set.Matched) != 1 || set.Matched[0].Metadata.ID != f.stagingHost || len(set.Excluded) != 0 {
+			t.Fatalf("%s: matched %d, excluded %d; want the staging host only", name, len(set.Matched), len(set.Excluded))
+		}
+		body, _ := json.Marshal(set)
+		// The name the caller typed comes back as an unknown include, nothing else of it.
+		if strings.Contains(string(body), string(f.productionHost)) || (name != "include" && strings.Contains(string(body), "production")) {
+			t.Fatalf("%s: the preview names a hidden host: %s", name, body)
+		}
+		if name == "include" && (len(set.UnknownIncludes) != 1 || set.UnknownIncludes[0] != "production-1") {
+			t.Fatalf("a hidden host named in include is an unknown one, got %v", set.UnknownIncludes)
+		}
+		// The hash of the preview is accepted by the run that follows.
+		if _, err = s.SubmitOperationForRule(ctx, token, rule, set.TargetsHash, run("uptime")); err != nil {
+			t.Fatalf("%s: run with the previewed hash = %v", name, err)
+		}
+	}
+	// A member with environment roles still gets the refusal that names the environment.
+	_, err = s.SubmitOperationForRule(ctx, f.member, domain.TargetRule{All: true}, "", run("uptime"))
+	wantMissing(t, "member rule over every environment", err, "default", "production")
+}
+
+// A replay goes through the visibility and redaction of GetOperation.
+func TestIdempotentReplayFollowsRunVisibility(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	request := SubmitRequest{HostIDs: []resource.ID{f.productionHost}, TaskRequest: run("echo", "secret")}
+	submit := func(p domain.Principal, hosts []resource.ID) func(context.Context) (*resource.Operation, error) {
+		return func(ctx context.Context) (*resource.Operation, error) {
+			return s.SubmitOperation(ctx, p, hosts, request.TaskRequest)
+		}
+	}
+	first, err := s.SubmitIdempotent(ctx, f.owner, "vis-1", request, submit(f.owner, request.HostIDs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.SubmitIdempotent(ctx, f.owner, "vis-1", request, submit(f.owner, request.HostIDs))
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("a normal replay = %v, %v; want the same run", again, err)
+	}
+	// The same user, now as a token limited to staging, cannot see the run.
+	limited := f.owner
+	limited.APITokenID = 9
+	limited.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+	created := false
+	_, err = s.SubmitIdempotent(ctx, limited, "vis-1", request, func(context.Context) (*resource.Operation, error) {
+		created = true
+		return nil, errors.New("must not submit")
+	})
+	if !errors.Is(err, resource.ErrOperationNotFound) || created {
+		t.Fatalf("replay by a token that cannot see the run = %v (submitted %v), want not found", err, created)
+	}
+	// A reader token in production sees the run without arguments or output.
+	reader := limited
+	reader.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator, f.production.ID: domain.RoleReader}
+	shown, err := s.SubmitIdempotent(ctx, reader, "vis-1", request, func(context.Context) (*resource.Operation, error) {
+		return nil, errors.New("must not submit")
+	})
+	if err != nil || shown.ID != first.ID {
+		t.Fatalf("replay by a reader = %v, %v", shown, err)
+	}
+	if strings.Contains(string(shown.Spec.Task.Input), "secret") {
+		t.Fatalf("a reader's replay shows the arguments: %s", shown.Spec.Task.Input)
+	}
+}
+
+// retryOf must not tell a limited token anything about a run it cannot see: a
+// hidden run is refused with the same words as one that does not exist.
+func TestScopedTokenCannotRetryHiddenRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	hidden, err := s.SubmitOperation(ctx, f.owner, []resource.ID{f.productionHost}, run("echo", "secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := resource.NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+	retry := func(id resource.ID, args ...string) string {
+		t.Helper()
+		request := run(args...)
+		request.RetryOf = id
+		_, err := s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost}, request)
+		if !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("retry of %s = %v", id, err)
+		}
+		return err.Error()
+	}
+	want := retry(unknown, "echo", "secret")
+	check := func(state string) {
+		t.Helper()
+		for _, word := range []string{"secret", "guess"} {
+			if got := retry(hidden.ID, "echo", word); got != want {
+				t.Errorf("%s hidden run, %q = %q, want %q", state, word, got, want)
+			}
+		}
+	}
+	check("unfinished")
+	finishOperation(t, f.managedFixture, hidden)
+	check("finished")
 }

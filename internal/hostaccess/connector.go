@@ -202,8 +202,10 @@ func (c *SSHConnector) release() { <-c.slots }
 
 func classify(err error) error {
 	if err != nil && !errors.Is(err, context.Canceled) {
-		// Errors from dialing carry addresses, never credentials.
-		slog.Warn("ssh connection attempt failed", "error", err)
+		// Errors from dialing carry addresses, never credentials. A host that
+		// cannot be reached is a normal outcome (the run and the host status
+		// say so), so this is Debug, not a warning per attempt.
+		slog.Debug("ssh connection attempt failed", "error", err)
 	}
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled

@@ -85,8 +85,8 @@ All three are free Google Fonts.
   - **Small mark** ([`machinarchy-mark-small.svg`](assets/machinarchy-mark-small.svg)): the sign without the crew, for 32 px and below: the favicon, the top bar, avatars. It follows the browser's light or dark setting by itself.
   - Keep clear space around it equal to the width of the larger small gear. Never rotate it, recolour a part, separate the M from its ring, or add effects. Exception: in the product, the gears may turn while work runs.
 - **Lockups:** `machinarchy-lockup-on-dark.svg` and `machinarchy-lockup-on-light.svg` set the wordmark in Chakra Petch capitals. They use the font by name; convert the text to outlines before printing.
-- **Mascot, Rivet:** a small, slightly rusty robot with two ember lamp eyes (`assets/rivet-head.svg`). Rivet appears in docs, empty states, the CLI banner, stickers and the GitHub avatar. Never in tables, dialogs or error states about real failures. Its eyes are the status lamps: both lit means all is well.
-- **Banner:** a rust banner carrying the logo's sign, the M in its gear ring ([`banner.svg`](assets/banner.svg)). Rivet carries it in the hero illustration ([`rivet-with-banner.svg`](assets/rivet-with-banner.svg)) for the README header, GitHub org banner and release posts. In docs, a small banner marks section starts. In the product, the idea becomes the `ApprovalBanner` (a change raised for a yes) and the `Flag` (a host that needs a person).
+- **Mascot, Rivet:** a small, slightly rusty robot with two ember lamp eyes (`assets/rivet-head.svg`). Rivet appears in docs, empty states, the CLI banner and stickers. The GitHub avatar is the logo, not Rivet ([`github-avatar.png`](assets/github-avatar.png)). Never in tables, dialogs or error states about real failures. Its eyes are the status lamps: both lit means all is well.
+- **Banner:** a rust banner carrying the logo's sign, the M in its gear ring ([`banner.svg`](assets/banner.svg)). Rivet carries it in the hero illustration ([`rivet-with-banner.svg`](assets/rivet-with-banner.svg)) for the README header and release posts. In docs, a small banner marks section starts. In the product, the idea becomes the `ApprovalBanner` (a change raised for a yes) and the `Flag` (a host that needs a person).
 
 ## Iconography
 
@@ -104,5 +104,5 @@ The web UI's components live in [`web/src`](../../web/src), first built in stage
 - [tokens.json](tokens.json): every colour (dark and light), type style, spacing step, radius and shadow, with a usage note for each.
 - [tokens.css](tokens.css): the same tokens as CSS custom properties, generated from `tokens.json`.
 - [assets/](assets/README.md): the logo, lockups, mascot, banner and flag as SVG, with notes on each.
-- `screenshots/`: the Hosts and Approvals pages in both themes, for the README. Take them again when those pages change.
+- `screenshots/`: the Hosts and Approvals pages in both themes, and `demo-dark.gif` and `demo-light.gif`, a run from the choice of hosts to the result, for the README. Take them again when those pages change.
 - [components/](components/README.md): a copy of the design system's component code (Rivet, the empty state, the gear spinner, lamps), to port into `web/src`, not to import.

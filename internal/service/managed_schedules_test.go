@@ -16,6 +16,7 @@ func scheduleSpec(argv []string, hosts ...resource.ID) resource.ScheduleSpec {
 }
 
 func TestSchedulePermissionsAndPrincipal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -113,6 +114,7 @@ func TestSchedulePermissionsAndPrincipal(t *testing.T) {
 func second[T any](_ T, err error) error { return err }
 
 func TestScheduleDefinitionIsChecked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -160,6 +162,7 @@ func TestScheduleDefinitionIsChecked(t *testing.T) {
 }
 
 func TestScheduleProtectedEnvironmentConfirmation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -212,6 +215,7 @@ func TestScheduleProtectedEnvironmentConfirmation(t *testing.T) {
 
 // A capability without input must still be valid after it was stored.
 func TestScheduleCapabilityRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
