@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The list of allowed networks really limits where Hosts may be reached (128.14)
+
+- **Breaking:** a non-empty `ssh.allowedCIDRs` now refuses public addresses outside it; a private, loopback or link-local address is opened only by an entry wholly inside such a range (`0.0.0.0/0` no longer does). Production cannot publish or roll back to an empty list, and a stored empty one reaches no public address and is logged at start. See the upgrade notes.
+- **Why:** ADR-099 and the startup error call the list the networks Hosts may be reached on, but it only opened more.
+- **Affects:** `pkg/netpolicy` (new refusal rule with its advice, shown on each Host), runtime configuration validate/publish/rollback, bootstrap, operator docs, `.env.example`.
+- **Checks:** the new tests; `go test -race` on `pkg/`, bootstrap, runtime configuration, hostaccess and the configuration handler; `go test ./...` (the file-size cap failed, `runtime.go` was split, then passed for `internal` and bootstrap); `golangci-lint` on the touched packages; `FuzzParsePrefixes` 30 s. Security review by the author, of the diff.
+- **Not covered:** whether the list may change at runtime (128.15); port 22 by default (128.6).
+
 ## 2026-12-23 — The separate metrics address serves every metric again (128.21)
 
 - **Fixed:** with `MACHINARCHY_METRICS_LISTEN_ADDR` set, agent, Control Manager and dispatcher metrics were missing since 0.38.2, so their alerts never fired: the listener kept the handler from before they were added. It now looks the handler up per request. Upgrade note added.

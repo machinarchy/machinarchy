@@ -145,7 +145,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 The Host controller verifies SSH with the bound Access Profile. Read
 `status.conditions` on the host:
 
-- egress denied: the endpoint is outside `MACHINARCHY_SSH_ALLOWED_CIDRS` (required
+- egress denied: the endpoint is outside `ssh.allowedCIDRs` (required
   in production) or
   its port is not allowed;
 - `HostKeyPendingApproval`: the keys were scanned and wait for an owner. Check

@@ -18,6 +18,7 @@ const (
 	RuleLoopback
 	RuleLinkLocal
 	RuleDenied
+	RuleOutside
 )
 
 // Refusal is a destination the policy does not allow. It matches
@@ -56,6 +57,8 @@ func (r *Refusal) Advice() string {
 		refused, change = "this server does not allow link-local addresses", "add the address to the setting ssh.allowedCIDRs"
 	case RuleDenied:
 		refused, change = "this server blocks this address", "remove its range from the setting ssh.deniedCIDRs"
+	case RuleOutside:
+		refused, change = "this server does not allow addresses outside its list of networks", "add the network to the setting ssh.allowedCIDRs"
 	default:
 		return "this kind of address or port is never allowed, such as a cloud metadata or multicast address; use another one"
 	}
