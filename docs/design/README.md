@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798032754-3f0c`, 131 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), 9 for editing a host (106.6), and 8 for getting the CLI (130.2). The export before was `1798022083-04a9` of the same day.
+- **Exported:** 2026-12-23, design version `1798038828-c2e7`, 139 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), 9 for editing a host (106.6), 8 for getting the CLI (130.2), 2 for a host on a phone (112), and 6 for the catalog of ready commands (116). The export before was `1798032754-3f0c` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -46,7 +46,9 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - `RunPanelReaderInfo` and the view `reader-wait` wait for the ADR of 125.5. Until it is accepted a reader gets no button, as today.
   - "1 hour" is sample data: show the time the server gives. Not drawn: the typed name of a protected environment (it stays in the foot, above the approval box) and a run with failures (follow `Live` and `RunRetry`).
 - **Other planned screens.** Build each with its step in `.plan/PLAN.md`:
-  - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `HostDetail`, `PhoneHost`: 112.1 to 112.3. "Checked" is `lastObservedAt`, which also moves after a failed check, so never call it "last answered"; "for 12 min" is the `lastTransitionTime` of the condition. The drift check names the item only, not what is wrong with it.
+  - `HostProblem`, `PhoneHostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `Catalog` and the five around it: 116.5, after the ADR of 116.1. The pictures show all 20 commands of the plan; 116.3 builds 5. `Catalog` is one component, its `view` gives `CatalogMine`, `CatalogAdd` and `TemplatesEmpty` (nothing of your own yet); `PhoneCatalog` and `PhoneCatalogAdd` are the same for a phone. That a built-in command can be run without a copy is a proposal for the ADR.
   - `GetCli` and the seven around it: 130.2. `GetCliPanel` is the window, its `view` gives the others, also two that have no picture (`nocopy`, `noversion`). The links to it on `AccountMenu`, `SignIn` and `SchedulesRO` belong to the same step.
   - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
   - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
@@ -93,7 +95,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Hosts, all selected (planned) | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
 | Add another host | [AddHost.png](screens/AddHost.png) | [AddHost.dc.html](source/AddHost.dc.html) | 1280×1040 |
 | Check a host key | [TrustKey.png](screens/TrustKey.png) | [TrustKey.dc.html](source/TrustKey.dc.html) | 1280×1040 |
-| A host | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
+| A host (planned) | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
 | A host that needs help (planned) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
 | Hosts, loading | [HostsLoading.png](screens/HostsLoading.png) | [HostsLoading.dc.html](source/HostsLoading.dc.html) | 1280×1040 |
 | Hosts, none yet | [HostsEmpty.png](screens/HostsEmpty.png) | [HostsEmpty.dc.html](source/HostsEmpty.dc.html) | 1280×1040 |
@@ -159,6 +161,12 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | A workflow run | [Workflows.png](screens/Workflows.png) | [Workflows.dc.html](source/Workflows.dc.html) | 1280×1040 |
 | Schedules | [SchedulesRO.png](screens/SchedulesRO.png) | [SchedulesRO.dc.html](source/SchedulesRO.dc.html) | 1280×1040 |
 | Groups and relationships | [Groups.png](screens/Groups.png) | [Groups.dc.html](source/Groups.dc.html) | 1280×1040 |
+| Catalog: built-in (planned) | [Catalog.png](screens/Catalog.png) | [Catalog.dc.html](source/Catalog.dc.html) | 1280×1840 |
+| Catalog: copy one and edit it (planned) | [CatalogAdd.png](screens/CatalogAdd.png) | [CatalogAdd.dc.html](source/CatalogAdd.dc.html) | 1280×1840 |
+| Catalog: mine (planned) | [CatalogMine.png](screens/CatalogMine.png) | [CatalogMine.dc.html](source/CatalogMine.dc.html) | 1280×1040 |
+| Catalog: mine, nothing yet (planned) | [TemplatesEmpty.png](screens/TemplatesEmpty.png) | [TemplatesEmpty.dc.html](source/TemplatesEmpty.dc.html) | 1280×1040 |
+| Catalog on a phone (planned) | [PhoneCatalog.png](screens/PhoneCatalog.png) | [PhoneCatalog.dc.html](source/PhoneCatalog.dc.html) | 390×844 |
+| Catalog on a phone, copy and edit (planned) | [PhoneCatalogAdd.png](screens/PhoneCatalogAdd.png) | [PhoneCatalogAdd.dc.html](source/PhoneCatalogAdd.dc.html) | 390×844 |
 
 ### Configuration
 
@@ -227,6 +235,8 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Choosing the hosts | [PhoneRunHosts.png](screens/PhoneRunHosts.png) | [PhoneRunHosts.dc.html](source/PhoneRunHosts.dc.html) | 390×844 |
 | Running | [PhoneRunLive.png](screens/PhoneRunLive.png) | [PhoneRunLive.dc.html](source/PhoneRunLive.dc.html) | 390×844 |
 | One host failed | [PhoneRunFailed.png](screens/PhoneRunFailed.png) | [PhoneRunFailed.dc.html](source/PhoneRunFailed.dc.html) | 390×844 |
+| A host | [PhoneHost.png](screens/PhoneHost.png) | [PhoneHost.dc.html](source/PhoneHost.dc.html) | 390×844 |
+| A host that needs help | [PhoneHostProblem.png](screens/PhoneHostProblem.png) | [PhoneHostProblem.dc.html](source/PhoneHostProblem.dc.html) | 390×844 |
 
 ### Shared parts
 

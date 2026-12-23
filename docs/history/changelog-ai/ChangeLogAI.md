@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Design: the host page and the catalog of ready commands
+
+- **Design export:** `docs/design/` is version `1798038828-c2e7`, 139 screens (was 131). Only the changed screens were written.
+- **Host page (112):** `HostDetail` and `HostProblem` answer "is it OK, what happened, what can I do" without tabs; new are `PhoneHost` and `PhoneHostProblem`. The list on a phone (`PhoneHosts`) opens them.
+- **Catalog (116):** six new screens: built-in, mine, nothing yet, copy and edit, and two for a phone. All 20 commands of the plan are drawn; 116.3 still builds 5.
+- **Planned, not implemented:** no code changed. That a built-in command can be run without a copy is a proposal for the ADR of 116.1.
+- **Checks:** every screen in `canvas.json` has a source, a picture and a row in the README, and the links of the README open. The docs tests (`go test ./docs/...`) were not run.
+
 ## 2026-12-23 — Guesses sent at once are counted before the password is checked (128.8)
 
 - **Fault (F2 of the sign-in read):** the throttle was read before the password check and counted after it, so guesses sent at the same moment all passed: 30 of 30 reached bcrypt with 5 free failures.

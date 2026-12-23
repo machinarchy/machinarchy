@@ -49,22 +49,22 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px">
 <div class="small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">web-09</span></div>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
-<h1 class="title mono" style="margin: 0; font-size: 26px">web-09</h1><span class="mx-tag">SSH</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import><span class="small muted">last answered 12 min ago</span>
+<h1 class="title mono" style="margin: 0; font-size: 26px">web-09</h1><span class="mx-tag">SSH</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import><span class="small muted">for 12 min · checked 1 min ago</span>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=web</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
 </div>
 <a href="HostEdit.dc.html" class="mx-btn" style="text-decoration: none">Edit</a>
-<button type="button" class="mx-btn off" disabled title="Runs can't start until web-09 connects">Run a template</button>
+<button type="button" class="mx-btn off" disabled title="Runs can't start until web-09 connects">Run a command</button>
 </header>
 
 <section aria-label="What is wrong" class="card" style="box-shadow: inset 3px 0 0 var(--danger); overflow: hidden">
 <div style="padding: 20px 20px 0 20px; display: flex; flex-direction: column; gap: var(--space-4)">
 <div>
 <h2 style="margin: 0; font-size: 18px; line-height: 26px; font-weight: 600">web-09 refused the connection</h2>
-<p style="margin: 4px 0 0; max-width: 720px">Something answered at 10.0.3.19, but SSH isn't open on port 22. Runs can't start here until it connects. Nothing on the machine was changed.</p>
+<p style="margin: 4px 0 0; max-width: 720px">web-09.lan refused SSH on port 22. Runs can't start here until it connects. Nothing on the machine was changed.</p>
 </div>
 <ol aria-label="What the last check tried" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2)">
-<li style="border-top: 3px solid var(--ok); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Name found"></x-import><span class="small muted">web-09.lan is 10.0.3.19</span></li>
+<li style="border-top: 3px solid var(--ok); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Name found"></x-import><span class="small muted">web-09.lan</span></li>
 <li style="border-top: 3px solid var(--danger); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Port 22 is closed"></x-import><span class="small muted">Connection refused</span></li>
 <li style="border-top: 3px solid var(--line); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Host key"></x-import><span class="small muted">Not reached</span></li>
 <li style="border-top: 3px solid var(--line); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Sign-in"></x-import><span class="small muted">Not reached</span></li>
@@ -101,21 +101,21 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 </section>
 <section class="card" style="flex: 2 1 300px; min-width: 0; overflow: hidden">
 <div style="display: flex; align-items: center; padding: var(--space-3) var(--space-4)"><h2 class="h2" style="flex-grow: 1">Configurations on this host</h2><a href="Assignments.dc.html" class="small">Assignments</a></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">base-hardening r12</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not known now"></x-import></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">nginx-web r7</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not known now"></x-import></div>
-<div class="small muted" style="padding: 10px var(--space-4) var(--space-3); border-top: 1px solid var(--line)">Both matched when last checked, 3 h ago.</div>
+<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">base-hardening</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></div>
+<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">nginx-web</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></div>
+<div class="small muted" style="padding: 10px var(--space-4) var(--space-3); border-top: 1px solid var(--line)">The check needs a connection to web-09.</div>
 </section>
 </div>
 
 <section class="card" style="padding: var(--space-3) var(--space-4) var(--space-4)">
 <div style="display: flex; align-items: baseline; gap: var(--space-3)"><h2 class="h2">Details</h2><span class="small muted">as the host reported them 2 days ago</span></div>
 <dl style="margin: var(--space-3) 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3) var(--space-4)">
-<div><dt class="small muted">System</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">Ubuntu 22.04.5 LTS</dd></div><div><dt class="small muted">Kernel</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">5.15.0-126-generic</dd></div><div><dt class="small muted">CPU</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">4 cores · amd64</dd></div><div><dt class="small muted">Memory</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">8 GiB</dd></div><div><dt class="small muted">Disk /</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">61% of 80 GiB</dd></div><div><dt class="small muted">Disk /var/www</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">38% of 200 GiB</dd></div><div><dt class="small muted">Address</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">10.0.3.19 (eth0)</dd></div><div><dt class="small muted">Packages</dt><dd class="small muted" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">not reported</dd></div>
+<div><dt class="small muted">System</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">Ubuntu 22.04.5 LTS</dd></div><div><dt class="small muted">Kernel</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">5.15.0-126-generic</dd></div><div><dt class="small muted">CPU</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">4 cores · amd64</dd></div><div><dt class="small muted">Memory</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">8 GiB</dd></div><div><dt class="small muted">Disk /</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">61% of 80 GiB</dd></div><div><dt class="small muted">Disk /var/www</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">38% of 200 GiB</dd></div><div><dt class="small muted">Address</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">10.0.3.19 (eth0)</dd></div><div><dt class="small muted">Reached over</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">SSH</dd></div>
 </dl>
 </section>
 
 <details style="border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px var(--space-4)"><summary style="font-size: 13px"><b style="font-weight: 600">Raw conditions</b> <span class="muted">· what the server stores, for a bug report</span></summary>
-<div class="code muted" style="padding-top: var(--space-2)">Ready False ConnectionRefused: dial tcp 10.0.3.19:22: connection refused</div></details>
+<div class="code muted" style="padding-top: var(--space-2)">Ready False ConnectionRefused</div></details>
 <div class="small muted">Sample data · in the CLI: <span class="mono" style="font-size: 12px">machinarchy hosts check web-09</span></div>
 </main>
 </div>

@@ -14,99 +14,87 @@
 <style>
 body{margin:0;background:var(--ground)}
 a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-weight:500}
+.t thead th{font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);padding:8px 12px}
+.t tbody th,.t td{border-top:1px solid var(--line);padding:9px 12px;vertical-align:middle}
+.t th:first-child,.t td:first-child{padding-left:16px}
+.t th:last-child,.t td:last-child{padding-right:16px}
+.t tbody a{color:var(--ink);text-decoration:none}.t tbody a:hover{text-decoration:underline}
+.h2{margin:0;font-size:15px;line-height:22px;font-weight:600}
+summary{cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.off{opacity:.55;cursor:not-allowed}
 </style>
 </helmet>
-<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" hint-size="100%,56px"></dc-import>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
 <dc-import name="SidebarNew" active="hosts" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
 <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px">
-<p class="small" style="margin: 0; color: var(--ink-muted)"><a href="Main.dc.html">Hosts</a> / db-primary</p>
+<div class="small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">db-primary</span></div>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
-<h1 class="title" style="margin: 0; font-family: var(--font-mono); font-size: 26px">db-primary</h1>
-<span class="mx-tag">Agent</span>
-<x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 item drifted"></x-import>
+<h1 class="title mono" style="margin: 0; font-size: 26px">db-primary</h1><span class="mx-tag">Agent</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import><span class="small muted">checked 1 min ago</span>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: var(--space-2)">
-<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><sc-for list="{{labels}}" as="l" hint-placeholder-count="4"><span style="font-family: var(--font-mono); font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">{{l}}</span></sc-for>
-</div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=db</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">backup=nightly</span></div>
 </div>
 <a href="HostEdit.dc.html" class="mx-btn" style="text-decoration: none">Edit</a>
-<x-import component-from-global-scope="Machinarchy.Button">Check now</x-import>
-<a href="RunNew.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run a template</a>
+<button type="button" class="mx-btn">Check now</button>
+<a href="RunNew.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run a command</a>
 </header>
 
-<div style="display: flex; gap: var(--space-2)">
-<button type="button" class="mx-btn mx-btn-sm" style="background: var(--surface-raised); border-color: var(--ink-muted)">Overview</button>
-<button type="button" class="mx-btn mx-btn-sm">Packages 812</button>
-<button type="button" class="mx-btn mx-btn-sm">Changes over time</button>
-<button type="button" class="mx-btn mx-btn-sm">Runs</button>
+<section aria-label="Is it OK" class="card" style="overflow: hidden">
+<div style="padding: 20px">
+<h2 style="margin: 0; font-size: 18px; line-height: 26px; font-weight: 600">db-primary is working</h2>
+<p style="margin: 4px 0 0; max-width: 720px">The agent is online, so runs can start here. One item doesn't match its configuration.</p>
 </div>
-
-<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3)">
-<sc-for list="{{facts}}" as="f" hint-placeholder-count="8">
-<div style="padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); display: flex; flex-direction: column; gap: 2px; min-width: 0">
-<span class="small" style="color: var(--ink-muted)">{{f.k}}</span>
-<span style="font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere">{{f.v}}</span>
+<div class="needs" style="padding: 14px 20px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4)">
+<div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 4px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 item drifted"></x-import>
+<div style="font-size: 14px; line-height: 20px"><span class="mono" style="font-size: 13px">ssh.service</span> is not as the configuration <span class="mono" style="font-size: 13px">base-hardening</span> says. <span class="muted">Checked today at 00:58.</span></div></div>
+<a href="Assignments.dc.html" class="mx-btn" style="text-decoration: none">See the drift</a>
 </div>
-</sc-for>
-</div>
+</section>
 
 <div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
-<section style="flex: 1 1 380px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2)">
-<h2 class="heading" style="margin: 0; font-size: 16px">Configurations on this host</h2>
-<sc-for list="{{cfgs}}" as="c" hint-placeholder-count="3">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line)">
-<span style="font-family: var(--font-mono); font-size: 13px; flex-grow: 1">{{c.name}}</span>
-<x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{c.state}}" label="{{c.label}}"></x-import>
-</div>
-</sc-for>
-<a href="Assignments.dc.html" class="small">See the drift</a>
+<section class="card" style="flex: 3 1 420px; min-width: 0; overflow: hidden">
+<div style="display: flex; align-items: center; padding: var(--space-3) var(--space-4) 4px"><h2 class="h2" style="flex-grow: 1">Last runs on this host</h2><a href="Runs.dc.html" class="small">All runs on db-primary</a></div>
+<table class="t" aria-label="Last runs on db-primary"><thead><tr><th scope="col" style="width: 44%">Run</th><th scope="col" style="width: 34%">Result</th><th scope="col" style="width: 22%">When</th></tr></thead><tbody>
+<tr><th scope="row"><a href="Live.dc.html">System health</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">3 h ago</span></td></tr><tr><th scope="row"><a href="Live.dc.html">Disk usage</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">yesterday</span></td></tr><tr><th scope="row"><a href="Live.dc.html">Recent errors</a></th><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></td><td><span class="small muted">2 days ago</span></td></tr>
+</tbody></table>
 </section>
-<section style="flex: 1 1 380px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2)">
-<h2 class="heading" style="margin: 0; font-size: 16px">What changed lately</h2>
-<sc-for list="{{history}}" as="h" hint-placeholder-count="4">
-<div style="display: flex; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); font-size: 14px">
-<span style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); width: 64px; flex: none">{{h.when}}</span>
-<span>{{h.what}}</span>
-</div>
-</sc-for>
+<section class="card" style="flex: 2 1 300px; min-width: 0; overflow: hidden">
+<div style="display: flex; align-items: center; padding: var(--space-3) var(--space-4)"><h2 class="h2" style="flex-grow: 1">Configurations on this host</h2><a href="Assignments.dc.html" class="small">Assignments</a></div>
+<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">base-hardening</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Drift: ssh.service"></x-import></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">postgres</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; flex-grow: 1">users-and-keys</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Matches"></x-import></div>
 </section>
 </div>
-<span class="small" style="color: var(--ink-muted)">Sample data</span>
+
+<section class="card" style="padding: var(--space-3) var(--space-4) var(--space-4)">
+<div style="display: flex; align-items: center"><h2 class="h2">Details</h2><span class="small muted" style="flex-grow: 1; padding-left: var(--space-3)">reported 3 h ago</span><button type="button" class="mx-btn mx-btn-sm">Collect details</button></div>
+<dl style="margin: var(--space-3) 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3) var(--space-4)"><div><dt class="small muted">System</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">Ubuntu 24.04.1 LTS</dd></div><div><dt class="small muted">Kernel</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">6.8.0-49-generic</dd></div><div><dt class="small muted">CPU</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">16 cores · amd64</dd></div><div><dt class="small muted">Memory</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">64 GiB</dd></div><div><dt class="small muted">Disk /</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">48% of 200 GiB</dd></div><div><dt class="small muted">Disk /var/lib/postgresql</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">71% of 1 TiB</dd></div><div><dt class="small muted">Address</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">10.0.2.10 (eth0)</dd></div><div><dt class="small muted">Reached over</dt><dd class="mono" style="margin: 2px 0 0; font-size: 13px; line-height: 18px">Agent</dd></div></dl>
+</section>
+<div class="small muted">Sample data</div>
 </main>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
 class Component extends DCLogic {
-  renderVals() {
-    return {
-      labels: ['role=db', 'site=kyiv-1', 'backup=nightly'],
-      facts: [
-        { k: 'System', v: 'Ubuntu 24.04.1 LTS' }, { k: 'Kernel', v: '6.8.0-49-generic' },
-        { k: 'CPU', v: '16 cores · amd64' }, { k: 'Memory', v: '64 GiB' },
-        { k: 'Disk /', v: '48% of 200 GiB' }, { k: 'Disk /var/lib/postgresql', v: '71% of 1 TiB' },
-        { k: 'Address', v: '10.0.2.10 (eth0)' }, { k: 'Agent', v: '0.4.2 · online' },
-      ],
-      cfgs: [
-        { name: 'base-hardening r12', state: 'attention', label: 'Drift: ssh.service' },
-        { name: 'postgres r4', state: 'ok', label: 'Matches' },
-        { name: 'users-and-keys r21', state: 'ok', label: 'Matches' },
-      ],
-      history: [
-        { when: '00:58', what: 'Drift found: ssh.service is no longer enabled' },
-        { when: 'Mon', what: 'Package postgresql-16 updated 16.4 → 16.6' },
-        { when: '10 Dec', what: 'Memory grew 32 GiB → 64 GiB' },
-        { when: '9 Dec', what: 'Moved from SSH to the agent' },
-      ],
-    };
-  }
+  renderVals() { return {}; }
 }
 </script>
 </body>

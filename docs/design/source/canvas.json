@@ -198,7 +198,7 @@
    "y": 1600,
    "w": 1280,
    "h": 1040,
-   "title": "A host",
+   "title": "A host (planned)",
    "expand": "fill",
    "is_interactive": true,
    "page": "operate"
@@ -1275,6 +1275,82 @@
    "title": "The window",
    "page": "start",
    "is_interactive": true
+  },
+  "PhoneHost.dc.html": {
+   "x": 0,
+   "y": 2728,
+   "w": 390,
+   "h": 844,
+   "title": "A host",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneHostProblem.dc.html": {
+   "x": 470,
+   "y": 2728,
+   "w": 390,
+   "h": 844,
+   "title": "A host that needs help",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "TemplatesEmpty.dc.html": {
+   "x": 4080,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Mine, nothing yet",
+   "page": "automation",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Catalog.dc.html": {
+   "x": 0,
+   "y": 1560,
+   "w": 1280,
+   "h": 1840,
+   "title": "Built-in",
+   "page": "automation",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "CatalogAdd.dc.html": {
+   "x": 1360,
+   "y": 1560,
+   "w": 1280,
+   "h": 1840,
+   "title": "Copy one and edit it",
+   "page": "automation",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneCatalog.dc.html": {
+   "x": 5440,
+   "y": 1560,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone",
+   "page": "automation",
+   "is_interactive": true
+  },
+  "PhoneCatalogAdd.dc.html": {
+   "x": 5910,
+   "y": 1560,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone, copy and edit",
+   "page": "automation",
+   "is_interactive": true
+  },
+  "CatalogMine.dc.html": {
+   "x": 2720,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Mine",
+   "page": "automation",
+   "is_interactive": true,
+   "expand": "fill"
   }
  },
  "order": [
@@ -1352,6 +1428,12 @@
   "Workflows.dc.html",
   "SchedulesRO.dc.html",
   "Groups.dc.html",
+  "Catalog.dc.html",
+  "CatalogAdd.dc.html",
+  "CatalogMine.dc.html",
+  "TemplatesEmpty.dc.html",
+  "PhoneCatalog.dc.html",
+  "PhoneCatalogAdd.dc.html",
   "Configs.dc.html",
   "ConfigsEmpty.dc.html",
   "ConfigRevisions.dc.html",
@@ -1384,6 +1466,8 @@
   "PhoneRunHosts.dc.html",
   "PhoneRunLive.dc.html",
   "PhoneRunFailed.dc.html",
+  "PhoneHost.dc.html",
+  "PhoneHostProblem.dc.html",
   "TopBar.dc.html",
   "SidebarNew.dc.html",
   "SidebarNewCalm.dc.html",
@@ -1650,6 +1734,22 @@
    "kind": "title1",
    "maxW": 6766,
    "page": "start"
+  },
+  "phone-row-3": {
+   "x": 0,
+   "y": 2428,
+   "text": "One host",
+   "kind": "title1",
+   "maxW": 860,
+   "page": "phone"
+  },
+  "automation-row-2": {
+   "x": 0,
+   "y": 1260,
+   "text": "Catalog of ready commands (planned)",
+   "kind": "title1",
+   "maxW": 6300,
+   "page": "automation"
   }
  },
  "designSystems": [

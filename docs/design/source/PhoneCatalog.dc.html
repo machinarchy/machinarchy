@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Catalog on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:var(--accent-text)}
+.mono{font-family:var(--font-mono)}.muted{color:var(--ink-muted)}
+.card{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.tag{white-space:nowrap;display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+</style></helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="PhoneBar" active="templates" hint-size="390px,56px" style="display: block; width: 100%; flex: none"></dc-import>
+<main style="flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<header style="flex: none; display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; flex-grow: 1; font-family: var(--font-display); font-size: 26px; line-height: 32px; font-weight: 600">Catalog</h1><button type="button" class="mx-btn" style="height: 44px" onClick="{{fresh}}">New</button></header>
+<div class="mx-seg" role="radiogroup" aria-label="Which commands" style="flex: none"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="2"><label class="mx-seg-item"><input type="radio" name="cat-tab" checked="{{t.on}}" onChange="{{t.pick}}"><span style="height: 44px; line-height: 44px; font-size: 14px">{{t.say}}</span></label></sc-for></div>
+<p class="muted" style="flex: none; margin: 0; font-size: 14px; line-height: 20px">{{about}}</p>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><section class="card" style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: 48px var(--space-4) 56px"><x-import component-from-global-scope="Machinarchy.Rivet" pose="wrench" size="120"></x-import><h2 style="margin: var(--space-3) 0 0; font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600">Nothing of your own yet</h2><p class="muted" style="margin: 0; max-width: 420px; font-size: 14px; line-height: 20px">Copy a built-in command and change it. An update of Machinarchy never touches your copy.</p><button type="button" class="mx-btn mx-btn-primary" style="margin-top: var(--space-3); height: 44px" onClick="{{goBuilt}}">See built-in commands</button></section></sc-if>
+<sc-if value="{{full}}" hint-placeholder-val="{{true}}"><div style="flex: none; position: relative"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 11px; top: 50%; margin-top: -8px; color: var(--ink-muted)"><circle cx="11" cy="11" r="6"></circle><path d="M16 16l4 4"></path></svg><input class="mx-input" style="height: 44px; padding-left: 36px; font-size: 16px" aria-label="Find a command" placeholder="Find: disk, service, port" value="{{q}}" onChange="{{find}}"></div>
+<div style="flex: none; display: flex; gap: 6px"><sc-for list="{{chips}}" as="c" hint-placeholder-count="3"><button type="button" class="mx-chip" style="height: 44px; white-space: nowrap" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.say}} <span class="mx-count">{{c.n}}</span></button></sc-for></div></sc-if>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><section class="card"><h2 style="margin: 0; padding: 12px 16px; font-size: 15px; line-height: 22px; font-weight: 600">{{g.head}}</h2>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="5"><div style="display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-top: 1px solid var(--line)"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; line-height: 22px; font-weight: 500"><span style="{{r.face}}">{{r.name}}</span><sc-if value="{{r.chg}}" hint-placeholder-val="{{false}}"><span class="tag" style="color: var(--attention-text); border-color: var(--attention)">CHANGES HOSTS</span></sc-if><sc-if value="{{r.look}}" hint-placeholder-val="{{true}}"><span class="tag">READ-ONLY</span></sc-if></div><div class="muted" style="font-size: 13px; line-height: 18px">{{r.say}}</div><div class="mono" style="font-size: 12px; line-height: 18px; overflow-wrap: anywhere">{{r.cmd}}</div>
+<sc-if value="{{r.tip}}" hint-placeholder-val="{{false}}"><div style="margin: 6px 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-raised); display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 19px"><span style="font-size: 14px; line-height: 20px; font-weight: 600">This server does not allow it yet</span><span>An owner adds this line to the allowed programs of the server:</span><code class="mono" style="padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--ground); font-size: 12px; line-height: 18px; overflow-wrap: anywhere">{{r.line}}</code></div></sc-if>
+<div style="display: flex; align-items: center; gap: 4px; padding-top: 4px"><span style="flex-grow: 1; font-size: 13px"><sc-if value="{{r.ready}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Ready"></x-import></sc-if><sc-if value="{{r.not}}" hint-placeholder-val="{{false}}"><span style="position: relative; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not allowed yet"></x-import><button type="button" class="mx-info" style="position: relative; width: 20px; height: 20px; font-size: 11px" aria-label="Why it is not allowed" aria-expanded="{{r.tipSay}}" onClick="{{r.show}}" onFocus="{{r.show}}" onBlur="{{r.hide}}" onKeyDown="{{r.key}}">i<span style="position: absolute; inset: -11px" aria-hidden="true"></span></button></span></sc-if></span><sc-if value="{{r.ready}}" hint-placeholder-val="{{true}}"><a href="PhoneRunReady.dc.html" class="mx-btn" style="text-decoration: none; height: 44px;" aria-label="{{r.runSay}}">Run</a></sc-if><button type="button" class="mx-btn mx-btn-ghost" style=" height: 44px;" aria-label="{{r.copySay}}" onClick="{{r.copy}}">Copy and edit</button></div></div></sc-for></section></sc-for>
+<sc-if value="{{none}}" hint-placeholder-val="{{false}}"><div class="card" style="padding: 24px 16px; text-align: center; font-size: 14px; line-height: 20px"><div style="font-weight: 600">No command matches</div><button type="button" class="mx-btn" style="margin-top: 12px; height: 44px" onClick="{{clear}}">Show all</button></div></sc-if>
+</main>
+<sc-if value="{{dlg}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; inset: 0; z-index: 20; background: rgba(0,0,0,.6)" onClick="{{close}}"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="cat-title" class="mx-float" style="position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; max-height: 788px; overflow-y: auto; scrollbar-width: none" onKeyDown="{{dlgKey}}">
+<div class="mx-float-head"><h2 id="cat-title" class="mx-float-title">{{dlg.title}}</h2><button type="button" class="mx-close" style="width: 44px; height: 44px; margin: -10px -14px -8px 0" aria-label="Close" onClick="{{close}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="mx-float-body">
+<p style="margin: 0">It becomes a template of your team. Nothing runs now.</p>
+<label class="mx-field"><span class="mx-field-label">Name</span><input class="{{nameCls}}" style="height: 44px; font-size: 16px; " spellcheck="false" autocomplete="off" value="{{name}}" onChange="{{typeName}}"><sc-if value="{{nameBad}}" hint-placeholder-val="{{false}}"><span class="mx-error">Use small letters, digits, dots, dashes and _. Start and end with a letter or digit.</span></sc-if><sc-if value="{{nameOk}}" hint-placeholder-val="{{true}}"><span class="muted" style="font-size: 13px; line-height: 18px">Small letters, digits and dashes.</span></sc-if></label>
+<label class="mx-field"><span class="mx-field-label">Command</span><input class="mx-input mx-input-mono" style="height: 44px; font-size: 16px; " spellcheck="false" autocomplete="off" value="{{cmd}}" onChange="{{typeCmd}}"><span class="muted" style="font-size: 13px; line-height: 18px">Put a word in {{braces}} where a person fills in a value. One program, no scripts.</span></label>
+<sc-for list="{{params}}" as="p" hint-placeholder-count="1"><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><label class="mx-field"><span class="mx-field-label"><span class="mono" style="font-weight: 500">{{p.name}}</span> is</span><span class="mx-select"><select class="mx-input" style="height: 44px; font-size: 16px; " value="{{p.type}}" onChange="{{p.pick}}"><option value="unit">a service name</option><option value="word">one word</option><option value="int">a number</option><option value="path">a path</option><option value="any">anything</option></select><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="top: 15px"><path d="M6 9l6 6 6-6"></path></svg></span></label><label class="mx-field"><span class="mx-field-label">Filled in with</span><input class="mx-input mx-input-mono" style="height: 44px; font-size: 16px; " placeholder="Nothing" value="{{p.def}}" onChange="{{p.typeDef}}"></label></div></sc-for>
+<label class="mx-field"><span class="mx-field-label">Hosts, by tag</span><input class="mx-input mx-input-mono" style="height: 44px; font-size: 16px; " placeholder="role=web" value="{{on}}" onChange="{{typeOn}}"><span class="muted" style="font-size: 13px; line-height: 18px">Offered first. People can pick other hosts when they run it.</span></label>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><label class="mx-field"><span class="mx-field-label">Hosts at a time</span><input class="mx-input" inputmode="numeric" style="height: 44px; font-size: 16px; " value="{{pace}}" onChange="{{typePace}}"></label><label class="mx-field"><span class="mx-field-label">Stop after, seconds</span><input class="mx-input" inputmode="numeric" style="height: 44px; font-size: 16px; " value="{{limit}}" onChange="{{typeLimit}}"></label></div>
+<sc-if value="{{dlg.chg}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; line-height: 18px"><span class="tag" style="color: var(--attention-text); border-color: var(--attention)">CHANGES HOSTS</span><span class="muted">The rules of this server count for it too.</span></div></sc-if>
+</div>
+<div class="mx-float-foot"><button type="button" class="mx-btn" style="height: 44px; " onClick="{{close}}">Cancel</button><button type="button" class="mx-btn mx-btn-primary" style="height: 44px; " disabled="{{cannot}}" onClick="{{save}}">Save as mine</button></div>
+</div></sc-if>
+<div class="mx-sr" role="status">{{said}}</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["","mine","empty","add"],"default":""},"$preview":{"width":390,"height":844}}'>
+// Sample data. Built-in: [name, what it answers, command, changes hosts, allowed on this server, values it asks for, the line for the allowed programs]
+const LIST = [
+  ['Something is wrong', [
+    ['Failed services', 'Services that stopped with an error', 'systemctl --failed', 0, 1],
+    ['Status of a service', 'Is it running, and its last lines', 'systemctl status {service}', 0, 1, { service: ['unit', 'nginx.service'] }],
+    ['Service log', 'The last lines a service wrote', 'journalctl -u {service} -n {lines}', 0, 1, { service: ['unit', 'nginx.service'], lines: ['int', '100'] }],
+    ['Errors since the start', 'All errors since the machine started', 'journalctl -p err -b', 0, 1],
+    ['Docker containers', 'Which ones run, and which stopped', 'docker ps -a', 0, 0, {}, 'docker ps -a'],
+  ]],
+  ['Disk, memory and load', [
+    ['Disk space', 'How full each disk is', 'df -h', 0, 1],
+    ['Biggest folders', 'The size of each folder, one level deep', 'du -xhd1 {folder}', 0, 1, { folder: ['path', '/var'] }],
+    ['Memory', 'How much is used and how much is free', 'free -m', 0, 1],
+    ['Busiest programs', 'What uses the processor most', 'ps aux --sort=-%cpu', 0, 1],
+    ['Uptime', 'How long it is on, and the load', 'uptime', 0, 1],
+  ]],
+  ['Network, access and updates', [
+    ['Open ports', 'What listens on the network', 'ss -tln', 0, 1],
+    ['Last sign-ins', 'Who signed in, and when', 'last -n {lines}', 0, 1, { lines: ['int', '20'] }],
+    ['Time', 'The clock, and is it in sync', 'timedatectl', 0, 1],
+    ['Certificate end date', 'When a certificate stops working', 'openssl x509 -enddate -noout -in {file}', 0, 0, { file: ['path', ''] }, 'openssl x509 -enddate -noout -in {path}'],
+    ['Available updates', 'What an update would install', 'apt-get -s upgrade', 0, 1],
+  ]],
+  ['Change something', [
+    ['Restart a service', 'Stops it and starts it again. Needs root', 'systemctl restart {service}', 1, 1, { service: ['unit', 'nginx.service'] }],
+    ['Reload a service', 'Reads its settings again. Needs root', 'systemctl reload {service}', 1, 1, { service: ['unit', 'nginx.service'] }],
+    ['Refresh package lists', 'Asks what is new, installs nothing. Needs root', 'apt-get update', 1, 1],
+    ['Delete old logs', 'Removes old system logs. Needs root', 'journalctl --vacuum-time=14d', 1, 1],
+    ['Restart a container', 'Stops a Docker container and starts it again', 'docker restart {container}', 1, 0, { container: ['word', ''] }, 'docker restart {word}'],
+  ]],
+];
+const MINE = [
+  ['app-errors', 'Errors of our app · r1', 'journalctl -p err -u {service}', 0, 1, { service: ['unit', 'app.service'] }],
+  ['db-backup', 'A copy of one database · r6', '/usr/local/bin/db-backup {name}', 1, 1, { name: ['word', 'main'] }],
+  ['disk-space-data', 'How full the data disk is · r1', 'df -h /data', 0, 1],
+  ['restart-nginx', 'Restarts the web server · r3', 'systemctl restart nginx.service', 1, 1],
+];
+const ALL = LIST.flatMap(([, rows]) => rows);
+const slug = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const goodName = (x) => x.length <= 63 && /^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$/.test(x);
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const v = props.view || '';
+    this.state = { tab: v === 'mine' || v === 'empty' ? 'mine' : 'built', mine: v === 'empty' ? [] : MINE, kind: 'all', q: '', tip: '', said: '', dlg: null };
+    if (v === 'add') this.state = { ...this.state, ...this.open(ALL.find((r) => r[0] === 'Restart a service')), name: 'restart-php', on: 'role=web', kinds: { service: ['unit', 'php-fpm.service'] } };
+  }
+  open(r) { return { dlg: r || 'new', name: r ? slug(r[0]) + (this.state.tab === 'mine' ? '-2' : '') : '', cmd: r ? r[2] : '', kinds: { ...((r && r[5]) || {}) }, on: '', pace: r && r[3] ? '1' : '5', limit: '60', tip: '' }; }
+  renderVals() {
+    const s = this.state, set = (o) => this.setState(o), built = s.tab === 'built';
+    const q = s.q.trim().toLowerCase(), pool = built ? ALL : s.mine;
+    const fits = (r) => (s.kind === 'all' || (s.kind === 'chg') === !!r[3]) && (!q || (r[0] + ' ' + r[1] + ' ' + r[2]).toLowerCase().includes(q));
+    const row = (r) => ({ name: r[0], say: r[1], cmd: r[2], chg: !!r[3], look: !r[3], ready: !!r[4], not: !r[4], line: r[6] || r[2], face: built ? '' : 'font-family: var(--font-mono);',
+      runSay: 'Run ' + r[0], copySay: 'Copy and edit ' + r[0], copy: () => set(this.open(r)),
+      tip: s.tip === r[0], tipSay: s.tip === r[0] ? 'true' : 'false', show: () => set({ tip: r[0] }), hide: () => set({ tip: '' }), key: (e) => { if (e.key === 'Escape') set({ tip: '' }); } });
+    const groups = (built ? LIST : [['Templates of your team', s.mine]]).map(([head, rows]) => ({ head, rows: rows.filter(fits).map(row) })).filter((g) => g.rows.length);
+    const chip = (id, say, n) => ({ say, n, on: s.kind === id ? 'true' : 'false', pick: () => set({ kind: id }) });
+    const tab = (id, say, n) => ({ say: say + ' ' + n, on: s.tab === id, pick: () => set({ tab: id, kind: 'all', q: '', tip: '' }) });
+    const d = s.dlg, close = () => set({ dlg: null }), cmd = s.cmd || '';
+    const names = [...new Set([...cmd.matchAll(/\{([a-z][a-z0-9_]*)\}/g)].map((m) => m[1]))];
+    const kindOf = (n) => (s.kinds || {})[n] || ['word', ''];
+    const taken = s.mine.some((r) => r[0] === s.name), bad = !!s.name && !goodName(s.name);
+    const empty = !built && !s.mine.length;
+    return {
+      high: this.props.view === 'mine' || this.props.view === 'empty' ? '1040px' : '1840px',
+      tabs: [tab('built', 'Built-in', ALL.length), tab('mine', 'Mine', s.mine.length)],
+      about: built ? 'Commands that come with Machinarchy. Run one, or copy it and change the copy.' : 'Commands your team saved. The Run window offers these first.',
+      groups, empty, full: !empty, none: !empty && !groups.length, q: s.q, find: (e) => set({ q: e.target.value }), clear: () => set({ q: '', kind: 'all' }), goBuilt: () => set({ tab: 'built' }),
+      chips: [chip('all', 'All', pool.length), chip('look', 'Read-only', pool.filter((r) => !r[3]).length), chip('chg', 'Changes hosts', pool.filter((r) => r[3]).length)],
+      fresh: () => set(this.open(null)), braces: '{braces}',
+      dlg: d ? { title: d === 'new' ? 'New template' : 'Copy \u201c' + d[0] + '\u201d', chg: d !== 'new' && !!d[3] } : false, close, dlgKey: (e) => { if (e.key === 'Escape') close(); },
+      name: s.name || '', typeName: (e) => set({ name: e.target.value }), nameBad: bad, nameOk: !bad, nameCls: 'mx-input mx-input-mono' + (bad ? ' mx-input-bad' : ''),
+      cmd, typeCmd: (e) => set({ cmd: e.target.value }),
+      params: names.map((n) => ({ name: n, type: kindOf(n)[0], def: kindOf(n)[1], pick: (e) => set({ kinds: { ...s.kinds, [n]: [e.target.value, kindOf(n)[1]] } }), typeDef: (e) => set({ kinds: { ...s.kinds, [n]: [kindOf(n)[0], e.target.value] } }) })),
+      on: s.on || '', typeOn: (e) => set({ on: e.target.value }), pace: s.pace || '', typePace: (e) => set({ pace: e.target.value }), limit: s.limit || '', typeLimit: (e) => set({ limit: e.target.value }),
+      cannot: !goodName(s.name || '') || !cmd.trim() || taken,
+      save: () => set({ mine: [...s.mine, [s.name, 'Saved just now · r1', cmd, d === 'new' ? 0 : d[3], d === 'new' ? 1 : d[4], s.kinds, d[6]]], tab: 'mine', kind: 'all', q: '', said: s.name + ' is saved', dlg: null }), said: s.said,
+    };
+  }
+}
+</script>
+</body>
+</html>

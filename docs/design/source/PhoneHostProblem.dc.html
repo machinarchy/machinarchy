@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A host that needs help, on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:var(--accent-text)}
+.mono{font-family:var(--font-mono)}.muted{color:var(--ink-muted)}
+.need{box-shadow:inset 3px 0 0 var(--attention)}
+.card{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.b{height:44px;box-sizing:border-box;justify-content:center;text-decoration:none}
+.h2{margin:0;flex-grow:1;font-size:15px;line-height:22px;font-weight:600}
+.ch{display:flex;align-items:center;padding:0 16px;min-height:48px}.ch a{font-size:13px;line-height:44px}
+.r{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-top:1px solid var(--line);font-size:14px;line-height:20px;color:var(--ink);text-decoration:none}
+.r>:first-child{flex-grow:1;min-width:0;display:flex;flex-direction:column}.r small{font-size:13px;line-height:18px;color:var(--ink-muted)}
+.r .s{flex:none;font-size:13px}
+summary{cursor:pointer;min-height:48px;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:22px;font-weight:600}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}</style></helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="PhoneBar" hint-size="390px,56px" style="display: block; width: 100%; flex: none"></dc-import>
+<main style="flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<header style="flex: none; display: flex; flex-direction: column; gap: 6px">
+<a href="PhoneHosts.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; text-decoration: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Hosts</a>
+<div style="display: flex; align-items: center; gap: 10px"><h1 class="mono" style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 600">web-09</h1><span class="mx-tag">SSH</span><span style="flex-grow: 1"></span><a href="HostEditPhone.dc.html" class="mx-btn b">Edit</a></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import><span class="muted" style="font-size: 13px">for 12 min · checked 1 min ago</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=web</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
+</header>
+<section aria-label="What is wrong" class="card" style="box-shadow: inset 3px 0 0 var(--danger)"><div style="padding: 14px 16px"><h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">web-09 refused the connection</h2><p style="margin: 4px 0 0; font-size: 14px; line-height: 20px">web-09.lan refused SSH on port 22. Runs can't start here until it connects. Nothing on the machine was changed.</p></div>
+<div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Name found"></x-import></span><span class="s muted">web-09.lan</span></div><div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Port 22 is closed"></x-import></span><span class="s muted">Refused</span></div><div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Host key, sign-in, ready to run"></x-import></span><span class="s muted">Not reached</span></div></section>
+<section class="card" style="padding: 12px 16px 14px"><h2 class="h2">Do this first</h2><ol style="margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px"><li>Sign in on the machine another way, for example through your provider's console.</li><li>Start SSH there:<div style="margin: 6px 0 0 -20px; display: flex; align-items: center; gap: 8px"><code class="mono" style="flex: 1 1 0; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--ground); font-size: 12px; line-height: 18px; overflow-wrap: anywhere">sudo systemctl enable --now ssh</code><button type="button" class="mx-btn b"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy</button></div></li><li>Come back and check the connection.</li></ol></section>
+<section class="card" style="padding: 12px 16px 14px; font-size: 14px; line-height: 20px"><h2 class="h2">If SSH is already running</h2><p style="margin: 8px 0 0"><b style="font-weight: 600">It may use another port.</b> <span class="muted">Machinarchy tries the port in the host's address, and 22 when there is none.</span></p><a href="HostEditPhone.dc.html" class="mx-btn b" style="margin: 10px 0 0; width: 100%">Edit the address</a><p style="margin: 12px 0 0"><b style="font-weight: 600">A firewall may refuse it.</b> <span class="muted">Allow the Machinarchy server to reach port 22.</span></p></section>
+<section class="card"><div class="ch"><h2 class="h2">Last runs</h2><a href="Runs.dc.html">All runs</a></div><a class="r" href="Live.dc.html"><span>Recent errors<small>10 min ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Couldn't connect"></x-import></span></a><a class="r" href="Live.dc.html"><span>System health<small>3 h ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a><a class="r" href="Live.dc.html"><span>Restart nginx<small>yesterday</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a></section>
+<section class="card"><div class="ch"><h2 class="h2">Configurations</h2><a href="Assignments.dc.html">Assignments</a></div><div class="r"><span class="mono" style="font-size: 13px">base-hardening</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></span></div><div class="r"><span class="mono" style="font-size: 13px">nginx-web</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></span></div></section>
+<details class="card"><summary>Details <span class="muted" style="font-size: 13px; font-weight: 400">reported 2 days ago</span></summary><div class="r"><span class="muted">System</span><span class="mono" style="font-size: 12px; text-align: right">Ubuntu 22.04.5 LTS</span></div><div class="r"><span class="muted">Kernel</span><span class="mono" style="font-size: 12px; text-align: right">5.15.0-126-generic</span></div><div class="r"><span class="muted">CPU</span><span class="mono" style="font-size: 12px; text-align: right">4 cores · amd64</span></div><div class="r"><span class="muted">Memory</span><span class="mono" style="font-size: 12px; text-align: right">8 GiB</span></div><div class="r"><span class="muted">Disk /</span><span class="mono" style="font-size: 12px; text-align: right">61% of 80 GiB</span></div><div class="r"><span class="muted">Disk /var/www</span><span class="mono" style="font-size: 12px; text-align: right">38% of 200 GiB</span></div><div class="r"><span class="muted">Address</span><span class="mono" style="font-size: 12px; text-align: right">10.0.3.19 (eth0)</span></div></details>
+</main>
+<div style="flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px"><button type="button" class="mx-btn mx-btn-primary b" style="width: 100%">Check again</button><div class="muted" style="font-size: 13px; line-height: 18px; text-align: center">Only tests the connection. It runs no command.</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
