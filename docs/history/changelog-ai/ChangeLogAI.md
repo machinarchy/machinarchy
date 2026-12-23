@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The list of complicated functions can only shrink (111.1b)
+
+- **Tests:** `internal/architecture_test.go` lists the 72 functions that are excused from the `gocognit` lint limit. It fails on a new one, on a listed one that no longer needs the excuse, and on a `//nolint` covering `gocognit` that is not on a function, such as one for a whole file. Test files are not read, as the lint does not hold them to the limit.
+- **Limit:** the test does not stop someone from adding a line to the list, or an exclusion to `.golangci.yml`; a review has to.
+- **Unchanged:** no product code and no function.
+- **Checks:** the tests of `internal` and `docs`, and `go vet` and `golangci-lint` on `internal`'s own package, pass; a temporary new exception made the test fail. Not run: the full test suite, the race detector.
+
 ## 2026-12-23 — How often an SSH connection works, measured before any fix (111.1)
 
 - **Tests:** `make test-ssh-reliability` makes 1,000 connections, 32 at once, with the application's own client to a stock OpenSSH server in a container (`test/sshreliability`), and prints the share that worked and why the others failed. The share does not fail it yet (111.11), and CI does not run it.
