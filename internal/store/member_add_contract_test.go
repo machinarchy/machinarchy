@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,101 @@ func testAddMember(t *testing.T, f *fixture) {
 	want := []string{domain.AuditMemberAdded, domain.AuditMemberLinkReissued, domain.AuditMemberJoined, domain.AuditMemberAdded}
 	if strings.Join(actions, ",") != strings.Join(want, ",") {
 		t.Errorf("audit actions = %v, want %v", actions, want)
+	}
+	if v, err := f.stores.Audit.VerifyAuditChain(ctx, ws); err != nil || !v.Valid {
+		t.Errorf("audit chain = %+v, %v", v, err)
+	}
+}
+
+// A removed member's name and email can be given to them again (F5). The new
+// account is a new one: nothing of the old one comes back with it.
+func testRemovedMemberComesBack(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	owner := f.member(t, "alice", domain.RoleOwner)
+	ws := domain.DefaultWorkspaceID
+	inv := f.stores.Invitations
+	h := func(c string) string { return strings.Repeat(c, 64) }
+	add := func(name, email, hash string) (*domain.User, error) {
+		return inv.AddMember(ctx, newMember(ws, name, email, owner.ID, hash, time.Hour))
+	}
+	remove := func(id int) {
+		t.Helper()
+		if err := f.stores.Users.RemoveWorkspaceMember(ctx, ws, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invite := func(email, hash string) {
+		t.Helper()
+		if _, err := inv.CreateInvitation(ctx, domain.NewInvitation{WorkspaceID: ws, Email: email,
+			Role: domain.RoleReader, InvitedBy: owner.ID, TokenHash: hash, ExpiresAt: time.Now().UTC().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Removed before activating: the old activation token and an old
+	// invitation must not work, neither now nor for the account added again.
+	bob, err := add("bob", "bob@example.test", h("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite("bob@example.test", h("2"))
+	remove(bob.ID)
+	again, err := add("Bob", "BOB@example.test", h("3"))
+	if err != nil {
+		t.Fatalf("add a removed member again: %v", err)
+	}
+	if again.ID == bob.ID {
+		t.Fatal("the removed account came back")
+	}
+	for name, hash := range map[string]string{"activation token": h("1"), "invitation": h("2")} {
+		if _, err := inv.AcceptInvitation(ctx, hash, "bob", "stolen", time.Now()); !errors.Is(err, domain.ErrInvitationInvalid) {
+			t.Errorf("old %s error = %v, want ErrInvitationInvalid", name, err)
+		}
+	}
+	if _, err := inv.AcceptInvitation(ctx, h("3"), "bob", "oldhash", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Removed after activating: invited by email, they may take the old name.
+	remove(again.ID)
+	invite("bob@example.test", h("4"))
+	invited, err := inv.AcceptInvitation(ctx, h("4"), "bob", "newhash", time.Now())
+	if err != nil {
+		t.Fatalf("invite a removed member again: %v", err)
+	}
+	stored, err := f.stores.Users.GetUserByUsername(ctx, "bob")
+	if err != nil || stored.ID != invited.ID || stored.ID == again.ID || stored.PasswordHash != "newhash" {
+		t.Fatalf("stored = %+v, %v; want only the new account", stored, err)
+	}
+	var oldHash string
+	if err := f.raw(t).QueryRowContext(ctx, f.pick(`SELECT password_hash FROM users WHERE id = ?`,
+		`SELECT password_hash FROM users WHERE id = $1`), again.ID).Scan(&oldHash); err != nil || oldHash != domain.LockedPasswordHash {
+		t.Errorf("old account password hash = %q, %v; it must be kept and locked", oldHash, err)
+	}
+
+	// An invitee cannot take the name of someone else who was removed, and a
+	// member who is still here keeps both name and email.
+	carol, err := add("carol", "carol@example.test", h("5"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove(carol.ID)
+	invite("mallory@example.test", h("6"))
+	if _, err := inv.AcceptInvitation(ctx, h("6"), "carol", "x", time.Now()); !errors.Is(err, domain.ErrUserAlreadyExists) {
+		t.Errorf("invitee taking a removed name error = %v, want ErrUserAlreadyExists", err)
+	}
+	if _, err := add("bob", "", h("7")); !errors.Is(err, domain.ErrUserAlreadyExists) {
+		t.Errorf("add over a member error = %v, want ErrUserAlreadyExists", err)
+	}
+
+	// The trail still names who joined, and says which account was replaced.
+	var named, replaced bool
+	for _, event := range auditEvents(t, f, ws) {
+		named = named || (event.Action == domain.AuditMemberJoined && event.ActorUserID == again.ID && strings.EqualFold(event.ActorUsername, "bob"))
+		replaced = replaced || (event.Action == domain.AuditMemberJoined && event.Details["replaces_user_id"] == strconv.Itoa(again.ID))
+	}
+	if !named || !replaced {
+		t.Errorf("audit trail: old actor named = %v, replacement recorded = %v", named, replaced)
 	}
 	if v, err := f.stores.Audit.VerifyAuditChain(ctx, ws); err != nil || !v.Valid {
 		t.Errorf("audit chain = %+v, %v", v, err)

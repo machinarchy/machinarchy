@@ -29,6 +29,17 @@ func (s *Store) AddMember(ctx context.Context, m domain.NewMember) (*domain.User
 	}
 	defer sqldialect.Rollback(tx, s.logger, "add member")
 
+	replaced, err := s.releaseByNameOrEmail(ctx, tx, m.Username, m.Email)
+	if err != nil {
+		return nil, err
+	}
+	// An activation token names only a username, so an unused one for this
+	// name would open the new account.
+	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM member_onboarding WHERE workspace_id = ? AND kind = ? AND lower(username) = lower(?)`),
+		m.WorkspaceID, kindAdd, m.Username); err != nil {
+		return nil, fmt.Errorf("drop old activation token: %w", err)
+	}
+
 	userID, err := insertID(ctx, tx, s.bind(`INSERT INTO users (username, email, password_hash, created_at)
 		VALUES (?, NULLIF(?, ''), ?, ?)`), m.Username, m.Email, domain.LockedPasswordHash, sqldialect.Time(now))
 	if err != nil {
@@ -47,8 +58,8 @@ func (s *Store) AddMember(ctx context.Context, m domain.NewMember) (*domain.User
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: m.WorkspaceID, Action: domain.AuditMemberAdded,
 		TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(userID),
-		Details: map[string]string{"username": m.Username, "email": m.Email, "role": string(m.Role),
-			"expires_at": m.ExpiresAt.UTC().Format(time.RFC3339)},
+		Details: replacedDetail(map[string]string{"username": m.Username, "email": m.Email, "role": string(m.Role),
+			"expires_at": m.ExpiresAt.UTC().Format(time.RFC3339)}, replaced),
 	}); err != nil {
 		return nil, err
 	}

@@ -208,7 +208,8 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 }
 
 // RemoveWorkspaceMember deletes a membership and, through the foreign key, the
-// member's API tokens. Removing the last owner fails with domain.ErrLastOwner;
+// member's API tokens, together with their unused invitations and activation
+// tokens. The account row stays (see member_release.go). Removing the last owner fails with domain.ErrLastOwner;
 // the check and the delete are one statement.
 func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.WorkspaceID, userID int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -231,6 +232,10 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 	}
 	if err != nil {
 		return fmt.Errorf("read workspace membership: %w", err)
+	}
+	// Rolled back with the rest when the member is the last owner.
+	if err := s.dropOnboarding(ctx, tx, workspaceID, userID); err != nil {
+		return err
 	}
 	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM workspace_memberships
 		WHERE workspace_id = ? AND user_id = ?

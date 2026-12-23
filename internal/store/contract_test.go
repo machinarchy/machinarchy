@@ -219,6 +219,7 @@ var contractTests = []struct {
 	{"API token environments", testAPITokenEnvironments},
 	{"invitations", testInvitations},
 	{"added members", testAddMember},
+	{"a removed member comes back", testRemovedMemberComesBack},
 	{"invitation limit and concurrency", testInvitationLimitAndConcurrency},
 	{"concurrent owner removal keeps an owner", testConcurrentOwnerRemoval},
 	{"audit trail", testAuditTrail},

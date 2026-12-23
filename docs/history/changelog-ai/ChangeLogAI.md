@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A removed member can be added or invited again (128.11)
+
+- **Fixed:** the account of a removed member kept its username and email for good: `members add` was refused, and an invitation was mailed that failed on accept.
+- **How:** when the name or email is given out again, the old account is renamed to `NAME (removed ID)`, loses its email and gets a locked password. The person gets a new account, so no session, token, role or stored work comes back. `member.added` and `member.joined` record `replaces_user_id`.
+- **Removal:** also deletes the member's unused invitations and activation tokens.
+- **Limit:** an invited person may take a removed member's username only with that account's email; otherwise an owner adds them with `members add`. Open signup still refuses a removed name.
+- **Docs:** user commands, which also said wrongly that a removed member can still sign in.
+- **Checks:** new contract test (failed first) on SQLite and PostgreSQL (`make test-postgres`); race tests of store, service, transport and CLI.
+
 ## 2026-12-23 — `machinarchy password` changes your password (128.10)
 
 - **Command:** `machinarchy password [--revoke-tokens] [--password-stdin]`. Passwords are typed without echo or read from stdin, never a flag. It uses the saved login session; an API token is refused before anything is asked.
