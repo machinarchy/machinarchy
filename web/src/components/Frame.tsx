@@ -11,6 +11,7 @@ import { forgetHosts } from "../recent";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
+import { scheduleProblem } from "../schedules";
 import { hostState } from "../status";
 import { Bell } from "./Bell";
 import { Dialog } from "./Dialog";
@@ -103,13 +104,17 @@ export function Frame({ me }: { me: Me }) {
   // Shared with the Approvals page.
   const waitingNow = useWaiting(me.id);
   const held = waitingNow.forYou;
-  // The bell counts both kinds of waiting: approvals, and hosts (key checks).
-  const waiting = needsYou + held;
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 60_000 });
+  const brokenSchedules = (schedules.data ?? []).filter(scheduleProblem).length;
+  // The bell counts what waits for a person: approvals, hosts and schedules.
+  const waiting = needsYou + held + brokenSchedules;
   // Only a list that was read whole may say that nothing waits.
   const { runs, rollouts, workflows, enforcement } = waitingNow;
   const nothingWaits =
     waiting === 0 &&
     !hosts.error &&
+    schedules.data !== undefined &&
+    !schedules.error &&
     [runs, rollouts, workflows, enforcement].every((q) => q.data !== undefined && !q.error) &&
     !workflows.data?.truncated &&
     !enforcement.data?.truncated;
@@ -290,7 +295,7 @@ export function Frame({ me }: { me: Me }) {
                 {waiting > 0 && <span className="badge">{waiting}</span>}
               </button>
               {menu === "bell" && (
-                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
+                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} schedulesQuery={schedules} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
             {!phone && (

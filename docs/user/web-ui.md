@@ -211,16 +211,20 @@ assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
 The bell at the top counts the approvals that wait for you together with Hosts
-that need you, such as a key to check. Runs and rollouts you started yourself are
+that need you, such as a key to check, and schedules that need you. Runs and rollouts you started yourself are
 not counted: they wait for someone else.
 
-It opens a panel with two groups, **Hosts** and **Approvals**, each with up to
+It opens a panel with three groups, **Hosts**, **Schedules** and **Approvals**,
+each with up to
 five rows and **See all**. A Host row says why it needs you in a few words, when
 it was last checked, and has one button: an owner can **Check the key** of a new
 Host from there, others open its page. An approval row names the kind of run and
 the number of hosts, or the workflow or assignment; **Review** opens
 **Approvals**. Nothing is approved from the bell, because the exact command is
-not shown there. A list that could not be read is said in the panel. The frame and
+not shown there. A schedule is there when it is suspended, when its last time was
+refused or missed, or when its latest finished run failed; **Open the run** goes
+to that run. A later run that works takes it away, and a schedule you disabled is
+left out. A list that could not be read is said in the panel. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
 Only an `owner` who did not start the run can approve or reject it; others see
@@ -285,8 +289,8 @@ shows the command next to what it describes.
 - **Workflows** lists each workflow; pick one to read the stages and steps of
   its latest version (arguments are left out) and its recent runs.
 - **Templates**, **Schedules** and **Groups** are read-only lists: a template's
-  latest revision, a schedule's timetable, next and last firing, and who it
-  runs as, and groups with their selector and included groups, plus which host
+  latest revision, a schedule's timetable, next and last firing (a link to its
+  run), and who it runs as, and groups with their selector and included groups, plus which host
   depends on which. Creating, changing, enabling and deleting are done in the
   CLI; each page shows the command.
 

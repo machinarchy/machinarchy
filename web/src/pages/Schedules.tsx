@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { whoIs } from "../config/format";
+import { failedRun } from "../schedules";
 import { ago } from "../status";
 
 export function Schedules() {
@@ -65,9 +67,22 @@ export function Schedules() {
                   <td className="small">
                     {s.status?.lastFiring && (
                       <>
-                        {s.status.lastFiring.outcome} {ago(s.status.lastFiring.scheduledFor)}
+                        {s.status.lastFiring.operationId ? (
+                          <Link to={`/runs/${s.status.lastFiring.operationId}`}>
+                            {s.status.lastFiring.outcome} {ago(s.status.lastFiring.scheduledFor)}
+                          </Link>
+                        ) : (
+                          <>
+                            {s.status.lastFiring.outcome} {ago(s.status.lastFiring.scheduledFor)}
+                          </>
+                        )}
                         {s.status.lastFiring.reason && <div className="muted">{s.status.lastFiring.reason}</div>}
                       </>
+                    )}
+                    {failedRun(s) && (
+                      <div>
+                        <Link to={`/runs/${failedRun(s)}`}>last finished run failed</Link>
+                      </div>
                     )}
                   </td>
                   <td className="small">{whoIs(s.runsAs)}</td>

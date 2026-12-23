@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A schedule that failed is in "Needs you" (132.1)
+
+- **Bell:** a new group, Schedules, lists those that are suspended, whose last time was refused or missed, or whose latest finished run failed, partly failed, timed out or was interrupted. The count includes them on every page; a list that did not load is said so.
+- **Server:** schedules answer `status.lastRun` (run ID and state), read from the runs. A run that goes on or was cancelled does not hide an earlier failure; a later good run does. No migration.
+- **Schedules page:** "Last" opens its run, and a failed earlier run has its own link.
+- **Checks:** `go test` of `internal` and `docs`, `make test-postgres`, `make lint`, `make api-docs`, the web tests (264 of 264) and `tsc` pass. One earlier `go test` run reported a failure that two later runs did not repeat; the test was not identified. Seen in the browser with a mock API, not a real server: the bell (dark) and the Schedules page (light). Not run: the race detector.
+
 ## 2026-12-23 — Check many hosts at once (132.13)
 
 - **CLI:** `machinarchy hosts check` takes several names, `--tagged TAGS` or `--all`. Four hosts are checked at once; each gets one line with its reason and next step, those not ready first, then a count. Exit code 1 when any is not ready; `-o json|yaml` prints a list. One name works as before.

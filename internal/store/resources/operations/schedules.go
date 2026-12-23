@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -87,9 +88,17 @@ func (s *Store) ListSchedules(ctx context.Context, workspaceID domain.WorkspaceI
 	return s.querySchedules(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
+// lastRunColumns name the latest run of a schedule that ended for itself,
+// "ID state". The unique index on (workspace_id, schedule_id, scheduled_for)
+// serves it.
+const lastRunColumns = `COALESCE((SELECT o.id || ' ' || o.state FROM operations o
+	WHERE o.workspace_id=schedules.workspace_id AND o.schedule_id=schedules.id AND o.schedule_id<>''
+	AND o.state IN ('Succeeded','PartiallySucceeded','Failed','TimedOut','Interrupted')
+	ORDER BY o.scheduled_for DESC LIMIT 1), '')`
+
 func (s *Store) querySchedules(ctx context.Context, where string, args ...any) ([]resource.Schedule, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+scheduleColumns+` FROM schedules WHERE `+where), args...)
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+scheduleColumns+`, `+lastRunColumns+` FROM schedules WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query schedules: %w", err)
 	}
@@ -97,10 +106,10 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 	schedules := []resource.Schedule{}
 	for rows.Next() {
 		var item resource.Schedule
-		var sealed, created, updated, last string
+		var sealed, created, updated, last, lastRun string
 		var next sql.NullString
 		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &sealed, &item.Enabled, &item.RunsAs.UserID, &item.RunsAs.APITokenID,
-			&next, &item.Status.SuspendedReason, &item.Revision, &created, &updated, &item.CreatedBy, &last); err != nil {
+			&next, &item.Status.SuspendedReason, &item.Revision, &created, &updated, &item.CreatedBy, &last, &lastRun); err != nil {
 			return nil, fmt.Errorf("read schedule: %w", err)
 		}
 		plain, err := s.cipher.Open(ctx, sealed, dataAAD(columnSchedule, item.WorkspaceID, string(item.ID), ""))
@@ -114,6 +123,9 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 			if err := decodeJSON(last, &item.Status.LastFiring); err != nil {
 				return nil, err
 			}
+		}
+		if id, state, ok := strings.Cut(lastRun, " "); ok {
+			item.Status.LastRun = &resource.ScheduleRun{OperationID: resource.ID(id), State: resource.OperationState(state)}
 		}
 		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err

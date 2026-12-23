@@ -14216,6 +14216,17 @@
                 }
             }
         },
+        "resource.ScheduleRun": {
+            "type": "object",
+            "properties": {
+                "operationId": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.OperationState"
+                }
+            }
+        },
         "resource.ScheduleSpec": {
             "type": "object",
             "properties": {
@@ -14264,6 +14275,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/resource.ScheduleFiring"
+                        }
+                    ]
+                },
+                "lastRun": {
+                    "description": "LastRun is the latest run of the schedule that has ended. It is read from\nthe runs, not stored; a cancelled run does not count.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ScheduleRun"
                         }
                     ]
                 },

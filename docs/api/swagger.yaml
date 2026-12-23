@@ -2955,6 +2955,13 @@ definitions:
       scheduledFor:
         type: string
     type: object
+  resource.ScheduleRun:
+    properties:
+      operationId:
+        type: string
+      state:
+        $ref: '#/definitions/resource.OperationState'
+    type: object
   resource.ScheduleSpec:
     properties:
       concurrency:
@@ -2992,6 +2999,12 @@ definitions:
         - $ref: '#/definitions/resource.ScheduleFiring'
         description: LastFiring is the last time the schedule was due and what came
           of it.
+      lastRun:
+        allOf:
+        - $ref: '#/definitions/resource.ScheduleRun'
+        description: |-
+          LastRun is the latest run of the schedule that has ended. It is read from
+          the runs, not stored; a cancelled run does not count.
       nextFireAt:
         description: NextFireAt is absent while the schedule is disabled.
         type: string

@@ -294,7 +294,7 @@ export interface Schedule {
   /** Hidden from a reader: it can hold arguments. */
   spec?: { description?: string; timetable?: { cron: string; timeZone?: string }; task?: { name: string } };
   runsAs?: { userId?: number; apiTokenId?: number };
-  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string } };
+  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string }; lastRun?: { operationId: string; state: string } };
   updatedAt: string;
 }
 
