@@ -35,11 +35,12 @@ func newHostsTrustCommand(f *cli.Factory) *cobra.Command {
 		Use:   "trust NAME [--replace] [--fingerprint SHA256:...] | --all-pending [-l TAGS]",
 		Short: "Approve the SSH host keys a host presents (owner only)",
 		Long: "Shows the SSH host keys the server saw on a host and trusts them after you check them.\n" +
-			"On a terminal you compare the key with the machine and type yes; --yes does not answer this question.\n" +
-			"In a script, pass --fingerprint SHA256:... of a key you checked on the machine; it must be one the server saw.\n" +
+			"On a terminal you are asked about each key: compare it with the machine and type yes, press Enter to leave it out,\n" +
+			"or type no to trust nothing; --yes does not answer this question.\n" +
+			"In a script, pass --fingerprint SHA256:... of each key you checked on the machine; each must be one the server saw.\n" +
 			"A host whose key changed is replaced with --replace: you also type the host's name (--confirm NAME in a script).\n" +
 			"--all-pending goes through the hosts waiting for approval one by one and needs a terminal.\n" +
-			"All keys the server saw on the host are trusted together, because the server refuses an incomplete set.",
+			"Only the keys you confirm or pass are trusted; one is enough to connect.",
 		Example: "  machinarchy hosts trust web-01\n" +
 			"  machinarchy hosts trust web-01 --fingerprint SHA256:Qm3vL0xk2G7c9R1tYp8aWuHn5dEoZf4sBjIiK6cXe9k\n" +
 			"  machinarchy hosts trust web-01 --replace\n" +
@@ -190,48 +191,107 @@ func keyKind(host api.Host, fingerprint string) string {
 	return ""
 }
 
-func confirmationPrompt(key string) (question, expected string) {
-	expected = strings.TrimPrefix(key, "SHA256:")[:fingerprintPrefixLength]
+// errKeyRejected is the answer "no": the key is not the one on the machine, so
+// no key of this host is trusted.
+var errKeyRejected = errors.New("key rejected")
 
-	return "Compare with the key on the machine. Trust it? Type yes to trust it, or press Enter to skip", expected
-}
-
-// askKeyPrefix asks for the first characters of key. skipped is true when the
-// person pressed Enter or typed "back"; a wrong answer is an error.
-func askKeyPrefix(f *cli.Factory, host api.Host, key string, replace bool) (skipped bool, err error) {
-	question, expected := confirmationPrompt(key)
+// confirmKey asks about one key. confirmed is false when the person pressed
+// Enter or typed "back" to leave this key out; a wrong answer is an error.
+func confirmKey(f *cli.Factory, host api.Host, key string, replace bool) (confirmed bool, err error) {
+	question := fmt.Sprintf("Compare %s%s with the key on the machine. Trust it? Type yes to trust it, "+
+		"press Enter to leave it out, or no to trust nothing", sanitize.Line(key), keyKind(host, key))
 	if replace {
-		question = fmt.Sprintf("Did you confirm the new key with whoever runs %s, by a channel other than Machinarchy?\n"+
-			"Type the first %d characters of the NEW key (after SHA256:), or press Enter to cancel", sanitize.Line(host.Metadata.Name), fingerprintPrefixLength)
+		question = fmt.Sprintf("Did you confirm the new key %s with whoever runs %s, by a channel other than Machinarchy?\n"+
+			"Type the first %d characters of the NEW key (after SHA256:), or press Enter to leave it out",
+			sanitize.Line(key), sanitize.Line(host.Metadata.Name), fingerprintPrefixLength)
 	}
 	answer, err := f.Prompter().Line(question, "")
 	switch {
 	case errors.Is(err, ui.ErrBack):
-		return true, nil
+		return false, nil
 	case err != nil:
 		return false, err
 	}
 	answer = strings.TrimSpace(answer)
+	if answer == "" {
+		return false, nil
+	}
 	if !replace {
 		// A first key is approved by typing yes; the typed prefix is kept for a
 		// replaced (changed) key, which is the case worth slowing down for.
 		switch strings.ToLower(answer) {
 		case "y", "yes":
-			return false, nil
-		case "", "n", "no":
 			return true, nil
+		case "n", "no":
+			return false, errKeyRejected
 		}
 
-		return false, clierr.Newf(clierr.ExitFailure, "", "answer yes to trust the key, or press Enter to skip; nothing was trusted")
+		return false, clierr.Newf(clierr.ExitFailure, "", "answer yes to trust the key, or press Enter to leave it out; nothing was trusted")
 	}
-	if answer == "" {
-		return true, nil
-	}
-	if answer != expected {
+	if answer != strings.TrimPrefix(key, "SHA256:")[:fingerprintPrefixLength] {
 		return false, clierr.Newf(clierr.ExitFailure, "", "that is not the start of the key; nothing was trusted")
 	}
 
-	return false, nil
+	return true, nil
+}
+
+// confirmKeys asks about every key to check and returns the confirmed ones.
+// None means that nothing is to be trusted.
+func confirmKeys(f *cli.Factory, host api.Host, check []string, replace bool) ([]string, error) {
+	var confirmed []string
+	for _, key := range check {
+		ok, err := confirmKey(f, host, key, replace)
+		if errors.Is(err, errKeyRejected) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			confirmed = append(confirmed, key)
+		}
+	}
+
+	return confirmed, nil
+}
+
+// givenKeys are the keys named with --fingerprint, each once. Exactly these
+// are trusted, so each must be one the server saw, and a replacement needs at
+// least one that is not trusted yet.
+func givenKeys(host api.Host, observed, check, fingerprints []string) ([]string, error) {
+	var keys []string
+	replaces := false
+	for _, fingerprint := range fingerprints {
+		if !slices.Contains(observed, fingerprint) {
+			return nil, clierr.Detailed(clierr.ExitUsage,
+				fmt.Errorf("--fingerprint %s is not a key the server saw on %q", sanitize.Line(fingerprint), sanitize.Line(host.Metadata.Name)),
+				"the server saw: "+sanitize.Line(strings.Join(observed, ", ")), "machinarchy hosts show "+host.Metadata.Name)
+		}
+		replaces = replaces || slices.Contains(check, fingerprint)
+		if !slices.Contains(keys, fingerprint) {
+			keys = append(keys, fingerprint)
+		}
+	}
+	if len(keys) > 0 && !replaces {
+		return nil, clierr.Detailed(clierr.ExitUsage,
+			fmt.Errorf("%q already trusts every key passed with --fingerprint", sanitize.Line(host.Metadata.Name)),
+			"a replacement names a new key; the server saw: "+sanitize.Line(strings.Join(check, ", ")), "machinarchy hosts show "+host.Metadata.Name)
+	}
+
+	return keys, nil
+}
+
+// keysStaying are the keys to send after the questions: the confirmed ones,
+// and in a replacement also those already trusted that the host still shows.
+func keysStaying(host api.Host, observed, confirmed []string) []string {
+	var keys []string
+	for _, key := range observed {
+		if slices.Contains(confirmed, key) || slices.Contains(host.Spec.AccessTarget.Trust, key) {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
 }
 
 // needFingerprint is the error of a run that cannot ask.
@@ -263,12 +323,9 @@ func trustHost(command *cobra.Command, f *cli.Factory, client api.Client, host a
 	if err := shared.CheckProtectedConfirmation(f, env, protected); err != nil {
 		return err
 	}
-	for _, fingerprint := range fingerprints {
-		if !slices.Contains(check, fingerprint) {
-			return clierr.Detailed(clierr.ExitUsage,
-				fmt.Errorf("--fingerprint %s is not a key the server saw on %q", sanitize.Line(fingerprint), sanitize.Line(host.Metadata.Name)),
-				"the server saw: "+sanitize.Line(strings.Join(check, ", ")), "machinarchy hosts show "+host.Metadata.Name)
-		}
+	trust, err := givenKeys(host, observed, check, fingerprints)
+	if err != nil {
+		return err
 	}
 	if err := showKeys(command, host, check, replace); err != nil {
 		return err
@@ -281,13 +338,14 @@ func trustHost(command *cobra.Command, f *cli.Factory, client api.Client, host a
 		return err
 	}
 	if len(fingerprints) == 0 {
-		skipped, err := askKeyPrefix(f, host, check[0], replace)
+		confirmed, err := confirmKeys(f, host, check, replace)
 		if err != nil {
 			return err
 		}
-		if skipped {
+		if len(confirmed) == 0 {
 			return clierr.Newf(clierr.ExitFailure, "", "skipped; nothing was changed")
 		}
+		trust = keysStaying(host, observed, confirmed)
 	}
 	name := sanitize.Line(host.Metadata.Name)
 	if replace {
@@ -296,7 +354,7 @@ func trustHost(command *cobra.Command, f *cli.Factory, client api.Client, host a
 			return err
 		}
 	}
-	if _, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, observed, replace); err != nil {
+	if _, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, trust, replace); err != nil {
 		return fmt.Errorf("trust host %q: %w", name, staleHost(err))
 	}
 	id := "host.trusted"
@@ -305,6 +363,52 @@ func trustHost(command *cobra.Command, f *cli.Factory, client api.Client, host a
 	}
 
 	return shared.PrintMessage(command, f, msg.Get(id).With(msg.Vars{"host": name}))
+}
+
+// trustNewHost shows the keys the server saw and trusts them after the check.
+// trusted is false when the person skipped the question or there is nothing to ask.
+func trustNewHost(command *cobra.Command, f *cli.Factory, client api.Client, host *api.Host, plan *hostsAddPlan, o hostsAddOptions) (bool, error) {
+	_, check, err := keysToConfirm(*host, false)
+	if err != nil {
+		return false, err
+	}
+	name := sanitize.Line(plan.name)
+	later := "machinarchy hosts trust " + plan.name
+	if o.trustFingerprint != "" && !slices.Contains(check, o.trustFingerprint) {
+		return false, clierr.Detailed(clierr.ExitUsage,
+			fmt.Errorf("--trust-fingerprint %s is not a key the server saw on %q", sanitize.Line(o.trustFingerprint), name),
+			"the host is registered and waiting for key approval; the server saw: "+sanitize.Line(strings.Join(check, ", ")), later)
+	}
+	if o.trustFingerprint == "" && !f.Prompter().Interactive {
+		return false, nil
+	}
+	if err := showKeys(command, *host, check, false); err != nil {
+		return false, err
+	}
+	trust := []string{o.trustFingerprint}
+	if o.trustFingerprint == "" {
+		if err := shared.PrintMessageTo(command.ErrOrStderr(), f, msg.Get("host.fingerprint_note").With(msg.Vars{"endpoint": sanitize.Line(plan.endpoint)})); err != nil {
+			return false, err
+		}
+		trust, err = confirmKeys(f, *host, check, false)
+		if err != nil {
+			// The host stays registered but untrusted: say how to come back.
+			_, _ = fmt.Fprintf(command.ErrOrStderr(), "%s is registered but its key is not trusted yet.\nNext:  %s\n", name, later)
+
+			return false, err
+		}
+		if len(trust) == 0 {
+			return false, nil
+		}
+	}
+	trusted, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, trust, false)
+	if err != nil {
+		return false, fmt.Errorf("trust host %q: %w", name, staleHost(err))
+	}
+	*host = *trusted
+	err = shared.PrintMessageTo(command.ErrOrStderr(), f, msg.Get("host.waiting_ready").With(msg.Vars{"host": name}))
+
+	return true, err
 }
 
 // trustAllPending goes through the waiting hosts one at a time. Each key is
@@ -326,7 +430,7 @@ func trustAllPending(command *cobra.Command, f *cli.Factory, client api.Client, 
 	}
 	trusted, skipped := 0, 0
 	for _, host := range pending {
-		observed, check, err := keysToConfirm(host, false)
+		_, check, err := keysToConfirm(host, false)
 		if err != nil {
 			return err
 		}
@@ -340,16 +444,16 @@ func trustAllPending(command *cobra.Command, f *cli.Factory, client api.Client, 
 		if err := showKeys(command, host, check, false); err != nil {
 			return err
 		}
-		skip, err := askKeyPrefix(f, host, check[0], false)
+		confirmed, err := confirmKeys(f, host, check, false)
 		if err != nil {
 			return err
 		}
-		if skip {
+		if len(confirmed) == 0 {
 			skipped++
 
 			continue
 		}
-		if _, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, observed, false); err != nil {
+		if _, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, confirmed, false); err != nil {
 			return fmt.Errorf("trust host %q: %w", sanitize.Line(host.Metadata.Name), staleHost(err))
 		}
 		trusted++

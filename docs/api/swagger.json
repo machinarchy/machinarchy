@@ -11382,6 +11382,10 @@
                         "type": "string"
                     }
                 },
+                "reason": {
+                    "description": "why, one line of at most 200 characters; shown as the arguments are",
+                    "type": "string"
+                },
                 "retry": {
                     "$ref": "#/definitions/resource.RetrySpec"
                 },
@@ -13560,6 +13564,10 @@
                 "deadline": {
                     "type": "string"
                 },
+                "reason": {
+                    "description": "Reason says why, for whoever approves or reads the run later. It is set\nat submission and never changes. People write secrets into such fields,\nso it is shown only to who may see the arguments.",
+                    "type": "string"
+                },
                 "retry": {
                     "$ref": "#/definitions/resource.RetrySpec"
                 },
@@ -14216,6 +14224,17 @@
                 }
             }
         },
+        "resource.ScheduleRun": {
+            "type": "object",
+            "properties": {
+                "operationId": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.OperationState"
+                }
+            }
+        },
         "resource.ScheduleSpec": {
             "type": "object",
             "properties": {
@@ -14264,6 +14283,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/resource.ScheduleFiring"
+                        }
+                    ]
+                },
+                "lastRun": {
+                    "description": "LastRun is the latest run of the schedule that has ended. It is read from\nthe runs, not stored; a cancelled run does not count.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ScheduleRun"
                         }
                     ]
                 },

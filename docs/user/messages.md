@@ -78,6 +78,16 @@ machinarchy login {server}
 machinarchy tokens revoke NAME
 ```
 
+### `config.execution_off`
+
+Execution is off on this server, so nothing runs yet.
+
+*Next:*
+
+```text
+machinarchy runtime-config get
+```
+
 ### `host.added_no_connect`
 
 {host} added, but the server cannot connect to it{reason}.

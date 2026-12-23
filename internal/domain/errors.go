@@ -11,11 +11,14 @@ var (
 	// it are safe to show to users.
 	ErrInvalidInput         = errors.New("invalid input")
 	ErrAuthenticationFailed = errors.New("ssh authentication rejected: invalid credentials")
-	ErrConnectionTimeout    = errors.New("network timeout reached while dialing target server")
-	ErrConnectionRefused    = errors.New("target machine actively refused the network connection")
-	ErrNameNotResolved      = errors.New("the host name could not be resolved by DNS")
-	ErrServiceBusy          = errors.New("service is at capacity")
-	ErrTargetNotAllowed     = errors.New("target address is not permitted by the network policy")
+	// ErrSSHExtraQuestion is a password login that the server does not finish
+	// with the password alone.
+	ErrSSHExtraQuestion  = fmt.Errorf("%w: the server asked for more than the password, such as a one-time code", ErrAuthenticationFailed)
+	ErrConnectionTimeout = errors.New("network timeout reached while dialing target server")
+	ErrConnectionRefused = errors.New("target machine actively refused the network connection")
+	ErrNameNotResolved   = errors.New("the host name could not be resolved by DNS")
+	ErrServiceBusy       = errors.New("service is at capacity")
+	ErrTargetNotAllowed  = errors.New("target address is not permitted by the network policy")
 	// ErrAuditAnchorStale refuses an audit prune while the external anchor is
 	// behind (MACHINARCHY_AUDIT_ANCHOR_REQUIRED, ADR-063).
 	ErrAuditAnchorStale = errors.New("the audit anchor is behind: wait for the sink to acknowledge the newest events, then retry")

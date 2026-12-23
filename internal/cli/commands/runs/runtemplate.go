@@ -80,7 +80,7 @@ func executeTemplate(command *cobra.Command, f *cli.Factory, o *shared.RunOption
 	if o.Retry > 0 {
 		run.Retry = &api.RetrySpec{MaxAttempts: o.Retry, BackoffSeconds: o.RetryBackoffSeconds}
 	}
-	request := &shared.RunRequest{Rule: rule, Title: "Run on", EnvName: envName, EnvTotal: envTotal, IdempotencyKey: o.IdempotencyKey,
+	request := &shared.RunRequest{Rule: rule, Title: "Run on", EnvName: envName, EnvTotal: envTotal, IdempotencyKey: o.IdempotencyKey, Reason: o.Reason,
 		Run: run, Note: fmt.Sprintf("(template %s, revision %d)", sanitize.Line(template.Name), revision.Number),
 		Template: &api.TemplateRun{Ref: template.ID, Revision: revision.Number, Values: values, Detach: detached}}
 	if o.TimeoutSet {

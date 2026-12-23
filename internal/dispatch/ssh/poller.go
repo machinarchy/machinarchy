@@ -268,9 +268,9 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	}
 	if pollErr != nil {
 		p.a.sink.Metrics.Polls.WithLabelValues("unreachable").Inc()
-		// A changed host key looks like an unreachable host from here; have
-		// the Control Manager look at the Host (AUDIT G-13C-01).
-		p.a.recheckAfterHostKeyFailure(ctx, hk.workspace, hk.host, pollErr)
+		// Have the Control Manager look at the Host: it is unreachable or its
+		// host key changed (AUDIT G-13C-01).
+		p.a.recheckAfterConnectionFailure(ctx, hk.workspace, hk.host, pollErr)
 	} else {
 		p.a.sink.Metrics.Polls.WithLabelValues("ok").Inc()
 	}

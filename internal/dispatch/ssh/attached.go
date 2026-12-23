@@ -148,7 +148,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 			// Only an unfinished upload may go better next time.
 			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
 		}
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
 		class := resource.ErrorClassRemoteExecutionFailed
 		if named := connectionErrorClass(err); !launched || (refusedBeforeSending(err) && named != resource.ErrorClassConnectionFailed) {
 			class = named
@@ -158,6 +158,14 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 		}
 		return failed(class, transientFailure(err))
 	}
+	// Everything below has a time limit: it starts with a free SSH slot.
+	hold, release, err := a.reserveSlot(ctx, key, op)
+	if err != nil {
+		state, stored := notStarted(ctx, err)
+		return state, stored, false
+	}
+	defer release()
+	ctx = hold(ctx)
 	// The upload has its own bound and is not part of the task's timeout.
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
 		if ctx.Err() != nil {

@@ -66,7 +66,7 @@ type Reconciliation struct {
 }
 
 const (
-	defaultSSHHostCheckSeconds = 7 * 24 * 60 * 60
+	defaultSSHHostCheckSeconds = 10 * 60
 	minSSHHostCheckSeconds     = 300
 	maxSSHHostCheckSeconds     = 30 * 24 * 60 * 60
 )
@@ -82,9 +82,9 @@ func (r Reconciliation) SSHHostCheckInterval() time.Duration {
 type SSH struct {
 	ConnectTimeoutSeconds int `json:"connectTimeoutSeconds"`
 	MaxConcurrent         int `json:"maxConcurrent"`
-	// KeepaliveSeconds is how often an attached run's session is checked.
-	// 0, the default, sends nothing.
-	KeepaliveSeconds int      `json:"keepaliveSeconds,omitempty"`
+	// KeepaliveSeconds is how often the session of a command is checked. 0 is
+	// off; nil, as in revisions stored before 0 was written, means the default.
+	KeepaliveSeconds *int     `json:"keepaliveSeconds,omitempty"`
 	AllowedCIDRs     []string `json:"allowedCIDRs"`
 	DeniedCIDRs      []string `json:"deniedCIDRs"`
 	AllowedPorts     []int    `json:"allowedPorts"`
@@ -106,6 +106,7 @@ const (
 	defaultTargetLeaseSeconds = 2 * 60
 	minTargetLeaseSeconds     = 30
 	maxTargetLeaseSeconds     = 15 * 60
+	defaultKeepaliveSeconds   = 30
 	minKeepaliveSeconds       = 10
 	maxKeepaliveSeconds       = 5 * 60
 )
@@ -118,8 +119,13 @@ func (o Operations) TargetLease() time.Duration {
 	return time.Duration(o.TargetLeaseSeconds) * time.Second
 }
 
-// Keepalive is the keepalive interval; 0 is off.
-func (s SSH) Keepalive() time.Duration { return time.Duration(s.KeepaliveSeconds) * time.Second }
+// Keepalive is the effective interval of KeepaliveSeconds; 0 is off.
+func (s SSH) Keepalive() time.Duration {
+	if s.KeepaliveSeconds == nil {
+		return defaultKeepaliveSeconds * time.Second
+	}
+	return time.Duration(*s.KeepaliveSeconds) * time.Second
+}
 
 type Logging struct {
 	Level string `json:"level"`
@@ -174,11 +180,12 @@ type Repository interface {
 }
 
 func Defaults() Config {
+	keepalive := defaultKeepaliveSeconds
 	return Config{SchemaVersion: SchemaVersion,
 		ControlManager: ControlManager{Workers: 4, ResyncSeconds: 300},
 		WorkQueue:      WorkQueue{Capacity: 1024, RetryBaseSeconds: 1, RetryMaxSeconds: 300, RatePerSecond: 20},
 		Reconciliation: Reconciliation{TimeoutSeconds: 30, ManagedHostResyncSeconds: 300, SSHHostCheckSeconds: defaultSSHHostCheckSeconds},
-		SSH:            SSH{ConnectTimeoutSeconds: 10, MaxConcurrent: 32, AllowedCIDRs: []string{}, DeniedCIDRs: []string{}, AllowedPorts: []int{}, AllowPrivate: false},
+		SSH:            SSH{ConnectTimeoutSeconds: 10, MaxConcurrent: 32, KeepaliveSeconds: &keepalive, AllowedCIDRs: []string{}, DeniedCIDRs: []string{}, AllowedPorts: []int{}, AllowPrivate: false},
 		Operations:     Operations{Enabled: false, Workers: 2, TimeoutSeconds: 300, TargetLeaseSeconds: defaultTargetLeaseSeconds, AllowedPrograms: []string{}},
 		Logging:        Logging{Level: "info"}, Features: Features{SignupEnabled: false}}
 }
@@ -203,7 +210,7 @@ func (c Config) Validate() error {
 	if c.SSH.ConnectTimeoutSeconds < 1 || c.SSH.ConnectTimeoutSeconds > 300 || c.SSH.MaxConcurrent < 1 || c.SSH.MaxConcurrent > 10000 {
 		return fmt.Errorf("%w: SSH values out of bounds", ErrInvalid)
 	}
-	if s := c.SSH.KeepaliveSeconds; s != 0 && (s < minKeepaliveSeconds || s > maxKeepaliveSeconds) {
+	if s := c.SSH.KeepaliveSeconds; s != nil && *s != 0 && (*s < minKeepaliveSeconds || *s > maxKeepaliveSeconds) {
 		return fmt.Errorf("%w: ssh.keepaliveSeconds must be 0 (off) or between %d and %d", ErrInvalid, minKeepaliveSeconds, maxKeepaliveSeconds)
 	}
 	if s := c.Operations.TargetLeaseSeconds; s != 0 && (s < minTargetLeaseSeconds || s > maxTargetLeaseSeconds) {

@@ -34,6 +34,7 @@ func (s *OperationService) GetOperation(ctx context.Context, principal domain.Pr
 func redactOperation(op *resource.Operation) *resource.Operation {
 	redacted := *op
 	redacted.Spec.Task = op.Spec.Task.Redacted()
+	redacted.Spec.Reason = ""
 	redacted.Status.Targets = make([]resource.OperationTarget, len(op.Status.Targets))
 	for i, target := range op.Status.Targets {
 		if target.Result != nil {

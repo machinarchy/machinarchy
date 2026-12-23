@@ -334,6 +334,15 @@ func (f *Factory) Confirm(prompt string) (bool, error) {
 // revoked. --yes does not answer it: removing a thing is confirmed by naming
 // it, on a terminal by typing it and in a script with --confirm NAME.
 func (f *Factory) ConfirmTyped(what, name string) error {
+	return f.confirmNamed(what, name, "removing something is confirmed by naming it")
+}
+
+// ConfirmWidening is ConfirmTyped for a change that allows much more.
+func (f *Factory) ConfirmWidening(what, name string) error {
+	return f.confirmNamed(what, name, "allowing this much is confirmed by naming it")
+}
+
+func (f *Factory) confirmNamed(what, name, why string) error {
 	if given := f.ConfirmName(); given != "" {
 		if given == name {
 			return nil
@@ -345,7 +354,7 @@ func (f *Factory) ConfirmTyped(what, name string) error {
 	if f.config.NoInput() || !f.interactive() {
 		return clierr.Detailed(clierr.ExitUsage,
 			fmt.Errorf("this needs confirmation, and --yes is not enough here (%s)", what),
-			"removing something is confirmed by naming it", "--confirm "+name)
+			why, "--confirm "+shellQuote(name))
 	}
 
 	if _, err := fmt.Fprintf(f.Streams.ErrOut, "%s\nType %q to confirm: ", what, name); err != nil {

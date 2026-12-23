@@ -87,7 +87,7 @@ var errHostKeyCaptured = errors.New("sshclient: host key captured")
 // ScanHostKeys returns the host's public keys, one per supported algorithm
 // family. It stops every handshake right after the server proves possession
 // of its host key, before authentication, so no credential is ever sent.
-// Only params.IP, Port and Dialer are used; the egress policy applies as
+// Only params.IP, Port, Dialer and HandshakeTimeout are used; the egress policy applies as
 // for any connection.
 func ScanHostKeys(ctx context.Context, params DialParams) ([]ssh.PublicKey, error) {
 	if ctx == nil {
@@ -167,7 +167,8 @@ func scanOne(ctx context.Context, params DialParams, algorithms []string) (ssh.P
 		stop()
 		_ = netConn.Close()
 	}()
-	deadline := time.Now().Add(handshakeTimeout)
+	limit := params.handshakeLimit()
+	deadline := time.Now().Add(limit)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
@@ -182,7 +183,7 @@ func scanOne(ctx context.Context, params DialParams, algorithms []string) (ssh.P
 			captured = key
 			return errHostKeyCaptured
 		},
-		Timeout: handshakeTimeout,
+		Timeout: limit,
 	}
 	conn, _, _, err := ssh.NewClientConn(netConn, addr, config)
 	if conn != nil {

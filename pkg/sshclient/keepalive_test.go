@@ -29,7 +29,7 @@ func (c silentConn) Write(p []byte) (int, error) {
 }
 
 func TestKeepalive(t *testing.T) {
-	const interval = 50 * time.Millisecond
+	const interval = 100 * time.Millisecond
 	silent := &atomic.Bool{}
 	dialer := func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := loopbackDialer(ctx, network, address)
@@ -52,7 +52,9 @@ func TestKeepalive(t *testing.T) {
 	})
 
 	t.Run("an unanswered keepalive ends the session without an exit status", func(t *testing.T) {
+		var cut time.Time
 		server := sshtest.Start(t, sshtest.Options{Password: serverPassword, Exec: func(ctx context.Context, _ string, _ io.Writer) int {
+			cut = time.Now()
 			silent.Store(true)
 			<-ctx.Done()
 			return 0
@@ -63,6 +65,10 @@ func TestKeepalive(t *testing.T) {
 		_, err := ExecuteRemoteCommand(ctx, params, "block")
 		if err == nil || ctx.Err() != nil {
 			t.Fatalf("error = %v, context = %v", err, ctx.Err())
+		}
+		// Four intervals at most; the rest is room for a busy computer.
+		if took := time.Since(cut); took < keepaliveMissed*interval-interval/2 || took > 8*interval {
+			t.Fatalf("the session ended %v after the cut, want three to four intervals of %v", took, interval)
 		}
 		var missing *ssh.ExitMissingError
 		if !errors.As(err, &missing) {

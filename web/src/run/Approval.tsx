@@ -49,6 +49,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         {starter ? "Asked by you · " : asker && `Asked by ${visible(asker)} · `}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
         {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
       </p>
+      {operation.spec?.reason && <p>Reason: {visible(operation.spec.reason)}</p>}
       {!canSee ? (
         <p className="small muted">What would run is shown to operators and owners.</p>
       ) : task?.name === APPLY ? (

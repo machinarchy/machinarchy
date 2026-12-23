@@ -136,9 +136,9 @@ func NewSchedulesCommand(f *cli.Factory) *cobra.Command {
 			return listSchedules(command, f)
 		},
 	}
-	command.AddCommand(newScheduleShowCommand(f), newScheduleCreateCommand(f), newScheduleUpdateCommand(f),
+	command.AddCommand(newScheduleShowCommand(f), newScheduleCreateCommand(f), newScheduleUpdateCommand(f), newScheduleRunCommand(f),
 		newScheduleEnableCommand(f), newScheduleDisableCommand(f), newScheduleDeleteCommand(f))
-	shared.CompleteChildren(command, completeScheduleNames(f), "show", "update", "enable", "disable", "delete")
+	shared.CompleteChildren(command, completeScheduleNames(f), "show", "run", "update", "enable", "disable", "delete")
 
 	return command
 }

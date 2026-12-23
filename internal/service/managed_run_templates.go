@@ -40,6 +40,7 @@ type TemplateRunRequest struct {
 	Concurrency       int
 	Retry             *resource.RetrySpec
 	RetryOf           resource.ID
+	Reason            string
 }
 
 func (s *RunTemplateService) authorizeRunTemplates(principal domain.Principal, permission domain.Permission) error {
@@ -197,7 +198,7 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 	}
 
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs,
-		TaskRequest{Task: resource.ExecTask(argv, run.Detach, timeout), Concurrency: concurrency, Retry: retry})
+		TaskRequest{Task: resource.ExecTask(argv, run.Detach, timeout), Concurrency: concurrency, Retry: retry, Reason: request.Reason})
 	if err != nil {
 		return nil, err
 	}

@@ -115,7 +115,7 @@ func (c *HostController) SetProbeStaleness(bound time.Duration) {
 func (c *HostController) SetSSHCheckInterval(interval time.Duration) { c.sshInterval = interval }
 
 // Requested records that an event, not the resync, queued the Host: a run's
-// host-key failure or a changed Access Profile must not wait for the interval.
+// connection failure or a changed Access Profile must not wait for the interval.
 // It is held in memory, so a crash before the check leaves the Host to its
 // interval.
 func (c *HostController) Requested(key ResourceKey) {

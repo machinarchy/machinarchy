@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -53,6 +54,10 @@ type DialParams struct {
 	// host key fingerprints (one per key algorithm the host offers).
 	ExpectedFingerprint string
 	TrustedFingerprints []string
+	// TrustedKeyTypes are the types known to belong to trusted keys, such as
+	// "ssh-ed25519". They are asked for first, and another key of such a type
+	// is a changed key. Without them every type is tried until one matches.
+	TrustedKeyTypes []string
 	// HostCertAuthorities, when set, also accept a host certificate signed by
 	// one of these keys for the dialed host name.
 	HostCertAuthorities []ssh.PublicKey
@@ -65,8 +70,18 @@ type DialParams struct {
 	// command runs. The connection is closed when a request cannot be sent or
 	// stays unanswered for keepaliveMissed intervals.
 	Keepalive time.Duration
+	// HandshakeTimeout bounds the key exchange and the login of one
+	// connection; zero means 10 seconds. ctx bounds them too.
+	HandshakeTimeout time.Duration
 	// Stdin, when set, is the command's standard input.
 	Stdin io.Reader
+}
+
+func (p DialParams) handshakeLimit() time.Duration {
+	if p.HandshakeTimeout > 0 {
+		return p.HandshakeTimeout
+	}
+	return handshakeTimeout
 }
 
 // keepaliveMissed is how many intervals a keepalive may stay unanswered.
@@ -217,6 +232,8 @@ func ExitStatus(err error) (int, bool) {
 	return 0, false
 }
 
+// dial opens an authenticated connection. A connection that was lost before the
+// host key was accepted is tried again (retry.go).
 func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 	if ctx == nil {
 		return nil, nil, fmt.Errorf("%w: context is required", domain.ErrInvalidInput)
@@ -233,13 +250,22 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 		return nil, nil, err
 	}
 	addr := net.JoinHostPort(strings.TrimSpace(params.IP), strconv.Itoa(params.Port))
+	return dialTrusted(ctx, params, addr, auth)
+}
+
+// dialOnce makes one connection, asking for a host key of one of algorithms
+// (nil means the library's own list). The failure says whether another one may be
+// made; it is final from the moment the host key was accepted, because a
+// credential may have been sent since.
+func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.AuthMethod, algorithms []string) (*ssh.Client, func(), failure, error) {
 	dialContext := params.Dialer
 	if dialContext == nil {
 		dialContext = netpolicy.Default().DialContext
 	}
 	netConn, err := dialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, nil, classifyNetworkError(ctx, err)
+		classified := classifyNetworkError(ctx, err)
+		return nil, nil, connectFailure(classified), classified
 	}
 
 	stopCancellation := context.AfterFunc(ctx, func() { _ = netConn.Close() })
@@ -247,52 +273,46 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 		stopCancellation()
 		_ = netConn.Close()
 	}
-	deadline := time.Now().Add(handshakeTimeout)
+	limit := params.handshakeLimit()
+	deadline := time.Now().Add(limit)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
 
 	if err := netConn.SetDeadline(deadline); err != nil {
 		cleanupConn()
-		return nil, nil, preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
+		return nil, nil, failureFinal, preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
 	}
 
+	var hostKeyAccepted atomic.Bool
+	checkHostKey := hostKeyCallback(params)
 	clientConfig := &ssh.ClientConfig{
-		User:            params.Username,
-		Auth:            auth,
-		HostKeyCallback: hostKeyCallback(params),
-		Timeout:         handshakeTimeout,
+		User:              params.Username,
+		Auth:              auth,
+		HostKeyAlgorithms: algorithms,
+		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+			err := checkHostKey(hostname, remote, key)
+			if err == nil {
+				hostKeyAccepted.Store(true)
+			}
+			return err
+		},
+		Timeout: limit,
 	}
 	sshConn, channels, requests, err := ssh.NewClientConn(netConn, addr, clientConfig)
 	if err != nil {
 		cleanupConn()
-		var unknownKey *domain.ErrHostKeyUnknown
-		if errors.As(err, &unknownKey) {
-			return nil, nil, unknownKey
+		failed := failureFinal
+		if !hostKeyAccepted.Load() && isDrop(err) {
+			failed = failureDropped
 		}
-		if strings.Contains(err.Error(), "unable to authenticate") {
-			return nil, nil, domain.ErrAuthenticationFailed
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, nil, ctxErr
-		}
-		// The connection deadline is the context deadline, so a read timeout can
-		// surface a moment before the context reports it; report it as the
-		// deadline it is rather than as an opaque negotiation failure.
-		var netErr net.Error
-		if errors.As(err, &netErr) && netErr.Timeout() {
-			if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
-				return nil, nil, context.DeadlineExceeded
-			}
-			return nil, nil, domain.ErrConnectionTimeout
-		}
-		return nil, nil, fmt.Errorf("negotiate SSH connection to %s: %w", addr, err)
+		return nil, nil, failed, handshakeError(ctx, addr, err)
 	}
 	// The handshake deadline must not constrain the lifetime of the session.
 	if err := netConn.SetDeadline(time.Time{}); err != nil {
 		_ = sshConn.Close()
 		cleanupConn()
-		return nil, nil, preferContextError(ctx, fmt.Errorf("clear SSH handshake deadline: %w", err))
+		return nil, nil, failureFinal, preferContextError(ctx, fmt.Errorf("clear SSH handshake deadline: %w", err))
 	}
 
 	client := ssh.NewClient(sshConn, channels, requests)
@@ -300,7 +320,35 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 		_ = client.Close()
 		cleanupConn()
 	}
-	return client, cleanup, nil
+	return client, cleanup, failureFinal, nil
+}
+
+// handshakeError gives a failed handshake the reason callers tell apart.
+func handshakeError(ctx context.Context, addr string, err error) error {
+	var unknownKey *domain.ErrHostKeyUnknown
+	if errors.As(err, &unknownKey) {
+		return unknownKey
+	}
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return domain.ErrSSHExtraQuestion
+	}
+	if errors.Is(err, errPasswordUsed) || strings.Contains(err.Error(), "unable to authenticate") {
+		return domain.ErrAuthenticationFailed
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	// The connection deadline is the context deadline, so a read timeout can
+	// surface a moment before the context reports it; report it as the
+	// deadline it is rather than as an opaque negotiation failure.
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			return context.DeadlineExceeded
+		}
+		return domain.ErrConnectionTimeout
+	}
+	return fmt.Errorf("negotiate SSH connection to %s: %w", addr, err)
 }
 
 // preferContextError reports the context's error in place of err when the
@@ -320,7 +368,7 @@ func authMethods(params DialParams) ([]ssh.AuthMethod, error) {
 		if params.SecretData == "" {
 			return nil, fmt.Errorf("%w: SSH password is required", domain.ErrInvalidInput)
 		}
-		return []ssh.AuthMethod{ssh.Password(params.SecretData)}, nil
+		return passwordMethods(params.SecretData), nil
 	case AuthPrivateKey:
 		if params.SecretData == "" {
 			return nil, fmt.Errorf("%w: SSH private key is required", domain.ErrInvalidInput)

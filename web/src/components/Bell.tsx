@@ -3,8 +3,9 @@
 // because the exact command is not in sight.
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { Host, Me } from "../api";
+import type { Host, Me, Schedule } from "../api";
 import { taskName } from "../run/states";
+import { scheduleProblem } from "../schedules";
 import type { useWaiting } from "../run/waiting";
 import { ago, compareHosts, hostState, keyPending, shortReason, type LampState } from "../status";
 import { visible } from "../visible";
@@ -16,11 +17,12 @@ interface Props {
   hosts: Host[];
   hostsQuery: { isPending: boolean; error: Error | null; refetch: () => unknown };
   waiting: ReturnType<typeof useWaiting>;
+  schedulesQuery: { data?: Schedule[]; isPending: boolean; error: Error | null; refetch: () => unknown };
   onTrust: (hostId: string) => void;
   onClose: () => void;
 }
 
-export function Bell({ me, hosts, hostsQuery, waiting, onTrust, onClose }: Props) {
+export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, onClose }: Props) {
   const needy = hosts.filter((h) => hostState(h).needsYou).sort(compareHosts);
   const { runs, rollouts, workflows, enforcement } = waiting;
   const lists = [
@@ -29,10 +31,17 @@ export function Bell({ me, hosts, hostsQuery, waiting, onTrust, onClose }: Props
     { what: "rollouts", ...rollouts },
     { what: "workflow runs", ...workflows },
     { what: "enforcement", ...enforcement },
+    { what: "schedules", ...schedulesQuery },
   ];
-  const [hostList, ...approvalLists] = lists;
+  const [hostList, ...rest] = lists;
+  const approvalLists = rest.slice(0, -1);
+  const scheduleList = rest[rest.length - 1];
+  const broken = (schedulesQuery.data ?? []).flatMap((s) => {
+    const problem = scheduleProblem(s);
+    return problem ? [{ id: s.id, name: s.name, ...problem }] : [];
+  });
   const unchecked = !!(workflows.data?.truncated || enforcement.data?.truncated);
-  const total = needy.length + waiting.forYou;
+  const total = needy.length + waiting.forYou + broken.length;
   const quiet = total === 0 && !unchecked && lists.every((l) => !l.error);
   const loading = lists.some((l) => l.isPending);
 
@@ -69,6 +78,28 @@ export function Bell({ me, hosts, hostsQuery, waiting, onTrust, onClose }: Props
           <Failed lists={[hostList]} />
           {needy.slice(0, SHOWN).map((host) => (
             <HostRow key={host.metadata.id} host={host} owner={me.role === "owner"} onTrust={onTrust} onClose={onClose} />
+          ))}
+        </Group>
+      )}
+      {(broken.length > 0 || scheduleList.error) && (
+        <Group name="Schedules" count={broken.length} to="/schedules" noun={["schedule", "schedules"]} onClose={onClose}>
+          <Failed lists={[scheduleList]} />
+          {broken.slice(0, SHOWN).map((s) => (
+            <div key={s.id} className="bell-row needs">
+              <Eyes lamp={s.runId ? "danger" : "attention"} />
+              <div className="bell-text">
+                <div className="bell-name mono">{visible(s.name)}</div>
+                <div className="small muted">{visible(s.text)}</div>
+              </div>
+              <Link
+                to={s.runId ? `/runs/${s.runId}` : "/schedules"}
+                className="btn btn-sm"
+                aria-label={s.runId ? `Open the failed run of ${visible(s.name)}` : `See the schedule ${visible(s.name)}`}
+                onClick={onClose}
+              >
+                {s.runId ? "Open the run" : "See"}
+              </Link>
+            </div>
           ))}
         </Group>
       )}

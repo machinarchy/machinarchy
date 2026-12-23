@@ -51,6 +51,7 @@ beforeEach(() => {
     "/api/v1/me": { id: 1, username: "maria", role: "owner" },
     "/api/v1/environments": [],
     "/api/v1/managed/hosts?limit=100": { items: [] },
+    "/api/v1/managed/schedules?limit=100": { items: [] },
     [WORKFLOWS]: { items: [] },
     [ASSIGNMENTS]: { items: [] },
     [ROLLOUTS]: { items: [] },

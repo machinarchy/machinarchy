@@ -34,6 +34,7 @@ type RunOptions struct {
 	TemplateRevision                 uint64
 	Params                           []string
 	IdempotencyKey                   string
+	Reason                           string
 	Force                            bool
 	Limit                            int
 	Detach, NoWait, NoGroups         bool
@@ -68,7 +69,7 @@ const (
 // allowedFlags are the flags each mode accepts; any other flag the person set
 // is refused rather than ignored.
 var allowedFlags = map[string][]string{
-	ModeExecute: {"on", "group", "except", "do", "input-json", "template", "revision", "param", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
+	ModeExecute: {"on", "group", "except", "do", "input-json", "reason", "template", "revision", "param", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 	ModeList:    {"state", "host", "limit"},
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	ModeHost:    {"host", "stream", "raw", "follow"},

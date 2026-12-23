@@ -62,15 +62,13 @@ The execution policy allows commands, not just programs (D-11). Each entry is a 
 
 A refused command gets HTTP 403 with code `execution_not_allowed`. The message names the program and its allowed entries, never the arguments.
 
-To change the policy on a running deployment, an owner publishes a new runtime configuration revision. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration:
+To allow one more entry on a running deployment, an owner signs in and runs:
 
 ```sh
-curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" |
-  jq '{expectedRevision: .revision, changeNote: "allow systemctl is-active",
-       config: (.config | .operations.allowedPrograms += ["systemctl is-active {unit}"])}' |
-  curl -s -X PUT https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" \
-    -H 'Content-Type: application/json' --data-binary @- | jq '{revision, allowed: .config.operations.allowedPrograms}'
+machinarchy runtime-config allow "systemctl is-active {unit}"
 ```
+
+It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
@@ -255,9 +253,9 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `workQueue.capacity`, `retryBaseSeconds`, `retryMaxSeconds`, `ratePerSecond` | Reconcile queue and its retry and rate limits |
 | `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
 | `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
-| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
-| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
-| `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
+| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 600, 10 minutes; 300–2592000) |
+| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | Time to open the TCP connection, and then for the SSH key exchange and login; concurrent SSH sessions |
+| `ssh.keepaliveSeconds` | Keepalive on the SSH session of a command (default 30; 0 is off; 10–300) |
 | `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
 | `operations.workers`, `operations.timeoutSeconds` | No effect: validated and stored, but nothing reads them. For parallel Operations use `controlManager.workers`; a task without its own timeout gets its task type's default |
 

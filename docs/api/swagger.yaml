@@ -905,6 +905,10 @@ definitions:
         items:
           type: string
         type: array
+      reason:
+        description: why, one line of at most 200 characters; shown as the arguments
+          are
+        type: string
       retry:
         $ref: '#/definitions/resource.RetrySpec'
       retryOf:
@@ -2512,6 +2516,12 @@ definitions:
         type: integer
       deadline:
         type: string
+      reason:
+        description: |-
+          Reason says why, for whoever approves or reads the run later. It is set
+          at submission and never changes. People write secrets into such fields,
+          so it is shown only to who may see the arguments.
+        type: string
       retry:
         $ref: '#/definitions/resource.RetrySpec'
       retryOf:
@@ -2955,6 +2965,13 @@ definitions:
       scheduledFor:
         type: string
     type: object
+  resource.ScheduleRun:
+    properties:
+      operationId:
+        type: string
+      state:
+        $ref: '#/definitions/resource.OperationState'
+    type: object
   resource.ScheduleSpec:
     properties:
       concurrency:
@@ -2992,6 +3009,12 @@ definitions:
         - $ref: '#/definitions/resource.ScheduleFiring'
         description: LastFiring is the last time the schedule was due and what came
           of it.
+      lastRun:
+        allOf:
+        - $ref: '#/definitions/resource.ScheduleRun'
+        description: |-
+          LastRun is the latest run of the schedule that has ended. It is read from
+          the runs, not stored; a cancelled run does not count.
       nextFireAt:
         description: NextFireAt is absent while the schedule is disabled.
         type: string

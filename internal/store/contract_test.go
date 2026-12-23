@@ -262,6 +262,7 @@ var contractTests = []struct {
 	{"schedules", testSchedules},
 	{"run templates", testRunTemplates},
 	{"schedule firing is written once", testScheduleFiring},
+	{"a schedule says how its last run ended", testScheduleLastRun},
 	{"concurrent schedule creation keeps the limit", testScheduleLimitRace},
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -96,6 +97,10 @@ type OperationSpec struct {
 	// RetryOf is the finished run this one runs again on hosts that did not
 	// succeed there. It records provenance and grants nothing.
 	RetryOf ID `json:"retryOf,omitempty"`
+	// Reason says why, for whoever approves or reads the run later. It is set
+	// at submission and never changes. People write secrets into such fields,
+	// so it is shown only to who may see the arguments.
+	Reason string `json:"reason,omitempty"`
 	// Concurrency and Retry say how targets are scheduled; the task table
 	// says which tasks take them.
 	Concurrency int        `json:"concurrency,omitempty"`
@@ -204,6 +209,9 @@ func NewOperation(workspaceID domain.WorkspaceID, actor ActorRef, spec Operation
 		spec.Retry = &retry
 	}
 	spec.Targets = append([]OperationTargetSpec(nil), spec.Targets...)
+	if spec.Reason, err = normalizeReason(spec.Reason); err != nil {
+		return nil, err
+	}
 	op := &Operation{ID: id, WorkspaceID: workspaceID, CreatedBy: actor,
 		Revision: 1, CreatedAt: now.UTC(), Spec: spec, Status: OperationStatus{State: OperationQueued}}
 	for _, target := range spec.Targets {
@@ -547,4 +555,23 @@ func sanitizeOutput(value string, limit int) string {
 		}
 	}
 	return strings.TrimRight(value, " ")
+}
+
+// MaxRunReason is how long the reason of a run may be, in characters.
+const MaxRunReason = 200
+
+// normalizeReason trims a reason and keeps it to one bounded line. Text that
+// only looks harmful, such as markup or right-to-left marks, is the reader's
+// to show safely.
+func normalizeReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	switch {
+	case !utf8.ValidString(reason):
+		return "", fmt.Errorf("%w: a reason must be UTF-8 text", ErrInvalidResource)
+	case utf8.RuneCountInString(reason) > MaxRunReason:
+		return "", fmt.Errorf("%w: a reason is at most %d characters", ErrInvalidResource, MaxRunReason)
+	case strings.ContainsFunc(reason, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }):
+		return "", fmt.Errorf("%w: a reason is one line without control characters", ErrInvalidResource)
+	}
+	return reason, nil
 }

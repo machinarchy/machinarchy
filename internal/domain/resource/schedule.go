@@ -55,6 +55,15 @@ type ScheduleStatus struct {
 	SuspendedReason string     `json:"suspendedReason,omitempty"`
 	// LastFiring is the last time the schedule was due and what came of it.
 	LastFiring *ScheduleFiring `json:"lastFiring,omitempty"`
+	// LastRun is the latest run of the schedule that has ended. It is read from
+	// the runs, not stored; a cancelled run does not count.
+	LastRun *ScheduleRun `json:"lastRun,omitempty"`
+}
+
+// ScheduleRun says how a run of a schedule ended.
+type ScheduleRun struct {
+	OperationID ID             `json:"operationId"`
+	State       OperationState `json:"state"`
 }
 
 // Schedule creates Operations on a timetable (ADR-073).
