@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Two files of phase 132 are back under the size limit
+
+- **What:** the query-parameter helpers moved from `managedresource/handler.go` to `query.go`, and the list of waiting runs from `home/home.go` to `waiting.go`. No behaviour change.
+- **Why:** 132.5 and 132.6 pushed both files over the limit of `TestNoFileExceedsSizeLimit`; their checks did not run that test. The full run at the end of the phase found it.
+- **Checks:** `make fmt-check tidy-check vet lint test-race test-postgres shellcheck test-hooks build-cli-cross smoke test-ha test-web vuln`. `test-race` failed only on the size limit; after the move `-race` passed again on `internal`, `internal/cli/...` and `internal/transport/http/...`, with `lint`, `vuln` and `api-docs` (no change). `make gosec` still reports the known 2 G101 and 1 G404 (CI uses lint, which passes).
+
 ## 2026-12-23 — Settings shows a protected environment with a lock (132.15)
 
 - **What:** the Environments table shows a lock and "Protected", or plain "Not protected", instead of a yellow or grey lamp (ADR-113 §4).
