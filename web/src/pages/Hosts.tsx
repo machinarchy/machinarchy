@@ -108,7 +108,7 @@ export function Hosts() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const view = views[params.get("view") ?? "all"] ? (params.get("view") ?? "all") : "all";
   const shown = hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts);
-  const selected = hosts.filter((h) => picked.has(h.metadata.id));
+  const selected = hosts.filter((h) => picked.has(h.metadata.id)).sort(compareHosts);
   const toggle = (id: string) =>
     setPicked((before) => {
       const after = new Set(before);

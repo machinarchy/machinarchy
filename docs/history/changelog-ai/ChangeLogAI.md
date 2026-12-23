@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Selected hosts keep the table's order (123.1b)
+
+- **Web UI:** the bar "N selected", the chips, "Will run on" and the "Add a host" list of the Run window follow the order of the Hosts table (needs you first, then by name). Before, they followed the API or the order of picking. A run started in the window now sends its hosts in that order.
+- **Unchanged:** the run page shows the order the run was submitted with, so runs from the CLI, the API or a schedule keep the caller's order, and an old run does not reorder when a host's state changes. The Approvals page lists no host names.
+- **Checked:** the new test failed before the fix; `npm --prefix web test` and `npm --prefix web run build` pass. Not looked at in a browser.
+
 ## 2026-12-23 — The new Run window in the design
 
 - **Design:** `docs/design/` gets 17 screens (version `1798020321-a8db`): the Run window as what, where and how; choosing hosts; waiting, running and done in the same window; and every form of the approval box.

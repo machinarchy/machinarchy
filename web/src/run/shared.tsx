@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ApiError, type Environment, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
-import { hostState, via } from "../status";
+import { compareHosts, hostState, via } from "../status";
 
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
@@ -53,6 +53,7 @@ export function HostPicker({
         <option value="">Add a host…</option>
         {hosts
           .filter((h) => !hostIds.includes(h.metadata.id))
+          .sort(compareHosts)
           .map((h) => (
             <option key={h.metadata.id} value={h.metadata.id}>
               {h.metadata.name}
