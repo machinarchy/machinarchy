@@ -356,6 +356,7 @@ machinarchy schedules                                      # NAME CRON ZONE STAT
 machinarchy schedules create backup --cron '0 3 * * *' --on db-01 -- /opt/backup/run.sh
 machinarchy schedules create check --cron '*/15 * * * *' --on tier=web --max-targets 10 -- systemctl is-active nginx
 machinarchy schedules show check                           # next run, last outcome, suspension reason
+machinarchy schedules run check                            # try it now, as an ordinary run by you
 machinarchy schedules update check --max-targets 20        # what you do not name stays
 machinarchy schedules disable check
 machinarchy schedules enable check                         # shows the hosts and asks again
@@ -367,6 +368,8 @@ machinarchy schedules delete check                         # past runs stay
 **Rule or kept hosts.** Tags, groups and `all` are stored as a rule that is worked out every time, and need `--max-targets` (1 to 200): a time that reaches more is refused, never cut short. The active env stays part of the rule. Anyone who can change tags or groups changes what the rule reaches. Host names and patterns are matched once and those hosts are kept; `--pin` does the same for tags, groups and `all`. Kept hosts are not narrowed by an env later.
 
 **Preview and confirmation.** `create`, `update` and `enable` show the hosts, the command and the timetable and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`). The confirmation of a protected env is stored and used at every time. On `create` and `update` a rule is bound to the hosts shown: if they changed meanwhile, nothing is saved. `enable` cannot bind it; the rule is worked out at each time anyway. `--env` applies to `create` and to `update` with `--on` or `--group`.
+
+**Run it now.** `run NAME` runs what the schedule runs on the hosts it would reach now, to try it without waiting. It is an ordinary run by you, not by the schedule's owner: your permissions, the preview, `--yes` and `--confirm-env` (the confirmation stored with the schedule does not count), approval and `--dry-run` are those of `run`, and `maxTargets` still holds. The timetable, the next time and the last outcome do not change, so a failure in "Needs you" stays until a scheduled run works. A disabled or suspended schedule says so before it asks. If you chose an env and the schedule reaches outside it, add `--env any`.
 
 **Whom it runs as.** Whoever last created, changed or enabled it. With an API token (for example the device token that `login` saves to stay signed in) the schedule is suspended when the token expires or is revoked; `enable` lifts a suspension. Readers can list and show, without the arguments. A server older than schedules answers "this server has no scheduled runs" (exit 6).
 

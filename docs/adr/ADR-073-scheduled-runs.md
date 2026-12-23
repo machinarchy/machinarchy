@@ -84,6 +84,7 @@ The run or capability, which may hold a secret in its arguments, is stored seale
 - With one owner, a firing that needs approval can never be approved if that owner is its principal.
 - Removing a member deletes their tokens; their schedules stay, suspended, until another user enables or deletes them.
 - Not covered: notification of refused or suspended schedules (visible in the API, CLI, audit and a metric), pausing during maintenance windows, manual "run now".
+- Added later (roadmap 132.14): `machinarchy schedules run NAME` tries a schedule's command now. It is an ordinary Operation by the caller, submitted through the Operations API with the schedule's task and rule; it carries no `scheduleId`, uses no stored confirmation and writes nothing to the schedule. There is no "run now" in the schedules API or the web UI.
 
 ## Alternatives considered
 

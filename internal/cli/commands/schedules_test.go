@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 )
 
 // A rule schedule whose server strings try to drive the terminal, and one that
@@ -56,6 +58,16 @@ func schedulesServer(t *testing.T) *apiServer {
 			_, _ = w.Write([]byte(nightlySchedule))
 		case "GET /api/v1/managed/schedules/pinned", "POST /api/v1/managed/schedules/s2/enable":
 			_, _ = w.Write([]byte(pinnedSchedule))
+		case "POST /api/v1/managed/operations":
+			// Held for approval, so that the command ends without watching.
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"id":"11111111-1111-7111-8111-111111111111","spec":{},"status":{"state":"PendingApproval","targets":[]}}`))
+		case "GET /api/v1/managed/schedules/narrow":
+			_, _ = w.Write([]byte(strings.Replace(nightlySchedule, `"maxTargets":5`, `"maxTargets":1`, 1)))
+		case "GET /api/v1/managed/schedules/paused":
+			_, _ = w.Write([]byte(strings.Replace(pinnedSchedule, `"input":{}`, `"input":{"argv":["uptime"]}`, 1)))
+		case "GET /api/v1/managed/schedules/orphan":
+			_, _ = w.Write([]byte(strings.NewReplacer(`"input":{}`, `"input":{"argv":["uptime"]}`, `["h1"]`, `["h1","gone"]`).Replace(pinnedSchedule)))
 		case "POST /api/v1/managed/schedules":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(nightlySchedule))
@@ -291,5 +303,72 @@ func TestSchedulesOnAnOlderServer(t *testing.T) {
 	}
 	if got := scheduleCLI(t, old, "schedules", "show", "n"); got.code != 6 || !strings.Contains(got.stderr, "older than scheduled runs") {
 		t.Errorf("show = %+v", got)
+	}
+}
+
+// submitted is the body of every run that was sent.
+func submitted(server *apiServer) []string {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	var bodies []string
+	for _, r := range server.requests {
+		if r.Method == http.MethodPost && r.Path == "/api/v1/managed/operations" {
+			bodies = append(bodies, string(r.Body))
+		}
+	}
+
+	return bodies
+}
+
+func TestScheduleRunNow(t *testing.T) {
+	// The schedule's command, rule and limits, sent as an ordinary run by the
+	// person who asks; the schedule itself is not written.
+	server := schedulesServer(t)
+	got := scheduleCLI(t, server, "--yes", "--confirm-env", "production", "schedules", "run", "nightly")
+	sent := submitted(server)
+	if got.code != clierr.ExitApprovalPending || len(sent) != 1 || len(written(server)) != 0 {
+		t.Fatalf("run = %+v, sent %v, wrote %v", got, sent, written(server))
+	}
+	for _, want := range []string{`"selector":"tier=web"`, `"expectTargetsHash":"abc"`, `"argv":["/opt/backup.sh"]`, `"timeoutSeconds":60`, `"concurrency":5`, `"maxAttempts":3`} {
+		if !strings.Contains(sent[0], want) {
+			t.Errorf("sent lacks %s: %s", want, sent[0])
+		}
+	}
+	if !strings.Contains(got.stderr, "production (protected)") && !strings.Contains(got.stderr, "production 1 (protected)") {
+		t.Errorf("no preview: %s", got.stderr)
+	}
+
+	// The stored confirmation of the schedule is not the person's.
+	for name, args := range map[string][]string{
+		"protected env":  {"--yes", "schedules", "run", "nightly"},
+		"no yes":         {"schedules", "run", "paused"},
+		"over the bound": {"--yes", "--confirm-env", "production", "schedules", "run", "narrow"},
+		"a host is gone": {"--yes", "schedules", "run", "orphan"},
+		"hidden command": {"--yes", "schedules", "run", "pinned"},
+		"unknown":        {"--yes", "schedules", "run", "nope"},
+	} {
+		server = schedulesServer(t)
+		if got := scheduleCLI(t, server, args...); got.code == 0 || len(submitted(server)) != 0 {
+			t.Errorf("%s = %+v, sent %v", name, got, submitted(server))
+		}
+	}
+
+	server = schedulesServer(t)
+	if got := scheduleCLI(t, server, "--dry-run", "--confirm-env", "production", "schedules", "run", "nightly"); got.code != 0 || len(submitted(server)) != 0 {
+		t.Fatalf("dry run = %+v", got)
+	}
+
+	// A chosen env is not passed over.
+	server = schedulesServer(t)
+	got = execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "--env", "staging", "--yes", "--confirm-env", "production", "schedules", "run", "nightly")
+	if got.code == 0 || len(submitted(server)) != 0 || !strings.Contains(got.stderr, "--env any") {
+		t.Fatalf("other env = %+v", got)
+	}
+
+	// A schedule that does not fire says so before it asks.
+	server = schedulesServer(t)
+	got = scheduleCLI(t, server, "schedules", "run", "paused")
+	if !strings.Contains(got.stderr, "suspended: access_lost") || !strings.Contains(got.stderr, "stays as it is") {
+		t.Fatalf("suspended = %+v", got)
 	}
 }

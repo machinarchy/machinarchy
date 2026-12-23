@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Run a schedule's command now (132.14)
+
+- **CLI:** `machinarchy schedules run NAME` runs what the schedule runs, on the hosts it reaches now, to try it without waiting for the night.
+- **An ordinary run by the caller:** their permissions, the preview, protected environments (the schedule's stored confirmation is not used), approval, `--dry-run` and `maxTargets`. It refuses when a kept host is gone, when the arguments are hidden from the caller, or when a chosen env does not hold every host.
+- **Not changed:** the schedule, its timetable, next time and last outcome; the server and its API. No web button (waits for 134.5).
+- **Checks:** `go test` of `internal` and `docs` and `make lint` pass. Tried by hand against a throwaway local server (SQLite, a host that does not exist): preview, `--dry-run`, refusal without `--yes`, the note for a disabled schedule, a run, and an unchanged schedule. Security review of the diff by its author only. Not run: the race detector, a real host.
+
 ## 2026-12-23 — A schedule that failed is in "Needs you" (132.1)
 
 - **Bell:** a new group, Schedules, lists those that are suspended, whose last time was refused or missed, or whose latest finished run failed, partly failed, timed out or was interrupted. The count includes them on every page; a list that did not load is said so.
