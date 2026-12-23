@@ -597,7 +597,8 @@ jobs:
   # Add a new pull request job to `needs` in the pull request that adds it.
   # Skipped jobs pass; failed or cancelled ones fail.
   # D12 (a): real systemd Hosts as privileged containers on the runner. This
-  # runs test/systemd (the pinned executor over SSH) and the root-executor e2e
+  # runs test/sshreliability (make test-ssh-reliability), test/systemd (the
+  # pinned executor over SSH) and the root-executor e2e
   # (SSH host, agent host, prepared host). Containers share the runner's kernel
   # and run a stock sshd, so they do not prove kernel behavior or sshd
   # hardening. A release need and a ci-gate need (passed on GitHub, 89.1).
@@ -664,6 +665,12 @@ jobs:
           restore-keys: |
             go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
             go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+
+      # Fails below 99 % of 1,000 connections. It uses no database, so one leg
+      # is enough; it runs first, while the runner has nothing else to do.
+      - name: SSH reliability against a stock OpenSSH server
+        if: matrix.database == 'sqlite'
+        run: make test-ssh-reliability
 
       # Uses no database, so one leg is enough.
       - name: Pinned executor on a systemd Host

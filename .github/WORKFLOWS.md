@@ -69,7 +69,9 @@ beside `machinarchy/`.
     `nats`, `rabbitmq`), on pushes only, not on pull requests. It gates releases: the release job needs it, so a push whose HA
     scenarios fail or are cancelled creates no release (about 25 minutes
     later than without it).
-  - `real-hosts` (D12): `test/systemd/run.sh` and the root-executor end-to-end test
+  - `real-hosts` (D12): first `make test-ssh-reliability` (1,000 connections to a
+    stock OpenSSH container, at least 99 % must work; SQLite leg only), then
+    `test/systemd/run.sh` and the root-executor end-to-end test
     (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) against privileged systemd containers
     on the runner; it checks out `machinarchy-agent`. It runs once on SQLite and
     once on PostgreSQL 16 (the systemd script only on SQLite, it uses no

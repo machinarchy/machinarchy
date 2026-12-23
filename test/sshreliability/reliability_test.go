@@ -35,11 +35,17 @@ const (
 	image   = "machinarchy-ssh-reliability-test:local"
 	timeout = 30 * time.Second
 	answer  = "ready"
+	// minPercent is the share of connections that must work.
+	minPercent = 99
 )
 
+// belowTarget reports whether fewer than minPercent of total connections worked.
+func belowTarget(worked, total int) bool {
+	return 100*worked < minPercent*total
+}
+
 // TestSSHReliability reports the share of connections that worked and why the
-// others failed. The share does not fail the test; a server that cannot be
-// reached by one connection alone does.
+// others failed. It fails when fewer than minPercent worked.
 func TestSSHReliability(t *testing.T) {
 	if os.Getenv("MACHINARCHY_SSH_RELIABILITY") != "1" {
 		t.Skip("set MACHINARCHY_SSH_RELIABILITY=1 to measure against an OpenSSH container")
@@ -98,6 +104,15 @@ func TestSSHReliability(t *testing.T) {
 	}
 	for _, line := range byCount(refusals) {
 		t.Logf("server log: connections dropped, lines × reason: %s", line)
+	}
+	if belowTarget(worked, total) {
+		t.Errorf("%d of %d connections worked, want at least %d%%", worked, total, minPercent)
+	}
+}
+
+func TestShareBelowTargetFails(t *testing.T) {
+	if !belowTarget(989, 1000) || belowTarget(990, 1000) {
+		t.Fatalf("want 989 of 1000 to fail and 990 to pass at %d%%", minPercent)
 	}
 }
 
