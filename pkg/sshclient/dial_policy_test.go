@@ -55,6 +55,7 @@ func TestTestConnectionRefusesLoopbackByDefault(t *testing.T) {
 }
 
 func TestTestConnectionUsesInjectedDialer(t *testing.T) {
+	quickRetries(t)
 	port, accepted := loopbackListener(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -65,8 +66,9 @@ func TestTestConnectionUsesInjectedDialer(t *testing.T) {
 	if err == nil || errors.Is(err, domain.ErrTargetNotAllowed) {
 		t.Fatalf("error = %v; the dial should be permitted and then fail during the SSH handshake", err)
 	}
-	if accepted.Load() != 1 {
-		t.Fatalf("listener saw %d connections, want 1", accepted.Load())
+	// The listener closes every connection, so each try reaches it.
+	if want := int32(1 + len(dropRetryDelays)); accepted.Load() != want {
+		t.Fatalf("listener saw %d connections, want %d", accepted.Load(), want)
 	}
 }
 

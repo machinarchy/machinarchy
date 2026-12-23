@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A dropped SSH connection is tried again (111.2)
+
+- **Before:** one dropped connection failed the target. A busy OpenSSH server drops new connections on purpose (`MaxStartups`).
+- **Now:** a connection that the server closes or resets before its host key was accepted is tried up to three more times, after about 0.5, 1 and 2 s with random spread; a TCP connection that is never answered once more. After the host key was accepted nothing is repeated, because a password or a command may have been sent. Tries end at the caller's deadline or cancel, and the log names their number. Host checks use the same connection and gain it too; host-key scans keep their single retry.
+- **Result:** `make test-ssh-reliability` against OpenSSH 10.0, with its source penalties on: 99.3 %, 99.3 % and 99.2 % (before: 64–66 %).
+- **Cost:** a server that does not answer now holds its connection slot for up to about 21 s, not 10 s.
+- **Checks:** with the race detector the tests of `pkg/sshclient` (eight runs, four at a time), `internal/hostaccess` and `internal/dispatch` pass, among them that a wrong password is sent once and a lost session is not repeated; `make lint`, the docs and architecture tests pass. Not run: the full test suite, a real network.
+
 ## 2026-12-23 — Healthy hosts are checked every 10 minutes, SSH sessions are kept alive (111.10)
 
 - **Defaults (ADR-114):** `reconciliation.sshHostCheckSeconds` is 600 (was one week) and `ssh.keepaliveSeconds` is 30 (was off). A dead server that nothing runs on leaves Healthy after about 11 minutes; a command on a cut network ends after three to four keepalives.

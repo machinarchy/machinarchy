@@ -59,6 +59,11 @@ type Options struct {
 	// HostCertificateAuthority, when set, makes the server present an Ed25519
 	// host certificate for 127.0.0.1 signed by this CA.
 	HostCertificateAuthority ssh.Signer
+	// DropFirst closes this many connections before the server says anything,
+	// like OpenSSH over its MaxStartups.
+	DropFirst int
+	// DropAtLogin closes the connection in place of an answer to a password.
+	DropAtLogin bool
 }
 
 // Server is a running test server.
@@ -221,7 +226,10 @@ func (s *Server) acceptLoop() {
 		if err != nil {
 			return
 		}
-		s.accepted.Add(1)
+		if int(s.accepted.Add(1)) <= s.opts.DropFirst {
+			_ = conn.Close()
+			continue
+		}
 		s.track(conn, true)
 		s.wg.Add(1)
 		go s.handle(conn)
@@ -251,7 +259,17 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 
-	serverConn, channels, requests, err := ssh.NewServerConn(conn, s.cfg)
+	cfg := s.cfg
+	if s.opts.DropAtLogin {
+		dropping := *s.cfg
+		dropping.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) {
+			s.authAttempts.Add(1)
+			_ = conn.Close()
+			return nil, errors.New("sshtest: dropped at login")
+		}
+		cfg = &dropping
+	}
+	serverConn, channels, requests, err := ssh.NewServerConn(conn, cfg)
 	if err != nil {
 		return
 	}

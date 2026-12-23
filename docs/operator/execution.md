@@ -95,6 +95,27 @@ controller's address, wait out the penalty. Do not restart the controller in a
 loop. To exempt the controller, use `PerSourcePenaltyExemptList` in
 `sshd_config`.
 
+## Dropped connections
+
+A busy SSH server drops new connections before the login (`MaxStartups` in
+`sshd_config`, by default from 10 unfinished logins on). The controller tries
+such a connection again, without `--retry`:
+
+| What happened | Tried again |
+|---|---|
+| The server closed or reset the connection before its host key was accepted | up to 3 times, after about 0.5, 1 and 2 s |
+| The server did not answer the TCP connection | once |
+| Port closed, address not allowed, unknown name, host key not trusted, login refused | no |
+| Anything after the host key was accepted | no |
+
+Until the host key is accepted no password, key or command was sent, so a new
+try cannot send a password twice or run a command twice. Tries end with the
+time limit of the run or the check. This also holds for Host checks; a scan for
+host keys has its own rule, above. The log names the number of tries
+(`SSH connection opened after retries`, `SSH connection failed after retries`).
+If the second line shows often for one server, raise its `MaxStartups` or lower
+the run's `concurrency`.
+
 ## Detached execution
 
 A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout over 15 minutes) does not keep an SSH session open.
