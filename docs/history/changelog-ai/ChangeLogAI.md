@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — How often an SSH connection works, measured before any fix (111.1)
+
+- **Tests:** `make test-ssh-reliability` makes 1,000 connections, 32 at once, with the application's own client to a stock OpenSSH server in a container (`test/sshreliability`), and prints the share that worked and why the others failed. The share does not fail it yet (111.11), and CI does not run it.
+- **Result before any fix:** 64.1 %, 63.9 % and 65.9 % in three runs against OpenSSH 10.0 with the default `MaxStartups` (10:30:100). Every failure was the server closing the connection before the login; the client reports only `handshake failed: EOF`. With `MaxStartups` raised to 200 and nothing else changed, 1,000 of 1,000 worked.
+- **Limits:** one server on the same computer (Docker on a Mac) and one short command per connection; no real network. All connections go to one server, which is the worst case: a run on 32 different servers does not meet this limit.
+- **Unchanged:** no product code.
+- **Checks:** the measurement itself, `make lint`, `go build ./...` and the tests of `test/sshreliability`, `pkg/sshclient`, `internal` (architecture) and `docs` pass. Not run: the full test suite, the race detector, PostgreSQL.
+
 ## 2026-12-23 — The new sidebar and its icons in the design
 
 - **Design:** `docs/design/` gets nine screens (version `1798015441-47e2`): the sidebar for Operate, Configuration and Settings, collapsed and on a good day, three full Hosts pages, and a set of 17 page icons. The settings icon in the shared bars is a gear.
