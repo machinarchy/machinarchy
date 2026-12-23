@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -195,13 +195,116 @@ test("collapsed, a group is its icon: it opens the first page and lists the othe
   expect(fly.getByRole("link", { name: "Rollouts" })).toHaveAttribute("aria-current", "page");
 });
 
-test("on a phone the column of icons ends with the gear, and the top bar has none", async () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
-  serve();
+const onPhone = () => {
+  let phone = true;
+  const changes = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return query.includes("max-width") && phone;
+    },
+    addEventListener: (_: string, changed: () => void) => changes.add(changed),
+    removeEventListener: (_: string, changed: () => void) => changes.delete(changed),
+  }));
+  return () =>
+    act(() => {
+      phone = false;
+      changes.forEach((changed) => changed());
+    });
+};
+const menuButton = () => screen.getByRole("button", { name: "Menu" });
+const phoneMenu = () => screen.queryByRole("dialog", { name: "Menu" });
+
+test("on a phone the menu opens from a button and takes the focus", async () => {
+  onPhone();
+  serve({ hosts: [unready("1", "ConnectionRefused")] });
+  const user = userEvent.setup();
   await open();
-  expect(sidebar().getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-  const gear = screen.getByRole("link", { name: "Settings" });
-  expect(sidebar().getByRole("link", { name: "Settings" })).toBe(gear);
+  // The bar has no logo, gear or account: they are in the menu.
+  expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Your account" })).toBeNull();
+  await user.click(menuButton());
+  const menu = within(phoneMenu()!);
+  expect(phoneMenu()).toHaveFocus();
+  expect(menu.getByRole("link", { name: /^Hosts/ })).toHaveAttribute("aria-current", "page");
+  expect(menu.queryByRole("link", { name: "1 unreachable" })).toBeNull();
+  expect(menu.queryByRole("button", { name: /sidebar/ })).toBeNull();
+});
+
+test("the phone's menu closes by Escape, the cross, a tap beside it and a picked page", async () => {
+  onPhone();
+  serve();
+  const user = userEvent.setup();
+  await open();
+  const closes = async (close: () => Promise<void>) => {
+    await user.click(menuButton());
+    await close();
+    expect(phoneMenu()).toBeNull();
+    expect(menuButton()).toHaveFocus();
+  };
+  await closes(() => user.keyboard("{Escape}"));
+  await closes(() => user.click(screen.getByRole("button", { name: "Close the menu" })));
+  await closes(() => user.click(phoneMenu()!.parentElement!));
+  await closes(() => user.click(within(phoneMenu()!).getByRole("link", { name: "Runs" })));
+  expect(await screen.findByRole("heading", { name: "Runs" })).toBeInTheDocument();
+  // The page that is already open closes it too.
+  await closes(() => user.click(within(phoneMenu()!).getByRole("link", { name: "Runs" })));
+});
+
+test("in the phone's menu the gear swaps the list and leaves the page", async () => {
+  onPhone();
+  serve();
+  const user = userEvent.setup();
+  await open();
+  await user.click(menuButton());
+  const menu = within(phoneMenu()!);
+  const gear = menu.getByRole("button", { name: "Settings" });
+  await user.click(gear);
+  expect(gear).toHaveAttribute("aria-pressed", "true");
+  const list = within(menu.getByRole("navigation", { name: "Settings" }));
+  expect(list.getByRole("link", { name: "Workspace" })).toBeInTheDocument();
+  expect(list.getByRole("link", { name: "Workspace" })).not.toHaveAttribute("aria-current");
+  await user.click(list.getByRole("button", { name: "Back to the menu" }));
+  expect(menu.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+  await user.click(gear);
+  await user.click(menu.getByRole("link", { name: "Server" }));
+  expect(phoneMenu()).toBeNull();
+  // On a page of Settings the menu opens with the pages of Settings.
+  await user.click(menuButton());
+  expect(within(phoneMenu()!).getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+});
+
+test("the account row of the phone's menu has what the account menu has", async () => {
+  onPhone();
+  serve();
+  const user = userEvent.setup();
+  await open();
+  await user.click(menuButton());
+  const account = within(phoneMenu()!).getByRole("button", { name: "Your account" });
+  await user.click(account);
+  const panel = within(screen.getByRole("region", { name: "Your account" }));
+  expect(panel.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+  expect(panel.getByRole("switch", { name: "Quiet mode" })).toBeInTheDocument();
+  expect(panel.getByRole("link", { name: "Setup guide" })).toBeInTheDocument();
+  expect(panel.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  // Escape closes the panel first, then the menu.
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Your account" })).toBeNull();
+  expect(account).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(phoneMenu()).toBeNull();
+});
+
+test("turned to a wide screen, the phone's menu gives way to the sidebar", async () => {
+  const turn = onPhone();
+  serve();
+  const user = userEvent.setup();
+  await open();
+  await user.click(menuButton());
+  turn();
+  expect(phoneMenu()).toBeNull();
+  expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
 });
 
 test("the sidebar foot shows the server, its release and the collapse button", async () => {

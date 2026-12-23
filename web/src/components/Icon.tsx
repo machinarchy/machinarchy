@@ -27,6 +27,7 @@ const paths = {
   back: "M10 6l-6 6 6 6M4 12h16",
   sidebar: "M4 5h13l3 3v11H4zM9.5 5v14",
   close: "M6 6l12 12M18 6L6 18",
+  menu: "M4 7h16M4 12h16M4 17h11",
   guide: "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11",
   signOut: "M14 8V5H5v14h9v-3M10 12h11M18 9l3 3-3 3",
 };

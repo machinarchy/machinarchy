@@ -110,6 +110,8 @@ export function EnvironmentPicker({
         <span className="env-name">{name}</span>
         <Icon name="chevron" size={12} />
       </button>
+      {/* On a phone the page under the panel is dimmed, and a tap there closes it. */}
+      {open && <div className="env-scrim" aria-hidden="true" onClick={close} />}
       {open && (
         <div ref={menu} className="menu env-menu" role="group" aria-label="Environments">
           <span className="env-head">Show hosts from</span>

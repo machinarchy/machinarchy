@@ -15,12 +15,12 @@ interface Props {
   hosts?: Host[];
   /** The host and approval lists were read whole, and none needs this person. */
   nothingWaits: boolean;
-  /** A page of Settings is open: only what runs is shown there. */
-  settings: boolean;
+  /** In Settings and on a phone, only what runs is shown. */
+  onlyRunning: boolean;
   closed: boolean;
 }
 
-export function SideExtras({ hosts, nothingWaits, settings, closed }: Props) {
+export function SideExtras({ hosts, nothingWaits, onlyRunning, closed }: Props) {
   const running = useQuery({
     queryKey: ["runs", "running"],
     queryFn: api.runningRuns,
@@ -42,7 +42,7 @@ export function SideExtras({ hosts, nothingWaits, settings, closed }: Props) {
           )}
         </div>
       )}
-      {!settings && !closed && calm && <Rest />}
+      {!onlyRunning && !closed && calm && <Rest />}
     </>
   );
 }

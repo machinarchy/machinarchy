@@ -59,8 +59,15 @@ the server is ready and which release it runs, and opens **Server**.
 Above the foot, **Running now** shows the newest run that is running: its kind,
 its time and how many of its Hosts are done; it opens the run, and says how many
 more run. Outside Settings, when nothing runs and nothing needs you, Rivet says
-so. In a low window Rivet gives way to the menu. A phone does not show the run
-or Rivet, and the collapsed menu shows only the run.
+so. In a low window Rivet gives way to the menu.
+
+On a phone the menu opens from the button at the left of the top bar, and pages
+get the full width. It is the same list, without the states under Hosts, and at
+its foot are the run in progress, your account (theme, quiet mode, **Setup
+guide**, **Sign out**), the gear and the server line. The gear swaps the list for
+the pages of Settings; **Back to the menu** swaps it back. The menu closes when
+you pick a page, press the cross or tap beside it. The environments open as a
+panel under the bar, and the search window fills the screen.
 
 The search window (⌘K, or Ctrl+K) lists, before you type, the three Hosts you
 opened last in this browser (**Recently opened**) and then the pages; Enter goes

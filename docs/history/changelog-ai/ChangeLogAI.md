@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — On a phone the menu opens from a button (126.6)
+
+- **Web UI:** the 56 px column of icons is gone and pages get the full width. A button opens the same menu as a dialog, with rows of 44 px, the running run, the account (theme, quiet mode, setup guide, sign out), the gear and the server line. The gear swaps the list for the pages of Settings without changing the page behind.
+- **Also on a phone:** the top bar has no logo, gear or account; the environments are a panel as wide as the screen with the page dimmed; the search fills the screen and has **Close**.
+- **Fixed:** a press beside any dialog closes it and the focus stays where closing puts it, not on the page.
+- **Checked:** `npm --prefix web test` (259 pass) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` passes. Looked at in a browser with a mock API at 360×640 and 390×844, both themes, and 1280 px; no page scrolled sideways at 360 px. Not tried on a real phone or against a real server.
+
 ## 2026-12-23 — "Recently opened" is in the search window (126.5)
 
 - **Web UI:** the sidebar no longer lists hosts. ⌘K, before anything is typed, lists the three hosts opened last with their state, then the pages; Enter goes back to the last host. The first letter typed brings the search as before. The list scrolls, and the arrows keep the marked row in view.

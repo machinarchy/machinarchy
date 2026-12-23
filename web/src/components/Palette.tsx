@@ -30,7 +30,7 @@ const pages = [
 type Found = { name: string; to: string; kind: "Recent" | "Host" | "Run" | "Page"; host?: Host; id?: string; state?: string; text?: string };
 const groupName = { Recent: "Recently opened", Host: "Hosts", Run: "Runs", Page: "Pages" };
 
-export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void }) {
+export function Palette({ hosts, phone, onClose }: { hosts: Host[]; phone: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
@@ -61,29 +61,37 @@ export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void
 
   return (
     <Dialog label="Search or jump to" className="palette" onClose={onClose}>
-      <input
-        data-autofocus
-        className="field"
-        aria-label="Search hosts and pages"
-        placeholder="Search or jump to…"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setAt(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setAt((i) => (i + (e.key === "ArrowDown" ? 1 : found.length - 1)) % Math.max(found.length, 1));
-          }
-          if (e.key === "Enter" && found[at]) {
-            // Closing puts the focus back on the button that opened the search,
-            // and the same Enter would press it again.
-            e.preventDefault();
-            go(found[at].to);
-          }
-        }}
-      />
+      <div className="palette-head">
+        <input
+          data-autofocus
+          className="field"
+          aria-label="Search hosts and pages"
+          placeholder="Search or jump to…"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setAt((i) => (i + (e.key === "ArrowDown" ? 1 : found.length - 1)) % Math.max(found.length, 1));
+            }
+            if (e.key === "Enter" && found[at]) {
+              // Closing puts the focus back on the button that opened the search,
+              // and the same Enter would press it again.
+              e.preventDefault();
+              go(found[at].to);
+            }
+          }}
+        />
+        {/* A phone has no Esc key, and the window covers the whole screen. */}
+        {phone && (
+          <button type="button" className="btn palette-close" onClick={onClose}>
+            Close
+          </button>
+        )}
+      </div>
       <ul className="palette-list">
         {found.map((item, i) => (
           <li key={item.to}>

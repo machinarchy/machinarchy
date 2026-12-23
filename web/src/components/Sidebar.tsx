@@ -63,8 +63,10 @@ const groups: Group[] = [
 interface Props {
   /** A page of Settings is open: the menu lists only those, and the way back. */
   settings: boolean;
-  /** A phone shows the column of icons, with the gear as its last one. */
+  /** A phone shows the menu in a dialog, with the account and the gear at its foot. */
   phone: boolean;
+  /** The account row of a phone and what it opens. */
+  account: { name: string; role?: string; panel: ReactNode };
   counts: Counts;
   closed: boolean;
   onToggle: () => void;
@@ -72,7 +74,10 @@ interface Props {
   children?: ReactNode;
 }
 
-export function Sidebar({ settings, phone, counts, closed, onToggle, children }: Props) {
+export function Sidebar({ settings: here, phone, counts, closed, onToggle, account, children }: Props) {
+  // On a phone the gear only swaps the list: the page changes when one is picked.
+  const [picked, setPicked] = useState(here);
+  const settings = phone ? picked : here;
   const { pathname, search } = useLocation();
   const within = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
   const view = pathname === "/hosts" ? new URLSearchParams(search).get("view") : null;
@@ -82,8 +87,10 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
     { view: "unreachable", lamp: "danger", count: counts.unreachable, text: `${counts.unreachable} unreachable` },
     { view: "working", lamp: "working", count: counts.working, text: `${counts.working} working` },
   ].filter((v) => v.count > 0);
-  // Collapsed there are no views, so Hosts is the current row for all of them.
-  const inView = !closed && views.some((v) => v.view === view);
+  // A phone's menu has no views: the chips on the page have them. Without views,
+  // Hosts is the current row for all of them.
+  const listed = !closed && !phone;
+  const inView = listed && views.some((v) => v.view === view);
 
   // The group of the page is open; on a page outside every group, Automation is.
   // What a person opened stays open in this browser; closing the group of the
@@ -116,7 +123,8 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
       const appears = light.hidden;
       if (appears) light.style.transition = "none";
       light.hidden = false;
-      light.style.top = `${row.getBoundingClientRect().top - rows.current!.getBoundingClientRect().top}px`;
+      // The rows of a phone's menu scroll, and the highlight with them.
+      light.style.top = `${row.getBoundingClientRect().top - rows.current!.getBoundingClientRect().top + rows.current!.scrollTop}px`;
       light.style.height = `${row.offsetHeight}px`;
       if (appears) {
         void light.offsetHeight;
@@ -137,9 +145,14 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
     const fit = () => {
       const parts = [".side-rest", ".side-now"].flatMap((name) => extras.current!.querySelector<HTMLElement>(name) ?? []);
       for (const part of parts) part.hidden = false;
-      const end = rows.current!.getBoundingClientRect().bottom + window.scrollY;
+      const list = rows.current!;
+      // A phone's rows scroll in their own box; a wide screen's end in the window.
+      const fits = () =>
+        phone
+          ? list.scrollHeight <= list.clientHeight
+          : list.getBoundingClientRect().bottom + window.scrollY + bottom.current!.offsetHeight <= window.innerHeight;
       for (const part of parts) {
-        if (end + bottom.current!.offsetHeight <= window.innerHeight) break;
+        if (fits()) break;
         part.hidden = true;
       }
     };
@@ -190,7 +203,7 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
         </>,
         active && !inView,
       ),
-      active && !closed && views.length > 0 && (
+      active && listed && views.length > 0 && (
         <div key="views" className="side-views">
           {views.map((v) => (
             <Link key={v.view} to={`/hosts?view=${v.view}`} className="side-view" aria-current={view === v.view ? "page" : undefined} title={v.text}>
@@ -238,12 +251,19 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
   });
 
   return (
-    <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label={settings ? "Settings" : "Main"}>
+    <nav className={phone ? "sidebar in-phone" : closed ? "sidebar collapsed" : "sidebar"} aria-label={settings ? "Settings" : "Main"}>
       <div className="side-rows" ref={rows}>
         <span className="side-glow" ref={glow} aria-hidden="true" hidden />
         {settings ? (
           <>
-            {row("/hosts", "Back to Hosts", "back", false)}
+            {phone ? (
+              <button type="button" className="side-item" onClick={() => setPicked(false)}>
+                <Icon name="back" size={20} />
+                <span className="side-label">Back to the menu</span>
+              </button>
+            ) : (
+              row("/hosts", "Back to Hosts", "back", false)
+            )}
             <span className="side-line" aria-hidden="true" />
             {row("/settings", "Workspace", "settings", pathname === "/settings")}
             {row("/settings/server", "Server", "server", within("/settings/server"))}
@@ -254,32 +274,73 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
             {grouped}
           </>
         )}
-        {phone && (
-          <Link to="/settings" className={settings ? "side-item side-gear lit" : "side-item side-gear"} aria-current={settings ? "true" : undefined} title="Settings">
-            <Icon name="settings" size={20} />
-            <span className="side-label">Settings</span>
-          </Link>
-        )}
       </div>
       <div className="side-bottom" ref={bottom}>
         <div className="side-extras" ref={extras}>
           {children}
         </div>
-        <div className="side-foot">
-          <ServerStatus />
-          <button
-            type="button"
-            className="side-toggle"
-            aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!closed}
-            title={`${closed ? "Expand" : "Collapse"} sidebar  [`}
-            onClick={onToggle}
-          >
-            <Icon name="sidebar" size={18} />
-          </button>
-        </div>
+        {phone ? (
+          <>
+            <PhoneAccount {...account}>
+              <button
+                type="button"
+                className="icon-button gear"
+                aria-label="Settings"
+                aria-pressed={settings}
+                onClick={() => setPicked(!settings)}
+              >
+                <Icon name="settings" size={20} />
+              </button>
+            </PhoneAccount>
+            <ServerStatus />
+          </>
+        ) : (
+          <div className="side-foot">
+            <ServerStatus />
+            <button
+              type="button"
+              className="side-toggle"
+              aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!closed}
+              title={`${closed ? "Expand" : "Collapse"} sidebar  [`}
+              onClick={onToggle}
+            >
+              <Icon name="sidebar" size={18} />
+            </button>
+          </div>
+        )}
       </div>
     </nav>
+  );
+}
+
+// The account row of a phone's menu. Its panel opens above the row, and Escape
+// closes the panel before it closes the menu.
+function PhoneAccount({ name, role, panel, children }: Props["account"] & { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <div
+      className="side-who"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      {open && panel}
+      <button ref={button} type="button" className="side-account" aria-label="Your account" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="mx-menu-avatar" aria-hidden="true">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="mx-menu-who">
+          <span className="mx-menu-name">{name}</span>
+          <span className="mx-hint">{role ? `${role[0].toUpperCase()}${role.slice(1)} · your account` : "Your account"}</span>
+        </span>
+      </button>
+      {children}
+    </div>
   );
 }
 

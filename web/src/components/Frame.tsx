@@ -13,6 +13,7 @@ import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
 import { Bell } from "./Bell";
+import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon } from "./Icon";
 import { Palette } from "./Palette";
@@ -73,12 +74,13 @@ function usePhone() {
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
   const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand } | null>(null);
   const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
@@ -130,15 +132,19 @@ export function Frame({ me }: { me: Me }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setDrawer(false);
         setPalette(true);
         return;
       }
       const typing = (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]");
-      if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey) toggleSidebar();
+      if (e.key === "[" && !phone && !typing && !e.metaKey && !e.ctrlKey) toggleSidebar();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [collapsed, setCollapsed]);
+  }, [collapsed, setCollapsed, phone]);
+
+  // The phone's menu is shut by another page, and by a screen turned wide.
+  useEffect(() => setDrawer(false), [pathname, search, phone]);
 
   useEffect(() => {
     if (!menu) return;
@@ -172,18 +178,84 @@ export function Frame({ me }: { me: Me }) {
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
   };
-  const closed = phone || collapsed === "closed";
+  const closed = !phone && collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
+
+  // Under the round button, and on a phone under the account row of the menu.
+  const accountPanel = (
+    <div className="menu account-menu" role="region" aria-label="Your account">
+      <div className="mx-menu-head">
+        <span className="mx-menu-avatar" aria-hidden="true">
+          {me.username.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="mx-menu-who">
+          <div className="mx-menu-name">{me.username}</div>
+          {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
+        </div>
+      </div>
+      <div className="mx-menu-group">
+        <div className="mx-menu-set">
+          <span className="mx-hint" aria-hidden="true">
+            Theme
+          </span>
+          <Segmented label="Theme" options={themes} value={theme} onChange={setTheme} />
+        </div>
+        <div className="mx-menu-set">
+          <Switch label="Quiet mode" hint="Hides Rivet and the friendly lines" checked={quiet} onChange={setQuiet} />
+        </div>
+      </div>
+      <div className="mx-menu-group">
+        <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
+          <Icon name="guide" size={18} />
+          <span>Setup guide</span>
+        </Link>
+      </div>
+      <div className="mx-menu-group">
+        <button
+          type="button"
+          className="mx-menu-item"
+          onClick={() => {
+            forgetHosts();
+            void api.logout().finally(() => window.location.assign("/"));
+          }}
+        >
+          <Icon name="signOut" size={18} />
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+  );
+  const logo = (
+    <Link to="/hosts" className="logo" aria-label="Machinarchy home">
+      <img src="/favicon.svg" alt="" width={28} height={28} />
+      <span>MACHINARCHY</span>
+    </Link>
+  );
+  const sidebar = (
+    <Sidebar
+      settings={settings}
+      phone={phone}
+      counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
+      closed={closed}
+      onToggle={toggleSidebar}
+      account={{ name: me.username, role: me.role, panel: accountPanel }}
+    >
+      <SideExtras hosts={hosts.error ? undefined : hosts.data} nothingWaits={nothingWaits} onlyRunning={settings || phone} closed={closed} />
+    </Sidebar>
+  );
 
   return (
     <ShellContext.Provider value={shell}>
       <div className={run ? "app drawer-open" : "app"}>
         <header className="topbar">
           <div className="topbar-row">
-            <Link to="/hosts" className="logo" aria-label="Machinarchy home">
-              <img src="/favicon.svg" alt="" width={28} height={28} />
-              <span>MACHINARCHY</span>
-            </Link>
+            {phone ? (
+              <button type="button" className="icon-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+                <Icon name="menu" size={22} />
+              </button>
+            ) : (
+              logo
+            )}
             {/* The slot a workspace picker takes when there are several (ADR-104). */}
             <EnvironmentPicker
               environments={environments.data ?? []}
@@ -226,73 +298,25 @@ export function Frame({ me }: { me: Me }) {
                 <Icon name="settings" />
               </Link>
             )}
-            <div className="menu-slot">
-              <button
-                type="button"
-                ref={accountButton}
-                className="avatar"
-                aria-label="Your account"
-                aria-expanded={menu === "account"}
-                onClick={() => setMenu(menu === "account" ? null : "account")}
-              >
-                {me.username.slice(0, 1).toUpperCase()}
-              </button>
-              {menu === "account" && (
-                <div className="menu account-menu" role="region" aria-label="Your account">
-                  <div className="mx-menu-head">
-                    <span className="mx-menu-avatar" aria-hidden="true">
-                      {me.username.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="mx-menu-who">
-                      <div className="mx-menu-name">{me.username}</div>
-                      {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
-                    </div>
-                  </div>
-                  <div className="mx-menu-group">
-                    <div className="mx-menu-set">
-                      <span className="mx-hint" aria-hidden="true">
-                        Theme
-                      </span>
-                      <Segmented label="Theme" options={themes} value={theme} onChange={setTheme} />
-                    </div>
-                    <div className="mx-menu-set">
-                      <Switch label="Quiet mode" hint="Hides Rivet and the friendly lines" checked={quiet} onChange={setQuiet} />
-                    </div>
-                  </div>
-                  <div className="mx-menu-group">
-                    <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
-                      <Icon name="guide" size={18} />
-                      <span>Setup guide</span>
-                    </Link>
-                  </div>
-                  <div className="mx-menu-group">
-                    <button
-                      type="button"
-                      className="mx-menu-item"
-                      onClick={() => {
-                        forgetHosts();
-                        void api.logout().finally(() => window.location.assign("/"));
-                      }}
-                    >
-                      <Icon name="signOut" size={18} />
-                      <span>Sign out</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            {!phone && (
+              <div className="menu-slot">
+                <button
+                  type="button"
+                  ref={accountButton}
+                  className="avatar"
+                  aria-label="Your account"
+                  aria-expanded={menu === "account"}
+                  onClick={() => setMenu(menu === "account" ? null : "account")}
+                >
+                  {me.username.slice(0, 1).toUpperCase()}
+                </button>
+                {menu === "account" && accountPanel}
+              </div>
+            )}
           </div>
         </header>
         <div className="body">
-          <Sidebar
-            settings={settings}
-            phone={phone}
-            counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
-            closed={closed}
-            onToggle={toggleSidebar}
-          >
-            <SideExtras hosts={hosts.error ? undefined : hosts.data} nothingWaits={nothingWaits} settings={settings} closed={closed} />
-          </Sidebar>
+          {!phone && sidebar}
           <main>
             <Outlet />
           </main>
@@ -300,7 +324,21 @@ export function Frame({ me }: { me: Me }) {
         {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
-        {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
+        {phone && drawer && (
+          <Dialog label="Menu" className="phone-menu" onClose={() => setDrawer(false)}>
+            {/* A link leads away, so the menu closes, also for the page that is open. */}
+            <div className="phone-menu-in" onClick={(e) => (e.target as HTMLElement).closest("a") && setDrawer(false)}>
+              <div className="phone-menu-head">
+                {logo}
+                <button type="button" className="icon-button" aria-label="Close the menu" onClick={() => setDrawer(false)}>
+                  <Icon name="close" size={20} />
+                </button>
+              </div>
+              {sidebar}
+            </div>
+          </Dialog>
+        )}
+        {palette && <Palette hosts={list} phone={phone} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>
   );

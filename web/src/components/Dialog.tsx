@@ -28,7 +28,15 @@ export function Dialog({
   });
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    // A press beside it must not move the focus away from where closing put it.
+    <div
+      className="scrim"
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <div
         ref={box}
         className={className}
