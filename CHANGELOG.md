@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.0](https://github.com/machinarchy/machinarchy/compare/v0.50.0...v0.51.0) (2026-12-23)
+
+
+### Features
+
+* small daily helpers (failed schedules, run now, run reasons, bulk host check, allow a program) ([#222](https://github.com/machinarchy/machinarchy/issues/222)) ([d3d1099](https://github.com/machinarchy/machinarchy/commit/d3d1099762c1ab1467eb0df9f0c506c9ac050e21))
+
 ## [0.50.0](https://github.com/machinarchy/machinarchy/compare/v0.49.1...v0.50.0) (2026-12-23)
 
 
