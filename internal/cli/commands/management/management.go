@@ -26,7 +26,7 @@ func NewRuntimeConfigCommand(factory *cli.Factory) *cobra.Command {
 		Example: "  machinarchy runtime-config get\n  machinarchy runtime-config history"}
 	root.AddCommand(
 		newConfigGet(factory),
-		newConfigHistory(factory), newConfigStatus(factory), newConfigValidate(factory), newConfigPublish(factory), newConfigRollback(factory),
+		newConfigHistory(factory), newConfigAllow(factory), newConfigStatus(factory), newConfigValidate(factory), newConfigPublish(factory), newConfigRollback(factory),
 	)
 	return root
 }

@@ -51,6 +51,9 @@ func (e *Error) Error() string {
 	return message
 }
 
+// Forbidden reports that the caller is known and may not do this.
+func (e *Error) Forbidden() bool { return e.Status == http.StatusForbidden }
+
 // ExitCode maps the HTTP status to a CLI exit code.
 func (e *Error) ExitCode() int {
 	switch {
@@ -93,10 +96,13 @@ func (e *Error) advice() (why, next string) {
 		return "The server did not accept the credential; it may have expired or been revoked.",
 			"machinarchy login"
 	case e.Status == http.StatusForbidden && e.Fields["code"] == "execution_not_allowed":
+		if strings.Contains(e.Message, "execution is disabled") {
+			return "Running programs is turned off on this server.",
+				"An owner turns it on with 'machinarchy runtime-config publish' (operations.enabled)."
+		}
 		return "The server's execution policy does not allow this command.",
-			"An owner can add a matching entry, such as \"systemctl is-active {unit}\",\n" +
-				"to operations.allowedPrograms: read the settings with 'machinarchy runtime-config get', then publish the change with\n" +
-				"'machinarchy runtime-config publish'."
+			"An owner can allow it, naming the program and one pattern per argument, for example:\n" +
+				"machinarchy runtime-config allow \"systemctl is-active {unit}\""
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "permission denied in environment: "):
 		return "Your role does not cover every environment this touches.",
 			"Ask an owner, or someone with that role in the environments named above."

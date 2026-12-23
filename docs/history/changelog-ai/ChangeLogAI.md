@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — One command allows a program (132.12)
+
+- **CLI:** `machinarchy runtime-config allow "systemctl status {unit}"` adds one entry to the allowed programs. It shows the list before and after and asks; an entry ending in `*` must be typed again (`--confirm`), `--yes` is not enough. An entry that is there changes nothing, execution is never turned on, and a revision published meanwhile is refused.
+- **Same rules as publish:** it prepares the document and publishes through the owner-only endpoint. ADR-041's fresh sign-in and second person are still not built (104.1).
+- **Refusals:** the CLI and the web UI's run footer name the command.
+- **Docs:** the settings page showed a `curl` and `jq` line that read the wrong fields of the answer; the command replaces it.
+- **Checks:** `go test` of `internal/cli`, `internal` (architecture) and `docs`, `make lint`, `go build ./...` and `tsc` pass. The web tests passed 260 of 260 in one run; another run had two timing failures in tests this change does not touch. The command and the refusals were tried against a local server with SQLite and in the browser. Security review of the diff by its author only. Not run: the full Go suite, the race detector, PostgreSQL.
+
 ## 2026-12-23 — ADR-115: sign-in through one identity provider (143.1, 143.2)
 
 - **Decision:** accepted by the owner. One outside provider at a time (OpenID Connect first, GitHub second, no LDAP or SAML), for invited people only; roles stay in Machinarchy and local sign-in stays on for everyone by default. Amends ADR 0002, decision 7.

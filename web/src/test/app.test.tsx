@@ -97,6 +97,7 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
   await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   expect(await drawer.findByRole("alert")).toHaveTextContent("program is not allowed");
+  expect(drawer.getByText(/machinarchy runtime-config allow/)).toBeInTheDocument();
   expect(posted).toEqual({
     hostIds: ["1"],
     concurrency: 1,

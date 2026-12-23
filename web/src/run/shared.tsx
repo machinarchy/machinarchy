@@ -138,6 +138,18 @@ export function useCanRun() {
   return me.role === "owner" || me.role === "operator";
 }
 
+// AllowHint says how a refused program gets allowed. The command's arguments are
+// not repeated: they can hold anything a person typed.
+function AllowHint({ message }: { message: string }) {
+  if (message.includes("execution is disabled")) return <p className="small">An owner turns running programs on in the server's settings.</p>;
+  return (
+    <p className="small">
+      An owner can allow it, naming the program and one pattern per argument, for example:{" "}
+      <code>machinarchy runtime-config allow "systemctl is-active {"{unit}"}"</code>
+    </p>
+  );
+}
+
 export function SubmitBar({
   submit,
   confirmation,
@@ -168,6 +180,7 @@ export function SubmitBar({
           {submit.error.message}
         </p>
       )}
+      {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
       <footer className="drawer-foot">
         {needsConfirmation && (

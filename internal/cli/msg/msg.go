@@ -293,6 +293,14 @@ func init() {
 		Primary: "No resources found."})
 	register(Message{ID: "secret.created", Kind: KindInfo,
 		Primary: "Secret \"{name}\" created: {id} (version {version})."})
+	register(Message{ID: "config.allowed", Kind: KindSuccess,
+		Primary: "Allowed \"{entry}\" in a new configuration revision.",
+		Next:    "machinarchy runtime-config history"})
+	register(Message{ID: "config.allow_present", Kind: KindInfo,
+		Primary: "\"{entry}\" is already allowed; nothing was changed."})
+	register(Message{ID: "config.execution_off", Kind: KindWarning,
+		Primary: "Execution is off on this server, so nothing runs yet.",
+		Next:    "machinarchy runtime-config get"})
 	register(Message{ID: "secret.version_retired", Kind: KindInfo,
 		Primary: "Secret version retired."})
 	register(Message{ID: "secret.retired", Kind: KindInfo,

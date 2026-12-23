@@ -388,7 +388,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"password":       nil,
 		"whoami":         nil,
 		"switch":         nil,
-		"runtime-config": {"get", "history", "publish", "rollback", "status", "validate"},
+		"runtime-config": {"allow", "get", "history", "publish", "rollback", "status", "validate"},
 		"secret":         {"create", "delete", "list", "retire-version", "rewrap", "rotate", "versions"},
 		"version":        nil,
 		"login":          nil,

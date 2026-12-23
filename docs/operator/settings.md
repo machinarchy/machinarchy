@@ -62,15 +62,13 @@ The execution policy allows commands, not just programs (D-11). Each entry is a 
 
 A refused command gets HTTP 403 with code `execution_not_allowed`. The message names the program and its allowed entries, never the arguments.
 
-To change the policy on a running deployment, an owner publishes a new runtime configuration revision. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration:
+To allow one more entry on a running deployment, an owner signs in and runs:
 
 ```sh
-curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" |
-  jq '{expectedRevision: .revision, changeNote: "allow systemctl is-active",
-       config: (.config | .operations.allowedPrograms += ["systemctl is-active {unit}"])}' |
-  curl -s -X PUT https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" \
-    -H 'Content-Type: application/json' --data-binary @- | jq '{revision, allowed: .config.operations.allowedPrograms}'
+machinarchy runtime-config allow "systemctl is-active {unit}"
 ```
+
+It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
