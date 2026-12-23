@@ -135,7 +135,7 @@ export function Sidebar({ settings, phone, counts, closed, onToggle, children }:
   const extras = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fit = () => {
-      const parts = [".side-rest", ".side-recent", ".side-now"].flatMap((name) => extras.current!.querySelector<HTMLElement>(name) ?? []);
+      const parts = [".side-rest", ".side-now"].flatMap((name) => extras.current!.querySelector<HTMLElement>(name) ?? []);
       for (const part of parts) part.hidden = false;
       const end = rows.current!.getBoundingClientRect().bottom + window.scrollY;
       for (const part of parts) {

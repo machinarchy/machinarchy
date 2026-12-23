@@ -1,13 +1,12 @@
-// Above the sidebar's foot: what runs now, the hosts opened last, and Rivet on
-// a good day. It only shows; nothing is started or decided from here.
+// Above the sidebar's foot: what runs now, and Rivet on a good day. It only
+// shows; nothing is started or decided from here.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, type Host, type OperationSummary } from "../api";
 import { useQuiet } from "../quiet";
-import { useRecentHosts } from "../recent";
 import { taskName } from "../run/states";
-import { hostState, keyPending, type LampState } from "../status";
+import type { LampState } from "../status";
 import { visible } from "../visible";
 import { Rivet } from "./Rivet";
 
@@ -29,7 +28,6 @@ export function SideExtras({ hosts, nothingWaits, settings, closed }: Props) {
     refetchInterval: (q) => (q.state.data?.length ? 3_000 : 15_000),
   });
   const runs = running.error ? [] : (running.data ?? []);
-  const recent = useRecentHosts().flatMap((id) => hosts?.find((h) => h.metadata.id === id) ?? []);
   const calm = nothingWaits && !!hosts?.length && !!running.data && !running.error && runs.length === 0;
 
   return (
@@ -44,7 +42,6 @@ export function SideExtras({ hosts, nothingWaits, settings, closed }: Props) {
           )}
         </div>
       )}
-      {!settings && !closed && recent.length > 0 && <Recent hosts={recent} />}
       {!settings && !closed && calm && <Rest />}
     </>
   );
@@ -112,28 +109,6 @@ function Elapsed({ since }: { since: string }) {
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
   return <span>{seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min` : `${Math.floor(seconds / 3600)} h`}</span>;
-}
-
-// A few words for a narrow row; the host's page says the rest.
-function say(host: Host): string {
-  if (keyPending(host)) return "key check";
-  const { label } = hostState(host);
-  return label === "Host key changed" ? "key changed" : label.toLowerCase();
-}
-
-function Recent({ hosts }: { hosts: Host[] }) {
-  return (
-    <section className="side-recent" aria-label="Recently opened hosts">
-      <span className="side-recent-head">Recently opened</span>
-      {hosts.map((host) => (
-        <Link key={host.metadata.id} to={`/hosts/${host.metadata.id}`} className="side-host">
-          <Eyes lamp={hostState(host).lamp} />
-          <span className="side-host-name mono">{visible(host.metadata.name)}</span>
-          <span>{say(host)}</span>
-        </Link>
-      ))}
-    </section>
-  );
 }
 
 function Rest() {

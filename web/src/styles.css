@@ -170,11 +170,6 @@ main { flex: 1; min-width: 0; }
 .side-bar > .working { background: var(--accent); }
 .side-bar > .pending { background: var(--line); }
 .side-more { padding: 0 10px; font-size: 12px; color: var(--ink-muted); }
-.side-recent { display: flex; flex-direction: column; }
-.side-recent-head { padding: 6px 10px 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
-.side-host { display: flex; align-items: center; gap: var(--space-3); height: 32px; padding: 0 10px; border-radius: var(--radius-md); color: var(--ink-muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
-.side-host:hover { background: var(--surface-raised); color: var(--ink); }
-.side-host-name { flex-grow: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .side-rest { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 /* A page that already shows Rivet keeps the only one. */
 .app:has(main .rivet) .side-rest { display: none; }
@@ -292,7 +287,7 @@ main { flex: 1; min-width: 0; }
 .steps > li { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); }
 .steps > li:first-child { border-top: 0; }
 .guide-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6); }
-.palette-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.palette-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; max-height: calc(88vh - 140px); max-height: calc(88dvh - 140px); overflow-y: auto; }
 .palette-item { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
 .palette-group { margin: var(--space-2) var(--space-3) 0; }
 .palette-foot { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3) 0; border-top: 1px solid var(--line); }

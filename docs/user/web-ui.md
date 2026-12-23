@@ -58,10 +58,14 @@ the server is ready and which release it runs, and opens **Server**.
 
 Above the foot, **Running now** shows the newest run that is running: its kind,
 its time and how many of its Hosts are done; it opens the run, and says how many
-more run. Outside Settings the menu also lists the three Hosts you opened last
-in this browser (**Recently opened**; signing out forgets them), and, when nothing
-runs and nothing needs you, Rivet says so. In a low window these give way to the
-menu. A phone does not show them, and the collapsed menu shows only the run.
+more run. Outside Settings, when nothing runs and nothing needs you, Rivet says
+so. In a low window Rivet gives way to the menu. A phone does not show the run
+or Rivet, and the collapsed menu shows only the run.
+
+The search window (⌘K, or Ctrl+K) lists, before you type, the three Hosts you
+opened last in this browser (**Recently opened**) and then the pages; Enter goes
+back to the last Host. Typing searches Hosts, runs and pages. Signing out forgets
+the opened Hosts.
 
 Access profiles are made with the CLI, for example:
 

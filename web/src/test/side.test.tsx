@@ -1,5 +1,5 @@
-// The foot of the sidebar: what runs now, the hosts opened last, and Rivet on a
-// good day (124.3).
+// The foot of the sidebar: what runs now and Rivet on a good day (124.3); the
+// hosts opened last are in the search window (126.5).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -70,7 +70,6 @@ function open(at = "/hosts") {
 const sidebar = () => within(screen.getByRole("navigation", { name: "Main" }));
 const now = () => sidebar().queryByRole("link", { name: /^Running now/ });
 const calm = () => sidebar().queryByText("Nothing needs you.");
-const recent = () => sidebar().queryByRole("region", { name: "Recently opened hosts" });
 /** The lists were read: the run list is the last one the foot needs. */
 const settled = async (asked: string[]) => {
   await screen.findByRole("navigation", { name: "Main" });
@@ -169,27 +168,74 @@ test("a failed list of runs shows no run", async () => {
   expect(now()).toBeNull();
 });
 
-test("an opened host is listed with its state, newest first, three at most", async () => {
-  const hosts = [host("1", "web-01"), host("2", "web-02", "HostKeyPendingApproval"), host("3", "db-1"), host("4", "db-2")];
-  serve({ hosts });
-  localStorage.setItem("machinarchy.recent", "1,3,4");
-  open("/hosts/2");
-  await waitFor(() => expect(recent()).toHaveTextContent("web-02"));
-  const rows = within(recent()!).getAllByRole("link");
-  expect(rows.map((r) => r.textContent)).toEqual(["web-02key check", "web-01healthy", "db-1healthy"]);
-  expect(rows[0]).toHaveAttribute("href", "/hosts/2");
-  expect(localStorage.getItem("machinarchy.recent")).toBe("2,1,3");
+const openSearch = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: /Search or jump to/ }));
+  return within(screen.getByRole("dialog", { name: "Search or jump to" }));
+};
+const hostRows = (search: Awaited<ReturnType<typeof openSearch>>) =>
+  search
+    .getAllByRole("button")
+    .map((b: HTMLElement) => b.textContent)
+    .filter((text: string | null) => !text!.endsWith("Page"));
+
+test("the sidebar lists no hosts", async () => {
+  const { asked } = serve();
+  localStorage.setItem("machinarchy.recent", "1");
+  open();
+  await settled(asked);
+  expect(sidebar().queryByText("Recently opened")).toBeNull();
+  expect(sidebar().queryByRole("link", { name: /web-01/ })).toBeNull();
+  await waitFor(() => expect(calm()).toBeInTheDocument());
 });
 
-test("a host the person can no longer see drops out, and Settings lists none", async () => {
+test("with nothing typed the search lists the hosts opened last, newest first, then the pages", async () => {
+  const hosts = [host("1", "web-01"), host("2", "web-02", "HostKeyPendingApproval"), host("3", "db-1"), host("4", "db-2")];
+  const { replies } = serve({ hosts });
+  replies["/api/v1/managed/operations?limit=50"] = { items: [run("r9", { Running: 1 }, "shell.exec")] };
+  localStorage.setItem("machinarchy.recent", "1,3,4");
+  open("/hosts/2");
+  await waitFor(() => expect(localStorage.getItem("machinarchy.recent")).toBe("2,1,3"));
+  const search = await openSearch();
+  await waitFor(() =>
+    expect(hostRows(search)).toEqual(["web-02Waiting for key check", "web-01Healthy", "db-1Healthy"]),
+  );
+  const groups = () => [...screen.getByRole("dialog").querySelectorAll(".palette-group")].map((g) => g.textContent);
+  expect(groups()).toEqual(["Recently opened", "Pages"]);
+  // Every page fits after them.
+  expect(search.getByRole("button", { name: /^Settings: Server/ })).toBeInTheDocument();
+
+  await userEvent.type(search.getByRole("textbox"), "w");
+  expect(groups()).not.toContain("Recently opened");
+  expect(groups()).toContain("Hosts");
+  expect(search.getAllByRole("button", { name: /web-01/ })).toHaveLength(1);
+  expect(search.getByRole("button", { name: /db-2|web-02/ })).toBeInTheDocument();
+});
+
+test("Enter goes back to the last host, and the arrows cross the groups", async () => {
+  serve({ hosts: [host("1", "web-01"), host("2", "db-1")] });
+  localStorage.setItem("machinarchy.recent", "2");
+  open("/runs");
+  const user = userEvent.setup();
+  let search = await openSearch();
+  await waitFor(() => expect(search.getByRole("button", { name: /db-1/ })).toHaveClass("selected"));
+  await user.keyboard("{ArrowDown}");
+  expect(search.getByRole("button", { name: /^Hosts/ })).toHaveClass("selected");
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByRole("heading", { level: 1, name: /db-1/ })).toBeInTheDocument();
+  search = await openSearch();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a host the person can no longer see is not listed, and without any the search is as before", async () => {
   serve({ hosts: [host("1", "web-01")] });
-  localStorage.setItem("machinarchy.recent", "9,1");
+  localStorage.setItem("machinarchy.recent", "9");
   open();
-  await waitFor(() => expect(recent()).toBeInTheDocument());
-  expect(within(recent()!).getAllByRole("link").map((r) => r.textContent)).toEqual(["web-01healthy"]);
-  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
-  expect(screen.queryByRole("region", { name: "Recently opened hosts" })).toBeNull();
-  expect(screen.queryByText("Nothing needs you.")).toBeNull();
+  const search = await openSearch();
+  await waitFor(() => expect(search.getByRole("button", { name: /web-01/ })).toBeInTheDocument());
+  expect(search.queryByText("Recently opened")).toBeNull();
+  expect(search.getByText("Hosts", { selector: "p" })).toBeInTheDocument();
 });
 
 test("signing out forgets the opened hosts", async () => {

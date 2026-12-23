@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — "Recently opened" is in the search window (126.5)
+
+- **Web UI:** the sidebar no longer lists hosts. ⌘K, before anything is typed, lists the three hosts opened last with their state, then the pages; Enter goes back to the last host. The first letter typed brings the search as before. The list scrolls, and the arrows keep the marked row in view.
+- **Fixed:** Enter in the search window could open the window again, when it was opened with the search button: the same key press reached the button.
+- **Unchanged:** only host IDs are kept in the browser, a host the person can no longer see is not listed, and signing out forgets them.
+- **Checked:** `npm --prefix web test` (255 pass) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` passes. Looked at in the browser with a mock API, 1280 and 390 px, both themes; not with a real server.
+
 ## 2026-12-23 — The Run window when something failed, and on a phone, drawn
 
 - **Design:** `docs/design/` has 10 new screens (version `1798030564-d806`, 114 screens): one host failed (both themes), different problems at once, nothing started, the retry, and the Run window on a phone in five states.
