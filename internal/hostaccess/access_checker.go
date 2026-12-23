@@ -317,9 +317,17 @@ func fingerprints(keys []resource.ObservedHostKey) []string {
 	return out
 }
 
+// extraQuestionMessage explains a password login that asks for more.
+const extraQuestionMessage = "the server asked for more than the password, such as a one-time code, " +
+	"which Machinarchy does not answer; use an SSH key, or a login that needs only the password"
+
 // failureMessage says which network rule refused a target and what to change,
-// so an owner is not left guessing at a network fault.
+// so an owner is not left guessing at a network fault. A login that asks for
+// more than the password has its own message.
 func failureMessage(err error) string {
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return extraQuestionMessage
+	}
 	if !errors.Is(err, domain.ErrTargetNotAllowed) {
 		return ""
 	}

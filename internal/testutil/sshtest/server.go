@@ -12,6 +12,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/subtle"
 	"encoding/pem"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -56,9 +58,31 @@ type Options struct {
 	// ExtraECDSAHostKey adds an ECDSA P-256 host key next to the Ed25519 one,
 	// so clients can see more than one host key algorithm.
 	ExtraECDSAHostKey bool
+	// ExtraRSAHostKey adds an RSA host key.
+	ExtraRSAHostKey bool
 	// HostCertificateAuthority, when set, makes the server present an Ed25519
 	// host certificate for 127.0.0.1 signed by this CA.
 	HostCertificateAuthority ssh.Signer
+	// Interactive, when set, offers keyboard-interactive: each entry is one
+	// request with its questions. The first answer of the first request that
+	// has a question must be Password.
+	Interactive [][]Question
+	// NoPasswordMethod refuses the "password" method, like OpenSSH with
+	// PasswordAuthentication no.
+	NoPasswordMethod bool
+	// LoginDelay holds the answer to a password, like a slow directory server.
+	LoginDelay time.Duration
+	// DropFirst closes this many connections before the server says anything,
+	// like OpenSSH over its MaxStartups.
+	DropFirst int
+	// DropAtLogin closes the connection in place of an answer to a password.
+	DropAtLogin bool
+}
+
+// Question is one keyboard-interactive prompt.
+type Question struct {
+	Text string
+	Echo bool
 }
 
 // Server is a running test server.
@@ -70,7 +94,8 @@ type Server struct {
 	HostKeyType string
 	// Fingerprint is the SHA-256 host key fingerprint in the format clients pin.
 	Fingerprint string
-	// Fingerprints lists every host key's fingerprint (Ed25519 first).
+	// Fingerprints lists every host key's fingerprint: Ed25519, then ECDSA and
+	// RSA if they were asked for.
 	Fingerprints []string
 
 	opts     Options
@@ -125,18 +150,7 @@ func Start(t testing.TB, opts Options) *Server {
 	s.Fingerprints = []string{s.Fingerprint}
 	s.cfg = &ssh.ServerConfig{}
 	s.cfg.AddHostKey(hostSigner)
-	if opts.ExtraECDSAHostKey {
-		ecdsaPrivate, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatalf("generate ECDSA host key: %v", err)
-		}
-		ecdsaSigner, err := ssh.NewSignerFromKey(ecdsaPrivate)
-		if err != nil {
-			t.Fatalf("create ECDSA host key signer: %v", err)
-		}
-		s.cfg.AddHostKey(ecdsaSigner)
-		s.Fingerprints = append(s.Fingerprints, ssh.FingerprintSHA256(ecdsaSigner.PublicKey()))
-	}
+	s.addExtraHostKeys(t)
 	if opts.HostCertificateAuthority != nil {
 		certificate := &ssh.Certificate{Key: hostSigner.PublicKey(), CertType: ssh.HostCert, KeyId: "sshtest",
 			ValidPrincipals: []string{"127.0.0.1"}, ValidBefore: ssh.CertTimeInfinity}
@@ -149,14 +163,21 @@ func Start(t testing.TB, opts Options) *Server {
 		}
 		s.cfg.AddHostKey(certSigner)
 	}
-	if opts.Password != "" {
+	if opts.Password != "" && !opts.NoPasswordMethod {
 		s.cfg.PasswordCallback = func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			s.authAttempts.Add(1)
+			select {
+			case <-time.After(opts.LoginDelay):
+			case <-s.ctx.Done():
+			}
 			if meta.User() == opts.Username && subtle.ConstantTimeCompare(password, []byte(opts.Password)) == 1 {
 				return &ssh.Permissions{}, nil
 			}
 			return nil, errors.New("sshtest: password rejected")
 		}
+	}
+	if len(opts.Interactive) > 0 {
+		s.cfg.KeyboardInteractiveCallback = s.interactive
 	}
 	if len(opts.AuthorizedKeys) > 0 {
 		s.cfg.PublicKeyCallback = func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
@@ -174,6 +195,57 @@ func Start(t testing.TB, opts Options) *Server {
 	go s.acceptLoop()
 	t.Cleanup(s.Close)
 	return s
+}
+
+// interactive asks the configured questions. AuthAttempts counts every answer
+// it receives, because each one may hold the password.
+func (s *Server) interactive(meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+	var first []string
+	for _, request := range s.opts.Interactive {
+		texts, echos := make([]string, len(request)), make([]bool, len(request))
+		for i, question := range request {
+			texts[i], echos[i] = question.Text, question.Echo
+		}
+		answers, err := challenge("", "", texts, echos)
+		if err != nil {
+			return nil, err
+		}
+		s.authAttempts.Add(int32(len(answers))) // #nosec G115 -- a few test questions
+		if first == nil && len(answers) > 0 {
+			first = answers
+		}
+	}
+	if len(first) > 0 && meta.User() == s.opts.Username && subtle.ConstantTimeCompare([]byte(first[0]), []byte(s.opts.Password)) == 1 {
+		return &ssh.Permissions{}, nil
+	}
+	return nil, errors.New("sshtest: interactive login rejected")
+}
+
+func (s *Server) addExtraHostKeys(t testing.TB) {
+	t.Helper()
+	var extra []any
+	if s.opts.ExtraECDSAHostKey {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("generate ECDSA host key: %v", err)
+		}
+		extra = append(extra, key)
+	}
+	if s.opts.ExtraRSAHostKey {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatalf("generate RSA host key: %v", err)
+		}
+		extra = append(extra, key)
+	}
+	for _, key := range extra {
+		signer, err := ssh.NewSignerFromKey(key)
+		if err != nil {
+			t.Fatalf("create host key signer: %v", err)
+		}
+		s.cfg.AddHostKey(signer)
+		s.Fingerprints = append(s.Fingerprints, ssh.FingerprintSHA256(signer.PublicKey()))
+	}
 }
 
 // Addr returns host:port.
@@ -221,7 +293,10 @@ func (s *Server) acceptLoop() {
 		if err != nil {
 			return
 		}
-		s.accepted.Add(1)
+		if int(s.accepted.Add(1)) <= s.opts.DropFirst {
+			_ = conn.Close()
+			continue
+		}
 		s.track(conn, true)
 		s.wg.Add(1)
 		go s.handle(conn)
@@ -251,7 +326,17 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 
-	serverConn, channels, requests, err := ssh.NewServerConn(conn, s.cfg)
+	cfg := s.cfg
+	if s.opts.DropAtLogin {
+		dropping := *s.cfg
+		dropping.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) {
+			s.authAttempts.Add(1)
+			_ = conn.Close()
+			return nil, errors.New("sshtest: dropped at login")
+		}
+		cfg = &dropping
+	}
+	serverConn, channels, requests, err := ssh.NewServerConn(conn, cfg)
 	if err != nil {
 		return
 	}

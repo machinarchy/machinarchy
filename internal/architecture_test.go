@@ -4,10 +4,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -429,6 +432,217 @@ func TestNoFileExceedsSizeLimit(t *testing.T) {
 		if !seen[rel] {
 			t.Errorf("oversizedFiles lists internal/%s, which does not exist", rel)
 		}
+	}
+}
+
+// complexFunctions are the functions that carry a //nolint for gocognit, the
+// lint limit on how hard a function is to follow. The list only shrinks: split
+// a function below the limit, then delete its directive and its entry. Never
+// add one.
+var complexFunctions = []string{
+	"internal/bootstrap/runtime.go:Runtime.NewControlManager",
+	"internal/bootstrap/runtime.go:newConfigurationRuntime",
+	"internal/broker/brokertest/brokertest.go:Run",
+	"internal/cli/commands/access/accessentries.go:newAccessRotateCommand",
+	"internal/cli/commands/account/account.go:runLogout",
+	"internal/cli/commands/assignments/assignments.go:newAssignmentUpdateCommand",
+	"internal/cli/commands/assignments/assignmentsapply.go:runAssignmentApply",
+	"internal/cli/commands/audit/audit.go:newAuditExportCommand",
+	"internal/cli/commands/compliance/compliancereport.go:printComplianceReport",
+	"internal/cli/commands/explain/explain.go:showExplanation",
+	"internal/cli/commands/hosts/hostsadd.go:askHostsAdd",
+	"internal/cli/commands/hosts/hostsadd.go:runHostsAdd",
+	"internal/cli/commands/hosts/hostsgroup.go:newHostsMoveCommand",
+	"internal/cli/commands/runs/run.go:executeRun",
+	"internal/cli/commands/runs/runactions.go:retryFailed",
+	"internal/cli/commands/runs/runcomplete.go:completeTargets",
+	"internal/cli/commands/runs/runshow.go:showHostOutput",
+	"internal/cli/commands/schedules/schedules.go:scheduleFlags.applyWork",
+	"internal/cli/commands/settings/config.go:printShow",
+	"internal/cli/commands/shared/drift.go:NewAssignmentDriftCommand",
+	"internal/cli/group/normalise.go:normalise",
+	"internal/cli/root.go:newRoot",
+	"internal/cli/target/target.go:Parse",
+	"internal/controlmanager/engine.go:Engine.dispatchBatch",
+	"internal/controlmanager/host_controller.go:HostController.Reconcile",
+	"internal/controlmanager/operation_controller.go:OperationController.progress",
+	"internal/controlmanager/resync.go:Engine.resync",
+	"internal/dispatch/ssh/attached.go:Adapter.runAttachedTarget",
+	"internal/dispatch/ssh/detached.go:Adapter.launchTarget",
+	"internal/dispatch/ssh/poller.go:poller.observe",
+	"internal/dispatch/ssh/poller.go:poller.pollBatch",
+	"internal/domain/resource/config_result.go:DecodeConfigResults",
+	"internal/domain/resource/facts.go:HostFacts.Validate",
+	"internal/domain/resource/operation.go:Operation.Validate",
+	"internal/domain/resource/workflow.go:WorkflowDocument.validate",
+	"internal/domain/selector.go:parseRequirement",
+	"internal/platform/bootconfig/config.go:loadWithGetter",
+	"internal/platform/runtimeconfig/config.go:Config.Validate",
+	"internal/secrets/providertest/providertest.go:Run",
+	"internal/secrets/secrets.go:Service.RewrapKey",
+	"internal/service/managed_compliance_report.go:ConfigReportService.GetComplianceReport",
+	"internal/service/managed_config_enforce.go:ConfigEnforcementService.EnforceConfigCheck",
+	"internal/service/managed_config_enforce.go:ConfigEnforcementService.enforcementDecision",
+	"internal/service/managed_config_plans.go:ConfigPlanService.planConflicts",
+	"internal/service/managed_config_plans.go:configReader.configPlanView",
+	"internal/service/managed_config_rollout.go:ConfigRolloutService.StepConfigRollout",
+	"internal/service/managed_config_rollout.go:ConfigRolloutService.releaseBatch",
+	"internal/service/managed_queries.go:HostService.listHosts",
+	"internal/service/managed_queries.go:targetResolver.resolveVisibleTargets",
+	"internal/service/managed_workflow_plans.go:WorkflowStepService.workflowRunPlans",
+	"internal/service/managed_workflow_start.go:WorkflowStepService.startWorkflowSteps",
+	"internal/service/managed_workflow_status.go:workflowRunView",
+	"internal/service/managed_workflow_step.go:WorkflowStepService.advanceWorkflowRun",
+	"internal/service/managed_workflow_step.go:WorkflowStepService.recordWorkflowResults",
+	"internal/store/accounts/audit_prune.go:Store.PruneAudit",
+	"internal/store/migrator.go:Migrator.Up",
+	"internal/store/resources/configs/config_plans.go:Store.CreateConfigPlan",
+	"internal/store/resources/configs/config_rollouts.go:Store.CommitConfigRollout",
+	"internal/store/resources/configs/config_rollouts.go:Store.CreateConfigRollout",
+	"internal/store/resources/configs/config_rollouts.go:Store.GetConfigRollout",
+	"internal/store/resources/configs/workflow_runs.go:Store.CommitWorkflowRun",
+	"internal/store/resources/configs/workflow_runs.go:Store.CreateWorkflowRun",
+	"internal/store/resources/hosts/host_relationships.go:Store.CreateHostRelationship",
+	"internal/store/resources/operations/capability.go:Store.StoreAgentResult",
+	"internal/store/resources/operations/operations.go:Store.GetOperation",
+	"internal/store/resources/operations/operations.go:Store.UpdateOperation",
+	"internal/store/resources/operations/operations.go:Store.validateOperationTargets",
+	"internal/store/resources/operations/outbox.go:Store.Claim",
+	"internal/store/resources/operations/rewrap.go:Store.RewrapOperationData",
+	"internal/testutil/sshtest/server.go:Server.session",
+	"internal/transport/grpc/server.go:Server.commands",
+	"internal/transport/http/middleware/ratelimit.go:RateLimiter.Middleware",
+}
+
+var nolintDirective = regexp.MustCompile(`^//\s*nolint\b(?::\s*([\w, -]+))?`)
+
+// silencesGocognit reports whether a comment is a //nolint that covers
+// gocognit. One that names no linter covers all of them.
+func silencesGocognit(comment string) bool {
+	match := nolintDirective.FindStringSubmatch(comment)
+	if match == nil {
+		return false
+	}
+	if match[1] == "" {
+		return true
+	}
+	return slices.ContainsFunc(strings.Split(match[1], ","), func(name string) bool {
+		name = strings.ToLower(strings.TrimSpace(name))
+		return name == "gocognit" || name == "all"
+	})
+}
+
+// gocognitExceptions returns the functions of a file that are excused from
+// gocognit, and the lines of directives that are not on a function. Such a
+// directive can excuse more than one function, such as the whole file.
+func gocognitExceptions(files *token.FileSet, file *ast.File) (functions []string, strayLines []int) {
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if !silencesGocognit(comment.Text) {
+				continue
+			}
+			line := files.Position(comment.Pos()).Line
+			index := slices.IndexFunc(file.Decls, func(decl ast.Decl) bool {
+				function, ok := decl.(*ast.FuncDecl)
+				return ok && (function.Doc == group || files.Position(function.Pos()).Line == line)
+			})
+			if index < 0 {
+				strayLines = append(strayLines, line)
+				continue
+			}
+			function := file.Decls[index].(*ast.FuncDecl)
+			name := function.Name.Name
+			if function.Recv != nil {
+				name = strings.TrimPrefix(types.ExprString(function.Recv.List[0].Type), "*") + "." + name
+			}
+			functions = append(functions, name)
+		}
+	}
+	return functions, strayLines
+}
+
+func TestGocognitExceptions(t *testing.T) {
+	const source = `//nolint:gocognit // the whole file
+package sample
+
+//nolint:gocognit // above
+func above() {}
+
+// Documented.
+//
+//nolint:errcheck, gocognit
+func (s *store) documented() {}
+
+func trailing() {} //nolint:all
+
+//nolint
+func bare() {}
+
+//nolint:errcheck // another linter
+func other() {
+	//nolint // inside a body
+}
+`
+	files := token.NewFileSet()
+	parsed, err := parser.ParseFile(files, "sample.go", source, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	functions, strayLines := gocognitExceptions(files, parsed)
+	if want := []string{"above", "store.documented", "trailing", "bare"}; !slices.Equal(functions, want) {
+		t.Errorf("functions = %v, want %v", functions, want)
+	}
+	if want := []int{1, 19}; !slices.Equal(strayLines, want) {
+		t.Errorf("stray lines = %v, want %v", strayLines, want)
+	}
+}
+
+// TestNoNewComplexFunction fails on a gocognit exception that is not on the
+// shrinking complexFunctions list. Test files are not held to the limit
+// (.golangci.yml), so they are not read.
+func TestNoNewComplexFunction(t *testing.T) {
+	unused := map[string]bool{}
+	for _, name := range complexFunctions {
+		unused[name] = true
+	}
+	err := filepath.WalkDir("..", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == "node_modules" || name == "testdata" || name != ".." && strings.HasPrefix(name, ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		files := token.NewFileSet()
+		parsed, err := parser.ParseFile(files, file, nil, parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(filepath.ToSlash(file), "../")
+		functions, strayLines := gocognitExceptions(files, parsed)
+		for _, line := range strayLines {
+			t.Errorf("%s:%d: a //nolint that covers gocognit is not on a function: remove it, or name the linters it is for", rel, line)
+		}
+		for _, function := range functions {
+			key := rel + ":" + function
+			if !unused[key] {
+				t.Errorf("%s is a new gocognit exception: split the function instead", key)
+			}
+			delete(unused, key)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range unused {
+		t.Errorf("complexFunctions lists %s, which has no exception now: remove it", key)
 	}
 }
 

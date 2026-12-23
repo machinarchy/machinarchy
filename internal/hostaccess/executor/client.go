@@ -55,6 +55,13 @@ func (i *Installer) ExecSecrets(ctx context.Context, host *resource.Host, profil
 	if err != nil {
 		return reply, err
 	}
+	// The request is signed when it can be sent: it expires soon.
+	hold, release, err := i.ReserveSlot(ctx)
+	if err != nil {
+		return reply, err
+	}
+	defer release()
+	ctx = hold(ctx)
 	now := i.now().UTC()
 	request.ProtocolVersion, request.CommandID, request.HostID = agentv1.ProtocolVersion, string(commandID), hostID
 	request.IssuedAt, request.ExpiresAt = now, now.Add(requestLifetime)
@@ -128,4 +135,18 @@ func stateRoot(profile *resource.AccessProfileRevision) (string, error) {
 		return "", fmt.Errorf("%w: execution state root", domain.ErrInvalidInput)
 	}
 	return root, nil
+}
+
+// slotReserver is a runner whose connections are limited in number.
+type slotReserver interface {
+	ReserveSlot(ctx context.Context) (hold func(context.Context) context.Context, release func(), err error)
+}
+
+// ReserveSlot waits until the runner can connect; see
+// hostaccess.SSHConnector.ReserveSlot.
+func (i *Installer) ReserveSlot(ctx context.Context) (func(context.Context) context.Context, func(), error) {
+	if reserver, ok := i.runner.(slotReserver); ok {
+		return reserver.ReserveSlot(ctx)
+	}
+	return func(parent context.Context) context.Context { return parent }, func() {}, nil
 }

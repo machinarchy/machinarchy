@@ -487,8 +487,8 @@ func (s *Store) appendHostEvent(ctx context.Context, tx *sql.Tx, host *resource.
 }
 
 // RequestHostRecheck asks the Control Manager to reconcile a Host soon: a run
-// failed in a way that suggests its observed state is stale (a changed SSH
-// host key), so waiting for the next periodic scan would leave it Ready for
+// failed in a way that suggests its observed state is stale (it could not
+// connect), so waiting for the next periodic scan would leave it Ready for
 // minutes (AUDIT G-13C-01). It changes no Host field. A Host that no longer
 // exists is not an error.
 func (s *Store) RequestHostRecheck(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, reason string) error {

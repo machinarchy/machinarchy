@@ -167,3 +167,46 @@ func TestExecNeverStartsAChangedBuild(t *testing.T) {
 		t.Fatal("the changed build was run")
 	}
 }
+
+// inLine is a runner that makes a request wait for its slot.
+type inLine struct {
+	recorder
+	granted time.Time
+}
+
+func (r *inLine) ReserveSlot(context.Context) (func(context.Context) context.Context, func(), error) {
+	time.Sleep(50 * time.Millisecond)
+	r.granted = time.Now().UTC()
+	return func(parent context.Context) context.Context { return parent }, func() {}, nil
+}
+
+// A request is signed after the wait, so that it does not expire in line.
+func TestExecSignsAfterTheSlotIsFree(t *testing.T) {
+	e := newEnv(t, "Linux/x86_64")
+	runner := &inLine{}
+	loaded, err := executor.LoadPinned(release(t, "0.3.0", fakeBuild("0.3.0", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := executor.NewInstaller(loaded, runner, e.records, executortest.Signer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Exec(context.Background(), e.host, e.profile, "op-1", agentv1.ExecRequest{OperationID: "op-1", TargetID: "target-1",
+		Attempt: 1, Action: agentv1.ExecActionLaunch, Launch: &agentv1.ExecLaunch{Task: agentv1.TaskExecRun,
+			Input: json.RawMessage(`{"argv":["true"]}`), TimeoutSeconds: 60}})
+	if !errors.Is(err, executor.ErrNoReply) {
+		t.Fatal(err)
+	}
+	public, envelope, err := agentv1.SplitExecInput(runner.input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request agentv1.ExecRequest
+	if err := agentv1.Open(public, agentv1.KindExecRequest, envelope, agentv1.MaxCommandMessageBytes, &request); err != nil {
+		t.Fatal(err)
+	}
+	if request.IssuedAt.Before(runner.granted) {
+		t.Fatalf("signed %v before the slot was free", runner.granted.Sub(request.IssuedAt))
+	}
+}

@@ -77,13 +77,26 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 		fail(resource.ErrorClassLaunchInvalid)
 		return
 	}
+	waiting, stopWaiting := a.launchLine(ctx)
+	defer stopWaiting()
+	hold, release, err := a.reserveSlot(waiting, key, op)
+	if err != nil {
+		state, result := notStarted(waiting, err)
+		if state == "" {
+			state, result = resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped}
+		}
+		a.sink.Complete(persist, key, spec.HostID, state, result)
+		return
+	}
+	defer release()
+	ctx, persist = hold(ctx), hold(persist)
 	// A worker stop does not cut the upload off, as it does not cut off the
 	// launch: the target is committed and the upload is bounded.
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
 		if state, stateErr := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); stateErr != nil || state != resource.OperationCancelRequested {
 			class := executorErrorClass(err)
 			if class == "" {
-				a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+				a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, spec.HostID, err)
 				class, _ = notLaunched(err)
 				if class == "" {
 					class = resource.ErrorClassLaunchConnectionFailed
@@ -133,7 +146,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 	switch {
 	case err != nil:
 		if class, definite := notLaunched(err); definite {
-			a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+			a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, spec.HostID, err)
 			fail(class)
 			return
 		}

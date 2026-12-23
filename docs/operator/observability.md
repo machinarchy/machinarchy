@@ -62,7 +62,7 @@ How often a Host is checked again:
 
 | Host | Next check |
 |---|---|
-| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default one week), plus a fixed share of up to a tenth of that per Host, so checks spread out |
+| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default 10 minutes), plus a fixed share of up to a tenth of that per Host, so checks spread out |
 | `Ready` through its agent | every `controlManager.resyncSeconds`; nothing is sent to the host |
 | Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
 
@@ -73,7 +73,8 @@ For a `Ready` SSH Host, `ProbeOverdue` starts twice
 `controlManager.resyncSeconds` after the check was due, not after the last one.
 
 **Limitations.** `Ready` can be as old as the interval: an idle SSH Host that
-became unreachable, changed its key or lost its credential shows late. A run
+became unreachable, changed its key or lost its credential shows up to about 11
+minutes late with the default. Each check is one login in the log of the server. A run
 still verifies the host key and signs in itself. A rotated secret does not
 trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
 the interval. A Control Manager that crashes between receiving a recheck event

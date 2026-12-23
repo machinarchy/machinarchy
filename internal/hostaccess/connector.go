@@ -128,10 +128,12 @@ func (c *SSHConnector) RunExecutor(ctx context.Context, host *resource.Host, pro
 }
 
 func (c *SSHConnector) runCommand(ctx context.Context, params sshclient.DialParams, command string) (string, error) {
-	if err := c.acquire(ctx); err != nil {
-		return "", err
+	if !c.holdsSlot(ctx) {
+		if err := c.acquire(ctx); err != nil {
+			return "", err
+		}
+		defer c.release()
 	}
-	defer c.release()
 	raw, runErr := sshclient.ExecuteRemoteCommandDetailed(ctx, params, command)
 	if runErr != nil {
 		if _, ok := sshclient.ExitStatus(runErr); ok {
@@ -182,8 +184,8 @@ func (c *SSHConnector) params(ctx context.Context, host *resource.Host, revision
 		return sshclient.DialParams{}, func() {}, ErrUnavailable
 	}
 	params := sshclient.DialParams{IP: address, Port: port, Username: revision.Spec.Username,
-		AuthMethod: method, SecretData: string(credential), TrustedFingerprints: host.Spec.AccessTarget.Trust,
-		HostCertAuthorities: authorities, Dialer: policy.DialContext}
+		AuthMethod: method, SecretData: string(credential), TrustedFingerprints: host.Spec.AccessTarget.Trust, TrustedKeyTypes: trustedKeyTypes(host),
+		HostCertAuthorities: authorities, Dialer: policy.DialContext, HandshakeTimeout: policy.DialTimeout}
 	return params, func() { wipe(credential); params.SecretData = "" }, nil
 }
 
@@ -216,6 +218,9 @@ func classify(err error) error {
 	var unknownHostKey *domain.ErrHostKeyUnknown
 	if errors.As(err, &unknownHostKey) {
 		return ErrHostKey
+	}
+	if errors.Is(err, domain.ErrSSHExtraQuestion) {
+		return fmt.Errorf("%w: %w", ErrAuth, domain.ErrSSHExtraQuestion)
 	}
 	if errors.Is(err, domain.ErrAuthenticationFailed) {
 		return ErrAuth
@@ -289,7 +294,8 @@ func (c *SSHConnector) ScanHostKeys(ctx context.Context, host *resource.Host) ([
 		return nil, err
 	}
 	defer c.release()
-	keys, err := sshclient.ScanHostKeys(callCtx, sshclient.DialParams{IP: address, Port: port, Dialer: policy.DialContext})
+	keys, err := sshclient.ScanHostKeys(callCtx, sshclient.DialParams{IP: address, Port: port, Dialer: policy.DialContext,
+		HandshakeTimeout: policy.DialTimeout})
 	if err != nil {
 		return nil, classify(err)
 	}

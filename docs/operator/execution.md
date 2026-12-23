@@ -53,7 +53,7 @@ follows the egress policy. The Access Profile's `hostKeyPolicy` then decides:
 | `tofu` | The keys seen on first contact (every algorithm the host offers) are pinned automatically and audited as `resource_host.host_key_trusted` with `source=tofu`. Allowed only with private-key authentication; a password profile falls back to `approve`. | Networks you trust at enrolment time |
 | `approve` | The Host waits with `HostKeyPendingApproval` and `status.observedHostKeys`. An owner runs `machinarchy hosts trust NAME` (typed check of the key, or `--fingerprint` in a script), or `--all-pending [-l TAGS]` to be asked about each host in turn; `--yes` never approves a key. | Production default |
 | `ca` | Hosts present SSH host certificates signed by a CA listed in the profile's `hostCertificateAuthorities` (authorized_keys format), for the dialed host name. No per-host data. | Fleets with an SSH CA |
-| `pinned` | Only fingerprints set in `spec.accessTarget.trust` are trusted, and nothing is scanned. | Keys verified out of band |
+| `pinned` | Only fingerprints set in `spec.accessTarget.trust` are trusted. Without one nothing connects. | Keys verified out of band |
 
 A profile without a policy uses `MACHINARCHY_SSH_HOST_KEY_POLICY`: `tofu` in
 development and `approve` in production by default, or `pinned`.
@@ -67,9 +67,18 @@ are audited with `source=tofu`, so they can be reviewed later (ADR-098).
 **Safety rules:**
 - **A changed key is never accepted automatically.** If a host presents a key
   that is not trusted, the Host becomes `HostKeyChanged`, and the condition
-  names both the presented and the trusted fingerprints. Nothing is sent to
-  the host. An owner must check the change out of band and run
+  names both the presented and the trusted fingerprints. No login is tried. An owner must check the change out of band and run
   `machinarchy hosts trust NAME --replace`.
+- **One trusted key is enough.** A server usually has three keys (Ed25519,
+  ECDSA, RSA). The controller asks for the types of the trusted keys first. If
+  it does not know their types, it asks for the other types too before it says
+  `HostKeyChanged`; these connections end before the login. The `ca` policy
+  does not search.
+- **A second trusted key does not hide a change.** If the server shows another
+  key of a type that is trusted, the Host is `HostKeyChanged`, also when a
+  second trusted key would still match: a replaced key is what an owner must
+  hear about. Only the keys that the server shows are compared, so a change of
+  a key that is not asked for is not noticed.
 - **Moving a Host clears its trust.** Changing a Host's endpoint (owner only)
   clears its trusted keys, unless new ones are sent with the change, and the
   new endpoint is scanned again.
@@ -94,6 +103,46 @@ If a Host shows `ConnectionFailed`, and sshd logs `srclimit_penalise` for the
 controller's address, wait out the penalty. Do not restart the controller in a
 loop. To exempt the controller, use `PerSourcePenaltyExemptList` in
 `sshd_config`.
+
+## Dropped connections
+
+A busy SSH server drops new connections before the login (`MaxStartups` in
+`sshd_config`, by default from 10 unfinished logins on). The controller tries
+such a connection again, without `--retry`:
+
+| What happened | Tried again |
+|---|---|
+| The server closed or reset the connection before its host key was accepted | up to 3 times, after about 0.5, 1 and 2 s |
+| The server did not answer the TCP connection | once |
+| Port closed, address not allowed, unknown name, host key not trusted, login refused | no |
+| Anything after the host key was accepted | no |
+
+Until the host key is accepted no password, key or command was sent, so a new
+try cannot send a password twice or run a command twice. Tries end with the
+time limit of the run or the check. This also holds for Host checks; a scan for
+host keys has its own rule, above. The log names the number of tries
+(`SSH connection opened after retries`, `SSH connection failed after retries`).
+If the second line shows often for one server, raise its `MaxStartups` or lower
+the run's `concurrency`.
+
+## Slow servers and several addresses
+
+`ssh.connectTimeoutSeconds` (10 by default) bounds the TCP connection and, after
+it, the SSH key exchange and login. Raise it for a server that takes long to
+check a login. When a name has both IPv6 and IPv4 addresses, the second family
+is tried 300 ms after the first, so an address that does not answer does not use
+up the time of the other. Every address is checked against the network policy
+before any of them is dialed.
+
+## Password login
+
+A password profile signs in with the SSH `password` method. A server with
+`PasswordAuthentication no` and `KbdInteractiveAuthentication yes` asks for the
+password as a question instead; the controller answers one hidden question with
+the password and nothing else. The password is sent once. A server that asks
+for more, such as a one-time code, is not answered: the Host says that the
+server asked for more than the password. Use an SSH key there, or let that
+login user sign in with the password alone.
 
 ## Detached execution
 

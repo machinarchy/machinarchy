@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -761,6 +762,28 @@ func TestDetachedHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	}
 	if calls := hostKeyRechecks(recorder); len(calls) != 1 || calls[0] != string(host.Metadata.ID)+" host-key-rejected" {
 		t.Fatalf("rechecks = %v", calls)
+	}
+}
+
+// A detached launch on a dead server fails the target and asks for a check.
+func TestDetachedConnectionFailureQueuesAHostRecheck(t *testing.T) {
+	t.Parallel()
+	e := newDetachedEnv(t)
+	recorder := &recheckRecorder{}
+	e.rechecker = recorder
+	e.wrap = faults(func(_ func(), request agentv1.ExecRequest) error {
+		if request.Action == agentv1.ExecActionLaunch {
+			return hostaccess.ErrRefused
+		}
+		return nil
+	})
+	e.start(nil)
+	host := e.hosts(1)[0]
+	e.waitTerminal(e.submit([]*resource.Host{host}, 600, 1, "true"), 90*time.Second)
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	if want := string(host.Metadata.ID) + " connection-failed"; !slices.Contains(recorder.calls, want) {
+		t.Fatalf("rechecks = %v, want %q", recorder.calls, want)
 	}
 }
 

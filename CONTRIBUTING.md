@@ -71,6 +71,8 @@ MACHINARCHY_HA=1 go test -v -timeout 45m ./test/ha/
 
 Set `MACHINARCHY_HA_LOG_DIR` to keep the process logs of a failed run.
 
+`make test-ssh-reliability` makes 1,000 connections, 32 at once, with the application's own SSH client to a stock OpenSSH server in a container, and prints the share that worked and why the others failed. It needs Docker and takes under a minute once the image is built. The share does not fail it yet, and `go test ./...` skips it. Run it before and after a change to how connections are opened, on a computer that is not busy with other tests.
+
 Install `golangci-lint` and the Swaggo CLI before using the corresponding targets. Do not commit credentials, local database files, generated binaries, or unreviewed generated API changes.
 
 `make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
