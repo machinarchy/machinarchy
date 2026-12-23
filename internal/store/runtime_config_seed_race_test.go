@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -55,5 +56,58 @@ func TestConcurrentRuntimeConfigSeed(t *testing.T) {
 		if got := seeded() - before; got != 1 {
 			t.Errorf("round %d: %d seed events, want 1", round, got)
 		}
+	}
+}
+
+// Replicas that start together on settings with the old host check default
+// publish the new one once, and all of them start with it (ADR-114).
+func TestConcurrentHostCheckDefaultReplacement(t *testing.T) {
+	url := pgtest.URL(t)
+	ctx := context.Background()
+	stores, err := store.Open(ctx, store.Config{Engine: store.EnginePostgres, PostgresURL: url,
+		EncryptionSecret: "seed-race-secret-long-enough-for-tests", MaxOpenConns: 16, MaxIdleConns: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stores.Close() }()
+	for _, statement := range []string{`DELETE FROM runtime_config_head`, `DELETE FROM runtime_config_revisions`} {
+		if _, err := stores.DB.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := runtimeconfig.Defaults()
+	old.Reconciliation.SSHHostCheckSeconds = 7 * 24 * 60 * 60
+	if _, err := stores.RuntimeConfig.Seed(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for replica := range 8 {
+		snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, fmt.Sprintf("replica-%d", replica), "api")
+		if err != nil {
+			t.Fatal(err)
+		}
+		service, err := runtimeconfig.NewService(stores.RuntimeConfig, snapshots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := service.Bootstrap(ctx, runtimeconfig.Defaults()); err != nil {
+				t.Errorf("replica %d: %v", replica, err)
+				return
+			}
+			snapshot, _ := service.Snapshot()
+			if snapshot.Revision.Revision != 2 || snapshot.Revision.Config.Reconciliation.SSHHostCheckSeconds != 600 {
+				t.Errorf("replica %d started with %+v", replica, snapshot.Revision)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if current, err := stores.RuntimeConfig.Current(ctx); err != nil || current.Revision != 2 {
+		t.Fatalf("current = %d, %v", current.Revision, err)
 	}
 }

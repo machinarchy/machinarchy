@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Healthy hosts are checked every 10 minutes, SSH sessions are kept alive (111.10)
+
+- **Defaults (ADR-114):** `reconciliation.sshHostCheckSeconds` is 600 (was one week) and `ssh.keepaliveSeconds` is 30 (was off). A dead server that nothing runs on leaves Healthy after about 11 minutes; a command on a cut network ends after three to four keepalives.
+- **Existing servers:** at start, a stored week is replaced by one new audited revision, only if no revision ever held another interval. It happens once; a week published or restored later stays. If the history cannot be read, the interval stays and a warning is logged. A keepalive of 0 is now stored, so "off" is a choice; a missing value means the default.
+- **Docs:** settings, deployment, observability, runbook and two upgrade notes. `deploy.md` said that detached launches and polls send no keepalive; they do.
+- **Checks:** with the race detector the tests of `internal/platform`, `internal/store`, `internal/controlmanager`, `internal/dispatch`, `internal/hostaccess`, `internal/bootstrap`, `internal/transport/http` and `pkg/sshclient` pass; on PostgreSQL the settings tests of `internal/store`, among them eight processes that start together; `make lint`, the docs and architecture tests pass. Not run: the full test suite, a real server that dies, an upgrade of a real installation.
+
 ## 2026-12-23 — New SSH defaults, accepted (111.9)
 
 - **Decision:** the owner accepted ADR-114 with a check of healthy SSH Hosts every 10 minutes and an SSH keepalive every 30 s.
