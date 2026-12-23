@@ -49,3 +49,24 @@ func TestReservedSlot(t *testing.T) {
 		t.Fatalf("%d slots still taken", len(connector.slots))
 	}
 }
+
+// ssh.connectTimeoutSeconds, which the policy carries, also limits the login.
+func TestTheLoginLimitFollowsTheConnectTimeout(t *testing.T) {
+	connector, err := NewSSHConnector(&testResolver{}, netpolicy.Policy{DialTimeout: 20 * time.Second}, 1, time.Minute,
+		secrets.WorkloadControlManager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, revision := testHostAndRevision(t, "192.0.2.1:22", "SHA256:unused")
+	connector.policy = func() netpolicy.Policy {
+		return netpolicy.Policy{DialTimeout: 20 * time.Second, AllowedPorts: []uint16{22}}
+	}
+	params, cleanup, err := connector.params(context.Background(), host, revision, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if params.HandshakeTimeout != 20*time.Second {
+		t.Fatalf("login limit %v", params.HandshakeTimeout)
+	}
+}

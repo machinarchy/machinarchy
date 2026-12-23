@@ -53,6 +53,7 @@ type Policy struct {
 	// Resolver defaults to net.DefaultResolver.
 	Resolver Resolver
 	// DialTimeout bounds one connection attempt; it defaults to 10 seconds.
+	// Callers that speak a protocol afterwards may use it to bound its login.
 	DialTimeout time.Duration
 }
 
@@ -243,18 +244,9 @@ func (p Policy) DialContext(ctx context.Context, network, address string) (net.C
 		timeout = 10 * time.Second
 	}
 	dialer := net.Dialer{Timeout: timeout}
-	var lastErr error
-	for _, addr := range addrs {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.Unmap().String(), port))
-		if err == nil {
-			return conn, nil
-		}
-		lastErr = err
-	}
-	return nil, lastErr
+	return dialFamilies(ctx, addrs, func(ctx context.Context, addr netip.Addr) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, net.JoinHostPort(addr.Unmap().String(), port))
+	})
 }
 
 // CheckPort denies every port unless it appears in the explicit allowlist.

@@ -125,6 +125,15 @@ host keys has its own rule, above. The log names the number of tries
 If the second line shows often for one server, raise its `MaxStartups` or lower
 the run's `concurrency`.
 
+## Slow servers and several addresses
+
+`ssh.connectTimeoutSeconds` (10 by default) bounds the TCP connection and, after
+it, the SSH key exchange and login. Raise it for a server that takes long to
+check a login. When a name has both IPv6 and IPv4 addresses, the second family
+is tried 300 ms after the first, so an address that does not answer does not use
+up the time of the other. Every address is checked against the network policy
+before any of them is dialed.
+
 ## Password login
 
 A password profile signs in with the SSH `password` method. A server with

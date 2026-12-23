@@ -79,3 +79,19 @@ func TestOtherQuestionsAreNotAnswered(t *testing.T) {
 		})
 	}
 }
+
+// A slow login gets the time the caller sets (111.7).
+func TestASlowLoginGetsTheSetTime(t *testing.T) {
+	previous := handshakeTimeout
+	handshakeTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { handshakeTimeout = previous })
+	server := sshtest.Start(t, sshtest.Options{Password: serverPassword, LoginDelay: 600 * time.Millisecond})
+	params := passwordParams(server)
+	if err := TestConnection(timeout(t, 10*time.Second), params); !errors.Is(err, domain.ErrConnectionTimeout) {
+		t.Fatalf("with the default limit: %v", err)
+	}
+	params.HandshakeTimeout = 5 * time.Second
+	if err := TestConnection(timeout(t, 10*time.Second), params); err != nil {
+		t.Fatal(err)
+	}
+}

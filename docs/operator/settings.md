@@ -214,7 +214,7 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
 | `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
 | `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 600, 10 minutes; 300–2592000) |
-| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
+| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | Time to open the TCP connection, and then for the SSH key exchange and login; concurrent SSH sessions |
 | `ssh.keepaliveSeconds` | Keepalive on the SSH session of a command (default 30; 0 is off; 10–300) |
 | `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
 | `operations.workers`, `operations.timeoutSeconds` | No effect: validated and stored, but nothing reads them. For parallel Operations use `controlManager.workers`; a task without its own timeout gets its task type's default |

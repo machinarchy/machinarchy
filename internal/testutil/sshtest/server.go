@@ -23,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -69,6 +70,8 @@ type Options struct {
 	// NoPasswordMethod refuses the "password" method, like OpenSSH with
 	// PasswordAuthentication no.
 	NoPasswordMethod bool
+	// LoginDelay holds the answer to a password, like a slow directory server.
+	LoginDelay time.Duration
 	// DropFirst closes this many connections before the server says anything,
 	// like OpenSSH over its MaxStartups.
 	DropFirst int
@@ -163,6 +166,10 @@ func Start(t testing.TB, opts Options) *Server {
 	if opts.Password != "" && !opts.NoPasswordMethod {
 		s.cfg.PasswordCallback = func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			s.authAttempts.Add(1)
+			select {
+			case <-time.After(opts.LoginDelay):
+			case <-s.ctx.Done():
+			}
 			if meta.User() == opts.Username && subtle.ConstantTimeCompare(password, []byte(opts.Password)) == 1 {
 				return &ssh.Permissions{}, nil
 			}

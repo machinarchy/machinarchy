@@ -185,7 +185,7 @@ func (c *SSHConnector) params(ctx context.Context, host *resource.Host, revision
 	}
 	params := sshclient.DialParams{IP: address, Port: port, Username: revision.Spec.Username,
 		AuthMethod: method, SecretData: string(credential), TrustedFingerprints: host.Spec.AccessTarget.Trust, TrustedKeyTypes: trustedKeyTypes(host),
-		HostCertAuthorities: authorities, Dialer: policy.DialContext}
+		HostCertAuthorities: authorities, Dialer: policy.DialContext, HandshakeTimeout: policy.DialTimeout}
 	return params, func() { wipe(credential); params.SecretData = "" }, nil
 }
 
@@ -284,7 +284,8 @@ func (c *SSHConnector) ScanHostKeys(ctx context.Context, host *resource.Host) ([
 		return nil, err
 	}
 	defer c.release()
-	keys, err := sshclient.ScanHostKeys(callCtx, sshclient.DialParams{IP: address, Port: port, Dialer: policy.DialContext})
+	keys, err := sshclient.ScanHostKeys(callCtx, sshclient.DialParams{IP: address, Port: port, Dialer: policy.DialContext,
+		HandshakeTimeout: policy.DialTimeout})
 	if err != nil {
 		return nil, classify(err)
 	}

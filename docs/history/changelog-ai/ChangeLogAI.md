@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Slow servers get the time set; a dead IPv6 address costs 300 ms (111.7)
+
+- **Before:** the SSH key exchange and login were limited to a fixed 10 s, and a name's addresses were dialed one after another, each for the whole connect timeout.
+- **Now:** the login limit follows `ssh.connectTimeoutSeconds`, in checks, runs and host-key scans (a setting below 10 also shortens it). The other address family starts 300 ms after the first, or at once when it failed; the first connection wins and the other is closed. When none connects, IPv4's error is reported. Every address is still checked by the policy before dialing.
+- **Docs:** `docs/operator/settings.md`, `docs/operator/execution.md`.
+- **Security review:** `Resolve` still checks every address and returns them before anything is dialed; only the order and overlap of the dials changed.
+- **Checks:** `go build ./...`, `make lint`, tests with the race detector of `pkg`, `internal/hostaccess`, `internal` and `docs`, and 30 s of each `pkg/netpolicy` fuzz target pass. `make test-ssh-reliability`: 98.9, 99.2, 99.1 and 99.3 % of 1,000 connections worked, on a loaded machine. Not run: a try against a dual-stack name or a server with a slow login, e2e.
+
 ## 2026-12-23 — Waiting for an SSH slot is not running (111.6)
 
 - **Before:** with all SSH slots busy, a waiting run used up its time limit in line and could be `timed out` without having started; its signed request (5 minutes of life) could expire there.

@@ -70,8 +70,18 @@ type DialParams struct {
 	// command runs. The connection is closed when a request cannot be sent or
 	// stays unanswered for keepaliveMissed intervals.
 	Keepalive time.Duration
+	// HandshakeTimeout bounds the key exchange and the login of one
+	// connection; zero means 10 seconds. ctx bounds them too.
+	HandshakeTimeout time.Duration
 	// Stdin, when set, is the command's standard input.
 	Stdin io.Reader
+}
+
+func (p DialParams) handshakeLimit() time.Duration {
+	if p.HandshakeTimeout > 0 {
+		return p.HandshakeTimeout
+	}
+	return handshakeTimeout
 }
 
 // keepaliveMissed is how many intervals a keepalive may stay unanswered.
@@ -263,7 +273,8 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 		stopCancellation()
 		_ = netConn.Close()
 	}
-	deadline := time.Now().Add(handshakeTimeout)
+	limit := params.handshakeLimit()
+	deadline := time.Now().Add(limit)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
@@ -286,7 +297,7 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 			}
 			return err
 		},
-		Timeout: handshakeTimeout,
+		Timeout: limit,
 	}
 	sshConn, channels, requests, err := ssh.NewClientConn(netConn, addr, clientConfig)
 	if err != nil {
