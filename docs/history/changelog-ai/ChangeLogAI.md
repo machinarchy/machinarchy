@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — `machinarchy password` warns that schedules keep running (128.10)
+
+- **Fixed:** the output did not say that schedules made with a login session keep running after a password change, which 128.10 requires. It now does, and names `machinarchy schedules disable NAME`.
+- **Docs:** user commands and CLI spec 02.
+- **Checks:** the new assertion failed first; `make fmt`, `go test ./internal/cli/... ./docs/`, `golangci-lint run ./internal/cli/...` and `go build ./...` pass.
+
 ## 2026-12-23 — A run can say why (132.2)
 
 - **What:** an optional reason, one line of at most 200 characters, set at submission: `machinarchy run --reason`, a "Why" field in the Run window, `reason` in the API. The person who approves sees it above the command, in the browser and in `machinarchy run ID`.
