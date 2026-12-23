@@ -91,7 +91,11 @@ beside `machinarchy/`.
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
     `runbook.md`. Any other file runs them all, as does a failed
-    detection. Other pushes always run everything. Before adding a path to the list
+    detection. Other pushes always run everything.
+    A pull request that changes only web UI files (`web/` except Go files, and
+    `docs/user/web-ui.md`, plus anything on the list) is `web_only`: `test`,
+    `coverage`, `security` and `real-hosts` are skipped, and `docs`, `checks`
+    (web tests, audit, build, lint) and `images` still run. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
   - `docs`: only on those pull requests, runs

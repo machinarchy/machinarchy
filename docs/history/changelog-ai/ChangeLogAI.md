@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — CI skips the Go tests for web-only pull requests
+
+- **What:** a pull request that changes only the web UI skips the race tests, coverage and security jobs. The build, web tests, images and the docs tests still run, and every push still runs everything. Merged from `ai/ci-path-split` (written 2026-12-21).
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`.
+- **Checks:** `go test ./docs/`, a YAML parse and the detection script on sample file lists. `actionlint` not run (not installed). The workflow has not run on GitHub.
+
 ## 2026-12-24 — Review fixes for phase 128
 
 - **Fixed (agent gateway):** a `SendResult` or `Secrets` call of a verified agent held one of the 256 places for callers without identity until it ended, so busy agents could be refused. The place is now freed once the agent is verified. The docs now say that a refused secrets request is not repeated.
