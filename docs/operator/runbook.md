@@ -261,8 +261,13 @@ orchestrator grace period (`stop_grace_period`,
 an outage. Check the audit trail (`GET /api/v1/audit/events?action=auth.login_throttled`):
 it records which account and network.
 
-- One account: someone (or a stale script) keeps trying a wrong password. It
-  clears by itself, and a successful login resets it.
+- One network on one account (`limit` = `network`): someone (or a stale
+  script) there keeps trying a wrong password. It clears by itself, and the
+  account still signs in from other networks.
+- One account everywhere (`limit` = `account`): more than
+  `MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES` wrong passwords came from several
+  networks in the window. The owner waits until the window ends. If it repeats,
+  block the sources in front of the server.
 - A whole network: more than `MACHINARCHY_LOGIN_IP_MAX_FAILURES` failures from
   it in the window. Behind a proxy, check that `MACHINARCHY_TRUSTED_PROXIES` is
   set, or every client shares the proxy's address.

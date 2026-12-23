@@ -152,11 +152,12 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 		}
 		return nil, domain.ErrInvalidCredentials
 	}
-	s.resetFailures(ctx, failure.Account)
+	s.resetFailures(ctx, failure.Account, failure.Network)
 	return s.startSession(ctx, user, req.Client)
 }
 
-// checkThrottle refuses an attempt while the account or network waits.
+// checkThrottle refuses an attempt while the network, or the account over all
+// networks, waits.
 func (s *authService) checkThrottle(ctx context.Context, account, network string) error {
 	if s.throttle == nil {
 		return nil
@@ -186,11 +187,11 @@ func (s *authService) recordFailure(ctx context.Context, failure domain.LoginFai
 	return count
 }
 
-func (s *authService) resetFailures(ctx context.Context, account string) {
+func (s *authService) resetFailures(ctx context.Context, account, network string) {
 	if s.throttle == nil {
 		return
 	}
-	if err := s.throttle.ResetLoginFailures(ctx, account); err != nil {
+	if err := s.throttle.ResetLoginFailures(ctx, account, network); err != nil {
 		s.logger.Warn("reset failed logins", "error", err)
 	}
 }

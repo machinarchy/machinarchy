@@ -13,11 +13,20 @@ import (
 
 var _ domain.LoginThrottleStore = (*Store)(nil)
 
+// pairSubject keys the failures of one network on one account. It is stored
+// under scope 'account' and cannot collide with an account's own subject,
+// which starts with "user:" or "name:". The network comes first, so that
+// truncation never cuts it off.
+func pairSubject(account, network string) string {
+	return truncate("from:"+network+"|"+account, 256)
+}
+
 // LoginBlockedUntil implements domain.LoginThrottleStore.
 func (s *Store) LoginBlockedUntil(ctx context.Context, account, network string, now time.Time) (time.Time, error) {
 	var until sql.NullInt64
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT MAX(blocked_until_ns) FROM login_failures
-		WHERE (scope = 'account' AND subject = ?) OR (scope = 'network' AND subject = ?)`), account, network).Scan(&until)
+		WHERE (scope = 'account' AND subject IN (?, ?)) OR (scope = 'network' AND subject = ?)`),
+		truncate(account, 256), pairSubject(account, network), truncate(network, 256)).Scan(&until)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read login throttle: %w", err)
 	}
@@ -40,7 +49,7 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 	defer sqldialect.Rollback(tx, s.logger, "record login failure")
 	windowStart := now.Add(-policy.Window).UnixNano()
 
-	accountFailures, _, err := s.countFailure(ctx, tx, "account", failure.Account, now, windowStart)
+	accountFailures, accountStarted, err := s.countFailure(ctx, tx, "account", failure.Account, now, windowStart)
 	if err != nil {
 		return 0, err
 	}
@@ -53,19 +62,11 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 			return 0, err
 		}
 	}
-	if delay := policy.AccountDelay(accountFailures); delay > 0 {
-		if err := s.block(ctx, tx, "account", failure.Account, now.Add(delay)); err != nil {
-			return 0, err
-		}
-		// Audit the start of backoff once per window, for real accounts.
-		if accountFailures == policy.FreeFailures+1 && failure.WorkspaceID > 0 {
-			if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: failure.WorkspaceID, Action: domain.AuditLoginThrottled,
-				TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(failure.UserID), Outcome: domain.AuditOutcomeDenied,
-				Details: map[string]string{"failures": fmt.Sprint(accountFailures), "network": failure.Network,
-					"retry_after": delay.String()}}); err != nil {
-				return 0, err
-			}
-		}
+	if err := s.delayNetwork(ctx, tx, failure, policy, now, windowStart); err != nil {
+		return 0, err
+	}
+	if err := s.holdAccount(ctx, tx, failure, policy, now, accountFailures, accountStarted); err != nil {
+		return 0, err
 	}
 	if failure.Network != "" {
 		networkFailures, started, err := s.countFailure(ctx, tx, "network", failure.Network, now, windowStart)
@@ -87,6 +88,57 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 		return 0, fmt.Errorf("commit login failure: %w", err)
 	}
 	return accountFailures, nil
+}
+
+// delayNetwork counts the failure for the network on the account and, past
+// the free failures, makes that network wait.
+func (s *Store) delayNetwork(ctx context.Context, tx *sql.Tx, failure domain.LoginFailure, policy domain.LoginThrottlePolicy, now time.Time, windowStart int64) error {
+	pair := pairSubject(failure.Account, failure.Network)
+	failures, _, err := s.countFailure(ctx, tx, "account", pair, now, windowStart)
+	if err != nil {
+		return err
+	}
+	delay := policy.AccountDelay(failures)
+	if delay == 0 {
+		return nil
+	}
+	if err := s.block(ctx, tx, "account", pair, now.Add(delay)); err != nil {
+		return err
+	}
+	// Audit the start of a network's backoff once per window.
+	if failures != policy.FreeFailures+1 {
+		return nil
+	}
+	return s.auditThrottled(ctx, tx, failure, "network", failures, delay)
+}
+
+// holdAccount is the backstop over all networks: past the account's limit
+// nothing more is tried until the window that started at started ends.
+func (s *Store) holdAccount(ctx context.Context, tx *sql.Tx, failure domain.LoginFailure, policy domain.LoginThrottlePolicy, now time.Time, failures int, started int64) error {
+	if failures < policy.AccountMaxFailures {
+		return nil
+	}
+	until := time.Unix(0, started).Add(policy.Window)
+	if err := s.block(ctx, tx, "account", failure.Account, until); err != nil {
+		return err
+	}
+	if failures != policy.AccountMaxFailures {
+		return nil
+	}
+	return s.auditThrottled(ctx, tx, failure, "account", failures, until.Sub(now))
+}
+
+// auditThrottled records the start of a backoff, for real accounts. limit says
+// which one: "network" (this network on this account) or "account" (the
+// account over all networks).
+func (s *Store) auditThrottled(ctx context.Context, tx *sql.Tx, failure domain.LoginFailure, limit string, failures int, delay time.Duration) error {
+	if failure.WorkspaceID <= 0 {
+		return nil
+	}
+	return s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: failure.WorkspaceID, Action: domain.AuditLoginThrottled,
+		TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(failure.UserID), Outcome: domain.AuditOutcomeDenied,
+		Details: map[string]string{"failures": fmt.Sprint(failures), "limit": limit, "network": failure.Network,
+			"retry_after": delay.String()}})
 }
 
 // countFailure adds one failure to scope/subject, starting a new window when
@@ -115,8 +167,9 @@ func (s *Store) block(ctx context.Context, tx *sql.Tx, scope, subject string, un
 }
 
 // ResetLoginFailures implements domain.LoginThrottleStore.
-func (s *Store) ResetLoginFailures(ctx context.Context, account string) error {
-	if _, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = 'account' AND subject = ?`), account); err != nil &&
+func (s *Store) ResetLoginFailures(ctx context.Context, account, network string) error {
+	if _, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = 'account' AND subject = ?`),
+		pairSubject(account, network)); err != nil &&
 		!errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("reset login failures: %w", err)
 	}

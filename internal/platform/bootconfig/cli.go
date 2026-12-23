@@ -112,6 +112,8 @@ func parseCommandLine(args []string) (LoadOptions, error) {
 		"--login-ip-max-failures": "MACHINARCHY_LOGIN_IP_MAX_FAILURES",
 		"--login-failure-window":  "MACHINARCHY_LOGIN_FAILURE_WINDOW",
 
+		"--login-account-max-failures": "MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES",
+
 		"--cors-allowed-origins": "MACHINARCHY_CORS_ALLOWED_ORIGINS",
 		"--trusted-proxies":      "MACHINARCHY_TRUSTED_PROXIES",
 		"--rate-limit-rps":       "MACHINARCHY_RATE_LIMIT_RPS",

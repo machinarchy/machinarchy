@@ -223,6 +223,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if throttle.IPMaxFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_IP_MAX_FAILURES", strconv.Itoa(throttle.IPMaxFailures))); err != nil {
 		return Config{}, errors.New("MACHINARCHY_LOGIN_IP_MAX_FAILURES must be a number")
 	}
+	if throttle.AccountMaxFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES", strconv.Itoa(throttle.AccountMaxFailures))); err != nil {
+		return Config{}, errors.New("MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES must be a number")
+	}
 	if throttle.MaxDelay, err = parseDurationBounds(get("MACHINARCHY_LOGIN_MAX_BACKOFF", throttle.MaxDelay.String()), "MACHINARCHY_LOGIN_MAX_BACKOFF", false); err != nil {
 		return Config{}, err
 	}
@@ -230,7 +233,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	if err := throttle.Validate(); err != nil {
-		return Config{}, fmt.Errorf("MACHINARCHY_LOGIN_*: free failures 1-100, max backoff 1s-24h, network failures 1-10000, window 1m-24h: %w", err)
+		return Config{}, fmt.Errorf("MACHINARCHY_LOGIN_*: free failures 1-100, max backoff 1s-24h, network failures 1-10000, account failures free failures-100000, window 1m-24h: %w", err)
 	}
 	cfg.LoginThrottle = throttle
 	for _, previous := range strings.Split(GetEnv("MACHINARCHY_SESSION_PREVIOUS_KEYS"), ",") {

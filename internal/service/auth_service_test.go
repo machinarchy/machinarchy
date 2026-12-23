@@ -481,7 +481,7 @@ func (c *countingThrottle) RecordLoginFailure(_ context.Context, f domain.LoginF
 	return c.counts[f.Account], nil
 }
 
-func (c *countingThrottle) ResetLoginFailures(context.Context, string) error { return nil }
+func (c *countingThrottle) ResetLoginFailures(context.Context, string, string) error { return nil }
 
 func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) {
 	t.Parallel()

@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A stranger's wrong passwords no longer delay the owner (128.7)
+
+- **Sign-in:** the delay after 5 wrong passwords now applies to the client network that sent them, on that account. Before, it applied to the account, so anyone who knew a username could keep its owner from signing in and from changing the password.
+- **Backstop:** one account takes at most 100 wrong passwords per 15 minutes over all networks, then waits until the window ends. New setting `MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES` (flag `--login-account-max-failures`). A successful login no longer clears this count.
+- **Audit:** `auth.login_throttled` has a new detail `limit` (`network` or `account`). It is written once per window for each network that enters backoff, not once per account.
+- **Database:** no migration; the new counts are rows of scope `account` with their own subject.
+- **Fix:** a delay for a name longer than the stored key is now found again.
+- **Known limits:** with 5 or more networks a stranger can still reach the account limit and keep the owner waiting. Guesses sent at the same moment can pass the limits (128.8).
+- **Checks:** the new end-to-end test failed before the change. `go test ./...`, the race detector on the domain, service, store, boot configuration and bootstrap packages, `make test-postgres`, `make lint` and `make fmt-check` pass. Not run: the web tests (no web change), e2e. Security review by the author only.
+
 ## 2026-12-23 — The advice to delete a stored key names configurations
 
 - **Server:** the refusal of a taken secret name now offers `machinarchy secret delete` only "if no configuration or anything else uses it". Retiring a secret does not check configurations, and they are not searched here either.

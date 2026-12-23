@@ -232,13 +232,13 @@ func (s *sessionServer) loginFrom(remote, username, password string) *httptest.R
 }
 
 // S-09 end to end: failures per account and per client network are counted
-// in the database; past the free failures a login waits (429 with
+// in the database; past the free failures that network's login waits (429 with
 // Retry-After), the right password included, and the start of backoff is
 // audited.
 func TestLoginThrottlingEndToEnd(t *testing.T) {
 	s := startSessionServerWith(t, newDBPath(t), func(cfg *bootconfig.Config) {
 		cfg.LoginThrottle = domain.LoginThrottlePolicy{FreeFailures: 3, BaseDelay: time.Second, MaxDelay: time.Minute,
-			IPMaxFailures: 8, Window: 10 * time.Minute}
+			IPMaxFailures: 8, AccountMaxFailures: 100, Window: 10 * time.Minute}
 	})
 	const attacker = "192.0.2.10:5000"
 	for i := 1; i <= 4; i++ {
@@ -247,12 +247,12 @@ func TestLoginThrottlingEndToEnd(t *testing.T) {
 		}
 	}
 	// The 4th failure started a 1 s backoff: even the right password waits.
-	refused := s.loginFrom("198.51.100.20:5000", "admin", "session-owner-secret-phrase")
+	refused := s.loginFrom(attacker, "admin", "session-owner-secret-phrase")
 	if refused.Code != http.StatusTooManyRequests || refused.Header().Get("Retry-After") != "1" {
 		t.Fatalf("login during backoff = %d, Retry-After %q", refused.Code, refused.Header().Get("Retry-After"))
 	}
 	time.Sleep(1100 * time.Millisecond) // the backoff being tested
-	if got := s.loginFrom("198.51.100.20:5000", "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
+	if got := s.loginFrom(attacker, "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
 		t.Fatalf("login after the backoff = %d", got)
 	}
 	// The success reset the account: a new failure is free again.
@@ -283,6 +283,43 @@ func TestLoginThrottlingEndToEnd(t *testing.T) {
 	}
 }
 
+// F1 (128.7): a stranger's wrong passwords delay the stranger, not the
+// account's owner: the right password from another network signs in, also
+// while the stranger waits. Guesses from many networks are still bounded.
+func TestAStrangerCannotKeepTheOwnerOut(t *testing.T) {
+	s := startSessionServerWith(t, newDBPath(t), func(cfg *bootconfig.Config) {
+		cfg.LoginThrottle = domain.LoginThrottlePolicy{FreeFailures: 3, BaseDelay: time.Minute, MaxDelay: time.Hour,
+			IPMaxFailures: 100, AccountMaxFailures: 12, Window: 10 * time.Minute}
+	})
+	const attacker, owner = "192.0.2.10:5000", "198.51.100.20:5000"
+	const password = "session-owner-secret-phrase"
+	for range 4 {
+		s.loginFrom(attacker, "admin", "wrong-password-123")
+	}
+	if got := s.loginFrom(attacker, "admin", password).Code; got != http.StatusTooManyRequests {
+		t.Fatalf("the attacker's network = %d, want 429", got)
+	}
+	if got := s.loginFrom(owner, "admin", password).Code; got != http.StatusOK {
+		t.Fatalf("the owner from another network = %d, want 200", got)
+	}
+	// The owner's success does not end the attacker's wait.
+	if got := s.loginFrom(attacker, "admin", "wrong-password-123").Code; got != http.StatusTooManyRequests {
+		t.Fatalf("the attacker after the owner signed in = %d, want 429", got)
+	}
+
+	// 4 failures so far; 8 more from other networks reach the account's limit.
+	for i := range 8 {
+		if got := s.loginFrom(fmt.Sprintf("203.0.113.%d:5000", i+1), "admin", "wrong-password-123").Code; got != http.StatusUnauthorized {
+			t.Fatalf("guess %d from a new network = %d, want 401", i+5, got)
+		}
+	}
+	for _, from := range []string{"203.0.113.200:5000", owner} {
+		if got := s.loginFrom(from, "admin", password).Code; got != http.StatusTooManyRequests {
+			t.Fatalf("%s past the account's limit = %d, want 429", from, got)
+		}
+	}
+}
+
 // viaProxy sends a login through a reverse proxy at proxy that saw client.
 func (s *sessionServer) viaProxy(proxy, xff, username, password string) *httptest.ResponseRecorder {
 	s.t.Helper()
@@ -305,7 +342,7 @@ func TestLimitsUseTheClientBehindATrustedProxy(t *testing.T) {
 		cfg.HTTP.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
 		cfg.HTTP.RateLimitRPS, cfg.HTTP.RateLimitBurst = 0.01, 4
 		cfg.LoginThrottle = domain.LoginThrottlePolicy{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute,
-			IPMaxFailures: 3, Window: 10 * time.Minute}
+			IPMaxFailures: 3, AccountMaxFailures: 100, Window: 10 * time.Minute}
 	})
 	const proxy = "10.0.0.2:40000"
 
