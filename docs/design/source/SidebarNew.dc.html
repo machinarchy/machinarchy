@@ -20,6 +20,11 @@ body{margin:0}
 .sn a:focus-visible,.sn button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .sn .grp{position:relative;width:100%;box-sizing:border-box;height:40px;padding:0 10px;display:flex;align-items:center;gap:12px;border:0;border-radius:10px;background:transparent;color:var(--ink-muted);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .sn .grp:hover{background:var(--surface-raised);color:var(--ink)}
+.sn .who{flex-grow:1;min-width:0;box-sizing:border-box;height:48px;padding:0 10px;display:flex;align-items:center;gap:12px;border-radius:10px}
+.sn .who b{flex:none;width:32px;height:32px;box-sizing:border-box;border-radius:999px;background:var(--surface-raised);border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--ink)}
+.sn .who span{display:flex;flex-direction:column;font-size:14px;line-height:19px;font-weight:500;color:var(--ink)}.sn .who small{font-size:12px;line-height:16px;font-weight:400;color:var(--ink-muted)}
+.sn .cog{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line-strong);border-radius:10px;background:transparent;color:var(--ink);cursor:pointer}
+.sn .cog[aria-pressed="true"]{background:var(--select-soft);border-color:var(--select);color:var(--select)}
 .sn .hl{transition:top .2s cubic-bezier(.2,.7,.2,1)}
 .sn .mx-eyes{padding:2px 3px}
 .sn .mx-eye{width:6px;height:6px}
@@ -43,8 +48,8 @@ body{margin:0}
 <sc-if value="{{r.dot}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="position: absolute; top: 7px; right: 9px; width: 8px; height: 8px; border-radius: 999px; background: var(--attention)"></span></sc-if>
 </a>
 </sc-if>
-<sc-if value="{{r.kid}}" hint-placeholder-val="{{false}}"><a href="{{r.href}}" aria-current="{{r.current}}" onClick="{{r.pick}}" style="position: relative; box-sizing: border-box; height: 34px; display: flex; align-items: center; padding: 0 10px 0 42px; border-radius: 9px; font-size: 14px"><span style="flex-grow: 1">{{r.kid}}</span><sc-if value="{{r.waiting}}" hint-placeholder-val="{{false}}"><span style="{{waitStyle}}">{{r.waiting}}</span></sc-if></a></sc-if>
-<sc-if value="{{r.group}}" hint-placeholder-val="{{false}}"><button type="button" class="grp" aria-expanded="{{r.open}}" onClick="{{r.toggle}}"><span class="ic" aria-hidden="true" style="{{r.icon}}"></span><span style="flex-grow: 1; text-align: left">{{r.group}}</span><sc-if value="{{r.waiting}}" hint-placeholder-val="{{false}}"><span style="{{waitStyle}}">{{r.waiting}}</span></sc-if><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="{{r.turn}}"><path d="M9 6l6 6-6 6"></path></svg></button></sc-if>
+<sc-if value="{{r.kid}}" hint-placeholder-val="{{false}}"><a href="{{r.href}}" aria-current="{{r.current}}" onClick="{{r.pick}}" style="position: relative; box-sizing: border-box; height: {{r.h}}px; display: flex; align-items: center; padding: 0 10px 0 42px; border-radius: 9px; font-size: 14px"><span style="flex-grow: 1">{{r.kid}}</span><sc-if value="{{r.waiting}}" hint-placeholder-val="{{false}}"><span style="{{waitStyle}}">{{r.waiting}}</span></sc-if></a></sc-if>
+<sc-if value="{{r.group}}" hint-placeholder-val="{{false}}"><button type="button" class="grp" style="height: {{r.h}}px" aria-expanded="{{r.open}}" onClick="{{r.toggle}}"><span class="ic" aria-hidden="true" style="{{r.icon}}"></span><span style="flex-grow: 1; text-align: left">{{r.group}}</span><sc-if value="{{r.waiting}}" hint-placeholder-val="{{false}}"><span style="{{waitStyle}}">{{r.waiting}}</span></sc-if><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="{{r.turn}}"><path d="M9 6l6 6-6 6"></path></svg></button></sc-if>
 <sc-if value="{{r.sub}}" hint-placeholder-val="{{false}}">
 <a href="{{r.href}}" onClick="{{r.stay}}" style="position: relative; box-sizing: border-box; height: 30px; margin-left: 20px; padding: 0 10px 0 22px; display: flex; align-items: center; gap: 10px; border-radius: 8px; font-size: 13px">
 <span aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 12px; height: {{r.stem}}; border-left: 1px solid var(--line-strong); opacity: .7"></span>
@@ -70,14 +75,18 @@ body{margin:0}
 <sc-if value="{{rest}}" hint-placeholder-val="{{false}}">
 <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px"><x-import component-from-global-scope="Machinarchy.Rivet" pose="rest" size="60"></x-import><span style="font-size: 13px; line-height: 18px; color: var(--ink-muted)">Nothing needs you.</span></div>
 </sc-if>
-<div style="{{footStyle}}">
+<sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><div style="{{footStyle}}">
 <a href="Settings.dc.html" title="{{serverTitle}}" style="{{serverStyle}}"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span style="{{serverLabel}}">{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
 <button type="button" class="tog" aria-label="{{toggle}}" title="{{toggle}}  [" aria-expanded="{{wide}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13l3 3v11H4zM9.5 5v14"></path></svg></button>
-</div>
+</div></sc-if>
+<sc-if value="{{phone}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 8px"><a href="Account.dc.html" class="who"><b aria-hidden="true">M</b><span>maxim<small>Owner · your account</small></span></a><button type="button" class="cog" aria-label="Settings" aria-pressed="{{gearOn}}" onClick="{{gear}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.40 5.08L10.57 2.51L13.43 2.51L13.60 5.08L15.76 5.98L17.70 4.28L19.72 6.30L18.02 8.24L18.92 10.40L21.49 10.57L21.49 13.43L18.92 13.60L18.02 15.76L19.72 17.70L17.70 19.72L15.76 18.02L13.60 18.92L13.43 21.49L10.57 21.49L10.40 18.92L8.24 18.02L6.30 19.72L4.28 17.70L5.98 15.76L5.08 13.60L2.51 13.43L2.51 10.57L5.08 10.40L5.98 8.24L4.28 6.30L6.30 4.28L8.24 5.98ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0z"></path></svg></button></div>
+<a href="Settings.dc.html" title="{{serverTitle}}" style="box-sizing: border-box; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 13px"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
+</div></sc-if>
 </div>
 </nav>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"text","default":""},"collapsed":{"editor":"boolean","default":false},"open":{"editor":"text","default":""},"height":{"editor":"text","default":"984"},"calm":{"editor":"boolean","default":false},"rivet":{"editor":"boolean","default":true},"server":{"editor":"enum","options":["ok","down"],"default":"ok"},"$preview":{"width":248,"height":984}}'>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"text","default":""},"collapsed":{"editor":"boolean","default":false},"phone":{"editor":"boolean","default":false},"open":{"editor":"text","default":""},"height":{"editor":"text","default":"984"},"calm":{"editor":"boolean","default":false},"rivet":{"editor":"boolean","default":true},"server":{"editor":"enum","options":["ok","down"],"default":"ok"},"$preview":{"width":248,"height":984}}'>
 // Machinarchy icons, 24×24: cut corners, and two lamps where a machine is meant. s = lines, f = filled parts
 const I = {
  "home": {
@@ -175,21 +184,23 @@ class Component extends DCLogic {
   state = { on: '', open: undefined };
   renderVals() {
     const narrow = yes(this.props.collapsed);
+    const phone = yes(this.props.phone); // the menu that slides in: taller rows, the account and the gear at the bottom, no counts under Hosts (the chips on the page have them)
+    const R = phone ? 44 : 40, K = phone ? 42 : 34;
     const fresh = this.props.active === 'fresh'; // a new server: no hosts, nothing to count
     const down = this.props.server === 'down';
     const busy = !fresh && !yes(this.props.calm); // calm: a good day, nothing runs and nothing needs anyone
     const first = 'hosts';
     const on = this.state.on || (fresh && !this.props.page ? 'hosts' : this.props.active) || first; // 'none': no row is lit
-    const L = (id, main, o = {}) => ({ id, main, h: 40, href: TO[id] + '.dc.html', title: narrow ? main : '', head: false, line: false, sub: false, icon: mask(id, 20), current: id === on ? 'page' : undefined,
+    const L = (id, main, o = {}) => ({ id, main, h: R, href: TO[id] + '.dc.html', title: narrow ? main : '', head: false, line: false, sub: false, icon: mask(id, 20), current: id === on ? 'page' : undefined,
       pick: () => this.setState({ on: id }), count: false, waiting: false, dot: false, ...o, ...(narrow ? { count: false } : { dot: false }) });
-    const V = (sub, state, last) => narrow ? null : ({ sub, h: 30, href: 'Main.dc.html', main: false, head: false, line: false, stem: last ? '15px' : '30px', lamp: 'mx-lamp mx-lamp-' + state, stay: () => this.setState({ on: 'hosts' }) });
+    const V = (sub, state, last) => narrow || phone ? null : ({ sub, h: 30, href: 'Main.dc.html', main: false, head: false, line: false, stem: last ? '15px' : '30px', lamp: 'mx-lamp mx-lamp-' + state, stay: () => this.setState({ on: 'hosts' }) });
         const H = (head) => narrow ? { line: true, h: 17 } : { head, h: 38 };
     const IN = { automation: ['templates', 'workflows', 'schedules', 'groups'], configuration: ['configuration', 'assignments', 'plans', 'rollouts', 'policies', 'compliance'], settings: ['environments', 'members', 'access', 'audit', 'agents', 'server'] };
     const home = Object.keys(IN).find((g) => IN[g].includes(on)); // the group of this page is open; without one, Automation is
     const opened = this.state.open || (this.props.open ? this.props.open.split(' ') : [home || 'automation']);
     const G = (id, group, ico, kids, waiting) => { const is = !narrow && opened.includes(id), here = home === id;
-      return [narrow ? { ...L(ico, group, {}), id: here ? on : 'g-' + id, current: here ? 'page' : undefined, dot: !!waiting } : { group, h: 40, icon: mask(ico, 20), open: is ? 'true' : 'false', waiting: is ? false : waiting, turn: 'flex: none; transition: transform .15s;' + (is ? ' transform: rotate(90deg);' : ''), toggle: () => this.setState({ open: is ? opened.filter((x) => x !== id) : [...opened, id] }) },
-      ...(is ? kids.map(([k, kid, w]) => ({ kid, id: k, h: 34, href: TO[k] + '.dc.html', current: k === on ? 'page' : undefined, waiting: w || false, pick: () => this.setState({ on: k }) })) : [])]; };
+      return [narrow ? { ...L(ico, group, {}), id: here ? on : 'g-' + id, current: here ? 'page' : undefined, dot: !!waiting } : { group, h: R, icon: mask(ico, 20), open: is ? 'true' : 'false', waiting: is ? false : waiting, turn: 'flex: none; transition: transform .15s;' + (is ? ' transform: rotate(90deg);' : ''), toggle: () => this.setState({ open: is ? opened.filter((x) => x !== id) : [...opened, id] }) },
+      ...(is ? kids.map(([k, kid, w]) => ({ kid, id: k, h: K, href: TO[k] + '.dc.html', current: k === on ? 'page' : undefined, waiting: w || false, pick: () => this.setState({ on: k }) })) : [])]; };
     const drift = busy ? '3' : false;
     const list = [
       L('home', 'Home'),
@@ -200,20 +211,20 @@ class Component extends DCLogic {
       ...G('automation', 'Automation', 'workflows', [['templates', 'Templates'], ['workflows', 'Workflows'], ['schedules', 'Schedules'], ['groups', 'Groups']]),
       ...G('configuration', 'Configuration', 'configuration', [['configuration', 'Configurations'], ['assignments', 'Assignments', drift], ['plans', 'Plans'], ['rollouts', 'Rollouts'], ['policies', 'Policies'], ['compliance', 'Compliance']], drift),
     ];
-    const inSettings = home === 'settings'; // the gear in the top bar leads here: the menu shows only its pages, and the way back
-    if (inSettings) list.splice(0, list.length, L('back', 'Back to Hosts'), H('Workspace'), L('environments', 'Environments'), L('members', 'Members'), L('access', 'SSH access'), L('audit', 'Audit log'), H('Server'), L('server', 'Settings of the server'), L('agents', 'Agents'));
+    const inSettings = home === 'settings' || on === 'settings'; // the gear in the top bar leads here: the menu shows only its pages, and the way back
+    if (inSettings) list.splice(0, list.length, phone ? L('back', 'Back to the menu', { href: '#', pick: (e) => { e.preventDefault(); this.setState({ on: 'hosts' }); } }) : L('back', 'Back to Hosts'), H('Workspace'), L('environments', 'Environments'), L('members', 'Members'), L('access', 'SSH access'), L('audit', 'Audit log'), H('Server'), L('server', 'Settings of the server'), L('agents', 'Agents'));
     const label = inSettings ? 'Settings' : 'Main';
     const rows = list.filter(Boolean);
     let top = 0, at = -1;
-    let tall = 40;
+    let tall = R;
     for (const r of rows) { if (r.id === on) { at = top; tall = r.h; } top += r.h; }
     const lamp = (s) => 'mx-lamp mx-lamp-' + s;
     const hidden = 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);';
     return {
-      label, rows, wide: !narrow, toggle: narrow ? 'Expand the sidebar' : 'Collapse the sidebar',
-      navStyle: 'box-sizing: border-box; width: 100%; height: ' + (this.props.height || 984) + 'px; padding: 20px ' + (narrow ? '7px' : '12px') + ' 12px; display: flex; flex-direction: column; background: var(--ground); border-right: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink);',
+      label, rows, phone, desk: !phone, gearOn: inSettings ? 'true' : 'false', gear: () => this.setState({ on: inSettings ? 'hosts' : 'settings' }), wide: !narrow, toggle: narrow ? 'Expand the sidebar' : 'Collapse the sidebar',
+      navStyle: 'box-sizing: border-box; width: 100%; height: ' + (this.props.height || 984) + 'px; padding: ' + (phone ? '4px' : '20px') + ' ' + (narrow ? '7px' : '12px') + ' 12px; display: flex; flex-direction: column; background: var(--ground);' + (phone ? '' : ' border-right: 1px solid var(--line);') + ' font-family: var(--font-sans); color: var(--ink);',
       glow: 'position: absolute; left: 0; right: 0; height: ' + tall + 'px; border-radius: 10px; background: var(--select-soft); top: ' + Math.max(at, 0) + 'px;' + (at < 0 ? ' display: none;' : ''),
-      rowStyle: 'position: relative; box-sizing: border-box; height: 40px; display: flex; align-items: center; border-radius: 10px; font-size: 14px; font-weight: 500;' + (narrow ? ' justify-content: center;' : ' gap: 12px; padding: 0 10px;'),
+      rowStyle: 'position: relative; box-sizing: border-box; height: ' + R + 'px; display: flex; align-items: center; border-radius: 10px; font-size: 14px; font-weight: 500;' + (narrow ? ' justify-content: center;' : ' gap: 12px; padding: 0 10px;'),
       labelStyle: narrow ? hidden : 'flex-grow: 1; min-width: 0;',
       headStyle: 'position: relative; box-sizing: border-box; height: 38px; padding: 18px 10px 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted);',
       waitStyle: (narrow ? 'position: absolute; top: 1px; right: 3px; min-width: 18px; padding: 0 5px; line-height: 18px; background: var(--attention); color: var(--ground);' : 'min-width: 20px; padding: 0 6px; line-height: 20px; background: var(--attention-soft); color: var(--attention-text);') + ' box-sizing: border-box; border-radius: 999px; font-size: 12px; font-weight: 600; text-align: center;',

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hosts on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}
+.mono{font-family:var(--font-mono)}
+.need{box-shadow:inset 3px 0 0 var(--attention)}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.ch{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:13px;white-space:nowrap}
+.ch.on{background:var(--select-soft);border-color:var(--select)}
+.hr{display:flex;align-items:center;min-height:56px;border-top:1px solid var(--line);padding-right:14px}.hr:first-child{border-top:0}
+.hc{flex:none;width:48px;height:56px;display:flex;align-items:center;justify-content:center}
+.hr a{flex-grow:1;min-width:0;color:var(--ink);text-decoration:none;display:flex;flex-direction:column;font-size:15px;line-height:20px}.hr small{font-family:var(--font-sans);font-size:13px;line-height:18px;color:var(--ink-muted)}
+.hs{flex:none;font-size:13px}
+</style></helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="PhoneBar" open="{{open}}" hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
+<main style="padding: 18px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 12px"><div style="flex-grow: 1"><h1 style="margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 32px; font-weight: 600">Hosts</h1><div style="font-size: 13px; line-height: 18px; color: var(--ink-muted)">14 in production · checked 1 min ago</div></div><a href="AddHost.dc.html" class="mx-btn" style="height: 40px; text-decoration: none">Add host</a></div>
+<section aria-label="Needs you" class="card"><div style="padding: 12px 16px; display: flex; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Needs you</h2><span class="mx-count mx-count-attention">2</span></div>
+<div class="need" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Key check"></x-import><div style="font-size: 14px; line-height: 20px"><span class="mono" style="font-weight: 500">web-14</span> sent its SSH key for the first time.</div><a href="TrustKey.dc.html" class="mx-btn" style="height: 44px; justify-content: center; text-decoration: none">Check the key</a></div><div class="need" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can’t connect"></x-import><div style="font-size: 14px; line-height: 20px"><span class="mono" style="font-weight: 500">web-09</span> hasn’t answered for 12 min.</div><a href="HostProblem.dc.html" class="mx-btn" style="height: 44px; justify-content: center; text-decoration: none">Test connection</a></div></section>
+<div style="display: flex; gap: 8px; margin-right: -16px; overflow: hidden"><button type="button" class="ch on">All <span class="mx-count">14</span></button><button type="button" class="ch">Needs you <span class="mx-count">2</span></button><button type="button" class="ch">Unreachable <span class="mx-count">1</span></button><button type="button" class="ch">Working <span class="mx-count">1</span></button><button type="button" class="ch">Agent <span class="mx-count">9</span></button></div>
+<div class="card" aria-label="Hosts"><div class="hr need"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select web-14"></label><a href="HostProblem.dc.html"><span class="mono" style="font-weight: 500">web-14</span><small>role=web</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Key check"></x-import></span></div><div class="hr need"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select web-09"></label><a href="HostProblem.dc.html"><span class="mono" style="font-weight: 500">web-09</span><small>role=web</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can’t connect"></x-import></span></div><div class="hr"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select db-primary"></label><a href="HostDetail.dc.html"><span class="mono" style="font-weight: 500">db-primary</span><small>role=db</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="working" label="Applying plan"></x-import></span></div><div class="hr"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select web-01"></label><a href="HostDetail.dc.html"><span class="mono" style="font-weight: 500">web-01</span><small>role=web</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import></span></div><div class="hr"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select web-02"></label><a href="HostDetail.dc.html"><span class="mono" style="font-weight: 500">web-02</span><small>role=web</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import></span></div><div class="hr"><label class="hc"><input type="checkbox" class="mx-check-box" aria-label="Select db-replica-1"></label><a href="HostDetail.dc.html"><span class="mono" style="font-weight: 500">db-replica-1</span><small>role=db</small></a><span class="hs"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import></span></div></div>
+</main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"open":{"editor":"enum","options":["","menu","settings","env","search"],"default":""},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return { open: this.props.open || '' }; } }
+</script>
+</body>
+</html>

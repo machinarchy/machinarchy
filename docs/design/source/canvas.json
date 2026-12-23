@@ -46,6 +46,10 @@
    "name": "Home (planned)"
   },
   {
+   "id": "phone",
+   "name": "On a phone (planned)"
+  },
+  {
    "id": "ideas",
    "name": "Shared parts"
   }
@@ -962,6 +966,69 @@
    "h": 1040,
    "title": "Search, just opened",
    "page": "ideas"
+  },
+  "PhoneHosts.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Hosts",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneMenu.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "The menu, open",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneSettings.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Settings, from the gear",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneEnv.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "The environments",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneSearch.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Search, just opened",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneMenuLight.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "The menu, Day shift",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneBar.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 56,
+   "title": "Top bar on a phone",
+   "is_interactive": true,
+   "page": "phone"
   }
  },
  "order": [
@@ -1037,6 +1104,13 @@
   "Account.dc.html",
   "Home.dc.html",
   "HomeCalm.dc.html",
+  "PhoneHosts.dc.html",
+  "PhoneMenu.dc.html",
+  "PhoneSettings.dc.html",
+  "PhoneEnv.dc.html",
+  "PhoneSearch.dc.html",
+  "PhoneMenuLight.dc.html",
+  "PhoneBar.dc.html",
   "TopBar.dc.html",
   "SidebarNew.dc.html",
   "SidebarNewCalm.dc.html",
@@ -1263,6 +1337,14 @@
    "kind": "title1",
    "maxW": 4000,
    "page": "env"
+  },
+  "phone-row-1": {
+   "x": 0,
+   "y": -300,
+   "text": "One menu, behind one button",
+   "kind": "title1",
+   "maxW": 3210,
+   "page": "phone"
   }
  },
  "designSystems": [

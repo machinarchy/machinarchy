@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The menu on a phone, drawn
+
+- **Design:** `docs/design/` has 7 new screens, and `PhoneApprove` has the new top bar (version `1798027676-f604`, 104 screens): a menu button opens the one menu from the left, with the account and the gear for Settings at the bottom; the environments and the search have their own form on a phone.
+- **Why a menu button and not a bar at the bottom:** a bar would be a second menu to keep in step, and it would lie on the buttons that belong at the bottom of a phone, such as "Approve run". The page gets back the 56 px that the column of icons takes today. What waits is still seen without the menu: the bell has the number.
+- **Checked:** each new screen was looked at, the menu in both themes; the menu, Settings and the way back, the environments and the search were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — One menu and a one-row top bar in the design, and screens for environments
 
 - **Decision:** the owner chose, from three drawn ideas, one row at the top and one menu on the left instead of tabs with a sidebar for each (2026-12-23). Workspaces and new sections then have a place, and every page gains 48 px. Settings is a gear next to the bell, and "Recently opened" moved from the menu to the search window: the owner found the menu too full. Rundeck and Vercel moved from tabs to a menu on the left as well. ADR-103 §1 still says tabs: 126.1 drafts the ADR that amends it, before anything is built.

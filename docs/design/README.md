@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798025207-8dce`, 97 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127) and the search window before anything is typed (126.5). The export before was `1798022083-04a9` of the same day.
+- **Exported:** 2026-12-23, design version `1798027676-f604`, 104 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5) and 7 for a phone (126.6). The export before was `1798022083-04a9` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -37,6 +37,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - Leave out **Home** until 119.5 builds that page.
   - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
   - The yellow numbers on Assignments and Configuration are sample data: show one only when the server gives the count.
+- **On a phone** (126.6): `PhoneBar` is the top bar, and its `open` gives the menu, Settings, the environments and the search; `PhoneHosts` has the page under it. The menu is `SidebarNew` with `phone`: the same list, rows of 44 px, and at the bottom the account and the gear. `PhoneApprove` has the new bar too.
 - **Environments.** `EnvMenu` and `EnvMenuLight`: 126.4. `Environments` and the seven around it: 127.4, after the ADR of 127.1; one component, its `view` gives the others. The lock means that the server's "protected" is on. `Workspaces` shows where the workspace picker goes (ADR-104); nothing of it is planned.
 - **The Run window** (`RunPanel` and the 12 around it: 125).
   - `RunPanel` is one component; its `view` gives the other pictures, and four more forms without a picture: `free`, `asked`, `reader`, `reader-wait`. `RunNew` and `RunNewLight` show it on the Hosts page.
@@ -185,6 +186,18 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 |---|---|---|---|
 | Home | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
 | Home on a good day | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
+
+### On a phone (planned)
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| Hosts | [PhoneHosts.png](screens/PhoneHosts.png) | [PhoneHosts.dc.html](source/PhoneHosts.dc.html) | 390×844 |
+| The menu, open | [PhoneMenu.png](screens/PhoneMenu.png) | [PhoneMenu.dc.html](source/PhoneMenu.dc.html) | 390×844 |
+| Settings, from the gear | [PhoneSettings.png](screens/PhoneSettings.png) | [PhoneSettings.dc.html](source/PhoneSettings.dc.html) | 390×844 |
+| The environments | [PhoneEnv.png](screens/PhoneEnv.png) | [PhoneEnv.dc.html](source/PhoneEnv.dc.html) | 390×844 |
+| Search, just opened | [PhoneSearch.png](screens/PhoneSearch.png) | [PhoneSearch.dc.html](source/PhoneSearch.dc.html) | 390×844 |
+| The menu, Day shift | [PhoneMenuLight.png](screens/PhoneMenuLight.png) | [PhoneMenuLight.dc.html](source/PhoneMenuLight.dc.html) | 390×844 |
+| Top bar on a phone | [PhoneBar.png](screens/PhoneBar.png) | [PhoneBar.dc.html](source/PhoneBar.dc.html) | 390×56 |
 
 ### Shared parts
 
