@@ -7,7 +7,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 type Filter = "all" | "applied" | "not";
 
@@ -122,7 +122,7 @@ function Row({ plan: p, assignment }: { plan: ConfigPlanSummary; assignment?: st
       </td>
       <td>{p.applied ? <Lamp state="ok" label="Applied" /> : <Lamp state="idle" label="Not applied" />}</td>
       <td className="small">{whoIs(p.createdBy)}</td>
-      <td className="small">{ago(p.createdAt)}</td>
+      <td className="small"><Ago at={p.createdAt} /></td>
       <td className="small">{p.hosts}</td>
     </tr>
   );

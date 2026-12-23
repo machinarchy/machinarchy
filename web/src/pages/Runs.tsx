@@ -9,8 +9,8 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { Voice } from "../quiet";
 import { hostCounts, runActive, runLook, shortRun, taskName } from "../run/states";
-import { ago } from "../status";
 import { visible } from "../visible";
+import { Ago } from "../components/Ago";
 
 const views: Record<string, { name: string; states: string[] }> = {
   all: { name: "All", states: [] },
@@ -165,7 +165,7 @@ export function Runs() {
                     <Lamp state={state.lamp} label={state.label} />
                   </td>
                   <td className="small">{hostCounts(run.targets)}</td>
-                  <td className="small muted">{ago(run.createdAt)}</td>
+                  <td className="small muted"><Ago at={run.createdAt} /></td>
                 </tr>
               );
             })}

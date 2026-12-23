@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Host } from "../api";
@@ -11,11 +11,12 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { ago, compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
+import { compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
 import { TrustKey } from "./TrustKey";
+import { Ago } from "../components/Ago";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   all: { name: "All", keep: () => true },
@@ -79,9 +80,9 @@ function Fixes({ hosts }: { hosts: Host[] }) {
 }
 
 // checkedAgo is the newest check of any host.
-function checkedAgo(hosts: Host[]): string {
+function checkedAgo(hosts: Host[]): ReactNode {
   const seen = hosts.map((h) => h.status.lastObservedAt).filter((t): t is string => !!t);
-  return seen.length ? `checked ${ago(seen.sort().at(-1))}` : "not checked yet";
+  return seen.length ? <>checked <Ago at={seen.sort().at(-1)} /></> : "not checked yet";
 }
 
 // matches reads "role=web" as a label and anything else as part of a name.
@@ -278,7 +279,7 @@ export function Hosts() {
                   <td>
                     <Lamp state={state.lamp} label={state.label} />
                   </td>
-                  <td className="small muted">{ago(host.status.lastObservedAt)}</td>
+                  <td className="small muted"><Ago at={host.status.lastObservedAt} /></td>
                 </tr>
               );
             })}

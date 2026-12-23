@@ -6,7 +6,7 @@ import { quote } from "../config/format";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 export function Policies() {
   const { name } = useParams();
@@ -84,7 +84,7 @@ function Detail({ policy }: { policy: ConfigPolicy }) {
               <button type="button" className={r.number === number ? "revision on" : "revision"} onClick={() => setNumber(r.number)}>
                 <span className="mono">r{r.number}</span>
                 <span className="small muted">
-                  {ago(r.createdAt)}
+                  <Ago at={r.createdAt} />
                   {r.mode ? ` · ${r.mode}` : ""}
                 </span>
               </button>

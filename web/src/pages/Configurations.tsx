@@ -6,8 +6,8 @@ import { shouldBe, quote, shortCommit } from "../config/format";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
 import { ConfigForm, WRITERS_NOTE, useCanWriteConfigurations } from "./ConfigForm";
+import { Ago } from "../components/Ago";
 
 type Tab = "items" | "revisions" | "document" | "assigned";
 
@@ -154,7 +154,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
                   <button type="button" className={r.number === number ? "revision on" : "revision"} onClick={() => { setNumber(r.number ?? number); setTab("items"); }}>
                     <span className="mono">r{r.number}</span>
                     <span className="small muted">
-                      {r.createdAt ? ago(r.createdAt) : ""}
+                      {r.createdAt ? <Ago at={r.createdAt} /> : ""}
                       {r.source ? ` · Git ${shortCommit(r.source.commit)}` : " · CLI"}
                       {r.review ? ` · reviewed by ${r.review.approvers.join(", ")}` : ""}
                     </span>

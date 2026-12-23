@@ -5,7 +5,7 @@ import { quote } from "../config/format";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 export function Workflows() {
   const { name } = useParams();
@@ -107,7 +107,7 @@ function Detail({ workflow }: { workflow: Workflow }) {
                   {r.reason && <div className="muted">{r.reason}</div>}
                 </td>
                 <td className="small">{r.hosts}</td>
-                <td className="small">{ago(r.createdAt)}</td>
+                <td className="small"><Ago at={r.createdAt} /></td>
               </tr>
             ))}
           </tbody>

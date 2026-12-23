@@ -6,8 +6,8 @@ import { quote, whoIs } from "../config/format";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { Spinner } from "../components/Spinner";
-import { ago } from "../status";
 import { useCanRun } from "../run/shared";
+import { Ago } from "../components/Ago";
 
 // One plan: what it found on each host. An owner or operator applies it here with its hash, as the CLI does (ADR-110 §4).
 export function PlanPage() {
@@ -34,7 +34,7 @@ export function PlanPage() {
               <h1 className="title">Plan {p.id}</h1>
               <p className="small muted">
                 Configuration {p.configurationId} r{p.revision} · {p.state}
-                {p.createdAt ? ` · planned ${ago(p.createdAt)}` : ""}
+                {p.createdAt && <> · planned <Ago at={p.createdAt} /></>}
                 {p.createdBy ? ` by ${whoIs(p.createdBy)}` : ""}
               </p>
             </div>
@@ -95,7 +95,7 @@ export function PlanPage() {
             {provenance.data && applies.length === 0 && <p className="small muted">This plan has not been applied.</p>}
             {applies.map((a, n) => (
               <p key={n} className="small">
-                {a.createdAt ? `Applied ${ago(a.createdAt)} by ${whoIs(a.createdBy)} · ` : ""}
+                {a.createdAt && <>Applied <Ago at={a.createdAt} /> by {whoIs(a.createdBy)} · </>}
                 {a.rolloutId && (
                   <>
                     rollout{" "}

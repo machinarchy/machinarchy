@@ -14,7 +14,7 @@ import type { StartCommand } from "../run/command";
 import { useCanRun } from "../run/shared";
 import { hostCounts, runActive, runCancellable, runLook, shortRun, targetLook, taskName } from "../run/states";
 import { visible } from "../visible";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 export function RunPage() {
   const { id = "" } = useParams();
@@ -149,7 +149,7 @@ function Follow({ initial }: { initial: Operation }) {
           <Lamp state={state.lamp} label={state.label} />
           <p className="small muted">
             {hostCounts(counts)}
-            {operation.createdAt && ` · started ${ago(operation.createdAt)}`}
+            {operation.createdAt && <> · started <Ago at={operation.createdAt} /></>}
           </p>
           {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
           {operation.spec?.template && (

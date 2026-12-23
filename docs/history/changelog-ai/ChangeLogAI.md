@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — "12 min ago" shows the exact time (132.10)
+
+- **What:** every relative time in the web UI is a `<time>` that shows the exact local time with its zone on hover and on keyboard focus, and gives it to a screen reader. Inside a link it adds no tab stop.
+- **How:** one component, `web/src/components/Ago.tsx`; on focus the time is added in the line, so tables cannot cut it off. A failed schedule in the bell carries its time and reason apart.
+- **Affects:** `web/src/components/`, the pages that used `ago`, `web/src/schedules.ts`, `styles.css`.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser on the Hosts page (focus). Screen reader and the other pages not tried by hand.
+
 ## 2026-12-23 — A failure in the web UI shows the request ID (132.9)
 
 - **What:** a part of a page that did not load shows the server's `X-Request-ID` with **Copy**: time, page, status, request ID and server version. Never a command, a host name, output or the address's query. Nothing is added when there was no answer or no ID.
