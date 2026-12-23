@@ -93,10 +93,21 @@ input.mx-switch-track:checked::before { background: var(--ground); transform: tr
 .attention-text { color: var(--attention-text); }
 
 .env-pill { gap: 6px; }
-.env-menu { left: 0; right: auto; gap: 2px; padding: var(--space-2); }
-.env-menu .side-item[aria-pressed="true"] { background: var(--select-soft); color: var(--ink); }
-.dot { width: 8px; height: 8px; flex: none; border-radius: var(--radius-pill); background: var(--steel); }
-.dot-protected { background: var(--attention); }
+.env-menu { left: 0; right: auto; width: 320px; max-width: calc(100vw - 2 * var(--space-3)); max-height: calc(100vh - 80px); overflow-y: auto; gap: 2px; padding: var(--space-2); }
+.env-head { padding: 6px 10px; font-size: 12px; font-weight: 500; color: var(--ink-muted); }
+.env-item { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; padding: var(--space-2) 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.env-item:hover { background: var(--surface); color: var(--ink); }
+.env-item[aria-pressed="true"] { background: var(--select-soft); }
+.env-item:focus-visible { outline-offset: -2px; }
+.env-check { display: flex; flex: none; width: 16px; color: var(--select); }
+a > .env-check { color: var(--ink-muted); }
+.env-words { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.env-title { display: flex; align-items: center; gap: 7px; font-weight: 500; overflow-wrap: anywhere; }
+.env-title svg { flex: none; color: var(--ink-muted); }
+.env-item .lamp { flex: none; font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
+.env-line { flex: none; height: 1px; margin: 6px var(--space-1); background: var(--line); }
+.env-note { display: flex; gap: 9px; margin: 6px 2px 0; padding: 10px; border-radius: 7px; background: var(--surface); font-size: 12px; line-height: 17px; color: var(--ink-muted); }
+.env-note svg { flex: none; margin-top: 1px; }
 
 .gear { display: flex; align-items: center; justify-content: center; color: var(--ink); }
 .gear:hover { color: var(--ink); }
@@ -349,6 +360,7 @@ main { flex: 1; min-width: 0; }
   .menu-slot:has(> .env-pill) { flex: 0 1 auto; min-width: 0; }
   /* The bell is not at the edge, so its panel is placed by the screen. */
   .bell-menu { position: fixed; top: 52px; left: var(--space-3); right: var(--space-3); width: auto; }
+  .env-menu { position: fixed; top: 52px; left: var(--space-3); }
   .env-pill { max-width: 100%; white-space: nowrap; }
   .env-pill > .env-name { overflow: hidden; text-overflow: ellipsis; }
   .table { display: block; overflow-x: auto; }

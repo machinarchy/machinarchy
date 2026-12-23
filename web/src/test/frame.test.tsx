@@ -242,8 +242,8 @@ test("the environment pill picks an environment and closes on Escape", async () 
   expect(screen.queryByRole("group", { name: "Environments" })).toBeNull();
   expect(pill).toHaveFocus();
   await user.click(pill);
-  await user.click(within(screen.getByRole("group", { name: "Environments" })).getByRole("button", { name: "production" }));
-  expect(screen.getByRole("button", { name: "Environment: production" })).toHaveFocus();
+  await user.click(within(screen.getByRole("group", { name: "Environments" })).getByRole("button", { name: /^production/ }));
+  expect(screen.getByRole("button", { name: "Environment: production, protected" })).toHaveFocus();
   expect(localStorage.getItem("machinarchy.environment")).toBe("1");
   expect(asked).toContain(`${HOSTS}&environment=1`);
 });
@@ -251,7 +251,78 @@ test("the environment pill picks an environment and closes on Escape", async () 
 test("with one environment the pill names it", async () => {
   serve({ environments: [{ id: 1, name: "production", protected: true }] });
   await open();
-  expect(await screen.findByRole("button", { name: "Environment: production" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Environment: production, protected" })).toBeInTheDocument();
+});
+
+const at = (id: string, environmentId: number, status = "True", reason = "SSHVerified") => ({
+  ...web,
+  metadata: { ...web.metadata, id, name: `host-${id}`, environmentId },
+  status: { phase: "Active", conditions: [{ type: "Ready", status, reason }] },
+});
+
+const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: /^Environment:/ }));
+  return within(screen.getByRole("group", { name: "Environments" }));
+};
+
+test("the environment menu says each one's hosts and state in words", async () => {
+  serve({
+    hosts: [at("1", 1, "False", "ConnectionRefused"), at("2", 1), at("3", 2)],
+    environments: [...TWO, { id: 3, name: "old-lab", protected: false }],
+  });
+  const user = userEvent.setup();
+  await open();
+  const menu = await openMenu(user);
+  expect(menu.getByRole("button", { name: /^All environments.*3 hosts/ })).toHaveAttribute("aria-pressed", "true");
+  expect(menu.getByRole("button", { name: /^production.*protected.*2 hosts.*1 needs you/ })).toBeInTheDocument();
+  expect(menu.getByRole("button", { name: /^staging.*1 host.*All healthy/ })).toBeInTheDocument();
+  expect(menu.getByRole("button", { name: /^old-lab.*No hosts yet/ })).not.toHaveTextContent("healthy");
+  expect(menu.queryByText(/is protected:/)).toBeNull();
+  await user.click(menu.getByRole("button", { name: /^production/ }));
+  expect((await openMenu(user)).getByText(/^production is protected:/)).toBeInTheDocument();
+});
+
+test("counts that did not load leave the names and call nothing healthy", async () => {
+  serve();
+  const fetched = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string) => (path === HOSTS ? new Response("{}", { status: 500 }) : fetched(path)));
+  const user = userEvent.setup();
+  localStorage.setItem("machinarchy.environment", "1");
+  await open();
+  const menu = await openMenu(user);
+  expect(menu.getByRole("button", { name: /^staging/ })).toBeInTheDocument();
+  expect(menu.queryByText(/All healthy|No hosts yet|\d+ hosts?/)).toBeNull();
+});
+
+test("the hosts of all environments are read only when the menu opens", async () => {
+  const asked = serve({ hosts: [web] });
+  const user = userEvent.setup();
+  localStorage.setItem("machinarchy.environment", "1");
+  await open();
+  await screen.findByRole("button", { name: "Environment: production, protected" });
+  // The frame may read all hosts before it knows the picked environment.
+  asked.length = 0;
+  await user.click(screen.getByRole("link", { name: "Runs" }));
+  await screen.findByRole("heading", { name: "Runs" });
+  expect(asked).not.toContain(HOSTS);
+  await openMenu(user);
+  expect(asked).toContain(HOSTS);
+});
+
+test("arrows, Enter and Escape work in the environment menu", async () => {
+  serve({ hosts: [web] });
+  const user = userEvent.setup();
+  await open();
+  const pill = screen.getByRole("button", { name: "Environment: All environments" });
+  pill.focus();
+  await user.keyboard("{ArrowDown}");
+  const menu = within(screen.getByRole("group", { name: "Environments" }));
+  expect(menu.getByRole("button", { name: /^All environments/ })).toHaveFocus();
+  await user.keyboard("{ArrowUp}");
+  expect(menu.getByRole("link", { name: "Manage environments" })).toHaveFocus();
+  expect(menu.getByRole("link", { name: "Manage environments" })).toHaveAttribute("href", "/settings/workspace");
+  await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(screen.getByRole("button", { name: "Environment: production, protected" })).toHaveFocus();
 });
 
 test("the search lists hosts with their state and only pages that exist", async () => {

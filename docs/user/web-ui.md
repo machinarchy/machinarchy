@@ -110,6 +110,15 @@ machine before you use it.
 The first run that succeeds is marked on the Hosts list and the setup guide,
 until you press **Got it**.
 
+## Pick an environment
+
+The button at the top left names the environment whose Hosts you see. Its menu
+has **All environments** and then each one with its number of Hosts and its
+state: how many need you, how many are still being checked, or **All healthy**.
+A protected environment has a lock: a run or a change to a Host there asks you
+to type its name. **Manage environments** opens **Settings**, where the list is.
+The arrow keys move in the menu, Enter picks and Esc closes it.
+
 ## Find a Host
 
 The **Hosts** page opens with a **Needs you** panel: one row for each Host that
