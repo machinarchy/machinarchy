@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The demo and the screenshots show the new menu
+
+- **README:** `demo-dark.gif`, `demo-light.gif` and the four screenshots of Hosts and Approvals in `docs/brand/screenshots/` were taken again: they still had the tabs that 126 removed. The story is the same: olena asks, maria approves, three hosts report Done.
+- **How:** the web UI and the server of `d2b85fb4`, with one line of CSS more (the "Template" and "Program" buttons of the Run window, broken since 126.3; see its own entry), against practice SSH servers on one machine. `systemctl` there is a stand-in, so no nginx was restarted.
+- **Again when** the new Run window (125) is in the app.
+
 ## 2026-12-23 — A stranger's wrong passwords no longer delay the owner (128.7)
 
 - **Sign-in:** the delay after 5 wrong passwords now applies to the client network that sent them, on that account. Before, it applied to the account, so anyone who knew a username could keep its owner from signing in and from changing the password.
