@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — New SSH defaults, accepted (111.9)
+
+- **Decision:** the owner accepted ADR-114 with a check of healthy SSH Hosts every 10 minutes and an SSH keepalive every 30 s.
+- **Unchanged:** no product code; the defaults change with 111.10.
+- **Checks:** the docs tests pass. Not run: any other test.
+
 ## 2026-12-23 — New SSH defaults, proposed (111.8)
 
 - **Decision drafted:** ADR-114 proposes an SSH keepalive every 30 s (off today) and a check of healthy SSH Hosts every 10 minutes (every week today). It waits for the owner, who also picks the interval; nothing changes until then.

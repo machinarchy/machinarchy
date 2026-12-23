@@ -1,6 +1,6 @@
 # ADR-114: SSH sessions are kept alive and healthy Hosts are checked every few minutes, unless the owner chose otherwise
 
-**Status:** Proposed 2026-12-23 (drafted by Claude at the owner's request)
+**Status:** Accepted 2026-12-23 (owner, with an interval of 10 minutes; drafted by Claude at the owner's request)
 **Date:** 2026-12-23
 **Amends:** ADR-074 (§4, note of 2026-12-04: a `Ready` SSH Host is checked again every 10 minutes by default, not every week)
 **Builds on:** ADR-008, ADR-024, ADR-074
@@ -45,7 +45,7 @@ For 500 `Ready` SSH Hosts and one Control Manager with the default 16 probe slot
 
 The default of `reconciliation.sshHostCheckSeconds` becomes 600. The range (300–2592000), the spread and `ProbeOverdue` stay as they are. Agent Hosts are not affected.
 
-Load does not decide between 5, 10 and 15 minutes. What does is how long a wrong Healthy is acceptable against how many logins each server writes to its log. The owner picks the number on acceptance.
+Load does not decide between 5, 10 and 15 minutes. What does is how long a wrong Healthy is acceptable against how many logins each server writes to its log. The owner chose 10 minutes on 2026-12-23.
 
 ### 2. The keepalive is on, every 30 seconds
 

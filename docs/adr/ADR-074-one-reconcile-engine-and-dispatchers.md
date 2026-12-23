@@ -4,7 +4,7 @@
 **Date:** 2026-12-03
 **Decides:** `docs/product/product-vision.md` D1 (who reconciles)
 **Amends:** ADR-013 (control loop), ADR-030 (bounded Operations); also ADR-006 (controller and Operation ownership) and ADR-014 (one workqueue)
-**Amended by:** [ADR-114](ADR-114-ssh-keepalive-and-host-check-defaults.md) (proposed 2026-12-23): §4, note of 2026-12-04: how often a `Ready` SSH Host is checked by default
+**Amended by:** [ADR-114](ADR-114-ssh-keepalive-and-host-check-defaults.md) (2026-12-23): §4, note of 2026-12-04: how often a `Ready` SSH Host is checked by default
 **Background:** `docs/history/architecture-review-cm.md` findings F1, F2, F7 and F15, Option B and §6–§7
 
 ## Context
