@@ -4,7 +4,7 @@
 **Date:** 2026-12-16
 **Decides:** stage K D27 (app frame and colour roles)
 **Builds on:** ADR-102
-**Amended by:** [ADR-113](ADR-113-one-menu-and-one-row-top-bar.md) (proposed: one menu instead of tabs, a lock for protected environments)
+**Amended by:** [ADR-113](ADR-113-one-menu-and-one-row-top-bar.md) (one menu instead of tabs, a lock for protected environments)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-113: The web UI has one menu on the left and a top bar of one row, and "protected" is shown by a lock
 
-**Status:** Proposed 2026-12-23 (drafted by AI for the owner, who chose the direction the same day).
+**Status:** Accepted 2026-12-23 (owner).
 **Date:** 2026-12-23
 **Decides:** the app frame of the web UI, again
 **Amends:** ADR-103 (§1: the tabs and the sidebar per tab give way to one menu; §2: a protected environment is not a "needs you" state)

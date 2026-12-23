@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — ADR-113 accepted (126.2)
+
+- **Docs:** the owner accepted ADR-113 as drafted: one menu on the left, a one-row top bar, a lock for a protected environment. The frame itself is not built yet.
+- **Checked:** `GOWORK=off go test ./docs/...`. No code changed.
+
 ## 2026-12-23 — Draft ADR for one menu (126.1)
 
 - **Docs:** ADR-113 (proposed, the owner has not accepted it) would amend ADR-103: one menu on the left with groups instead of tabs, a one-row top bar with a gear for Settings, a menu button on a phone, and a lock for a protected environment. ADR-103 and the ADR index point to it. Nothing is built.
