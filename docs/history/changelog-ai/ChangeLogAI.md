@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The root-executor test is faster (118.2c)
+
+- **Measured first:** nearly all the time was spent waiting on the server's timers, in three flows that ran one after another: the configuration path over SSH (about 5 minutes), agent-local convergence (about 5 minutes) and the configuration path over agents (about 4–5 minutes). Image builds, host start and the other checks took about 80 s.
+- **Changed:** the three flows now run side by side, each on its own Hosts, after the socket-count checks. This needs one more systemd container; local convergence finds its agent by name. No assertion was removed, and no production limit or server setting changed.
+- **Time, same machine:** SQLite 1036 s before, 323 s after; PostgreSQL 868 s before, 250 s after (the two databases ran side by side both times). Three more runs on each passed: SQLite 419, 464, 275 s; PostgreSQL 278, 402, 472 s (also side by side; the spread depends mostly on when the server's timers fire).
+- **What remains:** the waits follow the 1-minute minimum drift check interval and the 5-minute minimum local convergence interval, which are production limits. The CI time is not measured yet, so whether the `real-hosts` job is under 8 minutes is open; 118.2b's pull requests will show it.
+
 ## 2026-12-23 — A pull request gets its answer sooner (118.2b)
 
 - **Before:** three recent pull request runs with code changes took 913, 1058 and 1210 s. The slowest job was `real-hosts` (834–1168 s), of which the root-executor test is 715–1041 s; then `test (service)` 215–391 s and `security` 269–282 s.

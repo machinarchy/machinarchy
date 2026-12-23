@@ -26,10 +26,12 @@ func testLocalConvergence(t *testing.T, client *api, agentID string, host rootEx
 			t.Fatalf("%s %s: status %d, want %d", method, path, got, want)
 		}
 	}
+	// Other flows have agents of their own, so this one is found by name.
+	hostname := host.sh(t, "hostname")
 	connected := func() bool {
 		var agents agentList
 		return client.do(t, http.MethodGet, "/api/v1/agents", nil, &agents) == http.StatusOK &&
-			len(agents.Items) == 1 && agents.Items[0].Connected
+			slices.ContainsFunc(agents.Items, func(a agentListItem) bool { return a.Hostname == hostname && a.Connected })
 	}
 	file := func() string { return host.sh(t, "cat /etc/myapp/local.conf 2>/dev/null || true") }
 

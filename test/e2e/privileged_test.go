@@ -295,7 +295,6 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	overSSH2.install(t, ssh2ID, key.PublicKey)
 	overSSH2.sh(t, "usermod -aG machinarchy-exec deploy; echo executor.probe >>/etc/machinarchy/executor/allow")
 	testConfigTasks(t, client, env, both.ID, sshID, agentID, overSSH, overAgent)
-	testConfigurationPath(t, client, "e2e-path", sshID, ssh2ID, overSSH, overSSH2)
 	for _, h := range []rootExecutorHost{overSSH, overAgent} {
 		if got := h.sh(t, "stat -c '%U %a' /var/lib/machinarchy-executor/probe"); !strings.HasPrefix(got, "root ") {
 			t.Fatalf("probe file: %s", got)
@@ -343,16 +342,36 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		t.Fatalf("agent outside the group: %s %s", state, class)
 	}
 	overAgent.sh(t, "usermod -aG machinarchy-exec machagent && systemctl restart machinarchy-agent")
-	// After the socket-count checks: the drift checks that run during its long
-	// waits go through the root executor too.
-	testLocalConvergence(t, client, agentID, overAgent)
-
-	// The configuration path again, over the agent transport. The second agent
-	// Host joins here because testLocalConvergence expects a single agent.
-	overAgent2 := startRootExecutorHost(t, image)
+	// The three long flows mostly wait on the server's timers, so they run side
+	// by side, each on its own Hosts. All agents enrol first: enrolment waits
+	// for every agent to be connected, and one flow cuts its agent off. The
+	// flows start after the socket-count checks, because their drift checks go
+	// through the root executor too.
+	overAgent2, overAgent3 := startRootExecutorHost(t, image), startRootExecutorHost(t, image)
 	agent2ID := agentHost(t, client, agentProfileID, "over-agent-2")
 	enrol(overAgent2, agent2ID, 2)
-	testConfigurationPath(t, client, "e2e-agent-path", agentID, agent2ID, overAgent, overAgent2)
+	agent3ID := agentHost(t, client, agentProfileID, "over-agent-3")
+	enrol(overAgent3, agent3ID, 3)
+	t.Run("flows", func(t *testing.T) {
+		flow := func(name string, run func(t *testing.T)) {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				run(t)
+			})
+		}
+		flow("configuration over SSH", func(t *testing.T) {
+			testConfigurationPath(t, client, "e2e-path", sshID, ssh2ID, overSSH, overSSH2)
+		})
+		flow("configuration over agents", func(t *testing.T) {
+			testConfigurationPath(t, client, "e2e-agent-path", agent2ID, agent3ID, overAgent2, overAgent3)
+		})
+		flow("local convergence", func(t *testing.T) {
+			testLocalConvergence(t, client, agentID, overAgent)
+		})
+	})
+	if t.Failed() {
+		return
+	}
 
 	// A signature the host does not trust, and a request for another host.
 	other := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
