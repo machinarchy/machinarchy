@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The new Run window in the design
+
+- **Design:** `docs/design/` gets 17 screens (version `1798020321-a8db`): the Run window as what, where and how; choosing hosts; waiting, running and done in the same window; and every form of the approval box.
+- **Decision:** the owner asked for one button that follows what a person may do: Run for who may run, with asking for approval as a choice, and Ask for approval for who may only look. The second part changes what a reader may do, so it waits for an ADR (2026-12-23).
+- **Checked:** each screen was looked at, the Hosts page in both themes; the form was used by mouse and keyboard with sample data. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — An icon on a phone's home screen (123.1)
 
 - **Web UI:** `web/public/` gets four PNG icons and `manifest.json`, and `index.html` names them. A phone that adds the UI to its home screen shows the M in its ring; before, the page named only an SVG tab icon. `display` is `browser`, so the address stays in sight and sign-in is unchanged.

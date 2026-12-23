@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798015441-47e2`, 83 screens. New: the nine of the new sidebar and its icons (124). Changed: the settings icon in `TopBar`, `Sidebar` and `SidebarHome`; the pictures of the other screens still show the older gear. The export before was `1797971750-05a4` of 2026-12-22.
+- **Exported:** 2026-12-23, design version `1798020321-a8db`, 100 screens. New: the 17 of the new Run window (125). The pictures of screens older than the new sidebar still show the older settings icon. The export before was `1798015441-47e2` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -32,7 +32,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 - **Add a host has two forms.** The step page (`AddHostSteps`, `AddHostStepsNewKey`, `AddHostStepsAgent`) is for the first host, for the agent, and when no access profile exists yet (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`) is for adding more SSH hosts once a sign-in exists: the Hosts page's "Add host" opens it.
 - **The page "Next" holds planned screens; the app has none of them yet.** Build each with its step in `.plan/PLAN.md`:
   - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
-  - `RunPicker`: 107.3c. Finding hosts by tag is 119.9. A locked host shows the same reason and next step as its host page.
+  - `RunPicker`: replaced by `RunPanelHosts` (125.2). Use it only for the (i) beside a locked host (107.3c): the same reason and next step as its host page.
   - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
   - `Home`, `HomeCalm`, `SidebarHome`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts, and `Sidebar` stays as it is.
 - **The new sidebar** (`SidebarNew` and the eight around it: 124). It replaces `Sidebar` in the app; the older screens keep the old one until they are drawn again.
@@ -40,6 +40,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - Leave out **Home** until 119.5 builds that page. `SidebarNew` with Home replaces `SidebarHome`.
   - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
   - The yellow number on Assignments is sample data: show it only when the server gives the count.
+- **The new Run window** (`RunPanel` and the 16 around it: 125). It replaces `Run`, `RunProgram` and `RunStarting` in the app.
+  - `RunPanel` is one component; its `view` gives the other pictures. `RunNew` and `RunNewLight` show it on the Hosts page.
+  - "You used lately" waits for 119.1, because the list of runs does not send commands yet. Leave it out until then.
+  - `RunPanelReader`, `RunPanelReaderInfo` and `RunPanelReaderWait` wait for the ADR of 125.5. Until it is accepted a reader gets no button, as today.
+  - "1 hour" is sample data: show the time the server gives. Not drawn: the typed name of a protected environment (it stays in the foot, above the approval box) and a run with failures (follow `Live` and `RunRetry`).
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
   - Leave out "Your account" in the menu until that page exists.
@@ -184,3 +189,27 @@ Planned (124), not built yet.
 | Hosts with the new sidebar, Day shift | [HostsNewSidebarLight.png](screens/HostsNewSidebarLight.png) | [HostsNewSidebarLight.dc.html](source/HostsNewSidebarLight.dc.html) | 1280×1040 |
 | Hosts, the new sidebar collapsed | [HostsNewSidebarNarrow.png](screens/HostsNewSidebarNarrow.png) | [HostsNewSidebarNarrow.dc.html](source/HostsNewSidebarNarrow.dc.html) | 1280×1040 |
 | The icon set | [IconSet.png](screens/IconSet.png) | [IconSet.dc.html](source/IconSet.dc.html) | 1120×588 |
+
+### The Run window
+
+Planned (125), not built yet.
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| The Run window on the Hosts page | [RunNew.png](screens/RunNew.png) | [RunNew.dc.html](source/RunNew.dc.html) | 1280×1040 |
+| The Run window on the Hosts page, Day shift | [RunNewLight.png](screens/RunNewLight.png) | [RunNewLight.dc.html](source/RunNewLight.dc.html) | 1280×1040 |
+| Just opened | [RunPanel.png](screens/RunPanel.png) | [RunPanel.dc.html](source/RunPanel.dc.html) | 640×1040 |
+| A command typed, a rule asks for approval | [RunPanelReady.png](screens/RunPanelReady.png) | [RunPanelReady.dc.html](source/RunPanelReady.dc.html) | 640×1040 |
+| Choosing the hosts | [RunPanelHosts.png](screens/RunPanelHosts.png) | [RunPanelHosts.dc.html](source/RunPanelHosts.dc.html) | 640×1040 |
+| From a template, the options open | [RunPanelTemplate.png](screens/RunPanelTemplate.png) | [RunPanelTemplate.dc.html](source/RunPanelTemplate.dc.html) | 640×1040 |
+| Waiting for approval | [RunPanelWaiting.png](screens/RunPanelWaiting.png) | [RunPanelWaiting.dc.html](source/RunPanelWaiting.dc.html) | 640×1040 |
+| Running | [RunPanelLive.png](screens/RunPanelLive.png) | [RunPanelLive.dc.html](source/RunPanelLive.dc.html) | 640×1040 |
+| Done | [RunPanelDone.png](screens/RunPanelDone.png) | [RunPanelDone.dc.html](source/RunPanelDone.dc.html) | 640×1040 |
+| You may run: asking is your choice | [RunPanelFree.png](screens/RunPanelFree.png) | [RunPanelFree.dc.html](source/RunPanelFree.dc.html) | 640×1040 |
+| The full message behind the (i) | [RunPanelInfo.png](screens/RunPanelInfo.png) | [RunPanelInfo.dc.html](source/RunPanelInfo.dc.html) | 640×1040 |
+| You choose to ask | [RunPanelAsk.png](screens/RunPanelAsk.png) | [RunPanelAsk.dc.html](source/RunPanelAsk.dc.html) | 640×1040 |
+| Waiting, because you asked | [RunPanelAsked.png](screens/RunPanelAsked.png) | [RunPanelAsked.dc.html](source/RunPanelAsked.dc.html) | 640×1040 |
+| A reader: the button asks (125.5) | [RunPanelReader.png](screens/RunPanelReader.png) | [RunPanelReader.dc.html](source/RunPanelReader.dc.html) | 640×1040 |
+| A reader: why you have to ask (125.5) | [RunPanelReaderInfo.png](screens/RunPanelReaderInfo.png) | [RunPanelReaderInfo.dc.html](source/RunPanelReaderInfo.dc.html) | 640×1040 |
+| A reader waits for an owner (125.5) | [RunPanelReaderWait.png](screens/RunPanelReaderWait.png) | [RunPanelReaderWait.dc.html](source/RunPanelReaderWait.dc.html) | 640×1040 |
+| A rule asks, but you are the only owner | [RunPanelAlone.png](screens/RunPanelAlone.png) | [RunPanelAlone.dc.html](source/RunPanelAlone.dc.html) | 640×1040 |
