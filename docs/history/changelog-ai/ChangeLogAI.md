@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Signup takes only an email address, or none (128.13)
+
+- **Fixed:** signup stored any text as the email address. A given address now follows the rule of invitations (a plain address, at most 320 characters); leaving it out still works. Accounts already stored are not changed.
+- **Checks:** the test failed first. `go test` on `internal/service`, `internal/bootstrap` and `internal/transport/http/...` and `golangci-lint` on the service passed.
+
 ## 2026-12-23 — The list of allowed networks really limits where Hosts may be reached (128.14)
 
 - **Breaking:** a non-empty `ssh.allowedCIDRs` now refuses public addresses outside it; a private, loopback or link-local address is opened only by an entry wholly inside such a range (`0.0.0.0/0` no longer does). Production cannot publish or roll back to an empty list, and a stored empty one reaches no public address and is logged at start. See the upgrade notes.
