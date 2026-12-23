@@ -260,7 +260,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 			slog.Warn("agent signing keys not loaded yet", "error", err)
 		}
 	}
-	grpcService, err := newAgentGRPC(cfg.AgentGateway, gateway, cfg.ShutdownTimeout)
+	grpcService, err := newAgentGRPC(cfg.AgentGateway, gateway, cfg.ShutdownTimeout, metrics)
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}

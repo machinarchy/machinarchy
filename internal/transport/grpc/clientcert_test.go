@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	grpctransport "github.com/machinarchy/machinarchy/internal/transport/grpc"
@@ -200,4 +201,18 @@ func TestRequiringClientCertificatesNeedsTLS(t *testing.T) {
 	if _, err := grpctransport.New(grpctransport.Config{Gateway: e.gateway, RequireClientCert: true}); err == nil {
 		t.Fatal("required client certificates without TLS were accepted")
 	}
+}
+
+// redial returns e over another plaintext connection.
+func (e *env) redial() *env {
+	e.t.Helper()
+	conn, err := grpc.NewClient(e.conn.Target(), grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultCallOptions(grpctransport.Codec()))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() { _ = conn.Close() })
+	clone := *e
+	clone.conn = conn
+	return &clone
 }
