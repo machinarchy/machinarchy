@@ -1,9 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
+import { usePreference } from "../prefs";
 import { Icon, type IconName } from "./Icon";
 import { ServerStatus } from "./ServerStatus";
-
-export type Section = "operate" | "configuration" | "settings";
 
 export interface Counts {
   hosts: number;
@@ -14,46 +13,58 @@ export interface Counts {
   held: number;
 }
 
-type Item = { to: string; name: string; icon: IconName; exact?: boolean } | { head: string };
+interface Page {
+  to: string;
+  name: string;
+  icon: IconName;
+}
 
-const sections: Record<Section, { name: string; items: Item[] }> = {
-  operate: {
-    name: "Operate",
-    items: [
-      { to: "/hosts", name: "Hosts", icon: "hosts" },
-      { to: "/runs", name: "Runs", icon: "runs" },
-      { to: "/approvals", name: "Approvals", icon: "approvals" },
-      { head: "Automation" },
-      { to: "/templates", name: "Templates", icon: "templates" },
-      { to: "/workflows", name: "Workflows", icon: "workflows" },
-      { to: "/schedules", name: "Schedules", icon: "schedules" },
-      { to: "/groups", name: "Groups", icon: "groups" },
+interface Group {
+  id: string;
+  name: string;
+  icon: IconName;
+  pages: Omit<Page, "icon">[];
+}
+
+// The one menu (ADR-113): everyday pages, then the groups. A new area is a new
+// group. Settings is not here: the gear leads to it.
+const pages: Page[] = [
+  { to: "/hosts", name: "Hosts", icon: "hosts" },
+  { to: "/runs", name: "Runs", icon: "runs" },
+  { to: "/approvals", name: "Approvals", icon: "approvals" },
+];
+const groups: Group[] = [
+  {
+    id: "automation",
+    name: "Automation",
+    icon: "workflows",
+    pages: [
+      { to: "/templates", name: "Templates" },
+      { to: "/workflows", name: "Workflows" },
+      { to: "/schedules", name: "Schedules" },
+      { to: "/groups", name: "Groups" },
     ],
   },
-  configuration: {
+  {
+    id: "configuration",
     name: "Configuration",
-    items: [
-      { to: "/configurations", name: "Configurations", icon: "configuration" },
-      { to: "/assignments", name: "Assignments", icon: "assignments" },
-      { head: "Changes" },
-      { to: "/plans", name: "Plans", icon: "plans" },
-      { to: "/rollouts", name: "Rollouts", icon: "rollouts" },
-      { head: "Rules" },
-      { to: "/policies", name: "Policies", icon: "policies" },
-      { to: "/compliance", name: "Compliance", icon: "compliance" },
+    icon: "configuration",
+    pages: [
+      { to: "/configurations", name: "Configurations" },
+      { to: "/assignments", name: "Assignments" },
+      { to: "/plans", name: "Plans" },
+      { to: "/rollouts", name: "Rollouts" },
+      { to: "/policies", name: "Policies" },
+      { to: "/compliance", name: "Compliance" },
     ],
   },
-  settings: {
-    name: "Settings",
-    items: [
-      { to: "/settings", name: "Workspace", icon: "settings", exact: true },
-      { to: "/settings/server", name: "Server", icon: "server" },
-    ],
-  },
-};
+];
 
 interface Props {
-  section: Section;
+  /** A page of Settings is open: the menu lists only those, and the way back. */
+  settings: boolean;
+  /** A phone shows the column of icons, with the gear as its last one. */
+  phone: boolean;
   counts: Counts;
   closed: boolean;
   onToggle: () => void;
@@ -61,10 +72,10 @@ interface Props {
   children?: ReactNode;
 }
 
-export function Sidebar({ section, counts, closed, onToggle, children }: Props) {
+export function Sidebar({ settings, phone, counts, closed, onToggle, children }: Props) {
   const { pathname, search } = useLocation();
+  const within = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
   const view = pathname === "/hosts" ? new URLSearchParams(search).get("view") : null;
-  const { name, items } = sections[section];
   // Only what there is to see: a state at 0 has no row.
   const views = [
     { view: "needs", lamp: "attention", count: counts.needsYou, text: `${counts.needsYou} need${counts.needsYou === 1 ? "s" : ""} you` },
@@ -73,6 +84,21 @@ export function Sidebar({ section, counts, closed, onToggle, children }: Props) 
   ].filter((v) => v.count > 0);
   // Collapsed there are no views, so Hosts is the current row for all of them.
   const inView = !closed && views.some((v) => v.view === view);
+
+  // The group of the page is open; on a page outside every group, Automation is.
+  // What a person opened stays open in this browser; closing the group of the
+  // page lasts until another group's page is opened.
+  const auto = groups.find((g) => g.pages.some((p) => within(p.to)))?.id ?? "automation";
+  const [stored, setStored] = usePreference("menu", "");
+  const opened = stored.split(",").filter(Boolean);
+  const [shut, setShut] = useState<string | null>(null);
+  if (shut && shut !== auto) setShut(null);
+  const isOpen = (id: string) => (id === auto ? shut !== id : opened.includes(id));
+  const toggle = (id: string) => {
+    const open = !isOpen(id);
+    setStored((open ? [...opened.filter((o) => o !== id), id] : opened.filter((o) => o !== id)).join(","));
+    if (id === auto) setShut(open ? null : id);
+  };
 
   // The highlight lies behind the current row and slides to the next one. The
   // row is measured, because headings and views differ in height.
@@ -90,7 +116,7 @@ export function Sidebar({ section, counts, closed, onToggle, children }: Props) 
       const appears = light.hidden;
       if (appears) light.style.transition = "none";
       light.hidden = false;
-      light.style.top = `${row.offsetTop}px`;
+      light.style.top = `${row.getBoundingClientRect().top - rows.current!.getBoundingClientRect().top}px`;
       light.style.height = `${row.offsetHeight}px`;
       if (appears) {
         void light.offsetHeight;
@@ -128,61 +154,112 @@ export function Sidebar({ section, counts, closed, onToggle, children }: Props) 
     };
   });
 
+  const row = (to: string, name: string, icon: IconName, active: boolean, more?: ReactNode, current = active) => (
+    <Link
+      key={to}
+      to={to}
+      className={active ? "side-item active" : "side-item"}
+      aria-current={current ? "page" : undefined}
+      title={name}
+    >
+      <Icon name={icon} size={20} />
+      <span className="side-label">{name}</span>
+      {more}
+    </Link>
+  );
+
+  const everyday = pages.map(({ to, name, icon }) => {
+    const active = within(to);
+    if (to !== "/hosts") {
+      const held = to === "/approvals" && counts.held > 0 && <span className="side-num">{counts.held}</span>;
+      return row(to, name, icon, active, held);
+    }
+    return [
+      row(
+        to,
+        name,
+        icon,
+        active,
+        <>
+          {counts.hosts > 0 && <span className="side-total">{counts.hosts}</span>}
+          {closed && counts.needsYou > 0 && (
+            <span className="side-dot">
+              <span className="sr-only">{views[0].text}</span>
+            </span>
+          )}
+        </>,
+        active && !inView,
+      ),
+      active && !closed && views.length > 0 && (
+        <div key="views" className="side-views">
+          {views.map((v) => (
+            <Link key={v.view} to={`/hosts?view=${v.view}`} className="side-view" aria-current={view === v.view ? "page" : undefined} title={v.text}>
+              <span className={`lamp lamp-${v.lamp}`} aria-hidden="true">
+                <span className="eyes">
+                  <span className="eye" />
+                  <span className="eye" />
+                </span>
+              </span>
+              <span className="side-label">{v.text}</span>
+            </Link>
+          ))}
+        </div>
+      ),
+    ];
+  });
+
+  const grouped = groups.map((group) => {
+    const here = group.pages.some((p) => within(p.to));
+    if (closed) return <IconGroup key={group.id} group={group} here={here} within={within} />;
+    const open = isOpen(group.id);
+    return [
+      <button
+        key={group.id}
+        type="button"
+        // A closed group stands for the page inside it.
+        className={here && !open ? "side-item side-group-head active" : "side-item side-group-head"}
+        aria-expanded={open}
+        aria-current={here && !open ? "true" : undefined}
+        onClick={() => toggle(group.id)}
+      >
+        <Icon name={group.icon} size={20} />
+        <span className="side-label">{group.name}</span>
+        <span className="side-turn">
+          <Icon name="chevron" size={14} />
+        </span>
+      </button>,
+      open &&
+        group.pages.map((p) => (
+          <Link key={p.to} to={p.to} className={within(p.to) ? "side-item side-kid active" : "side-item side-kid"} aria-current={within(p.to) ? "page" : undefined} title={p.name}>
+            <span className="side-label">{p.name}</span>
+          </Link>
+        )),
+    ];
+  });
+
   return (
-    <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label={name}>
+    <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label={settings ? "Settings" : "Main"}>
       <div className="side-rows" ref={rows}>
         <span className="side-glow" ref={glow} aria-hidden="true" hidden />
-        {items.map((item) => {
-          if ("head" in item) {
-            return (
-              <span key={item.head} className="side-head">
-                {item.head}
-              </span>
-            );
-          }
-          const active = pathname === item.to || (!item.exact && pathname.startsWith(`${item.to}/`));
-          const hosts = item.to === "/hosts";
-          return [
-            <Link
-              key={item.to}
-              to={item.to}
-              className={active ? "side-item active" : "side-item"}
-              aria-current={active && !(hosts && inView) ? "page" : undefined}
-              title={item.name}
-            >
-              <Icon name={item.icon} size={20} />
-              <span className="side-label">{item.name}</span>
-              {hosts && counts.hosts > 0 && <span className="side-total">{counts.hosts}</span>}
-              {hosts && closed && counts.needsYou > 0 && (
-                <span className="side-dot">
-                  <span className="sr-only">{views[0].text}</span>
-                </span>
-              )}
-              {item.to === "/approvals" && counts.held > 0 && <span className="side-num">{counts.held}</span>}
-            </Link>,
-            hosts && !closed && views.length > 0 && (
-              <div key="views" className="side-views">
-                {views.map((v) => (
-                  <Link
-                    key={v.view}
-                    to={`/hosts?view=${v.view}`}
-                    className="side-view"
-                    aria-current={view === v.view ? "page" : undefined}
-                    title={v.text}
-                  >
-                    <span className={`lamp lamp-${v.lamp}`} aria-hidden="true">
-                      <span className="eyes">
-                        <span className="eye" />
-                        <span className="eye" />
-                      </span>
-                    </span>
-                    <span className="side-label">{v.text}</span>
-                  </Link>
-                ))}
-              </div>
-            ),
-          ];
-        })}
+        {settings ? (
+          <>
+            {row("/hosts", "Back to Hosts", "back", false)}
+            <span className="side-line" aria-hidden="true" />
+            {row("/settings", "Workspace", "settings", pathname === "/settings")}
+            {row("/settings/server", "Server", "server", within("/settings/server"))}
+          </>
+        ) : (
+          <>
+            {everyday}
+            {grouped}
+          </>
+        )}
+        {phone && (
+          <Link to="/settings" className={settings ? "side-item side-gear lit" : "side-item side-gear"} aria-current={settings ? "true" : undefined} title="Settings">
+            <Icon name="settings" size={20} />
+            <span className="side-label">Settings</span>
+          </Link>
+        )}
       </div>
       <div className="side-bottom" ref={bottom}>
         <div className="side-extras" ref={extras}>
@@ -203,5 +280,33 @@ export function Sidebar({ section, counts, closed, onToggle, children }: Props) 
         </div>
       </div>
     </nav>
+  );
+}
+
+// Collapsed, a group is one icon that opens its first page. Its pages are in a
+// small menu beside the icon, shown while the pointer or the keyboard is on it.
+function IconGroup({ group, here, within }: { group: Group; here: boolean; within: (to: string) => boolean }) {
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div
+      className={dismissed ? "side-group dismissed" : "side-group"}
+      onKeyDown={(e) => e.key === "Escape" && setDismissed(true)}
+      onMouseLeave={() => setDismissed(false)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setDismissed(false)}
+    >
+      <Link to={group.pages[0].to} className={here ? "side-item active" : "side-item"} aria-current={here ? "true" : undefined} aria-label={group.name}>
+        <Icon name={group.icon} size={20} />
+      </Link>
+      <div className="side-fly" role="group" aria-label={`${group.name} pages`}>
+        <span className="side-fly-head" aria-hidden="true">
+          {group.name}
+        </span>
+        {group.pages.map((p) => (
+          <Link key={p.to} to={p.to} className="side-fly-item" aria-current={within(p.to) ? "page" : undefined} onClick={() => setDismissed(true)}>
+            {p.name}
+          </Link>
+        ))}
+      </div>
+    </div>
   );
 }

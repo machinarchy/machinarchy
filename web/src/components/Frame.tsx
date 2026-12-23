@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
@@ -14,10 +14,10 @@ import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
 import { Bell } from "./Bell";
 import { EnvironmentPicker } from "./EnvironmentPicker";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { Palette } from "./Palette";
 import { Segmented } from "./Segmented";
-import { Sidebar, type Section } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
 
@@ -58,12 +58,18 @@ export function useShell(): Shell {
   return shell;
 }
 
-// Only sections that have pages; an address without a page shows Not found.
-const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: string; icon: IconName }[] = [
-  { id: "operate", to: "/hosts", name: "Operate", icon: "hosts" },
-  { id: "configuration", to: "/configurations", name: "Configuration", icon: "configuration" },
-  { id: "settings", to: "/settings", name: "Settings", icon: "settings" },
-];
+// Up to 720 px wide, as in styles.css.
+const narrow = () => window.matchMedia?.("(max-width: 720px)");
+function usePhone() {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = narrow();
+      media?.addEventListener("change", changed);
+      return () => media?.removeEventListener("change", changed);
+    },
+    () => !!narrow()?.matches,
+  );
+}
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
@@ -105,10 +111,8 @@ export function Frame({ me }: { me: Me }) {
     [runs, rollouts, workflows, enforcement].every((q) => q.data !== undefined && !q.error) &&
     !workflows.data?.truncated &&
     !enforcement.data?.truncated;
-  // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
-  const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
-  const settings = pathname.startsWith("/settings");
-  const section: Section = configuration ? "configuration" : settings ? "settings" : "operate";
+  const settings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const phone = usePhone();
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -168,7 +172,7 @@ export function Frame({ me }: { me: Me }) {
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
   };
-  const closed = collapsed === "closed";
+  const closed = phone || collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
 
   return (
@@ -180,9 +184,6 @@ export function Frame({ me }: { me: Me }) {
               <img src="/favicon.svg" alt="" width={28} height={28} />
               <span>MACHINARCHY</span>
             </Link>
-            <span className="slash" aria-hidden="true">
-              /
-            </span>
             {/* The slot a workspace picker takes when there are several (ADR-104). */}
             <EnvironmentPicker
               environments={environments.data ?? []}
@@ -220,6 +221,11 @@ export function Frame({ me }: { me: Me }) {
                 <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
+            {!phone && (
+              <Link to="/settings" className="icon-button gear" aria-label="Settings" aria-current={settings ? "true" : undefined} title="Settings">
+                <Icon name="settings" />
+              </Link>
+            )}
             <div className="menu-slot">
               <button
                 type="button"
@@ -276,34 +282,16 @@ export function Frame({ me }: { me: Me }) {
               )}
             </div>
           </div>
-          <nav className="tabs" aria-label="Sections">
-            {tabs.map((tab) => (
-              <Link
-                key={tab.to}
-                to={tab.to}
-                className={tab.id === section ? "tab active" : "tab"}
-                aria-current={tab.id === section ? "true" : undefined}
-              >
-                <Icon name={tab.icon} />
-                <span>{tab.name}</span>
-              </Link>
-            ))}
-          </nav>
         </header>
         <div className="body">
           <Sidebar
-            key={section}
-            section={section}
+            settings={settings}
+            phone={phone}
             counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
             closed={closed}
             onToggle={toggleSidebar}
           >
-            <SideExtras
-              hosts={hosts.error ? undefined : hosts.data}
-              nothingWaits={nothingWaits}
-              operate={section === "operate"}
-              closed={closed}
-            />
+            <SideExtras hosts={hosts.error ? undefined : hosts.data} nothingWaits={nothingWaits} settings={settings} closed={closed} />
           </Sidebar>
           <main>
             <Outlet />

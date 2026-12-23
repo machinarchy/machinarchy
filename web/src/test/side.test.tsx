@@ -67,13 +67,13 @@ function open(at = "/hosts") {
     </QueryClientProvider>,
   );
 }
-const sidebar = () => within(screen.getByRole("navigation", { name: "Operate" }));
+const sidebar = () => within(screen.getByRole("navigation", { name: "Main" }));
 const now = () => sidebar().queryByRole("link", { name: /^Running now/ });
 const calm = () => sidebar().queryByText("Nothing needs you.");
 const recent = () => sidebar().queryByRole("region", { name: "Recently opened hosts" });
 /** The lists were read: the run list is the last one the foot needs. */
 const settled = async (asked: string[]) => {
-  await screen.findByRole("navigation", { name: "Operate" });
+  await screen.findByRole("navigation", { name: "Main" });
   await waitFor(() => expect(asked).toContain(RUNNING));
   await new Promise((resolve) => setTimeout(resolve, 50));
 };
@@ -121,7 +121,7 @@ test("the kind of a run is text, its control characters spelled out", async () =
   await waitFor(() => expect(now()).toHaveTextContent("a\\u{202e}b"));
 });
 
-test("it is in every section, and small when the sidebar is collapsed", async () => {
+test("it is on every page, and small when the sidebar is collapsed", async () => {
   serve({ running: [run("r1", { Succeeded: 2, Running: 1 })] });
   localStorage.setItem("machinarchy.sidebar", "closed");
   open("/settings");
@@ -181,14 +181,15 @@ test("an opened host is listed with its state, newest first, three at most", asy
   expect(localStorage.getItem("machinarchy.recent")).toBe("2,1,3");
 });
 
-test("a host the person can no longer see drops out, and only Operate lists them", async () => {
+test("a host the person can no longer see drops out, and Settings lists none", async () => {
   serve({ hosts: [host("1", "web-01")] });
   localStorage.setItem("machinarchy.recent", "9,1");
   open();
   await waitFor(() => expect(recent()).toBeInTheDocument());
   expect(within(recent()!).getAllByRole("link").map((r) => r.textContent)).toEqual(["web-01healthy"]);
-  await userEvent.click(screen.getByRole("link", { name: "Configuration" }));
+  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   expect(screen.queryByRole("region", { name: "Recently opened hosts" })).toBeNull();
+  expect(screen.queryByText("Nothing needs you.")).toBeNull();
 });
 
 test("signing out forgets the opened hosts", async () => {

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — One menu and a one-row top bar (126.3)
+
+- **Web UI:** the tabs and the sidebar per tab are one menu (ADR-113): Hosts, Runs, Approvals, then the groups Automation and Configuration, which open, close and are remembered. Settings is a gear in the top bar; on its pages the menu lists only them, with "Back to Hosts". Collapsed, a group's icon opens its first page and shows the others in a small menu. On a phone the icon column ends with the gear and has no gear in the top bar. No address changed.
+- **Not built:** a number on a closed group, as no page inside a group has a count yet.
+- **Docs:** web UI guide, design parity, design notes and the ADR-113 index row.
+- **Checked:** `npm --prefix web test` (249 passed; one app test failed in one earlier run and passed in the seven runs after), `npm --prefix web run build`, `GOWORK=off go test ./docs/...`; browser with a mock API at 1280 px in both themes and 390 px light. Not checked against a real server.
+
 ## 2026-12-23 — ADR-113 accepted (126.2)
 
 - **Docs:** the owner accepted ADR-113 as drafted: one menu on the left, a one-row top bar, a lock for a protected environment. The frame itself is not built yet.

@@ -191,7 +191,7 @@ test("every count of hosts that need you agrees, and each says why", async () =>
   expect(panel.getByText(/The connection was refused/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Needs you 2" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Needs you: 2 waiting" })).toBeInTheDocument();
-  const sidebar = within(screen.getByRole("navigation", { name: "Operate" }));
+  const sidebar = within(screen.getByRole("navigation", { name: "Main" }));
   expect(sidebar.getByRole("link", { name: "2 need you" })).toBeInTheDocument();
 });
 

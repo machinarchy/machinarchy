@@ -47,7 +47,8 @@ async function open() {
   await screen.findByText(/^\d+ hosts?( in \w+)? · /);
 }
 const header = () => within(screen.getByRole("heading", { name: "Hosts" }).closest("header")!);
-const sidebar = () => within(screen.getByRole("navigation", { name: "Operate" }));
+const sidebar = () => within(screen.getByRole("navigation", { name: "Main" }));
+const group = (name: string) => sidebar().getByRole("button", { name });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -119,14 +120,88 @@ test("aria-current marks one row: the page, or the view of the hosts", async () 
   expect(current().map((l) => l.title)).toEqual(["Runs"]);
 });
 
-test("the sidebar groups its rows", async () => {
+// The rows of the menu, without the server's line in its foot.
+const rows = () => sidebar().getAllByRole("link").filter((l) => l.classList.contains("side-item")).map((l) => l.title);
+const automation = ["Templates", "Workflows", "Schedules", "Groups"];
+const configuration = ["Configurations", "Assignments", "Plans", "Rollouts", "Policies", "Compliance"];
+
+test("one menu: the everyday pages, then groups that open, close and are remembered", async () => {
   serve();
   const user = userEvent.setup();
   await open();
-  expect(sidebar().getByText("Automation")).toBeInTheDocument();
-  await user.click(screen.getByRole("link", { name: "Configuration" }));
-  const nav = within(screen.getByRole("navigation", { name: "Configuration" }));
-  for (const head of ["Changes", "Rules"]) expect(nav.getByText(head)).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+  // Outside every group, Automation is open.
+  expect(rows()).toEqual(["Hosts", "Runs", "Approvals", ...automation]);
+  expect(group("Automation")).toHaveAttribute("aria-expanded", "true");
+  expect(group("Configuration")).toHaveAttribute("aria-expanded", "false");
+  await user.click(group("Configuration"));
+  expect(rows()).toEqual(["Hosts", "Runs", "Approvals", ...automation, ...configuration]);
+  expect(localStorage.getItem("machinarchy.menu")).toBe("configuration");
+  await user.click(sidebar().getByRole("link", { name: "Policies" }));
+  // Automation was not opened by hand, so it closes on a Configuration page.
+  expect(group("Automation")).toHaveAttribute("aria-expanded", "false");
+  // The group of the page can be closed, and then stands for the page.
+  await user.click(group("Configuration"));
+  expect(sidebar().queryByRole("link", { name: "Policies" })).toBeNull();
+  expect(group("Configuration")).toHaveAttribute("aria-current", "true");
+  expect(localStorage.getItem("machinarchy.menu")).toBe("");
+});
+
+test("a group opened before is open again", async () => {
+  localStorage.setItem("machinarchy.menu", "configuration");
+  serve();
+  await open();
+  expect(group("Configuration")).toHaveAttribute("aria-expanded", "true");
+  localStorage.removeItem("machinarchy.menu");
+});
+
+test("the host states are under Hosts only while a Hosts page is open", async () => {
+  serve({ hosts: [unready("1", "ConnectionRefused")] });
+  const user = userEvent.setup();
+  await open();
+  expect(sidebar().getByRole("link", { name: "1 unreachable" })).toBeInTheDocument();
+  await user.click(sidebar().getByRole("link", { name: "Runs" }));
+  expect(sidebar().queryByRole("link", { name: states })).toBeNull();
+});
+
+test("the gear leads to Settings, where the menu shows only its pages and the way back", async () => {
+  serve();
+  const user = userEvent.setup();
+  await open();
+  const gear = screen.getByRole("link", { name: "Settings" });
+  expect(gear).not.toHaveAttribute("aria-current");
+  await user.click(gear);
+  const menu = within(screen.getByRole("navigation", { name: "Settings" }));
+  expect(menu.getAllByRole("link").filter((l) => l.classList.contains("side-item")).map((l) => l.title)).toEqual(["Back to Hosts", "Workspace", "Server"]);
+  expect(gear).toHaveAttribute("aria-current", "true");
+  await user.click(menu.getByRole("link", { name: "Server" }));
+  expect(gear).toHaveAttribute("aria-current", "true");
+  await user.click(menu.getByRole("link", { name: "Back to Hosts" }));
+  expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+});
+
+test("collapsed, a group is its icon: it opens the first page and lists the others", async () => {
+  serve();
+  const user = userEvent.setup();
+  await open();
+  await user.keyboard("[[");
+  expect(sidebar().queryByRole("button", { name: "Configuration" })).toBeNull();
+  const icon = sidebar().getByRole("link", { name: "Configuration" });
+  expect(icon).toHaveAttribute("href", "/configurations");
+  const fly = within(sidebar().getByRole("group", { name: "Configuration pages" }));
+  expect(fly.getAllByRole("link").map((l) => l.textContent)).toEqual(configuration);
+  await user.click(fly.getByRole("link", { name: "Rollouts" }));
+  expect(icon).toHaveAttribute("aria-current", "true");
+  expect(fly.getByRole("link", { name: "Rollouts" })).toHaveAttribute("aria-current", "page");
+});
+
+test("on a phone the column of icons ends with the gear, and the top bar has none", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  serve();
+  await open();
+  expect(sidebar().getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  const gear = screen.getByRole("link", { name: "Settings" });
+  expect(sidebar().getByRole("link", { name: "Settings" })).toBe(gear);
 });
 
 test("the sidebar foot shows the server, its release and the collapse button", async () => {
@@ -195,17 +270,19 @@ test("the search lists hosts with their state and only pages that exist", async 
   expect(palette.getByText("Nothing matches.")).toBeInTheDocument();
 });
 
-test("no two items of one sidebar have the same icon", async () => {
+test("no two items of one menu have the same icon", async () => {
   serve({ hosts: [web] });
   const user = userEvent.setup();
   await open();
-  for (const section of ["Operate", "Configuration", "Settings"]) {
-    await user.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: section }));
-    // The host views under Hosts have a lamp, not an icon.
-    const icons = within(screen.getByRole("navigation", { name: section }))
-      .getAllByRole("link")
-      .flatMap((link) => link.querySelector("svg")?.innerHTML ?? []);
+  const unique = (label: string) => {
+    // The first drawing of a row is its icon; a group's second is its arrow.
+    const icons = [...screen.getByRole("navigation", { name: label }).querySelectorAll(".side-item")].flatMap(
+      (row) => row.querySelector("svg")?.innerHTML ?? [],
+    );
     expect(icons.length).toBeGreaterThan(1);
-    expect(new Set(icons).size, section).toBe(icons.length);
-  }
+    expect(new Set(icons).size, label).toBe(icons.length);
+  };
+  unique("Main");
+  await user.click(screen.getByRole("link", { name: "Settings" }));
+  unique("Settings");
 });

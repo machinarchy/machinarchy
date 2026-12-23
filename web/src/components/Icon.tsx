@@ -21,6 +21,7 @@ const paths = {
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0",
   play: "M7 4l13 8-13 8z",
   chevron: "M6 9l6 6 6-6",
+  back: "M10 6l-6 6 6 6M4 12h16",
   sidebar: "M4 5h13l3 3v11H4zM9.5 5v14",
   close: "M6 6l12 12M18 6L6 18",
   guide: "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11",

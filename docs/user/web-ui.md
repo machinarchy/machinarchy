@@ -45,19 +45,23 @@ Host is added to it. Nothing is installed or changed on the machine.
 With no Hosts listed, the page also offers **Install an agent**, which shows the
 CLI command that adds an agent Host.
 
-The sidebar lists the pages of the section you are in. Under **Hosts** it says
-how many Hosts need you, are unreachable or are being worked on; a state with no
-Host has no row. `[` or the button at the foot collapses it to icons, and this
-browser remembers that. The foot also says whether the server is ready and which
-release it runs, and opens **Server**.
+The menu on the left has **Hosts**, **Runs** and **Approvals**, then the groups
+**Automation** and **Configuration**. A group opens and closes; the group of your
+page is open (**Automation** on a page outside both), and this browser remembers
+what you opened. **Settings** is the gear at the top: on its pages the menu lists
+only them, with **Back to Hosts**. While a Hosts page is open, the menu says how
+many Hosts need you, are unreachable or are being worked on; a state with no Host
+has no row. `[` or the button at the foot collapses the menu to icons, and this
+browser remembers that; a group's icon then opens its first page, and pointing at
+it or focusing it with the keyboard lists the others. The foot also says whether
+the server is ready and which release it runs, and opens **Server**.
 
 Above the foot, **Running now** shows the newest run that is running: its kind,
 its time and how many of its Hosts are done; it opens the run, and says how many
-more run. Under **Operate** the sidebar also lists the three Hosts you opened
-last in this browser (**Recently opened**; signing out forgets them), and, when
-nothing runs and nothing needs you, Rivet says so. In a low window these give
-way to the menu. A phone does not show them, and the collapsed sidebar shows
-only the run.
+more run. Outside Settings the menu also lists the three Hosts you opened last
+in this browser (**Recently opened**; signing out forgets them), and, when nothing
+runs and nothing needs you, Rivet says so. In a low window these give way to the
+menu. A phone does not show them, and the collapsed menu shows only the run.
 
 Access profiles are made with the CLI, for example:
 
@@ -206,7 +210,7 @@ decided first, or the request expired, the page says so.
 
 ## Read configurations and assignments
 
-The **Configuration** tab reads, and an owner or an operator can create a
+The **Configuration** pages read, and an owner or an operator can create a
 configuration and publish a new revision of one, create and change an assignment,
 and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
 shows the command next to what it describes.
