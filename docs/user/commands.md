@@ -17,7 +17,7 @@ Nothing is run for you; with nothing close, `Next:` points at `--help`.
 
 ## Home screen (`machinarchy` with no command)
 
-Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. Nothing else is sent, and the saved credential only goes to its own server.
+Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. An owner signed in with a password costs one more request: the runs that wait for approval. Those that somebody else started are listed under the last runs, each with the `machinarchy run ID` that shows it. Nothing else is sent, and the saved credential only goes to its own server.
 
 ```text
 machinarchy · company · production                          maxim (owner)
@@ -294,6 +294,8 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 **Detaching.** `--detach`, or a `--timeout` above 15 minutes, runs the command detached on the hosts (a supervisor keeps it running) and `run` returns as soon as the run is accepted; follow it with `run ID --follow`. `--wait-timeout 10m` stops watching after that long and exits 5; the run keeps going.
 
 **Ctrl+C.** Pressing it while watching only stops the watching: "Stopped watching. The run keeps going on the hosts." with the `--follow` and `--cancel` commands, exit 130; a second Ctrl+C ends the process at once. Pressing it while the run is being sent prints that the run "may or may not have been created" with `Next: machinarchy run`; the CLI never sends it again by itself. The same message appears when the connection drops at that moment (exit 4). A watch that loses the server (several failed polls in a row) prints "Lost contact with the server; the run keeps going." with the resume command (exit 4).
+
+**The web address.** After a run is accepted, and in `machinarchy run ID`, the CLI prints `Web:  SERVER/runs/ID` on standard error when the server serves the web UI. It prints nothing with `--quiet`, `-o json` or `-o yaml`, and for a server built without the UI or too old to say.
 
 **Saying why.** `--reason "disk full, ticket 42"` records why the run was started: one line of at most 200 characters, also with `--template`. Whoever approves or reads the run sees it, in the preview, in `run ID` and in the web UI; who may not see the arguments does not see it either. It cannot be changed afterwards, and `--retry-failed` does not copy it. It is stored like the arguments and is not masked, so do not write passwords in it. The audit event records only that a reason was given. A server that predates it may refuse the run or ignore the reason; the CLI warns about the latter.
 
@@ -838,4 +840,4 @@ Set `MACHINARCHY_SERVER`, `MACHINARCHY_TOKEN` (an API token), `MACHINARCHY_ENV`,
 
 ## Supported servers
 
-The CLI and the controller are released together: use a CLI of the same release as the server (`machinarchy version` shows the CLI's). The server reports its release and the API generations it serves at the public `GET /api/v1/version` (`{"version","apiMin","apiMax"}`; this CLI speaks generation 1). When an answer does not fit what this CLI expects, the CLI asks that endpoint: if the ranges do not overlap, the command exits 4 naming both ("this server speaks API version X; this CLI supports Y"). Otherwise, and for a server without the endpoint, valid JSON of the wrong shape says "Update the CLI" and anything that is not JSON says to check that the address points at the Machinarchy API.
+The CLI and the controller are released together: use a CLI of the same release as the server (`machinarchy version` shows the CLI's). The server reports its release and the API generations it serves at the public `GET /api/v1/version` (`{"version","apiMin","apiMax","ui"}`; `ui` says that the web UI is served; this CLI speaks generation 1). When an answer does not fit what this CLI expects, the CLI asks that endpoint: if the ranges do not overlap, the command exits 4 naming both ("this server speaks API version X; this CLI supports Y"). Otherwise, and for a server without the endpoint, valid JSON of the wrong shape says "Update the CLI" and anything that is not JSON says to check that the address points at the Machinarchy API.

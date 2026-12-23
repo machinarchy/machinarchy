@@ -66,6 +66,7 @@ func reportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 			if note := SoleOwnerNote(command.Context(), client); note != "" {
 				WriteLine(f.Streams.ErrOut, note)
 			}
+			WriteRunAddress(command.Context(), f, client, op.ID)
 		}
 	}
 

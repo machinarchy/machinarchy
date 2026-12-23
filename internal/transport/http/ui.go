@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v4"
+
+	"github.com/machinarchy/machinarchy/web"
 )
 
 // uiContentSecurityPolicy replaces the API's policy on UI responses: scripts,
@@ -22,6 +24,18 @@ var reservedPaths = []string{"/api", "/healthz", "/metrics", "/openapi.json", "/
 // registerUI serves the built web UI. An address that is not a file is one of
 // the UI's own routes and gets index.html. Without a built UI nothing is
 // registered.
+// hasUI reports whether this build carries the web UI, so a client only points
+// to pages that exist.
+func hasUI() bool {
+	files, err := web.Files()
+	if err != nil {
+		return false
+	}
+	_, err = fs.Stat(files, "index.html")
+
+	return err == nil
+}
+
 func registerUI(e *echo.Echo, files fs.FS) {
 	index, err := fs.ReadFile(files, "index.html")
 	if err != nil {

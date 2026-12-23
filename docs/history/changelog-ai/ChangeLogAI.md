@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The CLI points to a run's page and to runs that wait for you (132.6)
+
+- **What:** after `run` and `run ID` the CLI prints `Web: SERVER/runs/ID` on stderr. `machinarchy` alone lists the held runs that somebody else started, each with `machinarchy run ID`, to an owner signed in with a password (one more request, for owners only).
+- **API:** `GET /api/v1/version` has `ui`: whether this build serves the web UI. No address is printed without it, so nothing for older servers. `-o json` gains only `waiting` and `moreWaiting` on the home screen and `createdBy` on listed runs.
+- **Affects:** CLI `run` and home screen, the version endpoint, the CLI guide.
+- **Checks:** Go tests of the CLI, HTTP and docs packages with the race detector, `make lint`, `make api-docs`, tried by hand against a local server. No PostgreSQL run: no store change.
+
 ## 2026-12-23 — Filter runs by host and day; filters are in the address (132.5)
 
 - **API:** `GET /api/v1/managed/operations` accepts `state` several times (any of them; at most 16, more is 400). One `state` works as before.

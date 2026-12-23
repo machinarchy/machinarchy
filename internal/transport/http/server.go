@@ -311,6 +311,7 @@ func versionHandler(c echo.Context) error {
 		"version": buildinfo.Version,
 		"apiMin":  buildinfo.APIMin,
 		"apiMax":  buildinfo.APIMax,
+		"ui":      hasUI(),
 	})
 }
 
