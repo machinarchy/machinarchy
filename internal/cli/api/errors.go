@@ -54,6 +54,12 @@ func (e *Error) Error() string {
 // Forbidden reports that the caller is known and may not do this.
 func (e *Error) Forbidden() bool { return e.Status == http.StatusForbidden }
 
+// Unauthorized reports that the server did not accept the sign-in.
+func (e *Error) Unauthorized() bool { return e.Status == http.StatusUnauthorized }
+
+// RateLimited reports that the server refused the request for coming too soon.
+func (e *Error) RateLimited() bool { return e.Status == http.StatusTooManyRequests }
+
 // ExitCode maps the HTTP status to a CLI exit code.
 func (e *Error) ExitCode() int {
 	switch {

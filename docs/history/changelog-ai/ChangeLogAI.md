@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Check many hosts at once (132.13)
+
+- **CLI:** `machinarchy hosts check` takes several names, `--tagged TAGS` or `--all`. Four hosts are checked at once; each gets one line with its reason and next step, those not ready first, then a count. Exit code 1 when any is not ready; `-o json|yaml` prints a list. One name works as before.
+- **Failures:** a host that could not be checked is `not checked` and does not stop the others. A request refused by the rate limit is sent again. A refused sign-in stops the command once.
+- **Not changed:** the server and its API. A check still runs no command and trusts no key.
+- **Checks:** `go test -race` of `internal/cli`, `go test` of `internal` (architecture) and `docs`, `go build ./...` and `make lint` pass. Tried against a local server with 12 unresolvable hosts and a low rate limit: every host was reported, none as `not checked`. Not tried against real SSH or agent hosts.
+
 ## 2026-12-23 — One command allows a program (132.12)
 
 - **CLI:** `machinarchy runtime-config allow "systemctl status {unit}"` adds one entry to the allowed programs. It shows the list before and after and asks; an entry ending in `*` must be typed again (`--confirm`), `--yes` is not enough. An entry that is there changes nothing, execution is never turned on, and a revision published meanwhile is refused.

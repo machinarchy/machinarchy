@@ -147,6 +147,7 @@ Everything after `--` is the command that runs on the host.
 | List my hosts | `machinarchy hosts` |
 | See what is wrong with one host | `machinarchy hosts show web-01` |
 | Test the connection again | `machinarchy hosts check web-01` |
+| Test every connection | `machinarchy hosts check --all` |
 | Tag a host | `machinarchy hosts tag web-01 tier=web` |
 | Run on every host with a tag | `machinarchy run --on tier=web -- uptime` |
 | See recent runs | `machinarchy run` |
