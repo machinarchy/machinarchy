@@ -312,7 +312,10 @@ as the CLI does; the page shows no secret value, only references.
 Hosts are in each state; **Show older runs** reads further back. Choose a run to
 open its page (the panel's **Open the run page** does the same): each Host has
 its own state, exit code and output, updated while the run goes on, and **Cancel
-run** stops one that has not finished. **Run again** on a finished run of a
+run** stops one that has not finished. **Copy** takes one Host's output as it
+is shown, and says so when part was not kept; a browser allows it only over
+HTTPS or on `localhost`. **Find** marks a word in it, without case, and Enter
+goes to the next match. **Run again** on a finished run of a
 program opens the panel with the same Hosts, command, time limit and Hosts at
 once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.

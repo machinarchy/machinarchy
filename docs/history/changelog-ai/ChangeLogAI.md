@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Copy and search one Host's output (132.4)
+
+- **What:** each Host on a run's page has **Copy** (stdout then stderr, as shown; it says when part was not kept, or why the browser refused) and **Find** (marks matches without case, counts them, Enter or Next moves on; at most 1,000 marks).
+- **Affects:** web UI only (`TargetOutput`, `RunTargets`, styles), the web UI guide.
+- **Checks:** web tests, `tsc` and build; Find and the refused copy seen in a browser with output fed to the page by a stub (no SSH host produced it). A successful copy was checked in tests only.
+
 ## 2026-12-23 — The browser tab says what goes on (132.3)
 
 - **What:** the title names the page, with the bell's count first ("(2) Hosts · Machinarchy"); a run's page adds its short ID and, when ended, how it ended.
