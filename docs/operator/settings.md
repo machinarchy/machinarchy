@@ -132,7 +132,7 @@ active, so ending a session takes effect at once:
 | List my sessions | `GET /api/v1/sessions` | Active sessions with time, client IP and user agent; `current` marks this one |
 | End one session | `DELETE /api/v1/sessions/{id}` | E.g. a lost laptop |
 | Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
-| Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller |
+| Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller. API tokens stay, unless the request has `"revokeTokens": true` |
 
 The session cookie is `__Host-auth_token` in production (`Secure`, `Path=/`,
 no `Domain`) and `auth_token` in development; it expires with the session,
@@ -140,9 +140,17 @@ after `MACHINARCHY_SESSION_TTL`. Upgrading from a release that named the
 production cookie `auth_token` signs browsers out once: log in again. Bearer
 tokens are not affected.
 
-These need a login session: API tokens are refused, and they are not
-affected by logout or a password change (revoke them with
-`DELETE /api/v1/tokens/{id}`). A user keeps at most 50 active sessions; a new
+These need a login session: API tokens are refused, and logout does not
+affect them (revoke them with `DELETE /api/v1/tokens/{id}`).
+
+**A password change keeps API tokens** unless it asks for more, so scripts and
+CI go on working. That includes the token a device got at sign-in, and any
+token made with a stolen session. If the password may be known to someone
+else, send `"revokeTokens": true`: it ends all your API tokens in the same
+step, and every script and device that used one needs a new one. The answer
+says how many were ended (`revokedTokens`) and how many still work
+(`liveTokens`). The change is audited with both numbers, and each ended token
+as `api_token.revoked`. A user keeps at most 50 active sessions; a new
 login past that ends the oldest. Logout, session ends and password changes
 are audited (`auth.session_revoked`, `auth.sessions_revoked`,
 `user.password_changed`).

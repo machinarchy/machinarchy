@@ -52,6 +52,7 @@ type AuthService interface {
 	// everywhere"), including the current one.
 	RevokeAllSessions(ctx context.Context, principal Principal) (int, error)
 	// ChangePassword replaces the principal's password after checking the
-	// current one, and revokes all of the user's sessions.
-	ChangePassword(ctx context.Context, principal Principal, currentPassword, newPassword string) error
+	// current one, and revokes all of the user's sessions; with revokeTokens
+	// their API tokens too.
+	ChangePassword(ctx context.Context, principal Principal, currentPassword, newPassword string, revokeTokens bool) (PasswordChange, error)
 }

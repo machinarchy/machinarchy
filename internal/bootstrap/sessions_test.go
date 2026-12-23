@@ -194,6 +194,55 @@ func TestPasswordChangeEndToEnd(t *testing.T) {
 	}
 }
 
+// A password change keeps the API tokens and says how many stay live; with
+// revokeTokens it ends them in the same step.
+func TestPasswordChangeAPITokensEndToEnd(t *testing.T) {
+	s := startSessionServer(t, newDBPath(t), sessionKeyA)
+	const first, second, third = "session-owner-secret-phrase", "a-brand-new-password", "another-brand-new-phrase"
+	session, _ := s.login(first)
+	newToken := func(name string) string {
+		var created struct {
+			Token string `json:"token"`
+		}
+		s.client.mustJSON(http.MethodPost, "/api/v1/tokens", session,
+			map[string]any{"name": name, "role": "operator"}, http.StatusCreated, &created)
+		return created.Token
+	}
+	ci, laptop := newToken("ci"), newToken("laptop")
+	type answer struct {
+		RevokedTokens int `json:"revokedTokens"`
+		LiveTokens    int `json:"liveTokens"`
+	}
+	var got answer
+	s.client.mustJSON(http.MethodPost, "/api/v1/me/password", session,
+		map[string]any{"currentPassword": first, "newPassword": second}, http.StatusOK, &got)
+	if got != (answer{LiveTokens: 2}) || s.me(ci) != http.StatusOK || s.me(laptop) != http.StatusOK {
+		t.Fatalf("change without revokeTokens = %+v; tokens answer %d, %d", got, s.me(ci), s.me(laptop))
+	}
+
+	// A token cannot do it, and a refused change ends no token.
+	change := map[string]any{"currentPassword": second, "newPassword": third, "revokeTokens": true}
+	if status, _ := s.client.call(http.MethodPost, "/api/v1/me/password", ci, change); status != http.StatusForbidden {
+		t.Fatalf("password change with an API token = %d, want 403", status)
+	}
+	session, _ = s.login(second)
+	if status, _ := s.client.call(http.MethodPost, "/api/v1/me/password", session,
+		map[string]any{"currentPassword": "wrong-password-123", "newPassword": third, "revokeTokens": true}); status != http.StatusForbidden {
+		t.Fatalf("wrong current password = %d, want 403", status)
+	}
+	if s.me(ci) != http.StatusOK {
+		t.Fatal("a refused change ended an API token")
+	}
+
+	s.client.mustJSON(http.MethodPost, "/api/v1/me/password", session, change, http.StatusOK, &got)
+	if got != (answer{RevokedTokens: 2}) {
+		t.Fatalf("change with revokeTokens = %+v", got)
+	}
+	if s.me(ci) != http.StatusUnauthorized || s.me(laptop) != http.StatusUnauthorized {
+		t.Fatal("an API token survived revokeTokens")
+	}
+}
+
 // S-08: rotating the signing key keeps existing sessions while the old key
 // is listed in MACHINARCHY_SESSION_PREVIOUS_KEYS, and ends them once it is
 // dropped. New sessions use the new key.

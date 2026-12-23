@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A password change can end the API tokens too (128.9)
+
+- **Field:** `POST /api/v1/me/password` takes `revokeTokens`, off by default. With it, the user's live API tokens end in the same transaction as the password and the sessions.
+- **Answer:** now says `revokedTokens` and `liveTokens`; `message` names the tokens that still work.
+- **Audit:** `user.password_changed` carries `tokens_revoked` and `tokens_live`; each ended token is also an `api_token.revoked` event with reason `password_changed`.
+- **Limit:** a token being made at the same instant as the change can outlive it; look at `GET /api/v1/tokens` afterwards. No CLI or web page sends the field yet (128.10).
+
 ## 2026-12-23 — Design: the host page and the catalog of ready commands
 
 - **Design export:** `docs/design/` is version `1798038828-c2e7`, 139 screens (was 131). Only the changed screens were written.

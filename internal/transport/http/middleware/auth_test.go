@@ -50,8 +50,8 @@ func (sessionStoreStub) RevokeSession(context.Context, string, int, string, time
 func (sessionStoreStub) RevokeUserSessions(context.Context, int, string, time.Time) (int, error) {
 	return 0, nil
 }
-func (sessionStoreStub) ChangePassword(context.Context, int, string, time.Time) (int, error) {
-	return 0, nil
+func (sessionStoreStub) ChangePassword(context.Context, int, string, bool, time.Time) (domain.PasswordChange, error) {
+	return domain.PasswordChange{}, nil
 }
 
 func patAuth(t *testing.T, access domain.AccessStore) echo.MiddlewareFunc {

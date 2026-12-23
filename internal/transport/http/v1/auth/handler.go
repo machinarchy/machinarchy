@@ -5,6 +5,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -327,6 +328,17 @@ type RevokedResponse struct {
 type PasswordChangeRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
+	// RevokeTokens ends the caller's API tokens too; off by default.
+	RevokeTokens bool `json:"revokeTokens,omitempty"`
+}
+
+// PasswordChangeResponse says what a password change left.
+type PasswordChangeResponse struct {
+	Message string `json:"message"`
+	// RevokedTokens is how many API tokens this change ended.
+	RevokedTokens int `json:"revokedTokens"`
+	// LiveTokens is how many of the caller's API tokens still work.
+	LiveTokens int `json:"liveTokens"`
 }
 
 // ListSessions returns the caller's active login sessions.
@@ -391,13 +403,13 @@ func (h *Handler) RevokeAllSessions(c echo.Context) error {
 
 // ChangePassword replaces the caller's password and ends all their sessions.
 // @Summary Change my password
-// @Description Checks the current password, stores the new one (12–72 bytes) and revokes every login session of the caller, including this one: log in again. API tokens are not affected.
+// @Description Checks the current password, stores the new one (12–72 bytes) and revokes every login session of the caller, including this one: log in again. API tokens stay valid unless revokeTokens is true; the answer counts those that still work.
 // @Tags Authentication
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body PasswordChangeRequest true "Current and new password"
-// @Success 200 {object} MessageResponse
+// @Param request body PasswordChangeRequest true "Current and new password, and whether to end the API tokens"
+// @Success 200 {object} PasswordChangeResponse
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
@@ -407,7 +419,7 @@ func (h *Handler) ChangePassword(c echo.Context) error {
 	if err := jsonbody.Decode(c, &req); err != nil || req.CurrentPassword == "" || req.NewPassword == "" {
 		return jsonbody.Write(c, err, "currentPassword and newPassword are required")
 	}
-	err := h.authService.ChangePassword(c.Request().Context(), principalOf(c), req.CurrentPassword, req.NewPassword)
+	change, err := h.authService.ChangePassword(c.Request().Context(), principalOf(c), req.CurrentPassword, req.NewPassword, req.RevokeTokens)
 	if throttled(c, err) {
 		return httperr.Status(c, http.StatusTooManyRequests, err.Error())
 	}
@@ -418,7 +430,12 @@ func (h *Handler) ChangePassword(c echo.Context) error {
 		return respondError(c, err)
 	}
 	clearAuthCookie(c, h.secureCookie)
-	return c.JSON(http.StatusOK, MessageResponse{Message: "Password changed; every session was ended, log in again"})
+	message := "Password changed; every session was ended, log in again"
+	if change.LiveTokens > 0 {
+		message += fmt.Sprintf(". API tokens that still work: %d", change.LiveTokens)
+	}
+	return c.JSON(http.StatusOK, PasswordChangeResponse{Message: message,
+		RevokedTokens: change.RevokedTokens, LiveTokens: change.LiveTokens})
 }
 
 // throttled sets Retry-After for a throttled login (AUDIT S-09).

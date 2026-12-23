@@ -267,41 +267,41 @@ func (s *authService) RevokeAllSessions(ctx context.Context, principal domain.Pr
 	return s.sessions.RevokeUserSessions(ctx, principal.UserID, domain.SessionRevokedAll, s.now())
 }
 
-func (s *authService) ChangePassword(ctx context.Context, principal domain.Principal, currentPassword, newPassword string) error {
+func (s *authService) ChangePassword(ctx context.Context, principal domain.Principal, currentPassword, newPassword string, revokeTokens bool) (domain.PasswordChange, error) {
+	var none domain.PasswordChange
 	if err := requireSessionPrincipal(principal); err != nil {
-		return err
+		return none, err
 	}
 	if !validPassword(newPassword) {
-		return fmt.Errorf("%w: the new password must be between 12 and 72 bytes", domain.ErrInvalidInput)
+		return none, fmt.Errorf("%w: the new password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
 	if newPassword == currentPassword {
-		return fmt.Errorf("%w: the new password must differ from the current one", domain.ErrInvalidInput)
+		return none, fmt.Errorf("%w: the new password must differ from the current one", domain.ErrInvalidInput)
 	}
 	user, err := s.userStore.GetUserByUsername(ctx, principal.Username)
 	if err != nil || user.ID != principal.UserID {
-		return domain.ErrInvalidCredentials
+		return none, domain.ErrInvalidCredentials
 	}
 	if err := checkPasswordPolicy(newPassword, user.Username, user.Email); err != nil {
-		return err
+		return none, err
 	}
 	// A wrong current password is a password guess: it counts like a failed
 	// login (S-09).
 	account := fmt.Sprintf("user:%d", user.ID)
 	release, err := s.admitLogin(ctx, account, "")
 	if err != nil {
-		return err
+		return none, err
 	}
 	defer release()
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
 		s.recordFailure(ctx, domain.LoginFailure{Account: account, UserID: user.ID, WorkspaceID: user.WorkspaceID})
-		return domain.ErrInvalidCredentials
+		return none, domain.ErrInvalidCredentials
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("hash new password: %w", err)
+		return none, fmt.Errorf("hash new password: %w", err)
 	}
-	_, err = s.sessions.ChangePassword(ctx, principal.UserID, string(hash), s.now())
-	return err
+	return s.sessions.ChangePassword(ctx, principal.UserID, string(hash), revokeTokens, s.now())
 }
 
 // requireSessionPrincipal admits a human login session: API tokens manage

@@ -55,7 +55,8 @@ const (
 	// AuditSessionsRevoked records "log out everywhere".
 	AuditSessionsRevoked = "auth.sessions_revoked"
 	// AuditPasswordChanged records a password change; every session of the
-	// user was revoked with it.
+	// user was revoked with it, and the API tokens if the user asked
+	// (details tokens_revoked and tokens_live).
 	AuditPasswordChanged = "user.password_changed"
 	// AuditLoginThrottled records an account entering login backoff after
 	// repeated failures (AUDIT S-09), once per window.

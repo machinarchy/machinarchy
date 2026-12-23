@@ -203,6 +203,20 @@ definitions:
         type: string
       newPassword:
         type: string
+      revokeTokens:
+        description: RevokeTokens ends the caller's API tokens too; off by default.
+        type: boolean
+    type: object
+  auth.PasswordChangeResponse:
+    properties:
+      liveTokens:
+        description: LiveTokens is how many of the caller's API tokens still work.
+        type: integer
+      message:
+        type: string
+      revokedTokens:
+        description: RevokedTokens is how many API tokens this change ended.
+        type: integer
     type: object
   auth.RevokedResponse:
     properties:
@@ -10022,9 +10036,10 @@ paths:
       - application/json
       description: 'Checks the current password, stores the new one (12–72 bytes)
         and revokes every login session of the caller, including this one: log in
-        again. API tokens are not affected.'
+        again. API tokens stay valid unless revokeTokens is true; the answer counts
+        those that still work.'
       parameters:
-      - description: Current and new password
+      - description: Current and new password, and whether to end the API tokens
         in: body
         name: request
         required: true
@@ -10036,7 +10051,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/auth.PasswordChangeResponse'
         "400":
           description: Bad Request
           schema:
