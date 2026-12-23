@@ -46,13 +46,14 @@ Where things live under `internal/`. For how the processes fit together, see [th
 
 | Folder | What it is | Go here to… |
 |---|---|---|
-| [`platform/`](platform/) | Helpers every binary shares: `bootconfig`, `runtimeconfig`, `telemetry`, `healthcheck`, `buildinfo`, `sessionkey` | change one of those helpers |
+| [`platform/`](platform/) | Helpers every binary shares: `bootconfig`, `runtimeconfig`, `telemetry`, `healthcheck`, `buildinfo`, `sessionkey`, `leasekeep` | change one of those helpers |
 | [`bootstrap/`](bootstrap/) | Assembles adapters and components for the server binaries | wire in a new component or change startup and shutdown |
 | [`platform/bootconfig/`](platform/bootconfig/) | Parses and validates startup settings (environment variables) | add or change a startup setting |
 | [`platform/runtimeconfig/`](platform/runtimeconfig/) | Settings stored in the database and changed while running | change a setting that applies without a restart |
 | [`platform/telemetry/`](platform/telemetry/) | OpenTelemetry setup | change how traces and metrics are exported |
 | [`platform/healthcheck/`](platform/healthcheck/) | The `healthcheck` subcommand used by container images | change the container health check |
 | [`platform/buildinfo/`](platform/buildinfo/) | Version information built into the binaries | change what a binary reports about itself |
+| [`platform/leasekeep/`](platform/leasekeep/) | Renews a lease while its work runs, and ends the work before the lease does | change how a lease is renewed or given up |
 
 ## CLI and tests
 

@@ -27,6 +27,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
+	"github.com/machinarchy/machinarchy/internal/platform/leasekeep"
 )
 
 var (
@@ -562,6 +563,7 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 	var lease resource.Lease
 	if e.deps.Leases != nil {
 		var acquired bool
+		sent := time.Now()
 		lease, acquired, retErr = e.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
 			Kind: string(key.Kind), WorkspaceID: key.WorkspaceID, ID: key.ID, Owner: e.ownerID,
 		}, e.now(), e.cfg.ResourceLeaseTTL)
@@ -573,41 +575,17 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 			return result, nil
 		}
 		ctx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
-		leaseCtx, stopLease := context.WithCancel(ctx)
-		ctx = leaseCtx
-		lost := make(chan struct{})
-		var renewer sync.WaitGroup
-		renewer.Add(1)
-		go func() {
-			defer renewer.Done()
-			ticker := time.NewTicker(e.cfg.ResourceLeaseTTL / 3)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-leaseCtx.Done():
-					return
-				case <-ticker.C:
-					_, ok, err := e.deps.Leases.RenewResourceLease(leaseCtx, lease, e.now(), e.cfg.ResourceLeaseTTL)
-					if err != nil || !ok {
-						close(lost)
-						stopLease()
-						return
-					}
-				}
-			}
-		}()
+		held, kept := e.keepResourceLease(ctx, lease, sent)
+		ctx = held
 		defer func() { //nolint:contextcheck // the lease is released after ctx is cancelled
-			stopLease()
-			renewer.Wait()
+			kept.Stop()
 			releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 2*time.Second)
 			if err := e.deps.Leases.ReleaseResourceLease(releaseCtx, lease); err != nil && !errors.Is(err, context.Canceled) {
 				e.deps.Logger.Warn("resource lease release failed", "error_class", errorClass(err), "error", err)
 			}
 			releaseCancel()
-			select {
-			case <-lost:
+			if kept.Lost() {
 				retErr = errors.Join(retErr, errors.New("resource lease lost"))
-			default:
 			}
 		}()
 	}
@@ -621,6 +599,23 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 		}
 	}()
 	return controller.Reconcile(ctx, key)
+}
+
+// keepResourceLease renews a lease taken at sent while its reconcile runs. A
+// renewal that fails is tried again; the reconcile ends before the lease does.
+func (e *Engine) keepResourceLease(ctx context.Context, lease resource.Lease, sent time.Time) (context.Context, *leasekeep.Keeper) {
+	ttl := e.cfg.ResourceLeaseTTL
+	warn := func(err error) {
+		e.deps.Logger.Warn("resource lease renewal failed", "error_class", errorClass(err), "error", err)
+	}
+	return leasekeep.Start(ctx, leasekeep.Config{TTL: ttl, Every: ttl / 3, Failed: warn, Lost: warn,
+		Renew: func(ctx context.Context) error {
+			_, ok, err := e.deps.Leases.RenewResourceLease(ctx, lease, e.now(), ttl)
+			if err == nil && !ok {
+				return leasekeep.ErrGone
+			}
+			return err
+		}}, sent.Add(ttl))
 }
 
 func outboxRetryDelay(attempt int) time.Duration {

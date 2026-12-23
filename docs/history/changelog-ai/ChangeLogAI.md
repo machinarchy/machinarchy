@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A short database outage does not kill or lose a run (111.7b)
+
+- **Before:** one failed lease renewal stopped the remote command, with about three quarters of the lease still valid; a result was tried 6 times in about 1.5 s, so a command that ended during a longer outage was recorded `dispatch_lost`. A reconcile gave up its lease after one failed renewal, and a detached poll never renewed its 2-minute host lease.
+- **Now:** one keeper (`internal/platform/leasekeep`) for target, reconcile and poll leases: a renewal that fails or hangs is tried again every few seconds, and the work stops one eighth of the lease before the stored lease ends. A taken-over or finished target stops at once. A result is tried until its lease ends; a stopping process tries 6 times only, each limited in time.
+- **Limit:** before the first renewal the dispatch's lease is taken to be three quarters of its length, so a database that is away from the start of a run allows about 75 s with the default 120 s.
+- **Tests:** refusing and hanging database with a fake clock (dispatcher), a failed renewal in a reconcile and a slow poll; the HA restart of PostgreSQL now also has an attached `sleep 60`. Docs: `docs/operator/deploy.md`.
+
 ## 2026-12-23 — Slow servers get the time set; a dead IPv6 address costs 300 ms (111.7)
 
 - **Before:** the SSH key exchange and login were limited to a fixed 10 s, and a name's addresses were dialed one after another, each for the whole connect timeout.

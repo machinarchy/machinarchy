@@ -11,8 +11,10 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/leasekeep"
 )
 
 // PollConfig tunes the detached-target poller. Zero values take defaults.
@@ -59,6 +61,9 @@ func (c PollConfig) withDefaults() PollConfig {
 	}
 	return c
 }
+
+// hostLeaseTTL is how long a host stays with its poller without a renewal.
+const hostLeaseTTL = 2 * time.Minute
 
 type targetKey struct {
 	operation resource.ID
@@ -197,16 +202,12 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 	started := time.Now()
 	defer func() { p.a.sink.Metrics.PollDuration.Observe(time.Since(started).Seconds()) }()
 	if p.a.deps.Leases != nil {
-		lease, acquired, err := p.a.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "detached-host",
-			WorkspaceID: host.workspace, ID: string(host.host), Owner: p.a.sink.Owner}, p.now(), 2*time.Minute)
-		if err != nil || !acquired {
+		held, release, ok := p.holdHost(ctx, host)
+		if !ok {
 			return // another worker polls this host
 		}
-		defer func() {
-			if err := p.a.deps.Leases.ReleaseResourceLease(context.WithoutCancel(ctx), lease); err != nil {
-				p.a.sink.Logger.Warn("release detached poll lease failed", "error", err)
-			}
-		}()
+		defer release()
+		ctx = held
 	}
 	type batchKey struct {
 		profile  resource.ID
@@ -226,6 +227,36 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 	for opKey := range finished {
 		p.a.sink.WakeOperation(opKey)
 	}
+}
+
+// holdHost takes the host's poll lease and keeps it for as long as the poll
+// lasts, however slow the host is. The returned context ends before the lease
+// does when it cannot be renewed.
+func (p *poller) holdHost(ctx context.Context, host hostKey) (context.Context, func(), bool) {
+	sent := time.Now()
+	lease, acquired, err := p.a.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "detached-host",
+		WorkspaceID: host.workspace, ID: string(host.host), Owner: p.a.sink.Owner}, p.now(), hostLeaseTTL)
+	if err != nil || !acquired {
+		return ctx, nil, false
+	}
+	warn := func(err error) {
+		p.a.sink.Logger.Warn("renew detached poll lease failed", "host_id", host.host, "error", err)
+	}
+	held, kept := leasekeep.Start(ctx, leasekeep.Config{TTL: hostLeaseTTL, Every: hostLeaseTTL / 4, Failed: warn, Lost: warn,
+		Renew: func(ctx context.Context) error {
+			_, ok, err := p.a.deps.Leases.RenewResourceLease(ctx, lease, p.now(), hostLeaseTTL)
+			if err == nil && !ok {
+				return leasekeep.ErrGone
+			}
+			return err
+		}}, sent.Add(hostLeaseTTL))
+	release := func() {
+		kept.Stop()
+		if err := p.a.deps.Leases.ReleaseResourceLease(context.WithoutCancel(ctx), lease); err != nil {
+			p.a.sink.Logger.Warn("release detached poll lease failed", "error", err)
+		}
+	}
+	return core.WithReportLimit(held, kept.Until), release, true
 }
 
 // outcome of one target after a poll.
