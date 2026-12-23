@@ -33,9 +33,10 @@ a{color:var(--accent-text)}a:hover{color:var(--ink)}
 <x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 item drifted"></x-import>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: var(--space-2)">
-<sc-for list="{{labels}}" as="l" hint-placeholder-count="4"><span style="font-family: var(--font-mono); font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">{{l}}</span></sc-for>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><sc-for list="{{labels}}" as="l" hint-placeholder-count="4"><span style="font-family: var(--font-mono); font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">{{l}}</span></sc-for>
 </div>
 </div>
+<a href="HostEdit.dc.html" class="mx-btn" style="text-decoration: none">Edit</a>
 <x-import component-from-global-scope="Machinarchy.Button">Check now</x-import>
 <a href="RunNew.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Run a template</a>
 </header>
@@ -86,7 +87,7 @@ a{color:var(--accent-text)}a:hover{color:var(--ink)}
 class Component extends DCLogic {
   renderVals() {
     return {
-      labels: ['role=db', 'environment=production', 'site=kyiv-1', 'backup=nightly'],
+      labels: ['role=db', 'site=kyiv-1', 'backup=nightly'],
       facts: [
         { k: 'System', v: 'Ubuntu 24.04.1 LTS' }, { k: 'Kernel', v: '6.8.0-49-generic' },
         { k: 'CPU', v: '16 cores · amd64' }, { k: 'Memory', v: '64 GiB' },

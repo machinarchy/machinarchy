@@ -1119,6 +1119,88 @@
    "title": "One host failed",
    "page": "phone",
    "is_interactive": true
+  },
+  "HostEdit.dc.html": {
+   "x": 0,
+   "y": 4920,
+   "w": 1280,
+   "h": 1240,
+   "title": "Edit a host: a wrong address",
+   "page": "operate",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "HostEditStart.dc.html": {
+   "x": 1360,
+   "y": 4920,
+   "w": 624,
+   "h": 600,
+   "title": "Just opened",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditCheck.dc.html": {
+   "x": 2064,
+   "y": 4920,
+   "w": 624,
+   "h": 450,
+   "title": "Saved, and checking the new address",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditMove.dc.html": {
+   "x": 2768,
+   "y": 4920,
+   "w": 624,
+   "h": 936,
+   "title": "Another environment, one more tag",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditOperator.dc.html": {
+   "x": 3472,
+   "y": 4920,
+   "w": 624,
+   "h": 640,
+   "title": "An operator: address and access are locked",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditStale.dc.html": {
+   "x": 4176,
+   "y": 4920,
+   "w": 624,
+   "h": 712,
+   "title": "Somebody was faster",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditAgent.dc.html": {
+   "x": 4880,
+   "y": 4920,
+   "w": 624,
+   "h": 520,
+   "title": "A host with an agent",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditPhone.dc.html": {
+   "x": 5584,
+   "y": 4920,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone",
+   "page": "operate",
+   "is_interactive": true
+  },
+  "HostEditPanel.dc.html": {
+   "x": 6054,
+   "y": 4920,
+   "w": 560,
+   "h": 530,
+   "title": "The window",
+   "page": "operate",
+   "is_interactive": true
   }
  },
  "order": [
@@ -1144,6 +1226,15 @@
   "HostsNoMatch.dc.html",
   "HostLoading.dc.html",
   "HostError.dc.html",
+  "HostEdit.dc.html",
+  "HostEditStart.dc.html",
+  "HostEditCheck.dc.html",
+  "HostEditMove.dc.html",
+  "HostEditOperator.dc.html",
+  "HostEditStale.dc.html",
+  "HostEditAgent.dc.html",
+  "HostEditPhone.dc.html",
+  "HostEditPanel.dc.html",
   "RunNew.dc.html",
   "RunNewLight.dc.html",
   "RunPanel.dc.html",
@@ -1461,6 +1552,14 @@
    "kind": "title1",
    "maxW": 2270,
    "page": "phone"
+  },
+  "operate-row-4": {
+   "x": 0,
+   "y": 4620,
+   "text": "Fixing a mistake (planned)",
+   "kind": "title1",
+   "maxW": 6614,
+   "page": "operate"
   }
  },
  "designSystems": [

@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798030564-d806`, 114 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), and 10 for the Run window: when something failed, and on a phone (125). The export before was `1798022083-04a9` of the same day.
+- **Exported:** 2026-12-23, design version `1798031165-0acf`, 123 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), and 9 for editing a host (106.6). The export before was `1798022083-04a9` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -47,6 +47,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - "1 hour" is sample data: show the time the server gives. Not drawn: the typed name of a protected environment (it stays in the foot, above the approval box) and a run with failures (follow `Live` and `RunRetry`).
 - **Other planned screens.** Build each with its step in `.plan/PLAN.md`:
   - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
   - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
   - `Home`, `HomeCalm`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts.
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
@@ -90,6 +91,15 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Hosts, the filter matches nothing | [HostsNoMatch.png](screens/HostsNoMatch.png) | [HostsNoMatch.dc.html](source/HostsNoMatch.dc.html) | 1280×1040 |
 | A host, loading | [HostLoading.png](screens/HostLoading.png) | [HostLoading.dc.html](source/HostLoading.dc.html) | 1280×1040 |
 | A host, failed to load | [HostError.png](screens/HostError.png) | [HostError.dc.html](source/HostError.dc.html) | 1280×1040 |
+| Edit a host: a wrong address | [HostEdit.png](screens/HostEdit.png) | [HostEdit.dc.html](source/HostEdit.dc.html) | 1280×1240 |
+| Just opened | [HostEditStart.png](screens/HostEditStart.png) | [HostEditStart.dc.html](source/HostEditStart.dc.html) | 624×600 |
+| Saved, and checking the new address | [HostEditCheck.png](screens/HostEditCheck.png) | [HostEditCheck.dc.html](source/HostEditCheck.dc.html) | 624×450 |
+| Another environment, one more tag | [HostEditMove.png](screens/HostEditMove.png) | [HostEditMove.dc.html](source/HostEditMove.dc.html) | 624×936 |
+| An operator: address and access are locked | [HostEditOperator.png](screens/HostEditOperator.png) | [HostEditOperator.dc.html](source/HostEditOperator.dc.html) | 624×640 |
+| Somebody was faster | [HostEditStale.png](screens/HostEditStale.png) | [HostEditStale.dc.html](source/HostEditStale.dc.html) | 624×712 |
+| A host with an agent | [HostEditAgent.png](screens/HostEditAgent.png) | [HostEditAgent.dc.html](source/HostEditAgent.dc.html) | 624×520 |
+| On a phone | [HostEditPhone.png](screens/HostEditPhone.png) | [HostEditPhone.dc.html](source/HostEditPhone.dc.html) | 390×844 |
+| The window | [HostEditPanel.png](screens/HostEditPanel.png) | [HostEditPanel.dc.html](source/HostEditPanel.dc.html) | 560×530 |
 
 ### Run window (planned)
 

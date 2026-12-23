@@ -51,8 +51,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
 <h1 class="title mono" style="margin: 0; font-size: 26px">web-09</h1><span class="mx-tag">SSH</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import><span class="small muted">last answered 12 min ago</span>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=web</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">environment=production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=web</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
 </div>
+<a href="HostEdit.dc.html" class="mx-btn" style="text-decoration: none">Edit</a>
 <button type="button" class="mx-btn off" disabled title="Runs can't start until web-09 connects">Run a template</button>
 </header>
 
@@ -83,7 +84,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 </div>
 <div style="flex: 2 1 260px; padding: var(--space-4) 20px 20px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-3); font-size: 14px; line-height: 20px">
 <h3 class="h2">If SSH is already running</h3>
-<div><b style="font-weight: 600">It may use another port.</b> <span class="muted">Machinarchy tries the port in the host's address, and 22 when there is none.</span></div>
+<div><b style="font-weight: 600">It may use another port.</b> <span class="muted">Machinarchy tries the port in the host's address, and 22 when there is none.</span> <a href="HostEdit.dc.html">Edit the address</a></div>
 <div><b style="font-weight: 600">A firewall may refuse it.</b> <span class="muted">Allow the Machinarchy server to reach port 22.</span></div>
 </div>
 </div>

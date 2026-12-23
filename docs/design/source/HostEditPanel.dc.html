@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit a host, the window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}
+* { color-scheme: dark; }
+[data-theme="light"] * { color-scheme: light; }
+.dl{position:relative;width:560px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised);color:var(--ink)}
+.dl h2{margin:0;font-family:var(--font-display);font-size:20px;line-height:26px;font-weight:600}
+.dl label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.dl .in{height:40px;box-sizing:border-box;width:100%;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font:inherit;font-weight:400;font-size:14px}
+.dl .in.mono{font-family:var(--font-mono);font-size:15px}
+.dl .in::placeholder{color:var(--ink-muted);opacity:1}
+.dl .in:disabled{color:var(--ink-muted);background:var(--surface-raised)}
+.dl .in:focus-visible,.dl button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.dl .help{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.dl .bad{color:var(--danger-text, var(--danger))}
+.dl .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer}
+.dl .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.dl .sw{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--ground)}
+.dl .sw.on{border-color:var(--select)}
+.dl .why{position:relative;display:inline-flex}
+.dl .tip{position:absolute;z-index:5;bottom:100%;left:-90px;width:340px;padding-bottom:10px}
+.dl .tipbox{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-raised);font-size:13px;line-height:19px;font-weight:400}
+.dl .note{display:flex;gap:10px;padding:12px 14px;border-radius:10px;background:var(--attention-soft);font-size:13px;line-height:19px}
+.dl .go[disabled]{opacity:.45;cursor:default;filter:none}
+.dl .mono{font-family:var(--font-mono)}
+.dl .bd{padding:16px 24px 22px;display:flex;flex-direction:column;gap:18px}
+.dl .ft{padding:14px 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 13px 13px}
+.dl .lb{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600}
+.dl .fs{display:flex;flex-direction:column;gap:6px;border:0;margin:0;padding:0;min-width:0}
+.dl .fix{min-height:40px;box-sizing:border-box;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-raised);color:var(--ink-muted);font-size:14px;line-height:20px;display:flex;align-items:center;gap:8px}
+.dl .tags{min-height:40px;box-sizing:border-box;padding:5px 6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground)}
+.dl .tags:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.dl .tag{height:28px;display:inline-flex;align-items:center;gap:2px;padding-left:9px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-raised);font-family:var(--font-mono);font-size:13px}
+.dl .tag.new{border-color:var(--select);background:var(--select-soft)}
+.dl .tag button{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--ink-muted);cursor:pointer;border-radius:5px}.dl .tag button:hover{color:var(--ink)}
+.dl .tags input{flex:1 1 110px;min-width:0;height:28px;border:0;outline:0;background:transparent;color:var(--ink);font-family:var(--font-mono);font-size:14px;padding:0 6px}
+.dl .tags input::placeholder{color:var(--ink-muted);opacity:1}
+.dl .ch{border:1px solid var(--line);border-radius:10px;background:var(--ground);overflow:hidden}
+.dl .cr{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:baseline;gap:12px;padding:9px 14px;font-size:14px;line-height:20px}
+.dl .cr+.cr{border-top:1px solid var(--line)}
+.dl .cr s{color:var(--ink-muted)}
+.dl .un{border:0;background:transparent;font:inherit;font-size:13px;color:var(--accent-text);cursor:pointer;padding:4px 6px;margin:-4px -6px;border-radius:6px}.dl .un:hover{background:var(--surface-raised)}
+.dl .note p{margin:0}
+.dl .step{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;font-size:14px}.dl .step+.step{border-top:1px solid var(--line)}.dl .step .help{margin-left:auto}
+/* a phone: the window is the screen */
+.dl.ph{width:390px;height:844px;display:flex;flex-direction:column;border:0;border-radius:0}
+.dl.ph .hd{height:56px;box-sizing:border-box;padding:0 4px 0 16px!important;flex:none;border-bottom:1px solid var(--line)}.dl.ph .hd .ib{width:44px;height:44px}
+.dl.ph .bd{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:none;padding:16px}
+.dl.ph .in,.dl.ph .tags,.dl.ph .fix{min-height:44px}.dl.ph .in{font-size:16px!important}
+.dl.ph .ft{flex:none;padding:12px 16px 20px;border-radius:0}.dl.ph .ft .sp,.dl.ph .ft .cli{display:none}.dl.ph .ft .mx-btn{flex:1 1 0;height:48px;justify-content:center}.dl.ph .ft .go{flex:2 1 0}
+.dl.ph .cr{grid-template-columns:86px minmax(0,1fr) auto}
+.dl.ph .mx-info{position:relative}.dl.ph .mx-info::after{content:"";position:absolute;inset:-12px}
+</style></helmet>
+<div class="dl {{size}}" role="dialog" aria-modal="true" aria-labelledby="he-t">
+<header class="hd" style="display: flex; align-items: center; padding: 18px 16px 0 24px"><h2 id="he-t" style="flex-grow: 1">{{title}}</h2><button type="button" class="ib" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<sc-if value="{{form}}" hint-placeholder-val="{{true}}">
+<div class="bd">
+<sc-if value="{{stale}}" hint-placeholder-val="{{false}}"><div class="note" role="alert"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none; margin-top: 2px"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><div style="display: flex; flex-direction: column; gap: 6px"><p><strong style="font-weight: 600">Somebody changed web-09 while you were editing.</strong> Nothing was saved. Load the new version, then make your change again.</p><button type="button" class="mx-btn mx-btn-sm" style="align-self: flex-start" onClick="{{reload}}">Load the new version</button></div></div></sc-if>
+<sc-if value="{{agent}}" hint-placeholder-val="{{false}}"><div class="fs"><span class="lb">How it is reached</span><div class="fix"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h9l3 3v8H9l-3-3zM12 8V4.6M3.4 12v3.4M20.6 12v3.4"></path></svg>Through its agent</div><span class="help">The agent calls the server, so there is no address and no access entry to change. To use SSH instead, remove the host and add it again.</span></div></sc-if>
+<sc-if value="{{owner}}" hint-placeholder-val="{{true}}">
+<label class="f">Address<input class="in mono" value="{{addr}}" spellcheck="false" autocomplete="off" onChange="{{setAddr}}"><span class="{{addrCls}}">{{addrSay}}</span></label>
+<label class="f">Sign in with<span class="mx-select"><select class="in" value="{{acc}}" onChange="{{setAcc}}"><option value="deploy-key">deploy-key · signs in as deploy</option><option value="edge-ca">edge-ca · signs in as machinarchy</option><option value="legacy-password">legacy-password · signs in as admin</option></select><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span></label>
+</sc-if>
+<sc-if value="{{operator}}" hint-placeholder-val="{{false}}"><div class="fs"><span class="lb">Address and access <span class="why" onMouseEnter="{{ownOn}}" onMouseLeave="{{tipOff}}"><button type="button" class="mx-info" style="width: 20px; height: 20px; font-size: 11px" aria-label="Why only an owner" aria-expanded="{{ownSay}}" onClick="{{ownOn}}" onFocus="{{ownOn}}" onBlur="{{tipOff}}">i</button><sc-if value="{{ownTip}}" hint-placeholder-val="{{false}}"><span class="tip" style="top: 100%; bottom: auto; padding: 8px 0 0"><span class="tipbox" role="tooltip"><strong>Why only an owner</strong><span>A new address or access entry decides where a key or a password is sent. Somebody could send it to a machine of their own, so only an owner may change them.</span></span></span></sc-if></span></span><div class="fix"><span style="display: flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span><span class="mono">10.0.3.19</span><span>· deploy-key</span></div><span class="help">Only an owner can change these.</span></div></sc-if>
+<label class="f">Environment<span class="mx-select"><select class="in" value="{{env}}" onChange="{{setEnv}}"><option value="default">default</option><option value="edge">edge</option><option value="old-lab">old-lab</option><option value="production">production (protected)</option><option value="staging">staging</option></select><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span></label>
+<div class="fs"><label class="lb" for="he-tag">Tags</label><div class="tags"><sc-for list="{{tags}}" as="t" hint-placeholder-count="2"><span class="{{t.cls}}">{{t.say}}<button type="button" aria-label="{{t.off}}" onClick="{{t.drop}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></sc-for><input id="he-tag" value="{{tag}}" placeholder="{{tagHint}}" spellcheck="false" autocomplete="off" onChange="{{setTag}}" onKeyDown="{{tagKey}}" onBlur="{{addTag}}"></div><span class="{{tagCls}}">{{tagSay}}</span></div>
+<sc-if value="{{changed}}" hint-placeholder-val="{{false}}"><section class="fs" aria-label="What changes" style="gap: 10px"><span class="lb">What changes</span><div class="ch"><sc-for list="{{changes}}" as="c" hint-placeholder-count="1"><div class="cr"><span class="help" style="font-size: 14px; line-height: 20px">{{c.what}}</span><span class="mono" style="overflow-wrap: anywhere"><sc-if value="{{c.was}}" hint-placeholder-val="{{true}}"><s aria-label="{{c.wasSay}}">{{c.was}}</s> → </sc-if>{{c.now}}</span><button type="button" class="un" aria-label="{{c.undoSay}}" onClick="{{c.undo}}">Undo</button></div></sc-for></div>
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="1"><div class="note"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none; margin-top: 2px"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><p>{{n}}</p></div></sc-for>
+<sc-if value="{{ask}}" hint-placeholder-val="{{false}}"><label class="f"><span style="display: flex; align-items: center; gap: 7px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg><span>Type <span class="mono">{{ask}}</span> to save</span></span><input class="in mono" value="{{typed}}" spellcheck="false" autocomplete="off" onChange="{{setTyped}}"><span class="help">This environment is protected.</span></label></sc-if>
+</section></sc-if>
+</div>
+<footer class="ft">
+<sc-if value="{{changed}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn mx-btn-ghost cli" style="margin-left: -12px; padding: 0 12px; gap: 8px" title="{{cli}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h8l2 2v9H9zM5 15V4h10"></path></svg>Copy as CLI</button></sc-if>
+<span class="sp" style="flex-grow: 1"></span>
+<button type="button" class="mx-btn mx-btn-ghost">Cancel</button>
+<button type="button" class="mx-btn mx-btn-primary go" disabled="{{stop}}" onClick="{{save}}">{{saveSay}}</button>
+</footer>
+</sc-if>
+<sc-if value="{{saved}}" hint-placeholder-val="{{false}}">
+<div class="bd">
+<p style="margin: 0; font-size: 14px; line-height: 21px">{{savedSay}}</p>
+<sc-if value="{{steps}}" hint-placeholder-val="{{true}}"><div class="ch" role="status"><sc-for list="{{steps}}" as="p" hint-placeholder-count="4"><div class="step"><span class="{{p.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>{{p.say}}</span><span class="help">{{p.more}}</span></div></sc-for></div></sc-if>
+<sc-if value="{{compare}}" hint-placeholder-val="{{false}}"><p class="help" style="margin: 0">Until you compare the key, nothing runs on web-09 and no password or key is sent there.</p></sc-if>
+</div>
+<footer class="ft"><span class="sp" style="flex-grow: 1"></span><button type="button" class="mx-btn mx-btn-ghost" onClick="{{again}}">Edit again</button><sc-if value="{{compare}}" hint-placeholder-val="{{false}}"><a href="TrustKey.dc.html" class="mx-btn mx-btn-primary go" style="text-decoration: none">Compare the key</a></sc-if><sc-if value="{{plainDone}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn">Close</button></sc-if></footer>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["edit","address","move","check","operator","stale","agent"],"default":"edit"},"phone":{"editor":"boolean","default":false},"$preview":{"width":560,"height":530}}'>
+// The server's rules: the name never changes · address and access: owners only · a new address forgets the trusted keys and is checked again · environment and tags: operators too, with the role in both environments · a protected environment asks for its name (not for tags) · SSH and agent can't be switched
+const NOW = { addr: '10.0.3.19', acc: 'deploy-key', env: 'production', tags: ['role=web', 'site=kyiv-1'] };
+const PROTECTED = ['production'];
+const RESERVED = ['id', 'name', 'status', 'environment', 'phase', 'presence', 'profile'];
+const START = {
+  edit: {}, address: { addr: '10.0.3.91', typed: 'production' }, move: { env: 'staging', tags: ['role=web', 'site=kyiv-1', 'tier=canary'] }, check: { addr: '10.0.3.91', saved: 9 },
+  operator: { tags: ['role=web', 'site=kyiv-1', 'tier=canary'] }, stale: { addr: '10.0.3.91', typed: 'production', stale: true }, agent: {},
+};
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { ...NOW, was: NOW, typed: '', tag: '', tip: false, saved: 0, stale: false, ...START[props.view || 'edit'] }; this.timers = []; }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  renderVals() {
+    const s = this.state, was = s.was, set = (o) => this.setState(o), v = this.props.view || 'edit', phone = this.props.phone === true || this.props.phone === 'true';
+    const agent = v === 'agent', operator = v === 'operator', name = agent ? 'db-primary' : 'web-09';
+    const addr = s.addr.trim().replace(/:22$/, ''), badAddr = !addr ? 'A host needs an address.' : /\s/.test(addr) ? 'An address has no spaces.' : false;
+    const plus = s.tags.filter((t) => !was.tags.includes(t)), minus = was.tags.filter((t) => !s.tags.includes(t));
+    const moved = s.env !== was.env, newAddr = addr !== was.addr, newAcc = s.acc !== was.acc;
+    const row = (what, a, b, undo) => ({ what, was: a || false, wasSay: a ? 'before: ' + a : '', now: b, undoSay: 'Undo: ' + what, undo });
+    const changes = [newAddr && !badAddr && row('Address', was.addr, addr, () => set({ addr: was.addr })), newAcc && row('Sign in with', was.acc, s.acc, () => set({ acc: was.acc })), moved && row('Environment', was.env, s.env, () => set({ env: was.env })),
+      (plus.length || minus.length) && row('Tags', '', [...plus.map((t) => '+ ' + t), ...minus.map((t) => '\u2212 ' + t)].join(', '), () => set({ tags: was.tags }))].filter(Boolean);
+    const notes = [newAddr && !badAddr && 'The trusted key of ' + was.addr + ' is forgotten. The new address is checked, then you compare its key before anything runs there.',
+      moved && 'Who may use ' + name + ', and which runs and schedules pick it, now follows ' + s.env + '.'].filter(Boolean);
+    const ask = newAddr || newAcc || moved ? [was.env, s.env].find((e) => PROTECTED.includes(e)) || false : false;
+    const t = s.tag.trim(), key = t.split('=')[0], badTag = !t ? false : !/^[\w.\/-]+=[\w.-]+$/.test(t) ? 'Write it as key=value, like role=web.' : RESERVED.includes(key) ? '“' + key + '” is taken: every host has it already.' : false;
+    const addTag = () => { if (t && !badTag) set({ tag: '', tags: [...s.tags.filter((x) => x.split('=')[0] !== key), t] }); };
+    const lamp = (x) => 'mx-lamp mx-lamp-' + x, tests = newAddr || newAcc, q = (x) => (/^[\w.:=@%+,\/-]+$/.test(x) ? x : "'" + x + "'");
+    const step = (i, say, more, end) => ({ say: s.saved > i ? say[1] : say[0], more: s.saved > i ? more : '', lamp: lamp(s.saved > i ? end || 'ok' : s.saved === i ? 'working' : 'idle') });
+    return {
+      size: phone ? 'ph' : '', title: s.saved ? 'Saved' : 'Edit ' + name, form: !s.saved, saved: !!s.saved, stale: s.stale, agent, operator, owner: !agent && !operator,
+      reload: () => set({ ...NOW, was: NOW, typed: '', stale: false }),
+      addr: s.addr, setAddr: (e) => set({ addr: e.target.value }), addrSay: badAddr || 'IP or DNS name. Port 22, unless you add another one: 10.0.3.19:2222.', addrCls: 'help' + (badAddr ? ' bad' : ''),
+      acc: s.acc, setAcc: (e) => set({ acc: e.target.value }), env: s.env, setEnv: (e) => set({ env: e.target.value }),
+      tags: s.tags.map((x) => ({ say: x, cls: 'tag' + (was.tags.includes(x) ? '' : ' new'), off: 'Remove ' + x, drop: () => set({ tags: s.tags.filter((y) => y !== x) }) })), tag: s.tag, tagHint: s.tags.length ? 'Add another' : 'role=web', setTag: (e) => set({ tag: e.target.value }), addTag,
+      tagKey: (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); } if (e.key === 'Backspace' && !s.tag) set({ tags: s.tags.slice(0, -1) }); },
+      tagSay: badTag || 'Write key=value, then Enter. Groups and runs find hosts by their tags.', tagCls: 'help' + (badTag ? ' bad' : ''),
+      ownTip: s.tip, ownSay: s.tip ? 'true' : 'false', ownOn: () => set({ tip: true }), tipOff: () => set({ tip: false }),
+      changed: changes.length > 0 && !s.stale, changes, notes, ask, typed: s.typed, setTyped: (e) => set({ typed: e.target.value }),
+      stop: !changes.length || !!badAddr || !!badTag || s.stale || (!!ask && s.typed !== ask), saveSay: tests ? 'Save and check' : 'Save',
+      cli: [newAddr || newAcc ? 'machinarchy hosts edit ' + name + (newAddr ? ' --address ' + q(addr) : '') + (newAcc ? ' --access ' + q(s.acc) : '') : '', moved ? 'machinarchy hosts move ' + name + ' --env ' + q(s.env) : '', plus.length || minus.length ? 'machinarchy hosts tag ' + name + ' ' + [...plus.map(q), ...minus.map((x) => x.split('=')[0] + '-')].join(' ') : ''].filter(Boolean).join(' && '),
+      save: () => { set({ saved: 1 }); if (tests) [900, 1700, 2600].forEach((ms, i) => this.timers.push(setTimeout(() => set({ saved: i + 2 }), ms))); },
+      savedSay: tests ? name + ' has its new ' + (newAddr ? 'address' : 'access') + '. Checking the connection; no command runs.' : name + ' is up to date.',
+      steps: tests ? [step(1, ['Looking for port 22', 'Port 22 answers'], newAddr ? addr : was.addr), step(2, ['Reading the host key', newAddr ? 'A key Machinarchy has not seen yet' : 'The key is the one you trusted'], newAddr ? 'compare it once' : '', newAddr ? 'attention' : 'ok'), step(3, ['Signing in', newAddr ? 'Sign-in waits for the key' : 'Signed in'], newAddr ? '' : s.acc, newAddr ? 'idle' : 'ok')] : false,
+      compare: newAddr && s.saved > 3, plainDone: !newAddr, again: () => { this.timers.forEach(clearTimeout); set({ saved: 0, typed: '' }); },
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Editing a host, drawn
+
+- **Design:** `docs/design/` has 9 new screens (version `1798031165-0acf`, 123 screens): one window for the address, the access entry, the environment and the tags of a host, on the page of a host and on a phone. It lists old → new before anything is saved, and each change can be undone.
+- **From the server's rules:** the name never changes; only an owner changes the address or the access entry; a new address forgets the trusted key, so the window goes on to the check and to comparing the key; a protected environment asks for its name, but not for a change of tags; a host with an agent has no address to edit; a host changed by somebody else meanwhile is not overwritten.
+- **Corrected:** `HostDetail` and `HostProblem` showed `environment=production` as a tag. `environment` is a reserved name, so the environment is a mark of its own there.
+- **Checked:** each new screen was looked at; changing, undoing, a wrong address, a reserved tag, the typed name, saving and the newer version were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — On a phone the menu opens from a button (126.6)
 
 - **Web UI:** the 56 px column of icons is gone and pages get the full width. A button opens the same menu as a dialog, with rows of 44 px, the running run, the account (theme, quiet mode, setup guide, sign out), the gear and the server line. The gear swaps the list for the pages of Settings without changing the page behind.
