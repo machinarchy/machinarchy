@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Sign-in code read for security (128.4)
+
+- **Read:** sign-in, sessions, cookies, CSRF, API tokens, invitations, password change and login throttling. No way past authentication or to a higher role was found. The follow-ups are planned as their own steps.
+- **Unchanged:** no code. PostgreSQL was not run, and nothing was tried in a browser.
+
 ## 2026-12-23 — Getting the CLI, drawn
 
 - **Design:** `docs/design/` has 8 new screens (version `1798032754-3f0c`, 131 screens): a window that installs the CLI and signs in, for macOS (both themes), Linux and Windows, after copying, on a development server and on a phone. The account menu, the sign-in page and Schedules lead to it.
