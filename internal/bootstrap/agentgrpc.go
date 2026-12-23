@@ -8,6 +8,8 @@ import (
 	"net"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/transport/grpc"
@@ -23,11 +25,12 @@ type agentGRPC struct {
 }
 
 // newAgentGRPC returns nil when the gateway or the listener is not configured.
-func newAgentGRPC(cfg bootconfig.AgentGatewayConfig, gateway *agentgateway.Gateway, shutdown time.Duration) (*agentGRPC, error) {
+func newAgentGRPC(cfg bootconfig.AgentGatewayConfig, gateway *agentgateway.Gateway, shutdown time.Duration, registerer prometheus.Registerer) (*agentGRPC, error) {
 	if gateway == nil || cfg.GRPCAddr == "" {
 		return nil, nil
 	}
-	service := grpc.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == bootconfig.ClientCertRequired}
+	service := grpc.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == bootconfig.ClientCertRequired,
+		MaxConnections: cfg.GRPCMaxConnections, MaxConnectionsPerAddress: cfg.GRPCMaxConnectionsPerAddress, Registerer: registerer}
 	if cfg.GRPCCertFile != "" {
 		certificate, err := tls.LoadX509KeyPair(cfg.GRPCCertFile, cfg.GRPCKeyFile)
 		if err != nil {

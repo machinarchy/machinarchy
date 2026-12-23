@@ -126,7 +126,7 @@ active, so ending a session takes effect at once:
 
 | Action | API | Effect |
 |---|---|---|
-| Log out | `POST /api/auth/logout` | Ends the session of the token sent and clears the cookie |
+| Log out | `POST /api/auth/logout` | Ends the session of the token sent and clears the cookie; without a bearer token, only from an allowed origin (see **Cross-origin requests**) |
 | List my sessions | `GET /api/v1/sessions` | Active sessions with time, client IP and user agent; `current` marks this one |
 | End one session | `DELETE /api/v1/sessions/{id}` | E.g. a lost laptop |
 | Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
@@ -215,6 +215,9 @@ tokens are deleted, so they report `api_token_unknown`.
 own origin or from one in `MACHINARCHY_CORS_ALLOWED_ORIGINS`: the browser's
 `Sec-Fetch-Site: same-origin`, or a matching `Origin` header. Anything else
 gets 403. Requests with a bearer token (the CLI, API tokens) are not affected.
+`POST /api/auth/logout` follows the same rule for every
+request without a bearer token, with or without a cookie, so another site
+cannot sign a user out.
 A script that sends the cookie itself must also send `Origin`. Behind a proxy
 that rewrites the `Host` header, list the public origin in the setting.
 

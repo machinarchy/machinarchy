@@ -2,6 +2,32 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The separate metrics address serves every metric again (128.21)
+
+- **Fixed:** with `MACHINARCHY_METRICS_LISTEN_ADDR` set, agent, Control Manager and dispatcher metrics were missing since 0.38.2, so their alerts never fired: the listener kept the handler from before they were added. It now looks the handler up per request. Upgrade note added.
+- **Checks:** a test on the server built by bootstrap failed first. `go test ./internal/transport/http/ ./internal/bootstrap/` and `golangci-lint` on both passed.
+
+## 2026-12-23 — A stranger can no longer fill the memory through the agent gateway (128.18)
+
+- **Fixed:** the gRPC listener read messages before the rate limit and the identity check, with no deadline, 1024 streams per connection and no limit on connections. Unfinished calls could exhaust the Control Manager's memory, which also runs SSH runs and schedules.
+- **How:** rate limit and new limits apply before a message is read: 256 calls without identity (64 per address), 30 s per unary call, 16 streams per connection, 8 KiB headers, fixed 64 KiB windows, 20 s handshake, 5 min idle. Connections are limited to 10000, 1000 per address (`MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS`, `_PER_ADDRESS`). Refusals are counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. The unused `Handler` and `IsGRPC`, which would have skipped these limits, are removed.
+- **Affects:** more than about 900 agents behind one address need the per-address setting (upgrade notes).
+- **Checks:** memory, bound and connection tests failed first. Passed: `make lint`, `go test -race ./...` (`internal/dispatch` and `internal/hostaccess` timed out while the machine was loaded and passed when run again), the gateway package on Linux, `make test-ha` on database delivery only (its first run, under the same load, failed two SSH scenarios). Security review by the author, of the diff.
+- **Not covered:** availability. A caller with several addresses can still take every place and keep agents out; fairness behind a shared address is 144.1.
+
+## 2026-12-23 — An invented HTTP method no longer stays in memory (128.17)
+
+- **Fixed:** any caller, signed in or not, could grow the server's memory: the HTTP metrics kept every invented method name for good, and the request log and traces held it in full.
+- **How:** both HTTP servers rename a method that is not one of the nine standard ones to `other` before metrics, logs and tracing see it. Methods are case-sensitive, so `get` is `other` too.
+- **Checks:** the test on the full server failed first. L2 passed; security review by the author, of the diff.
+- **Not covered:** an `X-Request-ID` sent by the caller is still written to the log as sent (bounded by the 1 MB header limit).
+
+## 2026-12-23 — Logout ends the session it is given, and only for its own page (128.12)
+
+- **Fixed:** `Authorization: bearer …` in lower case signed in but logout ignored it (200, session kept). A page of another site or a sibling subdomain could clear the cookie, and the sibling could also end the session.
+- **How:** logout reads the bearer token as authentication does. A logout without a bearer token must come from the API's own origin or an allowed one; otherwise 403, nothing is revoked and no cookie is cleared. Scripts that log out this way must send `Origin` (upgrade notes).
+- **Checks:** both tests failed first; `go test -race` of `internal/transport/http/...`, `internal/bootstrap` and `internal/cli/...`, `go vet` and `golangci-lint` of the changed packages pass; security review: self, of the diff. Not tried in a browser.
+
 ## 2026-12-23 — CI holds SSH reliability at 99 % (111.11)
 
 - **Now:** `make test-ssh-reliability` fails when fewer than 99 % of its 1,000 connections work. CI runs it in the `real-hosts` job (SQLite leg), so it gates `ci-gate` and releases; like that job, it is skipped on pull requests that cannot affect a Host.

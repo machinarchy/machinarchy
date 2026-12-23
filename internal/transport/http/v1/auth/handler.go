@@ -281,10 +281,11 @@ func (h *Handler) describeToken(ctx context.Context, principal domain.Principal,
 // Logout ends the current session: the session is revoked on the server, so a
 // copy of the token stops working too, and the cookie is cleared.
 // @Summary Log out
-// @Description Revokes the session of the token sent (cookie or bearer) and clears the cookie. Succeeds even without a valid session.
+// @Description Revokes the session of the token sent (cookie or bearer) and clears the cookie. Succeeds even without a valid session. A request without a bearer token must come from the API's own origin or an allowed one.
 // @Tags Authentication
 // @Produce json
 // @Success 200 {object} MessageResponse
+// @Failure 403 {object} httperr.Body
 // @Failure 500 {object} httperr.Body
 // @Router /api/auth/logout [post]
 func (h *Handler) Logout(c echo.Context) error {
@@ -298,10 +299,8 @@ func (h *Handler) Logout(c echo.Context) error {
 // sessionToken returns the login-session token of the request (bearer first,
 // then cookie); API tokens are ignored.
 func (h *Handler) sessionToken(c echo.Context) string {
-	if value, ok := strings.CutPrefix(c.Request().Header.Get(echo.HeaderAuthorization), "Bearer "); ok {
-		if value = strings.TrimSpace(value); value != "" && !strings.HasPrefix(value, "mch_pat_") {
-			return value
-		}
+	if value := middleware.BearerToken(c); value != "" && !strings.HasPrefix(value, "mch_pat_") {
+		return value
 	}
 	if cookie, err := c.Cookie(middleware.SessionCookieName(h.secureCookie)); err == nil {
 		return cookie.Value
