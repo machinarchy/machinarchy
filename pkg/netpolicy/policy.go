@@ -10,13 +10,15 @@
 //     An IPv6 address that carries an IPv4 address (NAT64 64:ff9b::/96, 6to4
 //     2002::/16, Teredo 2001::/32) is denied when that IPv4 address is.
 //  2. Addresses inside Deny are denied.
-//  3. Addresses inside Allow are allowed. This is the way to permit loopback or
-//     link-local ranges deliberately.
+//  3. An address inside Allow is allowed. A loopback, link-local or private
+//     address is opened only by an entry that lies wholly inside such a range:
+//     10.0.0.0/8 does, 0.0.0.0/0 does not.
 //  4. Loopback is denied unless AllowLoopback is set.
 //  5. Link-local unicast (169.254.0.0/16, fe80::/10) is denied.
 //  6. Private ranges (RFC 1918, CGNAT 100.64.0.0/10, fc00::/7) are allowed only
 //     when AllowPrivate is set.
-//  7. Everything else (public addresses) is allowed by address policy.
+//  7. Everything else (public addresses) is allowed when Allow is empty and
+//     RequireList is not set; otherwise it must be inside Allow (rule 3).
 //  8. TCP ports are denied unless explicitly present in AllowedPorts.
 //
 // A hostname is allowed only if every address it resolves to is allowed.
@@ -44,13 +46,17 @@ type Resolver interface {
 }
 
 // Policy is an immutable-by-convention destination policy. The zero value is the
-// strictest: no private, no loopback, no explicit allow list.
+// strictest about special ranges: no private, no loopback. Without an allow
+// list it lets public addresses through unless RequireList is set.
 type Policy struct {
 	AllowPrivate  bool
 	AllowLoopback bool
 	Allow         []netip.Prefix
 	Deny          []netip.Prefix
 	AllowedPorts  []uint16
+	// RequireList refuses public addresses while Allow is empty (production,
+	// ADR-099).
+	RequireList bool
 	// Resolver defaults to net.DefaultResolver.
 	Resolver Resolver
 	// DialTimeout bounds one connection attempt; it defaults to 10 seconds.
@@ -142,8 +148,9 @@ func (p Policy) CheckAddr(addr netip.Addr) error {
 			return deny(RuleDenied, "in a denied range")
 		}
 	}
+	local := isLocal(addr)
 	for _, prefix := range p.Allow {
-		if prefix.Contains(addr) {
+		if prefix.Contains(addr) && (!local || withinLocal(prefix)) {
 			return nil
 		}
 	}
@@ -158,8 +165,37 @@ func (p Policy) CheckAddr(addr netip.Addr) error {
 		if !p.AllowPrivate {
 			return deny(RulePrivate, "a private address")
 		}
+	case p.RequireList || len(p.Allow) > 0:
+		return deny(RuleOutside, "outside the allowed networks")
 	}
 	return nil
+}
+
+// localPrefixes are the loopback, link-local and private ranges.
+var localPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"),
+	netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("fe80::/10"),
+	netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("fc00::/7"), cgnat,
+}
+
+func isLocal(addr netip.Addr) bool {
+	for _, local := range localPrefixes {
+		if local.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// withinLocal reports whether every address of prefix is in one local range.
+func withinLocal(prefix netip.Prefix) bool {
+	for _, local := range localPrefixes {
+		if local.Bits() <= prefix.Bits() && local.Contains(prefix.Addr()) {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckHost checks host only when it is an IP literal, without any DNS lookup.

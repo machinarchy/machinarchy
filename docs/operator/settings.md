@@ -81,10 +81,12 @@ A new server reaches no Host until a port is listed, not even 22. A refusal says
 | the port | `ssh.allowedPorts` |
 | a private address | `ssh.allowPrivate` |
 | a loopback address | `ssh.allowLoopback` |
-| a link-local address | `ssh.allowedCIDRs` |
+| a link-local address, or one outside the listed networks | `ssh.allowedCIDRs` |
 | a blocked address | `ssh.deniedCIDRs` |
 
 Cloud metadata, multicast, broadcast and unspecified addresses are never allowed.
+
+`ssh.allowedCIDRs`, when it is not empty, lists the only public networks Hosts may be reached on; `0.0.0.0/0` and `::/0` together mean every public address. An entry also opens private, loopback or link-local addresses when it lies wholly inside such a range (`10.0.0.0/8` does, `0.0.0.0/0` does not). In production the list cannot be published empty.
 
 The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
 

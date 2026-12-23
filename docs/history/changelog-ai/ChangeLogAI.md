@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Signup takes only an email address, or none (128.13)
+
+- **Fixed:** signup stored any text as the email address. A given address now follows the rule of invitations (a plain address, at most 320 characters); leaving it out still works. Accounts already stored are not changed.
+- **Checks:** the test failed first. `go test` on `internal/service`, `internal/bootstrap` and `internal/transport/http/...` and `golangci-lint` on the service passed.
+
+## 2026-12-23 — The list of allowed networks really limits where Hosts may be reached (128.14)
+
+- **Breaking:** a non-empty `ssh.allowedCIDRs` now refuses public addresses outside it; a private, loopback or link-local address is opened only by an entry wholly inside such a range (`0.0.0.0/0` no longer does). Production cannot publish or roll back to an empty list, and a stored empty one reaches no public address and is logged at start. See the upgrade notes.
+- **Why:** ADR-099 and the startup error call the list the networks Hosts may be reached on, but it only opened more.
+- **Affects:** `pkg/netpolicy` (new refusal rule with its advice, shown on each Host), runtime configuration validate/publish/rollback, bootstrap, operator docs, `.env.example`.
+- **Checks:** the new tests; `go test -race` on `pkg/`, bootstrap, runtime configuration, hostaccess and the configuration handler; `go test ./...` (the file-size cap failed, `runtime.go` was split, then passed for `internal` and bootstrap); `golangci-lint` on the touched packages; `FuzzParsePrefixes` 30 s. Security review by the author, of the diff.
+- **Not covered:** whether the list may change at runtime (128.15); port 22 by default (128.6).
+
 ## 2026-12-23 — Copy and search one Host's output (132.4)
 
 - **What:** each Host on a run's page has **Copy** (stdout then stderr, as shown; it says when part was not kept, or why the browser refused) and **Find** (marks matches without case, counts them, Enter or Next moves on; at most 1,000 marks).

@@ -310,3 +310,30 @@ func TestRestartRequiredSettingsArePublished(t *testing.T) {
 		t.Fatalf("status after rolling back to the startup settings = %+v, %v", statuses, err)
 	}
 }
+
+// Production names the networks Hosts live on, at the start and later
+// (ADR-099).
+func TestRequiredAllowedCIDRsCannotBeEmptied(t *testing.T) {
+	ctx := context.Background()
+	service, _ := newService(t, repository(t))
+	// Revision 1 is from before the list was required.
+	if err := service.Bootstrap(ctx, runtimeconfig.Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	service.RequireAllowedCIDRs()
+
+	listed := runtimeconfig.Defaults()
+	listed.SSH.AllowedCIDRs = []string{"203.0.113.0/24"}
+	if _, err := service.Publish(ctx, owner, 1, listed, "list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Check(runtimeconfig.Defaults()); !errors.Is(err, runtimeconfig.ErrInvalid) {
+		t.Errorf("check of an empty list = %v", err)
+	}
+	if _, err := service.Publish(ctx, owner, 2, runtimeconfig.Defaults(), "empty"); !errors.Is(err, runtimeconfig.ErrInvalid) {
+		t.Errorf("publish of an empty list = %v", err)
+	}
+	if _, err := service.Rollback(ctx, owner, 2, 1, "back"); !errors.Is(err, runtimeconfig.ErrInvalid) {
+		t.Errorf("rollback to an empty list = %v", err)
+	}
+}

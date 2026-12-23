@@ -124,7 +124,7 @@ func (h *Handler) Validate(c echo.Context) error {
 	if err := jsonbody.Decode(c, &body); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
-	if err := body.Config.Validate(); err != nil {
+	if err := h.service.Check(body.Config); err != nil {
 		return httperr.Status(c, 422, err.Error())
 	}
 	return c.JSON(200, map[string]any{"valid": true, "classifications": runtimeconfig.Classifications()})
