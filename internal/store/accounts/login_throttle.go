@@ -32,7 +32,8 @@ func pendingSubject(subject string) string {
 // process died) still counts, whatever is admitted after it. A pending row holds
 // two generations of half a lease each: the current one in failures, the one
 // before it in blocked_until_ns, and the current one's start in
-// window_started_at_ns. So an attempt counts for at least half a lease.
+// window_started_at_ns. So an attempt counts for at least half a lease, and its
+// release takes it from the generation its time of admission falls in.
 const pendingLease = time.Minute
 
 // admission is one limit an attempt is held against.
@@ -125,21 +126,23 @@ func (s *Store) countPending(ctx context.Context, tx *sql.Tx, scope, subject str
 }
 
 // ReleaseLogin implements domain.LoginThrottleStore.
-func (s *Store) ReleaseLogin(ctx context.Context, account, network string) error {
+func (s *Store) ReleaseLogin(ctx context.Context, account, network string, admittedAt time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin login release: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "release login attempt")
-	// The limits are not needed to release: only the rows. The newest
-	// generation is released first, so that a lost attempt ages out.
+	// The limits are not needed to release: only the rows. The attempt is in the
+	// current generation, in the one before, or no longer counted.
+	at, half := admittedAt.UnixNano(), (pendingLease / 2).Nanoseconds()
 	for _, limit := range admissions(account, network, domain.LoginThrottlePolicy{}) {
 		subject := pendingSubject(limit.subject)
 		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE login_failures SET
-			failures = CASE WHEN failures > 0 THEN failures - 1 ELSE 0 END,
-			blocked_until_ns = CASE WHEN failures <= 0 AND blocked_until_ns > 0 THEN blocked_until_ns - 1 ELSE blocked_until_ns END
+			failures = CASE WHEN window_started_at_ns <= ? AND failures > 0 THEN failures - 1 ELSE failures END,
+			blocked_until_ns = CASE WHEN window_started_at_ns > ? AND window_started_at_ns - ? <= ? AND blocked_until_ns > 0
+				THEN blocked_until_ns - 1 ELSE blocked_until_ns END
 			WHERE scope = ? AND subject = ?`),
-			limit.scope, subject); err != nil {
+			at, at, half, at, limit.scope, subject); err != nil {
 			return fmt.Errorf("release login attempt: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = ? AND subject = ? AND failures <= 0 AND blocked_until_ns <= 0`),

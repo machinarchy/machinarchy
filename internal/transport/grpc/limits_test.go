@@ -1,6 +1,7 @@
 package grpc_test
 
 import (
+	"context"
 	"crypto/tls"
 	"io"
 	"net/http"
@@ -153,6 +154,37 @@ func TestAFinishedCallFreesItsPlace(t *testing.T) {
 		_, err := a.unary("Renew", renewRequest(t, registered))
 		return err == nil
 	})
+}
+
+// An agent that has proven who it is holds no place while its call is served,
+// so its other calls, and those of agents beside it, are not refused.
+func TestAVerifiedCallHoldsNoPlace(t *testing.T) {
+	e, a := limitsEnv(t, func(c *grpctransport.Config) { c.MaxPending, c.MaxPendingPerAddress = 1, 1 })
+	registered := a.mustRegister(2, "web-01")
+	entered, leave := make(chan struct{}), make(chan struct{})
+	e.gateway.SetResultHandler(func(context.Context, agentv1.Result) error {
+		close(entered)
+		<-leave
+		return nil
+	})
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.unary("SendResult", registered.result(registered.id, "op-0000000001", registered.key))
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-done:
+		t.Fatalf("the result was not served: %v", err)
+	}
+	_, err := a.unary("Renew", renewRequest(t, registered))
+	close(leave)
+	if err != nil {
+		t.Errorf("a call beside a verified one: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestStreamOutlivesTheUnaryTimeout(t *testing.T) {

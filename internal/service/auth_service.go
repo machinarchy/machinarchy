@@ -184,7 +184,7 @@ func (s *authService) admitLogin(ctx context.Context, account, network string) (
 	}
 	return func() {
 		// A client that has hung up must not leave its attempt counted.
-		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), account, network); err != nil {
+		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), account, network, now); err != nil {
 			s.logger.Warn("release login attempt", "error", err)
 		}
 	}, nil

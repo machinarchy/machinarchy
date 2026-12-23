@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Review fixes for phase 128
+
+- **Fixed (agent gateway):** a `SendResult` or `Secrets` call of a verified agent held one of the 256 places for callers without identity until it ended, so busy agents could be refused. The place is now freed once the agent is verified. The docs now say that a refused secrets request is not repeated.
+- **Fixed (sign-in):** a release after the pending groups had turned was taken from the newer group, which could let one attempt over the limit through. A release now names when its attempt was admitted (`LoginThrottleStore.ReleaseLogin`).
+- **Docs:** the port 22 default in the status page, the threat model and a code comment (ADR-117).
+- **Checks:** both new tests failed first. `go test -race` on the gateway, store, service and bootstrap packages and `make test-postgres` passed.
+
 ## 2026-12-24 — Old merged branches are deleted weekly
 
 - **What:** `.github/workflows/cleanup-branches.yml` and `scripts/dev/cleanup-branches.sh` delete branches older than 14 days whose work is in `main`; unmerged, protected and open pull request branches are kept.

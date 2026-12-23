@@ -166,9 +166,9 @@ func testLoginThrottleStaleAttempt(t *testing.T, f *fixture) {
 		}
 		return until.IsZero()
 	}
-	release := func() {
+	release := func(admittedAt time.Time) {
 		t.Helper()
-		if err := store.ReleaseLogin(ctx, account, network); err != nil {
+		if err := store.ReleaseLogin(ctx, account, network, admittedAt); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,7 +180,7 @@ func testLoginThrottleStaleAttempt(t *testing.T, f *fixture) {
 			n++
 		}
 		for range n {
-			release()
+			release(at)
 		}
 		return n
 	}
@@ -194,10 +194,11 @@ func testLoginThrottleStaleAttempt(t *testing.T, f *fixture) {
 		t.Fatalf("room beside a pending attempt = %d, want %d", n, policy.FreeFailures-1)
 	}
 	for seconds := 25; seconds <= 90; seconds += 5 {
-		if !admit(start.Add(time.Duration(seconds) * time.Second)) {
+		at := start.Add(time.Duration(seconds) * time.Second)
+		if !admit(at) {
 			t.Fatalf("a sign-in at %d s was refused", seconds)
 		}
-		release()
+		release(at)
 	}
 	if n := room(start.Add(91 * time.Second)); n != policy.FreeFailures {
 		t.Fatalf("room after the lease of the lost attempt = %d, want %d", n, policy.FreeFailures)
@@ -212,5 +213,24 @@ func testLoginThrottleStaleAttempt(t *testing.T, f *fixture) {
 	}
 	if admit(later.Add(31 * time.Second)) {
 		t.Fatal("one more than the limit was let through while the others are pending")
+	}
+
+	// An attempt that ends after the turn does not take a newer one with it.
+	later = later.Add(time.Hour)
+	at := func(d time.Duration) time.Time { return later.Add(d) }
+	if !admit(at(0)) || !admit(at(31*time.Second)) {
+		t.Fatal("the attempts around the turn were refused")
+	}
+	for range policy.FreeFailures - 2 {
+		if !admit(at(59 * time.Second)) {
+			t.Fatal("an attempt under the limit was refused")
+		}
+	}
+	release(at(0))
+	if !admit(at(59500 * time.Millisecond)) {
+		t.Fatal("the place of the released attempt was not free")
+	}
+	if admit(at(60 * time.Second)) {
+		t.Fatal("a release after the turn freed a second place")
 	}
 }

@@ -259,7 +259,7 @@ func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
 }
 
 func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
-	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("agent:" + agentID).Allow() })
+	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "agent:"))
 	switch {
 	case err == nil:
 		return &frame{}, nil
@@ -273,7 +273,7 @@ func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 }
 
 func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
-	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("secrets:" + agentID).Allow() })
+	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "secrets:"))
 	switch {
 	case err == nil:
 		return reply(out)
@@ -283,6 +283,15 @@ func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
 		return nil, errUnauthorized
 	default:
 		return nil, status.Error(codes.Unavailable, "secret values are not available")
+	}
+}
+
+// verified is asked by the gateway once it has checked who the agent is: the
+// call gives back its pending place, and the agent's own rate limit applies.
+func (s *Server) verified(ctx context.Context, limit string) func(agentID string) bool {
+	return func(agentID string) bool {
+		proven(ctx)
+		return s.limiters.get(limit + agentID).Allow()
 	}
 }
 
