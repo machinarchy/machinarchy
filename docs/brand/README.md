@@ -90,8 +90,10 @@ All three are free Google Fonts.
 
 ## Iconography
 
-- Use Tabler Icons (outline, 1.75 stroke, 20px in UI, 16px in dense rows), coloured with `ink-muted`, or `ink` when active.
-- Draw no new icons except the brand's own: the flag ([`flag.svg`](assets/flag.svg)), the logo and the lamp eyes.
+- Pages have their own icons ([the set](../design/screens/IconSet.png)): cut corners like the letters of the name, two lamps where a machine is meant, no crown.
+- Small controls (search, bell, close, chevron, collapse and the like) stay Tabler Icons (outline).
+- All icons: 1.75 stroke, 20px in UI, 16px in dense rows, coloured with `ink-muted`, or `ink` when active.
+- Draw no other new icons except the brand's own: the flag ([`flag.svg`](assets/flag.svg)), the logo and the lamp eyes.
 - No emoji.
 
 ## Components

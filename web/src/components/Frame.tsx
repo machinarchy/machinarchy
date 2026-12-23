@@ -58,7 +58,7 @@ export function useShell(): Shell {
 
 // Only sections that have pages; an address without a page shows Not found.
 const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: string; icon: IconName }[] = [
-  { id: "operate", to: "/hosts", name: "Operate", icon: "operate" },
+  { id: "operate", to: "/hosts", name: "Operate", icon: "hosts" },
   { id: "configuration", to: "/configurations", name: "Configuration", icon: "configuration" },
   { id: "settings", to: "/settings", name: "Settings", icon: "settings" },
 ];
@@ -300,19 +300,19 @@ export function Frame({ me }: { me: Me }) {
                 {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
               </NavLink>
               <NavLink to="/workflows" className={({ isActive }) => sideClass(isActive)} title="Workflows">
-                <Icon name="automation" />
+                <Icon name="workflows" />
                 <span className="side-label">Workflows</span>
               </NavLink>
               <NavLink to="/templates" className={({ isActive }) => sideClass(isActive)} title="Templates">
-                <Icon name="runs" />
+                <Icon name="templates" />
                 <span className="side-label">Templates</span>
               </NavLink>
               <NavLink to="/schedules" className={({ isActive }) => sideClass(isActive)} title="Schedules">
-                <Icon name="automation" />
+                <Icon name="schedules" />
                 <span className="side-label">Schedules</span>
               </NavLink>
               <NavLink to="/groups" className={({ isActive }) => sideClass(isActive)} title="Groups">
-                <Icon name="hosts" />
+                <Icon name="groups" />
                 <span className="side-label">Groups</span>
               </NavLink>
               <div className="side-foot">
@@ -338,23 +338,23 @@ export function Frame({ me }: { me: Me }) {
                 <span className="side-label">Configurations</span>
               </NavLink>
               <NavLink to="/assignments" className={({ isActive }) => sideClass(isActive)} title="Assignments">
-                <Icon name="automation" />
+                <Icon name="assignments" />
                 <span className="side-label">Assignments</span>
               </NavLink>
               <NavLink to="/plans" className={({ isActive }) => sideClass(isActive)} title="Plans and applies">
-                <Icon name="runs" />
+                <Icon name="plans" />
                 <span className="side-label">Plans</span>
               </NavLink>
               <NavLink to="/rollouts" className={({ isActive }) => sideClass(isActive)} title="Rollouts">
-                <Icon name="runs" />
+                <Icon name="rollouts" />
                 <span className="side-label">Rollouts</span>
               </NavLink>
               <NavLink to="/policies" className={({ isActive }) => sideClass(isActive)} title="Policies">
-                <Icon name="approvals" />
+                <Icon name="policies" />
                 <span className="side-label">Policies</span>
               </NavLink>
               <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
-                <Icon name="hosts" />
+                <Icon name="compliance" />
                 <span className="side-label">Compliance</span>
               </NavLink>
               <div className="side-foot">
@@ -380,7 +380,7 @@ export function Frame({ me }: { me: Me }) {
                 <span className="side-label">Workspace</span>
               </NavLink>
               <NavLink to="/settings/server" className={({ isActive }) => sideClass(isActive)} title="Server">
-                <Icon name="operate" />
+                <Icon name="server" />
                 <span className="side-label">Server</span>
               </NavLink>
               <div className="side-foot">

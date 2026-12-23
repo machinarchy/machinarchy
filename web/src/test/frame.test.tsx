@@ -144,3 +144,18 @@ test("the search lists hosts with their state and only pages that exist", async 
   await userEvent.type(palette.getByRole("textbox"), "zzz");
   expect(palette.getByText("Nothing matches.")).toBeInTheDocument();
 });
+
+test("no two items of one sidebar have the same icon", async () => {
+  serve({ hosts: [web] });
+  const user = userEvent.setup();
+  await open();
+  for (const section of ["Operate", "Configuration", "Settings"]) {
+    await user.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: section }));
+    // The host views under Hosts have a lamp, not an icon.
+    const icons = within(screen.getByRole("navigation", { name: section }))
+      .getAllByRole("link")
+      .flatMap((link) => link.querySelector("svg")?.innerHTML ?? []);
+    expect(icons.length).toBeGreaterThan(1);
+    expect(new Set(icons).size, section).toBe(icons.length);
+  }
+});

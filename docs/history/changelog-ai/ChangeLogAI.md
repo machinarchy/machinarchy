@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Every page has its own icon (124.1)
+
+- **Web UI:** every tab and sidebar item has the design's own icon (`IconSet`); Settings is a gear, not a sun. Before, seven items shared four icons. Small controls are unchanged. The look of the sidebar is 124.2; the icons of Home and Agents come with their pages.
+- **Docs:** the brand's "Iconography" says which icons are its own and which stay Tabler; design parity and the design notes say what is built.
+- **Checked:** the new test failed before the change; `npm --prefix web test` (223 tests), `npm --prefix web run build` and `GOWORK=off go test ./docs/...` pass. Looked at in a browser with a mock API at 1280 px: the tabs and all three sidebars, both themes between them; the collapsed sidebar and ⌘K were not looked at.
+
 ## 2026-12-23 — The design file is tidied and exported again
 
 - **Design:** `docs/design/` is exported as a whole (version `1798022083-04a9`). It now has 85 screens instead of 100, in nine pages that follow the app: Start, Hosts, Run window, Runs and approvals, Automation, Configuration, Settings and account, Home, Shared parts.
