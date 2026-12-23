@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The separate metrics address serves every metric again (128.21)
+
+- **Fixed:** with `MACHINARCHY_METRICS_LISTEN_ADDR` set, agent, Control Manager and dispatcher metrics were missing since 0.38.2, so their alerts never fired: the listener kept the handler from before they were added. It now looks the handler up per request. Upgrade note added.
+- **Checks:** a test on the server built by bootstrap failed first. `go test ./internal/transport/http/ ./internal/bootstrap/` and `golangci-lint` on both passed.
+
 ## 2026-12-23 — A stranger can no longer fill the memory through the agent gateway (128.18)
 
 - **Fixed:** the gRPC listener read messages before the rate limit and the identity check, with no deadline, 1024 streams per connection and no limit on connections. Unfinished calls could exhaust the Control Manager's memory, which also runs SSH runs and schedules.
