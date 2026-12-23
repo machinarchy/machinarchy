@@ -273,6 +273,10 @@ main { flex: 1; min-width: 0; }
 .target header { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); }
 .target pre { margin: 0; max-height: 280px; overflow: auto; padding: var(--space-3); border-top: 1px solid var(--line); background: var(--ground); font-size: 12px; line-height: 18px; white-space: pre; }
 .target pre.stderr { color: var(--danger); }
+.output-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-top: 1px solid var(--line); }
+.output-tools input { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 var(--space-2); color: var(--ink); background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; font-size: 13px; }
+.target mark { background: var(--select-soft); color: inherit; }
+.target mark.current { outline: 2px solid var(--focus); }
 .target > p { padding: var(--space-2) var(--space-3); }
 .palette { top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); border-radius: var(--radius-lg); padding: var(--space-3); }
 .modal { position: absolute; top: 8vh; left: 50%; transform: translateX(-50%); width: min(600px, calc(100% - 32px)); max-height: 84vh; overflow: auto; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }

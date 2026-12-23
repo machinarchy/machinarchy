@@ -29,6 +29,12 @@ To put Machinarchy on a phone's home screen, open its address and choose
 Chrome's menu. The icon opens the normal browser, so the address stays in sight
 and sign-in works as before.
 
+The browser tab names the page, with the number of things that need you first,
+as the bell counts them: **(2) Hosts · Machinarchy**. A run's page says how the
+run ended (**Failed: r-1a2b3c4d**), so you can wait in another tab. No command,
+argument or name you typed is in a title, because titles stay in the browser's
+history.
+
 ## Add your first Host
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
@@ -306,7 +312,10 @@ as the CLI does; the page shows no secret value, only references.
 Hosts are in each state; **Show older runs** reads further back. Choose a run to
 open its page (the panel's **Open the run page** does the same): each Host has
 its own state, exit code and output, updated while the run goes on, and **Cancel
-run** stops one that has not finished. **Run again** on a finished run of a
+run** stops one that has not finished. **Copy** takes one Host's output as it
+is shown, and says so when part was not kept; a browser allows it only over
+HTTPS or on `localhost`. **Find** marks a word in it, without case, and Enter
+goes to the next match. **Run again** on a finished run of a
 program opens the panel with the same Hosts, command, time limit and Hosts at
 once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.

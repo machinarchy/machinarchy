@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Operation } from "../api";
 import { Failure } from "../components/Failure";
@@ -123,12 +123,18 @@ function Follow({ initial }: { initial: Operation }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const canRun = useCanRun();
-  const { openRun } = useShell();
+  const { openRun, setOwnTitle } = useShell();
   const decision = useDecision();
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
   const retryOf = operation.spec?.retryOf;
   const state = runLook(operation.status.state);
+  // Someone who went to another tab reads there how the run ended.
+  const ownTitle = runActive(operation.status.state) ? `Run ${shortRun(operation.id)}` : `${state.label}: ${shortRun(operation.id)}`;
+  useEffect(() => {
+    setOwnTitle(ownTitle);
+    return () => setOwnTitle(undefined);
+  }, [ownTitle, setOwnTitle]);
   const repeat = again(operation);
   const held = operation.status.approval?.decision;
   const neverStarted =

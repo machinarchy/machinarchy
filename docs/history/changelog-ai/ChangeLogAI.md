@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Copy and search one Host's output (132.4)
+
+- **What:** each Host on a run's page has **Copy** (stdout then stderr, as shown; it says when part was not kept, or why the browser refused) and **Find** (marks matches without case, counts them, Enter or Next moves on; at most 1,000 marks).
+- **Affects:** web UI only (`TargetOutput`, `RunTargets`, styles), the web UI guide.
+- **Checks:** web tests, `tsc` and build; Find and the refused copy seen in a browser with output fed to the page by a stub (no SSH host produced it). A successful copy was checked in tests only.
+
+## 2026-12-23 — The browser tab says what goes on (132.3)
+
+- **What:** the title names the page, with the bell's count first ("(2) Hosts · Machinarchy"); a run's page adds its short ID and, when ended, how it ended.
+- **Privacy:** only fixed words and a run's short ID, never a command, argument, reason or name, because titles stay in the browser's history. Quiet mode changes nothing.
+- **Affects:** web UI only (`title.ts`, `Frame`, `RunPage`), the web UI guide.
+- **Checks:** web tests (271 of 271, with one worker and a longer timeout: the machine was loaded and tests timed out otherwise), `tsc` and build, the titles seen in a browser. No Go change.
+
 ## 2026-12-23 — The separate metrics address serves every metric again (128.21)
 
 - **Fixed:** with `MACHINARCHY_METRICS_LISTEN_ADDR` set, agent, Control Manager and dispatcher metrics were missing since 0.38.2, so their alerts never fired: the listener kept the handler from before they were added. It now looks the handler up per request. Upgrade note added.
@@ -60,7 +73,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Who sees it:** as the arguments; readers and limited reader tokens do not. It is part of the idempotency request. Retry and "Run again" do not copy it.
 - **Decided by the owner:** it is not masked (like arguments), and the audit event says only `reason: given`. Schedules take none (they have a description).
 - **Storage:** inside the sealed run spec; no migration.
-- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. NOT checked in a browser: the Run window field and the reason on a real server.
+- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. Checked in a browser on a local server (2026-12-23): the Run window field, the approval page and the run page; markup stays text and a right-to-left mark is shown as `\u{202e}`.
 
 ## 2026-12-23 — Run a schedule's command now (132.14)
 
