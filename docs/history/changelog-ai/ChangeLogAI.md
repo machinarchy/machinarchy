@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — `/metrics` counts what waits (132.7)
+
+- **What:** pending approvals, Hosts by state, suspended schedules, and the age of the oldest queued run and of the oldest unhandled event; `machinarchy_backlog_collection_success` says when the database could not be read. Alert rules are in the observability guide.
+- **Why:** an operator could not see from monitoring that work is stuck.
+- **How:** one query (`resource.BacklogReader`), at most every 10 s, in every process, so the ages grow while no Control Manager runs. Combine several processes with `max`, not `sum`. No label holds a name. Where `/metrics` is on the public API port, these totals are public too.
+- **Affects:** `internal/domain/resource`, the operation store, `internal/controlmanager`, bootstrap, `docs/operator/observability.md`.
+- **Checks:** failing-state tests for the collector, the store query (SQLite and `make test-postgres`) and the API without a Control Manager; `-race` on the touched packages; `make lint`. Not run: the full suite, `make test-ha`.
+
 ## 2026-12-23 — The CLI points to a run's page and to runs that wait for you (132.6)
 
 - **What:** after `run` and `run ID` the CLI prints `Web: SERVER/runs/ID` on stderr. `machinarchy` alone lists the held runs that somebody else started, each with `machinarchy run ID`, to an owner signed in with a password (one more request, for owners only).

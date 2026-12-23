@@ -19,6 +19,7 @@ type OperationBackend interface {
 	resource.FactsRefreshRepository
 	resource.HostPackagesRepository
 	resource.AgentDeliveryRepository
+	resource.BacklogReader
 	// RewrapOperationData moves Operation data off an old key (AUDIT S-07).
 	RewrapOperationData(ctx context.Context, oldKeyID string, batchSize int) (rewrapped int, remaining int64, err error)
 }

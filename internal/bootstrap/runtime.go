@@ -278,6 +278,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
 	}
+	// Every process reports what waits, so the ages grow while no Control
+	// Manager runs.
+	metrics.MustRegister(controlmanager.NewBacklogCollector(stores.Operations, componentLogger("backlog-metrics")))
 	if err = runtime.newSweepers(cfg, stores, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after sweeper failure", stores.Close()))
