@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Old merged branches are deleted weekly
+
+- **What:** `.github/workflows/cleanup-branches.yml` and `scripts/dev/cleanup-branches.sh` delete branches older than 14 days whose work is in `main`; unmerged, protected and open pull request branches are kept.
+- **Why:** dozens of merged branches had collected on GitHub.
+- **Affects:** CI only; `.github/WORKFLOWS.md`.
+- **Checks:** `shellcheck` and `actionlint` passed; `zizmor` not run (not installed); a dry run of the same script listed 53 branches to delete and 3 to review. The workflow has not run on GitHub.
+
 ## 2026-12-24 — Two files of phase 132 are back under the size limit
 
 - **What:** the query-parameter helpers moved from `managedresource/handler.go` to `query.go`, and the list of waiting runs from `home/home.go` to `waiting.go`. No behaviour change.

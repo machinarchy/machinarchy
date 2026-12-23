@@ -136,6 +136,15 @@ beside `machinarchy/`.
 failed", or comments on the open one; watch the repository's issues to get it,
 and close it once fixed.
 
+## Old branches
+
+A merged pull request removes its own branch. `cleanup-branches.yml` runs on
+Mondays for what is left: it deletes branches that are older than 14 days and
+whose work is already in `main`. It keeps `main`, branches with an open pull
+request and branches a ruleset protects, and only lists unmerged ones. "Run
+workflow" lists without deleting unless `apply` is ticked. Locally:
+`scripts/dev/cleanup-branches.sh machinarchy/machinarchy`.
+
 ## Releases
 
 A merge into `main` is what gets released: `v1.3.0`, marked as the latest
