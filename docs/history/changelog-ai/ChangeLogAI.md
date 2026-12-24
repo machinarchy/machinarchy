@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Upgrade notes name the right release
+
+- **Docs:** 0.51.0 shipped without the changes that `upgrade-notes.md` listed as "next after 0.50.0"; the rows now say "next after 0.51.0", and the metrics fault covers 0.38.2 to 0.51.0.
+- **Checks:** `go test ./docs/`.
+
 ## 2026-12-24 — CI skips the Go tests for web-only pull requests
 
 - **What:** a pull request that changes only the web UI skips the race tests, coverage and security jobs. The build, web tests, images and the docs tests still run, and every push still runs everything. Merged from `ai/ci-path-split` (written 2026-12-21).
