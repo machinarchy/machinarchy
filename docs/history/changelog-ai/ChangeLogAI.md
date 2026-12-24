@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The CLI explains error codes (107.2)
+
+- **What:** `run` results, `run ID`, `run ID --host`, `hosts show` and `hosts check` show the server's explanation below a code: what happened and why, whether it ran, and the next step. `-o json` keeps the codes and adds `explanation`. Hosts that may have run the command are grouped apart from those that did not. An older server sends no explanation, and the output is then as before.
+- **Affects:** `internal/cli/group`, `internal/cli/commands/{hosts,runs,shared}`, `internal/cli/api`, `docs/user/commands.md`.
+- **Checks:** `go test ./internal/cli/... ./docs/`, `golangci-lint`.
+
 ## 2026-12-24 — Every error code and host reason explains itself (107.1, second part)
 
 - **What:** every error class, every refusal and result code of the agent protocol and every reason of a host condition that is not true has an entry in `internal/domain/resource/explanation_catalogue.go`. Hosts, `hosts check` and runs carry it as `explanation`. The runbook has a generated table of all error codes.

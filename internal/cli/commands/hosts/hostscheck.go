@@ -10,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
@@ -94,6 +95,12 @@ func printCheck(command *cobra.Command, name string, check *api.HostCheck) error
 	}
 	if check.Message != "" {
 		if _, err := fmt.Fprintf(out, "  %s\n", sanitize.Line(check.Message)); err != nil {
+			return err
+		}
+	}
+	// The command follows as the next step of the error.
+	for _, line := range (*group.Explanation)(check.Explanation).Text() {
+		if _, err := fmt.Fprintf(out, "  %s\n", line); err != nil {
 			return err
 		}
 	}

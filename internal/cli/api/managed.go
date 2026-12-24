@@ -109,6 +109,18 @@ type Condition struct {
 	Status  string `json:"status" yaml:"status"`
 	Reason  string `json:"reason" yaml:"reason"`
 	Message string `json:"message,omitempty" yaml:"message,omitempty"`
+	// Explanation says what Reason means; nil from a server that does not say.
+	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
+}
+
+// CodeExplanation is what the server says about an error code or a host reason.
+type CodeExplanation struct {
+	Summary string `json:"summary" yaml:"summary"`
+	// Ran is yes, no or unknown; empty for a host.
+	Ran     string `json:"ran,omitempty" yaml:"ran,omitempty"`
+	Why     string `json:"why" yaml:"why"`
+	Next    string `json:"next" yaml:"next"`
+	Command string `json:"command,omitempty" yaml:"command,omitempty"`
 }
 
 // AccessProfile is a credential profile; Credential is a reference only.
@@ -251,6 +263,8 @@ type TargetResult struct {
 	StderrBytes int64  `json:"stderrBytes,omitempty" yaml:"stderrBytes,omitempty"`
 	Truncated   bool   `json:"truncated,omitempty" yaml:"truncated,omitempty"`
 	ErrorClass  string `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	// Explanation says what ErrorClass means; nil from a server that does not say.
+	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
 }
 
 // OperationSummary is the list view of an Operation (no argv or output).
@@ -476,6 +490,8 @@ type HostCheck struct {
 	Reason    string    `json:"reason" yaml:"reason"`
 	Message   string    `json:"message,omitempty" yaml:"message,omitempty"`
 	CheckedAt time.Time `json:"checkedAt" yaml:"checkedAt"`
+	// Explanation says what Reason means; nil for a ready host.
+	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
 }
 
 // CheckHost asks the server to verify a host's SSH access now. It trusts

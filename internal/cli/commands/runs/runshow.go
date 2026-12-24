@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
@@ -249,6 +250,16 @@ func showHostOutput(command *cobra.Command, f *cli.Factory, client api.Client, i
 	}
 
 	shared.WriteLine(f.Streams.ErrOut, hostStatusLine(target))
+	if target.Result != nil {
+		explanation := (*group.Explanation)(target.Result.Explanation)
+		for _, line := range explanation.Text() {
+			shared.WriteLine(f.Streams.ErrOut, "  "+line)
+		}
+		// Not the command that was just run.
+		if command := explanation.CommandLine(); command != "" && !strings.Contains(command, " --host ") {
+			shared.WriteLine(f.Streams.ErrOut, "    "+command)
+		}
+	}
 
 	return nil
 }

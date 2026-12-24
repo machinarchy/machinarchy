@@ -47,15 +47,16 @@ type DocumentClass struct {
 // DocumentGroup is one group of hosts with the same result. Hosts lists every
 // host, never a compressed form.
 type DocumentGroup struct {
-	Hosts      []string `json:"hosts" yaml:"hosts"`
-	Count      int      `json:"count" yaml:"count"`
-	ExitCode   *int     `json:"exitCode,omitempty" yaml:"exitCode,omitempty"`
-	ErrorClass string   `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
-	Stdout     string   `json:"stdout,omitempty" yaml:"stdout,omitempty"`
-	Stderr     string   `json:"stderr,omitempty" yaml:"stderr,omitempty"`
-	StdoutMore int      `json:"stdoutMoreLines,omitempty" yaml:"stdoutMoreLines,omitempty"`
-	StderrMore int      `json:"stderrMoreLines,omitempty" yaml:"stderrMoreLines,omitempty"`
-	Differs    bool     `json:"differs" yaml:"differs"`
+	Hosts       []string     `json:"hosts" yaml:"hosts"`
+	Count       int          `json:"count" yaml:"count"`
+	ExitCode    *int         `json:"exitCode,omitempty" yaml:"exitCode,omitempty"`
+	ErrorClass  string       `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	Explanation *Explanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
+	Stdout      string       `json:"stdout,omitempty" yaml:"stdout,omitempty"`
+	Stderr      string       `json:"stderr,omitempty" yaml:"stderr,omitempty"`
+	StdoutMore  int          `json:"stdoutMoreLines,omitempty" yaml:"stdoutMoreLines,omitempty"`
+	StderrMore  int          `json:"stderrMoreLines,omitempty" yaml:"stderrMoreLines,omitempty"`
+	Differs     bool         `json:"differs" yaml:"differs"`
 }
 
 // Document converts the summary to its stable form.

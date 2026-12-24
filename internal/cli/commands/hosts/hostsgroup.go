@@ -15,6 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
@@ -360,6 +361,14 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 			text += ": " + sanitize.Line(condition.Message)
 		}
 		line(sanitize.Line(condition.Type), text)
+		explanation := (*group.Explanation)(condition.Explanation)
+		for _, said := range explanation.Text() {
+			fmt.Fprintf(&b, "%-14s %s\n", "", said)
+		}
+		// Not the command that was just run.
+		if command := explanation.CommandLine(); command != "" && !strings.HasPrefix(command, "machinarchy hosts show ") {
+			fmt.Fprintf(&b, "%-14s   %s\n", "", command)
+		}
 	}
 	trusted := make(map[string]bool, len(host.Spec.AccessTarget.Trust))
 	for _, fingerprint := range host.Spec.AccessTarget.Trust {

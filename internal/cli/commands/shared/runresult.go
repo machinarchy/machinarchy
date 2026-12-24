@@ -62,6 +62,7 @@ func runResults(ctx context.Context, client api.Client, op *api.Operation) []gro
 		if target.Result != nil {
 			result.ExitCode = target.Result.ExitCode
 			result.ErrorClass = target.Result.ErrorClass
+			result.Explanation = (*group.Explanation)(target.Result.Explanation)
 			result.Stdout, result.Stderr = target.Result.Stdout, target.Result.Stderr
 			if result.Stdout == "" && result.Stderr == "" {
 				result.Stdout = target.Result.Output
