@@ -2,14 +2,21 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An import does not read two hosts with one name (109.9)
+
+- **Fixed (CLI):** `hosts import` from an SSH configuration or an Ansible inventory leaves out a host whose quoted name begins or ends with a space, and says so. The spaces were dropped only after the check for repeated names, so `Host " web" web` gave two hosts called `web`. Our own YAML and CSV files are read as before: there the check comes after the spaces are dropped.
+- **Found by:** the fuzz step of CI, which failed now and then for this reason. The input is now a seed of both fuzz targets.
+- **Affects:** `internal/cli/commands/hosts/importsource.go`, `importforeign_test.go`.
+- **Checks:** the new test failed first in all five cases. Passed: all CLI command tests, `go test -race` on the package, 30 seconds of fuzzing for each of the two formats, `golangci-lint`, `go vet` for Windows, `go test ./docs/...`. Not run: e2e.
+
 ## 2026-12-25 — What the first run of the CLI on Windows found (130.13)
 
 - **Fixed (CLI, every system):** a UTF-8 byte order mark at the start of standard input is no part of a password, token, secret or document. Windows PowerShell 5.1 puts one there when the console is set to UTF-8, and the sign-in then said that the password is wrong.
 - **Fixed (CLI on Windows):** a printed command never lets part of a value become arguments of its own. PowerShell 5.1 splits a value such as `"a b"`, whose spaces all follow an odd number of double quotes, whatever the spelling. Such a value is now shown as `<VALUE>`, which PowerShell refuses to run until it is filled in.
 - **Fixed (CLI on Windows):** a completion request writes nothing to standard error. The note that cobra writes there can make PowerShell 5.1 offer file names instead of hosts, and PowerShell 7 showed it.
-- **Not proven yet:** the causes of the completion and password failures were read from the output of CI run 51683520337 and the code, not reproduced, because there is no Windows here. The Windows tests now also cover a console set to UTF-8, and a failed completion test prints its trace.
+- **How it was found:** the causes of the completion and password failures were read from the output of CI run 51683520337 and the code, not reproduced by hand. With the fixes the CI job `cli-windows` passes. The Windows tests now also cover a console set to UTF-8, and a failed completion test prints its trace.
 - **Affects:** `internal/cli/shell/`, `internal/cli/run.go`, `internal/cli/commands/shared/stdin.go` and the commands that read standard input, `internal/cli/commands/powershell_windows_test.go`, `docs/user/configuration.md`.
-- **Checks:** the new tests cover the byte order mark for a password, a token, an invitation and a password change, the quoting and the quiet completion. Passed on macOS: all CLI tests, `go test -race` on the changed packages, `go test ./docs/... ./internal`, `golangci-lint` for macOS and Windows, `go vet` for Windows, the arm64 build; the diff was read for security. **Not run:** the Windows tests, which need the CI job `cli-windows`; e2e.
+- **Checks:** the new tests cover the byte order mark for a password, a token, an invitation and a password change, the quoting and the quiet completion. Passed on macOS: all CLI tests, `go test -race` on the changed packages, `go test ./docs/... ./internal`, `golangci-lint` for macOS and Windows, `go vet` for Windows, the arm64 build; the diff was read for security. The Windows tests passed in CI on c1baba28. **Not run:** e2e.
 
 ## 2026-12-25 — A workflow run you resumed does not wait for you
 
