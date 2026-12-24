@@ -137,7 +137,15 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 	if other, ok := any(result).(withStatus); ok {
 		return c.JSON(other.status, other.body)
 	}
-	return c.JSON(status, result)
+	return c.JSON(status, explained(result))
+}
+
+// explained adds to a result that holds error codes what they mean.
+func explained(result any) any {
+	if operation, ok := result.(*resource.Operation); ok {
+		return operation.Explained()
+	}
+	return result
 }
 
 // withStatus is a result that answers with another status than the route's.

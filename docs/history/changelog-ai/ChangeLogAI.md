@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The ten most common error codes explain themselves (107.1, first part)
+
+- **What:** a run's failed target carries `explanation` beside `errorClass`: what happened, whether the command ran (`yes`, `no`, `unknown`), why, and one next step with its command. The API adds it to an answer and to the run's event stream; it is never stored. Codes do not change.
+- **Why:** people saw raw codes. The text comes from one place, so the CLI and the web UI can say the same.
+- **Limits:** other codes get a general text until the second part. On a run with several tries, "did not run" becomes "unknown", because only the last try's code is kept.
+- **Checks:** `go test` for `internal/domain/resource` and `internal/transport/http/...`, `make api-docs`.
+
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
 - **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.
