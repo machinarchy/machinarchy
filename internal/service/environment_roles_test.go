@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -527,4 +528,97 @@ func TestScopedTokenCannotRetryHiddenRun(t *testing.T) {
 	check("unfinished")
 	finishOperation(t, f.managedFixture, hidden)
 	check("finished")
+}
+
+// countingOperations counts the reads a run list makes.
+type countingOperations struct {
+	resource.ApplicationOperationStore
+	lists, gets int
+}
+
+func (c *countingOperations) ListOperations(ctx context.Context, filter resource.OperationListFilter) ([]resource.OperationSummary, error) {
+	c.lists++
+	return c.ApplicationOperationStore.ListOperations(ctx, filter)
+}
+
+func (c *countingOperations) GetOperation(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
+	c.gets++
+	return c.ApplicationOperationStore.GetOperation(ctx, workspaceID, id)
+}
+
+// The run list of a limited token costs the same however many runs other
+// environments have: one list query and no run opened.
+func TestScopedTokenRunListDoesNotReadHiddenRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleReader}
+
+	submit := func(hosts ...resource.ID) resource.ID {
+		t.Helper()
+		op, err := s.SubmitOperation(ctx, f.owner, hosts, run("uptime"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return op.ID
+	}
+	var want []resource.ID // newest first
+	for range 3 {
+		want = append([]resource.ID{submit(f.stagingHost)}, want...)
+		for range 5 {
+			submit(f.productionHost)
+		}
+		submit(f.stagingHost, f.productionHost)
+	}
+
+	counting := &countingOperations{ApplicationOperationStore: s.OperationService.operations}
+	s.OperationService.operations = counting
+	list := func(filter resource.OperationListFilter) *resource.Page[resource.OperationSummary] {
+		t.Helper()
+		counting.lists, counting.gets = 0, 0
+		page, err := s.ListOperations(ctx, token, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if counting.lists != 1 || counting.gets != 0 {
+			t.Fatalf("a page of %d took %d list queries and opened %d runs, want 1 and 0", len(page.Items), counting.lists, counting.gets)
+		}
+		return page
+	}
+
+	// Pages of one show every visible run once, in order.
+	var got []resource.ID
+	filter := resource.OperationListFilter{Limit: 1}
+	for {
+		page := list(filter)
+		for _, item := range page.Items {
+			got = append(got, item.ID)
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		if len(got) > len(want) {
+			t.Fatalf("pages repeat runs: %v, want %v", got, want)
+		}
+		filter.After = page.NextCursor
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("paged runs = %v, want %v", got, want)
+	}
+	// Asking for the hidden Host by ID shows nothing, not even the mixed runs.
+	if page := list(resource.OperationListFilter{HostID: f.productionHost}); len(page.Items) != 0 {
+		t.Fatalf("runs of a hidden host = %+v, want none", page.Items)
+	}
+	// The environments come from the token, never from the caller's filter.
+	if page := list(resource.OperationListFilter{Environments: []int{f.production.ID}}); len(page.Items) != len(want) {
+		t.Fatalf("list with a foreign filter = %+v, want the staging runs", page.Items)
+	}
+	// An empty allow-list sees nothing.
+	token.TokenEnvironments = map[int]domain.Role{}
+	if page := list(resource.OperationListFilter{}); len(page.Items) != 0 {
+		t.Fatalf("empty allow-list = %+v, want none", page.Items)
+	}
 }

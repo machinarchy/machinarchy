@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The run list of a limited token no longer reads the whole history
+
+- **Fixed (API):** `GET /api/v1/managed/operations` with a token limited to some environments opened and decrypted every run of the workspace until a page was full (finding H1 of the check of 2026-12-23: 1.3 s with 1,000 runs elsewhere). The database now leaves the hidden runs out, so a page takes one list query and opens no run. The same runs are visible as before (ADR-111 §5): all their hosts exist and are in a listed environment. No migration, no change of the API.
+- **Measured:** no visible run and 100,000 elsewhere: about 40 ms on SQLite, 20 ms on PostgreSQL 16 (one busy laptop, not a benchmark).
+- **Known limit:** the cost now grows with the runs on the token's own hosts: about 0.5 s (SQLite) and 0.7 s (PostgreSQL) with 100,000 of them on the same laptop.
+- **Affects:** `internal/service/operation_scope.go`, `internal/service/managed_queries.go`, `internal/store/resources/operations/operation_list.go`.
+- **Checks:** the new service test failed first (7 list queries and 7 runs opened for one page). `go test -race` on the service, domain, store, HTTP and bootstrap packages; the store tests on PostgreSQL 16; golangci-lint on the service, domain and store packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — A wrong invitation token is cheap to refuse and is limited per network
 
 - **Fixed (API):** `POST /api/auth/invitations/accept` hashed the password (about 0.1 s of CPU) before it looked at the token, so anyone could make the server work with made-up tokens (finding H3 of the check of 2026-12-23). The token is now looked up first; the check inside the transaction stays. Activation links use the same path. Unknown, used and expired tokens still get the same answer.

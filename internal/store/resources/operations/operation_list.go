@@ -35,6 +35,9 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		query += ` AND o.retry_of = ?`
 		args = append(args, string(filter.RetryOf))
 	}
+	if filter.Environments != nil {
+		query, args = withinEnvironments(query, args, filter)
+	}
 	if !filter.CreatedAfter.IsZero() {
 		query += ` AND o.created_at >= ?`
 		args = append(args, sqldialect.Time(filter.CreatedAfter))
@@ -94,6 +97,35 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		return summaries, nil
 	}
 	return summaries, s.countTargets(ctx, summaries, index)
+}
+
+// withinEnvironments keeps the Operations that have targets, all of them on
+// Hosts that exist and are in filter.Environments now. A deleted Host and one
+// without an environment both read as NULL and hide the Operation.
+//
+// The candidates come from the listed environments' Hosts and are MATERIALIZED
+// on purpose: otherwise PostgreSQL walks the workspace's Operations by date
+// and checks each one, which is slow when most of them are elsewhere.
+func withinEnvironments(query string, args []any, filter resource.OperationListFilter) (string, []any) {
+	if len(filter.Environments) == 0 {
+		return query + ` AND 1 = 0`, args
+	}
+	listed := `(?` + strings.Repeat(",?", len(filter.Environments)-1) + `)`
+	query += ` AND o.id IN (
+		WITH candidates AS MATERIALIZED (
+			SELECT DISTINCT t.operation_id FROM managed_hosts h JOIN operation_targets t ON t.host_id = h.id
+			WHERE h.workspace_id = ? AND h.environment_id IN ` + listed + `)
+		SELECT c.operation_id FROM candidates c WHERE NOT EXISTS (
+			SELECT 1 FROM operation_targets t LEFT JOIN managed_hosts h ON h.id = t.host_id AND h.workspace_id = ?
+			WHERE t.operation_id = c.operation_id
+				AND (h.environment_id IS NULL OR h.environment_id NOT IN ` + listed + `)))`
+	for range 2 {
+		args = append(args, filter.WorkspaceID)
+		for _, id := range filter.Environments {
+			args = append(args, id)
+		}
+	}
+	return query, args
 }
 
 func (s *Store) countTargets(ctx context.Context, summaries []resource.OperationSummary, index map[resource.ID]int) error {

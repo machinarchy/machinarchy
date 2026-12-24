@@ -45,10 +45,13 @@ type HostListFilter struct {
 
 // OperationListFilter selects Operations in one workspace, newest first.
 type OperationListFilter struct {
-	WorkspaceID   domain.WorkspaceID
-	States        []OperationState // empty means any; otherwise one of these
-	HostID        ID
-	RetryOf       ID // only the runs that retry this one
+	WorkspaceID domain.WorkspaceID
+	States      []OperationState // empty means any; otherwise one of these
+	HostID      ID
+	RetryOf     ID // only the runs that retry this one
+	// Environments, when not nil, keeps only the runs whose Hosts all exist
+	// and are in one of these environments now. Empty but not nil keeps none.
+	Environments  []int
 	CreatedAfter  time.Time
 	CreatedBefore time.Time
 	After         string // opaque cursor from OperationSummary.Cursor

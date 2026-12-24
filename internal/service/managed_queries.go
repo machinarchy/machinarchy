@@ -246,8 +246,14 @@ func (s *OperationService) ListOperations(ctx context.Context, principal domain.
 	}
 	filter.WorkspaceID = principal.WorkspaceID
 	filter.Limit = resource.PageLimit(filter.Limit)
+	filter.Environments = nil
 	if principal.Scoped() {
-		return s.listVisibleOperations(ctx, principal, filter)
+		// The database leaves out what operationEnvironments hides, so the
+		// runs of other environments are never opened (ADR-111 §5).
+		filter.Environments = make([]int, 0, len(principal.TokenEnvironments))
+		for id := range principal.TokenEnvironments {
+			filter.Environments = append(filter.Environments, id)
+		}
 	}
 	summaries, err := s.operations.ListOperations(ctx, filter)
 	if err != nil {

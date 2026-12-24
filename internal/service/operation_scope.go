@@ -72,45 +72,6 @@ func mayReadOutput(principal domain.Principal, environmentIDs []int) bool {
 	return true
 }
 
-// listVisibleOperations fills a page for a scoped token from later pages of
-// the workspace's Operations, so an empty or short page never hides results
-// behind a cursor.
-func (s *OperationService) listVisibleOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
-	hosts := newHostEnvironments(s.scope)
-	out := &resource.Page[resource.OperationSummary]{Items: []resource.OperationSummary{}}
-	for {
-		summaries, err := s.operations.ListOperations(ctx, filter)
-		if err != nil {
-			return nil, err
-		}
-		for _, summary := range summaries {
-			op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, summary.ID)
-			if errors.Is(err, resource.ErrOperationNotFound) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			if _, visible, err := s.operationEnvironments(ctx, principal, hosts, op); err != nil {
-				return nil, err
-			} else if !visible {
-				continue
-			}
-			out.Items = append(out.Items, summary)
-			if len(out.Items) == filter.Limit {
-				// The cursor is the last item returned, so the rest of this
-				// batch is read again on the next page.
-				out.NextCursor = summary.Cursor
-				return out, nil
-			}
-		}
-		if len(summaries) < filter.Limit {
-			return out, nil
-		}
-		filter.After = summaries[len(summaries)-1].Cursor
-	}
-}
-
 // mayShowOutput reports whether arguments and output of op may be shown to the
 // principal. A scoped token needs the op to be visible (otherwise it does not
 // exist for the token) and runs:execute in every environment it touches.

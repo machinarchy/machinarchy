@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 )
@@ -29,6 +30,7 @@ func TestManagedResourceContract(t *testing.T) {
 			t.Run("detached targets", func(t *testing.T) { testDetachedTargets(t, newFixture(t, engine)) })
 			t.Run("operation reads are consistent", func(t *testing.T) { testOperationReadConsistency(t, newFixture(t, engine)) })
 			t.Run("listing and keyset pagination", func(t *testing.T) { testResourceListing(t, newFixture(t, engine)) })
+			t.Run("run list within environments", func(t *testing.T) { testOperationListEnvironments(t, newFixture(t, engine)) })
 			t.Run("transaction rollback", func(t *testing.T) { testResourceRollback(t, newFixture(t, engine)) })
 			t.Run("outbox atomicity", func(t *testing.T) { testOutboxAtomicity(t, newFixture(t, engine)) })
 			t.Run("outbox retry and crash recovery", func(t *testing.T) { testOutboxRecovery(t, newFixture(t, engine)) })
@@ -864,6 +866,91 @@ func testResourceListing(t *testing.T, f *fixture) {
 		if err != nil || len(got) != c.want {
 			t.Fatalf("states %v = %d Operations, %v; want %d", c.states, len(got), err, c.want)
 		}
+	}
+}
+
+// testOperationListEnvironments covers the environment filter of the run list:
+// a run is listed only when all its Hosts exist and are in a listed one.
+func testOperationListEnvironments(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	workspaceID := f.newWorkspace(t, "listing-environments")
+	now := time.Now().UTC()
+	profile, revision, err := resource.NewAccessProfile(workspaceID, "list-profile", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+		Username: "deploy", Authentication: resource.AuthenticationPassword, Credential: resource.SecretReference{ID: "list-secret", Version: 1}, Enabled: true}, 7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.ResourceProfiles.CreateAccessProfile(ctx, profile, revision); err != nil {
+		t.Fatal(err)
+	}
+	environments := map[string]int{"none": 0}
+	hosts := map[string]*resource.Host{}
+	for _, name := range []string{"staging", "test", "production"} {
+		environment := &domain.Environment{WorkspaceID: workspaceID, Name: name}
+		if err := f.stores.Environments.CreateEnvironment(ctx, environment); err != nil {
+			t.Fatal(err)
+		}
+		environments[name] = environment.ID
+	}
+	for _, name := range []string{"staging", "test", "production", "none"} {
+		host, err := resource.NewHost(workspaceID, environments[name], "env-"+name, nil, resource.HostSpec{AccessProfileID: profile.ID}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+			t.Fatal(err)
+		}
+		hosts[name] = host
+	}
+	runs := map[string]resource.ID{}
+	for i, names := range [][]string{{"staging"}, {"production"}, {"staging", "production"}, {"staging", "test"}, {"none"}, {"staging", "none"}, {"test"}} {
+		var targets []resource.OperationTargetSpec
+		for _, name := range names {
+			targets = append(targets, resource.OperationTargetSpec{HostID: hosts[name].Metadata.ID,
+				HostGeneration: hosts[name].Metadata.Generation, DisplayName: name,
+				AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision})
+		}
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+			Targets: targets, Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}, now.Add(time.Duration(i)*time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.stores.Operations.CreateOperation(ctx, op); err != nil {
+			t.Fatal(err)
+		}
+		runs[strings.Join(names, "+")] = op.ID
+	}
+	// check pages by one, so a hidden run between two visible ones would show.
+	check := func(what string, listed []int, want ...string) {
+		t.Helper()
+		filter := resource.OperationListFilter{WorkspaceID: workspaceID, Environments: listed, Limit: 1}
+		for _, name := range want {
+			got, err := f.stores.Operations.ListOperations(ctx, filter)
+			if err != nil || len(got) != 1 || got[0].ID != runs[name] {
+				t.Fatalf("%s: page = %+v, %v; want the run on %s", what, got, err, name)
+			}
+			filter.After = got[0].Cursor
+		}
+		if got, err := f.stores.Operations.ListOperations(ctx, filter); err != nil || len(got) != 0 {
+			t.Fatalf("%s: page after the last = %+v, %v; want none", what, got, err)
+		}
+	}
+	staging, test := environments["staging"], environments["test"]
+	check("no filter", nil, "test", "staging+none", "none", "staging+test", "staging+production", "production", "staging")
+	check("empty list", []int{})
+	check("one environment", []int{staging}, "staging")
+	check("two environments", []int{staging, test}, "test", "staging+test", "staging")
+	check("environment 0", []int{0})
+
+	// The other filters still hold beside it.
+	got, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID,
+		Environments: []int{staging, test}, HostID: hosts["staging"].Metadata.ID, States: []resource.OperationState{resource.OperationQueued}})
+	if err != nil || len(got) != 2 || got[0].ID != runs["staging+test"] || got[0].Targets[resource.TargetPending] != 2 {
+		t.Fatalf("with host and state = %+v, %v", got, err)
+	}
+	other := f.newWorkspace(t, "listing-environments-other")
+	if got, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: other, Environments: []int{staging}}); err != nil || len(got) != 0 {
+		t.Fatalf("other workspace = %+v, %v; want none", got, err)
 	}
 }
 
