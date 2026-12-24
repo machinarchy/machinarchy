@@ -36,7 +36,8 @@ type Broker interface {
 	// EnsureAgent creates the agent's durable queue. It is idempotent.
 	EnsureAgent(ctx context.Context, agentID string) error
 	// Publish stores payload in the agent's queue and returns once it is
-	// durable. msgID makes the call idempotent.
+	// durable, or with an error when ctx ends first. msgID makes the call
+	// idempotent.
 	Publish(ctx context.Context, agentID, msgID string, payload []byte) error
 	// Next returns the agent's next message, waiting up to wait; false means
 	// none arrived.

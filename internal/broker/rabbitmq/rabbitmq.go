@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,7 +26,14 @@ const (
 	defaultAckWait      = 30 * time.Second
 	defaultDedupeWindow = 15 * time.Minute
 	reconnectDelay      = 2 * time.Second
+	writeTimeout        = 5 * time.Second
+	closeTimeout        = 5 * time.Second
+	// maxUnconfirmed is how many messages may wait for the broker's answer
+	// before more are refused.
+	maxUnconfirmed = 128
 )
+
+var errQueueGone = errors.New("the agent's queue is gone")
 
 // Config configures the adapter.
 type Config struct {
@@ -49,13 +58,35 @@ type Broker struct {
 	ready  atomic.Bool
 
 	mu   sync.RWMutex
-	conn *amqp.Connection
+	conn *amqp.Connection // declares and consumes; publishing has its own
 
-	pubMu    sync.Mutex // serialises publishes on the confirm channel
-	pub      *amqp.Channel
-	confirms chan amqp.Confirmation
-	seen     *dedupe  // in-process dedupe: NOT shared between controllers
-	ensured  sync.Map // agentID -> struct{}, queues declared on this connection
+	pubMu       sync.Mutex // guards the fields below; never held while waiting for a confirmation
+	pub         *amqp.Channel
+	returns     chan amqp.Return
+	published   uint64
+	unconfirmed map[string]*attempt // by correlation ID
+	seen        *dedupe             // in-process dedupe: NOT shared between controllers
+
+	ensured    sync.Map // agentID -> struct{}, queues declared on this connection
+	declaresMu sync.Mutex
+	declares   map[string]*declaration // running, by agentID
+}
+
+// attempt is one message sent to the broker. It outlives a Publish call that
+// stopped waiting, so that a retry waits for the same answer instead of
+// sending a copy.
+type attempt struct {
+	agentID, key string
+	confirm      *amqp.DeferredConfirmation
+	returns      chan amqp.Return // of the channel it was sent on
+	returned     bool
+	settled      bool
+	err          error // valid once settled
+}
+
+type declaration struct {
+	done chan struct{}
+	err  error // valid once done
 }
 
 var _ broker.Broker = (*Broker)(nil)
@@ -85,17 +116,43 @@ func New(cfg Config) (*Broker, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: newDedupe(cfg.DedupeWindow)}, nil
+	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: newDedupe(cfg.DedupeWindow),
+		unconfirmed: map[string]*attempt{}, declares: map[string]*declaration{}}, nil
 }
 
 // Ready reports whether the connection is up and the topology declared.
 func (b *Broker) Ready() bool { return b.ready.Load() }
 
-func (b *Broker) dial() (*amqp.Connection, error) {
+func (b *Broker) dial(name string) (*amqp.Connection, error) {
+	dial := amqp.DefaultDial(b.cfg.ConnectTimeout)
 	return amqp.DialConfig(b.cfg.URL, amqp.Config{
-		Dial: amqp.DefaultDial(b.cfg.ConnectTimeout), TLSClientConfig: b.cfg.TLS,
-		Properties: amqp.Table{"connection_name": "machinarchy-agent-gateway"},
+		Dial: func(network, addr string) (net.Conn, error) {
+			conn, err := dial(network, addr)
+			if err != nil {
+				return nil, err
+			}
+			return writeLimitedConn{conn}, nil
+		},
+		TLSClientConfig: b.cfg.TLS,
+		Properties:      amqp.Table{"connection_name": name},
 	})
+}
+
+// writeLimitedConn fails a write that the broker does not read in time. The
+// client library then drops the connection.
+type writeLimitedConn struct{ net.Conn }
+
+func (c writeLimitedConn) Write(p []byte) (int, error) {
+	if err := c.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Write(p)
+}
+
+func (b *Broker) closeConnection(conn *amqp.Connection) {
+	if err := conn.CloseDeadline(time.Now().Add(closeTimeout)); err != nil && !errors.Is(err, amqp.ErrClosed) {
+		b.logger.Debug("close RabbitMQ connection", "error", err)
+	}
 }
 
 // Serve connects and stays connected until ctx ends. A lost connection is
@@ -121,12 +178,20 @@ func (b *Broker) Serve(ctx context.Context) error {
 // session runs one connection until it drops or ctx ends (nil); a setup
 // failure is returned.
 func (b *Broker) session(ctx context.Context) error {
-	conn, err := b.dial()
+	conn, err := b.dial("machinarchy-agent-gateway")
 	if err != nil {
 		return fmt.Errorf("connect agent gateway to RabbitMQ: %w", err)
 	}
-	defer func() { _ = conn.Close() }()
-	pub, err := conn.Channel()
+	defer b.closeConnection(conn)
+	// RabbitMQ short of memory or disk stops reading from connections that
+	// publish. On a connection of their own, consumers and acknowledgements
+	// go on.
+	pubConn, err := b.dial("machinarchy-agent-gateway-publish")
+	if err != nil {
+		return fmt.Errorf("connect agent gateway to RabbitMQ: %w", err)
+	}
+	defer b.closeConnection(pubConn)
+	pub, err := pubConn.Channel()
 	if err != nil {
 		return fmt.Errorf("open publish channel: %w", err)
 	}
@@ -138,10 +203,13 @@ func (b *Broker) session(ctx context.Context) error {
 	b.conn = conn
 	b.mu.Unlock()
 	b.pubMu.Lock()
-	b.pub, b.confirms = pub, pub.NotifyPublish(make(chan amqp.Confirmation, 1))
+	// Room for every unconfirmed message: the library stops reading from the
+	// connection while this is full.
+	b.pub, b.returns = pub, pub.NotifyReturn(make(chan amqp.Return, maxUnconfirmed))
 	b.pubMu.Unlock()
 	b.ensured.Clear()
 	closed := conn.NotifyClose(make(chan *amqp.Error, 1))
+	pubClosed := pubConn.NotifyClose(make(chan *amqp.Error, 1))
 	b.ready.Store(true)
 	b.logger.Info("agent gateway serving", "broker", "rabbitmq")
 	defer func() {
@@ -155,6 +223,8 @@ func (b *Broker) session(ctx context.Context) error {
 	case <-ctx.Done():
 	case cause := <-closed: // the reconnect loop handles a dropped connection
 		b.logger.Warn("RabbitMQ connection closed", "cause", cause)
+	case cause := <-pubClosed:
+		b.logger.Warn("RabbitMQ publish connection closed", "cause", cause)
 	}
 	return nil
 }
@@ -169,11 +239,36 @@ func (b *Broker) connection() (*amqp.Connection, error) {
 }
 
 // EnsureAgent declares the agent's durable command queue. It is idempotent.
-func (b *Broker) EnsureAgent(_ context.Context, agentID string) error {
+// The client library cannot stop a declaration, so when ctx ends first it
+// goes on alone, and later calls for the agent wait for that one.
+func (b *Broker) EnsureAgent(ctx context.Context, agentID string) error {
 	name, err := CommandQueue(agentID)
 	if err != nil {
 		return err
 	}
+	b.declaresMu.Lock()
+	d, running := b.declares[agentID]
+	if !running {
+		d = &declaration{done: make(chan struct{})}
+		b.declares[agentID] = d
+		go func() {
+			d.err = b.declare(agentID, name)
+			b.declaresMu.Lock()
+			delete(b.declares, agentID)
+			b.declaresMu.Unlock()
+			close(d.done)
+		}()
+	}
+	b.declaresMu.Unlock()
+	select {
+	case <-d.done:
+		return d.err
+	case <-ctx.Done():
+		return fmt.Errorf("declare command queue: %w", ctx.Err())
+	}
+}
+
+func (b *Broker) declare(agentID, name string) error {
 	conn, err := b.connection()
 	if err != nil {
 		return err
@@ -193,8 +288,9 @@ func (b *Broker) EnsureAgent(_ context.Context, agentID string) error {
 }
 
 // Publish stores payload in the agent's queue and returns after the broker
-// confirmed it. The same msgID for the same agent within DedupeWindow is
-// stored once (tracked in this process only).
+// confirmed it, or when ctx ends. The same msgID for the same agent within
+// DedupeWindow is stored once (tracked in this process only). When the queue
+// is gone it fails, and the next call makes the queue again.
 func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
 	name, err := CommandQueue(agentID)
 	if err != nil {
@@ -203,38 +299,112 @@ func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []b
 	if !b.Ready() {
 		return broker.ErrUnavailable
 	}
-	if _, ok := b.ensured.Load(agentID); !ok { // a queue must exist or the broker drops the message
+	if _, ok := b.ensured.Load(agentID); !ok { // a queue must exist or the broker returns the message
 		if err := b.EnsureAgent(ctx, agentID); err != nil {
 			return err
 		}
 	}
+	a, err := b.send(ctx, agentID, msgID, name, payload)
+	if err != nil || a == nil {
+		return err
+	}
+	select {
+	case <-a.confirm.Done():
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the broker to confirm the command: %w", ctx.Err())
+	}
+	b.pubMu.Lock()
+	defer b.pubMu.Unlock()
+	if !a.settled {
+		b.settle()
+	}
+	return a.err
+}
+
+// send publishes a message, or finds the attempt that is still waiting for
+// its answer. It returns nil for a message the broker already has.
+func (b *Broker) send(ctx context.Context, agentID, msgID, name string, payload []byte) (*attempt, error) {
 	b.pubMu.Lock()
 	defer b.pubMu.Unlock()
 	if b.pub == nil {
-		return broker.ErrUnavailable
+		return nil, broker.ErrUnavailable
 	}
-	now := time.Now()
-	key := agentID + "\x00" + msgID
-	if msgID != "" && b.seen.has(key, now) {
-		return nil
-	}
-	if err := b.pub.PublishWithContext(ctx, "", name, false, false, amqp.Publishing{
-		DeliveryMode: amqp.Persistent, MessageId: msgID, Body: payload, Timestamp: now,
-	}); err != nil {
-		return fmt.Errorf("publish command: %w", err)
-	}
-	select {
-	case c, ok := <-b.confirms:
-		if !ok || !c.Ack {
-			return errors.New("broker did not confirm the command")
-		}
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	b.settle()
+	now, key := time.Now(), ""
 	if msgID != "" {
-		b.seen.add(key, now)
+		key = agentID + "\x00" + msgID
+		if b.seen.has(key, now) {
+			return nil, nil
+		}
+		for _, a := range b.unconfirmed {
+			if a.key == key {
+				return a, nil
+			}
+		}
 	}
-	return nil
+	if len(b.unconfirmed) >= maxUnconfirmed {
+		return nil, fmt.Errorf("%w: %d messages wait for an answer", broker.ErrUnavailable, len(b.unconfirmed))
+	}
+	b.published++
+	id := strconv.FormatUint(b.published, 10)
+	// mandatory: the broker returns a message that has no queue.
+	confirm, err := b.pub.PublishWithDeferredConfirmWithContext(ctx, "", name, true, false, amqp.Publishing{
+		DeliveryMode: amqp.Persistent, MessageId: msgID, CorrelationId: id, Body: payload, Timestamp: now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("publish command: %w", err)
+	}
+	a := &attempt{agentID: agentID, key: key, confirm: confirm, returns: b.returns}
+	b.unconfirmed[id] = a
+	return a, nil
+}
+
+// settle records the result of every attempt that has its answer, also those
+// nobody waits for any more. The caller holds pubMu.
+func (b *Broker) settle() {
+	var answered []string
+	for id, a := range b.unconfirmed {
+		select {
+		case <-a.confirm.Done():
+			answered = append(answered, id)
+		default:
+		}
+	}
+	// A returned message is also confirmed, but its return arrives first: it
+	// is in the channel by now.
+	for _, id := range answered {
+		b.takeReturns(b.unconfirmed[id].returns)
+	}
+	for _, id := range answered {
+		a := b.unconfirmed[id]
+		delete(b.unconfirmed, id)
+		a.settled = true
+		switch {
+		case !a.confirm.Acked():
+			a.err = errors.New("broker did not confirm the command")
+		case a.returned:
+			b.ensured.Delete(a.agentID)
+			a.err = errQueueGone
+		case a.key != "":
+			b.seen.add(a.key, time.Now())
+		}
+	}
+}
+
+func (b *Broker) takeReturns(returns <-chan amqp.Return) {
+	for {
+		select {
+		case r, ok := <-returns:
+			if !ok {
+				return
+			}
+			if a := b.unconfirmed[r.CorrelationId]; a != nil {
+				a.returned = true
+			}
+		default:
+			return
+		}
+	}
 }
 
 // Next returns the agent's next command, waiting up to wait for it. Each

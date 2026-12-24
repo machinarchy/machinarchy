@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A RabbitMQ that does not answer does not stop delivery (147.5)
+
+- **Fixed (RabbitMQ engine):** the relay waited for the broker's confirmation without a time limit and held a lock. A RabbitMQ short of memory or disk therefore stopped every publish, and also new agents and commands already in the queues, because all shared one connection. One row now has 5 seconds, with both brokers; then the agent's rows wait for the next try and other agents go on. Publishing has a connection of its own, so queued commands and acknowledgements go on while RabbitMQ blocks publishers.
+- **Fixed:** each message has its own confirmation. Before, one that came late counted for the next message. A message that is tried again waits for the first answer instead of being stored twice, and at most 128 wait at once.
+- **Fixed:** a message to a deleted queue was confirmed and lost. The broker now returns it, the queue is made again and the message is sent again.
+- **Fixed:** the pause before the next try counts from the failure, not from the start of the pass.
+- **Operators:** each server opens two connections to RabbitMQ; the new one is named `machinarchy-agent-gateway-publish`. No setting and no migration.
+- **Affects:** `internal/broker/rabbitmq/`, `internal/broker/broker.go`, `internal/delivery/brokered/`.
+- **Checks:** the four new tests failed first (three against RabbitMQ 4.1 through a proxy that holds traffic back, one for the relay). Passed: `go test -race` on the broker packages with the RabbitMQ and NATS contract tests, and on delivery; `golangci-lint` on both; `make test-ha` with RabbitMQ. By hand with a real memory alarm: publishing ended in time, a queued command was still delivered, and the message was stored once after the alarm.
+
 ## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
 
 - **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.
