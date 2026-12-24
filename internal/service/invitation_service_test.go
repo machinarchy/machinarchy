@@ -17,7 +17,7 @@ type invFakeStore struct {
 	reissueErr, addErr     error
 	created                []domain.NewInvitation
 	revoked                []int
-	acceptErr              error
+	acceptErr, checkErr    error
 	acceptHash, acceptUser string
 }
 
@@ -43,6 +43,7 @@ func (f *invFakeStore) RevokeInvitation(_ context.Context, _ domain.WorkspaceID,
 	f.revoked = append(f.revoked, id)
 	return nil
 }
+func (f *invFakeStore) CheckInvitation(context.Context, string, time.Time) error { return f.checkErr }
 func (f *invFakeStore) AcceptInvitation(_ context.Context, hash, username, _ string, _ time.Time) (*domain.User, error) {
 	f.acceptHash, f.acceptUser = hash, username
 	if f.acceptErr != nil {
@@ -177,7 +178,7 @@ func TestAcceptValidatesAndHashesTheToken(t *testing.T) {
 	t.Parallel()
 	store := &invFakeStore{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, nil)
-	user, err := svc.Accept(context.Background(), "the-token", " Newbie ", "correct horse battery")
+	user, err := svc.Accept(context.Background(), "192.0.2.1", "the-token", " Newbie ", "correct horse battery")
 	if err != nil || user.Username != "newbie" || store.acceptHash != HashInvitationToken("the-token") || store.acceptHash == "the-token" {
 		t.Fatalf("accept = %+v, %v, hash %q", user, err, store.acceptHash)
 	}
@@ -190,18 +191,113 @@ func TestAcceptValidatesAndHashesTheToken(t *testing.T) {
 		"common password": {"t", "newbie", "123qweasdzxc"},
 		"has username":    {"t", "newbie", "my newbie phrase"},
 	} {
-		if _, err := svc.Accept(context.Background(), args[0], args[1], args[2]); !errors.Is(err, domain.ErrInvalidInput) {
+		if _, err := svc.Accept(context.Background(), "192.0.2.1", args[0], args[1], args[2]); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%s: error = %v, want ErrInvalidInput", name, err)
 		}
 	}
 	for name, token := range map[string]string{"empty": "", "huge": strings.Repeat("x", 300)} {
-		if _, err := svc.Accept(context.Background(), token, "newbie", "correct horse battery"); !errors.Is(err, domain.ErrInvitationInvalid) {
+		if _, err := svc.Accept(context.Background(), "192.0.2.1", token, "newbie", "correct horse battery"); !errors.Is(err, domain.ErrInvitationInvalid) {
 			t.Errorf("%s token: error = %v, want ErrInvitationInvalid", name, err)
 		}
 	}
 	store.acceptErr = domain.ErrInvitationInvalid
-	if _, err := svc.Accept(context.Background(), "x", "newbie", "correct horse battery"); !errors.Is(err, domain.ErrInvitationInvalid) {
+	if _, err := svc.Accept(context.Background(), "192.0.2.1", "x", "newbie", "correct horse battery"); !errors.Is(err, domain.ErrInvitationInvalid) {
 		t.Errorf("store error not passed on: %v", err)
+	}
+}
+
+// H3 (144.2): a token that is not valid costs no password hash and does not
+// reach the transaction; a valid one is hashed once.
+func TestAcceptChecksTheTokenBeforeHashing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		checkErr error
+		hashes   int
+	}{
+		"unknown, used or expired": {domain.ErrInvitationInvalid, 0},
+		"store failure":            {errors.New("database is down"), 0},
+		"valid":                    {nil, 1},
+	} {
+		store := &invFakeStore{checkErr: tc.checkErr}
+		svc := newInvSvc(t, store, &invFakeUsers{}, nil)
+		hashes := 0
+		svc.(*invitationService).hash = func([]byte, int) ([]byte, error) { hashes++; return []byte("hash"), nil }
+		_, err := svc.Accept(context.Background(), "192.0.2.1", "token", "newbie", "correct horse battery")
+		if !errors.Is(err, tc.checkErr) || hashes != tc.hashes || (store.acceptHash != "") != (tc.checkErr == nil) {
+			t.Errorf("%s: err = %v, %d hashes (want %d), accepted hash %q", name, err, hashes, tc.hashes, store.acceptHash)
+		}
+	}
+}
+
+// acceptThrottle records what the service counts.
+type acceptThrottle struct {
+	domain.LoginThrottleStore
+	until             time.Time
+	admitted, failed  []string
+	released          int
+	releasedCancelled bool
+}
+
+func (a *acceptThrottle) AdmitLogin(_ context.Context, account, _ string, _ domain.LoginThrottlePolicy, _ time.Time) (time.Time, error) {
+	a.admitted = append(a.admitted, account)
+	return a.until, nil
+}
+func (a *acceptThrottle) ReleaseLogin(ctx context.Context, _, _ string, _ time.Time) error {
+	a.released++
+	a.releasedCancelled = a.releasedCancelled || ctx.Err() != nil
+	return nil
+}
+func (a *acceptThrottle) RecordLoginFailure(ctx context.Context, f domain.LoginFailure, _ domain.LoginThrottlePolicy, _ time.Time) (int, error) {
+	if ctx.Err() == nil {
+		a.failed = append(a.failed, f.Account)
+	}
+	return len(a.failed), nil
+}
+
+func TestAcceptCountsRefusedTokensPerNetwork(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		checkErr, acceptErr error
+		password            string
+		counted             int
+	}{
+		"invalid token": {checkErr: domain.ErrInvitationInvalid, counted: 1},
+		"wrong name":    {acceptErr: domain.ErrInvitationInvalid, counted: 1},
+		"name taken":    {acceptErr: domain.ErrUserAlreadyExists, counted: 1},
+		"weak password": {password: "short"},
+		"store failure": {checkErr: errors.New("database is down")},
+		"success":       {},
+	} {
+		throttle := &acceptThrottle{}
+		svc, err := NewInvitationService(&invFakeStore{checkErr: tc.checkErr, acceptErr: tc.acceptErr}, &invFakeUsers{}, nil, "",
+			WithInvitationThrottle(throttle, domain.DefaultLoginThrottlePolicy()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		password := tc.password
+		if password == "" {
+			password = "correct horse battery"
+		}
+		// The client has hung up: the attempt is counted and released anyway.
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, _ = svc.Accept(ctx, "2001:db8::7", "token", "newbie", password)
+		if len(throttle.failed) != tc.counted || throttle.released != 1 || throttle.releasedCancelled {
+			t.Errorf("%s: counted %v (want %d), released %d", name, throttle.failed, tc.counted, throttle.released)
+		}
+		if throttle.admitted[0] != "invite-from:2001:db8::/64" {
+			t.Errorf("%s: counted under %q", name, throttle.admitted[0])
+		}
+	}
+
+	store := &invFakeStore{}
+	svc, err := NewInvitationService(store, &invFakeUsers{}, nil, "",
+		WithInvitationThrottle(&acceptThrottle{until: time.Now().Add(time.Hour)}, domain.DefaultLoginThrottlePolicy()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Accept(context.Background(), "192.0.2.1", "token", "newbie", "correct horse battery"); !errors.Is(err, domain.ErrLoginThrottled) || store.acceptHash != "" {
+		t.Errorf("a waiting network: error = %v, accepted %q", err, store.acceptHash)
 	}
 }
 

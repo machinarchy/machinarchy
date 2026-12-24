@@ -60,6 +60,19 @@ func testInvitations(t *testing.T, f *fixture) {
 		t.Errorf("unknown revoke = %v, want ErrInvitationNotFound", err)
 	}
 
+	// The check before the password hash agrees with the accept and changes nothing.
+	check := func(when, hash string, at time.Time, want error) {
+		t.Helper()
+		if err := inv.CheckInvitation(ctx, hash, at); !errors.Is(err, want) {
+			t.Errorf("check of a token that is %s = %v, want %v", when, err, want)
+		}
+	}
+	check("replaced", hashA, time.Now(), domain.ErrInvitationInvalid)
+	check("empty", "", time.Now(), domain.ErrInvitationInvalid)
+	check("expired", hashB, time.Now().Add(2*time.Hour), domain.ErrInvitationInvalid)
+	check("valid", hashB, time.Now(), nil)
+	check("valid still", hashB, time.Now(), nil)
+
 	// A taken username fails and leaves the invitation usable.
 	if _, err := inv.AcceptInvitation(ctx, hashB, "alice", "h", time.Now()); !errors.Is(err, domain.ErrUserAlreadyExists) {
 		t.Fatalf("taken username error = %v, want ErrUserAlreadyExists", err)
@@ -79,6 +92,7 @@ func testInvitations(t *testing.T, f *fixture) {
 	if _, err := inv.AcceptInvitation(ctx, hashB, "other", "h", time.Now()); !errors.Is(err, domain.ErrInvitationInvalid) {
 		t.Fatalf("reused token error = %v, want ErrInvitationInvalid", err)
 	}
+	check("used", hashB, time.Now(), domain.ErrInvitationInvalid)
 	if list, _ := inv.ListInvitations(ctx, ws); len(list) != 0 {
 		t.Fatalf("accepted invitation still listed: %+v", list)
 	}

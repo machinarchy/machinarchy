@@ -4642,6 +4642,10 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httperr.Body'
       summary: Accept an invitation
       tags:
       - Auth

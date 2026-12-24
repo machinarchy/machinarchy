@@ -22,6 +22,7 @@ type fakeInvitations struct {
 	principal domain.Principal
 	revoked   int
 	acceptArg [3]string
+	acceptIP  string
 	calls     int
 	added     [3]string
 	linkID    int
@@ -61,9 +62,9 @@ func (f *fakeInvitations) Revoke(_ context.Context, _ domain.Principal, id int) 
 	f.revoked = id
 	return f.err
 }
-func (f *fakeInvitations) Accept(_ context.Context, token, user, pass string) (*domain.User, error) {
+func (f *fakeInvitations) Accept(_ context.Context, clientIP, token, user, pass string) (*domain.User, error) {
 	f.calls++
-	f.acceptArg = [3]string{token, user, pass}
+	f.acceptArg, f.acceptIP = [3]string{token, user, pass}, clientIP
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -169,6 +170,14 @@ func TestAcceptIsPublicAndReturnsNoCredential(t *testing.T) {
 	rec := do(e, http.MethodPost, "/api/auth/invitations/accept", `{"token":"tok","username":"newbie","password":"correct horse battery"}`)
 	if rec.Code != http.StatusCreated || svc.acceptArg != [3]string{"tok", "newbie", "correct horse battery"} {
 		t.Fatalf("accept = %d %s, args %v", rec.Code, rec.Body.String(), svc.acceptArg)
+	}
+	if svc.acceptIP != "192.0.2.1" { // httptest's client
+		t.Errorf("client address = %q", svc.acceptIP)
+	}
+	waiting := do(invRouter(&fakeInvitations{err: &domain.ThrottledError{RetryAfter: 1500 * time.Millisecond}}, domain.Principal{}),
+		http.MethodPost, "/api/auth/invitations/accept", `{"token":"t","username":"u","password":"p"}`)
+	if waiting.Code != http.StatusTooManyRequests || waiting.Header().Get("Retry-After") != "2" {
+		t.Errorf("throttled = %d, Retry-After %q", waiting.Code, waiting.Header().Get("Retry-After"))
 	}
 	body := rec.Body.String()
 	if strings.Contains(body, "SECRET-HASH") || strings.Contains(strings.ToLower(body), "password") || rec.Header().Get("Cache-Control") != "no-store" {

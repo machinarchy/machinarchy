@@ -184,6 +184,10 @@ account's owner does not:
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
   login. These attempts have their own delay, which failed logins from any
   network do not set; the account limit holds for them too.
+- **Invitations and activation links:** `_IP_MAX_FAILURES` (20) refused tries to
+  accept one, from one network, make that network wait until the window ends,
+  with a valid token too. They are counted apart from failed logins, so neither
+  blocks the other. They are not audited.
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
 so every replica enforces the same limits. A network entering backoff on an

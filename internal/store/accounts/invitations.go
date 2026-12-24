@@ -168,6 +168,23 @@ func (s *Store) RevokeInvitation(ctx context.Context, workspaceID domain.Workspa
 	return nil
 }
 
+// CheckInvitation implements domain.InvitationStore. It reads one row by its
+// unique hash, so a refused token costs no password hash and no write.
+func (s *Store) CheckInvitation(ctx context.Context, tokenHash string, now time.Time) error {
+	var expires string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT expires_at FROM member_onboarding WHERE token_hash = ?`), tokenHash).Scan(&expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrInvitationInvalid
+	}
+	if err != nil {
+		return fmt.Errorf("check invitation: %w", err)
+	}
+	if expiry, err := sqldialect.ParseTime(expires); err != nil || !expiry.After(now) {
+		return domain.ErrInvitationInvalid
+	}
+	return nil
+}
+
 // AcceptInvitation turns an invitation into an account and a membership. The
 // invitation row is deleted first, in the same transaction, so two concurrent
 // redemptions of one token cannot both succeed; a taken username rolls the

@@ -288,6 +288,8 @@ it records which account and network.
 - A whole network: more than `MACHINARCHY_LOGIN_IP_MAX_FAILURES` failures from
   it in the window. Behind a proxy, check that `MACHINARCHY_TRUSTED_PROXIES` is
   set, or every client shares the proxy's address.
+- An invitation answers 429: the same number of refused tokens came from that
+  network. Accept it from another network, or wait until the window ends.
 
 ## Secrets and keys
 

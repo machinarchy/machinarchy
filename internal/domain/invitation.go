@@ -71,11 +71,6 @@ type InvitationStore interface {
 	// RevokeInvitation deletes an invitation and audits it. It returns
 	// ErrInvitationNotFound when there is none in that workspace.
 	RevokeInvitation(ctx context.Context, workspaceID WorkspaceID, id int) error
-	// AcceptInvitation consumes the invitation with the token hash and creates
-	// the account and membership with the invited role in one transaction. It
-	// returns ErrInvitationInvalid for an unknown, expired or used token and
-	// ErrUserAlreadyExists when the username or email is taken (the invitation
-	// then stays valid).
 	// AddMember creates a locked account, its membership and an activation
 	// token hash in one transaction (member.added audit event). It returns
 	// ErrUserAlreadyExists when the username or email is taken.
@@ -84,9 +79,17 @@ type InvitationStore interface {
 	// locked. It returns ErrUserNotFound for a non-member and ErrMemberActive
 	// when the account already has a password.
 	ReissueMemberLink(ctx context.Context, workspaceID WorkspaceID, userID, createdBy int, tokenHash string, expiresAt time.Time) error
-	// AcceptInvitation consumes an invitation or activation token. For an
-	// invitation it creates the account; for an activation token it sets the
-	// first password of the added member, and username must be that member's.
+	// CheckInvitation returns ErrInvitationInvalid for an unknown, expired or
+	// used invitation or activation token. It changes nothing: only
+	// AcceptInvitation decides, in its transaction.
+	CheckInvitation(ctx context.Context, tokenHash string, now time.Time) error
+	// AcceptInvitation consumes an invitation or activation token in one
+	// transaction. For an invitation it creates the account and membership with
+	// the invited role; for an activation token it sets the first password of
+	// the added member, and username must be that member's. It returns
+	// ErrInvitationInvalid for an unknown, expired or used token and
+	// ErrUserAlreadyExists when the username or email is taken (the invitation
+	// then stays valid).
 	AcceptInvitation(ctx context.Context, tokenHash, username, passwordHash string, now time.Time) (*User, error)
 }
 
@@ -143,6 +146,8 @@ type InvitationService interface {
 	// ReissueLink issues a new token for a member who has not activated yet; the
 	// old one stops working. It refuses an account that already has a password.
 	ReissueLink(ctx context.Context, principal Principal, userID int) (*MemberLink, error)
-	// Accept redeems a token; it needs no principal.
-	Accept(ctx context.Context, token, username, password string) (*User, error)
+	// Accept redeems a token; it needs no principal. Refused tokens count
+	// against the network of clientIP; past the limit it returns a
+	// *ThrottledError, whatever the token.
+	Accept(ctx context.Context, clientIP, token, username, password string) (*User, error)
 }

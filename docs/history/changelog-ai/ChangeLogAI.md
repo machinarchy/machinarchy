@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A wrong invitation token is cheap to refuse and is limited per network
+
+- **Fixed (API):** `POST /api/auth/invitations/accept` hashed the password (about 0.1 s of CPU) before it looked at the token, so anyone could make the server work with made-up tokens (finding H3 of the check of 2026-12-23). The token is now looked up first; the check inside the transaction stays. Activation links use the same path. Unknown, used and expired tokens still get the same answer.
+- **New limit:** `MACHINARCHY_LOGIN_IP_MAX_FAILURES` (20) refused tries from one client network within the window make it wait: 429 with `Retry-After`, with a valid token too. A taken username counts as a refused try. The count is kept in the database apart from failed logins, so neither blocks the other. No migration.
+- **Known limit:** people behind one shared address share the count, so junk tokens from there delay their invitations until the window ends (15 minutes). The refusals are not audited.
+- **Affects:** `internal/service/invitation_service.go`, `internal/store/accounts/invitations.go`, the members API and its spec, `docs/operator/` (settings, runbook), ADR-060.
+- **Checks:** the end-to-end test of the limit failed first. `go test -race` on the service, domain, store and HTTP packages and on the sign-in, member and invitation tests of bootstrap; the store tests on PostgreSQL 16; bootstrap, CLI and `go test ./docs/`; golangci-lint passed. The architecture tests passed on a copy of the tree without other worktrees. The diff was read for security in the same session, not by a second reviewer. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — Junk calls no longer block agents that share an address
 
 - **Fixed (agent gateway):** every agent gRPC call counted against its address (20 a second) before the caller was known, so junk calls from a shared address refused the agents behind it, and a fleet of 500 went over the limit by itself (finding G2 and #8 of the reviews of 2026-12-23). A verified agent now has its own limit for each kind of call. Only calls without a verified agent count against the connection and the address, and a call is refused when both are spent.
