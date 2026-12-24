@@ -5,7 +5,7 @@
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
 .PHONY: test test-short test-race test-postgres test-ha test-soak test-ssh-reliability coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
-.PHONY: verify verify-full ci build-cli-cross lint-workflows
+.PHONY: verify verify-full ci build-cli-cross lint-workflows api-compat test-api-compat
 
 ##@ Code quality
 fmt: ## Format Go source files
@@ -50,12 +50,21 @@ lint-workflows: ## Lint .github with actionlint and zizmor (.github/zizmor.yml)
 	$(GO) run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 	$(ZIZMOR) --offline .github/
 
+# Pinned; raise by hand. The Go module proxy's checksum database verifies it.
+OASDIFF_VERSION ?= v1.46.0
+
+api-compat: ## Fail if API clients of the last release would break (BASE, PR_TITLE; needs jq)
+	OASDIFF_VERSION=$(OASDIFF_VERSION) ./scripts/api/check-compat.sh
+
 ##@ Testing
 test-hooks: ## Test the Git and Claude Code hooks and the change log rotation (needs jq)
 	bash scripts/dev/test-claude-guard.sh
 	bash scripts/dev/test-claude-gofmt.sh
 	bash scripts/dev/test-githooks.sh
 	bash scripts/dev/test-rotate-changelog.sh
+
+test-api-compat: ## Test the API compatibility check (needs jq)
+	OASDIFF_VERSION=$(OASDIFF_VERSION) bash scripts/api/test-check-compat.sh
 
 test: ## Run all Go tests
 	$(GO) test -count=1 ./...

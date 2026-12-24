@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A pull request that breaks API clients must say so
+
+- **Added (CI):** the job `api-compat` compares `docs/api/swagger.json` with the last release (`make api-compat`, oasdiff v1.46.0, pinned). A removed route, parameter, field or status code, a new required parameter and a changed type fail; an addition passes. A break that is meant passes when the pull request title has `!` before the colon (ADR-101). What an earlier pull request broke since the release is not reported again. `ci-gate` needs the job.
+- **Why the conversion:** oasdiff reads only OpenAPI 3. Given our Swagger 2.0 file it reported nothing for a removed response field, so `scripts/api/openapi3.jq` converts both files first and refuses words it does not know.
+- **Known limits:** it compares descriptions, not servers. `api-compat` finds the last release by the newest `v*` tag the base branch contains.
+- **Upgrade notes:** clients generated from the old description have to be generated again (previous entry); the pull request with that change therefore needs `!` in its title.
+- **Affects:** `.github/workflows/ci.yml`, `mk/checks.mk`, `scripts/api/`, `CONTRIBUTING.md`, `.github/WORKFLOWS.md`, ADR-101, upgrade notes.
+- **Checks:** `make test-api-compat` (15 cases). On a throwaway clone with merge commits as CI makes them: a pull request that removes a route and a field failed, the same kind with `!` passed, an addition passed. `make lint-workflows`, `shellcheck`, `fmt-check`, `tidy-check`, `vet`, `lint`, `vuln`, `test-hooks` and `smoke`; the web tests; the race tests of every Go package with SQLite and PostgreSQL 16 (`TestRestoreExercise` only through `scripts/db/test-postgres.sh`, because the local `pg_dump` is older than the server); the end-to-end tests with the real agent on database and NATS delivery. The job itself has not run on GitHub yet. RabbitMQ, the systemd containers, the SSH fact comparison (Linux only) and `make test-ha` were not run.
+
 ## 2026-12-24 — The API description says what the handlers do
 
 - **Fixed (API description):** publishing and rolling back the runtime configuration answer 201 or 202, not 200; deleting a host reads `confirmEnvironment`; 413 and 415 stand on every route with a body, 429 with `Retry-After` on every route under `/api` except the version (finding H3 of the internal review of 2026-12-23). The bodies and answers of the runtime configuration and secret routes have their real types; four lists were described as objects.

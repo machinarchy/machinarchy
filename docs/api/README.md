@@ -15,6 +15,8 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 - `TestOpenAPISpecMatchesHandlers` reads the source of every handler and fails
   when the success codes or query parameters differ from the description, or
   when 413, 415, 429 with `Retry-After`, or `Location` on a 202 is missing.
+- `make api-compat` compares it with the last release; see
+  [CONTRIBUTING.md](../../CONTRIBUTING.md).
 - For a guided tour of the API through the CLI, see
   [the CLI user guide](../user/user-full-guide.md).
 

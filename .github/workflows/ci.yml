@@ -141,6 +141,48 @@ jobs:
       - name: Check Markdown links
         run: go test ./docs/
 
+  # A change that breaks clients of the last release must say so in its title
+  # (ADR-101). The title is read when the job runs, so after a new title it is
+  # enough to run this job again.
+  api-compat:
+    name: API clients keep working
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout the merge commit, its history and the release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Compare the API description with the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)"
+          export PR_TITLE
+          # HEAD is the pull request merge commit; HEAD^1 is the base branch.
+          make api-compat BASE=HEAD^1
+
+      - name: Test the comparison when it changed
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- scripts/api mk/checks.mk; then
+            echo "The comparison did not change."
+          else
+            make test-api-compat
+          fi
+
   # Every push runs every check, the merge of a Release Please pull request too:
   # that pull request changes only the changelog and the manifest, so the
   # release commit is tested here and nowhere else.
@@ -713,7 +755,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [changes, docs, checks, test, coverage, security, images, real-hosts]
+    needs: [changes, docs, api-compat, checks, test, coverage, security, images, real-hosts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

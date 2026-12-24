@@ -101,6 +101,12 @@ beside `machinarchy/`.
   - `docs`: only on those pull requests, runs
     `go test ./docs/` (broken relative links and anchors, and pages that
     `docs/README.md` does not lead to). Otherwise `test` runs it.
+  - `api-compat`: on every pull request, `make api-compat` compares
+    `docs/api/swagger.json` with the last release. A removed route, parameter,
+    field or status code fails unless the pull request title has `!` before the
+    colon (`feat!: …`). The title is read when the job runs: after changing it,
+    run the failed job again. The tool is `OASDIFF_VERSION` in `mk/checks.mk`;
+    raise it by hand.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
   - On `main`, after those checks and `ha`: Release Please (see "Releases"),
@@ -161,8 +167,8 @@ to bring them back, revert the commit "ci: remove the alpha and beta release
 channels" and create both branches from `main`.
 
 **Set up once:** protect `main` (one required, up-to-date check, `ci-gate`,
-which needs `changes`, `docs`, `checks`, `test`, `coverage`, `security`,
-`images` and `real-hosts`; no force pushes). Never require a job that runs only
+which needs `changes`, `docs`, `api-compat`, `checks`, `test`, `coverage`,
+`security`, `images` and `real-hosts`; no force pushes). Never require a job that runs only
 on a push (`ha`, release, image publish, scan, sign) or only on some pull
 requests: it would never report and block every pull request. A job added to the
 pull request checks goes into `needs` of `ci-gate`. Release merges rely on this
