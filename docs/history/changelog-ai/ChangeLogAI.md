@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Old drift checks without a finding are deleted too
+
+- **Fixed (retention, ADR-119 §1):** drift checks from before the upgrade have no recorded finding. When an assignment got no newly settled check afterwards (for example because its mode no longer detects), none of its old checks, plans and runs was ever deleted. An ended check without a finding now counts as `found` here as well, so all but the last that ended go at their age.
+- **Unchanged:** the last ended check, a running one, and one that an older server recorded without its plan stay. No migration, no setting.
+- **Affects:** `internal/store/resources/configs/work_retention.go` and its contract tests.
+- **Checks:** the new contract test failed first on SQLite. Passed: the store tests with the race detector on SQLite and PostgreSQL 16; `go test -race` on service, jobs and docs; `golangci-lint` and `go vet` on the store. Not run: `make test-ha`, e2e, and a measurement of the changed query on a large database.
+
 ## 2026-12-24 — Phases 147, 142 and the rest of 130 and 141 are merged into `ai/new-next`
 
 - **Merged:** 147.1 to 147.4 (safe retries, API description), 128.4b to 128.4d (a cancel before commands of other operations), 112.6 (`hosts import`), and as copied commits 119.1 and 141.1 (names of runs, a template from a run), because the rest of phase 141 is in 0.53.0. Their entries are below.

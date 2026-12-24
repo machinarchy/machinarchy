@@ -58,9 +58,14 @@ var OldWorkQueries = map[resource.WorkKind]string{
 
 const (
 	// laterCheck is a check of the same assignment that started after c and
-	// has ended. Without one, c is the latest that ended, or newer than it.
+	// has ended. Without one, c is the latest that ended, or newer than it. A
+	// check without a finding, such as one from before findings were recorded,
+	// has ended when no Operation of its plan is unfinished; one without a
+	// known plan may still run.
 	laterCheck = `(SELECT 1 FROM config_reconciliations l WHERE l.workspace_id = c.workspace_id
-		AND l.assignment_id = c.assignment_id AND l.started_at > c.started_at AND l.finding <> '')`
+		AND l.assignment_id = c.assignment_id AND l.started_at > c.started_at
+		AND (l.finding <> '' OR (l.plan_id <> '' AND NOT EXISTS (SELECT 1 FROM config_plan_operations lp
+			JOIN operations lo ON lo.id = lp.operation_id WHERE lp.plan_id = l.plan_id AND lo.finished_at IS NULL))))`
 	// planIsQuiet: p is the plan of a check that found nothing, and nothing
 	// was applied from it.
 	planIsQuiet = `(EXISTS (SELECT 1 FROM config_reconciliations c WHERE c.plan_id = p.id AND c.plan_id <> '' AND c.finding = 'clean')

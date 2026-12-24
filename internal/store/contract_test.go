@@ -222,6 +222,7 @@ var contractTests = []struct {
 	{"what drift checks found", testConfigFindings},
 	{"upgrade to work retention", testUpgradeWorkRetention},
 	{"old quiet checks are deleted", testDeleteQuietChecks},
+	{"old checks without a finding are deleted", testDeleteUnmarkedChecks},
 	{"old plans are deleted", testDeletePlans},
 	{"old workflow runs are deleted", testDeleteWorkflowRuns},
 	{"old plans of deleted assignments are deleted", testDeletePlanHistory},

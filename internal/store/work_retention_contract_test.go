@@ -281,6 +281,38 @@ func testDeleteQuietChecks(t *testing.T, f *fixture) {
 	w.wantNoLooseEnds()
 }
 
+// Checks from before findings were recorded count as found, also when their
+// assignment was never checked again: all go but the last that ended.
+func testDeleteUnmarkedChecks(t *testing.T, f *fixture) {
+	w := newOldWork(t, f, "unmarked-checks")
+	a := w.assignment("a")
+	w.check("a1", a, resource.FindingFound, -29, -28)
+	w.check("a2", a, resource.FindingFound, -19, -18)
+	w.check("a3-last", a, resource.FindingFound, -9, -8)
+	// A later check that still runs is not the last that ended.
+	b := w.assignment("b")
+	w.check("b1", b, resource.FindingFound, -29, -28)
+	w.check("b2-last", b, resource.FindingFound, -19, -18)
+	w.check("b3-running", b, "", -9, 0)
+	// Nor is one that an older server recorded without its plan: it may run.
+	c := w.assignment("c")
+	w.check("c1-last", c, resource.FindingFound, -19, -18)
+	w.check("c2-unlinked", c, "", -9, 0)
+	w.exec(`UPDATE config_reconciliations SET finding='', ended_at=''`)
+	w.exec(`UPDATE config_reconciliations SET plan_id='' WHERE id='c2-unlinked'`)
+
+	w.sweep(1, resource.WorkQuietChecks)
+	if got := len(w.left("config_reconciliations")); got != 8 {
+		t.Errorf("%d checks left after the sweep of quiet ones, want all 8", got)
+	}
+	got := w.sweep(1, resource.WorkPlans)
+	if got.Checks != 3 || got.Plans != 3 || got.Operations != 3 {
+		t.Errorf("deleted %+v, want 3 checks with 3 plans and 3 runs", got)
+	}
+	w.wantLeft("config_reconciliations", "a3-last", "b2-last", "b3-running", "c1-last", "c2-unlinked")
+	w.wantNoLooseEnds()
+}
+
 func testDeletePlans(t *testing.T, f *fixture) {
 	w := newOldWork(t, f, "old-plans")
 	old := func(id string) string { return w.run(id, w.at(-5), nil) }
