@@ -17,7 +17,8 @@ const pathContent = "managed-by-the-path-test"
 // or the Hosts' agents), with the root executor service making the changes: a
 // plan, a rollout with a canary (a batch of one host, then the other), drift found by
 // the periodic check in detect mode, and enforce mode putting it back. The
-// controller needs MACHINARCHY_DRIFT_CHECK_INTERVAL=1m for the last two.
+// controller needs MACHINARCHY_DRIFT_CHECK_INTERVAL=1m for the last two. The
+// Hosts allow what the server prints for the assignment, and nothing more.
 func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID string, hosts ...rootExecutorHost) {
 	t.Helper()
 	call := func(method, path string, body any, want int, out any) {
@@ -27,7 +28,7 @@ func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID st
 		}
 	}
 	for _, h := range hosts {
-		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' >>/etc/machinarchy/executor/allow")
+		h.sh(t, "install -d -m 0755 /etc/myapp")
 	}
 	file := func(h rootExecutorHost) string { return h.sh(t, "cat /etc/myapp/path.conf 2>/dev/null || true") }
 
@@ -43,6 +44,7 @@ func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID st
 			"mode": mode, "targets": targets, "maxTargets": 2}
 	}
 	call("POST", "config-assignments", assignmentBody("detect"), 201, &assignment)
+	allowOnlyPrinted(t, client, assignment.ID, hosts...)
 
 	// Plan: both Hosts differ, neither is changed.
 	var plan service.ConfigPlanView

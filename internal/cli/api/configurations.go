@@ -57,6 +57,8 @@ type ConfigurationClient interface {
 	// GetConfigAssignmentDrift and GetHostDrift read what the periodic drift
 	// checks found (vision F1).
 	GetConfigAssignmentDrift(ctx context.Context, assignment string) (*ConfigDrift, error)
+	// GetConfigAllowList reads what the hosts of an assignment must allow.
+	GetConfigAllowList(ctx context.Context, assignment string) (*ConfigAllowList, error)
 	GetHostDrift(ctx context.Context, host string) (*HostDrift, error)
 	// ExplainHost and ExplainConfigItem say why a Host, or one item of an
 	// assignment, is as it is (vision H1).

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `assignments allow-list` prints what a host must allow (M2, first part)
+
+- **What:** `machinarchy assignments allow-list NAME` prints the lines the hosts of an assignment need in `/etc/machinarchy/executor/allow`, one per task and item, and the group lines of `user` items. `GET /api/v1/managed/config-assignments/{id}/allow-list` gives the same to readers. A plan or apply that a host refuses names the command, and so does the explanation of `task_not_allowed_on_host`.
+- **Why:** nothing in the product said which lines a configuration needs, so the first plan failed on every new host.
+- **Limits:** the server still cannot write the list (M6). Groups that a host would take away from an account are not in the document, so the command says that they need lines and cannot name them.
+- **Affects:** `internal/domain/resource`, `internal/service`, the v1 API, `internal/cli`, `docs/user/commands.md`, `docs/operator/`.
+- **Checks:** on Linux: `go test` for the domain, service, bootstrap, CLI and docs packages; the end-to-end test of the root executor on systemd containers. There the hosts had only the printed lines: one item of every type went from refused to compliant, and the whole configuration path ran, over SSH and through agents. `golangci-lint`, `make api-docs`, and by hand against a local server. Not run: HA, RabbitMQ, hosts that are not containers, and the web tests (no web code changed).
+
 ## 2026-12-24 — ADR-121 and D30 are accepted
 
 - **What:** the owner accepted change control as the product (ADR-121) and stage M, and decided D30: approving becomes a role of its own, and an account that the requester added or promoted waits 7 days before it may approve that person's changes, except on the first day of a new server. D29, D31 and D32 stay open. Nothing of D30 is built; its own ADR comes with M1.

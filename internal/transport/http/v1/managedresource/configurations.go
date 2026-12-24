@@ -341,6 +341,24 @@ func (h *Handler) GetConfigAssignment(c echo.Context) error {
 	})
 }
 
+// @Summary Get what hosts must allow for a config assignment
+// @Description The lines each matched host needs in /etc/machinarchy/executor/allow before the root executor checks and applies the pinned revision there: one per task, item type and exact target. The host's owner adds them; the controller never writes them. usersWithUnknownGroups lists accounts that may lose groups only the host knows, each of which also needs a line. Needs inventory:read and operations:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 200 {object} service.ConfigAllowListView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/allow-list [get]
+func (h *Handler) GetConfigAllowList(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigAllowListView, error) {
+		return h.assignments.GetConfigAllowList(ctx, p, c.Param("id"))
+	})
+}
+
 // @Summary Replace a config assignment
 // @Description The name is immutable and the caller becomes the last editor. The same checks as a create apply; replacing a revision with secret references also needs an owner session.
 // @Tags Managed

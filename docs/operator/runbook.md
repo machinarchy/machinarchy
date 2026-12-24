@@ -117,7 +117,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 |---|---|
 | `privileged_executor_missing` | The host has no root executor service |
 | `privileged_executor_denied` | The agent or login user is not in `machinarchy-exec` |
-| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task |
+| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task. For a configuration, add the lines that `machinarchy assignments allow-list NAME` prints |
 | `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
 | `wrong_target` | The service's `host-id` is not this host's ID |
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
@@ -243,7 +243,7 @@ it may have run, in full or in part. After several tries of a run
 | `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
 | `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
 | `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
-| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. For a configuration, assignments allow-list prints the lines. |
 | `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
 | `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
 | `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |

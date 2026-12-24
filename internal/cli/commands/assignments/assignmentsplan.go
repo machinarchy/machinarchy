@@ -344,7 +344,9 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		sanitize.Line(assignment), plan.Revision, shared.ScheduleTime(plan.CreatedAt)))
 
 	totals := map[string]int{}
+	refused := false
 	for _, host := range plan.Hosts {
+		refused = refused || host.ErrorClass == taskNotAllowed
 		state := sanitize.Line(host.State)
 		if host.ErrorClass != "" {
 			state += ": " + sanitize.Line(host.ErrorClass)
@@ -353,6 +355,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		shared.WriteLine(out, sanitize.Line(host.Name)+"  "+state)
 		for _, item := range host.Items {
 			totals[shared.WritePlanItem(out, item)]++
+			refused = refused || itemNotAllowed(item.Error)
 		}
 	}
 
@@ -364,6 +367,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	}
 	shared.WriteLine(out, "")
 	shared.WriteLine(out, fmt.Sprintf("Hosts: %d. Items: %s.", len(plan.Hosts), shared.ValueOrDash(strings.Join(counts, ", "))))
+	writeAllowListHint(out, refused, assignment)
 	writePlanPolicies(out, plan.ConfigPolicies)
 	writePlanImpact(out, plan.Impact)
 	switch {

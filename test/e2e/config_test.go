@@ -240,6 +240,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 			t.Fatalf("a stale apply wrote %q", got)
 		}
 	}
+	testPrintedAllowList(t, client, sshID, agentID, hosts...)
 }
 
 // testConfigPlan plans an assignment through the API, requiring the same

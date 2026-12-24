@@ -96,6 +96,7 @@ type configAssignmentService interface {
 	CreateConfigAssignment(ctx context.Context, principal domain.Principal, name string,
 		spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error)
 	DeleteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error
+	GetConfigAllowList(ctx context.Context, principal domain.Principal, ref string) (*service.ConfigAllowListView, error)
 	GetConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigAssignment, error)
 	ListConfigAssignments(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigAssignment], error)
 	PromoteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID,

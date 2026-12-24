@@ -228,7 +228,8 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 `exec.run` allows any command as root and the controller does not submit it as
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
-(`config.apply file /etc/myapp/`, see the agent repository's systemd guide).
+(`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
+`machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
 `hosts prepare` cannot write such lines and replaces the list on every run.
 
 #### Preparing an SSH host

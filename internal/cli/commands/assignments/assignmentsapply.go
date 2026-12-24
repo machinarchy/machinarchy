@@ -362,8 +362,9 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 		sanitize.Line(apply.AssignmentID), apply.Revision, shared.ScheduleTime(apply.CreatedAt)))
 
 	totals := map[string]int{}
-	unknown := false
+	unknown, refused := false, false
 	for _, host := range apply.Hosts {
+		refused = refused || host.ErrorClass == taskNotAllowed
 		state := sanitize.Line(host.State)
 		if host.ErrorClass != "" {
 			state += ": " + sanitize.Line(host.ErrorClass)
@@ -373,6 +374,7 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 		shared.WriteLine(out, sanitize.Line(host.Name)+"  "+state)
 		for _, item := range host.Items {
 			totals[shared.WriteApplyItem(out, item)]++
+			refused = refused || itemNotAllowed(item.Error)
 		}
 	}
 
@@ -384,6 +386,7 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 	}
 	shared.WriteLine(out, "")
 	shared.WriteLine(out, fmt.Sprintf("Hosts: %d. Items: %s.", len(apply.Hosts), shared.ValueOrDash(strings.Join(counts, ", "))))
+	writeAllowListHint(out, refused, apply.AssignmentID)
 	switch {
 	case apply.State == shared.ApplyExpired:
 		shared.WriteLine(out, "Output retention cleared results. Request a new plan to see the hosts.")

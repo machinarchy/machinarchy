@@ -395,6 +395,7 @@ machinarchy assignments show web-motd
 machinarchy assignments update web-motd --revision 2       # what you do not name stays
 machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
 machinarchy assignments delete web-motd
+machinarchy assignments allow-list web-motd                # the lines each host must allow first
 machinarchy assignments plan web-motd                      # observe the hosts; changes none
 machinarchy assignments plan --id PLAN-ID                  # read it again
 machinarchy assignments plans web-motd                     # list its plans
@@ -431,6 +432,26 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 
 **Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
 
+### What a host must allow
+
+A host checks and changes nothing that its own list, `/etc/machinarchy/executor/allow`, does not name. The server cannot change that list for a configuration, so somebody with root on the host adds the lines. `machinarchy assignments allow-list NAME` prints them:
+
+```console
+$ machinarchy assignments allow-list web-motd
+Assignment web-motd, revision 1, matches 2 hosts: web-01, web-02.
+Add these lines as root to /etc/machinarchy/executor/allow on each host:
+
+config.observe file /etc/motd
+config.apply file /etc/motd
+```
+
+- Every host of an assignment needs the same lines: one per item to check it (`config.observe`) and one to change it (`config.apply`). Leave the `config.apply` lines out on a host that may be checked only.
+- Only the lines go to standard output, so they can be piped to a host. `-o json` adds the hosts by ID.
+- The command names each item exactly. A line for a whole directory, such as `config.apply file /etc/myapp/`, also works and allows more.
+- A `user` item with `group` or `groups`, or one that removes the account, may also take groups away that only the host knows. The command says so; each of those groups needs its own `config.apply group NAME`.
+- Run it again when the assignment moves to a revision with other items. A plan or apply that a host refuses names the command. `hosts prepare` empties the list of these lines each time it runs.
+- It sends nothing to a host and needs `inventory:read` and `operations:read`. The API is `GET /api/v1/managed/config-assignments/{id}/allow-list`.
+
 ### Planning an assignment
 
 `machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`. `machinarchy assignments plans [NAME]` lists plans, newest first, with how many items and hosts each covers and whether it was applied (`inventory:read`, `operations:read`); the API is `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; counts only, no hosts, items or changes). The applies of a plan, older ones included, are in its provenance (`machinarchy trace plan PLAN-ID`).
@@ -459,7 +480,7 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 | `hosts[].state` | `pending`, `observed`, or `failed` with `errorClass` (for example `task_not_allowed_on_host`) |
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
-- Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
+- Each host needs the [root executor service](../operator/execution.md) and the lines of [its allow list](#what-a-host-must-allow), such as `config.observe file /etc/myapp/`.
 - Items are `file`, `directory`, [`package`](#package-items), [`service`](#service-items), [`user` or `group`](#user-and-group-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
 - `directory` items need allow-list lines of their own, such as `config.observe directory /srv/app` (a prefix ending in `/` does not cover the directory itself), and a root executor service of 0.8.0 or later; an older one fails the item.
 - Items are not ordered: a `file` item inside a directory that the same configuration creates fails with `precondition_failed` until the directory exists, so it takes a second plan and apply.
@@ -531,7 +552,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 - An apply is one or more runs: hosts with the same changes share one. Cancel with `machinarchy run ID --cancel`. A host cancelled after the task was sent has an unknown outcome and no item results.
 - A failed item does not stop the others, except the items that `requires` it (see [Item order](#item-order)). It fails its host's target (`items_failed`).
-- The host's allow list needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
+- The host's [allow list](#what-a-host-must-allow) needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
 - The approval policy counts every host of the apply. A held apply is approved one run at a time, and cannot be approved once the assignment changed.
 
 ### Rolling out in batches

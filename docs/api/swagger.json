@@ -1873,6 +1873,64 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/allow-list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The lines each matched host needs in /etc/machinarchy/executor/allow before the root executor checks and applies the pinned revision there: one per task, item type and exact target. The host's owner adds them; the controller never writes them. usersWithUnknownGroups lists accounts that may lose groups only the host knows, each of which also needs a line. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get what hosts must allow for a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigAllowListView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments/{id}/approval": {
             "post": {
                 "security": [
@@ -15101,6 +15159,52 @@
                 },
                 "pack": {
                     "type": "string"
+                }
+            }
+        },
+        "service.ConfigAllowListHost": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigAllowListView": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "description": "Hosts are those the assignment matches now.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigAllowListHost"
+                    }
+                },
+                "lines": {
+                    "description": "Lines go into /etc/machinarchy/executor/allow on each Host, written there\nby its owner. The controller never changes that file for a configuration.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "usersWithUnknownGroups": {
+                    "description": "UsersWithUnknownGroups are accounts that may lose groups only the Host\nknows. Each such group also needs a line: config.apply group NAME.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
