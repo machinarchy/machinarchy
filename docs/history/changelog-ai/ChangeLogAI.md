@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A request that panics or is too large is logged and counted
+
+- **Fixed (API):** a request that panicked or declared a body over the limit was in no request log and no HTTP metric, so the rate of 5xx answers missed panics (finding 6 of the internal review of 2026-12-23). One over the limit also had no request ID, no security headers and no CORS headers. Panics are now caught, and the body limit is checked, inside the middleware that logs and counts. The limit still holds before a body is read.
+- **Changed (API, Control Manager health listener):** a panic is logged through the server's own logger with level `ERROR`, the request ID and the stack, not by Echo's logger without a level. Only the type of the panic's value is logged, because the value can quote the request; errors of the Go runtime are logged in full. The answer is always a 500 without detail, also when the value is an HTTP error with its own status.
+- **Known limits:** a panic after the answer began is logged and counted as 500, but the client keeps the status it already got. The Control Manager's health listener has no HTTP request metrics, as before.
+- **Affects:** `internal/transport/http/` (`server.go`, `middleware/recover.go`), runbook.
+- **Checks:** the new test on the full server failed first. `go test -race` on the HTTP packages and on the bootstrap package with SQLite; golangci-lint on both; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. PostgreSQL tests, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — An agent command that cannot be prepared waits before the next try
 
 - **Fixed (agent gateway):** a command whose Operation or secrets could not be read was tried again at once until it expired, with database reads and a warning each time (finding 5 of the internal review of 2026-12-23: 325 tries in 4 s on SQLite). It now waits 1 s, then twice as long each time up to 30 s, or until it expires. The commands behind it wait too, so order is kept; other agents are not held back. The warning says when the next try is (`retry_in`). No migration, no setting.

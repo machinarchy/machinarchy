@@ -58,6 +58,13 @@ something in front of it answered instead.
    (`controlManager.workers`) for a long time means hosts are slow or hanging; compare with
    `target_duration_seconds` and each Operation's `timeoutSeconds`.
 
+## The API answers 500
+
+`machinarchy_http_requests_total{status="500"}` rises. Find the request in the
+API log by its `request_id` field; the entry with level `ERROR` has the cause.
+`http request panicked` is a bug: only that request failed, and the log has
+the stack under `stack`. File it with the log.
+
 ## Operations end Interrupted
 
 - Reason `worker_stopped`: the process stopped while a command ran. The
