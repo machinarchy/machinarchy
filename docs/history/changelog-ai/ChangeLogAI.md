@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A command that NATS gave up on is counted (147.20)
+
+- **Added (NATS engine):** `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` counts commands that NATS stops offering after 20 deliveries that failed on the server, for example because the command could not be signed. The log names the agent and the command; the metric does not.
+- **Found by reading the code:** the relay does not publish such a command again. Its row stays in the database and ends as expired, and the agent's next command follows. That is unchanged.
+- **Known limit:** the server that fails the last delivery counts it. One that stops during that delivery does not. The notices of NATS itself would cover this, but need one more permission for the NATS user of existing installations.
+- **Affects:** `internal/broker/nats/`, `internal/bootstrap/broker.go`, `internal/bootstrap/agents.go`, `docs/operator/observability.md`.
+- **Checks:** the new test fails when the count is taken out. Passed: `go test -race` on the NATS adapter with its contract tests, and on the broker and delivery tests of bootstrap; `golangci-lint` on both; `go test ./docs/`.
+
 ## 2026-12-25 — A RabbitMQ that does not answer does not stop delivery (147.5)
 
 - **Fixed (RabbitMQ engine):** the relay waited for the broker's confirmation without a time limit and held a lock. A RabbitMQ short of memory or disk therefore stopped every publish, and also new agents and commands already in the queues, because all shared one connection. One row now has 5 seconds, with both brokers; then the agent's rows wait for the next try and other agents go on. Publishing has a connection of its own, so queued commands and acknowledgements go on while RabbitMQ blocks publishers.

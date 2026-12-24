@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/nats-io/nats.go"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/broker"
 	natsbroker "github.com/machinarchy/machinarchy/internal/broker/nats"
@@ -22,12 +23,12 @@ import (
 
 // newDelivery builds the delivery engine: from the database, or through the
 // broker MACHINARCHY_BROKER_ENGINE names (ADR-082).
-func newDelivery(cfg bootconfig.AgentGatewayConfig, rows resource.AgentDeliveryRepository,
+func newDelivery(cfg bootconfig.AgentGatewayConfig, rows resource.AgentDeliveryRepository, registerer prometheus.Registerer,
 	listen func(context.Context, func(string))) (delivery.Delivery, error) {
 	if cfg.Broker.Engine == "" {
 		return database.New(database.Config{Rows: rows, Listen: listen, Logger: slog.Default()})
 	}
-	bus, err := newBroker(cfg)
+	bus, err := newBroker(cfg, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -35,10 +36,10 @@ func newDelivery(cfg bootconfig.AgentGatewayConfig, rows resource.AgentDeliveryR
 }
 
 // newBroker builds the broker selected by MACHINARCHY_BROKER_ENGINE.
-func newBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
+func newBroker(cfg bootconfig.AgentGatewayConfig, registerer prometheus.Registerer) (broker.Broker, error) {
 	switch cfg.Broker.Engine {
 	case bootconfig.BrokerNATS:
-		return newNATSBroker(cfg)
+		return newNATSBroker(cfg, registerer)
 	case bootconfig.BrokerRabbitMQ:
 		return newRabbitMQBroker(cfg.Broker.RabbitMQ)
 	default:
@@ -46,7 +47,7 @@ func newBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
 	}
 }
 
-func newNATSBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
+func newNATSBroker(cfg bootconfig.AgentGatewayConfig, registerer prometheus.Registerer) (broker.Broker, error) {
 	n := cfg.Broker.NATS
 	var options []nats.Option
 	if n.CredentialsFile != "" {
@@ -58,7 +59,7 @@ func newNATSBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
 	if n.CertFile != "" {
 		options = append(options, nats.ClientCert(n.CertFile, n.KeyFile))
 	}
-	return natsbroker.New(natsbroker.Config{URL: n.URL, Options: options, Logger: slog.Default()})
+	return natsbroker.New(natsbroker.Config{URL: n.URL, Options: options, Logger: slog.Default(), Registerer: registerer})
 }
 
 func newRabbitMQBroker(r bootconfig.RabbitMQConfig) (broker.Broker, error) {

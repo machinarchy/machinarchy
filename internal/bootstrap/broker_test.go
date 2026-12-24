@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/machinarchy/machinarchy/internal/broker"
 	natsbroker "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq"
@@ -24,13 +26,13 @@ func TestNewBrokerSelectsTheEngine(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			b, err := newBroker(bootconfig.AgentGatewayConfig{Broker: tc.cfg})
+			b, err := newBroker(bootconfig.AgentGatewayConfig{Broker: tc.cfg}, nil)
 			if err != nil || !tc.want(b) {
 				t.Fatalf("newBroker = %T, %v", b, err)
 			}
 		})
 	}
-	if _, err := newBroker(bootconfig.AgentGatewayConfig{Broker: bootconfig.BrokerConfig{Engine: "kafka"}}); err == nil {
+	if _, err := newBroker(bootconfig.AgentGatewayConfig{Broker: bootconfig.BrokerConfig{Engine: "kafka"}}, nil); err == nil {
 		t.Fatal("unknown engine accepted")
 	}
 	bad := filepath.Join(t.TempDir(), "ca.pem")
@@ -38,7 +40,7 @@ func TestNewBrokerSelectsTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := newBroker(bootconfig.AgentGatewayConfig{Broker: bootconfig.BrokerConfig{Engine: bootconfig.BrokerRabbitMQ,
-		RabbitMQ: bootconfig.RabbitMQConfig{URL: "amqps://mq:5671", CAFile: bad}}}); err == nil {
+		RabbitMQ: bootconfig.RabbitMQConfig{URL: "amqps://mq:5671", CAFile: bad}}}, nil); err == nil {
 		t.Fatal("a CA file without a certificate was accepted")
 	}
 }
@@ -59,12 +61,12 @@ func TestNewDeliverySelectsTheEngine(t *testing.T) {
 		"nats":     {Engine: bootconfig.BrokerNATS, NATS: bootconfig.NATSConfig{URL: "nats://127.0.0.1:4222"}},
 		"rabbitmq": {Engine: bootconfig.BrokerRabbitMQ, RabbitMQ: bootconfig.RabbitMQConfig{URL: "amqp://127.0.0.1:5672"}},
 	} {
-		d, err := newDelivery(bootconfig.AgentGatewayConfig{Broker: cfg}, rows, nil)
+		d, err := newDelivery(bootconfig.AgentGatewayConfig{Broker: cfg}, rows, prometheus.NewRegistry(), nil)
 		if err != nil || d.Name() != want {
 			t.Fatalf("newDelivery(%q) = %v, %v", want, d, err)
 		}
 	}
-	if _, err := newDelivery(bootconfig.AgentGatewayConfig{Broker: bootconfig.BrokerConfig{Engine: "memory"}}, rows, nil); err == nil {
+	if _, err := newDelivery(bootconfig.AgentGatewayConfig{Broker: bootconfig.BrokerConfig{Engine: "memory"}}, rows, nil, nil); err == nil {
 		t.Fatal("removed memory engine accepted")
 	}
 }

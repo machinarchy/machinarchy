@@ -29,6 +29,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
+| `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` | Commands that NATS stopped offering after 20 deliveries that failed on the server, for example because the command could not be signed. Such a command is not sent again and ends as expired. The log names the command and the agent. A server that stops during the last delivery does not count it. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
 for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total` or `agent_gateway_grpc_panics_total`; a rate of
@@ -216,6 +217,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_grpc_refused_total` | `reason` | The five limits; never the address. |
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
+| `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
