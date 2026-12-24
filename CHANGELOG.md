@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.54.0](https://github.com/machinarchy/machinarchy/compare/v0.53.0...v0.54.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* delete old finished work, set up a server with one command, and retry runs safely ([#228](https://github.com/machinarchy/machinarchy/issues/228))
+
+### Features
+
+* delete old finished work, set up a server with one command, and retry runs safely ([#228](https://github.com/machinarchy/machinarchy/issues/228)) ([6f8b429](https://github.com/machinarchy/machinarchy/commit/6f8b42916e91101237d5e67fe96d02d7b0631b11))
+
 ## [0.53.0](https://github.com/machinarchy/machinarchy/compare/v0.52.0...v0.53.0) (2026-12-24)
 
 
