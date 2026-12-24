@@ -13,6 +13,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/commands"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 )
 
 const agentHostJSON = `{"metadata":{"id":"h7","name":"web-01","revision":1},"spec":{"accessProfileId":"prof-1"},"status":{"phase":"Pending"}}`
@@ -121,10 +122,7 @@ func TestHostsEnrollTokenOutIsPrivateAndNeverOverwrites(t *testing.T) {
 	if got.code != 0 || strings.TrimSpace(got.stdout) != "" {
 		t.Fatalf("enroll --token-out = %+v", got)
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("file mode = %v, %v", info, err)
-	}
+	testutil.WantPrivate(t, path)
 	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-file agent.blob --start\n") {
 		t.Errorf("stderr lacks the one install command: %s", got.stderr)
 	}

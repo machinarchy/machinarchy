@@ -19,9 +19,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -395,13 +397,13 @@ func askHostsAdd(command *cobra.Command, f *cli.Factory, plan *hostsAddPlan, o h
 				if err != nil {
 					return true, err
 				}
-				if plan.credential, err = shared.ReadKeyFile(expandHome(path)); err != nil {
+				if plan.credential, err = shared.ReadKeyFile(fsutil.ExpandHome(path)); err != nil {
 					return true, err
 				}
 			default:
 				password, err := p.Secret("SSH password (not shown)")
 				if errors.Is(err, ui.ErrNoInput) {
-					return false, shared.InputRequired("--password-stdin", "printf '%s' \"$PASSWORD\" | machinarchy hosts add NAME ADDRESS --user USER --password-stdin")
+					return false, shared.InputRequired("--password-stdin", shell.Pipe("machinarchy hosts add NAME ADDRESS --user USER --password-stdin", "PASSWORD"))
 				}
 				if err != nil {
 					return true, wizardError(err)
@@ -497,16 +499,6 @@ func defaultKeyFile() string {
 	}
 
 	return "~/.ssh/id_ed25519"
-}
-
-func expandHome(path string) string {
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(path, "~"))
-		}
-	}
-
-	return path
 }
 
 // executeHostsAdd is everything after the last question: the first request is sent here.
@@ -703,9 +695,12 @@ func printTwin(command *cobra.Command, plan *hostsAddPlan, entryName string, o h
 
 var safeShellWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
 
-// shellWord quotes a value for a POSIX shell.
+// shellWord quotes a value for the shell of this computer.
 func shellWord(value string) string {
 	value = sanitize.Line(value)
+	if shell.PowerShell {
+		return shell.QuotePowerShell(value)
+	}
 	if safeShellWord.MatchString(value) {
 		return value
 	}

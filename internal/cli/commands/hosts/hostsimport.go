@@ -19,6 +19,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
@@ -291,7 +292,7 @@ func readImportFile(command *cobra.Command, file string) ([]byte, error) {
 		reader = command.InOrStdin()
 	} else {
 		// #nosec G304 -- the path is the file the person named on the command line.
-		handle, err := os.Open(file)
+		handle, err := os.Open(fsutil.ArgPath(file))
 		if err != nil {
 			return nil, clierr.Usagef("cannot read %q: %s", sanitize.Line(file), sanitize.Line(err.Error()))
 		}

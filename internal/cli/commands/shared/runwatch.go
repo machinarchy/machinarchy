@@ -75,7 +75,7 @@ func WatchRun(command *cobra.Command, f *cli.Factory, client api.Client, id stri
 	if o.quiet {
 		sink = io.Discard
 	}
-	progress := ui.NewProgress(sink, f.Style(), ui.IsTerminal(f.Streams.ErrOut), f.Now)
+	progress := ui.NewProgress(sink, f.Style(), ui.Redraws(f.Streams.ErrOut), f.Now)
 
 	var timeout <-chan time.Time
 	if o.waitTimeout > 0 {

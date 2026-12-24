@@ -23,7 +23,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -33,6 +32,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 )
 
 const (
@@ -45,9 +45,6 @@ const (
 	// DefaultRequestTimeout bounds one API request when no timeout is set.
 	DefaultRequestTimeout = 30 * time.Second
 )
-
-// serverNamePattern is what a saved server may be called.
-var serverNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 
 // File is the on-disk CLI configuration.
 type File struct {
@@ -202,7 +199,7 @@ func readDocument(path string) (File, error) {
 		return File{}, clierr.Detailed(clierr.ExitUsage,
 			fmt.Errorf("the CLI config %s is in an older format that this version no longer reads", path),
 			"it describes contexts, clusters and users, which servers replace; its tokens were not copied",
-			fmt.Sprintf("mv %q %q\nmachinarchy login YOUR-SERVER-URL", path, path+".old"))
+			shell.Move(path, path+".old")+"\nmachinarchy login YOUR-SERVER-URL")
 	}
 	if parsed.Version > fileVersion {
 		return File{}, clierr.Detailed(clierr.ExitUsage,
@@ -403,40 +400,6 @@ func NormalizeURL(raw string) (string, error) {
 	}
 
 	return strings.TrimRight(raw, "/"), nil
-}
-
-// DefaultServerName derives a name for a server from its URL, for example
-// "machinarchy-example-com" or "localhost-8080".
-func DefaultServerName(rawURL string) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil || parsed.Host == "" {
-		return "server"
-	}
-
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(parsed.Host) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			dash = false
-
-			continue
-		}
-		if !dash && b.Len() > 0 {
-			b.WriteByte('-')
-			dash = true
-		}
-	}
-
-	name := strings.Trim(b.String(), "-")
-	if name == "" {
-		return "server"
-	}
-	if len(name) > 63 {
-		name = strings.TrimRight(name[:63], "-")
-	}
-
-	return name
 }
 
 // CheckTransport refuses to send a credential over plain HTTP to a host that

@@ -16,6 +16,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
@@ -268,9 +269,6 @@ func TestOutputFormatAndPrinterDefaults(t *testing.T) {
 // A credentials file that other users can read is refused, not tolerated: the
 // command stops and says how to fix it, without printing the token.
 func TestLooseCredentialPermissionsStopTheCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX permission bits are not meaningful on Windows")
-	}
 	clearEnvironment(t)
 
 	dir := t.TempDir()
@@ -282,8 +280,10 @@ func TestLooseCredentialPermissionsStopTheCommand(t *testing.T) {
 	if err := os.WriteFile(credentials, []byte("version: 2\nservers:\n  me:\n    token:\n      kind: token\n      secret: super-secret-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(credentials, 0o644); err != nil {
-		t.Fatal(err)
+	testutil.LetOthersRead(t, credentials)
+	fix := "chmod 600 " + credentials
+	if runtime.GOOS == "windows" {
+		fix = "icacls "
 	}
 
 	var errOut bytes.Buffer
@@ -296,7 +296,7 @@ func TestLooseCredentialPermissionsStopTheCommand(t *testing.T) {
 	if err == nil {
 		t.Fatal("a credentials file readable by other users was used")
 	}
-	if !strings.Contains(clierr.Hint(err), "chmod 600 "+credentials) || strings.Contains(err.Error()+clierr.Why(err)+clierr.Hint(err), "super-secret-token") {
+	if !strings.Contains(clierr.Hint(err), fix) || strings.Contains(err.Error()+clierr.Why(err)+clierr.Hint(err), "super-secret-token") {
 		t.Fatalf("err = %v, next = %q", err, clierr.Hint(err))
 	}
 }

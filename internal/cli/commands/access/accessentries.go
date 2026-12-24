@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -226,7 +227,7 @@ func newAccessAddCommand(f *cli.Factory) *cobra.Command {
 			"keeps the private half and prints only the public key to install in ~/.ssh/authorized_keys.",
 		Example: "  machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519\n" +
 			"  machinarchy access add deploy-key --how ssh-key --user deploy --generate-key\n" +
-			"  printf '%s' \"$PW\" | machinarchy access add lab --how ssh-password --user ops --password-stdin\n" +
+			"  " + shell.Pipe("machinarchy access add lab --how ssh-password --user ops --password-stdin", "PW") + "\n" +
 			"  machinarchy access add agents --how agent",
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -357,7 +358,7 @@ func readCredential(command *cobra.Command, p *ui.Prompter, how string, o access
 	}
 	password, err := p.Secret("SSH password (not shown)")
 	if errors.Is(err, ui.ErrNoInput) {
-		return "", shared.InputRequired("--password-stdin", "printf '%s' \"$PASSWORD\" | machinarchy access add NAME --how ssh-password --user USER --password-stdin")
+		return "", shared.InputRequired("--password-stdin", shell.Pipe("machinarchy access add NAME --how ssh-password --user USER --password-stdin", "PASSWORD"))
 	}
 	if err != nil {
 		return "", shared.WizardStopped(err)

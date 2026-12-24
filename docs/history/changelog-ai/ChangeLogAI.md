@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The CLI is made ready for Windows (130.3)
+
+- **Changed (CLI on Windows only):**
+  - Every file with a secret, and every export, gets its own access list for the user and the system. The credentials file is refused when its list, or its owner, lets in anybody but the user, the system and the administrators; before, this check was skipped there. The error prints the `icacls` commands that repair it.
+  - Replacing a file waits about two seconds for a program that holds it, then stops with a clear error; the old file stays.
+  - Commands for the person's own computer are written for PowerShell (quotes, `Move-Item`, secrets from `$env:`); commands for a managed host stay POSIX. A `~` in a path of `--key-file`, `--file` and `--ca-file` works.
+  - Symbols are shown in Windows Terminal, VS Code and a UTF-8 console, words elsewhere. Colours and the redrawn progress line are used only where the console accepts escape codes, which the CLI turns on.
+- **Unchanged:** what macOS and Linux print. All 305 help pages and seven errors with hints are the same as before.
+- **New CI job `cli-windows`:** vets and tests only `internal/cli` and `cmd/machinarchy` on `windows-2025`; `ci-gate` and releases need it.
+- **Dependencies:** none new. On Windows cobra also links `mousetrap`, which was in `go.sum` already; `golang.org/x/sys/windows` is now used directly.
+- **Known limits:** a value with a double quote is written for PowerShell 5.1 and not for 7. `server init` still refuses Windows.
+- **Affects:** `internal/cli/` (new packages `shell` and `fsutil/testutil`), `cmd/machinarchy`, `.github/`, `docs/user/configuration.md`, `docs/reference/cli-spec/01-summary.md`.
+- **Checks:** passed on macOS: `go test -race` on the CLI, again with the PowerShell texts switched on by hand; `go vet` and `golangci-lint` for macOS and for Windows; `go vet` for `windows/arm64`; actionlint; `go test ./docs/`; a security review of the credential handling. **Nothing has run on Windows yet:** the access lists, the console, the completion and Ctrl+Break tests wait for the first run of the new job. Not run: `zizmor` (not installed here), e2e.
+
 ## 2026-12-24 — A rejected apply no longer replaces the last one that ran
 
 - **Fixed (retention, ADR-119 §3):** the latest finished apply of an assignment is never deleted. An apply that was rejected, expired or cancelled before it started counted as finished too, so after its age the last apply that really changed something was deleted, with its plan or workflow run. Such an apply no longer counts. One that was cancelled while it ran still does.

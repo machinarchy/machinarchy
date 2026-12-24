@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 )
 
 // B-22: a secret is never visible in any output, in any format, with -v, or in
@@ -107,7 +109,7 @@ func TestAnOlderConfigIsRefusedAndLeftAlone(t *testing.T) {
 
 	got := runAuth(t, authRun{config: path}, "whoami")
 	if got.code != clierr.ExitUsage || !strings.Contains(got.stderr, "is in an older format that this version no longer reads") ||
-		!strings.Contains(got.stderr, "its tokens were not copied") || !strings.Contains(got.stderr, "mv \""+path+"\" \""+path+".old\"") ||
+		!strings.Contains(got.stderr, "its tokens were not copied") || !strings.Contains(got.stderr, shell.Move(path, path+".old")) ||
 		!strings.Contains(got.stderr, "machinarchy login YOUR-SERVER-URL") {
 		t.Fatalf("result = %+v", got)
 	}
@@ -149,7 +151,7 @@ func TestConfigPath(t *testing.T) {
 // secret, and no flag can carry one. The binary is built and run for real.
 func TestTokenIsNeverInTheProcessList(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("ps is not available")
+		t.Skip("Windows has no ps; the flags that could carry a secret are the same")
 	}
 	if _, err := exec.LookPath("ps"); err != nil {
 		t.Skip("ps is not available")
@@ -201,13 +203,7 @@ func TestTokenIsNeverInTheProcessList(t *testing.T) {
 	}
 
 	// The token is saved, in a file only its owner can read.
-	info, err := os.Stat(filepath.Join(dir, "config.credentials.yaml"))
-	if err != nil {
-		t.Fatalf("the credentials were not saved: %v", err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Fatalf("credentials mode = %v", info.Mode().Perm())
-	}
+	testutil.WantPrivate(t, filepath.Join(dir, "config.credentials.yaml"))
 	if data, _ := os.ReadFile(filepath.Join(dir, "config.yaml")); strings.Contains(string(data), "SECRET") { // #nosec G304 -- test path
 		t.Fatal("the config file holds a secret")
 	}

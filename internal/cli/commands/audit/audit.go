@@ -16,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
@@ -263,7 +264,7 @@ func newAuditExportCommand(f *cli.Factory) *cobra.Command {
 			out := command.OutOrStdout()
 			var file *os.File
 			if path != "" {
-				file, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- user-chosen output path
+				file, err = fsutil.CreatePrivate(path)
 				if err != nil {
 					return clierr.Detailed(clierr.ExitFailure, fmt.Errorf("cannot create %s: %w", sanitize.Line(path), err), "an existing file is never overwritten", "")
 				}

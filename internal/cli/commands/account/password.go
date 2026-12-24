@@ -16,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -39,7 +40,7 @@ func NewPasswordCommand(f *cli.Factory) *cobra.Command {
 			"first line, the new one on the second. They are never taken from a flag or the environment.",
 		Example: "  machinarchy password\n" +
 			"  machinarchy password --revoke-tokens\n" +
-			"  printf '%s\\n%s\\n' \"$OLD\" \"$NEW\" | machinarchy password --password-stdin",
+			"  " + shell.Pipe("machinarchy password --password-stdin", "OLD", "NEW"),
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			o.revokeSet = command.Flags().Changed("revoke-tokens")
@@ -135,7 +136,7 @@ func sessionClient(f *cli.Factory) (string, api.PasswordClient, error) {
 // readPasswordChange reads the current and the new password, from stdin or from
 // hidden prompts, and on a terminal asks about the API tokens.
 func readPasswordChange(command *cobra.Command, p *ui.Prompter, o *passwordOptions) (current, replacement string, err error) {
-	const script = "printf '%s\\n%s\\n' \"$OLD\" \"$NEW\" | machinarchy password --password-stdin"
+	script := shell.Pipe("machinarchy password --password-stdin", "OLD", "NEW")
 
 	if o.stdin {
 		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), 2*maxPasswordInput+4))

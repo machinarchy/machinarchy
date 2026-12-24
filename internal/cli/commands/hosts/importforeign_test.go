@@ -145,7 +145,7 @@ func TestSSHConfigInclude(t *testing.T) {
 
 		return path
 	}
-	config := write(filepath.Join(dir, "config"), "Include parts/*\nInclude "+filepath.Join(outside, "more")+"\nInclude ../up\nInclude work id_ed25519 absent\nHost web\n  Include inner\nHost *\n  User last\n")
+	config := write(filepath.Join(dir, "config"), "Include parts/*\nInclude "+filepath.ToSlash(filepath.Join(outside, "more"))+"\nInclude ../up\nInclude work id_ed25519 absent\nHost web\n  Include inner\nHost *\n  User last\n")
 	write(filepath.Join(dir, "parts", "a"), "Host part\n  User first\n")
 	write(filepath.Join(dir, "parts", "secret"), "-----BEGIN OPENSSH PRIVATE KEY-----\nHost stolen\n")
 	write(filepath.Join(dir, "work"), "Host broken\nHost job\n  HostName 10.0.0.9\n")

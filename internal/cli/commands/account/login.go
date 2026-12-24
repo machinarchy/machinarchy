@@ -2,13 +2,10 @@ package account
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -68,8 +66,8 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 			"a flag: they are typed without echo, or read from stdin.",
 		Example: "  machinarchy login https://machinarchy.example.com\n" +
 			"  machinarchy login                      # sign in to the active server again\n" +
-			"  printf '%s' \"$PASSWORD\" | machinarchy login https://machinarchy.example.com --email admin@example.com --password-stdin\n" +
-			"  printf '%s' \"$TOKEN\" | machinarchy login https://machinarchy.example.com --with-token\n" +
+			"  " + shell.Pipe("machinarchy login https://machinarchy.example.com --email admin@example.com --password-stdin", "PASSWORD") + "\n" +
+			"  " + shell.Pipe("machinarchy login https://machinarchy.example.com --with-token", "TOKEN") + "\n" +
 			"  machinarchy login https://machinarchy.example.com --invite   # accept an emailed invitation",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -138,6 +136,7 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 
 	endpoint := api.Endpoint{URL: target.url, Timeout: requestTimeout(store), CAFile: store.CAPath(target.server.CAFile)}
 	if o.caFile != "" {
+		o.caFile = fsutil.ArgPath(o.caFile)
 		endpoint.CAFile = o.caFile
 	}
 	if _, err := fmt.Fprintf(errOut, "Checking %s ... ", target.url); err != nil {
@@ -430,7 +429,7 @@ func readPassword(command *cobra.Command, p *ui.Prompter, o loginOptions) (strin
 
 	password, err := p.Secret("Password")
 	if errors.Is(err, ui.ErrNoInput) {
-		return "", shared.InputRequired("--password-stdin", "printf '%s' \"$PASSWORD\" | machinarchy login SERVER --email you@example.com --password-stdin")
+		return "", shared.InputRequired("--password-stdin", shell.Pipe("machinarchy login SERVER --email you@example.com --password-stdin", "PASSWORD"))
 	}
 
 	return password, err
@@ -566,7 +565,7 @@ func readToken(command *cobra.Command, p *ui.Prompter) (string, error) {
 	}
 	token := strings.TrimSpace(string(data))
 	if token == "" {
-		return "", shared.InputRequired("a token on stdin", "printf '%s' \"$TOKEN\" | machinarchy login SERVER --with-token")
+		return "", shared.InputRequired("a token on stdin", shell.Pipe("machinarchy login SERVER --with-token", "TOKEN"))
 	}
 
 	return token, nil
@@ -600,26 +599,6 @@ func saveLogin(f *cli.Factory, target loginTarget, o loginOptions, credentials [
 	}
 
 	return nil
-}
-
-// copyCA copies a CA file to ca/NAME.pem next to the config file, 0600, and
-// returns the path relative to the config directory.
-func copyCA(store *profile.Store, name, source string) (string, error) {
-	data, err := os.ReadFile(source) // #nosec G304 -- the CA file the person chose with --ca-file
-	if err != nil {
-		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("read the CA file %q: %w", source, err), "", "Check the path.")
-	}
-	if !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
-		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("the CA file %q holds no PEM certificate", source), "",
-			"Give a PEM file with the certificate of your server's CA.")
-	}
-
-	relative := filepath.Join("ca", name+".pem")
-	if err := fsutil.WriteAtomic(store.CAPath(relative), data, 0o700, 0o600); err != nil {
-		return "", fmt.Errorf("save the CA file: %w", err)
-	}
-
-	return relative, nil
 }
 
 func requestTimeout(store *profile.Store) time.Duration {
@@ -702,15 +681,15 @@ func acceptInvite(ctx context.Context, command *cobra.Command, f *cli.Factory, p
 		}
 	} else {
 		if username == "" {
-			return o, shared.InputRequired("--username", "printf '%s\\n%s\\n' \"$TOKEN\" \"$PASSWORD\" | machinarchy login SERVER --invite --username alice")
+			return o, shared.InputRequired("--username", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
 		}
 		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), profile.MaxTokenBytes+maxPasswordInput+4))
 		var err error
 		if token, err = readLine(reader); err != nil || token == "" {
-			return o, shared.InputRequired("the invitation token on the first line of stdin", "printf '%s\\n%s\\n' \"$TOKEN\" \"$PASSWORD\" | machinarchy login SERVER --invite --username alice")
+			return o, shared.InputRequired("the invitation token on the first line of stdin", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
 		}
 		if password, err = readLine(reader); err != nil || password == "" {
-			return o, shared.InputRequired("the new password on the second line of stdin", "printf '%s\\n%s\\n' \"$TOKEN\" \"$PASSWORD\" | machinarchy login SERVER --invite --username alice")
+			return o, shared.InputRequired("the new password on the second line of stdin", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
 		}
 	}
 	token = strings.TrimSpace(token)

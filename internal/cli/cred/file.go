@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 
 	"go.yaml.in/yaml/v3"
 
@@ -19,8 +18,9 @@ const (
 	maxFileSize = 1 << 20
 )
 
-// File is the credential store backed by one YAML file, mode 0600 in a 0700
-// directory, written atomically.
+// File is the credential store backed by one YAML file that only its owner can
+// read: mode 0600 in a 0700 directory, or an access list of its own on Windows.
+// It is written atomically.
 type File struct {
 	path string
 }
@@ -127,11 +127,15 @@ func (f *File) read() (document, error) {
 	if info.IsDir() {
 		return empty, f.problem(fmt.Errorf("credentials %q is a directory", f.path), "Move it aside and log in again.")
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+	exposure, err := fsutil.CheckPrivate(file)
+	if err != nil {
+		return empty, f.problem(fmt.Errorf("read credentials %q: %w", f.path, err), "")
+	}
+	if exposure.How != "" {
 		return empty, clierr.Detailed(clierr.ExitUsage,
-			fmt.Errorf("the credentials file %s can be read by other users (mode %04o)", f.path, info.Mode().Perm()),
+			fmt.Errorf("the credentials file %s can be read by other users (%s)", f.path, exposure.How),
 			"it holds your tokens, and the CLI will not use a file that others can read",
-			"chmod 600 "+f.path)
+			exposure.Fix)
 	}
 
 	data, err := io.ReadAll(io.LimitReader(file, maxFileSize+1))

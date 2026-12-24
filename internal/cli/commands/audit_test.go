@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 )
 
 // seedAudit gives the fake server n chained events (ids 1..n); brokenAt, when
@@ -208,10 +209,7 @@ func TestAuditExportOutputFileIsPrivateAndNeverOverwritten(t *testing.T) {
 	if got.code != 0 || !strings.Contains(got.stderr, "Head hash: h3") {
 		t.Fatalf("export = %+v", got)
 	}
-	info, err := os.Stat(file)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("file = %v, %v", info, err)
-	}
+	testutil.WantPrivate(t, file)
 	if again := runAuth(t, authRun{config: path}, "audit", "export", "--output", file); again.code == 0 {
 		t.Fatalf("an existing file must not be overwritten: %+v", again)
 	}

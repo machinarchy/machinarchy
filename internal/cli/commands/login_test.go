@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
@@ -351,9 +352,7 @@ func TestLoginWithAPrivateCertificate(t *testing.T) {
 	}
 
 	saved := filepath.Join(filepath.Dir(path), "ca", "lab.pem")
-	if info, err := os.Stat(saved); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("the CA must be copied next to the config, private: %v, %v", info, err)
-	}
+	testutil.WantPrivate(t, saved)
 	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "ca-file: "+filepath.Join("ca", "lab.pem")) { // #nosec G304 -- test path
 		t.Fatalf("config = %q", data)
 	}

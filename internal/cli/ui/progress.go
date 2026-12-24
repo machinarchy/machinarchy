@@ -51,7 +51,7 @@ type Progress struct {
 }
 
 // NewProgress creates a Progress. tty says whether out is an interactive
-// terminal; the live redraw needs a terminal and rich mode. clock is time.Now
+// terminal that acts on escape codes (Redraws); the live redraw needs a terminal and rich mode. clock is time.Now
 // in production.
 func NewProgress(out io.Writer, style Style, tty bool, clock func() time.Time) *Progress {
 	return &Progress{out: out, style: style, live: tty && !style.Plain, clock: clock}

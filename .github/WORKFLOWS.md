@@ -55,6 +55,9 @@ beside `machinarchy/`.
     `internal/dispatch`) and `rest` (every other package, new ones included).
     The package lists are `SERVICE_SHARD_PACKAGES` and `STORE_SHARD_PACKAGES`
     in `ci.yml`; move packages there if one shard becomes much slower.
+  - `cli-windows`: vets and tests only `./internal/cli/...` and
+    `./cmd/machinarchy` on `windows-2025`, without the race detector. Nothing
+    else of Machinarchy runs on Windows. It gates `ci-gate` and releases.
   - `coverage`: on pushes only, after all shards pass, joins their profiles into the
     `machinarchy-coverage` artifact and prints the total.
   - `security`: govulncheck v1.9.0 through `make vuln` (fails on called
@@ -85,8 +88,8 @@ beside `machinarchy/`.
     `ha` included, on the release commit, and only then releases (about 25
     minutes). Tags trigger nothing.
   - `changes`: on a pull request that changes only files these jobs never use,
-    `checks`, `test`, `coverage`, `security`, `images` and `real-hosts` are
-    skipped. The list: `deployments/infra.docker-compose.yml`,
+    `checks`, `test`, `cli-windows`, `coverage`, `security`, `images` and
+    `real-hosts` are skipped. The list: `deployments/infra.docker-compose.yml`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
@@ -94,7 +97,7 @@ beside `machinarchy/`.
     detection. Other pushes always run everything.
     A pull request that changes only web UI files (`web/` except Go files, and
     `docs/user/web-ui.md`, plus anything on the list) is `web_only`: `test`,
-    `coverage`, `security` and `real-hosts` are skipped, and `docs`, `checks`
+    `cli-windows`, `coverage`, `security` and `real-hosts` are skipped, and `docs`, `checks`
     (web tests, audit, build, lint) and `images` still run. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.

@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
@@ -226,7 +227,7 @@ func showIssuedToken(command *cobra.Command, f *cli.Factory, printer *output.Pri
 // writeSecretFile writes a secret to a new private file. An existing file is
 // never overwritten.
 func writeSecretFile(path, secret string) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the path the person chose with --out
+	file, err := fsutil.CreatePrivate(path)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("%s already exists", path), "the CLI never overwrites a file with a token",

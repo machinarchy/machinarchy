@@ -18,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
@@ -218,7 +219,7 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 
 // writeNewPrivateFile creates path with mode 0600 and fails if it exists.
 func writeNewPrivateFile(path, content string) (err error) {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the path is the user's own --token-out
+	file, err := fsutil.CreatePrivate(path)
 	if err != nil {
 		return err
 	}

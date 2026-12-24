@@ -15,6 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
@@ -70,7 +71,7 @@ func (d *documentFlags) read(command *cobra.Command) (string, *api.ConfigSource,
 		return "", nil, clierr.Usagef("--git reads a file of the repository: give it with --file FILE")
 	}
 
-	return readCommitted(command.Context(), d.file, d.rev, d.repository)
+	return readCommitted(command.Context(), fsutil.ArgPath(d.file), d.rev, d.repository)
 }
 
 // readCommitted reads file as the commit rev names holds it, never from the

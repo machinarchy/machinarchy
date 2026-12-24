@@ -45,6 +45,32 @@ func TestDetectStyle(t *testing.T) {
 	}
 }
 
+// Windows sets no locale variable: the terminal or the code page of the console
+// says whether symbols can be shown.
+func TestWindowsUnicode(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		env      map[string]string
+		terminal bool
+		codePage uint32
+		want     bool
+	}{
+		{"Windows Terminal", map[string]string{"WT_SESSION": "a-b"}, true, 437, true},
+		{"terminal of VS Code", map[string]string{"TERM_PROGRAM": "vscode"}, true, 437, true},
+		{"old console", nil, true, 437, false},
+		{"old console set to UTF-8", nil, true, codePageUTF8, true},
+		{"pipe in Windows Terminal", map[string]string{"WT_SESSION": "a-b"}, false, 850, false},
+		{"pipe with UTF-8", nil, false, codePageUTF8, true},
+		{"no console", nil, false, 0, false},
+	} {
+		if got := windowsUnicode(env(tc.env), tc.terminal, tc.codePage); got != tc.want {
+			t.Errorf("%s: %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestIsTerminalFalseForPipesAndBuffers(t *testing.T) {
 	t.Parallel()
 
@@ -56,7 +82,7 @@ func TestIsTerminalFalseForPipesAndBuffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
-	if IsTerminal(writer) {
+	if IsTerminal(writer) || Redraws(writer) || Redraws(&bytes.Buffer{}) {
 		t.Fatal("a pipe is not a terminal")
 	}
 }
