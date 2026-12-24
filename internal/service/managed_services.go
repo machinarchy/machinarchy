@@ -216,6 +216,7 @@ type ConfigRolloutService struct {
 // ConfigDriftService checks assignments for drift and shows it.
 type ConfigDriftService struct {
 	targets            *targetResolver
+	actors             *actorDirectory
 	reader             *configReader
 	planService        *ConfigPlanService
 	enforcementService *ConfigEnforcementService
@@ -223,6 +224,7 @@ type ConfigDriftService struct {
 	configurations     resource.ConfigurationRepository
 	enforcements       resource.ConfigEnforcementRepository
 	hosts              resource.HostStore
+	identities         ScheduleIdentities // set where drift is checked
 	reconciliations    resource.ConfigReconciliationRepository
 }
 
@@ -350,7 +352,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigPlanService:        &ConfigPlanService{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts, relationships: deps.Hosts},
 		ConfigApplyService:       &ConfigApplyService{configurations: deps.Hosts, operations: deps.Operations, rollouts: deps.Hosts, workflowRuns: deps.Operations},
 		ConfigRolloutService:     &ConfigRolloutService{configurations: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, operations: deps.Operations, rollouts: deps.Hosts},
-		ConfigDriftService:       &ConfigDriftService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts},
+		ConfigDriftService:       &ConfigDriftService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, reconciliations: deps.Hosts},
 		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
@@ -402,6 +404,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.ConfigRolloutService.planService = s.ConfigPlanService
 	s.ConfigRolloutService.applyService = s.ConfigApplyService
 	s.ConfigDriftService.targets = s.targetResolver
+	s.ConfigDriftService.actors = s.actorDirectory
 	s.ConfigDriftService.reader = s.configReader
 	s.ConfigDriftService.planService = s.ConfigPlanService
 	s.ConfigDriftService.enforcementService = s.ConfigEnforcementService

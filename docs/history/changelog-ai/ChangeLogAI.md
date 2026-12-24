@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A drift check needs the saver's roles on every matched host
+
+- **Fixed (Control Manager):** a drift check read every host an assignment matched, also in environments where whoever saved it has no role (finding H5 of the check of 2026-12-23), against ADR-112 §4. It now reads no host then and is recorded as refused, naming the environments. The same holds when that person left or lost the role. It is tried again after the interval. No migration, no change of the API.
+- **Decision:** the check judges the person, not the API token the assignment was saved with, so a token that ran out does not stop drift detection. Enforcing and local catalogs still stop then, as before.
+- **Affects:** `internal/service/managed_config_drift.go`, `managed_config_plans.go`, `managed_services.go`, `docs/operator/` (observability, upgrade notes), the ADR index.
+- **Checks:** the new test failed first (the check planned both hosts). `go test -race` on the service, Control Manager, domain and managed-resource HTTP packages and on the role, matrix, denial, drift and configuration tests of bootstrap; golangci-lint on the service package; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — A change of an environment keeps a protection made at the same moment
 
 - **Fixed (API):** `PUT /api/v1/environments/{id}` read the protection first and wrote it back later, so an operator's change of the text could undo an owner's protection made in between (finding H4 of the check of 2026-12-23). The store now locks the environment and judges the right to unprotect inside the transaction. A request without `protected` leaves the protection alone; `"protected": false` from an operator is refused with 403 if the environment is protected by then. No migration.

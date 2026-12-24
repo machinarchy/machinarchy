@@ -381,6 +381,13 @@ matched it, and at most 200 assignments are read per request.
   `maxTargets`, or the revision is gone) is recorded as `refused` with its
   reason and is tried again only after the interval, never in a loop. Other
   failures, such as a database error, are retried at the next step.
+- A check reads no host at all, and is recorded as `refused` with the missing
+  environments, when the roles of the assignment's last editor do not cover
+  every host it matches now, for example after a production host joined the
+  rule of a staging operator or the editor left
+  ([ADR-112](../adr/ADR-112-environment-roles-and-existing-work.md) §4). Someone
+  with the role in all of them saves the assignment again, or the rule is made
+  narrower. An API token that ran out does not stop the checks.
 - Every check is a row in `config_reconciliations` (outcome `observing` with
   the plan ID, or `refused`). The plan, its Operations and its audit event are
   those of a requested plan, with no creator and the audit source
