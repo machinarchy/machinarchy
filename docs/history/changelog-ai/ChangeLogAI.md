@@ -8,9 +8,10 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Fixed (API):** `limit` outside 1 to 200 on the runtime configuration revisions is a 400, not a 500 (L1).
 - **Added (API):** a 202 says in `Location` what to poll: the Operation on submit and cancel, the status route for a revision that is not applied yet (L4). An invitation sends none; ADR-033 says why.
 - **Added (test):** `TestOpenAPISpecMatchesHandlers` reads the source of the handlers and compares success codes, query parameters, bodies and these headers with the description.
+- **Changed (no behaviour):** the Access Profile routes moved from `managedresource/handler.go`, which the longer annotations had pushed over its line cap, to `profiles.go`. The full test run found it after the first commit; the cap is now 750 lines instead of 824.
 - **Known limits:** the test does not compare error codes other than 413, 415 and 429, nor the types of bodies. `Location` has no prefix when a proxy adds one.
 - **Affects:** `internal/transport/http/`, `internal/platform/runtimeconfig/`, `internal/store/runtimeconfig/`, `mk/build.mk`, `docs/api/`, ADR-033.
-- **Checks:** the new comparison failed first with the three wrong descriptions above and all missing 413, 415 and 429. `go test -race` on the HTTP packages, `internal/platform/runtimeconfig` and `internal/store/runtimeconfig` (SQLite); the authorization, content type, configuration and secret tests of bootstrap; `go test` on `internal/cli/api`; golangci-lint on the changed packages; `make api-docs`, a second time without a difference; `go test ./docs/`. PostgreSQL, `make test-ha` and e2e were not run (no SQL changed).
+- **Checks:** the new comparison failed first with the three wrong descriptions above and all missing 413, 415 and 429. `go test -race` on the HTTP packages, `internal/platform/runtimeconfig` and `internal/store/runtimeconfig` (SQLite); the authorization, content type, configuration and secret tests of bootstrap; `go test` on `internal/cli/api`; golangci-lint on the changed packages; `make api-docs`, a second time and after the move without a difference; the architecture tests; `go test ./docs/`. PostgreSQL, `make test-ha` and e2e were not run (no SQL changed).
 
 ## 2026-12-24 — The web UI and the CLI can send a run again without running it twice
 
