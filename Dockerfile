@@ -33,6 +33,8 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY pkg ./pkg
 COPY docs/embed.go ./docs/
+# The files that `machinarchy server init` writes.
+COPY deployments/production ./deployments/production
 COPY docs/api/swagger.json ./docs/api/
 # The CLI needs only the package to compile; build-server adds the built UI.
 COPY web/embed.go ./web/

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useNavigate } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { AddHostSteps } from "./pages/AddHostSteps";
@@ -12,6 +12,7 @@ import { Rollouts } from "./pages/Rollouts";
 import { RolloutPage } from "./pages/RolloutPage";
 import { AssignmentPage } from "./pages/AssignmentPage";
 import { Assignments } from "./pages/Assignments";
+import { ChangePassword } from "./pages/ChangePassword";
 import { Compliance } from "./pages/Compliance";
 import { Workflows } from "./pages/Workflows";
 import { Templates } from "./pages/Templates";
@@ -47,6 +48,9 @@ export function App() {
 
 function Session() {
   const queries = useQueryClient();
+  const navigate = useNavigate();
+  // Set once the password was changed: the server ended this session with it.
+  const [notice, setNotice] = useState("");
   const me = useQuery({
     queryKey: ["me"],
     queryFn: api.me,
@@ -60,6 +64,14 @@ function Session() {
   if (me.isSuccess && failed) setFailed(null);
   const error = me.error ?? (me.isPending ? failed : null);
 
+  if (notice) {
+    const signedIn = () => {
+      void queries.resetQueries();
+      void navigate("/hosts", { replace: true });
+      setNotice("");
+    };
+    return <SignIn notice={notice} onSignedIn={signedIn} />;
+  }
   if (error && signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
   // A refetch that fails once signed in keeps the page, and what is typed or
   // running on it.
@@ -99,6 +111,7 @@ function Session() {
         <Route path="templates" element={<Templates />} />
         <Route path="schedules" element={<Schedules />} />
         <Route path="groups" element={<Groups />} />
+        <Route path="account/password" element={<ChangePassword onChanged={setNotice} />} />
         <Route path="settings" element={<SettingsWorkspace />} />
         <Route path="settings/server" element={<SettingsServer />} />
         <Route path="*" element={<NotFound />} />

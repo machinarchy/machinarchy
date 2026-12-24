@@ -144,10 +144,16 @@ func NewServer(
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
 	repositories.AllowedOrigins = origins
+	repositories.PlainHTTPOrigins = cfg.Environment != bootconfig.Production
+	secureCookies := cfg.SecureCookies()
+	if cfg.Environment == bootconfig.Production && !secureCookies {
+		slog.Info("the session cookie is not Secure: every allowed origin is plain HTTP on this computer",
+			"setting", "MACHINARCHY_CORS_ALLOWED_ORIGINS")
+	}
 	stopping := make(chan struct{})
 	repositories.Stopping = stopping
 	v1.RegisterRoutes(api, repositories, authService,
-		cfg.Environment == bootconfig.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
+		secureCookies, cfg.SignupEnabled, tokenService, memberService, auditService)
 
 	uiFiles, err := web.Files()
 	if err != nil {

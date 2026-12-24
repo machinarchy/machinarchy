@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -162,6 +163,31 @@ func ParseCORSOrigins(raw string) ([]string, error) {
 		origins = append(origins, origin)
 	}
 	return origins, nil
+}
+
+// SecureCookies reports whether the session cookie is Secure. It is in
+// production, unless browsers can open the server on its own computer only:
+// every allowed origin is http:// to a loopback address and no proxy is
+// trusted. WebKit drops a Secure cookie over plain HTTP, also from 127.0.0.1
+// (ADR-120 §4).
+func (c Config) SecureCookies() bool {
+	if c.Environment != Production {
+		return false
+	}
+	origins := c.HTTP.CORSAllowedOrigins
+	return len(origins) == 0 || len(c.HTTP.TrustedProxies) > 0 || slices.ContainsFunc(origins, func(origin string) bool { return !isLoopbackHTTPOrigin(origin) })
+}
+
+func isLoopbackHTTPOrigin(origin string) bool {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme != "http" {
+		return false
+	}
+	if strings.EqualFold(parsed.Hostname(), "localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(parsed.Hostname())
+	return err == nil && addr.IsLoopback()
 }
 
 func validateListenAddr(address string) error {

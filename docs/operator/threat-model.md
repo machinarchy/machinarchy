@@ -31,7 +31,7 @@ Trust boundaries are the public HTTP listener, authenticated API routes, databas
 
 1. In production, leave `MACHINARCHY_SIGNUP_ENABLED` unset or set it to `false`. If account registration is required, enable it deliberately and disable it afterward.
 2. Keep signup disabled in production. New accounts join the shared workspace as read-only members and owners promote them through the members API, but public signup is not a substitute for an invitation and account lifecycle process.
-3. Use a random `MACHINARCHY_OPERATOR_TOKEN` of at least 32 characters and an independent, stable `MACHINARCHY_ENCRYPTION_SECRET`. Back up both through a secret-management process; loss/change of the latter makes encrypted SSH credentials unreadable.
+3. Use a random `MACHINARCHY_SESSION_SIGNING_KEY` of at least 32 characters and an independent, stable `MACHINARCHY_ENCRYPTION_SECRET`. Back up both through a secret-management process; loss/change of the latter makes encrypted SSH credentials unreadable.
 4. Require PostgreSQL `sslmode=verify-full` in production, exact CORS origins, TLS termination with trusted configuration, restrictive database/broker credentials, and private network placement.
 5. Apply outbound network policy to every process that dials SSH (Control Manager or monolith, and the API). Permit only intended SSH destinations and block cloud metadata and other sensitive control-plane ranges unless the operator has an explicit need and compensating controls.
 6. Protect SQLite files, PostgreSQL backups, NATS credentials, `/metrics`, Scalar, and telemetry endpoints. Metrics and diagnostics may reveal topology or operational data.

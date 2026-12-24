@@ -42,10 +42,12 @@ type Config struct {
 	PprofEnabled      bool   // serve /debug/pprof/ on MetricsListenAddr only (MACHINARCHY_PPROF_ENABLED)
 	Environment       Environment
 	SignupEnabled     bool
-	OperatorToken     string
+	// SessionSigningKey signs login sessions (MACHINARCHY_SESSION_SIGNING_KEY,
+	// before that MACHINARCHY_OPERATOR_TOKEN).
+	SessionSigningKey string
 	// SessionTTL is a login session's lifetime (MACHINARCHY_SESSION_TTL).
 	SessionTTL time.Duration
-	// SessionPreviousKeys are earlier MACHINARCHY_OPERATOR_TOKEN values,
+	// SessionPreviousKeys are earlier values of SessionSigningKey,
 	// accepted only to verify sessions signed before a rotation (S-08).
 	SessionPreviousKeys []string
 	// LoginThrottle limits failed logins (MACHINARCHY_LOGIN_*, AUDIT S-09).
@@ -124,11 +126,9 @@ func load() (Config, error) {
 //nolint:gocognit // predates the limit; split when next reworked
 func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	cfg := Config{
-		ListenAddr:    get("MACHINARCHY_LISTEN_ADDR", ":8080"),
-		Environment:   Environment(strings.ToLower(get("MACHINARCHY_ENVIRONMENT", string(Production)))),
-		OperatorToken: get("MACHINARCHY_OPERATOR_TOKEN"),
-		LogLevel:      strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info")),
-		Database:      loadDatabaseTarget(get),
+		ListenAddr:  get("MACHINARCHY_LISTEN_ADDR", ":8080"),
+		Environment: Environment(strings.ToLower(get("MACHINARCHY_ENVIRONMENT", string(Production)))),
+		LogLevel:    strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info")),
 	}
 	cfg.LogLevelPinned = get("MACHINARCHY_LOG_LEVEL") != ""
 
@@ -160,6 +160,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 	cfg.SignupEnabled = signupEnabled
 
+	if cfg.Database, err = loadDatabaseTarget(get); err != nil {
+		return Config{}, err
+	}
 	if err := cfg.Database.Engine.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -207,11 +210,8 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 
 	// Configuration loading returns errors to the caller; it must never exit the
 	// process or silently substitute a predictable signing/encryption secret.
-	if cfg.OperatorToken == "" {
-		return Config{}, errors.New("MACHINARCHY_OPERATOR_TOKEN is required")
-	}
-	if len(cfg.OperatorToken) < 32 || strings.ContainsAny(cfg.OperatorToken, " \t\r\n") {
-		return Config{}, errors.New("MACHINARCHY_OPERATOR_TOKEN must be at least 32 characters with no whitespace")
+	if cfg.SessionSigningKey, cfg.SessionPreviousKeys, err = loadSessionKeys(get); err != nil {
+		return Config{}, err
 	}
 	sessionTTL, err := parseDurationBounds(get("MACHINARCHY_SESSION_TTL", "24h"), "MACHINARCHY_SESSION_TTL", false)
 	if err != nil {
@@ -241,18 +241,6 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, fmt.Errorf("MACHINARCHY_LOGIN_*: free failures 1-100, max backoff 1s-24h, network failures 1-10000, account failures free failures-100000, window 1m-24h: %w", err)
 	}
 	cfg.LoginThrottle = throttle
-	for _, previous := range strings.Split(GetEnv("MACHINARCHY_SESSION_PREVIOUS_KEYS"), ",") {
-		if previous = strings.TrimSpace(previous); previous == "" {
-			continue
-		}
-		if len(previous) < 32 || strings.ContainsAny(previous, " \t\r\n") {
-			return Config{}, errors.New("MACHINARCHY_SESSION_PREVIOUS_KEYS entries must be at least 32 characters with no whitespace")
-		}
-		if previous == cfg.OperatorToken {
-			continue
-		}
-		cfg.SessionPreviousKeys = append(cfg.SessionPreviousKeys, previous)
-	}
 	cfg.KMSProvider = strings.ToLower(strings.TrimSpace(get("MACHINARCHY_KMS_PROVIDER", KMSProviderLocal)))
 	if cfg.KMSProvider != KMSProviderLocal {
 		return Config{}, fmt.Errorf("MACHINARCHY_KMS_PROVIDER=%q is not available in this build; use %q (the built-in provider)", cfg.KMSProvider, KMSProviderLocal)
@@ -265,7 +253,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		}
 		fileKey := strings.TrimSpace(string(data))
 		if cfg.EncryptionSecret != "" && cfg.EncryptionSecret != fileKey {
-			return Config{}, errors.New("encryption secret environment value and key file disagree")
+			return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET and MACHINARCHY_ENCRYPTION_SECRET_FILE have different values; keep one")
 		}
 		cfg.EncryptionSecret = fileKey
 	}
@@ -297,7 +285,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET must be at least 32 bytes with no whitespace")
 	}
 
-	cfg.BootstrapAdmin = loadBootstrapAdmin(get)
+	if cfg.BootstrapAdmin, err = loadBootstrapAdmin(get); err != nil {
+		return Config{}, err
+	}
 	if err := cfg.BootstrapAdmin.Validate(); err != nil {
 		return Config{}, err
 	}

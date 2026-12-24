@@ -27,7 +27,7 @@ function Wordmark() {
   );
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: () => void }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState("");
@@ -75,6 +75,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
               to <code>{window.location.host}</code>
             </p>
           </div>
+          {notice && (
+            <p className="small" role="status">
+              {notice}
+            </p>
+          )}
           <label>
             Username or email
             <input className="field" autoComplete="username" required autoFocus value={login} onChange={(e) => setLogin(e.target.value)} />

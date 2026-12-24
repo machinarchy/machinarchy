@@ -201,6 +201,54 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **New metric:** `machinarchy_agent_gateway_grpc_panics_total{method}`. The log has the method, the type of the panic and the stack, never its text, which could quote a message.
 - **Affects:** `internal/transport/grpc`, `internal/agentgateway/delivery.go`, `docs/operator/observability.md`, `docs/developer/architecture.md`.
 - **Checks:** the new tests failed first (three ended the test process). `go test -race` on the gRPC, gateway, delivery and bootstrap packages, `go test ./docs/`, golangci-lint and `go vet` passed. `make test-postgres`, `make test-ha` and a real agent were not run.
+## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
+
+- **Added:** `machinarchy server init` (ADR-120, the easy way) in `internal/cli/commands/server`. It asks where the server will be opened, checks Docker, ports, free space and an earlier server, writes the files of `deployments/production/`, starts them, checks the sign-in and shows the owner's password once. `--address`, `--port`, `--dir`, `--no-start`, `--dry-run`, `--yes` and `-o json` for scripts. After a failure the same command goes on with the same secrets. The monolith has `check-config`, and `deployments/production/this-computer.yml` is for a server on `127.0.0.1` only.
+- **Why:** a beginner had to make secrets and edit files by hand.
+- **Security:** only this package and `configs` may import `os/exec` (new test). Docker gets fixed arguments, no shell and none of the shell's `INSTALL_*`, `COMPOSE_*` and `MACHINARCHY_*` variables; no secret is in an argument, in `docker inspect` or in a log; files are `0600` in a `0700` folder.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `internal/platform/...` and `internal`; a fake `docker` checks the exact arguments, what is missing, a failure half way and the second try. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke`, `make build-cli-cross` and the CLI image build passed. Tried on macOS (Compose 5.7.1) with a locally built image: for this computer (one Enter, "Start it?", sign-in, about 15 seconds), and with HTTPS from Caddy after a wrong setting and a second try. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** a clean Linux machine, a public certificate and the published image: it cannot be pulled without signing in yet. **Do not release this before the image is public.** Not built: `--advanced` and `--file`.
+
+## 2026-12-24 — Install the server: one page and a production compose file
+
+- **Added:** `docs/operator/install.md` and `deployments/production/` (`docker-compose.yml`, `first-start.yml`, `server.env`, `.env.example`): the monolith by exact version with SQLite on a volume, HTTPS from Caddy (pinned by digest), first owner, first commands, backup, restore, update and what to do when it does not start. `docs/production_compose_test.go` keeps the files free of default secrets, unpinned images and names that a shell could replace. Dependabot watches the folder.
+- **Why:** "No server yet?" led to the developer guide, and the only compose file was for development.
+- **Checks:** `go test ./docs/`. The page's commands were followed on macOS with Docker (Compose 5.7.1), a locally built image, ports on `127.0.0.1` and another name for `.env`: sign-in over HTTPS with the CLI, `run -- uptime` on an SSH container, a detached run, a refused command, backup, restore into a new volume (a stored key still opens, the audit trail is intact), a change of version and of address. Security review of the diff in the same session.
+- **Not checked:** a clean Linux machine, a public certificate, the web UI through Caddy, and steps 1 and "Update" with real downloads. **The published image cannot be pulled without signing in yet**, and the page needs the next release: 0.52.0 has neither these files nor `MACHINARCHY_SESSION_SIGNING_KEY_FILE`.
+
+## 2026-12-24 — Safari can stay signed in to a server on its own computer
+
+- **Changed:** in production the session cookie is `auth_token` without `Secure` when every origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS` is `http://` to `localhost` or a loopback address and no proxy is trusted. Every other production server keeps `__Host-auth_token`. The server logs it at the start. The origin check no longer follows the cookie and stays as strict as before.
+- **Why:** WebKit drops a `Secure` cookie over plain HTTP, also from `127.0.0.1`. ADR-120 §4 needs this before `server init`.
+- **Affects:** `internal/platform/bootconfig/http.go`, `internal/transport/http`, API descriptions, `docs/operator/settings.md`, `upgrade-notes.md` (such servers sign browsers out once).
+- **Checks:** the new tests failed first. `go test ./...`, `golangci-lint` on the changed packages and `gosec` passed. A real production server: WebKit signs in and stays signed in on `127.0.0.1` and `localhost`; requests from other origins get 403. Security review of the diff in the same session. Not run: Safari itself, Firefox, `-race`, `make test-postgres`.
+
+## 2026-12-24 — Accepted: `machinarchy server init` (ADR-120)
+
+- **Added:** ADR-120, accepted by the owner: the CLI may start `docker` in one package to set up a server on this computer, in an easy, an advanced and a file form. ADR-035 points to it. Nothing is built.
+- **Found while checking:** the published images cannot be pulled without signing in, and WebKit (Safari's engine) does not keep the production session cookie over plain `http://127.0.0.1`. The ADR answers both: the owner makes the image public, and the server gets a cookie rule first.
+- **Checks:** `go test ./docs/`. Tried by hand on macOS: sign-in to a production server over plain HTTP in Chrome, WebKit and the CLI, and secrets handed over by Compose. Not tried: Caddy, Linux, Firefox.
+
+## 2026-12-24 — Change your own password in the web UI
+
+- **Added:** **Change password** in the account menu and in search (`/account/password`). It asks for the current password, says the rules and what happens to other sign-ins, API tokens and schedules before anything is sent, and can end the API tokens too. After a change the sign-in page says how many tokens were ended and still work. The server's API is unchanged.
+- **Why:** only the CLI could do it.
+- **Affects:** `web/src/pages/ChangePassword.tsx`, `SignIn.tsx`, `App.tsx`, the account menu, `docs/user/web-ui.md`.
+- **Checks:** the new tests failed first. All 308 web tests passed with two workers (with the default number, a few older tests timed out on the busy machine and passed alone), `tsc`, the web build and `go test ./docs/ ./internal`. In the browser against a real server, light, dark and at phone width: a wrong current password, a change that keeps an API token and one that ends it; the other sessions and the old password stopped working and no password was in the log. Security review of the diff in the same session. The other Go tests were not run (no Go change).
+
+## 2026-12-24 — Every secret of the server can come from a file
+
+- **Added:** `MACHINARCHY_DATABASE_URL_FILE`, `MACHINARCHY_SESSION_PREVIOUS_KEYS_FILE`, `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE` and `MACHINARCHY_SESSION_SIGNING_KEY_FILE`, with flags for the paths. The rules are those of the encryption secret file (regular file, `0600`, no link). Value and file together stop the start and name both settings.
+- **Changed:** the key that signs sessions is now `MACHINARCHY_SESSION_SIGNING_KEY`. The old name `MACHINARCHY_OPERATOR_TOKEN` still works and sessions stay valid; two different values are refused. The old name has no `_FILE` form.
+- **Fixed:** the JSON bootstrap file refused the path of a secret file (`MACHINARCHY_ENCRYPTION_SECRET_FILE`), although its message asked for one.
+- **Not changed:** `MACHINARCHY_DATABASE_URL` is still accepted as a flag and in the JSON file; `MACHINARCHY_ENCRYPTION_SECRET` and its file may still both be set when they agree.
+- **Checks:** the new tests failed first. `go test ./...` passed, with `-race` on `internal/platform`, `internal/bootstrap`, `internal` and `docs`; `golangci-lint` and `gosec` on the changed packages, `make shellcheck` and `make smoke` passed. The built monolith was started with every secret in a file: sign-in worked, the refusals named the settings, and no value was in the log. Security review of the diff in the same session. `make test-postgres` was not run (no store change).
+
+## 2026-12-24 — The guides work when followed word for word
+
+- **Added:** `make executors` (`scripts/dev/download-executors.sh`) downloads the pinned executor builds, refuses one that differs from its checksum and prints the `MACHINARCHY_EXECUTOR_DIR` line. The README and `getting-started.md` use it instead of a copied loop.
+- **Fixed (docs):** `user-full-guide.md` never turned execution on, set no secrets and no executor builds, so its first run failed. It also asked for a second `hosts trust` that is refused, ran `sleep 120` with a limit of 60 s, and retried a cancelled run without `--include-cancelled`.
+- **Checks:** `make test-hooks` (now with a test of the script), `make shellcheck`, `go test ./docs/`. By hand from a clean clone: both builds downloaded, server started, and sign-in, `hosts add`, `run -- uptime` and the other run, group, schedule and token commands worked. That used one throwaway SSH container with its own key and a settings file with another name, not `make ssh-servers-up`; password access and the typed confirmations of the removal commands were not run.
 
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 

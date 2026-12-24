@@ -19,6 +19,8 @@ COMPOSE       ?= docker compose
 ENV_FILE      ?= .env
 BIN_DIR       ?= bin
 COVERAGE_FILE ?= coverage.out
+# Where "make executors" puts the pinned executor builds (outside the repository).
+EXECUTOR_DIR  ?= $(HOME)/.local/share/machinarchy/executors
 COVERAGE_HTML ?= coverage.html
 
 # Extra arguments for run-* targets: make run-cli ARGS="get hosts"

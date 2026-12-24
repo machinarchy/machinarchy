@@ -1,0 +1,110 @@
+# One Machinarchy server for real use: the monolith with SQLite on a volume,
+# and Caddy in front for HTTPS. How to use it: docs/operator/install.md.
+#
+# The version, the address and the secrets come from the file .env beside this
+# one, the server's settings from server.env. Without the secrets nothing
+# starts; there are no default passwords.
+#
+# The names in .env start with INSTALL_, not MACHINARCHY_, on purpose: Compose
+# prefers a variable of the shell to the same one in .env. A server started
+# with the shell's encryption secret could not be restored with the saved one.
+name: machinarchy
+
+services:
+  machinarchy:
+    image: ghcr.io/machinarchy/machinarchy-monolith:${INSTALL_VERSION:?set it in .env, for example 0.53.0}
+    # The server's own settings. What stands below wins over this file.
+    env_file: [server.env]
+    environment:
+      MACHINARCHY_ENVIRONMENT: production
+      MACHINARCHY_CORS_ALLOWED_ORIGINS: https://${INSTALL_ADDRESS:?set it in .env to the name or address people open}
+      # Caddy's fixed address below: only its word on who the client is counts.
+      MACHINARCHY_TRUSTED_PROXIES: 172.31.250.2
+      # /metrics needs no sign-in, so it stays off the port that Caddy serves.
+      MACHINARCHY_METRICS_LISTEN_ADDR: ":9090"
+      MACHINARCHY_SESSION_SIGNING_KEY_FILE: /run/secrets/session_signing_key
+      MACHINARCHY_ENCRYPTION_SECRET_FILE: /run/secrets/encryption_secret
+    # Compose puts each value in a file that only the server's user can read,
+    # so it is not in `docker inspect`. This needs a writable root file
+    # system: Compose refuses `read_only: true` here.
+    secrets:
+      - {source: session_signing_key, target: session_signing_key, uid: "65532", gid: "65532", mode: 0400}
+      - {source: encryption_secret, target: encryption_secret, uid: "65532", gid: "65532", mode: 0400}
+    volumes:
+      - data:/data
+    networks:
+      machinarchy:
+        # Fixed too, or it could be given Caddy's address, as it starts first.
+        ipv4_address: 172.31.250.3
+    restart: unless-stopped
+    # Longer than MACHINARCHY_SHUTDOWN_TIMEOUT (25s), so running work can end.
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # Port 80 sends people to HTTPS and lets Caddy get a public certificate.
+    ports:
+      - "80:80"
+      - "443:443"
+    # Here and not in the Caddyfile below: Compose starts Caddy again when
+    # these change, but not when only the text of a config does.
+    environment:
+      ADDRESS: ${INSTALL_ADDRESS}
+      TLS: ${INSTALL_TLS:-}
+    configs:
+      - {source: caddyfile, target: /etc/caddy/Caddyfile}
+    volumes:
+      # Certificates, and Caddy's own certificate authority.
+      - caddy:/data
+    networks:
+      machinarchy:
+        ipv4_address: 172.31.250.2
+    depends_on:
+      machinarchy: {condition: service_healthy}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+configs:
+  caddyfile:
+    # Caddy gets a public certificate for a public name, and makes its own for
+    # an IP address, localhost, *.local, *.internal and *.home.arpa. For any
+    # other inner name set INSTALL_TLS=tls internal.
+    content: |
+      {
+        admin off
+        skip_install_trust
+        # HTTP/3 needs a UDP port, which is not published.
+        servers {
+          protocols h1 h2
+        }
+        # Browsers and the CLI send no server name for an IP address.
+        default_sni {$$ADDRESS}
+      }
+      https://{$$ADDRESS} {
+        {$$TLS}
+        reverse_proxy machinarchy:8080
+      }
+
+secrets:
+  session_signing_key:
+    environment: INSTALL_SESSION_SIGNING_KEY
+  encryption_secret:
+    environment: INSTALL_ENCRYPTION_SECRET
+
+volumes:
+  data:
+  caddy:
+
+networks:
+  machinarchy:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/29

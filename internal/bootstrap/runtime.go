@@ -723,7 +723,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, errors.New("runtime is not initialized")
 	}
 
-	sessionKeys, err := sessionkey.New(cfg.OperatorToken, cfg.SessionPreviousKeys)
+	sessionKeys, err := sessionkey.New(cfg.SessionSigningKey, cfg.SessionPreviousKeys)
 	if err != nil {
 		return nil, fmt.Errorf("configure session signing keys: %w", err)
 	}
@@ -886,7 +886,7 @@ func (r *Runtime) ensureOwner(parent context.Context, cfg bootconfig.Config) err
 		return fmt.Errorf("check workspace owners: %w", err)
 	}
 	if owners == 0 {
-		slog.Warn("no workspace owner exists; set MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD to create one")
+		slog.Warn("no workspace owner exists; set MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD or MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE to create one")
 	}
 	return nil
 }
