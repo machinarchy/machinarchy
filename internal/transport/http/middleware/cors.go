@@ -14,6 +14,7 @@ func CORS(allowOrigins []string) echo.MiddlewareFunc {
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "Idempotency-Key"},
+		ExposeHeaders:    []string{echo.HeaderRetryAfter, echo.HeaderXRequestID},
 		AllowCredentials: true,
 	})
 }

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Signed-in requests are limited per user or token (147.11)
+
+- **Fixed (rate limit):** the limit on `/api` counted per client network only, so people behind one address used up each other's requests. Each signed-in user and each API token now has its own limit, wherever the requests come from. All other requests, also those with a wrong, ended or revoked credential, still count per client network, before any database query.
+- **Fixed (CORS):** a web page on an allowed other origin can now read `Retry-After` and `X-Request-Id`.
+- **Known limits:** each API token has its own limit, so a user with several tokens has several. The first request with a credential counts for the network, and again after 10 minutes without one. The counters are still per replica. Settings and defaults are unchanged.
+- **Affects:** `internal/transport/http/middleware/`, `internal/transport/http/server.go`, `docs/operator/settings.md`, `docs/operator/threat-model.md`; the route authorization test in `internal/bootstrap/` runs with a high limit, because it sends hundreds of requests as one user.
+- **Checks:** the tests for the limit per user and for CORS failed first. Passed: `go test -race` on the middleware and the HTTP server, with negative tests for wrong and revoked credentials; `go test ./internal/bootstrap`; `golangci-lint`; `go test ./docs/`. Security review by reading the diff: no finding.
+
 ## 2026-12-25 — An invitation whose email arrived still works (147.10)
 
 - **Fixed:** when the mail server took an invitation but its answer got lost, the server reported a failure and deleted the invitation, so the link in the email did not work. The invitation now stays, and the answer is 502 with the new code `mail_unconfirmed`: the mail may have been sent. A mail that was clearly refused still removes the invitation, as before.

@@ -37,7 +37,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_PPROF_ENABLED` | Serve `/debug/pprof/` on the metrics listener only. Default `false`; requires `MACHINARCHY_METRICS_LISTEN_ADDR`. See [profiling](observability.md#profiling). |
 | `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins (`https://console.example.com`). Required in production; in development the console dev server (`http://localhost:5173`, `http://127.0.0.1:5173`). The earlier name `CORS_ALLOWED_ORIGINS` still works. |
 | `MACHINARCHY_TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` is believed: IPs or CIDRs. Empty (default): the TCP peer is the client. See [behind a reverse proxy](#behind-a-reverse-proxy). |
-| `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst per client network on `/api`, defaults `20` and `30`. See [rate limits](#rate-limits). |
+| `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst on `/api`, per signed-in user or API token and otherwise per client network, defaults `20` and `30`. See [rate limits](#rate-limits). |
 | `MACHINARCHY_HTTP_MAX_BODY_BYTES` | Largest request body, default `1048576` (1 MiB). |
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
@@ -124,11 +124,15 @@ login throttling and the session list.
 
 ### Rate limits
 
-Each client network has a token bucket on `/api`: `MACHINARCHY_RATE_LIMIT_BURST`
-requests at once, refilled at `MACHINARCHY_RATE_LIMIT_RPS` per second. IPv6
-clients count per /64. A request without a token gets 429 with `Retry-After`
-(seconds until the next token); there is no escalating ban, so a client that
-slows down is served at once.
+On `/api` each signed-in user and each API token has a token bucket, wherever
+its requests come from: `MACHINARCHY_RATE_LIMIT_BURST` requests at once,
+refilled at `MACHINARCHY_RATE_LIMIT_RPS` per second. All other requests, such as
+sign-ins and wrong or ended credentials, share a bucket of the same size per
+client network; IPv6 clients count per /64. The first request with a credential
+counts for the network too, and again after 10 minutes without one: in a network
+that has used up its requests, a new sign-in waits. A request beyond the limit
+gets 429 with `Retry-After` (seconds until the next one is allowed); there is no
+escalating ban, so a client that slows down is served at once.
 
 These counters are in memory, **per replica**: with N replicas a client can
 make up to N times as many requests. Failed-login throttling is different: it
