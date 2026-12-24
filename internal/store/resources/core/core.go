@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,10 +17,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // AuditAppender writes an audit event inside a transaction.
-type AuditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
+type AuditAppender = txn.AuditAppender
 
 // Core is the shared state of the resource stores.
 type Core struct {
@@ -38,13 +40,13 @@ func New(db *sql.DB, dialect sqldialect.Dialect, cipher *DataCipher, logger *slo
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Core{DB: db, Dialect: dialect, Cipher: cipher, AppendAudit: appendAudit, Logger: logger}, nil
+	return &Core{DB: db, Dialect: dialect, Cipher: cipher, AppendAudit: txn.AuditLast(appendAudit), Logger: logger}, nil
 }
 
 // Bind adapts placeholders to the dialect.
 func (c *Core) Bind(query string) string { return c.Dialect.Bind(query) }
 
-// Audit appends an audit event in tx.
+// Audit appends an audit event in tx, after everything else InTx writes.
 func (c *Core) Audit(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, action, targetType string,
 	targetID string, details map[string]string) error {
 	return c.AppendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: action,
@@ -93,17 +95,45 @@ type RowsQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-// InTx runs write in one transaction.
-func (c *Core) InTx(ctx context.Context, what string, write func(*sql.Tx) error) error {
-	tx, err := c.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin %s: %w", what, err)
+// InTx runs write in one transaction, again after a deadlock (txn.Run). Rows
+// are locked in one order: what owns the work (a schedule, an assignment, a
+// rollout, an enrollment token), Hosts by ID, Access Profiles by ID, the lease
+// or agent, and then what hangs on a Host. The audit chain comes last.
+func (c *Core) InTx(ctx context.Context, what string, write func(context.Context, *sql.Tx) error) error {
+	return txn.Run(ctx, c.DB, c.Logger, what, write)
+}
+
+// KeepHosts keeps the Hosts from being deleted until tx ends. Whoever writes
+// what hangs on a Host takes this first: a deletion holds the Host and then
+// takes everything below it.
+func (c *Core) KeepHosts(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, ids ...resource.ID) error {
+	return c.LockRows(ctx, tx, "managed_hosts", "KEY SHARE", workspaceID, ids...)
+}
+
+// lockBatch keeps one lock statement well below the parameter limit.
+const lockBatch = 500
+
+// LockRows locks the rows of table with the given IDs in ID order, so that two
+// transactions that lock several of them cannot wait for each other. A missing
+// row is left to the caller. SQLite has one writer and needs no locks.
+func (c *Core) LockRows(ctx context.Context, tx *sql.Tx, table, strength string, workspaceID domain.WorkspaceID, ids ...resource.ID) error {
+	if c.Dialect != sqldialect.PostgreSQL {
+		return nil
 	}
-	defer sqldialect.Rollback(tx, c.Logger, what)
-	if err := write(tx); err != nil {
-		return err
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	for batch := range slices.Chunk(slices.Compact(ids), lockBatch) {
+		args := []any{workspaceID}
+		for _, id := range batch {
+			args = append(args, string(id))
+		}
+		// #nosec G202 -- table and strength are constants of the callers; values are bound.
+		if _, err := tx.ExecContext(ctx, c.Bind(`SELECT id FROM `+table+` WHERE workspace_id=? AND id IN (`+Placeholders(len(batch))+`) ORDER BY id FOR `+strength),
+			args...); err != nil {
+			return fmt.Errorf("lock %s: %w", table, err)
+		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // InsertConfigPolicyDecision stores a decision unless an identical one is kept,

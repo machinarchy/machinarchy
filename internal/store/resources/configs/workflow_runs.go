@@ -37,7 +37,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "workflow run creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "workflow run creation", func(ctx context.Context, tx *sql.Tx) error {
 		// Before the run's own rows, so that it does not find itself.
 		for _, plan := range run.Plans {
 			if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, plan); err != nil {
@@ -380,7 +380,7 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	if err != nil {
 		return err
 	}
-	err = s.inTx(ctx, "workflow run step", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "workflow run step", func(ctx context.Context, tx *sql.Tx) error {
 		var state resource.WorkflowRunState
 		var batch int
 		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,batch FROM workflow_runs WHERE workspace_id=? AND id=? AND revision=?`),
@@ -429,6 +429,9 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 				string(host.State), host.ErrorClass, string(run.ID), string(host.Target.HostID)); err != nil {
 				return fmt.Errorf("update workflow run Host: %w", err)
 			}
+		}
+		if err := s.lockTargets(ctx, tx, operations); err != nil {
+			return err
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {

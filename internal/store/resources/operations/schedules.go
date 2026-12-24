@@ -31,42 +31,39 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schedule creation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "schedule creation")
-	// The count and the insert must not interleave with another creation.
-	// SQLite has one connection, which serializes writers by itself.
-	if s.dialect == sqldialect.PostgreSQL {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, scheduleLockClass, schedule.WorkspaceID); err != nil {
-			return fmt.Errorf("lock schedules: %w", err)
+	return s.inTx(ctx, "schedule creation", func(ctx context.Context, tx *sql.Tx) error {
+		// The count and the insert must not interleave with another creation.
+		// SQLite has one connection, which serializes writers by itself.
+		if s.dialect == sqldialect.PostgreSQL {
+			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, scheduleLockClass, schedule.WorkspaceID); err != nil {
+				return fmt.Errorf("lock schedules: %w", err)
+			}
 		}
-	}
-	var count int
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM schedules WHERE workspace_id=?`), schedule.WorkspaceID).Scan(&count); err != nil {
-		return fmt.Errorf("count schedules: %w", err)
-	}
-	if count >= resource.MaxSchedules {
-		return fmt.Errorf("%w: a workspace holds at most %d schedules", domain.ErrInvalidInput, resource.MaxSchedules)
-	}
-	// #nosec G202 -- scheduleColumns is a constant.
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO schedules(`+scheduleColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
-		string(schedule.ID), schedule.WorkspaceID, schedule.Name, sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID,
-		schedule.RunsAs.APITokenID, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision,
-		sqldialect.Time(schedule.CreatedAt), sqldialect.Time(schedule.UpdatedAt), schedule.CreatedBy, ""); err != nil {
-		if sqldialect.IsUniqueViolation(err) {
-			return resource.ErrAlreadyExists
+		var count int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM schedules WHERE workspace_id=?`), schedule.WorkspaceID).Scan(&count); err != nil {
+			return fmt.Errorf("count schedules: %w", err)
 		}
-		return fmt.Errorf("insert schedule: %w", err)
-	}
-	if err := s.auditSchedule(ctx, tx, domain.AuditScheduleCreated, schedule); err != nil {
-		return err
-	}
-	if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
-		return err
-	}
-	return tx.Commit()
+		if count >= resource.MaxSchedules {
+			return fmt.Errorf("%w: a workspace holds at most %d schedules", domain.ErrInvalidInput, resource.MaxSchedules)
+		}
+		// #nosec G202 -- scheduleColumns is a constant.
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO schedules(`+scheduleColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			string(schedule.ID), schedule.WorkspaceID, schedule.Name, sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID,
+			schedule.RunsAs.APITokenID, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision,
+			sqldialect.Time(schedule.CreatedAt), sqldialect.Time(schedule.UpdatedAt), schedule.CreatedBy, ""); err != nil {
+			if sqldialect.IsUniqueViolation(err) {
+				return resource.ErrAlreadyExists
+			}
+			return fmt.Errorf("insert schedule: %w", err)
+		}
+		if err := s.auditSchedule(ctx, tx, domain.AuditScheduleCreated, schedule); err != nil {
+			return err
+		}
+		if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) GetSchedule(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.Schedule, error) {
@@ -163,63 +160,57 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schedule update: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "schedule update")
-	keepNext := 0
-	if change == resource.ScheduleRedefined {
-		keepNext = 1
-	}
-	result, err := tx.ExecContext(ctx, s.bind(`UPDATE schedules SET definition_sealed=?,enabled=?,runs_as_user_id=?,runs_as_token_id=?,
+	return s.inTx(ctx, "schedule update", func(ctx context.Context, tx *sql.Tx) error {
+		keepNext := 0
+		if change == resource.ScheduleRedefined {
+			keepNext = 1
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE schedules SET definition_sealed=?,enabled=?,runs_as_user_id=?,runs_as_token_id=?,
 		next_fire_at=CASE WHEN ?=1 THEN next_fire_at ELSE ? END,suspended_reason=?,revision=?,updated_at=?
 		WHERE workspace_id=? AND id=? AND revision=?`),
-		sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID, schedule.RunsAs.APITokenID,
-		keepNext, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqldialect.Time(schedule.UpdatedAt),
-		schedule.WorkspaceID, string(schedule.ID), expected)
-	if err != nil {
-		return fmt.Errorf("update schedule: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
-	if err := s.auditSchedule(ctx, tx, action, schedule); err != nil {
-		return err
-	}
-	if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
-		return err
-	}
-	return tx.Commit()
+			sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID, schedule.RunsAs.APITokenID,
+			keepNext, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqldialect.Time(schedule.UpdatedAt),
+			schedule.WorkspaceID, string(schedule.ID), expected)
+		if err != nil {
+			return fmt.Errorf("update schedule: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		if err := s.auditSchedule(ctx, tx, action, schedule); err != nil {
+			return err
+		}
+		if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) DeleteSchedule(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schedule deletion: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "schedule deletion")
-	var name string
-	err = tx.QueryRowContext(ctx, s.bind(`DELETE FROM schedules WHERE workspace_id=? AND id=? AND revision=? RETURNING name`),
-		workspaceID, string(id), expected).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		var found int
-		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM schedules WHERE workspace_id=? AND id=?`), workspaceID, string(id)).Scan(&found); err != nil {
-			return fmt.Errorf("read schedule: %w", err)
+	return s.inTx(ctx, "schedule deletion", func(ctx context.Context, tx *sql.Tx) error {
+		var name string
+		err := tx.QueryRowContext(ctx, s.bind(`DELETE FROM schedules WHERE workspace_id=? AND id=? AND revision=? RETURNING name`),
+			workspaceID, string(id), expected).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			var found int
+			if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM schedules WHERE workspace_id=? AND id=?`), workspaceID, string(id)).Scan(&found); err != nil {
+				return fmt.Errorf("read schedule: %w", err)
+			}
+			if found == 0 {
+				return resource.ErrScheduleNotFound
+			}
+			return resource.ErrConflict
 		}
-		if found == 0 {
-			return resource.ErrScheduleNotFound
+		if err != nil {
+			return fmt.Errorf("delete schedule: %w", err)
 		}
-		return resource.ErrConflict
-	}
-	if err != nil {
-		return fmt.Errorf("delete schedule: %w", err)
-	}
-	if err := s.audit(ctx, tx, workspaceID, domain.AuditScheduleDeleted, domain.AuditTargetSchedule, string(id),
-		map[string]string{"name": name, "revision": strconv.FormatUint(expected, 10)}); err != nil {
-		return err
-	}
-	return tx.Commit()
+		if err := s.audit(ctx, tx, workspaceID, domain.AuditScheduleDeleted, domain.AuditTargetSchedule, string(id),
+			map[string]string{"name": name, "revision": strconv.FormatUint(expected, 10)}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) sealSchedule(ctx context.Context, schedule *resource.Schedule) (string, error) {

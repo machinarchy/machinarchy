@@ -26,18 +26,15 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation creation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation creation")
-	if err := s.insertOperation(ctx, tx, operation, sealed); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation creation: %w", err)
-	}
-	return nil
+	return s.inTx(ctx, "Operation creation", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.lockTargets(ctx, tx, operation); err != nil {
+			return err
+		}
+		if err := s.insertOperation(ctx, tx, operation, sealed); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) sealOperation(ctx context.Context, operation *resource.Operation) (sealedOperation, error) {
@@ -73,8 +70,28 @@ func (s *Store) sealOperation(ctx context.Context, operation *resource.Operation
 	return sealedOperation{spec: encrypted, conditions: conditionsJSON, request: sealedRequest}, nil
 }
 
+// lockTargets keeps the Hosts and then the Access Profiles of all the
+// Operations as they are until tx ends. A transaction that writes several
+// Operations calls it once, before the first.
+func (s *Store) lockTargets(ctx context.Context, tx *sql.Tx, operations ...*resource.Operation) error {
+	var hosts, profiles []resource.ID
+	for _, operation := range operations {
+		for _, target := range operation.Spec.Targets {
+			hosts, profiles = append(hosts, target.HostID), append(profiles, target.AccessProfileID)
+		}
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	workspaceID := operations[0].WorkspaceID
+	if err := s.core.LockRows(ctx, tx, "managed_hosts", "SHARE", workspaceID, hosts...); err != nil {
+		return err
+	}
+	return s.core.LockRows(ctx, tx, "access_profiles", "SHARE", workspaceID, profiles...)
+}
+
 // insertOperation writes a new Operation, its audit event and its Control
-// Manager notification inside tx.
+// Manager notification inside tx. The caller holds its targets (lockTargets).
 func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *resource.Operation, sealed sealedOperation) error {
 	var err error
 	if err = s.validateOperationTargets(ctx, tx, operation); err != nil {
@@ -498,72 +515,66 @@ func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation update: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation update")
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, operation.WorkspaceID, operation.ID); err != nil {
-			return err
+	return s.inTx(ctx, "Operation update", func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, operation.WorkspaceID, operation.ID); err != nil {
+				return err
+			}
 		}
-	}
-	result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, cancel_asked = ?, conditions = ?, started_at = ?, finished_at = ?
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, cancel_asked = ?, conditions = ?, started_at = ?, finished_at = ?
 		WHERE workspace_id = ? AND id = ? AND revision = ?`), string(operation.Status.State), operation.Revision,
-		s.dialect.Bool(operation.Status.CancelAsked), conditionsJSON, nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
-		operation.WorkspaceID, string(operation.ID), expectedRevision)
-	if err != nil {
-		return fmt.Errorf("update Operation: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
-	stored := make(map[resource.ID]resource.OperationTarget, len(current.Status.Targets))
-	for _, target := range current.Status.Targets {
-		stored[target.Spec.HostID] = target
-	}
-	for _, target := range operation.Status.Targets {
-		before := stored[target.Spec.HostID]
-		if before.State == target.State && reflect.DeepEqual(before.Result, target.Result) {
-			continue // unchanged: no write, no re-encryption (AUDIT Q-03)
-		}
-		// Targets only move forward. A caller holding an older view (for example
-		// a cancellation racing a target completion recorded through
-		// UpdateOperationTarget) must not move a target back or overwrite a
-		// terminal result (AUDIT Q-02); it gets a conflict and reloads.
-		if resource.TargetProgress(target.State) <= resource.TargetProgress(before.State) {
-			return resource.ErrConflict
-		}
-		output, err := s.encryptTargetOutput(ctx, operation.WorkspaceID, operation.ID, target.Spec.HostID, target.Result)
+			s.dialect.Bool(operation.Status.CancelAsked), conditionsJSON, nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
+			operation.WorkspaceID, string(operation.ID), expectedRevision)
 		if err != nil {
-			return fmt.Errorf("encrypt Operation target output: %w", err)
-		}
-		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, exit_code = ?, output = ?, error_class = ?
-			WHERE operation_id = ? AND host_id = ? AND state = ?`), string(target.State), nullableInt(target.Result, func(r *resource.TargetResult) *int { return r.ExitCode }),
-			output, targetErrorClass(target.Result), string(operation.ID), string(target.Spec.HostID), string(before.State))
-		if err != nil {
-			return fmt.Errorf("update Operation target: %w", err)
+			return fmt.Errorf("update Operation: %w", err)
 		}
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-	}
-	// The revision check above makes this the one write that finishes it.
-	if operation.IsTerminal() && !current.IsTerminal() {
-		if err := s.appendOperationFinished(ctx, tx, operation, current.OwnerKind, current.OwnerID); err != nil {
-			return err
+		stored := make(map[resource.ID]resource.OperationTarget, len(current.Status.Targets))
+		for _, target := range current.Status.Targets {
+			stored[target.Spec.HostID] = target
 		}
-	}
-	// Audited: a cancel request (an intent) and the final outcome. Starting
-	// is system progress and is not (AUDIT/20 F20-05).
-	if operation.Status.State == resource.OperationCancelRequested || operation.IsTerminal() {
-		if err := s.audit(ctx, tx, operation.WorkspaceID, domain.AuditOperationUpdated, domain.AuditTargetOperation,
-			string(operation.ID), map[string]string{"state": string(operation.Status.State)}); err != nil {
-			return err
+		for _, target := range operation.Status.Targets {
+			before := stored[target.Spec.HostID]
+			if before.State == target.State && reflect.DeepEqual(before.Result, target.Result) {
+				continue // unchanged: no write, no re-encryption (AUDIT Q-03)
+			}
+			// Targets only move forward. A caller holding an older view (for example
+			// a cancellation racing a target completion recorded through
+			// UpdateOperationTarget) must not move a target back or overwrite a
+			// terminal result (AUDIT Q-02); it gets a conflict and reloads.
+			if resource.TargetProgress(target.State) <= resource.TargetProgress(before.State) {
+				return resource.ErrConflict
+			}
+			output, err := s.encryptTargetOutput(ctx, operation.WorkspaceID, operation.ID, target.Spec.HostID, target.Result)
+			if err != nil {
+				return fmt.Errorf("encrypt Operation target output: %w", err)
+			}
+			result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, exit_code = ?, output = ?, error_class = ?
+			WHERE operation_id = ? AND host_id = ? AND state = ?`), string(target.State), nullableInt(target.Result, func(r *resource.TargetResult) *int { return r.ExitCode }),
+				output, targetErrorClass(target.Result), string(operation.ID), string(target.Spec.HostID), string(before.State))
+			if err != nil {
+				return fmt.Errorf("update Operation target: %w", err)
+			}
+			if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+				return err
+			}
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation update: %w", err)
-	}
-	return nil
+		// The revision check above makes this the one write that finishes it.
+		if operation.IsTerminal() && !current.IsTerminal() {
+			if err := s.appendOperationFinished(ctx, tx, operation, current.OwnerKind, current.OwnerID); err != nil {
+				return err
+			}
+		}
+		// Audited: a cancel request (an intent) and the final outcome. Starting
+		// is system progress and is not (AUDIT/20 F20-05).
+		if operation.Status.State == resource.OperationCancelRequested || operation.IsTerminal() {
+			if err := s.audit(ctx, tx, operation.WorkspaceID, domain.AuditOperationUpdated, domain.AuditTargetOperation,
+				string(operation.ID), map[string]string{"state": string(operation.Status.State)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

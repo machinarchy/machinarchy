@@ -169,8 +169,10 @@ func (s *Store) findOldWork(ctx context.Context, query, before string, after res
 // its time was up.
 func (s *Store) deleteWorkspaceWork(ctx context.Context, kind resource.WorkKind, workspaceID domain.WorkspaceID, ids []string,
 	before string) (deleted resource.WorkDeletion, handled int, err error) {
-	started := time.Now()
-	err = s.inTx(ctx, "deletion of old work", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "deletion of old work", func(ctx context.Context, tx *sql.Tx) error {
+		// A try that a deadlock ended deleted nothing.
+		started := time.Now()
+		deleted, handled = resource.WorkDeletion{}, 0
 		d := workDeleter{Store: s, tx: tx, workspaceID: workspaceID, before: before, done: &deleted}
 		for _, id := range ids {
 			if handled > 0 && time.Since(started) > workTime {

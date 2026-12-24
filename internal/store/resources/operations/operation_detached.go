@@ -49,36 +49,30 @@ func (s *Store) RecordTargetLaunch(ctx context.Context, workspaceID domain.Works
 	if err != nil {
 		return fmt.Errorf("encode Operation target launch: %w", err)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation target launch: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation target launch")
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
-			return err
+	return s.inTx(ctx, "Operation target launch", func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+				return err
+			}
 		}
-	}
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, launch = ?
+		updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, launch = ?
 		WHERE operation_id = ? AND host_id = ? AND state IN (?, ?)
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND state IN (?, ?))`),
-		string(resource.TargetRunning), string(launch), string(operationID), string(hostID),
-		string(resource.TargetPending), string(resource.TargetRunning),
-		string(operationID), workspaceID, string(resource.OperationRunning), string(resource.OperationCancelRequested))
-	if err != nil {
-		return fmt.Errorf("record Operation target launch: %w", err)
-	}
-	if err := s.finishedUnlessUpdated(ctx, tx, updated, workspaceID, operationID); err != nil {
-		return err
-	}
-	// System-driven progress is not audited (AUDIT/20 F20-05, owner
-	// decision): the audit trail records intents and outcomes, and every
-	// append serializes on the workspace's chain lock. The state is in the
-	// row itself.
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation target launch: %w", err)
-	}
-	return nil
+			string(resource.TargetRunning), string(launch), string(operationID), string(hostID),
+			string(resource.TargetPending), string(resource.TargetRunning),
+			string(operationID), workspaceID, string(resource.OperationRunning), string(resource.OperationCancelRequested))
+		if err != nil {
+			return fmt.Errorf("record Operation target launch: %w", err)
+		}
+		if err := s.finishedUnlessUpdated(ctx, tx, updated, workspaceID, operationID); err != nil {
+			return err
+		}
+		// System-driven progress is not audited (AUDIT/20 F20-05, owner
+		// decision): the audit trail records intents and outcomes, and every
+		// append serializes on the workspace's chain lock. The state is in the
+		// row itself.
+		return nil
+	})
 }
 
 // UpdateTargetLive stores a Running target's progress. Progress is status,

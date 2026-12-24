@@ -152,6 +152,7 @@ var common = []Mapping{
 	// The message names the program and the allowed patterns, never the
 	// arguments (domain.ExecutionPolicy.Check).
 	{domain.ErrExecutionNotAllowed, http.StatusForbidden, CodeExecutionNotAllowed, ""},
+	{domain.ErrBusy, http.StatusServiceUnavailable, CodeUnavailable, domain.ErrBusy.Error()},
 	{resource.ErrTargetsChanged, http.StatusConflict, CodeTargetsChanged, resource.ErrTargetsChanged.Error()},
 	{resource.ErrIdempotencyKeyReused, http.StatusConflict, CodeIdempotencyKeyReused, resource.ErrIdempotencyKeyReused.Error()},
 	{resource.ErrConflict, http.StatusConflict, CodeConflict, "resource revision conflict"},

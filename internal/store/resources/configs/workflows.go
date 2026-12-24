@@ -28,7 +28,7 @@ func (s *Store) CreateWorkflow(ctx context.Context, workflow *resource.Workflow,
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "workflow creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "workflow creation", func(ctx context.Context, tx *sql.Tx) error {
 		// #nosec G202 -- workflowColumns is a constant.
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflows(`+workflowColumns+`) VALUES(?,?,?,?,?,?)`),
 			string(workflow.ID), workflow.WorkspaceID, workflow.Name, workflow.LatestVersion,
@@ -53,7 +53,7 @@ func (s *Store) PublishWorkflowVersion(ctx context.Context, version *resource.Wo
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "workflow publish", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "workflow publish", func(ctx context.Context, tx *sql.Tx) error {
 		var name string
 		err := tx.QueryRowContext(ctx, s.bind(`UPDATE workflows SET latest_version=? WHERE workspace_id=? AND id=? AND latest_version=? RETURNING name`),
 			version.Number, version.WorkspaceID, string(version.WorkflowID), version.Number-1).Scan(&name)

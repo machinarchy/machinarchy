@@ -43,7 +43,7 @@ func (s *Store) SaveConfigStandingApproval(ctx context.Context, approval *resour
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "config standing approval save", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config standing approval save", func(ctx context.Context, tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, approval.WorkspaceID, string(approval.AssignmentID))
 		if err != nil {
 			return err

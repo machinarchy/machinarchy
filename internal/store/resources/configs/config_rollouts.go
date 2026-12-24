@@ -42,7 +42,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 	if rollout.HealthGate != nil {
 		gateDelay = *rollout.HealthGate.DelaySeconds
 	}
-	return s.inTx(ctx, "config rollout creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config rollout creation", func(ctx context.Context, tx *sql.Tx) error {
 		// Holds the assignment's row until commit, as an apply does.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
 			plan.WorkspaceID, string(plan.AssignmentID), plan.AssignmentVersion)
@@ -227,7 +227,7 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	if err != nil {
 		return err
 	}
-	err = s.inTx(ctx, "config rollout step", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "config rollout step", func(ctx context.Context, tx *sql.Tx) error {
 		var state resource.ConfigRolloutState
 		var released, twoStages int
 		var storedGates, storedSecond string
@@ -302,6 +302,9 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 				string(host.State), host.ErrorClass, string(host.OperationID), string(rollout.ID), string(host.Target.HostID)); err != nil {
 				return fmt.Errorf("update config rollout Host: %w", err)
 			}
+		}
+		if err := s.lockTargets(ctx, tx, operations); err != nil {
+			return err
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {

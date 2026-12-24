@@ -38,7 +38,7 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 			return err
 		}
 	}
-	return s.inTx(ctx, "config plan creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config plan creation", func(ctx context.Context, tx *sql.Tx) error {
 		// Holds the assignment's row until commit, so that two requests cannot
 		// both find no plan running.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
@@ -61,6 +61,9 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 				string(plan.ID), policyBody); err != nil {
 				return fmt.Errorf("insert config policy result: %w", err)
 			}
+		}
+		if err := s.lockTargets(ctx, tx, operations); err != nil {
+			return err
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
@@ -95,7 +98,7 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 		}
 		hosts += len(operation.Spec.Targets)
 	}
-	return s.inTx(ctx, "config apply creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config apply creation", func(ctx context.Context, tx *sql.Tx) error {
 		// Holds the assignment's row until commit, so that two requests cannot
 		// both find no apply running.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
@@ -110,6 +113,9 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 			return err
 		}
 		if err := s.refuseUnfinishedApply(ctx, tx, plan); err != nil {
+			return err
+		}
+		if err := s.lockTargets(ctx, tx, operations); err != nil {
 			return err
 		}
 		for i, operation := range operations {

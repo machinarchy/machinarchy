@@ -76,7 +76,7 @@ func (s *Store) RecordConfigEnforcement(ctx context.Context, record *resource.Co
 	if err := record.Validate(); err != nil {
 		return err
 	}
-	return s.inTx(ctx, "config enforcement record", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config enforcement record", func(ctx context.Context, tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_enforcements(reconciliation_id,workspace_id,assignment_id,handled_at,outcome,message)
 			VALUES(?,?,?,?,?,?) ON CONFLICT(reconciliation_id) DO NOTHING`),
 			string(record.ReconciliationID), record.WorkspaceID, string(record.AssignmentID), sqldialect.Time(record.HandledAt), record.Outcome, record.Message)

@@ -67,37 +67,38 @@ func (s *Store) CommitFiring(ctx context.Context, schedule *resource.Schedule, c
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schedule firing: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "schedule firing")
-
-	revision := schedule.Revision
-	var result sql.Result
-	if commit.Next != nil {
-		result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=?,last_firing=?
+	return s.inTx(ctx, "schedule firing", func(ctx context.Context, tx *sql.Tx) error {
+		revision := schedule.Revision
+		var result sql.Result
+		if commit.Next != nil {
+			result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=?,last_firing=?
 			WHERE workspace_id=? AND id=? AND revision=? AND next_fire_at=?`),
-			sqldialect.Time(*commit.Next), last, schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
-	} else {
-		revision++
-		result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=NULL,last_firing=?,enabled=?,suspended_reason=?,revision=?,updated_at=?
+				sqldialect.Time(*commit.Next), last, schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
+		} else {
+			revision++
+			result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=NULL,last_firing=?,enabled=?,suspended_reason=?,revision=?,updated_at=?
 			WHERE workspace_id=? AND id=? AND revision=? AND next_fire_at=?`),
-			last, s.dialect.Bool(false), commit.Firing.Reason, revision, sqldialect.Time(commit.At),
-			schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
-	}
-	if err != nil {
-		return fmt.Errorf("advance schedule: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
-	if commit.Operation != nil {
-		if err := s.insertOperation(domain.WithAuditActor(ctx, commit.OperationActor), tx, commit.Operation, sealed); err != nil {
+				last, s.dialect.Bool(false), commit.Firing.Reason, revision, sqldialect.Time(commit.At),
+				schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
+		}
+		if err != nil {
+			return fmt.Errorf("advance schedule: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-	}
+		if commit.Operation != nil {
+			if err := s.insertFired(ctx, tx, commit, sealed); err != nil {
+				return err
+			}
+		}
 
+		return s.auditFiring(ctx, tx, schedule, commit, revision)
+	})
+}
+
+// auditFiring records what kept a schedule from starting an Operation.
+func (s *Store) auditFiring(ctx context.Context, tx *sql.Tx, schedule *resource.Schedule, commit resource.FiringCommit, revision uint64) error {
 	record := func(action string, details map[string]string) error {
 		details["name"], details["revision"] = schedule.Name, strconv.FormatUint(revision, 10)
 		return s.audit(ctx, tx, schedule.WorkspaceID, action, domain.AuditTargetSchedule, string(schedule.ID), details)
@@ -118,8 +119,13 @@ func (s *Store) CommitFiring(ctx context.Context, schedule *resource.Schedule, c
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit schedule firing: %w", err)
-	}
 	return nil
+}
+
+// insertFired writes the Operation a schedule started.
+func (s *Store) insertFired(ctx context.Context, tx *sql.Tx, commit resource.FiringCommit, sealed sealedOperation) error {
+	if err := s.lockTargets(ctx, tx, commit.Operation); err != nil {
+		return err
+	}
+	return s.insertOperation(domain.WithAuditActor(ctx, commit.OperationActor), tx, commit.Operation, sealed)
 }

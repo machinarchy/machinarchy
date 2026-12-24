@@ -18,7 +18,10 @@ var (
 	ErrConnectionRefused = errors.New("target machine actively refused the network connection")
 	ErrNameNotResolved   = errors.New("the host name could not be resolved by DNS")
 	ErrServiceBusy       = errors.New("service is at capacity")
-	ErrTargetNotAllowed  = errors.New("target address is not permitted by the network policy")
+	// ErrBusy is a change that kept colliding with other changes of the same
+	// things. Nothing of it was stored.
+	ErrBusy             = errors.New("other changes of the same things were made at this moment; nothing was changed, try again")
+	ErrTargetNotAllowed = errors.New("target address is not permitted by the network policy")
 	// ErrAuditAnchorStale refuses an audit prune while the external anchor is
 	// behind (MACHINARCHY_AUDIT_ANCHOR_REQUIRED, ADR-063).
 	ErrAuditAnchorStale = errors.New("the audit anchor is behind: wait for the sink to acknowledge the newest events, then retry")

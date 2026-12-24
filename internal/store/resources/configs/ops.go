@@ -15,6 +15,10 @@ func (s *Store) sealOperation(ctx context.Context, operation *resource.Operation
 	return s.ops.SealOperation(ctx, operation)
 }
 
+func (s *Store) lockTargets(ctx context.Context, tx *sql.Tx, operations []*resource.Operation) error {
+	return s.ops.LockTargets(ctx, tx, operations...)
+}
+
 func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *resource.Operation, sealed sealedOperation) error {
 	return s.ops.InsertOperation(ctx, tx, operation, sealed)
 }

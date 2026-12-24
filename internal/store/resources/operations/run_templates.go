@@ -27,7 +27,7 @@ func (s *Store) CreateRunTemplate(ctx context.Context, template *resource.RunTem
 	if err != nil {
 		return err
 	}
-	return s.core.InTx(ctx, "run template creation", func(tx *sql.Tx) error {
+	return s.core.InTx(ctx, "run template creation", func(ctx context.Context, tx *sql.Tx) error {
 		// #nosec G202 -- runTemplateColumns is a constant.
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO run_templates(`+runTemplateColumns+`) VALUES(?,?,?,?,?,?,?)`),
 			string(template.ID), template.WorkspaceID, template.Name, template.Description, template.LatestRevision,
@@ -52,7 +52,7 @@ func (s *Store) PublishRunTemplateRevision(ctx context.Context, revision *resour
 	if err != nil {
 		return err
 	}
-	return s.core.InTx(ctx, "run template publish", func(tx *sql.Tx) error {
+	return s.core.InTx(ctx, "run template publish", func(ctx context.Context, tx *sql.Tx) error {
 		var name string
 		err := tx.QueryRowContext(ctx, s.bind(`UPDATE run_templates SET latest_revision=?, description=? WHERE workspace_id=? AND id=? AND latest_revision=? RETURNING name`),
 			revision.Number, revision.Spec.Description, revision.WorkspaceID, string(revision.TemplateID), revision.Number-1).Scan(&name)
@@ -78,7 +78,7 @@ func (s *Store) PublishRunTemplateRevision(ctx context.Context, revision *resour
 }
 
 func (s *Store) DeleteRunTemplate(ctx context.Context, workspaceID domain.WorkspaceID, templateID resource.ID) error {
-	return s.core.InTx(ctx, "run template deletion", func(tx *sql.Tx) error {
+	return s.core.InTx(ctx, "run template deletion", func(ctx context.Context, tx *sql.Tx) error {
 		var name string
 		var latest uint64
 		err := tx.QueryRowContext(ctx, s.bind(`DELETE FROM run_templates WHERE workspace_id=? AND id=? RETURNING name,latest_revision`),

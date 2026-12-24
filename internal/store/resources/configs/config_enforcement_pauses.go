@@ -63,7 +63,7 @@ func (s *Store) CreateConfigEnforcementPause(ctx context.Context, pause *resourc
 	if err := pause.Validate(); err != nil {
 		return err
 	}
-	return s.inTx(ctx, "config enforcement pause create", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config enforcement pause create", func(ctx context.Context, tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, pause.WorkspaceID, string(pause.AssignmentID))
 		if err != nil {
 			return err
@@ -100,7 +100,7 @@ func (s *Store) CreateConfigEnforcementPause(ctx context.Context, pause *resourc
 
 // DeleteConfigEnforcementPause implements resource.ConfigEnforcementPauseRepository.
 func (s *Store) DeleteConfigEnforcementPause(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, id resource.ID) error {
-	return s.inTx(ctx, "config enforcement pause delete", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config enforcement pause delete", func(ctx context.Context, tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(assignmentID))
 		if err != nil {
 			return err

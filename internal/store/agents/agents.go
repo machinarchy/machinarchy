@@ -18,30 +18,32 @@ import (
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
-
-// AuditAppender writes an audit event inside a transaction.
-type AuditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
 // Store implements resource.AgentStore.
 type Store struct {
 	db      *sql.DB
 	dialect sqldialect.Dialect
-	audit   AuditAppender
+	audit   txn.AuditAppender
 	logger  *slog.Logger
 }
 
 var _ resource.AgentStore = (*Store)(nil)
 
 // New creates a Store.
-func New(db *sql.DB, dialect sqldialect.Dialect, audit AuditAppender, logger *slog.Logger) (*Store, error) {
+func New(db *sql.DB, dialect sqldialect.Dialect, audit txn.AuditAppender, logger *slog.Logger) (*Store, error) {
 	if db == nil || !dialect.Valid() || audit == nil {
 		return nil, errors.New("agent store requires a database, a supported dialect and an audit appender")
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Store{db: db, dialect: dialect, audit: audit, logger: logger}, nil
+	return &Store{db: db, dialect: dialect, audit: txn.AuditLast(audit), logger: logger}, nil
+}
+
+func (s *Store) inTx(ctx context.Context, what string, write func(context.Context, *sql.Tx) error) error {
+	return txn.Run(ctx, s.db, s.logger, what, write)
 }
 
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
@@ -82,15 +84,16 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 	if err != nil {
 		return resource.Agent{}, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return resource.Agent{}, fmt.Errorf("begin agent registration: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "agent registration")
+	return txn.Value(ctx, s.db, s.logger, "agent registration", func(ctx context.Context, tx *sql.Tx) (resource.Agent, error) {
+		return s.registerAgent(ctx, tx, agent, string(capabilities), requestID, enrollment)
+	})
+}
+
+func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Agent, capabilities, requestID string, enrollment resource.Enrollment) (resource.Agent, error) {
 	publicKey := base64.StdEncoding.EncodeToString(agent.PublicKey)
 	var existingID, existingRequest, existingHostname string
 	var revoked sql.NullString
-	err = tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT id, request_id, hostname, revoked_at FROM agents WHERE public_key = ?`), publicKey).
+	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT id, request_id, hostname, revoked_at FROM agents WHERE public_key = ?`), publicKey).
 		Scan(&existingID, &existingRequest, &existingHostname, &revoked)
 	switch {
 	case err == nil && revoked.Valid:
@@ -111,15 +114,15 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 		if err != nil {
 			return resource.Agent{}, err
 		}
-		if err := s.bindHost(ctx, tx, consumed, existingID, agent.RegisteredAt); err != nil {
-			return resource.Agent{}, err
-		}
 		// An upgraded or moved agent enrols again: keep what it says now, and
 		// the request ID, so a lost answer can be retried with the same token.
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET request_id = ?, hostname = ?, agent_version = ?, os = ?,
 			architecture = ?, capabilities = ? WHERE id = ? AND revoked_at IS NULL`),
-			requestID, agent.Hostname, agent.AgentVersion, agent.OS, agent.Architecture, string(capabilities), existingID); err != nil {
+			requestID, agent.Hostname, agent.AgentVersion, agent.OS, agent.Architecture, capabilities, existingID); err != nil {
 			return resource.Agent{}, fmt.Errorf("update re-enrolled agent: %w", err)
+		}
+		if err := s.bindHost(ctx, tx, consumed, existingID, agent.RegisteredAt); err != nil {
+			return resource.Agent{}, err
 		}
 		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentReEnrolled,
 			TargetType: domain.AuditTargetAgent, TargetID: existingID,
@@ -134,9 +137,6 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 		if existing.BoundHostID, err = s.boundHostID(ctx, tx, existingID); err != nil {
 			return resource.Agent{}, err
 		}
-		if err := tx.Commit(); err != nil {
-			return resource.Agent{}, fmt.Errorf("commit agent re-enrolment: %w", err)
-		}
 		return *existing, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
@@ -149,7 +149,7 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at, client_cert)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		agent.ID, domain.DefaultWorkspaceID, requestID, publicKey, agent.Hostname,
-		agent.AgentVersion, agent.OS, agent.Architecture, string(capabilities), agent.LeaseID, sqldialect.Time(agent.LeaseExpiresAt),
+		agent.AgentVersion, agent.OS, agent.Architecture, capabilities, agent.LeaseID, sqldialect.Time(agent.LeaseExpiresAt),
 		sqldialect.Time(agent.RegisteredAt), sqldialect.Time(agent.LastSeenAt), agent.ClientCert)
 	if err != nil {
 		return resource.Agent{}, fmt.Errorf("insert agent: %w", err)
@@ -164,9 +164,6 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 	}
 	if agent.BoundHostID, err = s.boundHostID(ctx, tx, agent.ID); err != nil {
 		return resource.Agent{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return resource.Agent{}, fmt.Errorf("commit agent registration: %w", err)
 	}
 	return agent, nil
 }
@@ -252,44 +249,41 @@ func collect[T any](rows *sql.Rows, scan func(interface{ Scan(...any) error }) (
 
 // RevokeAgent stops an agent's lease renewals and command delivery.
 func (s *Store) RevokeAgent(ctx context.Context, id string, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin agent revocation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "agent revocation")
-	result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`), sqldialect.Time(now), id)
-	if err != nil {
-		return fmt.Errorf("revoke agent: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrAgentNotFound); err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, s.dialect.Bind(`SELECT host_id FROM agent_host_bindings WHERE agent_id = ?`), id)
-	if err != nil {
-		return fmt.Errorf("read the revoked agent's hosts: %w", err)
-	}
-	var hosts []string
-	for rows.Next() {
-		var host string
-		if err := rows.Scan(&host); err != nil {
-			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
-			return fmt.Errorf("read the revoked agent's hosts: %w", err)
+	return s.inTx(ctx, "agent revocation", func(ctx context.Context, tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`), sqldialect.Time(now), id)
+		if err != nil {
+			return fmt.Errorf("revoke agent: %w", err)
 		}
-		hosts = append(hosts, host)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return fmt.Errorf("read the revoked agent's hosts: %w", err)
-	}
-	for _, host := range hosts {
-		if err := s.queueHostReconcile(ctx, tx, host, "agent-revoked", now); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrAgentNotFound); err != nil {
 			return err
 		}
-	}
-	if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentRevoked,
-		TargetType: domain.AuditTargetAgent, TargetID: id}); err != nil {
-		return err
-	}
-	return tx.Commit()
+		rows, err := tx.QueryContext(ctx, s.dialect.Bind(`SELECT host_id FROM agent_host_bindings WHERE agent_id = ?`), id)
+		if err != nil {
+			return fmt.Errorf("read the revoked agent's hosts: %w", err)
+		}
+		var hosts []string
+		for rows.Next() {
+			var host string
+			if err := rows.Scan(&host); err != nil {
+				_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
+				return fmt.Errorf("read the revoked agent's hosts: %w", err)
+			}
+			hosts = append(hosts, host)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return fmt.Errorf("read the revoked agent's hosts: %w", err)
+		}
+		for _, host := range hosts {
+			if err := s.queueHostReconcile(ctx, tx, host, "agent-revoked", now); err != nil {
+				return err
+			}
+		}
+		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentRevoked,
+			TargetType: domain.AuditTargetAgent, TargetID: id}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // consumeEnrollment checks the registration's enrolment and, for a per-host
@@ -301,6 +295,8 @@ type consumedEnrollment struct {
 	details map[string]string
 	tokenID string
 	hostID  string // bind the agent to this managed host ("" for none)
+	// workspaceID is the host's.
+	workspaceID domain.WorkspaceID
 }
 
 func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment resource.Enrollment, requestID, agentID string, now time.Time) (consumedEnrollment, error) {
@@ -333,7 +329,24 @@ func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment re
 	if token.HostID != "" {
 		details["host_id"] = token.HostID
 	}
-	return consumedEnrollment{details: details, tokenID: token.ID, hostID: token.HostID}, nil
+	consumed := consumedEnrollment{details: details, tokenID: token.ID, hostID: token.HostID}
+	if consumed.hostID == "" {
+		return consumed, nil
+	}
+	// The Host is kept before the agent and its binding are written: a deletion
+	// holds the Host and then takes its binding.
+	query := `SELECT workspace_id FROM managed_hosts WHERE id = ?`
+	if s.dialect == sqldialect.PostgreSQL {
+		query += ` FOR KEY SHARE`
+	}
+	err = tx.QueryRowContext(ctx, s.dialect.Bind(query), consumed.hostID).Scan(&consumed.workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return consumedEnrollment{}, resource.ErrEnrollmentRejected // the host was deleted after the token was issued
+	}
+	if err != nil {
+		return consumedEnrollment{}, fmt.Errorf("read host to bind: %w", err)
+	}
+	return consumed, nil
 }
 
 // bindHost binds the agent to the managed host its token names, replacing
@@ -342,29 +355,21 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 	if consumed.hostID == "" {
 		return nil
 	}
-	var workspaceID domain.WorkspaceID
-	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT workspace_id FROM managed_hosts WHERE id = ?`), consumed.hostID).Scan(&workspaceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return resource.ErrEnrollmentRejected // the host was deleted after the token was issued
-	}
-	if err != nil {
-		return fmt.Errorf("read host to bind: %w", err)
-	}
 	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`DELETE FROM agent_host_bindings WHERE host_id = ? OR agent_id = ?`), consumed.hostID, agentID); err != nil {
 		return fmt.Errorf("replace host binding: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agent_host_bindings (host_id, workspace_id, agent_id, token_id, bound_at_ns)
-		VALUES (?, ?, ?, ?, ?)`), consumed.hostID, workspaceID, agentID, consumed.tokenID, now.UnixNano()); err != nil {
+		VALUES (?, ?, ?, ?, ?)`), consumed.hostID, consumed.workspaceID, agentID, consumed.tokenID, now.UnixNano()); err != nil {
 		return fmt.Errorf("bind host: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at) VALUES (?, ?, ?)
-		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`), consumed.hostID, workspaceID, sqldialect.Time(now)); err != nil {
+		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`), consumed.hostID, consumed.workspaceID, sqldialect.Time(now)); err != nil {
 		return fmt.Errorf("record agent enrolment: %w", err)
 	}
 	if err := s.queueHostReconcile(ctx, tx, consumed.hostID, "agent-bound", now); err != nil {
 		return err
 	}
-	return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditAgentHostBound,
+	return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: consumed.workspaceID, Action: domain.AuditAgentHostBound,
 		TargetType: domain.AuditTargetAgent, TargetID: agentID,
 		Details: map[string]string{"host_id": consumed.hostID, "token_id": consumed.tokenID}})
 }
@@ -438,43 +443,40 @@ func (s *Store) CreateEnrollmentToken(ctx context.Context, token resource.Enroll
 	if token.ID == "" || len(token.Hash) != 64 || token.CreatedBy <= 0 {
 		return fmt.Errorf("%w: incomplete enrollment token", domain.ErrInvalidInput)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin enrollment token: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "enrollment token")
-	var hostname any
-	if token.Hostname != "" {
-		hostname = token.Hostname
-	}
-	if token.HostID != "" {
-		var exists int
-		err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT 1 FROM managed_hosts WHERE id = ? AND workspace_id = ?`), token.HostID, domain.DefaultWorkspaceID).Scan(&exists)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: no managed host %s", domain.ErrInvalidInput, token.HostID)
+	return s.inTx(ctx, "enrollment token", func(ctx context.Context, tx *sql.Tx) error {
+		var hostname any
+		if token.Hostname != "" {
+			hostname = token.Hostname
 		}
-		if err != nil {
-			return fmt.Errorf("read host for enrollment token: %w", err)
+		if token.HostID != "" {
+			var exists int
+			err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT 1 FROM managed_hosts WHERE id = ? AND workspace_id = ?`), token.HostID, domain.DefaultWorkspaceID).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("%w: no managed host %s", domain.ErrInvalidInput, token.HostID)
+			}
+			if err != nil {
+				return fmt.Errorf("read host for enrollment token: %w", err)
+			}
 		}
-	}
-	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agent_enrollment_tokens (id, workspace_id, token_hash, hostname, host_id,
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agent_enrollment_tokens (id, workspace_id, token_hash, hostname, host_id,
 		created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, domain.DefaultWorkspaceID, token.Hash, hostname,
-		token.HostID, token.CreatedBy, sqldialect.Time(token.CreatedAt), sqldialect.Time(token.ExpiresAt)); err != nil {
-		return fmt.Errorf("insert enrollment token: %w", err)
-	}
-	details := map[string]string{"expires_at": sqldialect.Time(token.ExpiresAt)}
-	if token.HostID != "" {
-		details["host_id"] = token.HostID
-	}
-	if token.Hostname != "" {
-		details["hostname"] = token.Hostname
-	}
-	if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: token.CreatedBy,
-		Action: domain.AuditAgentEnrollmentTokenIssued, TargetType: domain.AuditTargetEnrollment, TargetID: token.ID,
-		Details: details}); err != nil {
-		return err
-	}
-	return tx.Commit()
+			token.HostID, token.CreatedBy, sqldialect.Time(token.CreatedAt), sqldialect.Time(token.ExpiresAt)); err != nil {
+			return fmt.Errorf("insert enrollment token: %w", err)
+		}
+		details := map[string]string{"expires_at": sqldialect.Time(token.ExpiresAt)}
+		if token.HostID != "" {
+			details["host_id"] = token.HostID
+		}
+		if token.Hostname != "" {
+			details["hostname"] = token.Hostname
+		}
+		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: token.CreatedBy,
+			Action: domain.AuditAgentEnrollmentTokenIssued, TargetType: domain.AuditTargetEnrollment, TargetID: token.ID,
+			Details: details}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // ListEnrollmentTokens returns the workspace's tokens, newest first.
@@ -490,24 +492,21 @@ func (s *Store) ListEnrollmentTokens(ctx context.Context) ([]resource.Enrollment
 
 // RevokeEnrollmentToken revokes an unused, unrevoked token.
 func (s *Store) RevokeEnrollmentToken(ctx context.Context, id string, actorID int, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin enrollment token revocation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "enrollment token revocation")
-	result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agent_enrollment_tokens SET revoked_at = ?
+	return s.inTx(ctx, "enrollment token revocation", func(ctx context.Context, tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agent_enrollment_tokens SET revoked_at = ?
 		WHERE id = ? AND workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL`), sqldialect.Time(now), id, domain.DefaultWorkspaceID)
-	if err != nil {
-		return fmt.Errorf("revoke enrollment token: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrEnrollmentTokenNotFound); err != nil {
-		return err
-	}
-	if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: actorID,
-		Action: domain.AuditAgentEnrollmentTokenRevoked, TargetType: domain.AuditTargetEnrollment, TargetID: id}); err != nil {
-		return err
-	}
-	return tx.Commit()
+		if err != nil {
+			return fmt.Errorf("revoke enrollment token: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrEnrollmentTokenNotFound); err != nil {
+			return err
+		}
+		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: actorID,
+			Action: domain.AuditAgentEnrollmentTokenRevoked, TargetType: domain.AuditTargetEnrollment, TargetID: id}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // queueHostReconcile asks the Control Manager to reconcile a host whose agent

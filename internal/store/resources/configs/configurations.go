@@ -34,7 +34,7 @@ func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource
 		first.ConfigurationID != configuration.ID || first.WorkspaceID != configuration.WorkspaceID || first.Number != 1 || configuration.LatestRevision != 1 {
 		return fmt.Errorf("%w: invalid configuration", resource.ErrInvalidResource)
 	}
-	return s.inTx(ctx, "configuration creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "configuration creation", func(ctx context.Context, tx *sql.Tx) error {
 		// #nosec G202 -- configurationColumns is a constant.
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configurations(`+configurationColumns+`) VALUES(?,?,?,?,?,?)`),
 			string(configuration.ID), configuration.WorkspaceID, configuration.Name, configuration.LatestRevision,
@@ -55,7 +55,7 @@ func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *reso
 	if revision == nil || revision.ConfigurationID.Validate() != nil || revision.Number < 2 {
 		return fmt.Errorf("%w: invalid configuration revision", resource.ErrInvalidResource)
 	}
-	return s.inTx(ctx, "configuration publish", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "configuration publish", func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.lockConfiguration(ctx, tx, revision.WorkspaceID, revision.ConfigurationID); err != nil {
 			return err
 		}
@@ -260,7 +260,7 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 }
 
 func (s *Store) DeleteConfiguration(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
-	return s.inTx(ctx, "configuration delete", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "configuration delete", func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.lockConfiguration(ctx, tx, workspaceID, id); err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func (s *Store) CreateConfigAssignment(ctx context.Context, assignment *resource
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "config assignment creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config assignment creation", func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.pinRevision(ctx, tx, assignment); err != nil {
 			return err
 		}
@@ -369,7 +369,7 @@ func (s *Store) writeAssignment(ctx context.Context, assignment *resource.Config
 		return err
 	}
 	var stored resource.ConfigAssignment
-	err = s.inTx(ctx, "config assignment update", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "config assignment update", func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.pinRevision(ctx, tx, assignment); err != nil {
 			return err
 		}
@@ -415,7 +415,7 @@ func (s *Store) writeAssignment(ctx context.Context, assignment *resource.Config
 }
 
 func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
-	return s.inTx(ctx, "config assignment delete", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config assignment delete", func(ctx context.Context, tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(id))
 		if err != nil {
 			return err

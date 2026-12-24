@@ -11,6 +11,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // AgentCommandChannel is the PostgreSQL channel that carries the ID of an
@@ -83,16 +84,10 @@ func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error
 	if c.CommandID == "" || c.AgentID == "" || c.AgentOperationID == "" || c.Type != resource.AgentCommandResultAck || c.ExpiresAt.IsZero() {
 		return fmt.Errorf("%w: a complete result acknowledgement is required", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin result acknowledgement: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "result acknowledgement")
-	if err := s.queueStandalone(ctx, tx, c); err != nil {
+	if err := s.inTx(ctx, "result acknowledgement", func(ctx context.Context, tx *sql.Tx) error {
+		return s.queueStandalone(ctx, tx, c)
+	}); err != nil {
 		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit result acknowledgement: %w", err)
 	}
 	s.agentQueued(c.AgentID)
 	return nil
@@ -189,33 +184,29 @@ const claimLockClass = 0x434d
 // agent stops the queue. The lock makes that check and the claim one step: two
 // replicas may see different next commands.
 func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica string, now, until time.Time) (string, bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", false, fmt.Errorf("begin agent command claim: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "agent command claim")
-	if s.dialect == sqldialect.PostgreSQL {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, claimLockClass, agentID); err != nil {
-			return "", false, fmt.Errorf("lock agent command claim: %w", err)
+	id, err := txn.Value(ctx, s.db, s.logger, "agent command claim", func(ctx context.Context, tx *sql.Tx) (string, error) {
+		if s.dialect == sqldialect.PostgreSQL {
+			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, claimLockClass, agentID); err != nil {
+				return "", fmt.Errorf("lock agent command claim: %w", err)
+			}
 		}
-	}
-	// A delivered or settled row keeps its claim_until, so only pending rows count.
-	pending, at := string(resource.AgentCommandPending), now.UnixNano()
-	var claims int
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT
+		// A delivered or settled row keeps its claim_until, so only pending rows count.
+		pending, at := string(resource.AgentCommandPending), now.UnixNano()
+		var claims int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT
 			(SELECT count(*) FROM operation_agent_commands WHERE agent_id = ? AND state = ? AND claim_until_ns > ?)
 			+ (SELECT count(*) FROM agent_result_acks WHERE agent_id = ? AND state = ? AND claim_until_ns > ?)`),
-		agentID, pending, at, agentID, pending, at).Scan(&claims); err != nil {
-		return "", false, fmt.Errorf("find claimed agent command: %w", err)
-	}
-	if claims > 0 {
-		return "", false, nil
-	}
-	// Cancels first, the one with the fewest sends before the others, but none
-	// while its own request is pending. An expired request counts until it is
-	// settled: another replica's clock may still allow sending it.
-	var id, kind string
-	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, kind FROM (
+			agentID, pending, at, agentID, pending, at).Scan(&claims); err != nil {
+			return "", fmt.Errorf("find claimed agent command: %w", err)
+		}
+		if claims > 0 {
+			return "", nil
+		}
+		// Cancels first, the one with the fewest sends before the others, but none
+		// while its own request is pending. An expired request counts until it is
+		// settled: another replica's clock may still allow sending it.
+		var id, kind string
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT id, kind FROM (
 			SELECT command_id AS id, type AS kind, created_at_ns, CASE WHEN type = ? THEN 0 ELSE 1 END AS place,
 				CASE WHEN type = ? THEN sends ELSE 0 END AS turn FROM operation_agent_commands c
 				WHERE agent_id = ? AND state = ? AND expires_at_ns > ? AND (type <> ? OR NOT EXISTS (
@@ -225,28 +216,27 @@ func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica stri
 			SELECT ack_id AS id, type AS kind, created_at_ns, 1 AS place, 0 AS turn FROM agent_result_acks
 				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
 		) AS queue ORDER BY place, turn, created_at_ns, id LIMIT 1`),
-		string(resource.AgentCommandCancel), string(resource.AgentCommandCancel), agentID, pending, at, string(resource.AgentCommandCancel),
-		string(resource.AgentCommandRequest), pending, agentID, pending, at).Scan(&id, &kind)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("find next agent command: %w", err)
-	}
-	table, column := agentQueue(resource.AgentCommandType(kind))
-	// #nosec G202 -- table and column are constants chosen by agentQueue.
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE `+table+` SET claimed_by = ?, claim_until_ns = ?
+			string(resource.AgentCommandCancel), string(resource.AgentCommandCancel), agentID, pending, at, string(resource.AgentCommandCancel),
+			string(resource.AgentCommandRequest), pending, agentID, pending, at).Scan(&id, &kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("find next agent command: %w", err)
+		}
+		table, column := agentQueue(resource.AgentCommandType(kind))
+		// #nosec G202 -- table and column are constants chosen by agentQueue.
+		updated, err := tx.ExecContext(ctx, s.bind(`UPDATE `+table+` SET claimed_by = ?, claim_until_ns = ?
 		WHERE `+column+` = ? AND state = ?`), replica, until.UnixNano(), id, pending)
-	if err != nil {
-		return "", false, fmt.Errorf("claim agent command: %w", err)
-	}
-	if n, err := updated.RowsAffected(); err != nil || n == 0 { // delivered or settled meanwhile
-		return "", false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return "", false, fmt.Errorf("commit agent command claim: %w", err)
-	}
-	return id, true, nil
+		if err != nil {
+			return "", fmt.Errorf("claim agent command: %w", err)
+		}
+		if n, err := updated.RowsAffected(); err != nil || n == 0 { // delivered or settled meanwhile
+			return "", err
+		}
+		return id, nil
+	})
+	return id, id != "", err
 }
 
 // ReleaseAgentClaim implements resource.AgentDeliveryRepository.
@@ -435,38 +425,32 @@ const deliveryLock = 0x6d61636864656c76
 
 // RegisterDeliveryReplica implements resource.AgentDeliveryRepository.
 func (s *Store) RegisterDeliveryReplica(ctx context.Context, replica, engine string, now, liveSince time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin delivery registration: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "delivery registration")
-	if s.dialect == sqldialect.PostgreSQL {
-		// Two replicas starting together must see each other.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(deliveryLock)); err != nil {
-			return fmt.Errorf("lock delivery registration: %w", err)
+	return s.inTx(ctx, "delivery registration", func(ctx context.Context, tx *sql.Tx) error {
+		if s.dialect == sqldialect.PostgreSQL {
+			// Two replicas starting together must see each other.
+			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(deliveryLock)); err != nil {
+				return fmt.Errorf("lock delivery registration: %w", err)
+			}
 		}
-	}
-	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM agent_delivery_replicas WHERE heartbeat_ns < ?`), liveSince.UnixNano()); err != nil {
-		return fmt.Errorf("forget stopped delivery replicas: %w", err)
-	}
-	var other string
-	err = tx.QueryRowContext(ctx, s.bind(`SELECT engine FROM agent_delivery_replicas WHERE replica_id <> ? AND engine <> ? LIMIT 1`),
-		replica, engine).Scan(&other)
-	switch {
-	case err == nil:
-		return fmt.Errorf("%w: it uses %q, this one %q", resource.ErrDeliveryEngineMismatch, strings.TrimSpace(other), engine)
-	case !errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("read delivery replicas: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_delivery_replicas (replica_id, engine, heartbeat_ns) VALUES (?, ?, ?)
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM agent_delivery_replicas WHERE heartbeat_ns < ?`), liveSince.UnixNano()); err != nil {
+			return fmt.Errorf("forget stopped delivery replicas: %w", err)
+		}
+		var other string
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT engine FROM agent_delivery_replicas WHERE replica_id <> ? AND engine <> ? LIMIT 1`),
+			replica, engine).Scan(&other)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%w: it uses %q, this one %q", resource.ErrDeliveryEngineMismatch, strings.TrimSpace(other), engine)
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("read delivery replicas: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_delivery_replicas (replica_id, engine, heartbeat_ns) VALUES (?, ?, ?)
 		ON CONFLICT (replica_id) DO UPDATE SET engine = excluded.engine, heartbeat_ns = excluded.heartbeat_ns`),
-		replica, engine, now.UnixNano()); err != nil {
-		return fmt.Errorf("record delivery replica: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit delivery registration: %w", err)
-	}
-	return nil
+			replica, engine, now.UnixNano()); err != nil {
+			return fmt.Errorf("record delivery replica: %w", err)
+		}
+		return nil
+	})
 }
 
 // RemoveDeliveryReplica implements resource.AgentDeliveryRepository.

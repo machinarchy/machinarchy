@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Work on the same host at the same moment does not end in a deadlock
+
+- **Fixed (PostgreSQL store):** a plan, apply, rollout step or workflow step beside a change of one of its Hosts, an agent that registers beside the deletion of its Host, and a relationship that is removed beside the deletion of its Host could wait for each other. PostgreSQL then ended one of them, and the caller got a 500. Hosts, Access Profiles and what hangs on a Host are now locked in one order, and the audit events of a transaction are written last, just before it commits.
+- **New:** a transaction that PostgreSQL still ends for a deadlock runs again, at most 4 times in all, with a warning in the log. After that nothing is changed and the API answers 503 `unavailable` with "try again".
+- **How:** `internal/store/txn` runs the write transactions of `store/resources` and `store/agents`. The other stores write one audit event after their rows and are not changed. The locks and their order are on the architecture page. No migration, no setting. SQLite has one writer and behaves as before.
+- **Affects:** `internal/store/txn` (new), `internal/store/resources`, `internal/store/agents`, `internal/domain/errors.go`, `internal/transport/http/httperr`.
+- **Checks:** the tests of the three cases failed first on PostgreSQL 16 with `deadlock detected`. New contract tests also cover an apply, a rollout step, a workflow step, host facts beside a deletion, and a real deadlock that is tried again and written once with a valid audit chain. Passed: `go test -race` on all Go packages, with the store on SQLite and PostgreSQL 16; `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); `golangci-lint` on the changed packages; a security review of the diff by the same session. Not run: `make test-ha`, `make vuln`, a review by a second session.
+
 ## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
 
 - **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.

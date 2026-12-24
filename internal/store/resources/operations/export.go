@@ -16,6 +16,12 @@ func (s *Store) SealOperation(ctx context.Context, operation *resource.Operation
 	return s.sealOperation(ctx, operation)
 }
 
+// LockTargets keeps the targets of all the Operations as they are until tx
+// ends. Call it once, before the first InsertOperation of tx.
+func (s *Store) LockTargets(ctx context.Context, tx *sql.Tx, operations ...*resource.Operation) error {
+	return s.lockTargets(ctx, tx, operations...)
+}
+
 // InsertOperation stores a sealed Operation in tx.
 func (s *Store) InsertOperation(ctx context.Context, tx *sql.Tx, operation *resource.Operation, sealed SealedOperation) error {
 	return s.insertOperation(ctx, tx, operation, sealed)
@@ -32,5 +38,5 @@ func (s *Store) AgentQueued(agentID string) { s.agentQueued(agentID) }
 // LockHostAgent reports whether agentID is the Host's current, unrevoked agent,
 // and keeps it so until tx ends.
 func (s *Store) LockHostAgent(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID, agentID string) (bool, error) {
-	return s.lockBindingRows(ctx, tx, agentID, "", workspaceID, string(hostID), agentID)
+	return s.lockBindingRows(ctx, tx, workspaceID, hostID, agentID, "")
 }

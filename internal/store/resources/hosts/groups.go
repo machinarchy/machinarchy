@@ -80,36 +80,33 @@ func (s *Store) ListHostGroups(ctx context.Context, workspaceID domain.Workspace
 // writeHostGroups runs change with every group of the workspace, holding the
 // workspace's group write lock until commit. SQLite has one connection, which
 // serializes writers by itself.
-func (s *Store) writeHostGroups(ctx context.Context, workspaceID domain.WorkspaceID, change func(*sql.Tx, map[resource.ID]resource.HostGroup) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Host Group write: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Host Group write")
-	if s.dialect == sqldialect.PostgreSQL {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, groupLockClass, workspaceID); err != nil {
-			return fmt.Errorf("lock Host Groups: %w", err)
+func (s *Store) writeHostGroups(ctx context.Context, workspaceID domain.WorkspaceID, change func(context.Context, *sql.Tx, map[resource.ID]resource.HostGroup) error) error {
+	return s.inTx(ctx, "Host Group write", func(ctx context.Context, tx *sql.Tx) error {
+		if s.dialect == sqldialect.PostgreSQL {
+			if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, groupLockClass, workspaceID); err != nil {
+				return fmt.Errorf("lock Host Groups: %w", err)
+			}
 		}
-	}
-	list, err := s.queryHostGroups(ctx, tx, `workspace_id=?`, workspaceID)
-	if err != nil {
-		return err
-	}
-	groups := make(map[resource.ID]resource.HostGroup, len(list))
-	for _, group := range list {
-		groups[group.ID] = group
-	}
-	if err := change(tx, groups); err != nil {
-		return err
-	}
-	return tx.Commit()
+		list, err := s.queryHostGroups(ctx, tx, `workspace_id=?`, workspaceID)
+		if err != nil {
+			return err
+		}
+		groups := make(map[resource.ID]resource.HostGroup, len(list))
+		for _, group := range list {
+			groups[group.ID] = group
+		}
+		if err := change(ctx, tx, groups); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) CreateHostGroup(ctx context.Context, group *resource.HostGroup, includes []string) error {
 	if group == nil || group.ID.Validate() != nil || group.WorkspaceID <= 0 {
 		return fmt.Errorf("%w: invalid Host Group", resource.ErrInvalidResource)
 	}
-	return s.writeHostGroups(ctx, group.WorkspaceID, func(tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
+	return s.writeHostGroups(ctx, group.WorkspaceID, func(ctx context.Context, tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
 		if len(groups) >= resource.MaxHostGroups {
 			return fmt.Errorf("%w: a workspace holds at most %d groups", domain.ErrInvalidInput, resource.MaxHostGroups)
 		}
@@ -142,7 +139,7 @@ func (s *Store) CreateHostGroup(ctx context.Context, group *resource.HostGroup, 
 func (s *Store) UpdateHostGroup(ctx context.Context, cmd resource.UpdateHostGroupCommand) (*resource.HostGroup, error) {
 	workspaceID, id, expected, spec, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Spec, cmd.Now
 	var updated resource.HostGroup
-	err := s.writeHostGroups(ctx, workspaceID, func(tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
+	err := s.writeHostGroups(ctx, workspaceID, func(ctx context.Context, tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
 		group, ok := groups[id]
 		if !ok {
 			return resource.ErrHostGroupNotFound
@@ -186,7 +183,7 @@ func (s *Store) UpdateHostGroup(ctx context.Context, cmd resource.UpdateHostGrou
 }
 
 func (s *Store) DeleteHostGroup(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
-	return s.writeHostGroups(ctx, workspaceID, func(tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
+	return s.writeHostGroups(ctx, workspaceID, func(ctx context.Context, tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
 		group, ok := groups[id]
 		if !ok {
 			return resource.ErrHostGroupNotFound

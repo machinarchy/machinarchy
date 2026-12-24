@@ -25,18 +25,12 @@ func (s *Store) SaveHostFacts(ctx context.Context, facts resource.HostFacts) err
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Host facts: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "save Host facts")
-	if err := s.saveFacts(ctx, tx, facts, encoded); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Host facts: %w", err)
-	}
-	return nil
+	return s.inTx(ctx, "save Host facts", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.saveFacts(ctx, tx, facts, encoded); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func encodeFacts(facts resource.HostFacts) (string, error) {
@@ -49,6 +43,9 @@ func encodeFacts(facts resource.HostFacts) (string, error) {
 // saveFacts writes validated, encoded facts and, when they changed, their
 // history entry.
 func (s *Store) saveFacts(ctx context.Context, tx *sql.Tx, facts resource.HostFacts, encoded string) error {
+	if err := s.core.KeepHosts(ctx, tx, facts.WorkspaceID, facts.HostID); err != nil {
+		return err
+	}
 	// Selecting from managed_hosts drops facts of a Host that is gone or in
 	// another workspace. The casts give PostgreSQL the parameter types.
 	saved, err := tx.ExecContext(ctx, s.bind(`INSERT INTO managed_host_facts (host_id, workspace_id, collected_at_ns, facts)
