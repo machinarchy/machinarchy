@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A long history no longer slows three frequent reads (109.7)
+
+- **Changed:** migration 52 adds an index on running targets (the search for late agent commands, four times a second), one that leads from a run to its plan (used when an agent asks for a secret), and a mark `operations.output_swept` with an index on finished runs that are not marked yet.
+- **Changed:** the output sweep (`MACHINARCHY_RUN_OUTPUT_RETENTION`) looks at each finished run once instead of reading all of them every 10 minutes. The same output is cleared as before. After the upgrade it looks at every old run one more time, 100 at a time.
+- **Measured:** PostgreSQL 16 in Docker on a laptop, 600,000 finished runs with one target each and nothing to do, before and after in one run: late commands 78 ms to 0.2 ms, sweep 100 ms to 0.1 ms, plan of a run 39 ms to 0.2 ms. Before, each read a whole table. The migration took 9 s on a busy machine. SQLite: query plans only, no times.
+- **Checks:** the new query-plan test failed first on both engines without the indexes. The store tests on SQLite and PostgreSQL and the tests of the domain, service, jobs and bootstrap packages passed.
+
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
 - **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.

@@ -50,6 +50,16 @@ const AgentCommandChannel = operations.AgentCommandChannel
 // HostKeysQuery pages through every Host in (workspace, ID) order.
 const HostKeysQuery = operations.HostKeysQuery
 
+// Queries whose plans are checked by a test: they run often, or while an agent
+// waits, so a long history must not slow them.
+const (
+	UnsweptOperationsQuery     = operations.UnsweptOperationsQuery
+	ConfigPlanByOperationQuery = configs.ConfigPlanByOperationQuery
+)
+
+// OverdueCapabilityTargetsQuery finds agent requests whose result is late.
+var OverdueCapabilityTargetsQuery = operations.OverdueCapabilityTargetsQuery
+
 // New creates a Store.
 func New(db *sql.DB, dialect sqldialect.Dialect, cipher *DataCipher, logger *slog.Logger,
 	appendAudit func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
