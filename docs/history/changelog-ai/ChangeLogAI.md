@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The list of secrets is complete, with pages (147.7)
+
+- **Fixed (API):** `GET /secrets` returned the first 100 secrets and did not say that there were more. It now takes `limit` (default 100, maximum 200) and `cursor`; when there are more secrets, the header `X-Next-Cursor` holds the cursor of the next page. The body is the same list as before. A wrong cursor or limit gets 400.
+- **Fixed (CLI):** the CLI reads all pages, so it lists every secret.
+- **Known limit:** an older CLI still shows only the first 100. The upgrade notes say so.
+- **Affects:** `internal/secrets/`, `internal/store/secrets/`, `internal/transport/http/v1/secret/`, `internal/transport/http/middleware/cors.go` (the new header is readable from an allowed other origin), `internal/cli/api/`, `docs/operator/upgrade-notes.md`, `docs/api/`. No migration.
+- **Checks:** the handler test with 101 secrets failed first. Passed: the store contract on SQLite and with `make test-postgres`; `go test -race` on the secret handlers, `internal/secrets` and the API client; `go test` on `internal/cli` and `internal/transport/http`; `golangci-lint`; `make api-docs` and `make api-compat`; `go test ./docs/`.
+
 ## 2026-12-25 — Signed-in requests are limited per user or token (147.11)
 
 - **Fixed (rate limit):** the limit on `/api` counted per client network only, so people behind one address used up each other's requests. Each signed-in user and each API token now has its own limit, wherever the requests come from. All other requests, also those with a wrong, ended or revoked credential, still count per client network, before any database query.

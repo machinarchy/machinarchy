@@ -201,6 +201,7 @@ var contractTests = []struct {
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},
 	{"secret name reuse", testSecretNameReuse},
+	{"secret list pages", testSecretListPages},
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},

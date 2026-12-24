@@ -12887,16 +12887,35 @@ paths:
       - Runtime configuration
   /api/v1/secrets:
     get:
-      description: Workspace owner, human session only.
+      description: Workspace owner, human session only. By name, retired secrets too.
+        When there are more, the header X-Next-Cursor holds the cursor of the next
+        page.
+      parameters:
+      - description: X-Next-Cursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 200)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Next-Cursor:
+              description: Cursor of the next page; absent on the last
+              type: string
           schema:
             items:
               $ref: '#/definitions/secrets.Metadata'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:

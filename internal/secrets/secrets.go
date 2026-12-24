@@ -104,6 +104,9 @@ type RewrapResult struct {
 	Remaining int64  `json:"remaining"`
 }
 
+// MaxListLimit is the largest page of Repository.ListSecrets.
+const MaxListLimit = 200
+
 // Repository stores secrets. Every method that names a secret is scoped to a
 // workspace (an int argument or Ref.WorkspaceID) and reports another
 // workspace's secret as missing. Key rotation covers the whole installation:
@@ -112,7 +115,10 @@ type Repository interface {
 	CreateSecret(context.Context, Metadata, StoredVersion) error
 	AppendSecretVersion(context.Context, string, uint64, StoredVersion) error
 	GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string) (Metadata, error)
-	ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, limit int) ([]Metadata, error)
+	// ListSecrets returns up to limit secrets by name, retired ones too, that
+	// follow the one with the ID after, and the ID to continue from, which is
+	// empty at the end. ErrInvalid reports a bad limit or an unknown after.
+	ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, after string, limit int) ([]Metadata, string, error)
 	GetSecretVersion(context.Context, Ref) (StoredVersion, error)
 	ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]Version, error)
 	RetireSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string, actor int) error
@@ -237,11 +243,13 @@ func (s *Service) Describe(ctx context.Context, actor domain.Principal, id strin
 	}
 	return s.repo.GetSecret(ctx, actor.WorkspaceID, id)
 }
-func (s *Service) List(ctx context.Context, actor domain.Principal, limit int) ([]Metadata, error) {
+
+// List returns a page of secrets, as Repository.ListSecrets does.
+func (s *Service) List(ctx context.Context, actor domain.Principal, after string, limit int) ([]Metadata, string, error) {
 	if err := authorize(actor); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return s.repo.ListSecrets(ctx, actor.WorkspaceID, limit)
+	return s.repo.ListSecrets(ctx, actor.WorkspaceID, after, limit)
 }
 func (s *Service) Versions(ctx context.Context, actor domain.Principal, id string) ([]Version, error) {
 	if err := authorize(actor); err != nil {

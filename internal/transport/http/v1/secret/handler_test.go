@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -272,5 +273,54 @@ func TestSecretNameTaken(t *testing.T) {
 	if second.Code != http.StatusConflict || !strings.Contains(got, `"code":"already_exists"`) ||
 		!strings.Contains(got, "machinarchy secret delete ") || strings.Contains(got, keyBody()) {
 		t.Fatalf("create under a taken name = %d %s", second.Code, got)
+	}
+}
+
+// The list used to stop at 100 without a word.
+func TestSecretListHasPages(t *testing.T) {
+	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
+	e, service := newRouter(t, owner)
+	want := map[string]bool{}
+	for i := range 101 {
+		m, err := service.Create(t.Context(), owner, secrets.Input{Name: fmt.Sprintf("secret-%03d", i), Purpose: secrets.PurposeSSHCredential, Value: value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[m.ID] = true
+	}
+	get := func(query string) ([]secrets.Metadata, string) {
+		t.Helper()
+		rec := do(e, http.MethodGet, "/api/v1/secrets"+query, "")
+		var page []secrets.Metadata // still a plain list, which an older CLI reads
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("GET %q = %d, %v: %s", query, rec.Code, err, rec.Body.String())
+		}
+		return page, rec.Header().Get("X-Next-Cursor")
+	}
+
+	first, cursor := get("")
+	if len(first) != 100 || cursor != first[99].ID {
+		t.Fatalf("first page = %d secrets, cursor %q; want 100 and the last ID", len(first), cursor)
+	}
+	last, end := get("?cursor=" + cursor)
+	if len(last) != 1 || end != "" {
+		t.Fatalf("last page = %d secrets, cursor %q; want 1 and none", len(last), end)
+	}
+	for _, m := range append(first, last...) {
+		if !want[m.ID] {
+			t.Errorf("%s is listed twice or not a secret of the test", m.ID)
+		}
+		delete(want, m.ID)
+	}
+	if len(want) != 0 {
+		t.Errorf("%d secrets are missing", len(want))
+	}
+	if exact, more := get("?limit=101"); len(exact) != 101 || more != "" {
+		t.Errorf("limit=101 = %d secrets, cursor %q; want all and none", len(exact), more)
+	}
+	for _, query := range []string{"?limit=0", "?limit=201", "?limit=x", "?cursor=missing"} {
+		if rec := do(e, http.MethodGet, "/api/v1/secrets"+query, ""); rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s = %d, want 400", query, rec.Code)
+		}
 	}
 }

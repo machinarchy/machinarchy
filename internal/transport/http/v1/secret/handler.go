@@ -52,6 +52,9 @@ type RewrapCounts struct {
 	Remaining int64 `json:"remaining"`
 }
 
+// nextCursorHeader carries the cursor of a list whose body has no place for it.
+const nextCursorHeader = "X-Next-Cursor"
+
 type rotateRequest struct {
 	ExpectedVersion uint64 `json:"expectedVersion"`
 	Value           string `json:"value"`
@@ -63,11 +66,15 @@ type rewrapRequest struct {
 }
 
 // @Summary List secret metadata (never values)
-// @Description Workspace owner, human session only.
+// @Description Workspace owner, human session only. By name, retired secrets too. When there are more, the header X-Next-Cursor holds the cursor of the next page.
 // @Tags Secrets
 // @Produce json
 // @Security BearerAuth
+// @Param cursor query string false "X-Next-Cursor of the previous page"
+// @Param limit query int false "Page size (default 100, maximum 200)"
 // @Success 200 {array} secrets.Metadata
+// @Header 200 {string} X-Next-Cursor "Cursor of the next page; absent on the last"
+// @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
@@ -75,9 +82,19 @@ type rewrapRequest struct {
 // @Router /api/v1/secrets [get]
 func (h *Handler) List(c echo.Context) error {
 	p, _ := middleware.Principal(c)
-	rows, err := h.service.List(c.Request().Context(), p, 100)
+	limit := 100
+	if raw := c.QueryParam("limit"); raw != "" {
+		var err error
+		if limit, err = strconv.Atoi(raw); err != nil {
+			return httperr.Status(c, http.StatusBadRequest, "limit must be a number")
+		}
+	}
+	rows, next, err := h.service.List(c.Request().Context(), p, c.QueryParam("cursor"), limit)
 	if err != nil {
 		return respondError(c, err)
+	}
+	if next != "" {
+		c.Response().Header().Set(nextCursorHeader, next)
 	}
 	return c.JSON(200, rows)
 }

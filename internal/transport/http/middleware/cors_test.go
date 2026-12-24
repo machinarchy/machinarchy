@@ -67,7 +67,7 @@ func TestCORSExposesTheHeadersAClientNeeds(t *testing.T) {
 	e := echo.New()
 	e.Use(middleware.CORS([]string{"https://console.example.test"}))
 	e.GET("/", func(c echo.Context) error { return c.NoContent(http.StatusTooManyRequests) })
-	for origin, want := range map[string]string{"https://console.example.test": "Retry-After,X-Request-Id", "https://evil.example.test": ""} {
+	for origin, want := range map[string]string{"https://console.example.test": "Retry-After,X-Request-Id,X-Next-Cursor", "https://evil.example.test": ""} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.Header.Set(echo.HeaderOrigin, origin)
 		rec := httptest.NewRecorder()

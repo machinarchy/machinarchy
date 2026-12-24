@@ -11835,7 +11835,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Workspace owner, human session only.",
+                "description": "Workspace owner, human session only. By name, retired secrets too. When there are more, the header X-Next-Cursor holds the cursor of the next page.",
                 "produces": [
                     "application/json"
                 ],
@@ -11843,6 +11843,20 @@
                     "Secrets"
                 ],
                 "summary": "List secret metadata (never values)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "X-Next-Cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11851,6 +11865,18 @@
                             "items": {
                                 "$ref": "#/definitions/secrets.Metadata"
                             }
+                        },
+                        "headers": {
+                            "X-Next-Cursor": {
+                                "type": "string",
+                                "description": "Cursor of the next page; absent on the last"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
