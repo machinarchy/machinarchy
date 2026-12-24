@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A test shows that the audit trail names who revoked an agent
+
+- **Tests (API):** finding G5 of the check of 2026-12-23 said that `agent.revoked` names no actor. That holds only for a direct call of the store, as the check made it. Through the API the event already names the user, the request and the source, as other events do. No behavior changed; a new test on the full server keeps it so.
+- **Affects:** `internal/bootstrap/agent_revoke_audit_test.go`.
+- **Checks:** the new test passed at once, and failed when the middleware that sets the actor was taken out for a try. It and the route authorization matrix with the race detector on SQLite and PostgreSQL 16; `make test-postgres`; golangci-lint on the bootstrap package. `make test-ha` and e2e were not run (no product code changed).
+
 ## 2026-12-24 — An old lease renewal is refused
 
 - **Fixed (agent gateway):** a captured lease renewal could be sent again at any time later and kept the lease of an agent alive that was gone, with the version it had then (finding G4 of the check of 2026-12-23). A renewal must now be sent within 2 minutes of the server's time, the rule that opening a command stream and asking for secrets already had. It is refused before it counts against the agent's own rate limit, logged with the agent ID, and counted as `lease_renewals_total{outcome="clock"}`. No migration, no change of the protocol.
