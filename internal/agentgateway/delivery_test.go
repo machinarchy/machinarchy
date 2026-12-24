@@ -210,7 +210,7 @@ func (i *installation) register(r *replica, token string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply, err := r.gateway.Register(context.Background(), raw, agentgateway.ClientCert{})
+	reply, err := r.gateway.Register(context.Background(), raw, agentgateway.ClientCert{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

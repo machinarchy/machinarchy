@@ -1,9 +1,7 @@
 package grpc
 
 import (
-	"context"
 	"fmt"
-	"path"
 	"runtime"
 	"runtime/debug"
 
@@ -24,18 +22,13 @@ func newPanics(registerer prometheus.Registerer) *prometheus.CounterVec {
 	return registerCounter(registerer, "grpc_panics_total", "Agent gRPC calls that ended with a panic.", "method")
 }
 
-func (s *Server) isolateUnary(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (out any, err error) {
-	defer s.isolatePanic(path.Base(info.FullMethod), &err)
-	return handler(ctx, req)
-}
-
-func (s *Server) isolateStream(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
-	defer s.isolatePanic(path.Base(info.FullMethod), &err)
-	return handler(srv, stream)
+func (s *Server) isolate(method string, handle func() error) (err error) {
+	defer s.isolatePanic(method, &err)
+	return handle()
 }
 
 // receive reads one message of a Commands stream. Streams are read in
-// goroutines of their own, where the interceptor does not see a panic.
+// goroutines of their own, where isolate does not see a panic.
 func (s *Server) receive(stream grpc.ServerStream, in *frame) (err error) {
 	defer s.isolatePanic("Commands", &err)
 	return stream.RecvMsg(in)

@@ -22,7 +22,7 @@ func (panickingStream) RecvMsg(any) error        { panic("text-from-the-message"
 // interceptor covers.
 func TestAPanicWhileReadingEndsOnlyTheStream(t *testing.T) {
 	var logs bytes.Buffer
-	s := &Server{cfg: Config{OpenTimeout: 5 * time.Second}, logger: slog.New(slog.NewTextHandler(&logs, nil)), panics: newPanics(nil)}
+	s := &Server{cfg: Config{OpenTimeout: 5 * time.Second}, logger: slog.New(slog.NewTextHandler(&logs, nil)), panics: newPanics(nil), reading: newQuota(1, 1)}
 	if err := s.commands(panickingStream{}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("err = %v", err)
 	}

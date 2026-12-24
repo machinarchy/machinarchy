@@ -14,33 +14,45 @@ type service interface {
 	sendResult(context.Context, *frame) (*frame, error)
 	secrets(context.Context, *frame) (*frame, error)
 	commands(grpc.ServerStream) error
+	receiveFirst(grpc.ServerStream, *frame) error
+	isolate(method string, handle func() error) error
 }
 
-func unary(name string, call func(service, context.Context, *frame) (*frame, error)) grpc.MethodDesc {
-	return grpc.MethodDesc{MethodName: name, Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+// handled describes a method whose panic ends only its call. It is not left to
+// an interceptor: gRPC calls the stream interceptor for real streams only.
+func handled(name string, streams bool, handle func(service, grpc.ServerStream) error) grpc.StreamDesc {
+	return grpc.StreamDesc{StreamName: name, ServerStreams: streams, ClientStreams: streams,
+		Handler: func(srv any, stream grpc.ServerStream) error {
+			s := srv.(service)
+			return s.isolate(name, func() error { return handle(s, stream) })
+		}}
+}
+
+// unary describes a unary method as a stream of one message each way, which is
+// the same on the wire. gRPC reads the message of a unary method before it asks
+// the service; this way the call first waits for its turn to be read.
+func unary(name string, call func(service, context.Context, *frame) (*frame, error)) grpc.StreamDesc {
+	return handled(name, false, func(s service, stream grpc.ServerStream) error {
 		var in frame
-		if err := dec(&in); err != nil {
-			return nil, err
+		if err := s.receiveFirst(stream, &in); err != nil {
+			return err
 		}
-		handler := func(ctx context.Context, req any) (any, error) { return call(srv.(service), ctx, req.(*frame)) }
-		if interceptor == nil {
-			return handler(ctx, &in)
+		out, err := call(s, stream.Context(), &in)
+		if err != nil {
+			return err
 		}
-		return interceptor(ctx, &in, &grpc.UnaryServerInfo{Server: srv, FullMethod: "/" + ServiceName + "/" + name}, handler)
-	}}
+		return stream.SendMsg(out)
+	})
 }
 
 var serviceDesc = grpc.ServiceDesc{
 	ServiceName: ServiceName,
 	HandlerType: (*service)(nil),
-	Methods: []grpc.MethodDesc{
+	Streams: []grpc.StreamDesc{
 		unary("Register", service.register),
 		unary("Renew", service.renew),
 		unary("SendResult", service.sendResult),
 		unary(agentv1.MethodSecrets, service.secrets),
+		handled("Commands", true, service.commands),
 	},
-	Streams: []grpc.StreamDesc{{
-		StreamName: "Commands", ServerStreams: true, ClientStreams: true,
-		Handler: func(srv any, stream grpc.ServerStream) error { return srv.(service).commands(stream) },
-	}},
 }

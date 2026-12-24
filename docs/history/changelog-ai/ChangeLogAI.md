@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Junk calls no longer block agents that share an address
+
+- **Fixed (agent gateway):** every agent gRPC call counted against its address (20 a second) before the caller was known, so junk calls from a shared address refused the agents behind it, and a fleet of 500 went over the limit by itself (finding G2 and #8 of the reviews of 2026-12-23). A verified agent now has its own limit for each kind of call. Only calls without a verified agent count against the connection and the address, and a call is refused when both are spent.
+- **Changed limits:** 2048 unfinished calls, 512 per address (were 256 and 64). At most 128 messages, 32 per address, are read and held at a time; further calls wait instead of being refused. The memory bound before identity is about 210 MiB (was 150). For this the unary methods are served as streams of one message, which is the same on the wire.
+- **Known limit:** behind a proxy that puts several callers on one connection, junk calls still block the agents; the operator docs say what to do. Unfinished calls can still take all places of an address.
+- **Affects:** `internal/transport/grpc`, `internal/agentgateway`, `docs/operator/` (agents, threat model, observability).
+- **Checks:** the new tests of the shared address failed first; one has 500 agents that register and renew at the same moment over TLS. `go test -race` on the gRPC, gateway and bootstrap packages, the real agent binary (plaintext, certificate optional and required), `go test ./docs/`, golangci-lint and `go vet` for Linux passed. The diff was read for security in the same session, not by a second reviewer. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — A panic in an agent call no longer ends the server
 
 - **Fixed (agent gateway):** a panic in a handler of the agent gRPC service, unary or stream, ended the whole process. Now only that call fails with `Internal`, and agents try again. A command that was in hand goes back to the queue at once. No panic that an agent can cause is known (finding G6 of the check of 2026-12-23).

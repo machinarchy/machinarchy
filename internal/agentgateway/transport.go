@@ -23,13 +23,16 @@ var ErrRateLimited = errors.New("agent is sending too fast")
 
 // Register handles a signed registration; nil data means "send no answer".
 // ErrNotAuthorized reports a refused client certificate.
-func (g *Gateway) Register(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
-	return g.handleRegister(ctx, data, cert)
+// registered, when set, is told the agent ID once the agent is registered.
+func (g *Gateway) Register(ctx context.Context, data []byte, cert ClientCert, registered func(agentID string)) ([]byte, error) {
+	return g.handleRegister(ctx, data, cert, registered)
 }
 
 // Renew handles a signed lease renewal, with the same results as Register.
-func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
-	return g.handleRenew(ctx, data, cert)
+// allow, when set, is asked once the agent is authenticated and before the
+// lease is renewed; false yields ErrRateLimited.
+func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert, allow func(agentID string) bool) ([]byte, error) {
+	return g.handleRenew(ctx, data, cert, allow)
 }
 
 // liveAgent returns the agent when it is enrolled, not revoked and holds an
