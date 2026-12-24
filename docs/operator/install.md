@@ -22,6 +22,42 @@ not hold them back. Anyone who can open the page can try passwords. If that is
 the whole internet, read [Company login in front of owner
 sign-in](deploy.md#company-login-in-front-of-owner-sign-in) first.
 
+## The quick way
+
+With the [CLI](../user/install-and-start.md#1-install-the-cli) on the machine, one
+command does steps 1 to 4 of this page. It also works on a Mac with Docker
+Desktop.
+
+```sh
+machinarchy server init
+```
+
+It asks where you will open the server:
+
+- **only on this computer:** `http://127.0.0.1:8080`, no certificate needed.
+  `--port` chooses another port.
+- **from other computers:** give the name or IP address that people type. It
+  opens ports 80 and 443, always with HTTPS.
+
+Everything else is chosen: the owner `admin` with a random password, random
+secrets, and the settings that step 2 lists. It writes the files of this page
+into `machinarchy-server` (`--dir` chooses another folder), starts the server,
+checks the sign-in and shows the password **once**. Copy the file `.env` to a
+safe place, as it says.
+
+| | |
+|---|---|
+| See the files first, write nothing | `machinarchy server init --dry-run` |
+| Write the files, start later | `machinarchy server init --no-start` |
+| No questions | `machinarchy server init --address 192.168.1.20 --yes` |
+
+If it stops half way, correct what it names and run the same command again: it
+goes on with the same files and secrets. It never replaces a server that is
+there. Back up, restore, update and remove work as described below, in that
+folder.
+
+The rest of this page is the same by hand.
+
 ## 1. Get the files
 
 ```sh
@@ -194,6 +230,12 @@ docker compose pull
 docker compose up --detach --wait --force-recreate
 ```
 
+## Remove
+
+`docker compose down` in the folder stops the server and keeps its data. With
+`--volumes` it **deletes the database** and Caddy's certificates too. There is
+no way back without a backup and `.env`.
+
 ## When it does not start
 
 Look at the state and the last lines first:
@@ -208,6 +250,7 @@ docker compose logs --tail 30
 | `required variable INSTALL_… is missing a value` or `environment variable … required by secret … is not set` | You are in another folder, or a line is missing in `.env`. |
 | `unauthorized` or `denied` while it gets the image | The version in `.env` does not exist. Look at the [releases](https://github.com/machinarchy/machinarchy/releases). |
 | `ENCRYPTION_SECRET_FILE must be a regular file` or the same for the signing key, in the log | The secret has no value in `.env`. If this server ran before, put back the saved value, not a new one. |
+| `The settings are not valid`, or a setting's name in the log | Correct it in `server.env`. To ask the server without starting it: `docker compose run --rm --no-deps machinarchy check-config`. |
 | `port is already allocated` or `address already in use` | Another program has port 80 or 443. Stop it, or [use the proxy you have](settings.md#behind-a-reverse-proxy). |
 | `Pool overlaps with other one on this address space` | Another network uses `172.31.250.0/29`. Change the subnet and both addresses in `docker-compose.yml` together. |
 | `no workspace owner exists` in the log | The first start was without `first-start.yml`. Do step 3 again; nothing is lost. |

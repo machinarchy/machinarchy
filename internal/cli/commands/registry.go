@@ -19,6 +19,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/commands/policies"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/runs"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/schedules"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/server"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/settings"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/templates"
@@ -39,6 +40,7 @@ func DefaultGroups() []cli.CommandGroup {
 				account.NewLoginCommand,
 				owner(hosts.NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
 				runs.NewRunCommand,
+				server.NewServerCommand,
 			},
 		},
 		{

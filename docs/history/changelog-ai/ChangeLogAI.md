@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
+
+- **Added:** `machinarchy server init` (ADR-120, the easy way) in `internal/cli/commands/server`. It asks where the server will be opened, checks Docker, ports, free space and an earlier server, writes the files of `deployments/production/`, starts them, checks the sign-in and shows the owner's password once. `--address`, `--port`, `--dir`, `--no-start`, `--dry-run`, `--yes` and `-o json` for scripts. After a failure the same command goes on with the same secrets. The monolith has `check-config`, and `deployments/production/this-computer.yml` is for a server on `127.0.0.1` only.
+- **Why:** a beginner had to make secrets and edit files by hand.
+- **Security:** only this package and `configs` may import `os/exec` (new test). Docker gets fixed arguments, no shell and none of the shell's `INSTALL_*`, `COMPOSE_*` and `MACHINARCHY_*` variables; no secret is in an argument, in `docker inspect` or in a log; files are `0600` in a `0700` folder.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `internal/platform/...` and `internal`; a fake `docker` checks the exact arguments, what is missing, a failure half way and the second try. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke`, `make build-cli-cross` and the CLI image build passed. Tried on macOS (Compose 5.7.1) with a locally built image: for this computer (one Enter, "Start it?", sign-in, about 15 seconds), and with HTTPS from Caddy after a wrong setting and a second try. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** a clean Linux machine, a public certificate and the published image: it cannot be pulled without signing in yet. **Do not release this before the image is public.** Not built: `--advanced` and `--file`.
+
 ## 2026-12-24 — Install the server: one page and a production compose file
 
 - **Added:** `docs/operator/install.md` and `deployments/production/` (`docker-compose.yml`, `first-start.yml`, `server.env`, `.env.example`): the monolith by exact version with SQLite on a volume, HTTPS from Caddy (pinned by digest), first owner, first commands, backup, restore, update and what to do when it does not start. `docs/production_compose_test.go` keeps the files free of default secrets, unpinned images and names that a shell could replace. Dependabot watches the folder.

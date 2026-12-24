@@ -29,7 +29,7 @@ machinarchy admin settings ... | admin secrets ...
 (listed under Advanced, 15.5) machinarchy completion bash|zsh|fish|install
 ```
 
-Help groups: **Get started** (`login`, `hosts`, `run`), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `logout`), **Advanced** (`admin`).
+Help groups: **Get started** (`login`, `hosts`, `run`, and `server` since ADR-120), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `logout`), **Advanced** (`admin`).
 
 ## 2. Conventions shared by every command
 

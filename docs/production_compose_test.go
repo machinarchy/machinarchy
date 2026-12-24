@@ -20,7 +20,7 @@ func TestProductionCompose(t *testing.T) {
 		return string(content)
 	}
 	compose, first, example := read("docker-compose.yml"), read("first-start.yml"), read(".env.example")
-	settings := read("server.env")
+	settings, local := read("server.env"), read("this-computer.yml")
 
 	images := regexp.MustCompile(`(?m)^\s+image: (.+)$`).FindAllStringSubmatch(compose+first, -1)
 	if len(images) != 2 {
@@ -53,7 +53,7 @@ func TestProductionCompose(t *testing.T) {
 
 	// Compose prefers the shell to .env, so a name the server itself reads
 	// could silently replace the saved secret or widen what it may run.
-	for _, match := range regexp.MustCompile(`(?:\$\{|\n    environment: )([A-Z_]+)`).FindAllStringSubmatch(compose+first, -1) {
+	for _, match := range regexp.MustCompile(`(?:\$\{|\n    environment: )([A-Z_]+)`).FindAllStringSubmatch(compose+first+local, -1) {
 		if name := match[1]; !strings.HasPrefix(name, "INSTALL_") {
 			t.Errorf("%s comes from the shell or .env; its name must start with INSTALL_", name)
 		} else if name != "INSTALL_OWNER_PASSWORD" && !regexp.MustCompile(`(?m)^(# )?`+name+`=`).MatchString(example) {
@@ -68,6 +68,15 @@ func TestProductionCompose(t *testing.T) {
 	}
 	if !strings.Contains(settings, "\nMACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime,df -h,free -m,uname -a\n") {
 		t.Error("server.env allows other commands than the four of ADR-120")
+	}
+
+	// this-computer.yml opens the server on loopback only, without the proxy.
+	published := regexp.MustCompile(`(?m)^      - "(.+):8080"$`).FindAllStringSubmatch(local, -1)
+	if len(published) != 1 || published[0][1] != "127.0.0.1:${INSTALL_PORT}" {
+		t.Errorf("this-computer.yml publishes %v, want only 127.0.0.1", published)
+	}
+	if !strings.Contains(local, `MACHINARCHY_TRUSTED_PROXIES: ""`) || !strings.Contains(local, "caddy:\n    profiles: [") {
+		t.Error("this-computer.yml keeps the proxy")
 	}
 
 	// Only Caddy may say who the client is.

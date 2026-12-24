@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -28,5 +29,37 @@ func TestConfigurationErrorIsLoggedAsJSON(t *testing.T) {
 	}
 	if line.Level != "ERROR" || line.Error == "" {
 		t.Fatalf("unexpected log line: %q", out)
+	}
+}
+
+// check-config ends with an answer and starts nothing: no JSON log, no
+// database file.
+func TestCheckConfig(t *testing.T) {
+	if os.Getenv("MACHINARCHY_TEST_RUN_MAIN") == "1" {
+		os.Args = []string{os.Args[0], "check-config"}
+		main()
+		return
+	}
+	dir := t.TempDir()
+	run := func(cidrs string) (string, error) {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCheckConfig$")
+		cmd.Env = []string{
+			"MACHINARCHY_TEST_RUN_MAIN=1", "MACHINARCHY_DATABASE_PATH=" + dir + "/server.db",
+			"MACHINARCHY_SESSION_SIGNING_KEY=0123456789abcdef0123456789abcdef",
+			"MACHINARCHY_ENCRYPTION_SECRET=fedcba9876543210fedcba9876543210",
+			"MACHINARCHY_CORS_ALLOWED_ORIGINS=https://m.example.test",
+			"MACHINARCHY_SSH_ALLOWED_CIDRS=" + cidrs,
+		}
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run("10.0.0.0/8"); err != nil || out != "The settings are valid.\n" {
+		t.Errorf("valid settings: %v: %q", err, out)
+	}
+	if out, err := run("10.0.0.0/99"); err == nil || !strings.HasPrefix(out, "The settings are not valid: MACHINARCHY_SSH_ALLOWED_CIDRS") {
+		t.Errorf("wrong settings: %v: %q", err, out)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("check-config wrote %v (%v)", entries, err)
 	}
 }

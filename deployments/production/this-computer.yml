@@ -1,0 +1,15 @@
+# Added to docker-compose.yml for a server that only this computer can open:
+# plain HTTP on 127.0.0.1 and no Caddy. `machinarchy server init` writes it as
+# docker-compose.override.yml, which Compose adds by itself (ADR-120).
+services:
+  machinarchy:
+    environment:
+      MACHINARCHY_CORS_ALLOWED_ORIGINS: http://127.0.0.1:${INSTALL_PORT:?set it in .env},http://localhost:${INSTALL_PORT}
+      # No proxy. With one, the session cookie would need HTTPS.
+      MACHINARCHY_TRUSTED_PROXIES: ""
+    ports:
+      - "127.0.0.1:${INSTALL_PORT}:8080"
+
+  # Never started: nothing turns this profile on.
+  caddy:
+    profiles: [other-computers]

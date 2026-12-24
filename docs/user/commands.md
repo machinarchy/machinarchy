@@ -80,6 +80,18 @@ The first interactive `login` on a computer prints one line on stderr pointing a
 
 `machinarchy completion bash|zsh|fish|powershell` prints the completion script for your shell (listed under Advanced in `--help`). Completion offers host names (`hosts show|packages|tag|move|trust|enroll|revoke-agent|remove`), access entry names (`access show|remove`, `hosts add --access`) env names (`--env`, `envs use|remove`; `any` for `envs use`) and, for `run`, hosts and `key=value` tags for `--on` and `--except` (the last entry of a comma list), the 20 most recent run IDs, the hosts of a run for `--host`, and the known capabilities for `--do` (marked "known; the server decides") by asking the selected server with your saved credential. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. Names with spaces or control characters are never offered.
 
+## Setting up a server
+
+```sh
+machinarchy server init                                  # one question, then it starts
+machinarchy server init --dry-run --address localhost    # show the files, write nothing
+machinarchy server init --address 192.168.1.20 --yes     # no questions
+```
+
+`server init` sets up a server **on this computer** with Docker (Linux and macOS). It is the only command that starts `docker`; everything else talks to the server's API. `--address` is `localhost` for this computer only, or the name or IP address that other computers use, and then the server has HTTPS on 443. `--port` changes the port with `localhost`, `--dir` the folder (default `machinarchy-server`), `--no-start` writes the files only.
+
+The password of the owner `admin` is shown once, on stdout; `-o json` prints `url`, `username`, `password`, `directory`, `caFile` and `reached` (`false` when the server runs but this computer cannot open its address). Nothing is replaced: a folder with a server or other files in it, or the data of an earlier server, ends the command with exit code 7. After a failure the same command goes on with the files that are there. A development build of the CLI has no server image and says so. What it writes, and how to back up, update and remove the server: [Install the server](../operator/install.md).
+
 ## Signing in
 
 ```sh
