@@ -73,6 +73,7 @@ The help output groups targets by category. Common commands include:
 |---|---|
 | `make setup-local` | Prepare local development files and environment |
 | `make deps` | Download and verify Go modules |
+| `make executors` | Download the executor builds that runs on SSH hosts need |
 | `make build` | Build the web UI, then all application binaries into `bin/` |
 | `make web` | Build the web UI only |
 | `make test-web` | Run the web UI tests |
@@ -155,22 +156,17 @@ production the session cookie is not kept over plain HTTP.
 
 The server image contains the executor builds that are uploaded to an SSH Host
 before a run. A server built from source has none, so runs and facts on SSH
-Hosts fail with `executor_unavailable`. Download the pinned builds into a
-directory outside the repository:
+Hosts fail with `executor_unavailable`. Download the pinned builds:
 
 ```bash
-dir="$HOME/.local/share/machinarchy/executors"
-mkdir -p "$dir"
-while read -r _ name; do
-  version=${name#machinarchy-agent_}
-  version=${version%%_*}
-  curl -fsSL -o "$dir/$name" "https://github.com/machinarchy/machinarchy-agent/releases/download/$version/$name"
-done < internal/hostaccess/executor/checksums.txt
-echo "$dir"
+make executors
 ```
 
-Set `MACHINARCHY_EXECUTOR_DIR` in `.env` to the directory it prints (an absolute
-path) and restart the server. A build that is missing or differs from
+They go to `~/.local/share/machinarchy/executors` (another place:
+`make executors EXECUTOR_DIR=/path`), and each is checked against its pinned
+checksum. Put the line it prints, `MACHINARCHY_EXECUTOR_DIR=...`, in `.env` and
+restart the server. Run it again after an update that changes the pinned
+version. A build that is missing or differs from
 [`checksums.txt`](../../internal/hostaccess/executor/checksums.txt) stops the
 server at startup. See [executor
 upload](../operator/execution.md#executor-upload).

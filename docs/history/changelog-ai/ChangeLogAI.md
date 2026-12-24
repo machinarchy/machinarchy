@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The guides work when followed word for word
+
+- **Added:** `make executors` (`scripts/dev/download-executors.sh`) downloads the pinned executor builds, refuses one that differs from its checksum and prints the `MACHINARCHY_EXECUTOR_DIR` line. The README and `getting-started.md` use it instead of a copied loop.
+- **Fixed (docs):** `user-full-guide.md` never turned execution on, set no secrets and no executor builds, so its first run failed. It also asked for a second `hosts trust` that is refused, ran `sleep 120` with a limit of 60 s, and retried a cancelled run without `--include-cancelled`.
+- **Checks:** `make test-hooks` (now with a test of the script), `make shellcheck`, `go test ./docs/`. By hand from a clean clone: both builds downloaded, server started, and sign-in, `hosts add`, `run -- uptime` and the other run, group, schedule and token commands worked. That used one throwaway SSH container with its own key and a settings file with another name, not `make ssh-servers-up`; password access and the typed confirmations of the removal commands were not run.
+
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
 - **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.

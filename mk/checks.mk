@@ -51,11 +51,12 @@ lint-workflows: ## Lint .github with actionlint and zizmor (.github/zizmor.yml)
 	$(ZIZMOR) --offline .github/
 
 ##@ Testing
-test-hooks: ## Test the Git and Claude Code hooks and the change log rotation (needs jq)
+test-hooks: ## Test the Git and Claude Code hooks and the scripts in scripts/dev (needs jq)
 	bash scripts/dev/test-claude-guard.sh
 	bash scripts/dev/test-claude-gofmt.sh
 	bash scripts/dev/test-githooks.sh
 	bash scripts/dev/test-rotate-changelog.sh
+	bash scripts/dev/test-download-executors.sh
 
 test: ## Run all Go tests
 	$(GO) test -count=1 ./...

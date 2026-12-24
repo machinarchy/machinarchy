@@ -2,7 +2,7 @@
 # Setup, dependencies, builds, local runs and API documentation.
 # ============================================================================
 
-.PHONY: setup setup-local hooks-install
+.PHONY: setup setup-local hooks-install executors
 .PHONY: deps deps-tidy
 .PHONY: build build-api build-controlmanager build-monolith build-monolit build-cli build-release checksums
 .PHONY: web web-deps test-web audit-web web-dev
@@ -20,6 +20,9 @@ hooks-install: ## Configure the repository Git hooks (.githooks)
 	@test -x .githooks/pre-commit && test -x .githooks/commit-msg || { echo "Git hooks are missing or not executable." >&2; exit 1; }
 	@git config --local core.hooksPath .githooks
 	@echo "Git hooks configured: .githooks"
+
+executors: ## Download the pinned executor builds (for runs on SSH hosts) into EXECUTOR_DIR
+	@./scripts/dev/download-executors.sh "$(EXECUTOR_DIR)"
 
 ##@ Dependencies
 deps: ## Download and verify Go modules

@@ -78,20 +78,12 @@ This starts a server on your computer, with a new owner account. You need Go
 git clone https://github.com/machinarchy/machinarchy.git
 cd machinarchy
 
-executors="$HOME/.local/share/machinarchy/executors"
-mkdir -p "$executors"
-while read -r _ name; do
-  version=${name#machinarchy-agent_}
-  curl -fsSL -o "$executors/$name" \
-    "https://github.com/machinarchy/machinarchy-agent/releases/download/${version%%_*}/$name"
-done < internal/hostaccess/executor/checksums.txt
-
-cp .env.example .env
+install -m 600 .env.example .env
+make executors >> .env
 cat >> .env <<EOF
 MACHINARCHY_OPERATOR_TOKEN=$(openssl rand -hex 32)
 MACHINARCHY_ENCRYPTION_SECRET=$(openssl rand -hex 32)
 MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
-MACHINARCHY_EXECUTOR_DIR="$executors"
 MACHINARCHY_EXECUTION_ENABLED=true
 MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS='uptime,df -h,free -m,uname -a'
 MACHINARCHY_SSH_ALLOW_PRIVATE=true
@@ -103,8 +95,8 @@ make web run-monolith
 ```
 
 The last lines print the owner's password and start the server. Open
-<http://localhost:8080> and sign in as `admin`. The `executors` part downloads the
-small program that runs commands on a host; the server checks it before use. The
+<http://localhost:8080> and sign in as `admin`. `make executors`
+downloads the small program that runs commands on a host and checks it. The
 API reference is at `/scalar`.
 
 A new server runs nothing and reaches nothing until you allow it. The settings
