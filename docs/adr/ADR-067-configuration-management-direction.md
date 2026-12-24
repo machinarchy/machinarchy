@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 2026-12-01 (owner; target architecture is Option B of `docs/history/architecture-review-cm.md`)
 **Date:** 2026-12-01
-**Amended by:** [ADR-121](ADR-121-change-control-is-the-product.md) (proposed 2026-12-24): the product is change control, and configuration management is one kind of change in it
+**Amended by:** [ADR-121](ADR-121-change-control-is-the-product.md) (2026-12-24): the product is change control, and configuration management is one kind of change in it
 **Changes:** the product direction in `docs/product/status.md` ("SSH-first … avoid … introducing a new DSL"; Phase 7 "optional agents … only for demonstrated product needs")
 **Builds on:** ADR-013 (control loop), ADR-028/ADR-031 (transport-neutral capabilities), ADR-033/ADR-057 (Operations), ADR-038 (purpose-bound secrets), ADR-066 (approval)
 

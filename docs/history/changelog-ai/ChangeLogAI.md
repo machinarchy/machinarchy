@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — ADR-121 and D30 are accepted
+
+- **What:** the owner accepted change control as the product (ADR-121) and stage M, and decided D30: approving becomes a role of its own, and an account that the requester added or promoted waits 7 days before it may approve that person's changes, except on the first day of a new server. D29, D31 and D32 stay open. Nothing of D30 is built; its own ADR comes with M1.
+- **Affects:** `docs/adr/` (ADR-121, ADR-067, index), `docs/product/`.
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-24 — The documents say what the product is: change control (ADR-121, proposed)
 
 - **What:** the README, the product vision and `status.md` now describe one product: change control for Linux servers, with commands and configuration changes as two kinds of change behind the same gate. ADR-121 records it and amends ADR-067. The vision has a new stage M (M1 to M8) and open questions D29 to D32. No code changed, and nothing in stage M is built.

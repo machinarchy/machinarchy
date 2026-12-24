@@ -1,6 +1,6 @@
 # ADR-121: Machinarchy is change control for Linux servers, and configuration management is one kind of change
 
-**Status:** Proposed 2026-12-24 (drafted after the owner asked for both, in one product).
+**Status:** Accepted 2026-12-24 (owner). Proposed 2026-12-24.
 **Date:** 2026-12-24
 **Decides:** the product identity in `docs/product/product-vision.md` §1, and stage M in §5
 **Amends:** ADR-067 (Decision 1: configuration management is no longer the product goal by itself)
@@ -49,7 +49,7 @@ New item types beyond the six, templating or a playbook language, new workflow f
 
 ### 6. What this does not decide
 
-How approval rules look, who may approve, how `enforce` is batched and whether the brokers stay are questions D29 to D32 in the product vision. Each gets its own ADR.
+How approval rules look, who may approve, how `enforce` is batched and whether the brokers stay are questions D29 to D32 in the product vision. D30 was answered with this ADR; the others are open. Each gets its own ADR before it is built.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # Machinarchy Product Vision and Feature Roadmap
 
-> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is done; stage K (web UI) is accepted (2026-12-16); stage M (change control) and §1 as written here are proposed (2026-12-24, [ADR-121](../adr/ADR-121-change-control-is-the-product.md)); stage I is backlog. [`status.md`](status.md) records what shipped.
+> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is done; stage K (web UI) is accepted (2026-12-16); stage M (change control) and §1 as written here are accepted (2026-12-24, [ADR-121](../adr/ADR-121-change-control-is-the-product.md)); stage I is backlog. [`status.md`](status.md) records what shipped.
 > **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2; stage K drafted on 2026-12-16 against v0.38.4.
 > **Replaces:** `tmp/feature-roadmap.md` in the stack folder (a generic draft that did not reflect shipped work).
 > **Relation to other documents:** [`status.md`](status.md) is the record of what has shipped. This document sets direction and the order of future phases. When they disagree about shipped behavior, `status.md` and the code win. Decisions live in ADRs, not here.
@@ -270,7 +270,7 @@ Owner decisions still open (numbers to be checked against the earlier draft's D1
 | D20 | **Which editing forms come first in K8?** | Configurations and assignments; members and invitations; schedules; access profiles and secrets | **Decided 2026-12-21: Configurations and assignments first** ([ADR-110](../adr/ADR-110-web-ui-editing-forms-for-configurations.md), accepted); then schedules, members and invitations; secrets last, with a review of their own; access profiles through ADR-108. |
 
 
-### Stage M — Change control (proposed 2026-12-24; gate: owner accepts ADR-121 and D29–D31)
+### Stage M — Change control (accepted 2026-12-24; D29 is still to be decided before M3, D31 before M8)
 
 Stages D to K built the engine for both kinds of change. Stage M makes the gate in front of it as good as the engine, then makes configuration usable for one real job. It adds no item types and no workflow features.
 
@@ -304,7 +304,7 @@ Owner decisions:
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | D29 | **How are approval rules written?** | (a) a versioned resource with a closed set of conditions, the strictest matching rule wins; (b) more startup settings; (c) an expression language or an outside policy engine | **(a)**: it can be shown in a preview, audited and changed without a restart. (b) can do none of these; (c) is more than an approver can read. |
-| D30 | **Who may approve?** | (a) owners only, as today; (b) a role of its own, and an account the requester added or promoted waits before it may approve that person's changes; (c) two approvers for everything | **(b)**, with 7 days and an exception for the first day of a new server. An owner stays trusted with everything: this makes a way around slow and visible, not impossible. |
+| D30 | **Who may approve?** | (a) owners only, as today; (b) a role of its own, and an account the requester added or promoted waits before it may approve that person's changes; (c) two approvers for everything | **Decided 2026-12-24: (b)**, with 7 days and an exception for the first day of a new server. An owner stays trusted with everything: this makes a way around slow and visible, not impossible. |
 | D31 | **How does a new revision reach `enforce` hosts?** | (a) all at once, or by switching to `detect`, rolling out and switching back, as today; (b) in batches, with an effective revision for each host | **(b)**: the mode that keeps hosts correct should not be the only one without a canary. |
 | D32 | **Do NATS and RabbitMQ stay (D8)?** | (a) keep both; (b) remove both after one release of warning | **(b)**: the database delivers by default, and no measurement asks for a broker. Blocks no phase. |
 
