@@ -152,7 +152,7 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 		if err != nil {
 			return false, err
 		}
-		body, err := json.Marshal(operation)
+		body, err := json.Marshal(operation.Explained())
 		if err != nil {
 			return false, err
 		}

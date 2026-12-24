@@ -51,6 +51,8 @@ type Result struct {
 	ExitCode *int
 	// ErrorClass is the controller's error class, for example "unreachable".
 	ErrorClass string
+	// Explanation is what the server says about ErrorClass, if it does.
+	Explanation *Explanation
 	// Stdout and Stderr are the captured output, already cut to the
 	// controller's window.
 	Stdout, Stderr string
@@ -112,6 +114,8 @@ type Options struct {
 }
 
 type groupKey struct {
+	// ran keeps a host where the task may have run apart from one where it did not.
+	ran      string
 	class    Class
 	exit     int // -1 when there is no exit code
 	errClass string
@@ -119,15 +123,16 @@ type groupKey struct {
 }
 
 type bucket struct {
-	class      Class
-	exit       *int
-	errClass   string
-	hosts      []int32
-	sampleHost int32 // the naturally first host, whose output is the sample
-	stdout     string
-	stderr     string
-	stdoutMore int
-	stderrMore int
+	explanation *Explanation
+	class       Class
+	exit        *int
+	errClass    string
+	hosts       []int32
+	sampleHost  int32 // the naturally first host, whose output is the sample
+	stdout      string
+	stderr      string
+	stdoutMore  int
+	stderrMore  int
 }
 
 // Aggregator groups Results as they arrive. It is not safe for concurrent use.
@@ -165,6 +170,9 @@ func (a *Aggregator) Add(r Result) {
 
 	class := ClassOf(r.State)
 	key := groupKey{class: class, exit: -1, errClass: r.ErrorClass, digest: digest(r)}
+	if r.Explanation != nil {
+		key.ran = r.Explanation.Ran
+	}
 	if r.ExitCode != nil {
 		key.exit = *r.ExitCode
 	}
@@ -184,6 +192,7 @@ func (a *Aggregator) Add(r Result) {
 	// not depend on the order in which hosts finished.
 	if b.sampleHost < 0 || NaturalLess(r.Host, a.names[b.sampleHost]) {
 		b.sampleHost = id
+		b.explanation = r.Explanation
 		b.stdout, b.stdoutMore = sample(r.Stdout, a.opts)
 		b.stderr, b.stderrMore = sample(r.Stderr, a.opts)
 	}
@@ -247,6 +256,9 @@ type View struct {
 	ExitCode *int
 	// ErrorClass is the shared controller error class.
 	ErrorClass string
+	// Explanation is what the server says about ErrorClass. Its command names
+	// the first host of the group.
+	Explanation *Explanation
 	// Stdout and Stderr are samples of the shared output.
 	Stdout, Stderr string
 	// StdoutMore and StderrMore count the sample lines that were left out.
@@ -381,7 +393,7 @@ func (a *Aggregator) Summary() Summary {
 		sort.Slice(hosts, func(i, j int) bool { return NaturalLess(hosts[i], hosts[j]) })
 
 		byClass[b.class] = append(byClass[b.class], View{
-			Hosts: hosts, Count: len(hosts), ExitCode: b.exit, ErrorClass: b.errClass,
+			Hosts: hosts, Count: len(hosts), ExitCode: b.exit, ErrorClass: b.errClass, Explanation: b.explanation,
 			Stdout: b.stdout, Stderr: b.stderr, StdoutMore: b.stdoutMore, StderrMore: b.stderrMore,
 		})
 	}

@@ -1,11 +1,9 @@
 import type { Operation } from "../api";
+import { Explained } from "../components/Explained";
 import { Lamp } from "../components/Lamp";
 import type { RunProgress } from "../live";
 import { targetLook } from "./states";
 import { TargetOutput } from "./TargetOutput";
-
-// Both mean the server has no executor builds to upload to a host.
-const noExecutor = new Set(["executor_unavailable", "detached_unsupported"]);
 
 /** Each host of a run with its state and its own output. */
 export function RunTargets({ operation, output }: { operation: Operation; output: RunProgress["output"] }) {
@@ -24,6 +22,7 @@ export function RunTargets({ operation, output }: { operation: Operation; output
                 {code !== undefined && `exit ${code}`} {target.result?.errorClass}
               </span>
             </header>
+            {target.result?.explanation && <Explained explanation={target.result.explanation} />}
             {(text?.stdout || text?.stderr) && (
               <TargetOutput host={target.spec.displayName} stdout={text.stdout} stderr={text.stderr} partial={text.truncated} />
             )}
@@ -32,12 +31,6 @@ export function RunTargets({ operation, output }: { operation: Operation; output
           </section>
         );
       })}
-      {operation.status.targets.some((t) => noExecutor.has(t.result?.errorClass ?? "")) && (
-        <p className="alert" role="alert">
-          This server has no executor builds, so it cannot run programs on SSH hosts. Set{" "}
-          <code>MACHINARCHY_EXECUTOR_DIR</code> and restart it.
-        </p>
-      )}
     </>
   );
 }

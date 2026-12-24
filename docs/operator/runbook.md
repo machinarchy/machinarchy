@@ -141,6 +141,122 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `approval_missing` | No second person approved the run; nothing changed |
 | `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it. A package install through an agent older than 0.13.4 is reported this way after 5 min 15 s and goes on as root: upgrade the agent, or [raise its limit](agents.md#capability-operations) |
 
+## Every error code
+
+What the API, the CLI and the web UI say about each code (`explanation` in the
+API). The tables above have more detail for operators. **unknown** means that
+it may have run, in full or in part. After several tries of a run
+(`attempts`), the code is the last try's, so "no" is then shown as "unknown".
+
+<!-- Generated from internal/domain/resource/explanation_catalogue.go by `go test ./internal/domain/resource -run TestRunbook -update`. Do not edit. -->
+| Error class | Did it run? | What happened | Next step |
+|---|---|---|---|
+| `access_profile_unavailable` | no | The host's access entry cannot be used. It was deleted or turned off after the run was started. | See which access entry the host uses, and give it one that works. |
+| `agent_command_undelivered` | no | The command never reached the agent. The agent was not connected before the command expired. | Check that the machine is on and its agent is running. |
+| `agent_gateway_unavailable` | no | This server does not talk to agents. Its agent gateway is turned off. | Ask whoever runs the server to turn the agent gateway on. |
+| `agent_installed` | no | The host has the agent, so it is prepared another way. The agent's own installer sets up the root service. | Run the agent's install.sh --privileged on the host. |
+| `agent_not_bound` | no | No agent belongs to this host. It was never installed, or its access was taken away. | Install the agent on the host. |
+| `agent_restarted_during_execution` | unknown | The agent restarted while the task was going on. The agent cannot tell how the task ended. | Look at the host before you run it again. |
+| `agent_shutdown` | unknown | The agent was stopped while it had this task. Someone stopped the agent, or the machine shut down. | Look at the host before you run it again. |
+| `agent_version_unsupported` | no | The host's agent is too old for this task. The task needs a newer release of the agent. | Upgrade the agent on the host, then run it again. |
+| `approval_missing` | no | Nobody approved this run. It changes the host as root, so a second person has to agree. | Start it again and ask another owner to approve it. |
+| `assignment_superseded` | unknown | The host got another agent before the command was done. The command belonged to the agent that was replaced. | Look at the host before you run it again. |
+| `audit_failed` | no | The server could not write to its audit trail. This is only done when it can be recorded. | Ask whoever runs the server to check its database, then run it again. |
+| `audit_unavailable` | no | The server could not write to its audit trail. A secret is only used when its use can be recorded. | Ask whoever runs the server to check its database, then run it again. |
+| `authentication_failed` | no | The host refused the sign-in. The user name is wrong, or the host does not accept this key or password. | Check the user, and that the key is installed for it, then test it. |
+| `bad_signature` | no | The host's root service did not trust the request. It does not know the server's current key. | Put the server's current key into the service's trusted-keys, then run it again. |
+| `busy` | no | The host is still busy with another request for this run. Only one at a time is allowed. | Look at the run, and try again when it is over. |
+| `cancelled` | unknown | It was cancelled. Someone cancelled the run. A command that had started was told to stop. | Look at the host before you run it again. |
+| `capability_unavailable` | no | The agent does not offer this task. The task is turned off there, or the agent is too old. | See what the host's agent is, then choose another task or upgrade it. |
+| `catalog_stale` | no | The agent already has this configuration or a newer one. An older copy arrived late. | Nothing needs to be done. See what the host has. |
+| `catalog_unusable` | no | The agent cannot use this configuration by itself. It holds something only the server can give, such as a secret. | See which configuration it is, and leave its checks to the server. |
+| `clock_skew` | no | The host's clock is behind the server's. The request looks as if it comes from the future. | Correct the time on the host (NTP), then run it again. |
+| `connection_failed` | no | The server could not connect to the host. The name is not known in DNS, or the network broke before the sign-in. | Test the connection to see which it is. |
+| `connection_refused` | no | The host refused the connection. Nothing accepts SSH at that address and port. | Check that SSH is running there and the port is right, then test it. |
+| `connection_timed_out` | no | The host did not answer in time. The host is off, the address is wrong, or a firewall drops the connection. | Check the address and the firewall, then test it. |
+| `connector_at_capacity` | no | The server had no free SSH connection. Too many hosts were being worked on at once. | Wait a little, then run it again on the hosts that failed. |
+| `detached_disabled_by_profile` | no | The host's access entry does not allow runs that go on by themselves. Its supervisor is set to attached. | See which access entry the host uses, or run it with a --timeout of 15 minutes or less. |
+| `detached_unsupported` | no | This server cannot start runs that go on by themselves. It has no builds of the helper program (MACHINARCHY_EXECUTOR_DIR is not set). | Ask whoever runs the server to set MACHINARCHY_EXECUTOR_DIR, then run it again. |
+| `dispatch_lost` | unknown | The server lost track of this host. The part of the server that ran it crashed or lost its database. | Look at the host before you run it again. |
+| `execution_denied` | no | This server does not allow running this. Running commands is off, or the program is not on the server's list. | Ask whoever runs the server to allow it, then run it again. |
+| `execution_failed` | yes | The task ran and failed. The host reported an error. What the task did before it stays. | Read the output, then look at the host. |
+| `executor_bad_signature` | no | The helper program on the host did not trust the request. It does not know the server's current key. | Check that server and host belong together and run matching releases. |
+| `executor_busy` | no | The host is still busy with another request for this run. Only one at a time is allowed. | Look at the run, and try again when it is over. |
+| `executor_checksum_mismatch` | no | The helper program on the host is not the one the server sent. It was damaged on the way, or changed on the host. | Check the host for tampering before you run it again. |
+| `executor_clock_skew` | no | The host's clock is behind the server's. The request looks as if it comes from the future. | Correct the time on the host (NTP), then run it again. |
+| `executor_expired` | no | The request was too old when it reached the host. The host's clock is wrong, or the network was very slow. | Correct the time on the host (NTP), then run it again. |
+| `executor_install_failed` | no | The helper program could not be put on the host. The disk is full, the user may not write there, or gzip or sha256sum is missing. | Look at the host's Executor condition, and correct what it names. |
+| `executor_invalid_request` | no | The helper program on the host could not read the request. The two may be from different releases. | Check that server and host run matching releases, then report it. |
+| `executor_no_reply` | unknown | The host ended the connection without an answer. The connection or the helper program broke off. | Test the connection, then look at the host before you run it again. |
+| `executor_replayed` | no | The host had already seen this request. The same request arrived twice, or the host's clock is wrong. This copy was not run. | Look at the host, and check its clock. |
+| `executor_unavailable` | no | The helper program that starts commands is not available. The server has no builds of it (MACHINARCHY_EXECUTOR_DIR is not set), or it cannot use its directory on the host. | Ask whoever runs the server to set MACHINARCHY_EXECUTOR_DIR; if it is set, look at the host's Executor condition. |
+| `executor_unknown_task` | no | The helper program on the host does not know this task. It is from an older release than the server. | Check that server and host run matching releases, then report it. |
+| `executor_unsupported` | no | The helper program cannot run on this host. It needs Linux on amd64 or arm64 and a few common tools. | Look at the host's Executor condition: it says what is missing. |
+| `executor_unsupported_platform` | no | The helper program on the host cannot do this on the host's system. The task does not support this operating system. | See what the host runs, and choose another host or task. |
+| `executor_unsupported_version` | no | The helper program on the host does not speak the server's language. The two are from releases too far apart. | Check that server and host run matching releases, then report it. |
+| `executor_wrong_target` | no | The helper program on the host is set up as another host. The request names this host, and the machine there says it is another one. | Check that the address leads to the right machine. |
+| `expired` | no | The request was too old when it reached the host. The host's clock is wrong, or the network was very slow. | Correct the time on the host (NTP), then run it again. |
+| `expired_before_execution` | no | The command was too old when its turn came. The agent was busy or not connected, or the host's clock is wrong. | Run it again on the hosts that failed. |
+| `facts_collection_failed` | yes | The host's details could not be read. The helper program ran, but the host did not give it what it needs. Nothing was changed. | Test the connection, then try again. |
+| `facts_not_stored` | yes | The host's details were read, but not saved. The server could not write to its database. Nothing was changed on the host. | Run it again on the hosts that failed. |
+| `failed` | unknown | The agent reported a failure without saying which. The agent sent no code. | Look at the host before you run it again. |
+| `host_key_rejected` | no | The host's SSH key is not the one you trust. The host was reinstalled, or another machine answers at its address. | Ask whoever runs the host about the new key before you trust it. |
+| `host_snapshot_stale` | no | The host was changed or removed after the run was started. A run only goes to the host as it was when you confirmed it. | Check the host, then start the run again. |
+| `invalid_facts` | yes | The host's details came back in a form the server cannot use. The host's helper program may be from another release. Nothing was changed. | Check that server and host run matching releases, then report it. |
+| `invalid_input` | no | The input is not valid for this task. A value is missing, or has the wrong form. | Look at what was sent, correct it and start a new run. |
+| `invalid_request` | no | The host's root service could not read the request. The two may be from different releases. | Check that server and host run matching releases, then report it. |
+| `invalid_result` | unknown | The host's answer does not match what was asked. The host's agent or helper program may be from another release. | Look at the host, and check that its release matches the server's. |
+| `items_failed` | yes | Some items of the configuration failed. The other items were done and stay as they are. | See which items failed and why. |
+| `items_skipped` | yes | Some items of the configuration were skipped. Something they need was not in place. | See what stopped them. |
+| `launch_access_unavailable` | no | The host's access entry cannot be used. It was deleted or turned off after the run was started. | See which access entry the host uses, and give it one that works. |
+| `launch_authentication_failed` | no | The host refused the sign-in. The user name is wrong, or the host does not accept this key or password. | Check the user, and that the key is installed for it, then test it. |
+| `launch_connection_failed` | no | The server could not connect to the host. The name is not known in DNS, or the network broke before the sign-in. | Test the connection to see which it is. |
+| `launch_connection_refused` | no | The host refused the connection. Nothing accepts SSH at that address and port. | Check that SSH is running there and the port is right, then test it. |
+| `launch_connector_at_capacity` | no | The server had no free SSH connection. Too many hosts were being worked on at once. | Wait a little, then run it again on the hosts that failed. |
+| `launch_failed` | no | The command never started on the host. The server tried three times and the host never showed it. | Test the connection, then run it again. |
+| `launch_host_key_rejected` | no | The host's SSH key is not the one you trust. The host was reinstalled, or another machine answers at its address. | Ask whoever runs the host about the new key before you trust it. |
+| `launch_invalid` | no | The command could not be sent as it is written. The program or an argument has a form the server refuses. | Look at the command, correct it and start a new run. |
+| `launch_target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
+| `local_convergence_disabled` | no | The agent does not keep configurations by itself. This is off on the agent unless someone turns it on. | Turn it on in the agent's settings, or leave the checks to the server. |
+| `login_user_unknown` | no | The host's sign-in user does not exist there. The access entry names a user the host does not have. | Create the user, or correct the host's access entry. |
+| `login_user_unsupported` | no | The host's sign-in name cannot be used for this. It has to be a plain lowercase Unix name. | Give the host an access entry with a plain user name. |
+| `no_result` | unknown | The agent never answered. It got the command, then the machine or the agent stopped. | Look at the host before you run it again. |
+| `not_an_agent_host` | no | This task needs an agent, and the host has none. The host is reached over SSH. | See how the host is reached, and choose hosts with an agent. |
+| `operation_deadline_exceeded` | no | The run's time was over before this host's turn. Other hosts took too long, or the server was busy. | Run it again on the hosts that failed. |
+| `outcome_unknown` | unknown | Nobody can say whether it ran. The connection or the agent stopped before the result came back. | Look at the host before you run it again. |
+| `output_too_large` | yes | The task ran, but its output was too large to send. An agent sends a limited amount of output. | Ask for less output, for example with a filter, before you run it again. |
+| `output_withheld` | yes | The task ran, but its output was not kept. The host's password or key is too long to be hidden in the output. | Look at the result on the host itself. |
+| `prepare_failed` | unknown | Preparing the host stopped halfway. A step as root failed. Some files may already be there. | Correct what the output names, then prepare the host again. |
+| `privileged_executor_denied` | no | The host's root service does not accept this user. The agent or sign-in user is not in the machinarchy-exec group. | Add it to the group on the host, sign it in again, then run it again. |
+| `privileged_executor_missing` | no | The host has no root service. Tasks that need root go through it, and it is not installed. | Ask an owner to install it with hosts prepare (an agent host: install.sh --privileged). |
+| `privileged_reply_lost` | unknown | The host's root service did not answer. The task was handed over, and no result came back. | Look at the host before you run it again. |
+| `queue_full` | no | The agent had too much to do. It refused the command because its line was full. | Run it again on the hosts that failed. |
+| `rejected` | no | The agent refused the task without saying why. The agent sent no code. | Look at the host and its agent. |
+| `remote_execution_failed` | unknown | The connection was lost while the command was starting or running. The host did not say how the command ended. | Look at the host before you run it again. |
+| `replayed` | no | The host had already seen this request. The same request arrived twice, or the host's clock is wrong. This copy was not run. | Look at the host, and check its clock. |
+| `runner_version_unsupported` | unknown | The server cannot read how the command is doing. The host's helper program is from another release than the server. | Look at the host before you run it again. |
+| `secret_access_denied` | no | The task may not use one of its secrets. The secret is not shared with this configuration or host. | See which configuration asks for it, then ask an owner to correct it. |
+| `secret_unavailable` | no | One of the task's secrets could not be read. The secret or its version was deleted, or the server lacks its key. | See which secrets exist, and correct the one the configuration names. |
+| `stale_assignment` | unknown | The answer came from an agent that no longer belongs to this host. The agent was replaced or its access was taken away, so its answer was not used. | Look at the host before you run it again. |
+| `state_missing` | unknown | The host no longer knows about this command. The files that follow it were removed from the host. | Look at the host before you run it again. |
+| `sudo_unavailable` | no | The sign-in user cannot use sudo without a password. Preparing a host needs sudo -n for the user of the access entry. | Allow it on the host, or use another access entry with --access. |
+| `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
+| `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
+| `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. |
+| `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
+| `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
+| `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |
+| `unknown_task` | no | The host's root service does not know this task. It is from an older release than the server. | Check that server and host run matching releases, then report it. |
+| `unreachable` | unknown | The host could not be reached to ask how the command ended. The host or the network went away, or its address or key was changed during the run. | Test the connection, then look at the host before you run it again. |
+| `unreachable_during_cancel` | unknown | The host could not be reached to stop the command. The command may still be running there. | Test the connection, then look at the host. |
+| `unsupported_platform` | no | The host's root service cannot do this on the host's system. The task does not support this operating system. | See what the host runs, and choose another host or task. |
+| `unsupported_version` | no | The host's root service does not speak the server's language. The two are from releases too far apart. | Check that server and host run matching releases, then report it. |
+| `worker_panic` | unknown | The server hit a bug while this was going on. The server's log has the details. | Look at the host before you run it again, and report the bug with the log. |
+| `worker_stopped` | unknown | The server stopped while this was going on. The server was restarted or shut down. It never repeats a command by itself. | Look at the host before you run it again. |
+| `wrong_target` | no | The host's root service is set up as another host. The request names this host, and the machine there says it is another one. | Check that the address leads to the right machine. |
+<!-- End of the generated table. -->
+
 ## A target is TimedOut or Failed
 
 `GET /api/v1/managed/operations/{id}` (operator or owner) shows each target:

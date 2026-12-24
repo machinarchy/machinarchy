@@ -370,6 +370,9 @@ yet. Nothing in Settings changes anything.
 
 ## If a run cannot start
 
+Below each host that failed, the run says what happened, whether the command
+ran, and the next step; a host's page does the same for its conditions.
+
 `executor_unavailable` or `detached_unsupported` on an SSH Host means the server
 has no executor builds. The server image has them; a server built from source
 needs [`MACHINARCHY_EXECUTOR_DIR`](../developer/getting-started.md#run-programs-on-ssh-hosts).

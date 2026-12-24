@@ -2,6 +2,38 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — CI passes again: two CLI files split, a test race fixed
+
+- **Fixed (tests):** `TestKeepalive` read the time of the cut while the test server's goroutine could still be writing it, so the race detector could fail the run. The time now goes through a channel. The SSH client itself is unchanged.
+- **Refactor, no behaviour change:** the explanations of 107.2 took two CLI files over the size limit. The run types and calls moved from `internal/cli/api/managed.go` to `operations.go`, and `hosts show` from `hostsgroup.go` to `hostsshow.go`; `hostsgroup.go` left the list of oversized files.
+- **Checks:** `go test -race` on `./internal` (size limit), `./internal/cli/...`, `./pkg/sshclient` and `./docs`, and `TestKeepalive` 12 more times; golangci-lint on the changed packages. The other packages, `make test-postgres`, `make test-ha` and e2e were not run.
+
+## 2026-12-24 — The web UI explains failed hosts and conditions (107.3)
+
+- **What:** each failed host of a run, and a host's page, show the server's explanation: what happened and why, whether it ran, the next step and its command. The UI's own list of reason texts is gone; the short texts of the bell stay. Without an explanation, a key that waits for a check still never shows its fingerprint.
+- **Affects:** `web/src/components/Explained.tsx`, `web/src/run/RunTargets.tsx`, `web/src/pages/{HostDetail,AddHost}.tsx`, `web/src/status.ts`, `docs/user/web-ui.md`.
+- **Checks:** `tsc`, `vitest` (297 tests), and by hand against a local server with a host that refuses the connection: run page, Hosts and host page, dark at desktop width and light at 390 px.
+
+## 2026-12-24 — The CLI explains error codes (107.2)
+
+- **What:** `run` results, `run ID`, `run ID --host`, `hosts show` and `hosts check` show the server's explanation below a code: what happened and why, whether it ran, and the next step. `-o json` keeps the codes and adds `explanation`. Hosts that may have run the command are grouped apart from those that did not. An older server sends no explanation, and the output is then as before.
+- **Affects:** `internal/cli/group`, `internal/cli/commands/{hosts,runs,shared}`, `internal/cli/api`, `docs/user/commands.md`.
+- **Checks:** `go test ./internal/cli/... ./docs/`, `golangci-lint`.
+
+## 2026-12-24 — Every error code and host reason explains itself (107.1, second part)
+
+- **What:** every error class, every refusal and result code of the agent protocol and every reason of a host condition that is not true has an entry in `internal/domain/resource/explanation_catalogue.go`. Hosts, `hosts check` and runs carry it as `explanation`. The runbook has a generated table of all error codes.
+- **Tests:** a new code without words fails, also one that comes with a new protocol version; the codes the runbook calls uncertain must say `unknown`; every CLI command named must exist with those arguments; the codes in the runbook's hand-written tables must be in the catalogue.
+- **Limits:** plans, applies, drift checks and workflow runs still show the code alone.
+- **Checks:** `go test` for the domain, service, host access, HTTP, CLI and docs packages, `golangci-lint`, `make api-docs`.
+
+## 2026-12-24 — The ten most common error codes explain themselves (107.1, first part)
+
+- **What:** a run's failed target carries `explanation` beside `errorClass`: what happened, whether the command ran (`yes`, `no`, `unknown`), why, and one next step with its command. The API adds it to an answer and to the run's event stream; it is never stored. Codes do not change.
+- **Why:** people saw raw codes. The text comes from one place, so the CLI and the web UI can say the same.
+- **Limits:** other codes get a general text until the second part. On a run with several tries, "did not run" becomes "unknown", because only the last try's code is kept.
+- **Checks:** `go test` for `internal/domain/resource` and `internal/transport/http/...`, `make api-docs`.
+
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
 - **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.

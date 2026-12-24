@@ -52,9 +52,10 @@ func TestKeepalive(t *testing.T) {
 	})
 
 	t.Run("an unanswered keepalive ends the session without an exit status", func(t *testing.T) {
-		var cut time.Time
+		// The server's goroutine sends the time of the cut to the test's.
+		cuts := make(chan time.Time, 1)
 		server := sshtest.Start(t, sshtest.Options{Password: serverPassword, Exec: func(ctx context.Context, _ string, _ io.Writer) int {
-			cut = time.Now()
+			cuts <- time.Now()
 			silent.Store(true)
 			<-ctx.Done()
 			return 0
@@ -65,6 +66,12 @@ func TestKeepalive(t *testing.T) {
 		_, err := ExecuteRemoteCommand(ctx, params, "block")
 		if err == nil || ctx.Err() != nil {
 			t.Fatalf("error = %v, context = %v", err, ctx.Err())
+		}
+		var cut time.Time
+		select {
+		case cut = <-cuts:
+		default:
+			t.Fatalf("the command never started: %v", err)
 		}
 		// Four intervals at most; the rest is room for a busy computer.
 		if took := time.Since(cut); took < keepaliveMissed*interval-interval/2 || took > 8*interval {

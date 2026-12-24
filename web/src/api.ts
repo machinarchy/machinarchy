@@ -1,12 +1,23 @@
 // The API client: the browser's session cookie authenticates every call, and
 // no credential is kept in the page.
 
+/** What the server says about an error code or a host reason. */
+export interface Explanation {
+  summary: string;
+  /** Whether the task ran; a host condition has none. */
+  ran?: "yes" | "no" | "unknown";
+  why: string;
+  next: string;
+  command?: string;
+}
+
 export interface Condition {
   type: string;
   status: "True" | "False" | "Unknown";
   reason: string;
   message?: string;
   lastTransitionTime?: string;
+  explanation?: Explanation;
 }
 
 export interface Capacity {
@@ -92,6 +103,7 @@ export interface HostCheck {
   reachable: boolean;
   reason: string;
   message?: string;
+  explanation?: Explanation;
 }
 
 export interface NewHost {
@@ -104,6 +116,7 @@ export interface NewHost {
 export interface TargetResult {
   exitCode?: number;
   errorClass?: string;
+  explanation?: Explanation;
 }
 
 export interface RunTemplate {

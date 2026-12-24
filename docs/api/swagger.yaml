@@ -1391,6 +1391,10 @@ definitions:
     type: object
   resource.Condition:
     properties:
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what Reason means. Only an API answer has it.
       lastTransitionTime:
         type: string
       message:
@@ -2132,6 +2136,23 @@ definitions:
     - SupervisorSystemd
     - SupervisorSetsid
     - SupervisorAttached
+  resource.Explanation:
+    properties:
+      command:
+        type: string
+      next:
+        description: Next is the one next step, and Command the CLI command for it.
+        type: string
+      ran:
+        allOf:
+        - $ref: '#/definitions/resource.Ran'
+        description: Ran is empty for a Host condition, which is not about a task.
+      summary:
+        description: Summary is what happened.
+        type: string
+      why:
+        type: string
+    type: object
   resource.FiringOutcome:
     enum:
     - fired
@@ -2822,6 +2843,16 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Ran:
+    enum:
+    - "yes"
+    - "no"
+    - unknown
+    type: string
+    x-enum-varnames:
+    - RanYes
+    - RanNo
+    - RanUnknown
   resource.RetrySpec:
     properties:
       backoffSeconds:
@@ -3095,6 +3126,11 @@ definitions:
         $ref: '#/definitions/resource.ErrorClass'
       exitCode:
         type: integer
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what ErrorClass means. Only an API answer has
+          it.
       output:
         type: string
       stderr:
@@ -4277,6 +4313,10 @@ definitions:
     properties:
       checkedAt:
         type: string
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what Reason means when the Host is not ready.
       hostId:
         type: string
       message:

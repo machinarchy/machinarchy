@@ -101,7 +101,7 @@ func RenderPerHost(w io.Writer, results []Result, o RenderOptions) error {
 		}
 		seen[result.Host] = true
 
-		view := View{Hosts: []string{result.Host}, Count: 1, ExitCode: result.ExitCode, ErrorClass: result.ErrorClass}
+		view := View{Hosts: []string{result.Host}, Count: 1, ExitCode: result.ExitCode, ErrorClass: result.ErrorClass, Explanation: result.Explanation}
 		view.Stdout, view.StdoutMore = sample(result.Stdout, perHostSample)
 		view.Stderr, view.StderrMore = sample(result.Stderr, perHostSample)
 		r.group(ClassOf(result.State), view, false, "")
@@ -297,8 +297,20 @@ func (r *renderer) group(class Class, g View, multi bool, extra string) {
 		r.b.WriteString("  " + marker + " " + CompressHosts(names, max(r.width-lead-len([]rune(count)), 24)) + count + "\n")
 		r.wrap(strings.Repeat(" ", lead+2) + desc)
 	}
+	r.explain(g.Explanation, strings.Repeat(" ", lead+2))
 	r.sample(g.Stdout, g.StdoutMore, "")
 	r.sample(g.Stderr, g.StderrMore, "stderr: ")
+}
+
+// explain prints what the server says about the group's error code. A command
+// is never broken.
+func (r *renderer) explain(e *Explanation, indent string) {
+	for _, line := range e.Text() {
+		r.wrap(indent + line)
+	}
+	if command := e.CommandLine(); command != "" {
+		r.b.WriteString(indent + "  " + command + "\n")
+	}
 }
 
 // sample prints a group's output sample, four spaces in, cut to the width.

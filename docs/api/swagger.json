@@ -12086,6 +12086,14 @@
         "resource.Condition": {
             "type": "object",
             "properties": {
+                "explanation": {
+                    "description": "Explanation says what Reason means. Only an API answer has it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
                 "lastTransitionTime": {
                     "type": "string"
                 },
@@ -13048,6 +13056,33 @@
                 "SupervisorSetsid",
                 "SupervisorAttached"
             ]
+        },
+        "resource.Explanation": {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string"
+                },
+                "next": {
+                    "description": "Next is the one next step, and Command the CLI command for it.",
+                    "type": "string"
+                },
+                "ran": {
+                    "description": "Ran is empty for a Host condition, which is not about a task.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Ran"
+                        }
+                    ]
+                },
+                "summary": {
+                    "description": "Summary is what happened.",
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string"
+                }
+            }
         },
         "resource.FiringOutcome": {
             "type": "string",
@@ -14017,6 +14052,19 @@
                 }
             }
         },
+        "resource.Ran": {
+            "type": "string",
+            "enum": [
+                "yes",
+                "no",
+                "unknown"
+            ],
+            "x-enum-varnames": [
+                "RanYes",
+                "RanNo",
+                "RanUnknown"
+            ]
+        },
         "resource.RetrySpec": {
             "type": "object",
             "properties": {
@@ -14409,6 +14457,14 @@
                 },
                 "exitCode": {
                     "type": "integer"
+                },
+                "explanation": {
+                    "description": "Explanation says what ErrorClass means. Only an API answer has it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
                 },
                 "output": {
                     "type": "string"
@@ -16069,6 +16125,14 @@
             "properties": {
                 "checkedAt": {
                     "type": "string"
+                },
+                "explanation": {
+                    "description": "Explanation says what Reason means when the Host is not ready.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
                 },
                 "hostId": {
                     "type": "string"

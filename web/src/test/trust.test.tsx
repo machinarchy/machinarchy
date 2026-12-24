@@ -3,6 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
+import type { Explanation } from "../api";
 import { App } from "../App";
 
 const ED = `SHA256:${"a".repeat(35)}m4kX2fQa`;
@@ -13,6 +14,7 @@ interface Options {
   name?: string;
   reason?: string;
   keys?: { algorithm: string; fingerprint: string }[];
+  explanation?: Explanation;
   trust?: string[];
   refuse?: { status: number; body: unknown }[];
   runs?: unknown[];
@@ -25,6 +27,7 @@ function serve({
   role = "owner",
   name = "web-14",
   reason = "HostKeyPendingApproval",
+  explanation,
   keys = [{ algorithm: "ssh-ed25519", fingerprint: ED }],
   trust,
   refuse = [],
@@ -37,7 +40,7 @@ function serve({
     spec: { accessTarget: { endpoint: "10.0.1.14:22", trust } },
     status: {
       phase: "Unreachable",
-      conditions: [{ type: "Ready", status: reason ? "False" : "True", reason: reason || "SSHVerified" }],
+      conditions: [{ type: "Ready", status: reason ? "False" : "True", reason: reason || "SSHVerified", explanation }],
       observedHostKeys: keys,
     },
   };
@@ -148,8 +151,10 @@ test("a protected environment is confirmed by name", async () => {
 });
 
 test("a changed key is not replaced from the browser", async () => {
-  const writes = serve({ reason: "HostKeyChanged", trust: [RSA] });
+  const explanation = { summary: "It shows a different key.", why: "It was reinstalled.", next: "Ask first.", command: "machinarchy hosts trust web-14 --replace" };
+  const writes = serve({ reason: "HostKeyChanged", trust: [RSA], explanation });
   mount();
+  expect(await screen.findByText("It was reinstalled.")).toBeInTheDocument();
   expect(await screen.findByText("machinarchy hosts trust web-14 --replace")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Check the key" })).toBeNull();
   expect(writes).toEqual([]);

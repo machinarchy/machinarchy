@@ -113,6 +113,8 @@ type TargetResult struct {
 	Stdout     string     `json:"stdout,omitempty"`
 	Stderr     string     `json:"stderr,omitempty"`
 	ErrorClass ErrorClass `json:"errorClass,omitempty"`
+	// Explanation says what ErrorClass means. Only an API answer has it.
+	Explanation *Explanation `json:"explanation,omitempty"`
 	// StdoutBytes and StderrBytes are the streams' full sizes on the host;
 	// Truncated means the stored text omits part of them (detached runs keep
 	// a head and a tail of each stream).
