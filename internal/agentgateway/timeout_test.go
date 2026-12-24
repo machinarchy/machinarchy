@@ -86,15 +86,20 @@ func TestAHungStoreFailsWithinTheConnectTimeout(t *testing.T) {
 		}
 	})
 	store.renew, store.lookup = false, true
-	// Without the key the signature cannot be checked, so there is no answer.
+	renewal, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
+		RequestID: "renew-1", AgentID: registered.AgentID, LeaseID: "lease-x", AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the key the signature cannot be checked, so there is no signed answer.
 	within("renew key lookup", func() {
-		if got := f.renew(agent, registered.AgentID); got != nil {
-			t.Fatalf("renew = %+v, want no answer", got)
+		if out, err := f.gateway.Renew(context.Background(), renewal, ClientCert{}, nil); out != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("renew = %d bytes, %v; want ErrUnavailable", len(out), err)
 		}
 	})
-	within("signature key lookup", func() {
-		if _, ok := f.gateway.keyFor(context.Background())(registered.AgentID); ok {
-			t.Fatal("a key was returned by a hung store")
+	within("open stream", func() {
+		if err := f.gateway.CheckStream(context.Background(), registered.AgentID); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("CheckStream = %v, want ErrUnavailable", err)
 		}
 	})
 }

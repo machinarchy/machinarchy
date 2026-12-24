@@ -291,39 +291,68 @@ func (g *Gateway) provision(ctx context.Context, agentID string) error {
 	return g.cfg.Delivery.Provision(ctx, agentID)
 }
 
-// keyFor returns the lookup of a live agent's public key for signature
-// checks, bounded by ctx and ConnectTimeout.
-func (g *Gateway) keyFor(ctx context.Context) func(agentID string) (ed25519.PublicKey, bool) {
-	return func(agentID string) (ed25519.PublicKey, bool) {
-		agent, err := g.lookupAgent(ctx, agentID)
-		if err != nil || agent.RevokedAt != nil {
+// openSigned opens a message signed by the agent it names and returns that
+// agent. ErrNotAuthorized reports a message that does not check out or a
+// revoked agent, unless revoked are accepted; ErrUnavailable a store that did
+// not answer, which says nothing about the agent.
+func (g *Gateway) openSigned(ctx context.Context, kind agentv1.Kind, data []byte, limit int, out agentv1.AgentSigned, acceptRevoked bool) (*resource.Agent, error) {
+	var agent *resource.Agent
+	var lookupErr error
+	err := agentv1.OpenFromAgent(kind, data, limit, func(agentID string) (ed25519.PublicKey, bool) {
+		agent, lookupErr = g.lookupAgent(ctx, agentID)
+		if lookupErr != nil || (agent.RevokedAt != nil && !acceptRevoked) {
 			return nil, false
 		}
 		return agent.PublicKey, true
+	}, out)
+	if lookupErr != nil {
+		return nil, lookupErr
 	}
+	if err != nil {
+		return nil, ErrNotAuthorized
+	}
+	return agent, nil
 }
 
+// lookupAgent reads an agent within ConnectTimeout. ErrNotAuthorized reports
+// an unknown agent, ErrUnavailable a store that did not answer.
 func (g *Gateway) lookupAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
-	ctx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+	storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
 	defer cancel()
-	return g.store.GetAgent(ctx, agentID)
+	agent, err := g.store.GetAgent(storeCtx, agentID)
+	switch {
+	case err == nil:
+		return agent, nil
+	case errors.Is(err, resource.ErrAgentNotFound):
+		return nil, ErrNotAuthorized
+	}
+	if ctx.Err() == nil { // else the caller left
+		g.logger.Warn("read agent failed; the agent is told to try again", "error", err)
+	}
+	return nil, ErrUnavailable
+}
+
+// outcomeOf is the metric label of a message that was not accepted.
+func outcomeOf(err error) string {
+	if errors.Is(err, ErrUnavailable) {
+		return "error"
+	}
+	return "invalid"
 }
 
 func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert, allow func(string) bool) ([]byte, error) {
 	var request agentv1.RenewRequest
-	var agentKey ed25519.PublicKey
-	keyFor := func(agentID string) (ed25519.PublicKey, bool) {
-		key, ok := g.keyForRenewal(ctx, agentID)
-		agentKey = key
-		return key, ok
-	}
-	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, keyFor, &request); err != nil {
-		g.metrics.renewals.WithLabelValues("invalid").Inc()
+	// Revoked agents are accepted, so they learn they are revoked from a signed
+	// answer rather than a timeout.
+	agent, err := g.openSigned(ctx, agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, &request, true)
+	if err != nil {
+		g.metrics.renewals.WithLabelValues(outcomeOf(err)).Inc()
+		if errors.Is(err, ErrUnavailable) {
+			return nil, err
+		}
 		return nil, nil
 	}
-	// A revoked agent with its own certificate passes, so it still learns that
-	// it is revoked.
-	if err := g.checkClientCert("renew", cert, agentKey); err != nil {
+	if err := g.checkClientCert("renew", cert, agent.PublicKey); err != nil {
 		g.metrics.renewals.WithLabelValues("invalid").Inc()
 		return nil, err
 	}
@@ -370,16 +399,6 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 		g.metrics.renewals.WithLabelValues("error").Inc()
 	}
 	return g.seal(agentv1.KindRenewResponse, response), nil
-}
-
-// keyForRenewal also accepts revoked agents, so they learn they are revoked
-// from a signed answer rather than a timeout.
-func (g *Gateway) keyForRenewal(ctx context.Context, agentID string) (ed25519.PublicKey, bool) {
-	agent, err := g.lookupAgent(ctx, agentID)
-	if err != nil {
-		return nil, false
-	}
-	return agent.PublicKey, true
 }
 
 // processResult stores a result ReceiveResult has verified.

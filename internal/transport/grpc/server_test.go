@@ -40,6 +40,15 @@ type store struct {
 	tokens map[string]*resource.EnrollmentToken
 	// panicWith, when set, is the value the next GetAgent panics with.
 	panicWith any
+	// down, when set, is what every GetAgent answers, like a database that
+	// cannot be reached.
+	down error
+}
+
+func (s *store) setDown(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = err
 }
 
 func newStore() *store {
@@ -91,6 +100,9 @@ func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) 
 	if value := s.panicWith; value != nil {
 		s.panicWith = nil
 		panic(value)
+	}
+	if s.down != nil {
+		return nil, s.down
 	}
 	agent, ok := s.agents[id]
 	if !ok {

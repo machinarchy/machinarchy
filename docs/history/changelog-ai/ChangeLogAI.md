@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An agent hears "try again" when the database is down (147.16)
+
+- **Fixed (agent gateway):** when the database did not answer, an agent was told that it is not authorized. Renewals, results, secret requests and command streams now answer `Unavailable`, also a stream that is already open. No detail of the database is in the answer; the server logs it.
+- **Fixed:** the check of a lease on an open stream had no time limit, so a database that hangs kept the stream waiting. It now has the limit of the other lookups.
+- **Unchanged:** an unknown, revoked and expired agent get the same refusal as before. During an outage every caller gets the same answer, known or not.
+- **Metrics:** `lease_renewals_total{outcome="error"}` and the new `results_total{status="error"}` count these messages, not `invalid`. A caller that leaves during the lookup counts there too.
+- **Affects:** `internal/agentgateway/`, `internal/transport/grpc/server.go`, `docs/operator/observability.md`.
+- **Checks:** the new test failed first for every kind of call, for a known agent, an unknown one and one with a wrong key. Passed: `go test -race` on the agent gateway and the gRPC service, with negative tests for the refusals; `golangci-lint` on both. Security review by reading the diff: no finding. Not tried with a real agent.
+
 ## 2026-12-25 — A command that NATS gave up on is counted (147.20)
 
 - **Added (NATS engine):** `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` counts commands that NATS stops offering after 20 deliveries that failed on the server, for example because the command could not be signed. The log names the agent and the command; the metric does not.
