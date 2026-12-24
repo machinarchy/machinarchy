@@ -18,7 +18,7 @@ const cookieAuthKey = "auth_via_cookie"
 // without this a page on a sibling subdomain could act as the signed-in user
 // (SameSite=Lax does not stop it). Bearer credentials are never attached
 // automatically and are exempt. requireHTTPS refuses a plain-http page of the
-// same host; set it where the cookie is Secure.
+// same host; set it in production.
 //
 // It runs after JWTAuth, and after DenialAuditor so that refusals are audited.
 func SameOrigin(allowedOrigins []string, requireHTTPS bool) echo.MiddlewareFunc {

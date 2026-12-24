@@ -22,7 +22,7 @@ import (
 // @securityDefinitions.apikey BearerAuth
 // @in              header
 // @name            Authorization
-// @description     Supply a JWT as `Bearer <token>`. The API also accepts the session cookie (__Host-auth_token in production, auth_token in development).
+// @description     Supply a JWT as `Bearer <token>`. The API also accepts the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
 func main() {
 	if healthcheck.Requested(os.Args[1:]) {
 		os.Exit(healthcheck.Run(os.Args[1:], os.Stderr))

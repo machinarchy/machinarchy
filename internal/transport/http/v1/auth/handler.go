@@ -121,7 +121,7 @@ func clearAuthCookie(c echo.Context, secure bool) {
 
 // SignUp creates a user account and sets the session cookie.
 // @Summary Create an account
-// @Description Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
+// @Description Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -181,7 +181,7 @@ func (h *Handler) SignUp(c echo.Context) error {
 
 // Login authenticates a user by email or username.
 // @Summary Log in
-// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
+// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
 // @Tags Authentication
 // @Accept json
 // @Produce json

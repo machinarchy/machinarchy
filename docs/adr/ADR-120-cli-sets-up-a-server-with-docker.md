@@ -120,3 +120,7 @@ On 2026-12-24, on macOS with Compose 5.7.1:
 3. Caddy is the proxy.
 4. `machinarchy-monolith` will be made public. The owner does this on GitHub, before the easy way is released.
 5. Windows comes later, once somebody can test it there.
+
+## Implementation notes
+
+- 2026-12-24: the cookie rule of §4 is built (`Config.SecureCookies`, `internal/platform/bootconfig/http.go`). It is stricter than §4 in one point: a trusted proxy (`MACHINARCHY_TRUSTED_PROXIES`) keeps the cookie `Secure`, because then others may reach the server. The check of the request's origin no longer follows the cookie: in production an `Origin` header with plain HTTP counts only when it is in the list. Browsers do not separate cookies by port, so another web server on the same computer can receive the plain cookie; `docs/operator/settings.md` says so.

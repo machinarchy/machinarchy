@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Safari can stay signed in to a server on its own computer
+
+- **Changed:** in production the session cookie is `auth_token` without `Secure` when every origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS` is `http://` to `localhost` or a loopback address and no proxy is trusted. Every other production server keeps `__Host-auth_token`. The server logs it at the start. The origin check no longer follows the cookie and stays as strict as before.
+- **Why:** WebKit drops a `Secure` cookie over plain HTTP, also from `127.0.0.1`. ADR-120 §4 needs this before `server init`.
+- **Affects:** `internal/platform/bootconfig/http.go`, `internal/transport/http`, API descriptions, `docs/operator/settings.md`, `upgrade-notes.md` (such servers sign browsers out once).
+- **Checks:** the new tests failed first. `go test ./...`, `golangci-lint` on the changed packages and `gosec` passed. A real production server: WebKit signs in and stays signed in on `127.0.0.1` and `localhost`; requests from other origins get 403. Security review of the diff in the same session. Not run: Safari itself, Firefox, `-race`, `make test-postgres`.
+
 ## 2026-12-24 — Accepted: `machinarchy server init` (ADR-120)
 
 - **Added:** ADR-120, accepted by the owner: the CLI may start `docker` in one package to set up a server on this computer, in an easy, an advanced and a file form. ADR-035 points to it. Nothing is built.
