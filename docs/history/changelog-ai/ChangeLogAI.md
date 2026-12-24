@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Proposal: a cancel is not held back by other Operations
+
+- **Proposed (ADR-082, not accepted and not built):** with the `database` engine a cancel would be sent before older commands of other Operations to the same agent, never before its own request. Today two commands that an agent with a full disk cannot save are enough to let a later cancel expire unsent. The amendment covers the pause for commands that cannot be prepared, replaced agents, two replicas, the broker engines (order unchanged there), alternatives and risks, and ends with the question for the owner. No behavior changed.
+- **Fixed (docs):** the status line and index row of ADR-082 said that the `NATSUserJWT` protocol field still had to be deleted. It is gone since protocol module v0.1.3; v0.1.14 is used here.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`. The amendment was checked by reading the delivery code and the agent's code, not by a test or a measurement; the proposed rule was not tried.
+
 ## 2026-12-24 — A request that panics or is too large is logged and counted
 
 - **Fixed (API):** a request that panicked or declared a body over the limit was in no request log and no HTTP metric, so the rate of 5xx answers missed panics (finding 6 of the internal review of 2026-12-23). One over the limit also had no request ID, no security headers and no CORS headers. Panics are now caught, and the body limit is checked, inside the middleware that logs and counts. The limit still holds before a body is read.
