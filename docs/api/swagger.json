@@ -16567,6 +16567,10 @@
                 "createdBy": {
                     "$ref": "#/definitions/resource.ActorRef"
                 },
+                "createdByName": {
+                    "description": "CreatedByName is the username behind CreatedBy, for who may list the\nmembers, and for that person.",
+                    "type": "string"
+                },
                 "finishedAt": {
                     "type": "string"
                 },
@@ -16595,6 +16599,22 @@
                 "task": {
                     "description": "Task is the task's name.",
                     "type": "string"
+                },
+                "template": {
+                    "description": "Template is set when a run template built the run.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.RunTemplateRef"
+                        }
+                    ]
+                },
+                "title": {
+                    "description": "Title is the command, for who may see the arguments of this run; other\ntasks have none. See CommandTitle for its form.",
+                    "type": "string"
+                },
+                "titleHidden": {
+                    "description": "TitleHidden says there is a command that the caller may not see.",
+                    "type": "boolean"
                 }
             }
         },

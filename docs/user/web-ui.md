@@ -335,8 +335,11 @@ as the CLI does; the page shows no secret value, only references.
 
 ## Follow a run
 
-**Runs** in the sidebar lists the workspace's runs, newest first, with how many
-Hosts are in each state; **Show older runs** reads further back. **Running**,
+**Runs** in the sidebar lists the workspace's runs, newest first: what ran (the
+template's name or the command), on how many Hosts and their states, who asked
+and how long it took. The bell, Approvals and the search (⌘K) name runs the same
+way, and the search finds a run by its command. Only an owner sees the names of
+other people; **Show older runs** reads further back. **Running**,
 **Waiting** and **Failed** search all runs, and **Host**, **From** and **To**
 narrow the list to one Host and to days in your time zone (a `+` after a count
 means there are older runs not loaded). The filter is in the address, here and
@@ -351,7 +354,8 @@ program opens the panel with the same Hosts, command, time limit and Hosts at
 once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.
 
-A `reader` sees runs, states and exit codes, but no output.
+A `reader` sees runs, states and exit codes, but no output, and "Command hidden"
+in place of a command that no template named.
 
 ### Retry failed hosts
 

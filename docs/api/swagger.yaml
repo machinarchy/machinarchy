@@ -2644,6 +2644,11 @@ definitions:
         type: string
       createdBy:
         $ref: '#/definitions/resource.ActorRef'
+      createdByName:
+        description: |-
+          CreatedByName is the username behind CreatedBy, for who may list the
+          members, and for that person.
+        type: string
       finishedAt:
         type: string
       id:
@@ -2665,6 +2670,18 @@ definitions:
       task:
         description: Task is the task's name.
         type: string
+      template:
+        allOf:
+        - $ref: '#/definitions/resource.RunTemplateRef'
+        description: Template is set when a run template built the run.
+      title:
+        description: |-
+          Title is the command, for who may see the arguments of this run; other
+          tasks have none. See CommandTitle for its form.
+        type: string
+      titleHidden:
+        description: TitleHidden says there is a command that the caller may not see.
+        type: boolean
     type: object
   resource.OperationTarget:
     properties:

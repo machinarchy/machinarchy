@@ -174,7 +174,16 @@ export interface OperationSummary {
   startedAt?: string;
   finishedAt?: string;
   /** Who asked for it. */
-  createdBy?: { userId?: number };
+  createdBy?: { userId?: number; apiTokenId?: number };
+  /** Their name, sent only to who may know it. */
+  createdByName?: string;
+  /** Set on a run a schedule started. */
+  scheduleId?: string;
+  /** The command, cut when long; titleHidden says there is one this person may not see. */
+  title?: string;
+  titleHidden?: boolean;
+  /** The template that built the run. */
+  template?: { id: string; name: string; revision: number };
   /** How many of the run's hosts are in each state. */
   targets: Record<string, number>;
 }

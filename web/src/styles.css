@@ -216,6 +216,7 @@ main { flex: 1; min-width: 0; }
 .fix { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
 .host-name { color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
 .run-id { white-space: nowrap; }
+.run-title { max-width: 360px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-name:hover { text-decoration: underline; }
 .section-title { font-size: 15px; font-weight: 600; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
 .conditions { list-style: none; padding: var(--space-2) var(--space-4); }
@@ -380,6 +381,7 @@ main { flex: 1; min-width: 0; }
   .env-pill > .env-name { overflow: hidden; text-overflow: ellipsis; }
   .env-pill > svg { flex: none; }
   .table { display: block; overflow-x: auto; }
+  .run-title { max-width: 170px; }
   .table th, .table td { padding-inline: var(--space-3); }
   .hosts-table :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
   .hosts-table .pick { width: 40px; }

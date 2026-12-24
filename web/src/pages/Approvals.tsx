@@ -10,7 +10,7 @@ import { Voice } from "../quiet";
 import { Approval, useDecision, visible } from "../run/Approval";
 import { EnforcementApproval, useEnforcementApproval } from "../run/EnforcementApproval";
 import { RolloutApproval, useRolloutDecision, type RolloutDecision } from "../run/RolloutApproval";
-import { shortRun, taskName } from "../run/states";
+import { runTitle, shortRun } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { useWorkflowDecision, WorkflowApproval, type WorkflowDecision } from "../run/WorkflowApproval";
 import { hostState } from "../status";
@@ -118,7 +118,7 @@ export function Approvals() {
           <section key={run.id} className="card note approval" aria-label={`Run ${run.id}`}>
             <p className="approval-label small">Run · your request</p>
             <p>
-              {taskName(run.task)}{" "}
+              <span className="mono">{runTitle(run)}</span>{" "}
               <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
                 {shortRun(run.id)}
               </Link>{" "}
@@ -143,7 +143,7 @@ export function Approvals() {
         <section key={run.id} className="card needs note approval" aria-label={`Run ${run.id}`}>
           <p className="approval-label small">Run · waiting for you</p>
           <p>
-            {taskName(run.task)}{" "}
+            <span className="mono">{runTitle(run)}</span>{" "}
             <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
               {shortRun(run.id)}
             </Link>{" "}

@@ -192,6 +192,7 @@ var contractTests = []struct {
 }{
 	{"signup", testSignup},
 	{"backlog counts", testBacklog},
+	{"run names", testRunNames},
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},

@@ -12,15 +12,17 @@ import (
 )
 
 // ListOperations returns one keyset page of Operation summaries, newest first.
-// It reads neither the encrypted spec nor target output, and it uses the
-// (workspace_id, created_at DESC, id DESC) index.
+// It uses the (workspace_id, created_at DESC, id DESC) index and never reads
+// target output. The encrypted spec is opened for commands alone: other specs
+// can be large and have nothing to name the run by.
 func (s *Store) ListOperations(ctx context.Context, filter resource.OperationListFilter) ([]resource.OperationSummary, error) {
 	if filter.WorkspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
-	query := `SELECT o.id, o.task_name, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at, o.schedule_id, o.scheduled_for
+	query := `SELECT o.id, o.task_name, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at, o.schedule_id, o.scheduled_for,
+			CASE WHEN o.task_name = ? THEN o.spec_encrypted ELSE '' END, COALESCE((SELECT u.username FROM users u WHERE u.id = o.actor_user_id), '')
 		FROM operations o WHERE o.workspace_id = ?`
-	args := []any{filter.WorkspaceID}
+	args := []any{resource.TaskExecRun, filter.WorkspaceID}
 	if len(filter.States) > 0 {
 		query += ` AND o.state IN (?` + strings.Repeat(",?", len(filter.States)-1) + `)`
 		for _, state := range filter.States {
@@ -64,12 +66,14 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 	defer func() { sqldialect.CloseRows(rows, s.logger, "query list operations") }()
 	summaries := make([]resource.OperationSummary, 0)
 	index := map[resource.ID]int{}
+	var specs []string
 	for rows.Next() {
 		var summary resource.OperationSummary
-		var state, created, scheduledFor string
+		var state, created, scheduledFor, spec string
 		var started, finished sql.NullString
 		if err := rows.Scan(&summary.ID, &summary.Task, &state, &summary.CreatedBy.UserID, &summary.CreatedBy.APITokenID,
-			&summary.CancelAsked, &created, &started, &finished, &summary.ScheduleID, &scheduledFor); err != nil {
+			&summary.CancelAsked, &created, &started, &finished, &summary.ScheduleID, &scheduledFor,
+			&spec, &summary.CreatedByUsername); err != nil {
 			return nil, fmt.Errorf("read Operation summary: %w", err)
 		}
 		if summary.ScheduledFor, err = parseScheduledFor(scheduledFor); err != nil {
@@ -88,13 +92,19 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		summary.Cursor = resource.OperationCursor(created, summary.ID)
 		summary.Targets = map[resource.TargetState]int{}
 		index[summary.ID] = len(summaries)
-		summaries = append(summaries, summary)
+		summaries, specs = append(summaries, summary), append(specs, spec)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate Operations: %w", err)
 	}
 	if len(summaries) == 0 {
 		return summaries, nil
+	}
+	s.nameSummaries(ctx, filter.WorkspaceID, summaries, specs)
+	if filter.HostEnvironments {
+		if err := s.placeTargets(ctx, filter.WorkspaceID, summaries, index); err != nil {
+			return nil, err
+		}
 	}
 	return summaries, s.countTargets(ctx, summaries, index)
 }

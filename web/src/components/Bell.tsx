@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Host, Me, Schedule } from "../api";
-import { taskName } from "../run/states";
+import { runHosts, runTitle } from "../run/states";
 import { scheduleProblem } from "../schedules";
 import type { useWaiting } from "../run/waiting";
 import { compareHosts, hostState, keyPending, shortReason, type LampState } from "../status";
@@ -48,9 +48,8 @@ export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, 
 
   const approvals = [
     ...waiting.runsForYou.map((r) => {
-      const count = Object.values(r.targets ?? {}).reduce((sum, n) => sum + n, 0);
-      const on = count ? ` on ${count} ${count === 1 ? "host" : "hosts"}` : "";
-      return { key: r.id, title: visible(taskName(r.task)) + on, asked: r.createdAt };
+      const on = runHosts(r);
+      return { key: r.id, title: runTitle(r) + (on && ` on ${on}`), asked: r.createdAt };
     }),
     ...waiting.rolloutsForYou.map((r) => ({ key: r.id, title: "Rollout", asked: r.createdAt })),
     ...(workflows.data?.items ?? []).map((r) => ({ key: r.id, title: `Workflow ${visible(r.workflowName)}`, asked: r.createdAt })),

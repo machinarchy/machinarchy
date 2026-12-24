@@ -240,7 +240,7 @@ func (s *AccessProfileService) DeleteAccessProfile(ctx context.Context, principa
 	return s.profiles.DeleteAccessProfile(ctx, principal.WorkspaceID, id, principal.UserID, time.Now().UTC())
 }
 
-func (s *OperationService) ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
+func (s *OperationService) listOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}

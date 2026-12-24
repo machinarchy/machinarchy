@@ -62,7 +62,9 @@ type runFake struct {
 	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
 	needsApproval bool
 	// members answers ListMembers; nil refuses it, as the server does for a non-owner.
-	members      []api.Member
+	members []api.Member
+	// summaries, when set, is what the list of runs answers.
+	summaries    []api.OperationSummary
 	decisions    []string
 	decideErr    error
 	cancelScript func(op api.Operation) []api.Operation
@@ -349,7 +351,7 @@ func (r *runFake) CancelOperation(_ context.Context, id string) (*api.Operation,
 func (r *runFake) ListOperations(_ context.Context, query api.OperationQuery) (api.Page[api.OperationSummary], error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var items []api.OperationSummary
+	items := append([]api.OperationSummary(nil), r.summaries...)
 	for _, id := range r.order {
 		op := r.store[id]
 		counts := map[string]int{}

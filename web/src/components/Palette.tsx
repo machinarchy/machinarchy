@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Host } from "../api";
 import { useRecentHosts } from "../recent";
-import { runLook, shortRun, taskName } from "../run/states";
+import { runLook, runTitle, shortRun, taskName } from "../run/states";
 import { hostState } from "../status";
 import { Dialog } from "./Dialog";
 import { Lamp } from "./Lamp";
@@ -49,7 +49,14 @@ export function Palette({ hosts, phone, onClose }: { hosts: Host[]; phone: boole
       : [
           ...hosts.map(asHost("Host")),
           ...(runs.data?.items ?? []).map(
-            (r): Found => ({ name: taskName(r.task), to: `/runs/${r.id}`, kind: "Run", id: r.id, state: r.state, text: `${taskName(r.task)} ${r.task} r-${r.id} ${r.state}` }),
+            (r): Found => ({
+              name: runTitle(r),
+              to: `/runs/${r.id}`,
+              kind: "Run",
+              id: r.id,
+              state: r.state,
+              text: `${runTitle(r)} ${r.title ?? ""} ${taskName(r.task)} ${r.task} r-${r.id} ${r.state}`,
+            }),
           ),
           ...pageItems,
         ]

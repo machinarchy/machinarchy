@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Runs have names (119.1)
+
+- **What:** the list of runs says what ran, on how many hosts, who asked and how long it took, in Runs, the bell, Approvals, ⌘K, the sidebar, `machinarchy run` and the home screen. `GET /managed/operations` gains `title`, `titleHidden`, `template` and `createdByName`; nothing is removed. `machinarchy run` makes one request for its list instead of one per run; only a server without titles is still asked run by run. No migration: the title is read from the stored spec.
+- **Who sees what:** the command goes only to who may see the arguments of that run, by the rule of reading the run (`runs:execute`; a limited token needs it in the environment of every host). Others get the template's name, else "Command hidden". Names of people go only to an owner's login session, as the list of members does, and to the person who asked.
+- **Choices:** the template's name comes before the command; a title is cut at 200 characters, with control and formatting characters spelled out. Masking does not apply to arguments, here as on the run itself.
+- **Cost:** the same two queries per page, plus one for a limited token, and one decryption per listed command. A spec that cannot be read leaves its run listed without a title and logs a warning.
+- **Affects:** `internal/domain/resource`, `internal/service/operation_names.go`, `internal/store/resources/operations`, `internal/cli`, `web/src`, `docs`.
+- **Checks:** passed: `go test` for domain, store, service, transport, cli, docs and the size limits; the store tests on PostgreSQL 16; `golangci-lint` on the four changed areas; `make api-docs`; all 301 web tests (some timed out in earlier runs on an overloaded machine and passed alone). Negative tests cover a reader, an environment role, an owner's API token and limited tokens. Security review by reading the diff: no finding. Seen in a browser as an owner: the Runs list, ⌘K, a long command and phone width. Not looked at in a browser: the bell, "Your requests" in Approvals, and any page as a reader. Not run: benchmarks, `make test-race`.
+
 ## 2026-12-24 — A pull request that breaks API clients must say so
 
 - **Added (CI):** the job `api-compat` compares `docs/api/swagger.json` with the last release (`make api-compat`, oasdiff v1.46.0, pinned). A removed route, parameter, field or status code, a new required parameter and a changed type fail; an addition passes. A break that is meant passes when the pull request title has `!` before the colon (ADR-101). What an earlier pull request broke since the release is not reported again. `ci-gate` needs the job.
