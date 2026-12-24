@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Proposed: `machinarchy server init` (ADR-120)
+
+- **Added:** ADR-120, proposed and waiting for the owner: the CLI may start `docker` in one package to set up a server on this computer, in an easy, an advanced and a file form. ADR-035 points to it. Nothing is built.
+- **Found while checking:** the published images cannot be pulled without signing in, and WebKit (Safari's engine) does not keep the production session cookie over plain `http://127.0.0.1`. Both are in the ADR with a proposed answer.
+- **Checks:** `go test ./docs/`. Tried by hand on macOS: sign-in to a production server over plain HTTP in Chrome, WebKit and the CLI, and secrets handed over by Compose. Not tried: Caddy, Linux, Firefox.
+
 ## 2026-12-24 — Change your own password in the web UI
 
 - **Added:** **Change password** in the account menu and in search (`/account/password`). It asks for the current password, says the rules and what happens to other sign-ins, API tokens and schedules before anything is sent, and can end the API tokens too. After a change the sign-in page says how many tokens were ended and still work. The server's API is unchanged.
