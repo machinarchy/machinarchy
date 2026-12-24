@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/machinarchy/machinarchy/compare/v0.52.0...v0.53.0) (2026-12-24)
+
+
+### Features
+
+* failed runs and hosts explain what went wrong and what to do next ([#226](https://github.com/machinarchy/machinarchy/issues/226)) ([8ee8aad](https://github.com/machinarchy/machinarchy/commit/8ee8aad5bc738e4dba419b239a9b5dd3c95d3321))
+
 ## [0.52.0](https://github.com/machinarchy/machinarchy/compare/v0.51.0...v0.52.0) (2026-12-24)
 
 
