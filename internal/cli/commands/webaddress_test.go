@@ -72,7 +72,7 @@ func homeWaiting(t *testing.T, role string) result {
 			body = `[]`
 		case r.URL.Query().Get("state") == "PendingApproval":
 			body = `{"items":[` +
-				`{"id":"aaaaaaaa-0000-7000-8000-000000000000","state":"PendingApproval","createdBy":{"userId":2},"createdAt":"2026-12-01T00:00:00Z","targets":{}},` +
+				`{"id":"aaaaaaaa-0000-7000-8000-000000000000","state":"PendingApproval","template":{"name":"restart-web"},"createdBy":{"userId":2},"createdAt":"2026-12-01T00:00:00Z","targets":{}},` +
 				`{"id":"bbbbbbbb-0000-7000-8000-000000000000","state":"PendingApproval","createdBy":{"userId":1},"createdAt":"2026-12-01T00:00:00Z","targets":{}}]}`
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -86,6 +86,9 @@ func TestHomeSaysWhichRunsWaitForYou(t *testing.T) {
 	got := homeWaiting(t, "owner")
 	if !strings.Contains(got.stdout, "machinarchy run r-aaaaaaaa") {
 		t.Errorf("another person's held run is missing:\n%s", got.stdout)
+	}
+	if !strings.Contains(got.stdout, "ago  restart-web\n") {
+		t.Errorf("the held run is not named:\n%s", got.stdout)
 	}
 	if strings.Contains(got.stdout, "r-bbbbbbbb") {
 		t.Errorf("the owner is asked about their own run:\n%s", got.stdout)

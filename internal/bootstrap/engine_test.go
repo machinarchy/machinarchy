@@ -80,11 +80,11 @@ func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adm
 	t.Cleanup(cancel)
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true, APIDocsEnabled: true,
-		OperatorToken:    prefix + "-operator-token-0123456789abcdef",
-		EncryptionSecret: prefix + "-encryption-secret-0123456789abcdef",
-		ShutdownTimeout:  10 * time.Second,
-		Database:         engineDatabase(t, engine),
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
+		SessionSigningKey: prefix + "-operator-token-0123456789abcdef",
+		EncryptionSecret:  prefix + "-encryption-secret-0123456789abcdef",
+		ShutdownTimeout:   10 * time.Second,
+		Database:          engineDatabase(t, engine),
+		BootstrapAdmin:    bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

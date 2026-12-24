@@ -49,6 +49,12 @@ func setCommonEnv(t *testing.T) {
 		"MACHINARCHY_OPERATOR_TOKEN":                 "0123456789abcdef0123456789abcdef",
 		"MACHINARCHY_ENCRYPTION_SECRET":              "abcdef0123456789abcdef0123456789",
 		"MACHINARCHY_LOG_LEVEL":                      "",
+		"MACHINARCHY_SESSION_SIGNING_KEY":            "",
+		"MACHINARCHY_SESSION_SIGNING_KEY_FILE":       "",
+		"MACHINARCHY_SESSION_PREVIOUS_KEYS_FILE":     "",
+		"MACHINARCHY_DATABASE_URL_FILE":              "",
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD":       "",
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE":  "",
 	}
 
 	for key, value := range envs {

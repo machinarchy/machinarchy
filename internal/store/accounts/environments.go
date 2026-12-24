@@ -101,49 +101,61 @@ func (s *Store) ListEnvironments(ctx context.Context, workspaceID domain.Workspa
 }
 
 // UpdateEnvironment renames, re-describes, protects or unprotects an
-// environment. A change of the protection is audited in the same transaction.
-func (s *Store) UpdateEnvironment(ctx context.Context, environment *domain.Environment) error {
-	if environment == nil || environment.WorkspaceID <= 0 {
-		return fmt.Errorf("%w: environment and workspace are required", domain.ErrInvalidInput)
+// environment. The row is locked before the protection is judged, so a
+// protection made at the same moment is seen and kept. A change of the
+// protection is audited in the same transaction.
+func (s *Store) UpdateEnvironment(ctx context.Context, change domain.EnvironmentChange) (*domain.Environment, error) {
+	if change.WorkspaceID <= 0 {
+		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin update environment transaction: %w", err)
+		return nil, fmt.Errorf("begin update environment transaction: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "update environment")
-	var current string
-	var wasProtected bool
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT name, protected FROM environments WHERE id = ? AND workspace_id = ?`),
-		environment.ID, environment.WorkspaceID).Scan(&current, &wasProtected); errors.Is(err, sql.ErrNoRows) {
-		return domain.ErrEnvironmentNotFound
+	query := `SELECT id, workspace_id, name, description, protected, created_at FROM environments WHERE id = ? AND workspace_id = ?`
+	if s.dialect == sqldialect.PostgreSQL { // SQLite has one writer at a time
+		query += ` FOR UPDATE`
+	}
+	environment, err := scanEnvironment(tx.QueryRowContext(ctx, s.bind(query), change.ID, change.WorkspaceID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.ErrEnvironmentNotFound
 	} else if err != nil {
-		return fmt.Errorf("read environment %d: %w", environment.ID, err)
+		return nil, fmt.Errorf("read environment %d: %w", change.ID, err)
 	}
-	if strings.EqualFold(current, domain.DefaultEnvironmentName) && !strings.EqualFold(environment.Name, domain.DefaultEnvironmentName) {
-		return domain.ErrDefaultEnvironment
+	if strings.EqualFold(environment.Name, domain.DefaultEnvironmentName) && !strings.EqualFold(change.Name, domain.DefaultEnvironmentName) {
+		return nil, domain.ErrDefaultEnvironment
 	}
+	wasProtected := environment.Protected
+	if change.Protected != nil {
+		environment.Protected = *change.Protected
+	}
+	if wasProtected && !environment.Protected && !change.MayUnprotect {
+		return nil, domain.ErrEnvironmentUnprotectOwnerOnly
+	}
+	environment.Name, environment.Description = change.Name, change.Description
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE environments SET name = ?, description = ?, protected = ? WHERE id = ? AND workspace_id = ?`),
 		environment.Name, environment.Description, environment.Protected, environment.ID, environment.WorkspaceID)
 	if err != nil {
 		if sqldialect.IsUniqueViolation(err) {
-			return fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
+			return nil, fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
 		}
-		return fmt.Errorf("update environment %d: %w", environment.ID, err)
+		return nil, fmt.Errorf("update environment %d: %w", environment.ID, err)
 	}
 	if err := sqldialect.RowsAffected(result, domain.ErrEnvironmentNotFound); err != nil {
-		return err
+		return nil, err
 	}
 	if wasProtected != environment.Protected {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentProtection,
 			TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(environment.ID),
 			Details: map[string]string{"name": environment.Name, "protected": fmt.Sprint(environment.Protected)}}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit update environment transaction: %w", err)
+		return nil, fmt.Errorf("commit update environment transaction: %w", err)
 	}
-	return nil
+	return environment, nil
 }
 
 // DeleteEnvironment removes an environment and records it in the audit trail

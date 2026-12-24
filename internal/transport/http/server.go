@@ -116,8 +116,9 @@ func NewServer(
 	e.HTTPErrorHandler = httperr.Handler
 	e.HideBanner = true
 	e.IPExtractor = ClientIPExtractor(httpCfg.TrustedProxies)
-	e.Use(echomw.BodyLimit(strconv.FormatInt(httpCfg.MaxBodyBytes, 10)))
-	e.Use(echomw.Recover())
+	// The first is the outermost. What can refuse or fail a request comes after
+	// the request ID, the headers, the log and the metrics, so none of them
+	// misses it. Nothing before the body limit may read the body.
 	e.Use(echomw.RequestID())
 	e.Use(custommw.Logging())
 	e.Use(custommw.SecurityHeaders(cfg.Environment == bootconfig.Production))
@@ -126,6 +127,8 @@ func NewServer(
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	e.Use(registerHTTPMetrics(registry, database.DatabaseStats))
+	e.Use(custommw.Recover())
+	e.Use(echomw.BodyLimit(strconv.FormatInt(httpCfg.MaxBodyBytes, 10)))
 
 	metricsHandler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
 	s := &Server{
@@ -144,10 +147,16 @@ func NewServer(
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
 	repositories.AllowedOrigins = origins
+	repositories.PlainHTTPOrigins = cfg.Environment != bootconfig.Production
+	secureCookies := cfg.SecureCookies()
+	if cfg.Environment == bootconfig.Production && !secureCookies {
+		slog.Info("the session cookie is not Secure: every allowed origin is plain HTTP on this computer",
+			"setting", "MACHINARCHY_CORS_ALLOWED_ORIGINS")
+	}
 	stopping := make(chan struct{})
 	repositories.Stopping = stopping
 	v1.RegisterRoutes(api, repositories, authService,
-		cfg.Environment == bootconfig.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
+		secureCookies, cfg.SignupEnabled, tokenService, memberService, auditService)
 
 	uiFiles, err := web.Files()
 	if err != nil {
@@ -275,10 +284,10 @@ func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessCh
 	e.HTTPErrorHandler = httperr.Handler
 	e.HideBanner = true
 	e.IPExtractor = echo.ExtractIPDirect()
-	e.Use(echomw.Recover())
 	e.Use(echomw.RequestID())
 	e.Use(custommw.Logging())
 	e.Use(custommw.SecurityHeaders(false))
+	e.Use(custommw.Recover())
 
 	s := &Server{
 		registry:       registry,

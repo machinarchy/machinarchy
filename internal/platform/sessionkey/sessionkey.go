@@ -17,7 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
-// minSecretBytes matches MACHINARCHY_OPERATOR_TOKEN's minimum length.
+// minSecretBytes matches MACHINARCHY_SESSION_SIGNING_KEY's minimum length.
 const minSecretBytes = 32
 
 // Keyring holds the signing key and the keys still accepted.

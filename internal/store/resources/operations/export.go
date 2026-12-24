@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -28,7 +29,8 @@ func (s *Store) QueueStandalone(ctx context.Context, tx *sql.Tx, c resource.Agen
 // AgentQueued tells this process about a committed agent command.
 func (s *Store) AgentQueued(agentID string) { s.agentQueued(agentID) }
 
-// Changed runs an agent command update and reports whether a row changed.
-func (s *Store) Changed(ctx context.Context, query string, args ...any) (bool, error) {
-	return s.changed(ctx, query, args...)
+// LockHostAgent reports whether agentID is the Host's current, unrevoked agent,
+// and keeps it so until tx ends.
+func (s *Store) LockHostAgent(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID, agentID string) (bool, error) {
+	return s.lockBindingRows(ctx, tx, agentID, "", workspaceID, string(hostID), agentID)
 }

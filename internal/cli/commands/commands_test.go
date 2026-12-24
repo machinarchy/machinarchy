@@ -378,7 +378,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"policies":       {"create", "delete", "publish", "revisions", "show", "test"},
 		"templates":      {"create", "delete", "publish", "show"},
 		"workflows":      {"abort", "approve", "create", "pause", "publish", "reject", "resume", "runs", "show", "start", "status", "versions"},
-		"assignments":    {"apply", "approve", "create", "decisions", "delete", "drift", "pause", "plan", "plans", "promote", "resume", "rollback", "rollout", "show", "update"},
+		"assignments":    {"allow-list", "apply", "approve", "create", "decisions", "delete", "drift", "pause", "plan", "plans", "promote", "resume", "rollback", "rollout", "show", "update"},
 		"run":            nil,
 		"config":         {"path", "show"},
 		"tokens":         {"create", "revoke"},
@@ -393,6 +393,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"version":        nil,
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
+		"server":         {"init"},
 		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "move", "packages", "prepare", "relationships", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 

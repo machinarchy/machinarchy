@@ -108,6 +108,15 @@ func (m Message) WithWhy(why string) Message {
 	return m
 }
 
+// What to do when nobody knows whether a run was created: look, or send it
+// again under the key it was sent with.
+const (
+	submitNext = "machinarchy run   (see whether it is there)\n" +
+		"the same command with --idempotency-key {key}   (send it again; it runs once)"
+	workflowStartNext = "machinarchy workflows runs {name}   (see whether it is there)\n" +
+		"the same command with --version {version} --idempotency-key {key}   (start it again; it runs once, but a server up to 0.52 starts a second run)"
+)
+
 func expand(text string, v Vars) string {
 	if text == "" || len(v) == 0 || !strings.Contains(text, "{") {
 		return text
@@ -403,11 +412,18 @@ func init() {
 		Next:    "machinarchy run {id} --follow"})
 	register(Message{ID: "run.submit_interrupted", Kind: KindWarning,
 		Primary: "Interrupted while sending the run. It may or may not have been created.",
-		Next:    "machinarchy run"})
+		Next:    submitNext})
 	register(Message{ID: "run.submit_lost", Kind: KindWarning,
 		Primary: "The connection ended while sending the run. It may or may not have been created.",
 		Why:     "{why}",
-		Next:    "machinarchy run"})
+		Next:    submitNext})
+	register(Message{ID: "workflow.start_interrupted", Kind: KindWarning,
+		Primary: "Interrupted while starting the workflow. The run may or may not have been created.",
+		Next:    workflowStartNext})
+	register(Message{ID: "workflow.start_lost", Kind: KindWarning,
+		Primary: "The connection ended while starting the workflow. The run may or may not have been created.",
+		Why:     "{why}",
+		Next:    workflowStartNext})
 	register(Message{ID: "run.cancel_requested", Kind: KindInfo,
 		Primary: "Cancellation requested. The hosts have not confirmed yet."})
 	register(Message{ID: "run.cancel_sent", Kind: KindInfo,

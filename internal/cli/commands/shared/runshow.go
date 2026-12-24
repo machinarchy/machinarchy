@@ -7,6 +7,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/group"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -25,6 +26,74 @@ func Ago(now, t time.Time) string {
 	}
 
 	return fmt.Sprintf("%d days ago", int(d/(24*time.Hour)))
+}
+
+// maxTitleWidth keeps a list of runs readable; -o json has the whole title.
+const maxTitleWidth = 60
+
+// HiddenCommand stands for a command the caller may not see.
+const HiddenCommand = "(hidden)"
+
+// RunTitle is what a listed run ran: its template, its command, or its
+// capability. It is empty when the server does not say (an older one).
+func RunTitle(item api.OperationSummary) string {
+	switch {
+	case item.Template != nil && item.Template.Name != "":
+		return sanitize.Bounded(item.Template.Name, maxTitleWidth)
+	case item.Title != "":
+		return sanitize.Bounded(item.Title, maxTitleWidth)
+	case item.TitleHidden:
+		return HiddenCommand
+	case item.Task != "" && item.Task != "exec.run":
+		return "--do " + sanitize.Line(item.Task)
+	}
+
+	return ""
+}
+
+// RunAsker is who asked for a listed run: a schedule, or a person, by name
+// when the caller may know it.
+func RunAsker(item api.OperationSummary) string {
+	who := "-"
+	switch {
+	case item.ScheduleID != "":
+		return "schedule"
+	case item.CreatedByName != "":
+		who = sanitize.Line(item.CreatedByName)
+	case item.CreatedBy != nil && item.CreatedBy.UserID > 0:
+		who = fmt.Sprintf("user %d", item.CreatedBy.UserID)
+	}
+	if item.CreatedBy != nil && item.CreatedBy.APITokenID > 0 {
+		who += " (token)"
+	}
+
+	return who
+}
+
+// RunTook is how long a listed run took, or has taken so far. Waiting for
+// approval or in the queue is not part of it.
+func RunTook(now time.Time, item api.OperationSummary) string {
+	switch {
+	case item.StartedAt == nil:
+		return "-"
+	case item.FinishedAt != nil:
+		return tookText(item.FinishedAt.Sub(*item.StartedAt))
+	}
+
+	return tookText(now.Sub(*item.StartedAt)) + " so far"
+}
+
+func tookText(d time.Duration) string {
+	switch {
+	case d < time.Second:
+		return "<1 s"
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%d min %d s", int(d/time.Minute), int(d%time.Minute/time.Second))
+	}
+
+	return fmt.Sprintf("%d h %d min", int(d/time.Hour), int(d%time.Hour/time.Minute))
 }
 
 // runResultText is the RESULT column: how many hosts did what.

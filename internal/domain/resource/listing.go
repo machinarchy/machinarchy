@@ -45,18 +45,25 @@ type HostListFilter struct {
 
 // OperationListFilter selects Operations in one workspace, newest first.
 type OperationListFilter struct {
-	WorkspaceID   domain.WorkspaceID
-	States        []OperationState // empty means any; otherwise one of these
-	HostID        ID
-	RetryOf       ID // only the runs that retry this one
+	WorkspaceID domain.WorkspaceID
+	States      []OperationState // empty means any; otherwise one of these
+	HostID      ID
+	RetryOf     ID // only the runs that retry this one
+	// Environments, when not nil, keeps only the runs whose Hosts all exist
+	// and are in one of these environments now. Empty but not nil keeps none.
+	Environments  []int
 	CreatedAfter  time.Time
 	CreatedBefore time.Time
 	After         string // opaque cursor from OperationSummary.Cursor
 	Limit         int
+
+	// HostEnvironments also fills OperationSummary.HostEnvironments.
+	HostEnvironments bool
 }
 
-// OperationSummary is the list view of an Operation. It never contains argv
-// or output, which stay behind GetOperation and its permission checks.
+// OperationSummary is the list view of an Operation. It never contains output.
+// The store fills the fields that are not serialized, and the service decides
+// what of them the caller may see: a list that forgets to ask shows nothing.
 type OperationSummary struct {
 	ID ID `json:"id"`
 	// Task is the task's name.
@@ -71,6 +78,24 @@ type OperationSummary struct {
 	// ScheduleID and ScheduledFor are set on an Operation a schedule created.
 	ScheduleID   ID         `json:"scheduleId,omitempty"`
 	ScheduledFor *time.Time `json:"scheduledFor,omitempty"`
+	// Title is the command, for who may see the arguments of this run; other
+	// tasks have none. See CommandTitle for its form.
+	Title string `json:"title,omitempty"`
+	// TitleHidden says there is a command that the caller may not see.
+	TitleHidden bool `json:"titleHidden,omitempty"`
+	// Template is set when a run template built the run.
+	Template *RunTemplateRef `json:"template,omitempty"`
+	// CreatedByName is the username behind CreatedBy, for who may list the
+	// members, and for that person.
+	CreatedByName string `json:"createdByName,omitempty"`
+
+	// Command is the title before anyone asked who reads it.
+	Command string `json:"-"`
+	// CreatedByUsername is the name before anyone asked who reads it.
+	CreatedByUsername string `json:"-"`
+	// HostEnvironments are the environments the run's Hosts are in now, 0 for
+	// a Host that is deleted or in none.
+	HostEnvironments []int `json:"-"`
 	// Cursor resumes a listing after this Operation.
 	Cursor string `json:"-"`
 }

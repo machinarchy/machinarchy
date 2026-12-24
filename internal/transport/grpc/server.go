@@ -77,21 +77,25 @@ type Config struct {
 	AckTimeout time.Duration
 	// PollInterval is how often an idle stream re-checks the lease.
 	PollInterval time.Duration
-	// CallsPerSecond and CallBurst limit unary calls per client address and
-	// results per agent.
+	// CallsPerSecond and CallBurst limit the calls of each kind per agent, and
+	// per client address those whose caller has not proven who it is.
 	CallsPerSecond float64
 	CallBurst      int
 	// UnaryTimeout ends a unary call, also while its message still arrives.
 	UnaryTimeout time.Duration
 	// MaxPending and MaxPendingPerAddress bound the calls not yet finished
-	// whose caller has not proven an identity: each may hold one message.
+	// whose caller has not proven an identity. One over a bound is refused.
 	MaxPending           int
 	MaxPendingPerAddress int
+	// MaxReading and MaxReadingPerAddress bound those of them whose message is
+	// read or held. One over a bound waits.
+	MaxReading           int
+	MaxReadingPerAddress int
 	// MaxConnections and MaxConnectionsPerAddress bound the connections
 	// accepted by Serve.
 	MaxConnections           int
 	MaxConnectionsPerAddress int
-	// Registerer receives the refusal counter; nil registers nothing.
+	// Registerer receives the refusal and panic counters; nil registers nothing.
 	Registerer prometheus.Registerer
 }
 
@@ -103,8 +107,10 @@ type Server struct {
 
 	limiters    *limiterCache
 	pending     *quota // calls of callers that have not proven who they are
+	reading     *quota // those of them whose message is read or held
 	connections *quota
 	refusals    *prometheus.CounterVec
+	panics      *prometheus.CounterVec
 
 	mu        sync.Mutex
 	streams   map[string]*streamRef // agent ID -> its current stream
@@ -146,6 +152,12 @@ func New(cfg Config) (*Server, error) {
 	if cfg.MaxPendingPerAddress <= 0 {
 		cfg.MaxPendingPerAddress = DefaultMaxPendingPerAddress
 	}
+	if cfg.MaxReading <= 0 {
+		cfg.MaxReading = DefaultMaxReading
+	}
+	if cfg.MaxReadingPerAddress <= 0 {
+		cfg.MaxReadingPerAddress = DefaultMaxReadingPerAddress
+	}
 	if cfg.MaxConnections <= 0 {
 		cfg.MaxConnections = DefaultMaxConnections
 	}
@@ -158,8 +170,10 @@ func New(cfg Config) (*Server, error) {
 	s := &Server{cfg: cfg, logger: cfg.Logger.With("component", "agent-grpc"),
 		streams:     map[string]*streamRef{},
 		pending:     newQuota(cfg.MaxPending, cfg.MaxPendingPerAddress),
+		reading:     newQuota(cfg.MaxReading, cfg.MaxReadingPerAddress),
 		connections: newQuota(cfg.MaxConnections, cfg.MaxConnectionsPerAddress),
 		refusals:    newRefusals(cfg.Registerer),
+		panics:      newPanics(cfg.Registerer),
 		limiters:    newLimiterCache(maxLimiters, rate.Limit(cfg.CallsPerSecond), cfg.CallBurst)}
 	options := []grpc.ServerOption{
 		grpc.ForceServerCodecV2(codec{}),
@@ -251,11 +265,18 @@ func reply(out []byte) (*frame, error) {
 }
 
 func (s *Server) register(ctx context.Context, in *frame) (*frame, error) {
-	return answer(s.cfg.Gateway.Register(ctx, in.data, s.clientCert(ctx)))
+	// The registration is done, so an agent over its limit still gets its
+	// answer, but the call then counts against its connection and address.
+	registered := func(agentID string) { s.verified(ctx, "register:")(agentID) }
+	return answer(s.cfg.Gateway.Register(ctx, in.data, s.clientCert(ctx), registered))
 }
 
 func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
-	return answer(s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx)))
+	out, err := s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "renew:"))
+	if errors.Is(err, agentgateway.ErrRateLimited) {
+		return nil, status.Error(codes.ResourceExhausted, "too many requests")
+	}
+	return answer(out, err)
 }
 
 func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
@@ -287,11 +308,17 @@ func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
 }
 
 // verified is asked by the gateway once it has checked who the agent is: the
-// call gives back its pending place, and the agent's own rate limit applies.
+// agent's own rate limit applies, and a call within it gives back its pending
+// place. A call over it counts against the connection and address, like one
+// without an identity, so an enrolled agent cannot make the service check
+// messages without end.
 func (s *Server) verified(ctx context.Context, limit string) func(agentID string) bool {
 	return func(agentID string) bool {
+		if !s.limiters.get(limit + agentID).Allow() {
+			return false
+		}
 		proven(ctx)
-		return s.limiters.get(limit + agentID).Allow()
+		return true
 	}
 }
 
@@ -344,7 +371,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	first := make(chan *frame, 1)
 	go func() {
 		var in frame
-		if err := stream.RecvMsg(&in); err != nil {
+		if err := s.receiveFirst(stream, &in); err != nil {
 			first <- nil
 			return
 		}
@@ -368,7 +395,9 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	if err != nil {
 		return errUnauthorized
 	}
-	proven(ctx)
+	if !s.verified(ctx, "commands:")(agentID) {
+		return status.Error(codes.ResourceExhausted, "too many requests")
+	}
 	release, prev, err := s.admit(agentID, cancel)
 	if err != nil {
 		return err
@@ -398,7 +427,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		defer cancel()
 		for {
 			var in frame
-			if err := stream.RecvMsg(&in); err != nil {
+			if err := s.receive(stream, &in); err != nil {
 				return
 			}
 			if len(in.data) == 0 || len(in.data) > maxAckBytes {
@@ -416,6 +445,8 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	}()
 
 	// 3. Deliver one command at a time, in queue order, until it is acknowledged.
+	unsettled := func() {} // returns the command in hand to the queue, also after a panic
+	defer func() { unsettled() }()
 	for {
 		if ctx.Err() != nil {
 			return status.FromContextError(ctx.Err()).Err()
@@ -433,6 +464,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		if !ok {
 			continue
 		}
+		unsettled = delivery.Nack
 		sentMu.Lock()
 		sent = delivery.CommandID
 		select { // drop a stale acknowledgement
@@ -441,14 +473,15 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		}
 		sentMu.Unlock()
 		if err := stream.SendMsg(&frame{data: delivery.Payload}); err != nil {
-			delivery.Nack()
-			return err
+			return err // unsettled returns the command
 		}
 		if !s.waitAck(ctx, acks, agentID) {
 			delivery.Nack()
+			unsettled = func() {}
 			continue
 		}
 		delivery.Ack()
+		unsettled = func() {}
 	}
 }
 

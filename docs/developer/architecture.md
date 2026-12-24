@@ -28,7 +28,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 - **SSH tasks** (command runs, detached runs, `system.facts`) run through the pinned `machinarchy-agent` build as `exec --stdio`: `internal/hostaccess/executor` uploads, verifies and calls it with a signed request, and `internal/dispatch/ssh` decides outcomes (ADR-075). Command runs are SSH-only.
 - **Control Manager** (`machinarchy-controlmanager`) runs the controllers from the transactional outbox and the dispatchers that execute Operations over SSH and through agents. Controllers do no remote I/O: Host checks are probes that report back to the Host controller, and `internal/architecture_test.go` forbids controller packages from importing adapters or transports ([ADR-074](../adr/ADR-074-one-reconcile-engine-and-dispatchers.md)).
 - **Monolith** (`machinarchy-monolith`) runs both in one process.
-- **CLI** (`machinarchy`) talks only to the public HTTP API (ADR-035, enforced by a test).
+- **CLI** (`machinarchy`) talks only to the public HTTP API (ADR-035, enforced by a test). One exception: `machinarchy server init` starts `docker` and writes the files of a server from `deployments/production/` (`internal/cli/commands/server`, [ADR-120](../adr/ADR-120-cli-sets-up-a-server-with-docker.md)).
 - The host **agent** lives in a separate repository (`machinarchy-agent`, which also holds the wire protocol module `protocol/`). The controller reaches agents only through the agent gateway (gRPC, ADR-059); agent capabilities run as Operations (ADR-057).
 
 ## Resource model
@@ -60,7 +60,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 ## Operations
 
 - One shutdown budget (`MACHINARCHY_SHUTDOWN_TIMEOUT`, default 25s) covers HTTP drain, worker drain and runtime close; keep it below the orchestrator's grace period.
-- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue.
+- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue. A panic in an agent gRPC call fails that call only (`internal/transport/grpc/panics.go`).
 - `make smoke` runs the CLI end to end against a fresh monolith.
 
 ## Known limitations

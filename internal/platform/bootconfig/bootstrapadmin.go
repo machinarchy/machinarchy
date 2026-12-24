@@ -25,14 +25,18 @@ func (b BootstrapAdminConfig) WithDefaults() BootstrapAdminConfig {
 	return b
 }
 
-// loadBootstrapAdmin reads MACHINARCHY_BOOTSTRAP_ADMIN_*. It cannot fail:
-// Validate checks the values.
-func loadBootstrapAdmin(get func(string, ...string) string) BootstrapAdminConfig {
+// loadBootstrapAdmin reads MACHINARCHY_BOOTSTRAP_ADMIN_*. Validate checks the
+// values.
+func loadBootstrapAdmin(get func(string, ...string) string) (BootstrapAdminConfig, error) {
+	password, err := secretSetting(get, "MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD")
+	if err != nil {
+		return BootstrapAdminConfig{}, err
+	}
 	return BootstrapAdminConfig{
 		Username: strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME", DefaultBootstrapAdminUsername)),
 		Email:    strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_EMAIL")),
-		Password: GetEnv("MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD"),
-	}.WithDefaults()
+		Password: password,
+	}.WithDefaults(), nil
 }
 
 // Validate checks the account when a password is configured; without one

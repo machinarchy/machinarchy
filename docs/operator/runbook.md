@@ -58,6 +58,13 @@ something in front of it answered instead.
    (`controlManager.workers`) for a long time means hosts are slow or hanging; compare with
    `target_duration_seconds` and each Operation's `timeoutSeconds`.
 
+## The API answers 500
+
+`machinarchy_http_requests_total{status="500"}` rises. Find the request in the
+API log by its `request_id` field; the entry with level `ERROR` has the cause.
+`http request panicked` is a bug: only that request failed, and the log has
+the stack under `stack`. File it with the log.
+
 ## Operations end Interrupted
 
 - Reason `worker_stopped`: the process stopped while a command ran. The
@@ -117,7 +124,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 |---|---|
 | `privileged_executor_missing` | The host has no root executor service |
 | `privileged_executor_denied` | The agent or login user is not in `machinarchy-exec` |
-| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task |
+| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task. For a configuration, add the lines that `machinarchy assignments allow-list NAME` prints |
 | `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
 | `wrong_target` | The service's `host-id` is not this host's ID |
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
@@ -243,7 +250,7 @@ it may have run, in full or in part. After several tries of a run
 | `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
 | `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
 | `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
-| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. For a configuration, assignments allow-list prints the lines. |
 | `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
 | `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
 | `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |
@@ -357,6 +364,7 @@ or a broken credential).
 |---|---|---|
 | Agent not listed after start | Agent log `controller rejected enrollment` (exit 78); gateway metric `registrations_total{outcome="rejected"}`. | The token is unknown, already used, expired, revoked, or bound to another hostname. Check `GET /api/v1/agents/enrollment-tokens`, then issue a new one. |
 | `registrations_total{outcome="invalid"}` rising | Messages failed signature or schema checks. | A misconfigured or hostile client. Check what reaches the gRPC listener. |
+| Agent listed but `connected: false`, `lease_renewals_total{outcome="clock"}` rising | The server logs `agent lease renewal refused` with `agent_id` and `sent_at`; compare the host's clock with the server's. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
 | Agent listed but `connected: false` | Lease expired: no renewals arrive. | Agent down or partitioned; on the agent host `machinarchy-agent --healthcheck` exits 1 with the expiry time. |
 | Agent stops after a renewal with exit code 78; if restarted it is refused (`enrollment_rejected`), gateway metric `registrations_total{outcome="revoked"}` | An owner revoked it; revoked keys are never re-admitted. | Intended. The systemd unit does not restart on 78; under compose, stop the service. To re-admit the host, delete its state file (a new key is generated) and let it enrol again. |
 | Invoke returns 503 | This process does not run the gateway, or the agent has no live lease. | Call a monolith/Control Manager; check `connected`. |
@@ -372,7 +380,13 @@ a live lease has not taken its commands. Check that the agent's stream is open
 `agent_delivery_sends_total`: rising sends mean the agent receives but does not
 acknowledge; no sends mean delivery itself is stuck. On PostgreSQL a lost
 `LISTEN` connection (`database notification listener failed`) only adds up to
-2 s.
+2 s. The log line `prepare agent command failed` names a command that cannot be
+read or signed, for example because its secret cannot be decrypted: it is tried
+again after 1 s, then after twice as long each time up to 30 s (`retry_in`), and
+the commands behind it wait until it is sent or expires. Only a cancel goes
+before it, and only with the database engine. Cancels that the agent does not
+acknowledge hold the other commands back in the same way, each for up to 5 sends
+of 30 s.
 
 **Alert: undeliverable command** (any increase of
 `machinarchy_agent_delivery_undeliverable_total`). A command was sent 5 times
@@ -404,6 +418,8 @@ it records which account and network.
 - A whole network: more than `MACHINARCHY_LOGIN_IP_MAX_FAILURES` failures from
   it in the window. Behind a proxy, check that `MACHINARCHY_TRUSTED_PROXIES` is
   set, or every client shares the proxy's address.
+- An invitation answers 429: the same number of refused tokens came from that
+  network. Accept it from another network, or wait until the window ends.
 
 ## Secrets and keys
 

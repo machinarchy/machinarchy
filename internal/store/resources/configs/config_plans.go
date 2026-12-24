@@ -106,6 +106,9 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
+		if err := s.requirePlan(ctx, tx, plan.WorkspaceID, plan.ID); err != nil {
+			return err
+		}
 		if err := s.refuseUnfinishedApply(ctx, tx, plan); err != nil {
 			return err
 		}
@@ -199,9 +202,13 @@ func (s *Store) GetConfigPolicyResult(ctx context.Context, workspaceID domain.Wo
 	return result, nil
 }
 
+// ConfigPlanByOperationQuery finds the plan an Operation observes for.
+// Exported so a test can check its plan.
+const ConfigPlanByOperationQuery = `SELECT p.body FROM config_plans p JOIN config_plan_operations o ON o.plan_id=p.id
+		WHERE p.workspace_id=? AND o.operation_id=?`
+
 func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
-	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_plan_operations o ON o.plan_id=p.id
-		WHERE p.workspace_id=? AND o.operation_id=?`, workspaceID, operationID)
+	return s.configPlan(ctx, ConfigPlanByOperationQuery, workspaceID, operationID)
 }
 
 func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {

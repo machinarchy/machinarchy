@@ -58,7 +58,31 @@ func (r SubmitRequest) fingerprint() ([]byte, error) {
 		}
 		r.Task.Input = encoded
 	}
-	return json.Marshal(r)
+	canonical, err := json.Marshal(r)
+	return versionedFingerprint(canonical), err
+}
+
+// The form of a fingerprint is part of what is stored, so changing it would
+// refuse the right retry of a request stored before. A new form gets the next
+// version, and a request is then compared in the version its key was stored with.
+const fingerprintV1 = "v1:"
+
+func versionedFingerprint(canonical []byte) []byte {
+	return append([]byte(fingerprintV1), canonical...)
+}
+
+// sameFingerprint compares a stored fingerprint with that of a request. One
+// stored before fingerprints had a version is JSON in the form of version 1. A
+// version this build does not know is another request: nothing runs.
+func sameFingerprint(stored, request []byte) bool {
+	return bytes.Equal(bytes.TrimPrefix(stored, []byte(fingerprintV1)), bytes.TrimPrefix(request, []byte(fingerprintV1)))
+}
+
+func validIdempotencyKey(key string) error {
+	if !resource.ValidIdempotencyKey(key) {
+		return fmt.Errorf("%w: Idempotency-Key must be 1 to 128 characters of A-Z a-z 0-9 . _ : -", domain.ErrInvalidInput)
+	}
+	return nil
 }
 
 type idempotencyContextKey struct{}
@@ -77,8 +101,8 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	if !resource.ValidIdempotencyKey(key) {
-		return nil, fmt.Errorf("%w: Idempotency-Key must be 1 to 128 characters of A-Z a-z 0-9 . _ : -", domain.ErrInvalidInput)
+	if err := validIdempotencyKey(key); err != nil {
+		return nil, err
 	}
 	fingerprint, err := request.fingerprint()
 	if err != nil {
@@ -97,7 +121,7 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 		if err != nil {
 			return nil, false, err
 		}
-		if !bytes.Equal(stored, fingerprint) {
+		if !sameFingerprint(stored, fingerprint) {
 			return nil, true, resource.ErrIdempotencyKeyReused
 		}
 		operation, err = s.operations.GetOperation(ctx, principal.WorkspaceID, id)
@@ -116,17 +140,24 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 		}
 		return withoutPlanKey(operation), true, nil
 	}
-	if operation, found, err := replay(); found || err != nil {
-		return operation, err
+	return replayOrCreate(replay, func() (*resource.Operation, error) {
+		return submit(context.WithValue(ctx, idempotencyContextKey{}, idempotency{key: key, fingerprint: fingerprint}))
+	})
+}
+
+// replayOrCreate returns what an idempotency key already created, or creates it.
+func replayOrCreate[T any](replay func() (existing *T, found bool, err error), create func() (*T, error)) (*T, error) {
+	if existing, found, err := replay(); found || err != nil {
+		return existing, err
 	}
-	operation, submitErr := submit(context.WithValue(ctx, idempotencyContextKey{}, idempotency{key: key, fingerprint: fingerprint}))
-	if submitErr == nil {
-		return operation, nil
+	created, createErr := create()
+	if createErr == nil {
+		return created, nil
 	}
-	// A concurrent duplicate may have stored the Operation first.
+	// A concurrent duplicate may have been stored first.
 	existing, found, err := replay()
 	if !found && err == nil {
-		return nil, submitErr
+		return nil, createErr
 	}
 	return existing, err
 }

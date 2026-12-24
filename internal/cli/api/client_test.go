@@ -350,6 +350,7 @@ func TestAPIErrorsAreTypedClassifiedAndHelpful(t *testing.T) {
 	}{
 		{"unauthorized", 401, `{"error":"invalid token"}`, nil, clierr.ExitAuth, "invalid token", "machinarchy login"},
 		{"forbidden", 403, `{"error":"owner role required"}`, nil, clierr.ExitAuth, "owner role required", "human owner session"},
+		{"a run that may have been deleted", 404, `{"error":"there is no such run; finished work is deleted after its retention","code":"not_found"}`, nil, clierr.ExitNotFound, "there is no such run; finished work is deleted after its retention", "machinarchy audit"},
 		{"not found via framework message", 404, `{"message":"Not Found"}`, nil, clierr.ExitNotFound, "Not Found", "Check the identifier"},
 		{"conflict", 409, `{"error":"stale revision"}`, nil, clierr.ExitConflict, "stale revision", "up-to-date revision"},
 		{"precondition failed", 412, `{"error":"untrusted host key"}`, nil, clierr.ExitConflict, "untrusted host key", ""},

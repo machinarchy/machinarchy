@@ -237,3 +237,23 @@ func TestConnectionsAreBounded(t *testing.T) {
 		})
 	}
 }
+
+// A call over the reading bound waits instead of being refused, and only its
+// own address waits for it.
+func TestMessagesAreReadAFewAtATime(t *testing.T) {
+	e, a := limitsEnv(t, func(c *grpctransport.Config) {
+		c.MaxReading, c.MaxReadingPerAddress = 2, 2
+		c.UnaryTimeout = 2 * time.Second
+	})
+	registered := a.mustRegister(2, "web-01")
+	before := heapMB()
+	u := e.sendUnfinished("Renew", 40)
+	eventually(t, "two messages", func() bool { return u.full.Load() == 2 })
+	if held := heapMB() - before; held > 10 {
+		t.Errorf("40 unfinished calls hold %.0f MiB", held)
+	}
+	eventually(t, "the calls to end", func() bool { return u.ended.Load() == 40 })
+	if _, err := a.unary("Renew", renewRequest(t, registered)); err != nil {
+		t.Fatalf("a renewal after them: %v", err)
+	}
+}

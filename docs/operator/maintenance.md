@@ -219,6 +219,15 @@ benchmarked. A Host list filtered by a group with several selectors reads pages
 of the inventory until the requested page is full, like a selector without
 labels.
 
+## Disk space after old work is deleted
+
+Finished work is deleted [after a set age](execution.md#how-long-finished-work-is-kept). The space is used again, so the database stops growing, but it does not shrink by itself:
+
+- **PostgreSQL:** autovacuum frees the space for new rows. Nothing to do.
+- **SQLite:** the file keeps its size and reuses its free pages. To make it smaller, stop the server, make a backup, and run `sqlite3 /path/to/machinarchy.db 'VACUUM;'`. It locks the database and needs as much free disk again as the file is large, so the server never does it by itself.
+
+A backup still holds what was deleted after it was made.
+
 ## Service objectives
 
 Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL"; for figures that include SSH and an agent (local containers), see "SSH and agent baseline on local containers".

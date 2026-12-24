@@ -52,14 +52,26 @@ type RewrapCounts struct {
 	Remaining int64 `json:"remaining"`
 }
 
+type rotateRequest struct {
+	ExpectedVersion uint64 `json:"expectedVersion"`
+	Value           string `json:"value"`
+}
+
+type rewrapRequest struct {
+	OldKeyID  string `json:"oldKeyId"`
+	BatchSize int    `json:"batchSize"`
+}
+
 // @Summary List secret metadata (never values)
 // @Description Workspace owner, human session only.
 // @Tags Secrets
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {array} secrets.Metadata
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets [get]
 func (h *Handler) List(c echo.Context) error {
 	p, _ := middleware.Principal(c)
@@ -76,12 +88,16 @@ func (h *Handler) List(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body object true "{\"name\", \"purpose\", \"value\", \"description\"}"
-// @Success 201 {object} map[string]interface{}
+// @Param request body secrets.Input true "Request"
+// @Success 201 {object} secrets.Metadata
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets [post]
 func (h *Handler) Create(c echo.Context) error {
 	var in secrets.Input
@@ -102,10 +118,12 @@ func (h *Handler) Create(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Secret ID"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} secrets.Metadata
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets/{id} [get]
 func (h *Handler) Describe(c echo.Context) error {
 	p, _ := middleware.Principal(c)
@@ -122,10 +140,12 @@ func (h *Handler) Describe(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Secret ID"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {array} secrets.Version
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets/{id}/versions [get]
 func (h *Handler) Versions(c echo.Context) error {
 	p, _ := middleware.Principal(c)
@@ -143,19 +163,20 @@ func (h *Handler) Versions(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Secret ID"
-// @Param request body object true "{\"expectedVersion\", \"value\"}"
-// @Success 201 {object} map[string]interface{}
+// @Param request body rotateRequest true "Request"
+// @Success 201 {object} secrets.Metadata
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets/{id}/rotate [post]
 func (h *Handler) Rotate(c echo.Context) error {
-	var in struct {
-		ExpectedVersion uint64 `json:"expectedVersion"`
-		Value           string `json:"value"`
-	}
+	var in rotateRequest
 	if err := jsonbody.Decode(c, &in); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
@@ -181,6 +202,8 @@ func (h *Handler) Rotate(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets/{id} [delete]
 func (h *Handler) Delete(c echo.Context) error {
 	p, _ := middleware.Principal(c)
@@ -203,6 +226,8 @@ func (h *Handler) Delete(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/secrets/{id}/versions/{version} [delete]
 func (h *Handler) RetireVersion(c echo.Context) error {
 	version, err := strconv.ParseUint(c.Param("version"), 10, 64)
@@ -222,18 +247,19 @@ func (h *Handler) RetireVersion(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body object true "{\"oldKeyId\", \"batchSize\"}"
+// @Param request body rewrapRequest true "Request"
 // @Success 200 {object} RewrapResponse
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/secrets/rewrap [post]
 func (h *Handler) Rewrap(c echo.Context) error {
-	var in struct {
-		OldKeyID  string `json:"oldKeyId"`
-		BatchSize int    `json:"batchSize"`
-	}
+	var in rewrapRequest
 	if err := jsonbody.Decode(c, &in); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}

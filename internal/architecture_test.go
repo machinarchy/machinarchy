@@ -389,7 +389,7 @@ var oversizedFiles = map[string]int{
 	"cli/profile/config.go":                        607,
 	"controlmanager/engine.go":                     806,
 	"service/managed_resources.go":                 894,
-	"transport/http/v1/managedresource/handler.go": 824,
+	"transport/http/v1/managedresource/handler.go": 750,
 }
 
 // TestNoFileExceedsSizeLimit keeps files readable: a non-test Go file over

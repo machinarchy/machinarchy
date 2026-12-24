@@ -75,7 +75,7 @@ Set `MACHINARCHY_HA_LOG_DIR` to keep the process logs of a failed run.
 
 Install `golangci-lint` and the Swaggo CLI before using the corresponding targets. Do not commit credentials, local database files, generated binaries, or unreviewed generated API changes.
 
-`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
+`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route or differs from what the handler answers. `make api-compat` (needs `jq`) then says whether clients of the last release still work; CI runs it on every pull request. A removed route, parameter, field or status code, a new required one and a changed type fail; an addition passes. If the break is meant, which [ADR-101](docs/adr/ADR-101-stay-at-0x-after-stage-j.md) allows in a minor release, put `!` before the colon in the pull request title (`feat!: …`) and add a row to `docs/operator/upgrade-notes.md`.
 
 ## Comments
 

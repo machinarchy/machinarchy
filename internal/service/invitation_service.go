@@ -27,17 +27,39 @@ type invitationService struct {
 	mailer    domain.Mailer // nil when mail is not configured
 	serverURL string
 	now       func() time.Time
+	// hash is bcrypt; tests count its calls.
+	hash func(password []byte, cost int) ([]byte, error)
+	// throttle counts refused tokens per client network; nil disables it.
+	throttle domain.LoginThrottleStore
+	policy   domain.LoginThrottlePolicy
+}
+
+// InvitationOption customizes the invitation service.
+type InvitationOption func(*invitationService)
+
+// WithInvitationThrottle limits the refused tokens of one client network to
+// policy.IPMaxFailures per policy.Window. They are counted apart from failed
+// logins, so neither keeps the other waiting.
+func WithInvitationThrottle(store domain.LoginThrottleStore, policy domain.LoginThrottlePolicy) InvitationOption {
+	// The network takes the place of the account, and only one limit holds:
+	// no delay before it, and none over all networks.
+	policy.FreeFailures, policy.AccountMaxFailures = policy.IPMaxFailures, policy.IPMaxFailures
+	return func(s *invitationService) { s.throttle, s.policy = store, policy }
 }
 
 var _ domain.InvitationService = (*invitationService)(nil)
 
 // NewInvitationService creates the invitation service. mailer may be nil: the
 // owner-facing calls then fail with ErrMailNotConfigured for Invite only.
-func NewInvitationService(store domain.InvitationStore, users domain.UserStore, mailer domain.Mailer, serverURL string) (domain.InvitationService, error) {
+func NewInvitationService(store domain.InvitationStore, users domain.UserStore, mailer domain.Mailer, serverURL string, options ...InvitationOption) (domain.InvitationService, error) {
 	if store == nil || users == nil {
 		return nil, errors.New("invitation service requires an invitation store and a user store")
 	}
-	return &invitationService{store: store, users: users, mailer: mailer, serverURL: serverURL, now: time.Now}, nil
+	s := &invitationService{store: store, users: users, mailer: mailer, serverURL: serverURL, now: time.Now, hash: bcrypt.GenerateFromPassword}
+	for _, option := range options {
+		option(s)
+	}
+	return s, nil
 }
 
 // HashInvitationToken is the stored form of a token: lowercase hex SHA-256.
@@ -146,10 +168,28 @@ func (s *invitationService) Revoke(ctx context.Context, principal domain.Princip
 	return s.store.RevokeInvitation(ctx, principal.WorkspaceID, id)
 }
 
-func (s *invitationService) Accept(ctx context.Context, token, username, password string) (*domain.User, error) {
+// Accept looks at the token before it hashes the password, so that a call
+// without a valid token stays cheap. The store checks the token again when it
+// consumes it.
+func (s *invitationService) Accept(ctx context.Context, clientIP, token, username, password string) (*domain.User, error) {
 	if ctx == nil {
 		return nil, errors.New("invitation context is required")
 	}
+	release, err := s.admitAccept(ctx, clientIP)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	user, err := s.accept(ctx, token, username, password)
+	// A taken name counts too: it has cost a password hash and leaves the
+	// token valid.
+	if errors.Is(err, domain.ErrInvitationInvalid) || errors.Is(err, domain.ErrUserAlreadyExists) {
+		s.recordRefusedAccept(ctx, clientIP)
+	}
+	return user, err
+}
+
+func (s *invitationService) accept(ctx context.Context, token, username, password string) (*domain.User, error) {
 	username = strings.ToLower(strings.TrimSpace(username))
 	if token == "" || len(token) > 256 {
 		return nil, domain.ErrInvitationInvalid
@@ -160,11 +200,55 @@ func (s *invitationService) Accept(ctx context.Context, token, username, passwor
 	if err := checkPasswordPolicy(password, username); err != nil {
 		return nil, err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	tokenHash := HashInvitationToken(token)
+	if err := s.store.CheckInvitation(ctx, tokenHash, s.now()); err != nil {
+		return nil, err
+	}
+	hash, err := s.hash([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
-	return s.store.AcceptInvitation(ctx, HashInvitationToken(token), username, string(hash), s.now())
+	return s.store.AcceptInvitation(ctx, tokenHash, username, string(hash), s.now())
+}
+
+// acceptSubject is what refused tokens of a client network are counted under.
+// The prefix keeps it apart from the subjects of logins.
+func acceptSubject(clientIP string) string {
+	return "invite-from:" + domain.ClientKey(clientIP)
+}
+
+// admitAccept refuses an attempt while its network waits, and counts it until
+// the returned release, so that attempts sent at once are bounded too.
+func (s *invitationService) admitAccept(ctx context.Context, clientIP string) (func(), error) {
+	if s.throttle == nil {
+		return func() {}, nil
+	}
+	now, subject := s.now(), acceptSubject(clientIP)
+	until, err := s.throttle.AdmitLogin(ctx, subject, "", s.policy, now)
+	if err != nil {
+		return nil, fmt.Errorf("check invitation throttle: %w", err)
+	}
+	if until.After(now) {
+		return nil, &domain.ThrottledError{RetryAfter: until.Sub(now)}
+	}
+	return func() {
+		// A client that has hung up must not leave its attempt counted.
+		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), subject, "", now); err != nil {
+			slog.Warn("release invitation attempt", "error", err)
+		}
+	}, nil
+}
+
+// recordRefusedAccept counts a refused token. A storage error is logged, not
+// returned: the attempt has already failed either way.
+func (s *invitationService) recordRefusedAccept(ctx context.Context, clientIP string) {
+	if s.throttle == nil {
+		return
+	}
+	failure := domain.LoginFailure{Account: acceptSubject(clientIP)}
+	if _, err := s.throttle.RecordLoginFailure(context.WithoutCancel(ctx), failure, s.policy, s.now()); err != nil {
+		slog.Warn("record refused invitation", "error", err)
+	}
 }
 
 func (s *invitationService) AddMember(ctx context.Context, principal domain.Principal, username, email string, role domain.Role) (*domain.MemberLink, error) {

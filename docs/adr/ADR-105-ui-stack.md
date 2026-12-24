@@ -28,7 +28,7 @@ React and TypeScript, built by Vite, in `web/`. TanStack Query holds server data
 
 ### 3. Live updates
 
-Server-Sent Events, authenticated by the session cookie. A stream ends within the request deadline and the browser reconnects, so a revoked session stops receiving within one stream and no server timeout is lifted. Open streams end when the server shuts down.
+Server-Sent Events, authenticated by the session cookie. A stream ends within the request deadline and the browser reconnects, so a revoked session stops receiving within one stream and no server timeout is lifted. Open streams end when the server shuts down. Since 2026-12-24 a server refuses more than 20 open streams of one user and 200 in total with 429, and the browser opens a refused stream again after a growing pause.
 
 ### 4. Colours and fonts
 

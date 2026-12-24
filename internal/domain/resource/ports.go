@@ -25,6 +25,7 @@ type HostStore interface {
 	ConfigPolicyRepository
 	ConfigRolloutRepository
 	ConfigReconciliationRepository
+	ConfigFindingRepository
 	ConfigEnforcementRepository
 	ConfigStandingApprovalRepository
 	ConfigEnforcementPauseRepository

@@ -44,12 +44,27 @@ type Environment struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// EnvironmentChange is what a caller asks to change in an environment.
+type EnvironmentChange struct {
+	ID          int
+	WorkspaceID WorkspaceID
+	Name        string
+	Description string
+	// Protected nil leaves the protection as it is stored when the change is made.
+	Protected *bool
+	// MayUnprotect says that the caller holds PermissionEnvironmentsUnprotect.
+	MayUnprotect bool
+}
+
 // EnvironmentStore defines the interface for managing environments in the data store.
 type EnvironmentStore interface {
 	CreateEnvironment(ctx context.Context, env *Environment) error
 	GetEnvironmentByID(ctx context.Context, workspaceID WorkspaceID, id int) (*Environment, error)
 	ListEnvironments(ctx context.Context, workspaceID WorkspaceID) ([]*Environment, error)
-	UpdateEnvironment(ctx context.Context, env *Environment) error
+	// UpdateEnvironment returns the environment as stored. It answers
+	// ErrEnvironmentUnprotectOwnerOnly, judged against the protection stored at
+	// that moment, when the change would unprotect it without MayUnprotect.
+	UpdateEnvironment(ctx context.Context, change EnvironmentChange) (*Environment, error)
 	DeleteEnvironment(ctx context.Context, workspaceID WorkspaceID, id int) error
 }
 

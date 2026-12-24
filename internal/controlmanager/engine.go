@@ -270,8 +270,9 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 			go func() { defer workers.Done(); e.worker(workCtx, r) }()
 		}
 	}
-	background.Add(1)
+	background.Add(2)
 	go func() { defer background.Done(); e.dispatchLoop(admissionCtx) }()
+	go func() { defer background.Done(); e.pruneLoop(admissionCtx, defaultPruneTimes) }()
 
 	// Each controller is scanned on its own goroutine, so a long or blocked
 	// scan of one kind does not hold back another's.
@@ -382,18 +383,9 @@ func (e *Engine) enqueue(key ResourceKey) Admission {
 func (e *Engine) dispatchLoop(ctx context.Context) {
 	ticker := time.NewTicker(e.cfg.OutboxPollInterval)
 	defer ticker.Stop()
-	// The first pass is soon after the start, so a server restarted daily
-	// still cleans up; later passes run once a day.
-	nextPrune := e.now().Add(time.Minute)
 	for {
 		if err := e.dispatchBatch(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			e.deps.Logger.Warn("outbox dispatch failed", "error_class", errorClass(err), "error", err)
-		}
-		if e.now().After(nextPrune) {
-			if _, err := e.deps.Outbox.Prune(ctx, e.now()); err != nil {
-				e.deps.Logger.Warn("outbox retention pass failed", "error_class", errorClass(err), "error", err)
-			}
-			nextPrune = e.now().Add(24 * time.Hour)
 		}
 		select {
 		case <-ctx.Done():

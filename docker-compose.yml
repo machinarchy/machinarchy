@@ -25,6 +25,9 @@ services:
       MACHINARCHY_LISTEN_ADDR: ":8080"
       # MACHINARCHY_DATABASE_ENGINE: postgres
       # MACHINARCHY_DATABASE_URL: postgres://machinarchy:${POSTGRES_PASSWORD:-machinarchy_dev_only}@postgres:5432/machinarchy_dev?sslmode=disable
+      # Secrets can come from mounted files (0600, readable by the server's
+      # user): MACHINARCHY_DATABASE_URL_FILE, MACHINARCHY_SESSION_SIGNING_KEY_FILE,
+      # MACHINARCHY_ENCRYPTION_SECRET_FILE. See docs/operator/settings.md.
       # Dev only: SSH test servers (deployments/testing) are private container
       # addresses on machinarchy-network, which the SSH policy denies by
       # default. Override from the shell or .env if needed.

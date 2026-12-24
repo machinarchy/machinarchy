@@ -43,7 +43,7 @@ func TestNewRequiresStoreAndPositiveRetention(t *testing.T) {
 }
 
 func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
-	fake := &fakeExpirer{results: []resource.OutputExpiry{{Operations: batch, Targets: batch}, {Operations: 3, Targets: 5}}}
+	fake := &fakeExpirer{results: []resource.OutputExpiry{{Examined: batch}, {Examined: 3, Operations: 3, Targets: 5}}}
 	s, err := New(fake, 48*time.Hour, nil, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -69,10 +69,11 @@ func listRuns(command *cobra.Command, f *cli.Factory, o shared.RunOptions) error
 	now, style := f.Now(), f.StyleFor(command.OutOrStdout())
 	rows := make([][]string, len(page.Items))
 	for i, item := range page.Items {
-		rows[i] = []string{shared.ShortRunID(item.ID), what[i], shared.Ago(now, item.CreatedAt), shared.RunResultText(item, style)}
+		rows[i] = []string{shared.ShortRunID(item.ID), what[i], shared.RunAsker(item),
+			shared.Ago(now, item.CreatedAt), shared.RunTook(now, item), shared.RunResultText(item, style)}
 	}
 
-	return printer.Table([]string{"RUN", "WHAT", "WHEN", "RESULT"}, rows)
+	return printer.Table([]string{"RUN", "WHAT", "WHO", "WHEN", "TOOK", "RESULT"}, rows)
 }
 
 // hostIDByName finds a host's ID by its name (case-insensitive) or ID.
@@ -90,20 +91,23 @@ func hostIDByName(ctx context.Context, client api.Client, name string) (string, 
 	return "", clierr.Newf(clierr.ExitNotFound, "machinarchy hosts", "no host called %q", sanitize.Line(name))
 }
 
-// runCommands says what each listed run ran. The list carries no arguments,
-// so each run is read, a few at a time; a reader (who may not see arguments)
-// or a run that cannot be read shows "(hidden)".
+// runCommands says what each listed run ran. The list says it; a run without
+// an answer (a server from before the title) is read on its own, a few at a
+// time, and one that cannot be read shows "(hidden)".
 func runCommands(ctx context.Context, client api.Client, items []api.OperationSummary) []string {
 	what := make([]string, len(items))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, listDetailWorkers)
 	for i, item := range items {
+		if what[i] = shared.RunTitle(item); what[i] != "" {
+			continue
+		}
 		slots <- struct{}{}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			what[i] = "(hidden)"
+			what[i] = shared.HiddenCommand
 			if op, err := client.GetOperation(ctx, item.ID); err == nil && op != nil {
 				if text := specText(op.Spec); text != "" {
 					what[i] = text

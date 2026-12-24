@@ -55,6 +55,10 @@ type EnvSavePayload struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/environments [post]
 func (h *Handler) Create(c echo.Context) error {
@@ -81,6 +85,8 @@ func (h *Handler) Create(c echo.Context) error {
 // @Security BearerAuth
 // @Success 200 {array} domain.Environment
 // @Failure 401 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/environments [get]
 func (h *Handler) List(c echo.Context) error {
@@ -117,6 +123,10 @@ func (h *Handler) List(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/environments/{id} [put]
 func (h *Handler) Update(c echo.Context) error {
@@ -134,19 +144,12 @@ func (h *Handler) Update(c echo.Context) error {
 		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
-	current, err := h.repo.GetEnvironmentByID(c.Request().Context(), principal.WorkspaceID, id)
+	// The store compares with the protection it holds at the moment of the
+	// write: one made meanwhile must not be undone.
+	env, err := h.repo.UpdateEnvironment(c.Request().Context(), domain.EnvironmentChange{
+		ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description),
+		Protected: body.Protected, MayUnprotect: principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)})
 	if err != nil {
-		return respondError(c, err)
-	}
-	protected := current.Protected
-	if body.Protected != nil {
-		protected = *body.Protected
-	}
-	if current.Protected && !protected && !principal.Role.Allows(domain.PermissionEnvironmentsUnprotect) {
-		return respondError(c, domain.ErrEnvironmentUnprotectOwnerOnly)
-	}
-	env := &domain.Environment{ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: protected}
-	if err := h.repo.UpdateEnvironment(c.Request().Context(), env); err != nil {
 		return respondError(c, err)
 	}
 	return c.JSON(http.StatusOK, env)
@@ -162,6 +165,8 @@ func (h *Handler) Update(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/environments/{id} [delete]
 func (h *Handler) Delete(c echo.Context) error {

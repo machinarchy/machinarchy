@@ -3,6 +3,7 @@ package configuration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
-func newRouter(t *testing.T) (func(principal *domain.Principal, method, path, body string) *httptest.ResponseRecorder, *runtimeconfig.Service) {
+func newRouter(t *testing.T, appliers ...runtimeconfig.Applier) (func(principal *domain.Principal, method, path, body string) *httptest.ResponseRecorder, *runtimeconfig.Service) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -33,7 +34,7 @@ func newRouter(t *testing.T) (func(principal *domain.Principal, method, path, bo
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, "p1", "api")
+	snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, "p1", "api", appliers...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +92,10 @@ func TestRuntimeConfigEndpoints(t *testing.T) {
 		{"current", owner, http.MethodGet, "/api/v1/runtime-config", "", http.StatusOK},
 		{"list", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=5", "", http.StatusOK},
 		{"list bad limit", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=x", "", http.StatusBadRequest},
+		{"list no limit", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=0", "", http.StatusBadRequest},
+		{"list negative limit", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=-1", "", http.StatusBadRequest},
+		{"list largest limit", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=200", "", http.StatusOK},
+		{"list limit too large", owner, http.MethodGet, "/api/v1/runtime-config/revisions?limit=201", "", http.StatusBadRequest},
 		{"list bad before", owner, http.MethodGet, "/api/v1/runtime-config/revisions?before=-1", "", http.StatusBadRequest},
 		{"get", owner, http.MethodGet, "/api/v1/runtime-config/revisions/1", "", http.StatusOK},
 		{"get missing", owner, http.MethodGet, "/api/v1/runtime-config/revisions/9", "", http.StatusNotFound},
@@ -127,5 +132,33 @@ func TestRuntimeConfigEndpoints(t *testing.T) {
 	if snapshot.Revision.Revision != 4 || snapshot.Revision.Config.Features.SignupEnabled {
 		t.Fatalf("after publish and rollback the live revision is %d (signup %v), want 4 with signup off",
 			snapshot.Revision.Revision, snapshot.Revision.Config.Features.SignupEnabled)
+	}
+}
+
+// firstOnly prepares revision 1 and refuses every later one.
+type firstOnly struct{}
+
+func (firstOnly) Prepare(_ context.Context, snapshot runtimeconfig.Snapshot) (runtimeconfig.PreparedApply, error) {
+	if snapshot.Revision.Revision > 1 {
+		return runtimeconfig.PreparedApply{}, errors.New("refused")
+	}
+	return runtimeconfig.PreparedApply{Commit: func() error { return nil }, Rollback: func() {}, Abort: func() {}}, nil
+}
+
+// A revision that is stored but not applied yet is a 202 that says where to
+// watch it (ADR-033).
+func TestPendingRevisionNamesTheStatusRoute(t *testing.T) {
+	call, _ := newRouter(t, firstOnly{})
+	owner := &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
+	debug := configJSON(t, func(c *runtimeconfig.Config) { c.Logging.Level = "debug" })
+	for _, step := range []struct{ name, method, path, body, revision string }{
+		{"publish", http.MethodPut, "/api/v1/runtime-config", `{"expectedRevision":1,"config":` + debug + `}`, `"revision":{"revision":2,`},
+		{"rollback", http.MethodPost, "/api/v1/runtime-config/rollback", `{"expectedRevision":2,"targetRevision":1}`, `"revision":{"revision":3,`},
+	} {
+		got := call(owner, step.method, step.path, step.body)
+		if got.Code != http.StatusAccepted || got.Header().Get("Location") != "/api/v1/runtime-config/status" ||
+			!strings.Contains(got.Body.String(), step.revision) || !strings.Contains(got.Body.String(), `"applicationPending":true`) {
+			t.Errorf("%s = %d %q %s", step.name, got.Code, got.Header().Get("Location"), got.Body)
+		}
 	}
 }

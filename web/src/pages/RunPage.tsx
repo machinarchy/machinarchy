@@ -34,7 +34,7 @@ export function RunPage() {
       ) : query.isPending ? (
         <Spinner size="sm" label="Loading run…" />
       ) : missing ? (
-        <p>There is no run with this ID.</p>
+        <p>There is no run with this ID. A finished run is deleted after its retention.</p>
       ) : (
         query.error && <Failure title="Couldn't load this run" error={query.error} onRetry={() => void query.refetch()} />
       )}
@@ -217,7 +217,7 @@ function Follow({ initial }: { initial: Operation }) {
       {!canRun && <p className="small muted">Output is shown to operators and owners.</p>}
       {progress.lost && (
         <p className="alert" role="alert">
-          Live updates stopped. Reload the page, or run <code>machinarchy run {operation.id}</code>.
+          Live updates are paused; trying again. You can also run <code>machinarchy run {operation.id}</code>.
         </p>
       )}
       {cancel.error && (

@@ -57,14 +57,6 @@ type homeProblem struct {
 	Status string `json:"status" yaml:"status"`
 }
 
-// homeRun is one recent run of the home document.
-type homeRun struct {
-	ID        string         `json:"id" yaml:"id"`
-	State     string         `json:"state" yaml:"state"`
-	Targets   map[string]int `json:"targets" yaml:"targets"`
-	CreatedAt time.Time      `json:"createdAt" yaml:"createdAt"`
-}
-
 // homeDocument is the stable machine-readable form of the home screen.
 type homeDocument struct {
 	State       string     `json:"state" yaml:"state"`
@@ -209,7 +201,7 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 	} else {
 		doc.runs = runs
 		for _, run := range runs {
-			doc.Runs = append(doc.Runs, homeRun{ID: run.ID, State: run.State, Targets: run.Targets, CreatedAt: run.CreatedAt})
+			doc.Runs = append(doc.Runs, homeRunOf(run))
 		}
 	}
 	// Only an owner who signed in with a password can decide a held run, so
@@ -488,7 +480,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 			}
 			id := sanitize.Line(run.ID)
 			b.WriteString(prefix + id + strings.Repeat(" ", idWidth-len([]rune(id))+2) + results[i] +
-				strings.Repeat(" ", resultWidth-visibleWidth(results[i])+2) + shared.Ago(f.Now(), run.CreatedAt) + "\n")
+				strings.Repeat(" ", resultWidth-visibleWidth(results[i])+2) + withTitle(shared.Ago(f.Now(), run.CreatedAt), shared.RunTitle(run)) + "\n")
 		}
 	}
 
@@ -499,7 +491,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 		if i == homeDetailLimit {
 			break
 		}
-		fmt.Fprintf(b, "%smachinarchy run %s   asked %s\n", indent, shared.ShortRunID(run.ID), shared.Ago(f.Now(), run.CreatedAt))
+		fmt.Fprintf(b, "%smachinarchy run %s   asked %s\n", indent, shared.ShortRunID(run.ID), withTitle(shared.Ago(f.Now(), run.CreatedAt), run.what))
 	}
 	if len(doc.Waiting) > homeDetailLimit || (len(doc.Waiting) > 0 && doc.MoreWaiting) {
 		b.WriteString(indent + "More of them: machinarchy run --state PendingApproval\n")

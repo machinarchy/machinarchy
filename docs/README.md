@@ -29,6 +29,7 @@ Start with the [operator guide](operator/README.md): configure, deploy, observe 
 
 | Page | For |
 |---|---|
+| [Install the server](operator/install.md) | one server with Docker: HTTPS, first owner, backup, restore, update |
 | [Deploy and high availability](operator/deploy.md) | processes, high availability, containers, Kubernetes, deployment profiles |
 | [Settings](operator/settings.md) | configuration, execution policy, proxy, rate limits, sessions, timeouts |
 | [Agents and enrolment](operator/agents.md) | agent gateway, certificates, signing key, delivery, enrolment, capability Operations |

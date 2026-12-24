@@ -8,7 +8,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { Voice } from "../quiet";
-import { hostCounts, runActive, runLook, shortRun, taskName } from "../run/states";
+import { hostCounts, runActive, runAsker, runHosts, runLook, runTitle, shortRun } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
 import { Took } from "../components/Took";
@@ -42,7 +42,7 @@ function useRunList(filter: RunFilter, enabled = true) {
 }
 
 export function Runs() {
-  const { openRun, hosts } = useShell();
+  const { openRun, hosts, me } = useShell();
   const [params, setParams] = useSearchParams();
   const view = Object.hasOwn(views, params.get("view") ?? "") ? params.get("view")! : "all";
   const host = params.get("host") ?? "";
@@ -146,6 +146,7 @@ export function Runs() {
               <th>Run</th>
               <th>Result</th>
               <th>Hosts</th>
+              <th>Asked by</th>
               <th>Started</th>
               <th>Took</th>
             </tr>
@@ -156,7 +157,9 @@ export function Runs() {
               return (
                 <tr key={run.id} className={run.state === "PendingApproval" ? "needs" : undefined}>
                   <td>
-                    {taskName(run.task)}
+                    <div className="run-title mono" title={run.title && visible(run.title)}>
+                      {runTitle(run)}
+                    </div>
                     <div>
                       <Link className="run-id small mono" to={`/runs/${run.id}`} title={run.id}>
                         {shortRun(run.id)}
@@ -166,7 +169,11 @@ export function Runs() {
                   <td>
                     <Lamp state={state.lamp} label={state.label} />
                   </td>
-                  <td className="small">{hostCounts(run.targets)}</td>
+                  <td className="small">
+                    {runHosts(run)}
+                    <div className="muted">{hostCounts(run.targets)}</div>
+                  </td>
+                  <td className="small">{runAsker(run, me.id)}</td>
                   <td className="small muted"><Ago at={run.createdAt} /></td>
                   <td className="small muted">
                     <Took startedAt={run.startedAt} finishedAt={run.finishedAt} state={run.state} />

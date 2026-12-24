@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,7 +211,7 @@ func (i *installation) register(r *replica, token string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply, err := r.gateway.Register(context.Background(), raw, agentgateway.ClientCert{})
+	reply, err := r.gateway.Register(context.Background(), raw, agentgateway.ClientCert{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,6 +338,46 @@ func (i *installation) request(r *replica, enrol func(hostID string) string) (st
 	return string(host.Metadata.ID), command
 }
 
+// cancel cancels the Operation of request.
+func (i *installation) cancel(r *replica, request resource.AgentCommand) {
+	i.t.Helper()
+	n, err := r.stores.Operations.(resource.CapabilityRepository).AddCancelCommands(context.Background(), request.WorkspaceID,
+		request.OperationID, time.Now().UTC(), 5*time.Minute)
+	if err != nil || n != 1 {
+		i.t.Fatalf("cancel commands = %d, %v", n, err)
+	}
+}
+
+// requestAgain dispatches the task of request in a new Operation.
+func (i *installation) requestAgain(r *replica, request resource.AgentCommand) resource.AgentCommand {
+	t, ctx, now := i.t, context.Background(), time.Now().UTC()
+	t.Helper()
+	first, err := r.stores.Operations.GetOperation(ctx, request.WorkspaceID, request.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, first.Spec, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.stores.Operations.CreateOperation(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	expected := op.Revision
+	if err := op.Start(now); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.stores.Operations.UpdateOperation(ctx, op, expected); err != nil {
+		t.Fatal(err)
+	}
+	request.CommandID, request.AgentOperationID, request.OperationID = "cmd-request-0002", "op-request-0002", op.ID
+	request.CreatedAt, request.ExpiresAt, request.ResultDueAt = now, now.Add(5*time.Minute), now.Add(10*time.Minute)
+	if err := r.stores.Operations.(resource.CapabilityRepository).DispatchCapabilityTarget(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	return request
+}
+
 func (i *installation) requestTask() resource.TaskSpec {
 	if i.task != nil {
 		return *i.task
@@ -440,6 +481,29 @@ func deliveryContract(t *testing.T, install func(t *testing.T) *installation) {
 		}
 		again.delivery.Ack()
 		expect(t, r, a, second).delivery.Ack()
+	})
+
+	t.Run("a cancel goes first with the database engine, in creation order with a broker", func(t *testing.T) {
+		i := install(t)
+		r := i.start(options{})
+		var a string
+		_, request := i.request(r, func(hostID string) string { a = i.register(r, i.hostToken(r, hostID)); return a })
+		expect(t, r, a, request.CommandID).delivery.Ack()
+		stuck := queueAck(t, r, a, "op-0000000001", time.Minute)
+		expect(t, r, a, stuck).delivery.Nack()
+		i.cancel(r, request)
+		want := []agentv1.CommandType{agentv1.CommandOperationCancel, agentv1.CommandResultAck}
+		if i.broker != nil {
+			slices.Reverse(want)
+		}
+		for _, kind := range want {
+			got, ok := next(t, r, a, 10*time.Second)
+			if !ok || got.command.Type != kind {
+				t.Fatalf("next command = %q (got one: %v), want %q", got.command.Type, ok, kind)
+			}
+			got.delivery.Ack()
+		}
+		none(t, r, a)
 	})
 
 	t.Run("a revoked or lease-expired agent receives nothing", func(t *testing.T) {

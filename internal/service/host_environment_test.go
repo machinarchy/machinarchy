@@ -72,13 +72,13 @@ func TestHostEnvironments(t *testing.T) {
 	if err = f.stores.Environments.DeleteEnvironment(ctx, f.owner.WorkspaceID, defaultID); !errors.Is(err, domain.ErrDefaultEnvironment) {
 		t.Fatalf("delete default = %v", err)
 	}
-	renamed := &domain.Environment{ID: defaultID, WorkspaceID: f.owner.WorkspaceID, Name: "dev"}
-	if err = f.stores.Environments.UpdateEnvironment(ctx, renamed); !errors.Is(err, domain.ErrDefaultEnvironment) {
+	renamed := domain.EnvironmentChange{ID: defaultID, WorkspaceID: f.owner.WorkspaceID, Name: "dev"}
+	if _, err = f.stores.Environments.UpdateEnvironment(ctx, renamed); !errors.Is(err, domain.ErrDefaultEnvironment) {
 		t.Fatalf("rename default = %v", err)
 	}
 	renamed.Name = "Default"
 	renamed.Description = "shared"
-	if err = f.stores.Environments.UpdateEnvironment(ctx, renamed); err != nil {
+	if _, err = f.stores.Environments.UpdateEnvironment(ctx, renamed); err != nil {
 		t.Fatalf("re-describe default = %v", err)
 	}
 }

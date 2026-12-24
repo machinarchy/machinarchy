@@ -110,12 +110,13 @@ type CapabilityRepository interface {
 	// otherwise.
 	DispatchCapabilityTarget(ctx context.Context, command AgentCommand) error
 	// AddCancelCommands records a cancel command for every Running target
-	// of a capability Operation that has a request command.
+	// of a capability Operation that has a request command. It is created
+	// after that request and expires after it, whatever now is.
 	AddCancelCommands(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID, now time.Time, lifetime time.Duration) (int, error)
 	// ListUnsettledAgentCommands returns undelivered commands that must not
 	// be delivered any more: expired, sent MaxAgentSends times with the last
-	// send unacknowledged for AgentAckTimeout, or a request whose host
-	// binding is no longer current.
+	// send unacknowledged for AgentAckTimeout, or a request or catalog.install
+	// for which BindingCurrent is false.
 	ListUnsettledAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
 	// SettleAgentCommand moves such a command to state (an acknowledgement
 	// row is deleted). false means it was delivered or sent again meanwhile.
@@ -126,8 +127,9 @@ type CapabilityRepository interface {
 	// still Running after its ResultDueAt.
 	ListOverdueCapabilityTargets(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
 	// BindingCurrent reports whether the command's host binding is still the
-	// host's current one and its agent is not revoked. A command without an
-	// epoch is always current.
+	// host's current one and its agent is not revoked. A catalog.install is
+	// current while its catalog awaits it and the host is bound to its agent.
+	// Any other command without an epoch is always current.
 	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
 	// StoreAgentResult stores an agent's result for the command's target,
 	// with the host facts or package inventory it reported if any, in one
@@ -140,7 +142,8 @@ type CapabilityRepository interface {
 
 // AgentDeliveryRepository is what the gateway and the delivery engines need
 // of the command rows (ADR-082). Commands and acknowledgements form one queue
-// per agent, ordered by creation time.
+// per agent, ordered by creation time; ClaimNextAgentCommand takes cancels
+// first.
 type AgentDeliveryRepository interface {
 	// GetQueuedAgentCommand returns agentID's undelivered command or
 	// acknowledgement id, or ErrAgentCommandNotFound.
@@ -161,9 +164,10 @@ type AgentDeliveryRepository interface {
 	// AddResultAck queues an acknowledgement.
 	AddResultAck(ctx context.Context, ack AgentCommand) error
 
-	// ClaimNextAgentCommand claims, for replica until until, the head of
-	// agentID's queue: its oldest pending, unexpired command. ok is false
-	// when there is none or it is claimed.
+	// ClaimNextAgentCommand claims, for replica until until, agentID's next
+	// pending, unexpired command: a cancel whose own request is no longer
+	// pending, the one with the fewest sends first, else the oldest command.
+	// ok is false when there is none or any command of the agent is claimed.
 	ClaimNextAgentCommand(ctx context.Context, agentID, replica string, now, until time.Time) (id string, ok bool, err error)
 	// ReleaseAgentClaim gives up replica's claim on id.
 	ReleaseAgentClaim(ctx context.Context, id, replica string) error

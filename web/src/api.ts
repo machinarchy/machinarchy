@@ -76,6 +76,12 @@ export interface Me {
   role?: string;
 }
 
+/** What a password change left of the caller's API tokens. */
+export interface PasswordChange {
+  revokedTokens: number;
+  liveTokens: number;
+}
+
 export interface AccessProfile {
   id: string;
   name: string;
@@ -168,7 +174,16 @@ export interface OperationSummary {
   startedAt?: string;
   finishedAt?: string;
   /** Who asked for it. */
-  createdBy?: { userId?: number };
+  createdBy?: { userId?: number; apiTokenId?: number };
+  /** Their name, sent only to who may know it. */
+  createdByName?: string;
+  /** Set on a run a schedule started. */
+  scheduleId?: string;
+  /** The command, cut when long; titleHidden says there is one this person may not see. */
+  title?: string;
+  titleHidden?: boolean;
+  /** The template that built the run. */
+  template?: { id: string; name: string; revision: number };
   /** How many of the run's hosts are in each state. */
   targets: Record<string, number>;
 }
@@ -683,6 +698,9 @@ export const api = {
       body: JSON.stringify(login.includes("@") ? { email: login, password } : { username: login, password }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
+  /** Ends every login session of the caller, this one included. */
+  changePassword: (currentPassword: string, newPassword: string, revokeTokens: boolean) =>
+    request<PasswordChange>("/api/v1/me/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword, revokeTokens }) }),
   environments: async () => {
     const found = await request<Environment[] | { items: Environment[] }>("/api/v1/environments");
     return Array.isArray(found) ? found : found.items;
@@ -715,8 +733,9 @@ export const api = {
   },
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
-  submitRun: (body: unknown) =>
-    request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
+  /** The key names the run: sent again with the same key it does not run twice. */
+  submitRun: (body: unknown, key: string) =>
+    request<Operation>("/api/v1/managed/operations", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.

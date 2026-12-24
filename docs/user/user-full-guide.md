@@ -11,30 +11,51 @@ terminal for the server (step 2) and one for everything else. Replace
 `machinarchy` with `go run ./cmd/machinarchy` if you have not installed it
 ([install](../../README.md#install-the-cli)).
 
+You need Docker for the lab, and Go, Node.js and Git for the server
+([versions](../developer/prerequisites.md)).
+
 ## 1. Start the lab servers
 
 ```sh
 make ssh-servers-up
 ```
 
+The first start asks you to choose a password for the lab user.
+
 ## 2. Start Machinarchy
 
-```sh
-cp .env.example .env
-make run-monolith
-```
-
-Set `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` in `.env` before the first start; it
-creates the owner account (`admin`). The server listens on
-`http://localhost:8080`.
-
-The lab servers listen on loopback ports 2221-2223, which the controller
-refuses by default. Add these to `.env` before the first start, or `hosts add`
-is rejected because the target is not permitted by the network policy:
+Write the settings before the first start:
 
 ```sh
+install -m 600 .env.example .env
+make executors >> .env
+cat >> .env <<EOF
+MACHINARCHY_SESSION_SIGNING_KEY=$(openssl rand -hex 32)
+MACHINARCHY_ENCRYPTION_SECRET=$(openssl rand -hex 32)
+MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
+MACHINARCHY_EXECUTION_ENABLED=true
+MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS='uptime,hostname,cat /etc/os-release,sleep {int}'
 MACHINARCHY_SSH_ALLOW_LOOPBACK=true
 MACHINARCHY_SSH_ALLOWED_PORTS=2221,2222,2223
+EOF
+```
+
+- `make executors` downloads the small program that runs commands on a host.
+- A new server runs nothing until execution is on. The list holds the commands
+  of this guide; how to allow more:
+  [execution policy](../operator/settings.md#execution-policy).
+- The lab servers listen on loopback ports 2221-2223, which the server refuses
+  by default.
+
+The allowed programs and ports are read once, for a new database. If you started
+the server before, change them with `machinarchy runtime-config`.
+
+Print the password of the owner account (`admin`) and start the server. It
+listens on `http://localhost:8080`:
+
+```sh
+grep ADMIN_PASSWORD .env | tail -1
+make web run-monolith
 ```
 
 ## 3. Sign in and create an environment
@@ -75,13 +96,14 @@ machinarchy hosts add ssh-password 127.0.0.1:2221 --access lab-pw --tag tier=web
 machinarchy hosts add ssh-hostcheck 127.0.0.1:2223 --access lab-pw --tag tier=db
 machinarchy hosts
 machinarchy hosts show ssh-key
-machinarchy hosts trust ssh-key
 ```
 
-`hosts add` registers the host and waits for the server to see its SSH key.
-`hosts trust` shows its keys; compare each with the key on the machine and type
-`yes` to trust it, press Enter to leave it out, or type `no` to trust nothing. `--yes` never answers this. Repeat `hosts trust` for the other two hosts. For a lab only, an access entry created with
-`--host-key-policy tofu` trusts the first key it sees.
+`hosts add` registers the host, waits for the server to see its SSH keys and
+shows them. Compare each with the key on the machine and type `yes` to trust it,
+press Enter to leave it out, or type `no` to trust nothing. `--yes` never answers
+this. If you left the keys for later, `machinarchy hosts trust ssh-key` asks
+again. For a lab only, an access entry created with `--host-key-policy tofu`
+trusts the first key it sees.
 
 ## 6. Run commands
 
@@ -113,15 +135,16 @@ machinarchy schedules show uptime
 ## 7. Long runs, cancel, retry
 
 ```sh
-machinarchy run --on all --detach -- sleep 120
+machinarchy run --on all --detach --timeout 5m -- sleep 120
 machinarchy run
 machinarchy run r-1a2b3c4d --follow
 machinarchy run r-1a2b3c4d --cancel
-machinarchy run r-1a2b3c4d --retry-failed
+machinarchy run r-1a2b3c4d --retry-failed --include-cancelled
 machinarchy run r-1a2b3c4d --host ssh-key --follow
 ```
 
-Use the run ID printed by the first command (`r-` and 8 characters). Ctrl+C
+Use the run ID printed by the first command (`r-` and 8 characters). A host gets
+60 seconds unless `--timeout` says more. Ctrl+C
 while watching only stops the watching; the run keeps going.
 
 ## 8. A key changes

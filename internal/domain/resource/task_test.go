@@ -181,6 +181,34 @@ func TestExecutorPrepareTask(t *testing.T) {
 	}
 }
 
+// A Host allows a configuration task per item, so its bare name allows nothing:
+// a new submission is refused and says what to do. An input stored before that
+// rule stays readable, so a run that waits or was approved is not lost.
+func TestExecutorPrepareRefusesConfigurationTasks(t *testing.T) {
+	profile, err := NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"config.observe", "config.apply", "config.apply file /etc/myapp/", "config.observe service nginx.service"} {
+		input, err := json.Marshal(PrepareInput{Profile: profile, Allow: []string{"executor.probe", name}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = TaskSpec{Name: TaskExecutorPrepare, Input: input}.Normalized()
+		if !errors.Is(err, ErrInvalidResource) || !strings.Contains(err.Error(), "assignments allow-list") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	stored := TaskSpec{Name: TaskExecutorPrepare, TimeoutSeconds: 300,
+		Input: json.RawMessage(`{"profile":"` + string(profile) + `","allow":["config.apply","executor.probe"]}`)}
+	if err := stored.validate(0, nil); err != nil {
+		t.Errorf("stored: %v", err)
+	}
+	if input, err := stored.PrepareInput(); err != nil || len(input.Allow) != 2 {
+		t.Errorf("stored input: %+v, %v", input, err)
+	}
+}
+
 // Configuration tasks are the controller's own, take a configv1.TaskInput and
 // are bounded by what both transports carry (ADR-078 §2).
 func TestConfigurationTasks(t *testing.T) {

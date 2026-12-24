@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -154,6 +155,94 @@ func testEnvironmentDeleteRacesHost(t *testing.T, f *fixture) {
 	}
 	if err := <-done; !errors.Is(err, domain.ErrEnvironmentInUse) {
 		t.Fatalf("DeleteEnvironment after a Host appeared = %v, want ErrEnvironmentInUse", err)
+	}
+}
+
+// The protection is judged against the stored row: without the right to
+// unprotect it stays, and so does everything else of a refused change.
+func testEnvironmentUnprotect(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	ws := f.newWorkspace(t, "unprotect")
+	env := &domain.Environment{WorkspaceID: ws, Name: "guarded", Protected: true}
+	if err := f.stores.Environments.CreateEnvironment(ctx, env); err != nil {
+		t.Fatal(err)
+	}
+	yes, no := true, false
+	for _, step := range []struct {
+		what      string
+		change    domain.EnvironmentChange
+		err       error
+		protected bool
+		text      string
+	}{
+		{"unprotect without the right", domain.EnvironmentChange{Description: "a", Protected: &no}, domain.ErrEnvironmentUnprotectOwnerOnly, true, ""},
+		{"field left out", domain.EnvironmentChange{Description: "b"}, nil, true, "b"},
+		{"field left out by an owner", domain.EnvironmentChange{Description: "c", MayUnprotect: true}, nil, true, "c"},
+		{"unprotect with the right", domain.EnvironmentChange{Description: "d", Protected: &no, MayUnprotect: true}, nil, false, "d"},
+		{"false on an open one", domain.EnvironmentChange{Description: "e", Protected: &no}, nil, false, "e"},
+		{"protect without the right", domain.EnvironmentChange{Description: "f", Protected: &yes}, nil, true, "f"},
+	} {
+		step.change.ID, step.change.WorkspaceID, step.change.Name = env.ID, ws, env.Name
+		answer, err := f.stores.Environments.UpdateEnvironment(ctx, step.change)
+		if !errors.Is(err, step.err) {
+			t.Fatalf("%s = %v, want %v", step.what, err, step.err)
+		}
+		stored, err := f.stores.Environments.GetEnvironmentByID(ctx, ws, env.ID)
+		if err != nil || stored.Protected != step.protected || stored.Description != step.text {
+			t.Errorf("%s: stored %+v, %v", step.what, stored, err)
+		}
+		if step.err == nil && !reflect.DeepEqual(answer, stored) {
+			t.Errorf("%s: answered %+v, stored %+v", step.what, answer, stored)
+		}
+	}
+	if got := actionEvents(t, f, ws, domain.AuditEnvironmentProtection); len(got) != 2 {
+		t.Errorf("protection events = %d, want 2: only the changes that were made", len(got))
+	}
+}
+
+// A change that starts while a protection is not committed yet waits for it.
+func testEnvironmentProtectRacesChange(t *testing.T, f *fixture) {
+	if f.engine == "sqlite" {
+		t.Skip("one writer at a time on SQLite: there is no gap between the read and the write")
+	}
+	ctx := context.Background()
+	ws := f.newWorkspace(t, "protect-race")
+	no := false
+	for name, tc := range map[string]struct {
+		protected *bool
+		want      error
+	}{"field left out": {nil, nil}, "false": {&no, domain.ErrEnvironmentUnprotectOwnerOnly}} {
+		env := &domain.Environment{WorkspaceID: ws, Name: name}
+		if err := f.stores.Environments.CreateEnvironment(ctx, env); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := f.stores.DB.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `UPDATE environments SET protected = TRUE WHERE id = $1`, env.ID); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.stores.Environments.UpdateEnvironment(ctx, domain.EnvironmentChange{ID: env.ID, WorkspaceID: ws, Name: name, Description: "new text", Protected: tc.protected})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			t.Fatalf("%s: UpdateEnvironment returned before the protection committed: %v", name, err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !errors.Is(err, tc.want) {
+			t.Errorf("%s: UpdateEnvironment = %v, want %v", name, err, tc.want)
+		}
+		if got, err := f.stores.Environments.GetEnvironmentByID(ctx, ws, env.ID); err != nil || !got.Protected {
+			t.Errorf("%s: environment afterwards = %+v, %v; want it protected", name, got, err)
+		}
 	}
 }
 

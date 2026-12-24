@@ -31,7 +31,7 @@ func TestSeparateMetricsListenerServesEveryMetric(t *testing.T) {
 
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development,
-		OperatorToken: sessionKeyA, SessionTTL: time.Hour,
+		SessionSigningKey: sessionKeyA, SessionTTL: time.Hour,
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: newDBPath(t), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},

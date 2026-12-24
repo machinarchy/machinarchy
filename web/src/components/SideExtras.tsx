@@ -5,9 +5,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, type Host, type OperationSummary } from "../api";
 import { useQuiet } from "../quiet";
-import { taskName } from "../run/states";
+import { runTitle } from "../run/states";
 import type { LampState } from "../status";
-import { visible } from "../visible";
 import { Rivet } from "./Rivet";
 
 interface Props {
@@ -61,7 +60,7 @@ function RunningNow({ run, closed }: { run: OperationSummary; closed: boolean })
   const of = (kind: string) => counts.find(([k]) => k === kind)![1];
   const total = counts.reduce((n, [, count]) => n + count, 0);
   const done = total - of("working") - of("pending");
-  const kind = visible(taskName(run.task));
+  const kind = runTitle(run);
   const hosts = `${done} of ${total} ${total === 1 ? "host" : "hosts"} done`;
   const failed = of("danger") ? `, ${of("danger")} failed` : "";
   const label = `Running now: ${kind}, ${hosts}${failed}`;

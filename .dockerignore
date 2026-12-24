@@ -7,6 +7,9 @@
 !cmd/
 !internal/
 !pkg/
+!deployments/production/embed.go
+!deployments/production/*.yml
+!deployments/production/server.env
 !docs/embed.go
 !docs/api/swagger.json
 !docs/brand/tokens.css

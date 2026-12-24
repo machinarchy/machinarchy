@@ -228,8 +228,10 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 `exec.run` allows any command as root and the controller does not submit it as
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
-(`config.apply file /etc/myapp/`, see the agent repository's systemd guide).
-`hosts prepare` cannot write such lines and replaces the list on every run.
+(`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
+`machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
+`hosts prepare` cannot write such lines, refuses the bare names `config.observe`
+and `config.apply`, and replaces the list on every run: add the lines after it.
 
 #### Preparing an SSH host
 
@@ -520,12 +522,14 @@ one Operation per scheduled time (ADR-073, ADR-074 §5). Manage them with `machi
 
 ## Run output retention
 
-Finished runs keep their captured output (stdout/stderr, encrypted) forever by
-default. Output can contain secrets a command printed, so you can expire it
-(ADR-066):
+Output can contain secrets a command printed, so it can be cleared before the
+run itself is deleted (ADR-066). A database created by a release after 0.53.0
+clears it after 30 days by default; an older database keeps it until you set an
+age (ADR-119):
 
-- `MACHINARCHY_RUN_OUTPUT_RETENTION` (for example `720h`; minimum `24h`; empty
-  or `0` = keep forever, the default). A Control Manager sweep (every 10
+- `MACHINARCHY_RUN_OUTPUT_RETENTION` (for example `720h`; minimum `24h`; `0` =
+  keep it as long as the run; empty = the default of the database, which is
+  logged at start). A Control Manager sweep (every 10
   minutes, idempotent, safe with several replicas) clears the output of runs
   that finished longer ago than this.
 - Only finished runs are touched. The run, its state, each target's state, exit
@@ -538,5 +542,37 @@ default. Output can contain secrets a command printed, so you can expire it
 - Export before output expires: `machinarchy run ID --export FILE` or
   `GET /api/v1/managed/operations/{id}/export` (execute permission; audited as
   `operation.exported`; finished runs only).
-- Deleting the Operation rows themselves, and the argument list of an old run,
-  are not covered.
+- The argument list of a run stays until the run itself is deleted, see below.
+
+## How long finished work is kept
+
+Finished work is deleted for good after a set age, counted from its end
+(ADR-119). A Control Manager sweep does it every 10 minutes:
+
+| Setting | Default | What it deletes |
+|---|---|---|
+| `MACHINARCHY_QUIET_CHECK_RETENTION` | `168h` (7 days) | Drift checks that found every item compliant, and refused checks |
+| `MACHINARCHY_RUN_RETENTION` | `8760h` (1 year) | Finished runs that belong to no plan, rollout or workflow run |
+| `MACHINARCHY_CHANGE_RETENTION` | `8760h` (1 year) | Applies, rollouts, workflow runs, plans a person asked for, and drift checks that found drift or an error |
+
+- Give hours (`2160h` is 90 days). `0` keeps the group for ever; the minimum is
+  `24h`. Set the same values on every server.
+- **Never deleted:** anything unfinished or waiting for approval; the latest
+  check of each assignment and the latest one that ended; the latest finished
+  apply of each assignment with its plan; the latest ended run of each schedule.
+- A plan goes together with its check, applies, rollouts and all their runs. A
+  plan that a workflow run used goes after that workflow run.
+- What a check found is recorded when it ends. A check from before this was
+  recorded counts as one that found something.
+- Audit events stay and keep the ID. Asking for a deleted run answers that there
+  is no such run and that finished work is deleted after its retention; the
+  server does not remember which IDs existed.
+- Export what you need longer: `machinarchy run ID --export FILE`.
+- Each batch writes one audit event per workspace, `retention.work_deleted`
+  (kind, counts and the cutoff), and counts in `machinarchy_work_deleted_total`
+  (by `what`); failed passes count in `machinarchy_work_retention_failures_total`
+  and are repeated. With several servers, one of them sweeps at a time.
+- What a pass kept, for example because somebody worked with it, is looked at
+  again within a day.
+- The database file does not shrink by itself, see
+  [disk space](maintenance.md#disk-space-after-old-work-is-deleted).

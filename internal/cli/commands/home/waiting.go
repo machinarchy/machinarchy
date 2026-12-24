@@ -17,7 +17,7 @@ func addWaiting(ctx context.Context, client api.Client, userID int, doc *homeDoc
 	}
 	for _, run := range page.Items {
 		if run.CreatedBy != nil && run.CreatedBy.UserID != userID {
-			doc.Waiting = append(doc.Waiting, homeRun{ID: run.ID, State: run.State, Targets: run.Targets, CreatedAt: run.CreatedAt})
+			doc.Waiting = append(doc.Waiting, homeRunOf(run))
 		}
 	}
 	doc.MoreWaiting = page.NextCursor != ""

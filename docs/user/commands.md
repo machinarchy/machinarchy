@@ -26,15 +26,15 @@ Session ends in 21 h
 Hosts      12 ready · 1 waiting for key approval · 1 cannot connect
            web-14  waiting for key approval
            web-09  cannot connect
-Last runs  r-4k2p9x1a  ✔ 14 ok            2 min ago
-           r-8d1q0b7c  ⚠ 11 ok, 3 failed  1 h ago
+Last runs  r-4k2p9x1a  ✔ 14 ok            2 min ago  systemctl restart nginx
+           r-8d1q0b7c  ⚠ 11 ok, 3 failed  1 h ago  df -h /var
 
   Next:  machinarchy hosts trust web-14
 ```
 
 The next step is the most urgent one: `hosts show NAME` for a changed host key, then `hosts trust NAME`, then `hosts show NAME` for a host that cannot connect, then `hosts add` when there are no hosts, otherwise an example `run --on TAG -- uptime` using a real tag of your hosts (or `--on all`). Not signed in, an expired or refused credential, and an unreachable server each get their own short screen. With `--plain` or a non-UTF-8 terminal the symbols become words (`OK`, `WARN`) and the flavour line is dropped.
 
-`machinarchy -o json` prints the same facts as one document with a `state` of `not_signed_in`, `expired`, `unreachable`, `no_hosts`, `attention` or `ok`, plus `hosts`, `runs` and `next`. The role is shown for a login session (`owner`) or when the saved token has one; the session end comes from the saved credential, not the server. Exit code: 0 when signed in, 3 when not signed in or the credential is expired or refused, 4 when the server cannot be reached. "Last runs" does not show the command text (that would need one request per run).
+`machinarchy -o json` prints the same facts as one document with a `state` of `not_signed_in`, `expired`, `unreachable`, `no_hosts`, `attention` or `ok`, plus `hosts`, `runs` and `next`. The role is shown for a login session (`owner`) or when the saved token has one; the session end comes from the saved credential, not the server. Exit code: 0 when signed in, 3 when not signed in or the credential is expired or refused, 4 when the server cannot be reached. "Last runs" ends each line with what ran, as `machinarchy run` shows it; an older server does not say it.
 
 ## Listing hosts: selectors, env filter, output
 
@@ -79,6 +79,22 @@ go run ./cmd/machinarchy hosts show web-01 -o yaml
 The first interactive `login` on a computer prints one line on stderr pointing at `machinarchy completion --help`; it is remembered in the config (`hints:`) and never printed again, and not with `--plain` or `-q`.
 
 `machinarchy completion bash|zsh|fish|powershell` prints the completion script for your shell (listed under Advanced in `--help`). Completion offers host names (`hosts show|packages|tag|move|trust|enroll|revoke-agent|remove`), access entry names (`access show|remove`, `hosts add --access`) env names (`--env`, `envs use|remove`; `any` for `envs use`) and, for `run`, hosts and `key=value` tags for `--on` and `--except` (the last entry of a comma list), the 20 most recent run IDs, the hosts of a run for `--host`, and the known capabilities for `--do` (marked "known; the server decides") by asking the selected server with your saved credential. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. Names with spaces or control characters are never offered.
+
+## Setting up a server
+
+```sh
+machinarchy server init                                  # one question, then it starts
+machinarchy server init --dry-run --address localhost    # show the files, write nothing
+machinarchy server init --address 192.168.1.20 --yes     # no questions
+machinarchy server init --advanced                       # asks for everything people often choose
+machinarchy server init --file server.yaml               # every answer from a file
+```
+
+`server init` sets up a server **on this computer** with Docker (Linux and macOS). It is the only command that starts `docker`; everything else talks to the server's API. `--address` is `localhost` for this computer only, or the name or IP address that other computers use, and then the server has HTTPS on 443. `--port` changes the port with `localhost`, `--dir` the folder (default `machinarchy-server`), `--no-start` writes the files only.
+
+`--advanced` asks group by group, from HTTPS and the database to mail and secrets; Enter keeps what the server does by itself, `back` starts a group again, and a secret is typed without showing it or given as the path of a file. It can save the answers as `server.yaml`, without secrets. `--file` reads such a file, asks nothing and starts the server; every setting of the server can stand in it, an unknown name is refused, and after a wrong value the corrected file goes on in the same folder with the same random secrets. Its names: [Choose everything yourself](../operator/install.md#choose-everything-yourself).
+
+The password of the owner `admin` is shown once, on stdout; `-o json` prints `url`, `username`, `password` (left out when you chose it), `directory`, `caFile` and `reached` (`false` when the server runs but this computer cannot open its address). Nothing is replaced: a folder with a server or other files in it, or the data of an earlier server, ends the command with exit code 7. After a failure the same command goes on with the files that are there. A development build of the CLI has no server image and says so. What it writes, and how to back up, update and remove the server: [Install the server](../operator/install.md).
 
 ## Signing in
 
@@ -211,6 +227,8 @@ machinarchy hosts show web-01                 # status, env, address, access, co
 machinarchy hosts tag web-01 tier=web canary- # KEY=VALUE sets, KEY- removes
 machinarchy hosts remove web-01               # type the name; in a script: --confirm web-01
 machinarchy hosts import fleet.yaml --dry-run # check a YAML/CSV file of up to 100 SSH hosts; add --yes to register them (owner)
+machinarchy hosts import ~/.ssh/config        # the hosts you already have for ssh
+machinarchy hosts import inventory.ini        # the hosts of an Ansible inventory
 machinarchy hosts add web-01 --agent          # register an agent host and print its install blob (owner)
 machinarchy hosts packages web-01             # installed packages an agent host last reported
 machinarchy hosts enroll web-01 --ttl 1h --token-out web-01.blob   # also --revoke-old, --show-controller-key
@@ -222,13 +240,23 @@ machinarchy hosts revoke-agent web-01 --agent-id ID   # when the host has severa
 
 **Facts.** `hosts show` prints what the host last reported through a `system.facts` run (OS, kernel, architecture, CPUs, memory, root disk, mounted disks, network interfaces and custom facts, noting when some custom input was left out) and when it was collected, in local time, or `none reported`. In `-o json|yaml` it is the `facts` key, `null` when none are stored. Facts are observations: nothing refreshes them automatically, so check the collection time, and the host list does not include them. Disks and interfaces show `not reported` when the agent runs in a container, on a system other than Linux, or predates protocol v0.1.1; an agent lists at most 16 of each (8 addresses per interface).
 
-**Bulk import.** `hosts import FILE` (`-` reads standard input; `--format yaml|csv` when the name does not end in `.yaml`, `.yml` or `.csv`) registers up to 100 SSH hosts. YAML is a `hosts:` list of `name`, `address` and optionally `env`, `access` (an access entry name) and `tags` (a map); CSV has a header with `name`, `address` and optionally `env`, `access`, `tags` (`k=v;k2=v2`). Unknown keys or columns are refused, the file is limited to 1 MiB, and every entry is checked locally (name, `HOST[:PORT]`, tags, repeated names) and its env and access names are looked up before anything is written. The server then validates the whole file (`validateOnly`) and the per-host result is shown; only after you confirm (or `--yes`) are the hosts registered. `--dry-run` stops after that check. The import only adds: an existing name is reported as `conflict` and left alone, and hosts are independent, so a failure never rolls back another host (exit 8 when some failed, 9 when all did). If the check finds a problem the import stops with nothing written, unless `--skip-invalid` registers the hosts that passed. Binding an access entry needs the owner. It runs no command and trusts no SSH key: use `hosts trust --all-pending` afterwards. Agent hosts are not imported (`hosts add --agent`). `-o json|yaml` prints the server's result.
+**Bulk import.** `hosts import FILE` (`-` reads standard input; `--format yaml|csv|ssh-config|ansible` when the name does not tell) registers up to 100 SSH hosts. YAML is a `hosts:` list of `name`, `address` and optionally `env`, `access` (an access entry name) and `tags` (a map); CSV has a header with `name`, `address` and optionally `env`, `access`, `tags` (`k=v;k2=v2`). Unknown keys or columns are refused, the file is limited to 1 MiB, and every entry is checked locally (name, `HOST[:PORT]`, tags, repeated names) and its env and access names are looked up before anything is written. The server then validates the whole file (`validateOnly`) and the per-host result is shown; only after you confirm (or `--yes`) are the hosts registered. `--dry-run` stops after that check. The import only adds: an existing name is reported as `conflict` and left alone, and hosts are independent, so a failure never rolls back another host (exit 8 when some failed, 9 when all did). If the check finds a problem the import stops with nothing written, unless `--skip-invalid` registers the hosts that passed. Binding an access entry needs the owner. It runs no command and trusts no SSH key: use `hosts trust --all-pending` afterwards. Agent hosts are not imported (`hosts add --agent`). `-o json|yaml` prints the server's result. `--access NAME` is the access entry of every host that names none.
+
+**Import from ssh or Ansible.** `hosts import` also takes the files you already have. It shows what it leaves out and why, then the same check and question as above. It only reads files: no script is run, nothing is connected to, no private key or password is read, sent or shown. A key that the file names is printed as a hint; store it with `access add --key-file`.
+
+| | `ssh-config` | `ansible` |
+|---|---|---|
+| Chosen for | `~/.ssh/config`, a file called `ssh_config` | `.ini`; give `--format ansible` for a YAML inventory or a file without an ending |
+| Read | `Host` names, `HostName` (with `%h`), `Port`, `User`, and `Include` in the same folder or below it; as in ssh, the settings of `Host *` and other patterns count for the hosts that match | INI and YAML: host names, ranges such as `web[01:10]`, `ansible_host`, `ansible_port`, `ansible_user` of a host or its groups; a host of the group `web` gets the tag `group-web=true`, also for the groups above it |
+| Left out | patterns, `Match` blocks, hosts behind `ProxyJump` or `ProxyCommand`, second names of a host, Git services such as `github.com` | other variables, templates (`{{ }}`), values of Ansible Vault, connections other than SSH, hosts behind a jump host, `group_vars` and `host_vars`, dynamic inventories |
+
+Without `--access` it asks for an access entry once for each login that the file names; in a script the hosts get none. A host that is registered already is skipped, so you can import the same file again after it grew: with nothing new it says so and ends with exit code 0. Damage in the file ends the command with the number of the line. A file with more than 100 hosts has to be split.
 
 **Packages.** `hosts packages NAME` prints the installed packages an agent host last reported through `system.packages` (name, version, architecture), the package manager, the collection time in local time and, when some packages were left out, that the list is incomplete. It reads the stored inventory and asks nothing of the host. In `-o json|yaml` it is the `inventory` key, `null` when none is stored (SSH hosts have none). See [package inventory](../operator/observability.md#package-inventory).
 
 **Agent hosts.** `hosts add NAME --agent` (no address) reuses or creates the access entry `agents`, registers the host and issues a one-time token; `hosts enroll NAME` issues a new one later. The install blob goes to standard output only, as one base64 line holding the server URL, the controller public key and the token (shown once, valid `--ttl` 1m-24h); the instructions go to standard error and never repeat it. `--agent-url URL` puts the agent gateway's address in the blob when it differs from the server URL (also on `hosts add --agent`); `--token-out FILE` writes the blob to a new file (mode 0600, never overwrites); `--revoke-old` revokes this host's earlier unused tokens. Agents reach the controller only through its gateway (ADR-059), so there is no broker address or credential to give. The instructions give one command that downloads the agent release's `install.sh` and enrols the host; see "Installing the agent" under [enrolling a host](../operator/agents.md#enrolling-a-host). The old `--nats-url`, `--nats-creds-file` and `--remember` are removed: using one is refused (exit 2, nothing sent) and names `machinarchy hosts enroll NAME`. `hosts revoke-agent` revokes the agent identity only (the host stays, the machine is untouched); the agent is found from the host's used enrolment token, and with none, or more than one active agent, it refuses and asks for `--agent-id ID` (shown by `hosts agent-tokens` as "used by ID"). A server without an agent gateway answers "this server has no agent gateway".
 
-**Root executor.** `hosts prepare NAME... | -l TAGS --access ENTRY (--allow TASK,... | --remove)` (owner) installs, updates or removes the [root executor service](../operator/execution.md#preparing-an-ssh-host) on SSH hosts with a login that can use `sudo`. `ENTRY` must not be the host's own access entry. It shows the hosts and asks to confirm, then waits for another owner: the exit code is the one for "waiting for approval", and `run ID --approve` starts it.
+**Root executor.** `hosts prepare NAME... | -l TAGS --access ENTRY (--allow TASK,... | --remove)` (owner) installs, updates or removes the [root executor service](../operator/execution.md#preparing-an-ssh-host) on SSH hosts with a login that can use `sudo`. `ENTRY` must not be the host's own access entry. `--allow` takes no `config.observe` or `config.apply`: [those need lines of their own](#what-a-host-must-allow). It shows the hosts and asks to confirm, then waits for another owner: the exit code is the one for "waiting for approval", and `run ID --approve` starts it.
 
 Binding a host to an access entry needs the workspace owner. Hosts on an `agent` entry are reached through their enrolled agent (see [enrolling a host](../operator/agents.md#enrolling-a-host)). The older `hosts|profiles`, `create host|profile|agent-token`, `delete host|profile|agent-token`, `label host` and `trust host` commands are removed, without aliases: use `hosts`, `hosts show`, `hosts add`, `hosts remove`, `hosts tag`, `hosts trust`, `hosts enroll` and `access`.
 
@@ -299,17 +327,19 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 
 **Saying why.** `--reason "disk full, ticket 42"` records why the run was started: one line of at most 200 characters, also with `--template`. Whoever approves or reads the run sees it, in the preview, in `run ID` and in the web UI; who may not see the arguments does not see it either. It cannot be changed afterwards, and `--retry-failed` does not copy it. It is stored like the arguments and is not masked, so do not write passwords in it. The audit event records only that a reason was given. A server that predates it may refuse the run or ignore the reason; the CLI warns about the latter.
 
-**Sending again safely.** The CLI never sends a run twice by itself. `--idempotency-key KEY` (1 to 128 characters of `A-Z a-z 0-9 . _ : -`) names the submit: if the reply was lost, run the same command with the same key and you get the run already created instead of a second one. The same key with a different command, targets or reason is refused (exit 7, "Nothing ran"). A server that predates keys ignores it; the CLI then warns that sending again would run it again. Keys are yours alone and last as long as the run.
+**Sending again safely.** The CLI never sends a run twice by itself. Every run is sent under a key; when no answer came, the CLI shows it as `--idempotency-key KEY`. Run the same command with that key and you get the run already created instead of a second one. Scripts can choose the key themselves (1 to 128 characters of `A-Z a-z 0-9 . _ : -`), also for `run ID --retry-failed`. The same key with a different command, targets or reason is refused (exit 7, "Nothing ran"). A server that predates keys ignores it; the CLI then warns that sending again would run it again. Keys are yours alone and last as long as the run.
 
 **Retrying a host (`--retry`).** `--retry N` (2 to 5, the first try included) says the program is safe to run again, also if a try may already have started or finished; without it a host is tried once. A host is tried again after a refused or failed connection, a busy connector, a timeout or a non-zero exit, never after a host key or authentication failure, a changed host, a disabled access profile or a cancel. `--retry-backoff DURATION` is the wait before the second try (default 5s, at most 5m); it doubles after that, up to 5m. The wait keeps the host's `--concurrency` slot, `--timeout` applies to each try, and the output kept is the last try's; `run ID --host NAME` ends with the number of tries. It does not work with `--detach`, a `--timeout` above 15 minutes or `--do`, and a restart of the controller ends the run without further tries. A server that predates it runs the program once, and the CLI warns. `--retry-failed` does not carry it over: it is a new run, and each of its hosts is tried once.
 
-**Export.** `run ID --export FILE` saves a finished run with the output the server still holds as indented JSON (`-` prints it instead). The file is new and readable only by you; an existing file is kept unless you add `--force`. Only people who may execute runs can export, because output can contain secrets; each export is an audit event (`operation.exported`, no output in it). A run that has not finished answers with a conflict. Output cleared by retention (`MACHINARCHY_RUN_OUTPUT_RETENTION`, ADR-066) is exported as expired (`outputExpired`), so export before it expires.
+**Export.** `run ID --export FILE` saves a finished run with the output the server still holds as indented JSON (`-` prints it instead). The file is new and readable only by you; an existing file is kept unless you add `--force`. Only people who may execute runs can export, because output can contain secrets; each export is an audit event (`operation.exported`, no output in it). A run that has not finished answers with a conflict. Output cleared by retention (`MACHINARCHY_RUN_OUTPUT_RETENTION`, ADR-066) is exported as expired (`outputExpired`), so export before it expires. The run itself is deleted after a year by default, see [how long finished work is kept](../operator/execution.md#how-long-finished-work-is-kept).
 
 **Approval.** A server can hold broad or destructive runs for a second person (`MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`, `MACHINARCHY_RUN_APPROVAL_PROGRAMS`; off by default, see [run approval](../operator/execution.md#run-approval)). This covers programs and capabilities (`--do`); the approver also sees a capability's input. `run` then prints that the run waits, prints only its ID with `-q`, does not watch it, and exits 10. An **owner other than the person who started it** decides with `run ID --approve` or `run ID --reject`: the command and the hosts are shown and you confirm (`--yes` in a script). Approving queues the run as submitted; rejecting cancels it and nothing runs. A run nobody decides is cancelled when its window closes. The person who started a run can still cancel it with `--cancel`.
 
-**Retry and cancel.** `--retry-failed` starts a **new** run (new ID) of the same command on the hosts of run ID that failed or timed out. Hosts whose outcome is unknown (`Lost`, `Interrupted`) and hosts that were cancelled are skipped and listed, because the command may already have run there; `--include-unknown` and `--include-cancelled` add them with a warning. The preview, confirmation and protected-env rules apply as for any run, and the old run is not changed. The new run records the run it retries: `retryOf` in its JSON and `retry_of` in its audit event. The server accepts that link only for hosts of a finished run that did not succeed there, with the same program or capability input; an older server starts the run without it, and the CLI warns. The command is read from the old run, which only operators and owners can see. `--cancel` asks the controller to cancel and then follows the run to its end (or returns at once with `--no-wait`). Who may cancel: the person who started the run, while they hold the right to run commands in some environment, or anyone with that right in the environment of every host the run has now; so a member who is operator in staging only can cancel their own staging run but not a run that also covers production. A member without that right in the workspace role sees the run without its arguments and output. The same holds for pausing and aborting a workflow run; resuming one needs the right in the environment of every host with steps left, and having started it is not enough. A cancel is a request: the CLI never says a run "stopped" before the controller reports the final state; a host that finished first keeps its result, and a host that could not be reached while cancelling is flagged ("the command may still be running there").
+**Retry and cancel.** `--retry-failed` starts a **new** run (new ID) of the same command on the hosts of run ID that failed or timed out. Hosts whose outcome is unknown (`Lost`, `Interrupted`) and hosts that were cancelled are skipped and listed, because the command may already have run there; `--include-unknown` and `--include-cancelled` add them with a warning. The preview, confirmation and protected-env rules apply as for any run, and the old run is not changed. The new run records the run it retries: `retryOf` in its JSON and `retry_of` in its audit event. The server accepts that link only for hosts of a finished run that did not succeed there, with the same program or capability input, and only from someone who may see that run's arguments; an older server starts the run without it, and the CLI warns. The command is read from the old run, which only operators and owners can see. `--cancel` asks the controller to cancel and then follows the run to its end (or returns at once with `--no-wait`). Who may cancel: the person who started the run, while they hold the right to run commands in some environment, or anyone with that right in the environment of every host the run has now; so a member who is operator in staging only can cancel their own staging run but not a run that also covers production. A member without that right in the workspace role sees the run without its arguments and output. The same holds for pausing and aborting a workflow run; resuming one needs the right in the environment of every host with steps left, and having started it is not enough. A cancel is a request: the CLI never says a run "stopped" before the controller reports the final state; a host that finished first keeps its result, and a host that could not be reached while cancelling is flagged ("the command may still be running there").
 
 **Capabilities.** On agent hosts, `--do NAME [KEY=VALUE...]` calls one of the agent's capabilities instead of a program (`system.facts` and the privileged [`executor.probe`](../operator/execution.md#privileged-tasks), both without inputs, also work on SSH hosts). The inputs are text and are sent unchanged as one JSON object; `--input-json '{...}'` is for values that are not text (not together with `KEY=VALUE`). The known capabilities are `runtime.info`, `system.facts`, `service.status`, `service.control` and `system.packages`; the server decides what it accepts and the CLI changes no name or value. A program on an agent host is refused by the server, and the CLI points at `--do`.
+
+**The list of runs.** `machinarchy run` shows what ran, who asked, when, how long it took (`so far` for a run that goes on) and the result. What ran is the template's name, or the command, cut at 60 characters; `-o json` has `title` with up to 200, and `template`. Control characters are spelled out as `\u{1b}`. A caller who may not see the arguments of a run gets `(hidden)` and `titleHidden` instead of the command, but still a template's name. The person's name is sent only to an owner's login session, and to the person who asked; others see `user ID`. With a server that predates this the CLI reads each listed run on its own.
 
 **IDs.** A run is shown as `r-` and the first 8 characters of its ID. Any unique prefix of at least 6 characters works, with or without `r-`; it is looked up among the 500 most recent runs. Readers can list runs and see states and exit codes but not the command (`(hidden)`) or the output.
 
@@ -337,6 +367,14 @@ machinarchy templates create restart --file restart.yaml
 machinarchy run --template restart --param unit=sshd --on tier=web
 ```
 
+A run that worked can be saved without writing a file:
+
+```sh
+machinarchy templates create restart-nginx --from-run r-4k2p9x1a
+```
+
+It shows the template and asks (`--yes` skips the question). The time limit, hosts at once and retry of the run are kept. Every argument becomes a fixed `value`, saved as it is, so do not save a run whose arguments hold a secret. The run's hosts are saved as the default target only with `--with-hosts`. It refuses a run that is not a program, one whose command is hidden from you, one with an argument that looks masked (`***`), and one that came from a template, which it names. A detached run is saved without `--detach`: add it when you run the template.
+
 Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
 
 | Command | Does | Needs |
@@ -344,6 +382,7 @@ Each entry of `args` is exactly one argument: a fixed `value` or a `param` of ty
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |
 | `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
 | `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
+| `templates create NAME --from-run ID` | Saves the program of a run as a template (asks first; `--with-hosts`, `--yes`); nothing runs | `runs:execute` |
 | `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
 | `run --template NAME [--param K=V]...` | Shows the command and hosts, asks, and runs it (`--revision`, `--timeout`, `--concurrency`, `--retry`, `--detach`) | `runs:execute` |
 
@@ -395,6 +434,7 @@ machinarchy assignments show web-motd
 machinarchy assignments update web-motd --revision 2       # what you do not name stays
 machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
 machinarchy assignments delete web-motd
+machinarchy assignments allow-list web-motd                # the lines each host must allow first
 machinarchy assignments plan web-motd                      # observe the hosts; changes none
 machinarchy assignments plan --id PLAN-ID                  # read it again
 machinarchy assignments plans web-motd                     # list its plans
@@ -431,6 +471,26 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 
 **Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
 
+### What a host must allow
+
+A host checks and changes nothing that its own list, `/etc/machinarchy/executor/allow`, does not name. The server cannot change that list for a configuration, so somebody with root on the host adds the lines. `machinarchy assignments allow-list NAME` prints them:
+
+```console
+$ machinarchy assignments allow-list web-motd
+Assignment web-motd, revision 1, matches 2 hosts: web-01, web-02.
+Add these lines as root to /etc/machinarchy/executor/allow on each host:
+
+config.observe file /etc/motd
+config.apply file /etc/motd
+```
+
+- Every host of an assignment needs the same lines: one per item to check it (`config.observe`) and one to change it (`config.apply`). Leave the `config.apply` lines out on a host that may be checked only.
+- Only the lines go to standard output, so they can be piped to a host. `-o json` adds the hosts by ID.
+- The command names each item exactly. A line for a whole directory, such as `config.apply file /etc/myapp/`, also works and allows more.
+- A `user` item with `group` or `groups`, or one that removes the account, may also take groups away that only the host knows. The command says so; each of those groups needs its own `config.apply group NAME`.
+- Run it again when the assignment moves to a revision with other items. A plan or apply that a host refuses names the command. `hosts prepare` replaces the whole list, so add the lines again after it.
+- It sends nothing to a host and needs `inventory:read` and `operations:read`. The API is `GET /api/v1/managed/config-assignments/{id}/allow-list`.
+
 ### Planning an assignment
 
 `machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`. `machinarchy assignments plans [NAME]` lists plans, newest first, with how many items and hosts each covers and whether it was applied (`inventory:read`, `operations:read`); the API is `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; counts only, no hosts, items or changes). The applies of a plan, older ones included, are in its provenance (`machinarchy trace plan PLAN-ID`).
@@ -459,7 +519,7 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 | `hosts[].state` | `pending`, `observed`, or `failed` with `errorClass` (for example `task_not_allowed_on_host`) |
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
-- Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
+- Each host needs the [root executor service](../operator/execution.md) and the lines of [its allow list](#what-a-host-must-allow), such as `config.observe file /etc/myapp/`.
 - Items are `file`, `directory`, [`package`](#package-items), [`service`](#service-items), [`user` or `group`](#user-and-group-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
 - `directory` items need allow-list lines of their own, such as `config.observe directory /srv/app` (a prefix ending in `/` does not cover the directory itself), and a root executor service of 0.8.0 or later; an older one fails the item.
 - Items are not ordered: a `file` item inside a directory that the same configuration creates fails with `precondition_failed` until the directory exists, so it takes a second plan and apply.
@@ -531,7 +591,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 - An apply is one or more runs: hosts with the same changes share one. Cancel with `machinarchy run ID --cancel`. A host cancelled after the task was sent has an unknown outcome and no item results.
 - A failed item does not stop the others, except the items that `requires` it (see [Item order](#item-order)). It fails its host's target (`items_failed`).
-- The host's allow list needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
+- The host's [allow list](#what-a-host-must-allow) needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
 - The approval policy counts every host of the apply. A held apply is approved one run at a time, and cannot be approved once the assignment changed.
 
 ### Rolling out in batches
@@ -695,7 +755,7 @@ Write names or IDs (quote a numeric environment ID); the revision stores IDs, so
 
 `assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash nor the exit code; whether the plan can be applied depends on the [enforcing revisions](#enforcing-a-config-policy) at the time of the apply. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
 
-`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test.
+`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test. A server runs at most 2 tests of one user, API tokens included, and 4 in total at once; one more is refused with 429, so try it again after a moment.
 
 ### Enforcing a config policy
 
@@ -745,12 +805,14 @@ machinarchy workflows status 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10
 |---|---|---|
 | `workflows`, `workflows show NAME`, `workflows versions NAME` | Lists workflows, a version's document, or the versions. Arguments are hidden without `runs:execute` | `operations:read` |
 | `workflows create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new version; nothing runs | `runs:execute` |
-| `workflows start NAME (--on T \| --group G) --batch-size N` | Shows the hosts, asks, and starts a run (`--failure-threshold`, `--version`, `--plan PLAN-ID` once per assignment, `--dry-run`, `--yes`, `--confirm-env`). Exit 10 when it waits for approval | `runs:execute` |
+| `workflows start NAME (--on T \| --group G) --batch-size N` | Shows the hosts, asks, and starts a run (`--failure-threshold`, `--version`, `--plan PLAN-ID` once per assignment, `--idempotency-key`, `--dry-run`, `--yes`, `--confirm-env`). Exit 10 when it waits for approval | `runs:execute` |
 | `workflows runs NAME` | History: every run, newest first | `operations:read` |
 | `workflows status RUN-ID` | State, reason, batches, and for each stage and step the hosts that run, failed or were skipped, with why (`-o json` adds every host's timing and run ID) | `operations:read` |
 | `workflows pause RUN-ID`, `abort RUN-ID` | Starts no further step; steps already sent are not cancelled | `runs:execute` |
 | `workflows resume RUN-ID` | Goes on with a new failure count (`--yes`, `--confirm-env`) | `runs:execute` |
 | `workflows approve RUN-ID`, `reject RUN-ID` | Decides a run that waits; `--step ID` for an approval step, none before the first step | `runs:approve`, not whoever started or last resumed it |
+
+`--idempotency-key` works as for [`run`](#running-programs): when no answer came, the CLI shows the key it sent, and the same command with that key and the version shown returns the first run, also when that run has ended. Another workflow, version, setting or set of hosts under the same key is refused (exit 7, "Nothing ran"). Keys need a server later than 0.52: an older one ignores them, so a second start can run everything again; the CLI warns when you gave the key.
 
 The API is `/api/v1/managed/workflows` (list, create), `.../{id}`, `.../{id}/versions`, `.../{id}/versions/{number}`, `.../{id}/runs` (history; `POST` starts), `/api/v1/managed/workflow-runs/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stepId": "..."}` for an approval step.
 

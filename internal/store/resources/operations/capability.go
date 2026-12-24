@@ -138,9 +138,12 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.Worksp
 		if err != nil {
 			return 0, err
 		}
+		// Its lifetime counts from its creation, so it does not expire before
+		// its request when this clock runs behind.
+		created := after(now, request.CreatedAt)
 		if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
 			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
-			Type: resource.AgentCommandCancel, CreatedAt: after(now, request.CreatedAt), NextAttemptAt: now, ExpiresAt: now.Add(lifetime)}); err != nil {
+			Type: resource.AgentCommandCancel, CreatedAt: created, NextAttemptAt: now, ExpiresAt: created.Add(lifetime)}); err != nil {
 			return 0, err
 		}
 	}
@@ -153,13 +156,19 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.Worksp
 	return len(requests), nil
 }
 
+// OverdueCapabilityTargetsQuery finds the requests whose target still runs
+// after its result was due. It runs several times a second, so it starts from
+// the few running targets: their state is a literal because SQLite uses a
+// partial index only then. Exported so a test can check its plan.
+var OverdueCapabilityTargetsQuery = `SELECT ` + prefixed("c.", agentCommandColumns) + `
+		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
+		WHERE c.type = ? AND t.state = 'Running' AND c.result_due_at_ns > 0 AND c.result_due_at_ns <= ?
+		ORDER BY c.result_due_at_ns LIMIT ?`
+
 // ListOverdueCapabilityTargets implements resource.CapabilityRepository.
 func (s *Store) ListOverdueCapabilityTargets(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
-	return s.listAgentCommands(ctx, `SELECT `+prefixed("c.", agentCommandColumns)+`
-		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
-		WHERE c.type = ? AND t.state = ? AND c.result_due_at_ns > 0 AND c.result_due_at_ns <= ?
-		ORDER BY c.result_due_at_ns LIMIT ?`,
-		string(resource.AgentCommandRequest), string(resource.TargetRunning), now.UnixNano(), limit)
+	return s.listAgentCommands(ctx, OverdueCapabilityTargetsQuery,
+		string(resource.AgentCommandRequest), now.UnixNano(), limit)
 }
 
 func (s *Store) listAgentCommands(ctx context.Context, query string, args ...any) ([]resource.AgentCommand, error) {
@@ -197,13 +206,17 @@ func (s *Store) GetAgentRequest(ctx context.Context, agentOperationID string) (r
 
 // BindingCurrent implements resource.CapabilityRepository.
 func (s *Store) BindingCurrent(ctx context.Context, c resource.AgentCommand) (bool, error) {
-	if c.BindingEpoch == 0 {
+	query := `SELECT 1 FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
+		WHERE b.workspace_id = ? AND b.host_id = ? AND b.agent_id = ? AND b.bound_at_ns = ? AND a.revoked_at IS NULL`
+	args := []any{c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch}
+	switch {
+	case c.Type == resource.AgentCommandCatalogInstall:
+		query, args = awaitedInstall+` AND k.operation_id = ? AND k.agent_id = ?`, []any{c.AgentOperationID, c.AgentID}
+	case c.BindingEpoch == 0:
 		return true, nil
 	}
 	var one int
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT 1 FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
-		WHERE b.workspace_id = ? AND b.host_id = ? AND b.agent_id = ? AND b.bound_at_ns = ? AND a.revoked_at IS NULL`),
-		c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch).Scan(&one)
+	err := s.db.QueryRowContext(ctx, s.bind(query), args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -213,6 +226,13 @@ func (s *Store) BindingCurrent(ctx context.Context, c resource.AgentCommand) (bo
 	return true, nil
 }
 
+// awaitedInstall selects the catalogs (k) whose Host is still bound to the
+// agent they were issued to. A catalog.install row names no Host: the catalog
+// that awaits its answer does.
+const awaitedInstall = `SELECT 1 FROM config_catalogs k
+	JOIN agent_host_bindings b ON b.workspace_id = k.workspace_id AND b.host_id = k.host_id AND b.agent_id = k.agent_id
+	JOIN agents a ON a.id = b.agent_id WHERE a.revoked_at IS NULL`
+
 // lockBinding is BindingCurrent inside a result's transaction. The updates
 // change nothing: they lock the agent and binding rows, so a rebind or
 // revocation either committed before and is seen here, or waits for this
@@ -221,14 +241,19 @@ func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCom
 	if c.BindingEpoch == 0 {
 		return true, nil
 	}
+	return s.lockBindingRows(ctx, tx, c.AgentID, ` AND bound_at_ns = ?`, c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch)
+}
+
+// lockBindingRows locks the agent and its binding; host holds the values of
+// the binding's workspace, Host and agent, and those of the extra condition.
+func (s *Store) lockBindingRows(ctx context.Context, tx *sql.Tx, agentID, extra string, host ...any) (bool, error) {
 	for _, statement := range []struct {
 		query string
 		args  []any
 	}{
-		{`UPDATE agents SET revoked_at = revoked_at WHERE id = ? AND revoked_at IS NULL`, []any{c.AgentID}},
+		{`UPDATE agents SET revoked_at = revoked_at WHERE id = ? AND revoked_at IS NULL`, []any{agentID}},
 		{`UPDATE agent_host_bindings SET bound_at_ns = bound_at_ns
-			WHERE workspace_id = ? AND host_id = ? AND agent_id = ? AND bound_at_ns = ?`,
-			[]any{c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch}},
+			WHERE workspace_id = ? AND host_id = ? AND agent_id = ?` + extra, host},
 	} {
 		updated, err := tx.ExecContext(ctx, s.bind(statement.query), statement.args...)
 		if err != nil {

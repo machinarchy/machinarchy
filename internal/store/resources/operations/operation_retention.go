@@ -11,6 +11,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
+// UnsweptOperationsQuery finds finished Operations that no retention sweep has
+// looked at, oldest first. output_swept is set once the output of a run was
+// cleared or it had none: a finished run gets no new output, so it never has to
+// be read again. Exported so a test can check its plan.
+const UnsweptOperationsQuery = `SELECT workspace_id, id FROM operations
+		WHERE output_swept = FALSE AND finished_at IS NOT NULL AND finished_at < ?
+		ORDER BY finished_at, id LIMIT ?`
+
 // ExpireOperationOutput implements resource.OutputExpirer (ADR-066). Only
 // finished Operations are touched, so a running command never loses output.
 // The output and live columns are emptied and output_expired is set; the
@@ -20,13 +28,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 	if cutoff.IsZero() || limit <= 0 {
 		return resource.OutputExpiry{}, fmt.Errorf("%w: a cutoff and a positive limit are required", resource.ErrInvalidResource)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT o.workspace_id, o.id FROM operations o
-		WHERE o.state IN (?, ?, ?, ?, ?, ?) AND o.finished_at IS NOT NULL AND o.finished_at < ?
-		AND EXISTS (SELECT 1 FROM operation_targets t WHERE t.operation_id = o.id AND t.output_expired = ? AND (t.output <> '' OR t.live <> ''))
-		ORDER BY o.finished_at, o.id LIMIT ?`),
-		string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
-		string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted),
-		sqldialect.Time(cutoff), s.dialect.Bool(false), limit)
+	rows, err := s.db.QueryContext(ctx, s.bind(UnsweptOperationsQuery), sqldialect.Time(cutoff), limit)
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("find Operations with expired output: %w", err)
 	}
@@ -55,6 +57,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 		if err != nil {
 			return total, err
 		}
+		total.Examined += len(byWorkspace[workspaceID])
 		total.Operations += expired.Operations
 		total.Targets += expired.Targets
 	}
@@ -87,15 +90,19 @@ func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID domain.Wo
 			expired.Operations++
 			expired.Targets += int(n)
 		}
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET output_swept = TRUE
+			WHERE id = ? AND workspace_id = ? AND output_swept = FALSE AND finished_at < ?`),
+			id, workspaceID, sqldialect.Time(cutoff)); err != nil {
+			return resource.OutputExpiry{}, fmt.Errorf("mark Operation output as swept: %w", err)
+		}
 	}
-	if expired.Targets == 0 {
-		return expired, nil
-	}
-	// Counts and the cutoff only: never any output.
-	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
-		TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
-			"targets": strconv.Itoa(expired.Targets), "cutoff": sqldialect.Time(cutoff)}}); err != nil {
-		return resource.OutputExpiry{}, err
+	if expired.Targets > 0 {
+		// Counts and the cutoff only: never any output.
+		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
+			TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
+				"targets": strconv.Itoa(expired.Targets), "cutoff": sqldialect.Time(cutoff)}}); err != nil {
+			return resource.OutputExpiry{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("commit Operation output expiry: %w", err)

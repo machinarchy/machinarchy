@@ -100,7 +100,7 @@ func (s *ConfigPlanService) PlanConfigAssignment(ctx context.Context, principal 
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID})
+	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +109,10 @@ func (s *ConfigPlanService) PlanConfigAssignment(ctx context.Context, principal 
 
 // planAssignment observes the Hosts an assignment matches now and stores the
 // plan. It checks no permission: callers do (a requested plan) or act for the
-// Control Manager (a drift check).
-func (s *ConfigPlanService) planAssignment(ctx context.Context, assignment *resource.ConfigAssignment, actor resource.ActorRef) (*resource.ConfigPlan, error) {
+// Control Manager (a drift check). mayRead, when set, sees the matched Hosts
+// before anything is stored or sent, and its error stops the plan.
+func (s *ConfigPlanService) planAssignment(ctx context.Context, assignment *resource.ConfigAssignment, actor resource.ActorRef,
+	mayRead func(context.Context, []resource.Host) error) (*resource.ConfigPlan, error) {
 	parsed, err := s.reader.parsedRevision(ctx, assignment.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
@@ -124,6 +126,11 @@ func (s *ConfigPlanService) planAssignment(ctx context.Context, assignment *reso
 		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
 	case len(set.Matched) > assignment.MaxTargets:
 		return nil, fmt.Errorf("%w: the rule matches %d hosts, more than maxTargets %d", domain.ErrInvalidInput, len(set.Matched), assignment.MaxTargets)
+	}
+	if mayRead != nil {
+		if err := mayRead(ctx, set.Matched); err != nil {
+			return nil, err
+		}
 	}
 	ids, excluded, err := s.planHosts(ctx, assignment, parsed, set.Matched)
 	if err != nil {

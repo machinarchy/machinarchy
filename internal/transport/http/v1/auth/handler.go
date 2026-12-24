@@ -121,7 +121,7 @@ func clearAuthCookie(c echo.Context, secure bool) {
 
 // SignUp creates a user account and sets the session cookie.
 // @Summary Create an account
-// @Description Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
+// @Description Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -130,6 +130,10 @@ func clearAuthCookie(c echo.Context, secure bool) {
 // @Failure 400 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/auth/signup [post]
 func (h *Handler) SignUp(c echo.Context) error {
@@ -181,7 +185,7 @@ func (h *Handler) SignUp(c echo.Context) error {
 
 // Login authenticates a user by email or username.
 // @Summary Log in
-// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
+// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -189,6 +193,10 @@ func (h *Handler) SignUp(c echo.Context) error {
 // @Success 200 {object} domain.AuthTokenResponse
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/auth/login [post]
 func (h *Handler) Login(c echo.Context) error {
@@ -229,6 +237,8 @@ func (h *Handler) Login(c echo.Context) error {
 // @Security BearerAuth
 // @Success 200 {object} MeResponse
 // @Failure 401 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/me [get]
 func (h *Handler) GetMe(c echo.Context) error {
@@ -286,6 +296,8 @@ func (h *Handler) describeToken(ctx context.Context, principal domain.Principal,
 // @Produce json
 // @Success 200 {object} MessageResponse
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/auth/logout [post]
 func (h *Handler) Logout(c echo.Context) error {
@@ -349,6 +361,8 @@ type PasswordChangeResponse struct {
 // @Success 200 {object} SessionsResponse
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/sessions [get]
 func (h *Handler) ListSessions(c echo.Context) error {
 	sessions, err := h.authService.ListSessions(c.Request().Context(), principalOf(c))
@@ -368,6 +382,8 @@ func (h *Handler) ListSessions(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/sessions/{id} [delete]
 func (h *Handler) RevokeSession(c echo.Context) error {
 	principal := principalOf(c)
@@ -390,6 +406,8 @@ func (h *Handler) RevokeSession(c echo.Context) error {
 // @Success 200 {object} RevokedResponse
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/sessions [delete]
 func (h *Handler) RevokeAllSessions(c echo.Context) error {
 	revoked, err := h.authService.RevokeAllSessions(c.Request().Context(), principalOf(c))
@@ -412,6 +430,10 @@ func (h *Handler) RevokeAllSessions(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/me/password [post]
 func (h *Handler) ChangePassword(c echo.Context) error {
 	var req PasswordChangeRequest

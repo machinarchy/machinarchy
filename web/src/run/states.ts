@@ -1,5 +1,7 @@
 // How the pages name the states of a run and of one host in it.
+import type { OperationSummary } from "../api";
 import type { LampState } from "../status";
+import { visible } from "../visible";
 
 export interface StateLook {
   lamp: LampState;
@@ -60,6 +62,24 @@ const tasks: Record<string, string> = {
   "config.apply": "Apply a configuration",
 };
 export const taskName = (task: string) => tasks[task] ?? task;
+
+/** What a listed run ran: its template, its command, or its kind of work. */
+export function runTitle(run: OperationSummary): string {
+  return visible(run.template?.name || run.title || (run.titleHidden ? "Command hidden" : taskName(run.task)));
+}
+
+/** "3 hosts"; nothing when the list does not say. */
+export function runHosts(run: OperationSummary): string {
+  const count = Object.values(run.targets ?? {}).reduce((sum, n) => sum + n, 0);
+  return count ? `${count} ${count === 1 ? "host" : "hosts"}` : "";
+}
+
+/** Who asked for a listed run. Only an owner is told the names of others. */
+export function runAsker(run: OperationSummary, me: number): string {
+  if (run.scheduleId) return "A schedule";
+  const who = run.createdBy?.userId === me ? "You" : visible(run.createdByName || "Another member");
+  return run.createdBy?.apiTokenId ? `${who}, with an API token` : who;
+}
 
 /** The short ID the CLI prints and accepts, such as r-4a957762. */
 export const shortRun = (id: string) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(id) ? `r-${id.slice(0, 8)}` : id);

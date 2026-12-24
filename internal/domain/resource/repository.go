@@ -69,13 +69,17 @@ type OperationStore interface {
 
 // OutputExpiry is the result of one retention sweep (ADR-066).
 type OutputExpiry struct {
+	// Examined counts the finished Operations looked at, with or without
+	// output. Fewer than the limit means nothing is left.
+	Examined int
+	// Operations and Targets count those whose output was cleared.
 	Operations int
 	Targets    int
 }
 
 // OutputExpirer clears the stored output of finished Operations that ended
 // before cutoff, keeping state, exit codes and the Operation itself. It
-// handles at most limit Operations per call, records one audit event per
+// looks at no more than limit Operations per call and at each only once, records one audit event per
 // workspace, and is idempotent, so concurrent replicas are harmless.
 type OutputExpirer interface {
 	ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (OutputExpiry, error)

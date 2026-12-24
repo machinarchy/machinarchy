@@ -80,24 +80,41 @@ func (g *Gateway) CountUndeliverable(t resource.AgentCommandType) {
 }
 
 // NextCommand returns the agent's next command, signed, waiting up to wait.
-// false means there is none to send now.
+// false means there is none to send now. After a command could not be prepared
+// the agent's queue pauses, whichever engine delivers it, and the ones behind
+// that command do not overtake it. With the database engine a cancel may.
 func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool, error) {
+	if paused := g.pauses.remaining(agentID, time.Now()); paused > 0 {
+		waitFor(ctx, min(paused, wait))
+		return Delivery{}, false, nil
+	}
 	item, ok, err := g.cfg.Delivery.Next(ctx, agentID, wait)
 	if err != nil || !ok {
 		return Delivery{}, false, err
 	}
+	prepared := false
+	defer func() {
+		if !prepared { // a panic, which the transport survives: free the command
+			item.Nack()
+		}
+	}()
 	command, payload, err := g.prepare(ctx, agentID, item.ID)
+	prepared = true
 	switch {
 	case errors.Is(err, errNotSendable):
+		g.pauses.settled(agentID, item.ID)
 		item.Ack() // never to be sent; the dispatcher settles the row
 		return Delivery{}, false, nil
 	case err != nil:
-		item.Nack()
-		if ctx.Err() == nil {
-			g.logger.Warn("prepare agent command failed", "agent_id", agentID, "command_id", item.ID, "error", err)
+		if ctx.Err() == nil { // else the stream ended, which says nothing about the command
+			retryIn := g.pauses.failed(agentID, item.ID, command.ExpiresAt, time.Now())
+			g.logger.Warn("prepare agent command failed", "agent_id", agentID, "command_id", item.ID,
+				"retry_in", retryIn.String(), "error", err)
 		}
+		item.Nack()
 		return Delivery{}, false, nil
 	}
+	g.pauses.settled(agentID, item.ID)
 	return Delivery{CommandID: item.ID, Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
 		// The stream may have ended by now; the acknowledgement still counts.
 		ackCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
@@ -114,6 +131,12 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 // errNotSendable marks a row that must not go to the agent.
 var errNotSendable = errors.New("agent command must not be sent")
 
+// needsBinding reports whether a command is only for the agent its Host is
+// bound to now.
+func needsBinding(t resource.AgentCommandType) bool {
+	return t == resource.AgentCommandRequest || t == resource.AgentCommandCatalogInstall
+}
+
 // prepare checks the row, signs its command and records the send.
 func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.AgentCommand, []byte, error) {
 	row, err := g.cfg.Commands.GetQueuedAgentCommand(ctx, agentID, id)
@@ -129,9 +152,10 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 	if _, err := g.liveAgent(ctx, agentID); err != nil {
 		return row, nil, err
 	}
-	// A request for a replaced or revoked binding is not sent. Cancel commands
-	// still go to the agent that may be running the call.
-	if row.Type == resource.AgentCommandRequest {
+	// A request or a catalog for a replaced or revoked binding is not sent.
+	// Cancel commands and catalog removals still go to the agent that may be
+	// running the call or holding the catalog.
+	if needsBinding(row.Type) {
 		current, err := g.cfg.Commands.BindingCurrent(ctx, row)
 		if err != nil {
 			return row, nil, err
@@ -229,6 +253,7 @@ func (g *Gateway) watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-heartbeat.C:
+			g.pauses.forget(time.Now())
 			if err := g.register(ctx); err != nil && ctx.Err() == nil {
 				g.logger.Error("refresh the agent delivery registration", "error", err)
 			}

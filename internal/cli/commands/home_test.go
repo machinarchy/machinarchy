@@ -74,7 +74,7 @@ func homeServer(t *testing.T, hosts []homeHost, runs string, fail map[string]int
 
 func twoRuns(now time.Time) string {
 	return fmt.Sprintf(`{"items":[`+
-		`{"id":"r-4k2p9x1a","state":"Succeeded","createdAt":%q,"targets":{"Succeeded":14}},`+
+		`{"id":"r-4k2p9x1a","state":"Succeeded","title":"systemctl restart nginx","createdAt":%q,"targets":{"Succeeded":14}},`+
 		`{"id":"r-8d1q0b7c","state":"Failed","createdAt":%q,"targets":{"Succeeded":11,"Failed":3}}]}`,
 		now.Add(-2*time.Minute).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339))
 }
@@ -168,7 +168,7 @@ func TestHomeHealthy(t *testing.T) {
 		t.Fatalf("result = %+v", got)
 	}
 	for _, want := range []string{"machinarchy · lab · none", "maxim (owner)", "Session ends in ", "Hosts      2 ready\n",
-		"Last runs  r-4k2p9x1a  ✔ 14 ok", "2 min ago", "r-8d1q0b7c  ⚠ 11 ok, 3 failed", "1 h ago",
+		"Last runs  r-4k2p9x1a  ✔ 14 ok", "2 min ago  systemctl restart nginx\n", "r-8d1q0b7c  ⚠ 11 ok, 3 failed", "1 h ago",
 		"  Next:  machinarchy run --on tier=web -- uptime\n"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("home is missing %q:\n%s", want, got.stdout)

@@ -287,6 +287,10 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 		if err != nil {
 			return t, err
 		}
+		// Only here, so an input stored before this rule stays readable.
+		if err := refuseConfigNames(input.Allow); err != nil {
+			return t, err
+		}
 		if out.Input, err = json.Marshal(input); err != nil {
 			return t, fmt.Errorf("encode %s input: %w", t.Name, err)
 		}

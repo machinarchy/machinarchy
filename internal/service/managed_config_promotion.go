@@ -120,7 +120,7 @@ func (s *ConfigAssignmentService) moveAssignment(ctx context.Context, principal 
 		return nil, err
 	}
 	moved := &ConfigMove{Assignment: assignment}
-	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID})
+	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, nil)
 	if err == nil {
 		moved.Plan, err = s.planService.shownConfigPlan(ctx, plan, true)
 	}

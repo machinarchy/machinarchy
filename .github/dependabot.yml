@@ -60,9 +60,10 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # Compose files pin images by digest (deployments/infra.docker-compose.yml).
+  # Compose files pin images by digest (deployments/infra.docker-compose.yml,
+  # deployments/production/docker-compose.yml).
   - package-ecosystem: docker-compose
-    directory: "/deployments"
+    directories: ["/deployments", "/deployments/production"]
     schedule:
       interval: weekly
       day: sunday

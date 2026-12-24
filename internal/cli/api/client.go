@@ -279,6 +279,12 @@ func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint st
 	if err != nil {
 		return fmt.Errorf("create API request: %w", err)
 	}
+	if headers.Get("Idempotency-Key") != "" {
+		// net/http would send such a request a second time by itself when the
+		// connection drops, and a server that predates the key would run it
+		// twice. Sending again is left to the person.
+		request.GetBody = nil
+	}
 	c.decorate(request, payload != nil)
 	for name, values := range headers {
 		request.Header[name] = values

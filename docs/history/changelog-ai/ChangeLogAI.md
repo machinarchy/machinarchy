@@ -2,6 +2,168 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
+
+- **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.
+- **Affects:** `cmd/monolith/main_test.go`, `internal/cli/commands/server/init_test.go`.
+- **Checks:** both failures were reproduced first, the second in a Linux container with another `docker` in `/usr/bin`; there all tests of `server init` pass now. Passed: `go test` with `-race` and coverage on `cmd` and `internal/cli`, `golangci-lint` on both, `go test ./docs/`. The CI job itself has not run again yet.
+
+## 2026-12-24 — Old drift checks without a finding are deleted too
+
+- **Fixed (retention, ADR-119 §1):** drift checks from before the upgrade have no recorded finding. When an assignment got no newly settled check afterwards (for example because its mode no longer detects), none of its old checks, plans and runs was ever deleted. An ended check without a finding now counts as `found` here as well, so all but the last that ended go at their age.
+- **Unchanged:** the last ended check, a running one, and one that an older server recorded without its plan stay. No migration, no setting.
+- **Affects:** `internal/store/resources/configs/work_retention.go` and its contract tests.
+- **Checks:** the new contract test failed first on SQLite. Passed: the store tests with the race detector on SQLite and PostgreSQL 16; `go test -race` on service, jobs and docs; `golangci-lint` and `go vet` on the store. Not run: `make test-ha`, e2e, and a measurement of the changed query on a large database.
+
+## 2026-12-24 — Phases 147, 142 and the rest of 130 and 141 are merged into `ai/new-next`
+
+- **Merged:** 147.1 to 147.4 (safe retries, API description), 128.4b to 128.4d (a cancel before commands of other operations), 112.6 (`hosts import`), and as copied commits 119.1 and 141.1 (names of runs, a template from a run), because the rest of phase 141 is in 0.53.0. Their entries are below.
+- **Conflicts:** the change log, the ADR index, the upgrade notes and the CLI client; both sides are kept. The upgrade rows of 147 name 0.53.0 as the last release without these changes.
+- **Fixed in the merge:** the description of `GET /managed/config-assignments/{id}/allow-list` (148.2) names its 429 answer, which the new test of 147.3 asks for.
+- **Checks on the merged code:** passed: `go test -race` on all Go packages, with the store also on PostgreSQL 16; service, bootstrap, gateway and delivery on PostgreSQL 16; `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); all 321 web tests, type check and build (10 tests timed out in a first run beside the Go tests); `golangci-lint`, `make vuln`, `test-hooks`, `test-api-compat`, `shellcheck`, `make api-docs` without a difference; `make test-ha` for NATS and RabbitMQ.
+- **Known failure:** `make test-ha` with the database engine fails in "restart PostgreSQL": one SSH target ended as `access_profile_unavailable`. It was seen on the branch of 142 before this merge; the branch of 144 fails the same scenario at times with `connection_failed`. Not fixed here.
+- **Not run:** `make lint-workflows` (zizmor is not installed on this machine), and a review by a second session.
+
+## 2026-12-24 — A cancel is not held back by other Operations
+
+- **Changed (agent gateway, `database` engine):** a cancel is sent before commands of other Operations to the same agent, never before its own request. Before, two commands that an agent with a full disk could not save were enough to let a later cancel expire unsent. Several cancels take turns. Implements the amendment of ADR-082. No migration, no setting, no protocol change.
+- **How:** the claim no longer looks at the oldest row only, so it stops while any pending command of the agent is claimed, and on PostgreSQL it runs under a lock per agent.
+- **Fixed (every engine):** a cancel stored by a server whose clock runs behind could expire before the request it cancels. Its lifetime now counts from its creation time, which is after the request's.
+- **Fixed (agent gateway):** sending another command no longer resets the growing pause of one that cannot be prepared.
+- **Known limits:** with NATS or RabbitMQ a cancel keeps its place and can still expire behind other commands. While cancels stay unacknowledged, the agent's other commands wait longer and may expire. A cancel that expired is not sent again.
+- **Affects:** `internal/store/resources/operations/`, `internal/agentgateway/`, `docs/operator/agents.md`, runbook, `docs/developer/flows/agent-capability.md`, ADR-082 and its index row.
+- **Checks:** the new store tests failed first on SQLite and PostgreSQL 16; without the lock, the test with concurrent claims fails on PostgreSQL. `go test -race` on the agent gateway, delivery, broker, dispatch and gRPC packages with PostgreSQL 16, NATS and RabbitMQ, and on the agent, gateway, catalog and delivery tests of bootstrap; `make test-postgres`; golangci-lint on the changed packages; `go test ./docs/`. Not tried: a real agent with a full disk. e2e was not run.
+- **HA scenarios:** NATS and RabbitMQ pass. With `database` all pass except "restart PostgreSQL", which failed in 2 of 4 runs: SSH targets whose access profile was read during the restart ended `access_profile_unavailable`. The commit before this change fails the same check in 1 of 5 runs, there with `connection_failed`. This change does not touch SSH dispatch; the cause is not fixed here.
+
+## 2026-12-24 — Accepted: a cancel is not held back by other Operations
+
+- **Decided (owner, ADR-082):** the amendment proposed the same day is accepted as written. It is not built yet, so the index lists ADR-082 as partially implemented until it is. No behavior changed.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-24 — Proposal: a cancel is not held back by other Operations
+
+- **Proposed (ADR-082, not accepted and not built):** with the `database` engine a cancel would be sent before older commands of other Operations to the same agent, never before its own request. Today two commands that an agent with a full disk cannot save are enough to let a later cancel expire unsent. The amendment covers the pause for commands that cannot be prepared, replaced agents, two replicas, the broker engines (order unchanged there), alternatives and risks, and ends with the question for the owner. No behavior changed.
+- **Fixed (docs):** the status line and index row of ADR-082 said that the `NATSUserJWT` protocol field still had to be deleted. It is gone since protocol module v0.1.3; v0.1.14 is used here.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`. The amendment was checked by reading the delivery code and the agent's code, not by a test or a measurement; the proposed rule was not tried.
+
+## 2026-12-24 — A run can be saved as a template (141.1)
+
+- **What:** `machinarchy templates create NAME --from-run ID` saves the program of a run as a template without a YAML file. It shows the template and asks. The time limit, hosts at once and retry are kept, and every argument becomes a fixed value. No API change.
+- **Safety:** it warns that arguments are saved as they are and must hold no secret. It refuses a run whose command is hidden from the caller, one with an argument that looks masked (`***`, without repeating the argument), one that is not a program, and one that came from a template, which it names. Nothing is sent before the question is answered.
+- **Choices:** the hosts are saved only with `--with-hosts`, by name. A template cannot hold `--detach`, so a detached run says to add it. A real argument that contains `***` is refused too; `--file` saves it.
+- **Affects:** `internal/cli/commands/templates`, `docs/user/commands.md`.
+- **Checks:** passed: `go test` for `internal/cli`, docs and the size limits, with negative tests for each refusal; `golangci-lint` on `internal/cli`; by hand against a local server (ask, save with hosts, a name in use, a run from a template, running the saved template). Security review by reading the diff: no finding. Not run: the other Go packages and the web tests, which this change does not touch, and `make test-race`.
+
+## 2026-12-24 — Runs have names (119.1)
+
+- **What:** the list of runs says what ran, on how many hosts, who asked and how long it took, in Runs, the bell, Approvals, ⌘K, the sidebar, `machinarchy run` and the home screen. `GET /managed/operations` gains `title`, `titleHidden`, `template` and `createdByName`; nothing is removed. `machinarchy run` makes one request for its list instead of one per run; only a server without titles is still asked run by run. No migration: the title is read from the stored spec.
+- **Who sees what:** the command goes only to who may see the arguments of that run, by the rule of reading the run (`runs:execute`; a limited token needs it in the environment of every host). Others get the template's name, else "Command hidden". Names of people go only to an owner's login session, as the list of members does, and to the person who asked.
+- **Choices:** the template's name comes before the command; a title is cut at 200 characters, with control and formatting characters spelled out. Masking does not apply to arguments, here as on the run itself.
+- **Cost:** the same two queries per page, plus one for a limited token, and one decryption per listed command. A spec that cannot be read leaves its run listed without a title and logs a warning.
+- **Affects:** `internal/domain/resource`, `internal/service/operation_names.go`, `internal/store/resources/operations`, `internal/cli`, `web/src`, `docs`.
+- **Checks:** passed: `go test` for domain, store, service, transport, cli, docs and the size limits; the store tests on PostgreSQL 16; `golangci-lint` on the four changed areas; `make api-docs`; all 301 web tests (some timed out in earlier runs on an overloaded machine and passed alone). Negative tests cover a reader, an environment role, an owner's API token and limited tokens. Security review by reading the diff: no finding. Seen in a browser as an owner: the Runs list, ⌘K, a long command and phone width. Not looked at in a browser: the bell, "Your requests" in Approvals, and any page as a reader. Not run: benchmarks, `make test-race`.
+
+## 2026-12-24 — A pull request that breaks API clients must say so
+
+- **Added (CI):** the job `api-compat` compares `docs/api/swagger.json` with the last release (`make api-compat`, oasdiff v1.46.0, pinned). A removed route, parameter, field or status code, a new required parameter and a changed type fail; an addition passes. A break that is meant passes when the pull request title has `!` before the colon (ADR-101). What an earlier pull request broke since the release is not reported again. `ci-gate` needs the job.
+- **Why the conversion:** oasdiff reads only OpenAPI 3. Given our Swagger 2.0 file it reported nothing for a removed response field, so `scripts/api/openapi3.jq` converts both files first and refuses words it does not know.
+- **Known limits:** it compares descriptions, not servers. `api-compat` finds the last release by the newest `v*` tag the base branch contains.
+- **Upgrade notes:** clients generated from the old description have to be generated again (previous entry); the pull request with that change therefore needs `!` in its title.
+- **Affects:** `.github/workflows/ci.yml`, `mk/checks.mk`, `scripts/api/`, `CONTRIBUTING.md`, `.github/WORKFLOWS.md`, ADR-101, upgrade notes.
+- **Checks:** `make test-api-compat` (15 cases). On a throwaway clone with merge commits as CI makes them: a pull request that removes a route and a field failed, the same kind with `!` passed, an addition passed. `make lint-workflows`, `shellcheck`, `fmt-check`, `tidy-check`, `vet`, `lint`, `vuln`, `test-hooks` and `smoke`; the web tests; the race tests of every Go package with SQLite and PostgreSQL 16 (`TestRestoreExercise` only through `scripts/db/test-postgres.sh`, because the local `pg_dump` is older than the server); the end-to-end tests with the real agent on database and NATS delivery. The job itself has not run on GitHub yet. RabbitMQ, the systemd containers, the SSH fact comparison (Linux only) and `make test-ha` were not run.
+
+## 2026-12-24 — The API description says what the handlers do
+
+- **Fixed (API description):** publishing and rolling back the runtime configuration answer 201 or 202, not 200; deleting a host reads `confirmEnvironment`; 413 and 415 stand on every route with a body, 429 with `Retry-After` on every route under `/api` except the version (finding H3 of the internal review of 2026-12-23). The bodies and answers of the runtime configuration and secret routes have their real types; four lists were described as objects.
+- **Fixed (API):** `limit` outside 1 to 200 on the runtime configuration revisions is a 400, not a 500 (L1).
+- **Added (API):** a 202 says in `Location` what to poll: the Operation on submit and cancel, the status route for a revision that is not applied yet (L4). An invitation sends none; ADR-033 says why.
+- **Added (test):** `TestOpenAPISpecMatchesHandlers` reads the source of the handlers and compares success codes, query parameters, bodies and these headers with the description.
+- **Changed (no behaviour):** the Access Profile routes moved from `managedresource/handler.go`, which the longer annotations had pushed over its line cap, to `profiles.go`. The full test run found it after the first commit; the cap is now 750 lines instead of 824.
+- **Known limits:** the test does not compare error codes other than 413, 415 and 429, nor the types of bodies. `Location` has no prefix when a proxy adds one.
+- **Affects:** `internal/transport/http/`, `internal/platform/runtimeconfig/`, `internal/store/runtimeconfig/`, `mk/build.mk`, `docs/api/`, ADR-033.
+- **Checks:** the new comparison failed first with the three wrong descriptions above and all missing 413, 415 and 429. `go test -race` on the HTTP packages, `internal/platform/runtimeconfig` and `internal/store/runtimeconfig` (SQLite); the authorization, content type, configuration and secret tests of bootstrap; `go test` on `internal/cli/api`; golangci-lint on the changed packages; `make api-docs`, a second time and after the move without a difference; the architecture tests; `go test ./docs/`. PostgreSQL, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — The web UI and the CLI can send a run again without running it twice
+
+- **Fixed (web UI):** a run whose answer was lost ran a second time when the button was pressed again (finding H2 of the internal review of 2026-12-23). Every run now goes with an `Idempotency-Key`. The same run keeps it until it was created; a changed run gets a new one. After a lost answer the Run window says that pressing Run again is safe. The web UI starts no workflows, so there is nothing to send there.
+- **Added (CLI):** `workflows start` and `run ID --retry-failed` take `--idempotency-key`. Every run and workflow start is sent under a key; when no answer came, the CLI shows the command option that sends it again safely.
+- **Fixed (CLI):** with `--idempotency-key` the HTTP library sent a run a second time by itself when the connection dropped. A server that ignores keys would have run it twice. Sending again is now always left to the person.
+- **Known limits:** closing the Run window forgets the key. A `workflows start` repeated after its hosts changed is refused, not repeated. A server up to 0.52 ignores the key on a workflow start.
+- **Affects:** `web/src/` (`api.ts`, `run/`), `internal/cli/`, `docs/user/`, ADR-072.
+- **Checks:** the new web and CLI tests failed first; without the fix of the HTTP library the CLI test saw two sends. All web tests, `tsc` and `vite build`; `go test -race ./internal/cli/...`; golangci-lint on the CLI; `go test ./docs/`. In a browser against a local server with SQLite: the answer of the first send was dropped, the second press had the same key and the server held one run. With the built CLI against the same kind of server: a workflow start repeated with its key returned the first run, also after that run was aborted. No program ran on a real host.
+
+## 2026-12-24 — Starting a workflow twice by mistake runs it once
+
+- **Added (API):** `POST /managed/workflows/{id}/runs` takes an `Idempotency-Key` with the rules runs have (ADR-072 §4). Before, a start sent again after the first run had ended ran every step again (finding H2 of the internal review of 2026-12-23). The same key and request now return the first run as it is, another request is a 409 `idempotency_key_reused`, and several at once start one run. The run shows its `idempotencyKey`.
+- **Changed (API):** the 409 for a host that is in an unfinished workflow run names that run, if the caller may see it.
+- **Changed:** the stored request of a key carries a version, so that a later release can change its form without refusing a right retry (finding L9). Keys stored before still match.
+- **Migration 000054** (SQLite and PostgreSQL): two columns and an index on `workflow_runs`. 000052 and 000053 are on another branch that is not merged; the migrator applies whichever versions a database lacks.
+- **Known limits:** while old and new replicas serve together, an old one refuses the retry of a run a new one created, and ignores the key on a workflow start (upgrade notes).
+- **Affects:** `internal/service/`, `internal/store/resources/configs/workflow_runs.go`, `internal/transport/http/`, `docs/api/`, ADR-072, threat model, upgrade notes.
+- **Checks:** the new API test failed first (the retry after the run ended made a second run). `go test` on the service package with SQLite and PostgreSQL 16, its workflow, key, retry and environment role tests also with the race detector; the store tests on both engines (`scripts/db/test-postgres.sh`); the HTTP, gRPC and domain packages; the authorization and workflow tests of bootstrap with the race detector; golangci-lint on the changed packages; `make api-docs`; `go test ./docs/`. Negative tests: a reader, another user, another workspace, bad and double keys, six starts at once. The diff was read for security in the same session, not by a second reviewer. An upgrade with a real older replica, `make test-ha` and e2e were not run.
+
+## 2026-12-24 — `hosts import` reads `~/.ssh/config` and Ansible inventories
+
+- **Added:** `machinarchy hosts import --format ssh-config|ansible` (`internal/cli/commands/hosts`), with the preview, server check and 100-host limit of the YAML and CSV import. It says what it leaves out and why: patterns, `Match`, jump hosts, templates, vault values, connections other than SSH. Groups of Ansible become tags (`group-web=true`). `--access NAME` works for all formats; without it a terminal asks once for each login of an ssh or Ansible file. A second import of such a file adds nothing and says so.
+- **Why:** a new user has this list already and had to type it again.
+- **Security:** it only reads files: no dynamic inventory is run, private keys are refused also as an `Include`, and `Include` stays in the folder of the file. Passwords are never printed or sent, and an error names the line without repeating it. Names, groups, ranges, includes and YAML references have limits.
+- **Checks:** `go test` on `internal/cli/...`, `docs`, `cmd/machinarchy` and `internal`; two new fuzz targets, 30 seconds each, and `make fuzz` with 3 seconds for each target. `golangci-lint`, `gosec`, `make vuln`, `make smoke` and builds for Linux and Windows passed. Tried with made-up files against a server in Docker: ssh, the same file again, and an INI inventory with a password. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** a real `~/.ssh/config`, and a large real inventory.
+
+## 2026-12-24 — Phases 144 and 130 are merged into `ai/new-next`
+
+- **Merged:** 144.1 to 144.12, 144.14 and 144.15 (security fixes of the API and gRPC), and 108.1, 108.1b, 130.7 to 130.11, 135.1 (installing a server, `server init`). Their entries are below. Phase 141 was already there through 0.53.0.
+- **Conflicts:** docs, one test table and the parts of the drift service; both sides are kept. The upgrade notes name 0.53.0 as the last release without these changes.
+- **Fixed in the merge:** `server init --file` knows the three retention settings of 109.4, and `--advanced` always writes the answer about command output. Before, the answer "0 for ever" was left out, and a new server would have cleared the output after 30 days.
+- **Checks on the merged code:** all Go packages, the store tests on PostgreSQL, `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped), web tests and type check, `golangci-lint`, `make api-docs` without a difference. The two tests of the fix failed first. Not run: `make test-ha`, race detector, `server init` against real Docker.
+
+## 2026-12-24 — Review fixes for the deletion of old work (109.4)
+
+- **Docs:** `.env.example` and the settings page name the four retention settings. The settings page no longer says that `.env.example` lists every setting: about 30 others are missing there. The ADR index says that finished work is deleted (ADR-022 row), and the export text says that a run is deleted after a year.
+- **Upgrade note:** stop all servers before the upgrade. A check recorded by an old server beside a new one is not linked to its plan, and its row stays when the plan is deleted (known from reading the code, not reproduced).
+- **Merged:** `ai/p109-old-work-deleted` into `ai/new-next`; the upgrade notes name 0.53.0 as the last release without the deletion.
+- **Checks on the merged code:** all Go packages, the store tests on PostgreSQL, web tests and type check, `golangci-lint`, and `test/e2e` with the agent source (3 passed; RabbitMQ, root executor and SSH facts skipped). For these fixes: `go test ./docs/...`. Not run: the security review of 109.4 and `make test-ha`.
+
+## 2026-12-24 — ADR-122 is proposed: accounts one person set up count as one
+
+- **What:** ADR-122 says how the 7-day wait of D30 works, before any code of M1. It is wider than D30 as worded: read word for word, an owner could still add an operator, ask as that operator and approve as themselves.
+- **Waits for the owner:** whether the wider rule is right, although it makes a server with one owner wait a week for a new operator's changes.
+- **Affects:** `docs/adr/` (ADR-122, ADR-066, index), `docs/product/product-vision.md`. No code changed.
+- **Checks:** `go test ./docs/...`; the four approval places and every write to a membership were read in the code.
+
+## 2026-12-24 — `hosts prepare` refuses names that would allow nothing (M2, second part)
+
+- **What:** `hosts prepare --allow config.apply` (or `config.observe`) is refused by the CLI before anything is sent, and by the server for every submission of `executor.prepare`. The message says that a host allows these for each item and names `assignments allow-list`.
+- **Why:** the name was accepted, a second owner approved it, and the host still refused every configuration.
+- **Kept:** an input stored before this rule still reads, so a run that waits for approval, or was approved, is not lost.
+- **Affects:** `internal/domain/resource/{prepare,task}.go`, `internal/cli/commands/hosts/hostsprepare.go`, `docs/`. See the [upgrade notes](../../operator/upgrade-notes.md).
+- **Checks:** on Linux, for both parts together: `go test ./...`; service, bootstrap and store on PostgreSQL 16; `-race` for the domain, service, dispatch, secrets, HTTP and CLI packages; all of `test/e2e` except RabbitMQ; `golangci-lint`. The new tests failed before the fix. Not run: HA, and an upgrade with a real waiting run (a unit test covers the stored input).
+
+## 2026-12-24 — `assignments allow-list` prints what a host must allow (M2, first part)
+
+- **What:** `machinarchy assignments allow-list NAME` prints the lines the hosts of an assignment need in `/etc/machinarchy/executor/allow`, one per task and item, and the group lines of `user` items. `GET /api/v1/managed/config-assignments/{id}/allow-list` gives the same to readers. A plan or apply that a host refuses names the command, and so does the explanation of `task_not_allowed_on_host`.
+- **Why:** nothing in the product said which lines a configuration needs, so the first plan failed on every new host.
+- **Limits:** the server still cannot write the list (M6). Groups that a host would take away from an account are not in the document, so the command says that they need lines and cannot name them.
+- **Affects:** `internal/domain/resource`, `internal/service`, the v1 API, `internal/cli`, `docs/user/commands.md`, `docs/operator/`.
+- **Checks:** on Linux: `go test` for the domain, service, bootstrap, CLI and docs packages; the end-to-end test of the root executor on systemd containers. There the hosts had only the printed lines: one item of every type went from refused to compliant, and the whole configuration path ran, over SSH and through agents. `golangci-lint`, `make api-docs`, and by hand against a local server. Not run: HA, RabbitMQ, hosts that are not containers, and the web tests (no web code changed).
+
+## 2026-12-24 — ADR-121 and D30 are accepted
+
+- **What:** the owner accepted change control as the product (ADR-121) and stage M, and decided D30: approving becomes a role of its own, and an account that the requester added or promoted waits 7 days before it may approve that person's changes, except on the first day of a new server. D29, D31 and D32 stay open. Nothing of D30 is built; its own ADR comes with M1.
+- **Affects:** `docs/adr/` (ADR-121, ADR-067, index), `docs/product/`.
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-24 — The documents say what the product is: change control (ADR-121, proposed)
+
+- **What:** the README, the product vision and `status.md` now describe one product: change control for Linux servers, with commands and configuration changes as two kinds of change behind the same gate. ADR-121 records it and amends ADR-067. The vision has a new stage M (M1 to M8) and open questions D29 to D32. No code changed, and nothing in stage M is built.
+- **Corrected in the README:** commands run over SSH only (the picture showed one on an agent host); approval is off until it is set, does not see the environment or the arguments, and trusts owners; configuration needs a root helper and a list on each host.
+- **Why:** the documents named different products, so nothing said which feature to refuse. The owner wants both parts in one product.
+- **Waits for the owner:** ADR-121 and D29 to D31. The local plan is not changed.
+- **Affects:** `README.md`, `docs/product/`, `docs/adr/`, `docs/brand/assets/how-it-works-{dark,light}.png` and its source.
+- **Checks:** `go test` for `./docs/...`, `./internal/cli/...` and `./internal` on Linux, on `main` at 0.53.0; both pictures were made again with Chrome on Linux and looked at. The other packages and the web tests were not run, because no code changed.
+
 ## 2026-12-24 — CI passes again: two CLI files split, a test race fixed
 
 - **Fixed (tests):** `TestKeepalive` read the time of the cut while the test server's goroutine could still be writing it, so the race detector could fail the run. The time now goes through a channel. The SSH client itself is unchanged.
@@ -33,6 +195,204 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Why:** people saw raw codes. The text comes from one place, so the CLI and the web UI can say the same.
 - **Limits:** other codes get a general text until the second part. On a run with several tries, "did not run" becomes "unknown", because only the last try's code is kept.
 - **Checks:** `go test` for `internal/domain/resource` and `internal/transport/http/...`, `make api-docs`.
+
+## 2026-12-24 — Old finished work is deleted by default (109.4)
+
+- **Behaviour:** the Control Manager deletes finished work after its age (ADR-119): drift checks that found nothing after 7 days, runs after a year, changes and checks that found something after a year. Settings `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`; `0` keeps, minimum 24h. Kept whatever their age: unfinished work, the latest ended check and the latest finished apply of each assignment, the latest ended run of each schedule. **Upgrades delete data**; see the upgrade notes.
+- **Run output:** a new database clears it after 30 days by default. A database in use keeps its setting.
+- **How:** migration 53 records what each check found, adds indexes by age, and marks new databases. A batch is one transaction of at most 100 things that also ends after 200 ms, with its audit event `retention.work_deleted`; one server sweeps at a time.
+- **Fixed on the way:** an apply, rollout or workflow run of a plan that no longer exists is refused as not found.
+- **Messages:** an unknown run, plan, rollout or workflow run answers that finished work is deleted after its retention (API, CLI, run page). The server cannot tell a deleted ID from a wrong one, which ADR-119 now says.
+- **Measured:** 500 hosts, 960 checks a day, age set to 2 days, seeded database: from day 3 on SQLite stays at 394 MB, PostgreSQL between 245 and 339 MB. On a busy machine a day of checks took 15 to 24 s to delete on SQLite and 37 to 55 s on PostgreSQL (2.6 ms per round trip); most batches ended near 200 ms, the slowest took 0.8 s and 1.5 s.
+- **Checks:** retention tests failed first; each of 15 protections was removed once and a test noticed. All Go packages passed, but the agent end-to-end tests skipped themselves in that worktree (run later, see the review fixes above); with `-race` for store, service, controlmanager, domain, jobs and bootstrap; the store and service tests also on PostgreSQL; web tests and type check; `golangci-lint` on `./internal/...`; `make tidy-check fmt-check vuln`. `make gosec` reports 3 older lines that are marked as accepted for `golangci-lint`, none in this change. Not run: the security review that the step asks for, `make test-ha`, the run page in a browser.
+
+## 2026-12-24 — ADR-119 is accepted: finished work is deleted after a set age (109.3b)
+
+- **Docs:** the owner accepted ADR-119 as proposed: quiet drift checks go after 7 days, runs and changes after a year, all by default; run output after 30 days on new databases only. The deletion is not built yet.
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-24 — Proposal: finished work is deleted after a set age (109.1)
+
+- **Docs:** ADR-119 is a draft for the owner: drift checks that found nothing go after 7 days, runs and changes after a year. It names the rule for each table, what is never deleted, and what audit events and schedules show afterwards. Nothing is built.
+- **Measured:** 500 hosts in 10 assignments add about 115 MB a day on PostgreSQL and 135 MB on SQLite (seeded database, without audit and outbox events).
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-24 — Old events are deleted in batches, beside event delivery (145.15)
+
+- **Fixed:** delivered events older than 7 days and quarantined ones older than 30 days were deleted in one statement inside the delivery loop. With a large backlog it hit the 20 s statement limit, so nothing was deleted and events waited meanwhile. They now go 500 at a time, each batch commits by itself, and the clean-up runs beside the delivery loop.
+- **Changed:** with several Control Managers one of them cleans up at a time (a lease, renewed for each batch). A pass that fails, or finds another server at work, is tried again after an hour instead of a day.
+- **Measured:** PostgreSQL 16 in Docker, 600,000 events of which about 61,000 were old: all gone in 6 s over 123 batches. No migration: the existing index covers it.
+- **Checks:** the test that events are delivered during a clean-up failed first on the old code. `-race` on the Control Manager, eventing and bootstrap packages, the store tests on SQLite and PostgreSQL, and lint passed. `make test-ha` not run.
+
+## 2026-12-24 — A long history no longer slows three frequent reads (109.7)
+
+- **Changed:** migration 52 adds an index on running targets (the search for late agent commands, four times a second), one that leads from a run to its plan (used when an agent asks for a secret), and a mark `operations.output_swept` with an index on finished runs that are not marked yet.
+- **Changed:** the output sweep (`MACHINARCHY_RUN_OUTPUT_RETENTION`) looks at each finished run once instead of reading all of them every 10 minutes. The same output is cleared as before. After the upgrade it looks at every old run one more time, 100 at a time.
+- **Measured:** PostgreSQL 16 in Docker on a laptop, 600,000 finished runs with one target each and nothing to do, before and after in one run: late commands 78 ms to 0.2 ms, sweep 100 ms to 0.1 ms, plan of a run 39 ms to 0.2 ms. Before, each read a whole table. The migration took 9 s on a busy machine. SQLite: query plans only, no times.
+- **Checks:** the new query-plan test failed first on both engines without the indexes. The store tests on SQLite and PostgreSQL and the tests of the domain, service, jobs and bootstrap packages passed.
+
+## 2026-12-24 — A request that panics or is too large is logged and counted
+
+- **Fixed (API):** a request that panicked or declared a body over the limit was in no request log and no HTTP metric, so the rate of 5xx answers missed panics (finding 6 of the internal review of 2026-12-23). One over the limit also had no request ID, no security headers and no CORS headers. Panics are now caught, and the body limit is checked, inside the middleware that logs and counts. The limit still holds before a body is read.
+- **Changed (API, Control Manager health listener):** a panic is logged through the server's own logger with level `ERROR`, the request ID and the stack, not by Echo's logger without a level. Only the type of the panic's value is logged, because the value can quote the request; errors of the Go runtime are logged in full. The answer is always a 500 without detail, also when the value is an HTTP error with its own status.
+- **Known limits:** a panic after the answer began is logged and counted as 500, but the client keeps the status it already got. The Control Manager's health listener has no HTTP request metrics, as before.
+- **Affects:** `internal/transport/http/` (`server.go`, `middleware/recover.go`), runbook.
+- **Checks:** the new test on the full server failed first. `go test -race` on the HTTP packages and on the bootstrap package with SQLite; golangci-lint on both; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. PostgreSQL tests, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — An agent command that cannot be prepared waits before the next try
+
+- **Fixed (agent gateway):** a command whose Operation or secrets could not be read was tried again at once until it expired, with database reads and a warning each time (finding 5 of the internal review of 2026-12-23: 325 tries in 4 s on SQLite). It now waits 1 s, then twice as long each time up to 30 s, or until it expires. The commands behind it wait too, so order is kept; other agents are not held back. The warning says when the next try is (`retry_in`). No migration, no setting.
+- **Also fixed (NATS):** the tries used up the broker's 20 deliveries in under half a second. The broker then dropped the command, and the next one was sent before it.
+- **Known limits:** the pause is in the memory of one server, so another server that gets the agent's stream tries at once. Once a command can be prepared again it may wait up to 30 s more. NATS still drops a command after 20 failed tries, now after about 7 minutes instead of at once.
+- **Affects:** `internal/agentgateway/` (`delivery_retry.go`, `delivery.go`, `gateway.go`), ADR-082, runbook.
+- **Checks:** the new test failed first on SQLite and NATS. `go test -race` on the agent gateway and delivery packages with SQLite, PostgreSQL 16, NATS and RabbitMQ, on the gRPC and dispatch packages, and on the agent, gateway, catalog, delivery, broker and secret tests of bootstrap; `make test-postgres`; golangci-lint on the agent gateway package; `go test ./docs/`. In `./internal`, `TestOnlyTheCLIImportsTheCLI` and `TestEveryFuzzFunctionIsAFuzzTarget` fail on this machine only because they also read other worktrees under `.claude/worktrees/`. Not tried with a real agent. `make test-ha` and e2e were not run.
+
+## 2026-12-24 — A test shows that the audit trail names who revoked an agent
+
+- **Tests (API):** finding G5 of the check of 2026-12-23 said that `agent.revoked` names no actor. That holds only for a direct call of the store, as the check made it. Through the API the event already names the user, the request and the source, as other events do. No behavior changed; a new test on the full server keeps it so.
+- **Affects:** `internal/bootstrap/agent_revoke_audit_test.go`.
+- **Checks:** the new test passed at once, and failed when the middleware that sets the actor was taken out for a try. It and the route authorization matrix with the race detector on SQLite and PostgreSQL 16; `make test-postgres`; golangci-lint on the bootstrap package. `make test-ha` and e2e were not run (no product code changed).
+
+## 2026-12-24 — An old lease renewal is refused
+
+- **Fixed (agent gateway):** a captured lease renewal could be sent again at any time later and kept the lease of an agent alive that was gone, with the version it had then (finding G4 of the check of 2026-12-23). A renewal must now be sent within 2 minutes of the server's time, the rule that opening a command stream and asking for secrets already had. It is refused before it counts against the agent's own rate limit, logged with the agent ID, and counted as `lease_renewals_total{outcome="clock"}`. No migration, no change of the protocol.
+- **Changed:** an agent on a host whose clock is more than 2 minutes off now shows as not connected and its results are not stored; before, it looked connected but got no commands. It retries and goes on once the clock is right. A revoked agent with such a clock no longer learns that it is revoked. See the upgrade notes.
+- **Known limit:** within the 2 minutes a captured renewal still works, as a retry after a lost answer does.
+- **Affects:** `internal/agentgateway/` (`gateway.go`, `transport.go`, `secrets.go`), `docs/operator/` (upgrade notes, runbook, observability, agents, threat model), ADR-059.
+- **Checks:** the new gateway and gRPC tests failed first (the old renewal got a new lease). `go test -race` on the agent gateway, gRPC and Control Manager packages and the agent, gateway, catalog, lease and delivery tests of bootstrap; golangci-lint on the agent gateway and gRPC packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. Not tried with a real agent; that it retries was read in its code. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — A replaced agent stores nothing more for its old host
+
+- **Fixed (agent gateway, Control Manager):** after a host was enrolled with another agent, the old agent could still store local runs and catalog answers for it, and a `catalog.install` queued before was still sent to it with the host's configuration (finding G3 of the check of 2026-12-23). Local runs and answers now need the current binding of an agent that is not revoked, checked with a lock in the transaction that writes them. Such an install is not sent and leaves the queue at the next sweep. `catalog.remove` still goes to the old agent. No migration, no change of the protocol.
+- **Changed:** an install whose catalog was replaced by a newer revision, or deleted with its assignment, is no longer sent either.
+- **Known limit:** the old agent's answer to a removal is not stored, so the removal is repeated every 5 minutes until its catalog expires (at most 4 h) or the new agent's catalog replaces it. An agent that ignores the removal keeps applying the catalog on its own machine until then.
+- **Affects:** `internal/store/resources/` (`configs/config_catalogs.go`, `operations/capability.go`, `operations/agent_delivery.go`), `internal/agentgateway/delivery.go`, threat model, ADR-095.
+- **Checks:** the new store and gateway tests failed first. `go test -race` on the store, agent gateway, dispatch, service, gRPC, domain and Control Manager packages and the agent, catalog and delivery tests of bootstrap; `make test-postgres`, and the catalog tests of store, service and gateway on PostgreSQL 16 with the race detector, a replacement at the same moment included; golangci-lint on the store, gateway, service and resource packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. Not tried with a real agent. `make test-ha` and e2e were not run.
+
+## 2026-12-24 — Few config policy tests run at once
+
+- **Fixed (API):** `POST /api/v1/managed/config-policy-tests` resolves the hosts of every assignment, and anyone who may read could start any number at once (finding H7 of the check of 2026-12-23: 0.5 s for 40 assignments and 303 hosts). A server now runs at most 2 for one user, API tokens included, and 4 in total. One more gets 429 with `Retry-After`. The limits are fixed, there is no setting. No migration.
+- **Decision:** the test still needs only `inventory:read` (ADR-092 §6), so a read-only token in CI keeps working; the cost is bounded instead.
+- **Known limit:** the counts are per server process, and one test costs as much as before. Two users at their limit make others wait.
+- **Affects:** `internal/transport/http/v1/managedresource/` (`config_policies.go`; the counter of the event streams moved to `userlimit.go`), API description, `docs/user/commands.md`, `docs/operator/` (settings, threat model), ADR-092.
+- **Checks:** the new limit tests failed first (no test was refused). `go test -race` on the managed-resource HTTP and HTTP server packages, the config policy tests of the service, and the role, matrix, denial and policy tests of bootstrap; `go test` on the API description test, the CLI packages and `./docs/`; golangci-lint on the HTTP and bootstrap packages; `make api-docs`. Not tried by hand on a running server. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — `retryOf` no longer confirms a guess of hidden arguments
+
+- **Fixed (API):** someone who sees a run without its arguments could submit a run with `retryOf` and learn from the answer whether a guess of them was right; on a host that failed in the old run a right guess was even accepted (finding H6 of the check of 2026-12-23). Such a `retryOf` is now refused with 400 and the same words before anything is compared. Retrying a run whose arguments the caller may see works as before. No migration.
+- **Changed (API):** a member whose right to run comes only from an environment role sees no arguments, not even of their own runs, so they can no longer set `retryOf`; they start the run without it. The CLI and the web UI never could retry such a run.
+- **Affects:** `internal/service/operation_retry.go`, `docs/user/commands.md`.
+- **Checks:** the new test failed first (a right guess was accepted, or refused with other words). `go test -race` on the service, managed-resource HTTP and CLI command packages; golangci-lint on the service package; `go test ./docs/`. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — A drift check needs the saver's roles on every matched host
+
+- **Fixed (Control Manager):** a drift check read every host an assignment matched, also in environments where whoever saved it has no role (finding H5 of the check of 2026-12-23), against ADR-112 §4. It now reads no host then and is recorded as refused, naming the environments. The same holds when that person left or lost the role. It is tried again after the interval. No migration, no change of the API.
+- **Decision:** the check judges the person, not the API token the assignment was saved with, so a token that ran out does not stop drift detection. Enforcing and local catalogs still stop then, as before.
+- **Affects:** `internal/service/managed_config_drift.go`, `managed_config_plans.go`, `managed_services.go`, `docs/operator/` (observability, upgrade notes), the ADR index.
+- **Checks:** the new test failed first (the check planned both hosts). `go test -race` on the service, Control Manager, domain and managed-resource HTTP packages and on the role, matrix, denial, drift and configuration tests of bootstrap; golangci-lint on the service package; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — A change of an environment keeps a protection made at the same moment
+
+- **Fixed (API):** `PUT /api/v1/environments/{id}` read the protection first and wrote it back later, so an operator's change of the text could undo an owner's protection made in between (finding H4 of the check of 2026-12-23). The store now locks the environment and judges the right to unprotect inside the transaction. A request without `protected` leaves the protection alone; `"protected": false` from an operator is refused with 403 if the environment is protected by then. No migration.
+- **Fixed (API):** the answer of the same request now carries the real `createdAt`; it was always `0001-01-01T00:00:00Z`.
+- **Affects:** `internal/store/accounts/environments.go`, `internal/transport/http/v1/environments/handler.go`, `internal/domain/environment.go`.
+- **Checks:** the handler test failed first, and the race test on PostgreSQL 16 fails without the row lock. `go test -race` on the environments, domain and store contract tests (SQLite and PostgreSQL 16), the environment and schedule tests of the service, and the role, matrix and denial tests of bootstrap; golangci-lint on the touched packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. All tests of `make test-postgres` passed, run in three parts; the architecture tests passed on a copy of the tree without other worktrees. `make test-ha` and e2e were not run.
+
+## 2026-12-24 — Open event streams are limited per user and in total
+
+- **Fixed (API):** `GET /api/v1/managed/hosts/events` and `/operations/{id}/events` had no limit, and each open stream reads the database every 1 to 3 seconds (finding H2 of the check of 2026-12-23: 200 of 200 streams of one reader token were accepted). A server now keeps at most 20 for one user, API tokens included, and 200 in total. One more gets 429 with `Retry-After` before anything is read. The limits are fixed, there is no setting. No migration.
+- **Changed (web UI):** a run whose stream is refused opens it again after 1 to 30 seconds, as the hosts list already did, and says "Live updates are paused; trying again". Before, it stopped until the page was reloaded.
+- **Known limit:** the counts are per server process, and a user's scripts and browser tabs share the 20. Ten users at their limit fill a server; others then see the run and the lists without live updates.
+- **Affects:** `internal/transport/http/v1/managedresource/events.go`, `web/src/live.ts`, the run page and Run window, the API spec, `docs/operator/` (settings, threat model), ADR-105.
+- **Checks:** the two tests of the limits failed first. `go test -race` on the HTTP packages and on the role, matrix and denial tests of bootstrap; all web UI tests and the type check; golangci-lint on the changed package; `go test ./docs/`. In a browser on a local server with all 20 places taken, a run page said it was paused and went on by itself once places were free. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — The run list of a limited token no longer reads the whole history
+
+- **Fixed (API):** `GET /api/v1/managed/operations` with a token limited to some environments opened and decrypted every run of the workspace until a page was full (finding H1 of the check of 2026-12-23: 1.3 s with 1,000 runs elsewhere). The database now leaves the hidden runs out, so a page takes one list query and opens no run. The same runs are visible as before (ADR-111 §5): all their hosts exist and are in a listed environment. No migration, no change of the API.
+- **Measured:** no visible run and 100,000 elsewhere: about 40 ms on SQLite, 20 ms on PostgreSQL 16 (one busy laptop, not a benchmark).
+- **Known limit:** the cost now grows with the runs on the token's own hosts: about 0.5 s (SQLite) and 0.7 s (PostgreSQL) with 100,000 of them on the same laptop.
+- **Affects:** `internal/service/operation_scope.go`, `internal/service/managed_queries.go`, `internal/store/resources/operations/operation_list.go`.
+- **Checks:** the new service test failed first (7 list queries and 7 runs opened for one page). `go test -race` on the service, domain, store, HTTP and bootstrap packages; the store tests on PostgreSQL 16; golangci-lint on the service, domain and store packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. `make test-ha` and e2e were not run.
+
+## 2026-12-24 — A wrong invitation token is cheap to refuse and is limited per network
+
+- **Fixed (API):** `POST /api/auth/invitations/accept` hashed the password (about 0.1 s of CPU) before it looked at the token, so anyone could make the server work with made-up tokens (finding H3 of the check of 2026-12-23). The token is now looked up first; the check inside the transaction stays. Activation links use the same path. Unknown, used and expired tokens still get the same answer.
+- **New limit:** `MACHINARCHY_LOGIN_IP_MAX_FAILURES` (20) refused tries from one client network within the window make it wait: 429 with `Retry-After`, with a valid token too. A taken username counts as a refused try. The count is kept in the database apart from failed logins, so neither blocks the other. No migration.
+- **Known limit:** people behind one shared address share the count, so junk tokens from there delay their invitations until the window ends (15 minutes). The refusals are not audited.
+- **Affects:** `internal/service/invitation_service.go`, `internal/store/accounts/invitations.go`, the members API and its spec, `docs/operator/` (settings, runbook), ADR-060.
+- **Checks:** the end-to-end test of the limit failed first. `go test -race` on the service, domain, store and HTTP packages and on the sign-in, member and invitation tests of bootstrap; the store tests on PostgreSQL 16; bootstrap, CLI and `go test ./docs/`; golangci-lint passed. The architecture tests passed on a copy of the tree without other worktrees. The diff was read for security in the same session, not by a second reviewer. `make test-ha` and e2e were not run.
+
+## 2026-12-24 — Junk calls no longer block agents that share an address
+
+- **Fixed (agent gateway):** every agent gRPC call counted against its address (20 a second) before the caller was known, so junk calls from a shared address refused the agents behind it, and a fleet of 500 went over the limit by itself (finding G2 and #8 of the reviews of 2026-12-23). A verified agent now has its own limit for each kind of call. Only calls without a verified agent count against the connection and the address, and a call is refused when both are spent.
+- **Changed limits:** 2048 unfinished calls, 512 per address (were 256 and 64). At most 128 messages, 32 per address, are read and held at a time; further calls wait instead of being refused. The memory bound before identity is about 210 MiB (was 150). For this the unary methods are served as streams of one message, which is the same on the wire.
+- **Known limit:** behind a proxy that puts several callers on one connection, junk calls still block the agents; the operator docs say what to do. Unfinished calls can still take all places of an address.
+- **Affects:** `internal/transport/grpc`, `internal/agentgateway`, `docs/operator/` (agents, threat model, observability).
+- **Checks:** the new tests of the shared address failed first; one has 500 agents that register and renew at the same moment over TLS. `go test -race` on the gRPC, gateway and bootstrap packages, the real agent binary (plaintext, certificate optional and required), `go test ./docs/`, golangci-lint and `go vet` for Linux passed. The diff was read for security in the same session, not by a second reviewer. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — A panic in an agent call no longer ends the server
+
+- **Fixed (agent gateway):** a panic in a handler of the agent gRPC service, unary or stream, ended the whole process. Now only that call fails with `Internal`, and agents try again. A command that was in hand goes back to the queue at once. No panic that an agent can cause is known (finding G6 of the check of 2026-12-23).
+- **New metric:** `machinarchy_agent_gateway_grpc_panics_total{method}`. The log has the method, the type of the panic and the stack, never its text, which could quote a message.
+- **Affects:** `internal/transport/grpc`, `internal/agentgateway/delivery.go`, `docs/operator/observability.md`, `docs/developer/architecture.md`.
+- **Checks:** the new tests failed first (three ended the test process). `go test -race` on the gRPC, gateway, delivery and bootstrap packages, `go test ./docs/`, golangci-lint and `go vet` passed. `make test-postgres`, `make test-ha` and a real agent were not run.
+
+## 2026-12-24 — `machinarchy server init --advanced` and `--file`
+
+- **Added:** the two other ways of ADR-120. `--advanced` asks group by group (HTTPS or port, owner, hosts, commands, approvals, database, agents, mail, logs and metrics, secrets) and can save the answers as `server.yaml`. `--file server.yaml` asks nothing and takes every setting of the server. New are a certificate or proxy of your own, an existing PostgreSQL with its own authority, and ports for agents and metrics.
+- **Changed:** the CLI makes `docker-compose.override.yml` itself and only when something differs; `deployments/production/this-computer.yml` is removed. `first-start.yml` takes the owner's name and email address. In `-o json`, `password` is left out when the person chose it.
+- **Security:** a secret is typed hidden or read from a file, never a flag and never in `server.yaml`; it is stored in `.env` (`0600`) and reaches the server as a Compose secret. A secret given as a value, an unknown name, a line break in a value and `MACHINARCHY_TRUSTED_PROXIES` are refused. Another encryption secret is refused once the server has run.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `deployments/...`, `internal` and `internal/platform/bootconfig`; tests compare the files of the easy way with those of `--advanced` without a change, and those of `--advanced` with those of its saved `server.yaml`. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke` and builds for Linux, Windows and macOS passed. Tried on macOS (Compose 5.7.1) with a locally built image: PostgreSQL 16 with `verify-full` and its own authority, agents, metrics and mail settings, a wrong value and its correction, an own certificate, a proxy mode without a real proxy in front, and a secret typed on a terminal. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** Linux, the published image (not public yet), a proxy on another computer and a real mail server.
+
+## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
+
+- **Added:** `machinarchy server init` (ADR-120, the easy way) in `internal/cli/commands/server`. It asks where the server will be opened, checks Docker, ports, free space and an earlier server, writes the files of `deployments/production/`, starts them, checks the sign-in and shows the owner's password once. `--address`, `--port`, `--dir`, `--no-start`, `--dry-run`, `--yes` and `-o json` for scripts. After a failure the same command goes on with the same secrets. The monolith has `check-config`, and `deployments/production/this-computer.yml` is for a server on `127.0.0.1` only.
+- **Why:** a beginner had to make secrets and edit files by hand.
+- **Security:** only this package and `configs` may import `os/exec` (new test). Docker gets fixed arguments, no shell and none of the shell's `INSTALL_*`, `COMPOSE_*` and `MACHINARCHY_*` variables; no secret is in an argument, in `docker inspect` or in a log; files are `0600` in a `0700` folder.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `internal/platform/...` and `internal`; a fake `docker` checks the exact arguments, what is missing, a failure half way and the second try. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke`, `make build-cli-cross` and the CLI image build passed. Tried on macOS (Compose 5.7.1) with a locally built image: for this computer (one Enter, "Start it?", sign-in, about 15 seconds), and with HTTPS from Caddy after a wrong setting and a second try. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** a clean Linux machine, a public certificate and the published image: it cannot be pulled without signing in yet. **Do not release this before the image is public.** Not built: `--advanced` and `--file`.
+
+## 2026-12-24 — Install the server: one page and a production compose file
+
+- **Added:** `docs/operator/install.md` and `deployments/production/` (`docker-compose.yml`, `first-start.yml`, `server.env`, `.env.example`): the monolith by exact version with SQLite on a volume, HTTPS from Caddy (pinned by digest), first owner, first commands, backup, restore, update and what to do when it does not start. `docs/production_compose_test.go` keeps the files free of default secrets, unpinned images and names that a shell could replace. Dependabot watches the folder.
+- **Why:** "No server yet?" led to the developer guide, and the only compose file was for development.
+- **Checks:** `go test ./docs/`. The page's commands were followed on macOS with Docker (Compose 5.7.1), a locally built image, ports on `127.0.0.1` and another name for `.env`: sign-in over HTTPS with the CLI, `run -- uptime` on an SSH container, a detached run, a refused command, backup, restore into a new volume (a stored key still opens, the audit trail is intact), a change of version and of address. Security review of the diff in the same session.
+- **Not checked:** a clean Linux machine, a public certificate, the web UI through Caddy, and steps 1 and "Update" with real downloads. **The published image cannot be pulled without signing in yet**, and the page needs the next release: 0.52.0 has neither these files nor `MACHINARCHY_SESSION_SIGNING_KEY_FILE`.
+
+## 2026-12-24 — Safari can stay signed in to a server on its own computer
+
+- **Changed:** in production the session cookie is `auth_token` without `Secure` when every origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS` is `http://` to `localhost` or a loopback address and no proxy is trusted. Every other production server keeps `__Host-auth_token`. The server logs it at the start. The origin check no longer follows the cookie and stays as strict as before.
+- **Why:** WebKit drops a `Secure` cookie over plain HTTP, also from `127.0.0.1`. ADR-120 §4 needs this before `server init`.
+- **Affects:** `internal/platform/bootconfig/http.go`, `internal/transport/http`, API descriptions, `docs/operator/settings.md`, `upgrade-notes.md` (such servers sign browsers out once).
+- **Checks:** the new tests failed first. `go test ./...`, `golangci-lint` on the changed packages and `gosec` passed. A real production server: WebKit signs in and stays signed in on `127.0.0.1` and `localhost`; requests from other origins get 403. Security review of the diff in the same session. Not run: Safari itself, Firefox, `-race`, `make test-postgres`.
+
+## 2026-12-24 — Accepted: `machinarchy server init` (ADR-120)
+
+- **Added:** ADR-120, accepted by the owner: the CLI may start `docker` in one package to set up a server on this computer, in an easy, an advanced and a file form. ADR-035 points to it. Nothing is built.
+- **Found while checking:** the published images cannot be pulled without signing in, and WebKit (Safari's engine) does not keep the production session cookie over plain `http://127.0.0.1`. The ADR answers both: the owner makes the image public, and the server gets a cookie rule first.
+- **Checks:** `go test ./docs/`. Tried by hand on macOS: sign-in to a production server over plain HTTP in Chrome, WebKit and the CLI, and secrets handed over by Compose. Not tried: Caddy, Linux, Firefox.
+
+## 2026-12-24 — Change your own password in the web UI
+
+- **Added:** **Change password** in the account menu and in search (`/account/password`). It asks for the current password, says the rules and what happens to other sign-ins, API tokens and schedules before anything is sent, and can end the API tokens too. After a change the sign-in page says how many tokens were ended and still work. The server's API is unchanged.
+- **Why:** only the CLI could do it.
+- **Affects:** `web/src/pages/ChangePassword.tsx`, `SignIn.tsx`, `App.tsx`, the account menu, `docs/user/web-ui.md`.
+- **Checks:** the new tests failed first. All 308 web tests passed with two workers (with the default number, a few older tests timed out on the busy machine and passed alone), `tsc`, the web build and `go test ./docs/ ./internal`. In the browser against a real server, light, dark and at phone width: a wrong current password, a change that keeps an API token and one that ends it; the other sessions and the old password stopped working and no password was in the log. Security review of the diff in the same session. The other Go tests were not run (no Go change).
+
+## 2026-12-24 — Every secret of the server can come from a file
+
+- **Added:** `MACHINARCHY_DATABASE_URL_FILE`, `MACHINARCHY_SESSION_PREVIOUS_KEYS_FILE`, `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE` and `MACHINARCHY_SESSION_SIGNING_KEY_FILE`, with flags for the paths. The rules are those of the encryption secret file (regular file, `0600`, no link). Value and file together stop the start and name both settings.
+- **Changed:** the key that signs sessions is now `MACHINARCHY_SESSION_SIGNING_KEY`. The old name `MACHINARCHY_OPERATOR_TOKEN` still works and sessions stay valid; two different values are refused. The old name has no `_FILE` form.
+- **Fixed:** the JSON bootstrap file refused the path of a secret file (`MACHINARCHY_ENCRYPTION_SECRET_FILE`), although its message asked for one.
+- **Not changed:** `MACHINARCHY_DATABASE_URL` is still accepted as a flag and in the JSON file; `MACHINARCHY_ENCRYPTION_SECRET` and its file may still both be set when they agree.
+- **Checks:** the new tests failed first. `go test ./...` passed, with `-race` on `internal/platform`, `internal/bootstrap`, `internal` and `docs`; `golangci-lint` and `gosec` on the changed packages, `make shellcheck` and `make smoke` passed. The built monolith was started with every secret in a file: sign-in worked, the refusals named the settings, and no value was in the log. Security review of the diff in the same session. `make test-postgres` was not run (no store change).
+
+## 2026-12-24 — The guides work when followed word for word
+
+- **Added:** `make executors` (`scripts/dev/download-executors.sh`) downloads the pinned executor builds, refuses one that differs from its checksum and prints the `MACHINARCHY_EXECUTOR_DIR` line. The README and `getting-started.md` use it instead of a copied loop.
+- **Fixed (docs):** `user-full-guide.md` never turned execution on, set no secrets and no executor builds, so its first run failed. It also asked for a second `hosts trust` that is refused, ran `sleep 120` with a limit of 60 s, and retried a cancelled run without `--include-cancelled`.
+- **Checks:** `make test-hooks` (now with a test of the script), `make shellcheck`, `go test ./docs/`. By hand from a clean clone: both builds downloaded, server started, and sign-in, `hosts add`, `run -- uptime` and the other run, group, schedule and token commands worked. That used one throwaway SSH container with its own key and a settings file with another name, not `make ssh-servers-up`; password access and the typed confirmations of the removal commands were not run.
 
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
@@ -1355,6 +1715,7 @@ One commit each; this entry grows with them.
 - **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.
 - **Added:** Rivet's `banner` pose, coloured from the brand tokens (`web/src/components/Rivet.tsx`).
 - **Checked:** `npm --prefix web test` (63 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run of the built UI against a mock API (dark, light, narrow, failed sign-in). Not run against a real server.
+
 ## 2026-12-17 — Web UI: approve rollouts (96.6)
 
 - **Added:** Approvals lists rollouts waiting for a decision and approves or rejects the stage they wait for; the bell counts them. Hosts by batch, each item's desired state and what the plan observed are shown first; approval is disabled when the plan no longer covers them. No server change.
@@ -1592,6 +1953,7 @@ One commit each; this entry grows with them.
 - **Why:** a shared brand for the README, docs and the web UI proposed as stage K; until now there was none in the repository.
 - **Not changed:** no product code; the README, CLI and server do not use the brand yet. The lockup SVGs set the wordmark as live text in Chakra Petch, not outlines.
 - **Checks:** text and background colour pairs checked for WCAG contrast in both themes (4.5:1 for text, 3:1 for borders, focus and status marks); orange `ember` on light surfaces is 2.4:1 and is documented as fill only. `go test ./docs` failed on links to a missing `components/`; those links were removed. `go test ./docs` passed after that. Not run: other tests.
+
 ## 2026-12-14 — Fix: a graceful stop no longer drops queued Host checks
 
 - **Fixed:** on stop, the Host prober halted at once while the engine was still draining its queue into it, and a check finishing then had its result write cancelled. The events behind those checks were already acknowledged, so the Hosts stayed unchecked until the next periodic resync (4 min observed in `test/ha`). The prober now stops after the engine, then finishes queued and running checks within a quarter of the shutdown timeout.
@@ -1833,6 +2195,7 @@ One commit each; this entry grows with them.
 - **Why:** stages A–H are released, so the roadmap had no phases left. Many phase exits record HA, root-executor or real-Host checks as not run; the CI evidence for each starting point is in `.github/workflows/ci.yml`, `test/systemd`, `test/e2e/privileged_test.go` and `test/bench`.
 - **Changed:** decision D6 is shown as decided (2026-12-09, about 500 hosts, 15-minute drift checks) in the vision and in `docs/operator/maintenance.md`, matching the drift-check entry below. It has not yet been measured at that size.
 - **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — Fix flaky tampered-session denial test
 
 - **Fixed:** `TestCredentialDenialPaths` replaced the last two characters of the session JWT with `xx`. The final base64url character carries unused padding bits, so about 1 in 1000 sessions decoded to the same signature and stayed valid (seen once in CI on postgres, PR 157). The test now changes a character inside the signature (`tamperToken`), which always alters the decoded bytes. Test-only; no production change.
@@ -2918,4 +3281,3 @@ One commit each; this entry grows with them.
 - **Docs:** trust model in `docs/SECURITY.md`; install and allow-list guidance in `docs/operations.md`; runbook errors and reasons; ADR-075 notes.
 - **Limitations:** `hosts prepare` (46.3), `executor.upgrade` and privileged `exec.run` are not offered. The condition changes only when a privileged task runs.
 - **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass (race run included `test/e2e`); `make test-postgres` passes on PostgreSQL 15 (on 16 the restore exercise fails because the local `pg_dump` is 15). `MACHINARCHY_E2E_ROOT_EXECUTOR=1` systemd container test passes on Docker Desktop (amd64): probe over SSH and agent, and the missing, denied, not-allowed, bad-signature and wrong-target refusals. Replayed and expired requests are covered here only as result mapping, not against the real service. `make gosec` (5 findings) and `make shellcheck` (SC1128) fail as before. **`make test-ha` fails as committed:** two API replicas race to seed the runtime configuration (`runtime_config_revisions_pkey`), also at d18e777 before this change. It passes for all three delivery engines on a scratch copy with a temporary retry of that seeding, which is not committed.
-

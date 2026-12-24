@@ -190,7 +190,7 @@ var errorExplanations = map[ErrorClass]Explanation{
 	"privileged_executor_denied": {Summary: "The host's root service does not accept this user.", Ran: RanNo,
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, sign it in again, then run it again.", Command: retryFailed},
 	"task_not_allowed_on_host": {Summary: "The host does not allow this task.", Ran: RanNo,
-		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Add the task to that list on the host, then run it again.", Command: retryFailed},
+		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Add the task to that list on the host, then run it again. For a configuration, assignments allow-list prints the lines.", Command: retryFailed},
 	"privileged_reply_lost": {Summary: "The host's root service did not answer.", Ran: RanUnknown,
 		Why: "The task was handed over, and no result came back.", Next: lookFirst, Command: showOutput},
 	"unavailable": {Summary: "The host's root service could not start the task.", Ran: RanNo,

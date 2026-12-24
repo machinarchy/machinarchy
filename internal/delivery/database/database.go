@@ -1,6 +1,6 @@
 // Package database delivers agent commands straight from their rows
-// (ADR-082): a gateway claims the head of the queue of each agent whose stream
-// it holds. Wake-ups only lower latency; a periodic query for all connected
+// (ADR-082): a gateway claims the next command of each agent whose stream it
+// holds. Wake-ups only lower latency; a periodic query for all connected
 // agents finds what they miss.
 package database
 
@@ -182,7 +182,7 @@ func (e *Engine) Provision(_ context.Context, agentID string) error {
 	return nil
 }
 
-// Next claims the head of the agent's queue.
+// Next claims the agent's next command.
 func (e *Engine) Next(ctx context.Context, agentID string, wait time.Duration) (delivery.Item, bool, error) {
 	if !e.serving.Load() {
 		return delivery.Item{}, false, delivery.ErrUnavailable

@@ -30,12 +30,12 @@ func TestAuditAnchorEndToEnd(t *testing.T) {
 	sqlitetest.Seed(t, filepath.Join(dir, "a.db"))
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
-		OperatorToken:    "anchor-operator-token-0123456789abcdef",
-		EncryptionSecret: "anchor-encryption-secret-0123456789abcdef",
-		ShutdownTimeout:  10 * time.Second,
-		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "a.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-owner-secret-phrase"},
-		AuditAnchor:      bootconfig.AuditAnchorConfig{Sink: bootconfig.AuditAnchorFile, File: anchorFile, Interval: time.Minute, Required: true},
+		SessionSigningKey: "anchor-operator-token-0123456789abcdef",
+		EncryptionSecret:  "anchor-encryption-secret-0123456789abcdef",
+		ShutdownTimeout:   10 * time.Second,
+		Database:          bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "a.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin:    bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-owner-secret-phrase"},
+		AuditAnchor:       bootconfig.AuditAnchorConfig{Sink: bootconfig.AuditAnchorFile, File: anchorFile, Interval: time.Minute, Required: true},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

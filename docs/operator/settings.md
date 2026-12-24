@@ -7,19 +7,30 @@ Environment variables and runtime settings of the server.
 Configuration comes from environment variables, a JSON file (`--config FILE`)
 and non-secret flags; precedence is flags, environment, file, defaults.
 Everything is validated at startup and the process exits with a message
-naming the setting. `.env.example` lists every setting.
+naming the setting. `.env.example` lists the common settings; the page of each
+feature names the others. `check-config` as the first argument of the
+monolith does only this check: no database, no port.
 
 Secrets are accepted only from the environment or from files with permissions
 `0600` or stricter, never from flags or the JSON file:
-`MACHINARCHY_OPERATOR_TOKEN`, `MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, the
-keyring file, and the agent gateway key and enrollment token.
+`MACHINARCHY_SESSION_SIGNING_KEY[_FILE]`, `MACHINARCHY_SESSION_PREVIOUS_KEYS[_FILE]`,
+`MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD[_FILE]`, `MACHINARCHY_ENCRYPTION_SECRET[_FILE]`,
+the keyring file, and the agent gateway key and enrollment token. A flag or the
+JSON file may give the path of a secret file.
+
+`MACHINARCHY_DATABASE_URL` holds a password too: prefer
+`MACHINARCHY_DATABASE_URL_FILE`. A secret file must be a regular file, not a
+symbolic link. Spaces and line breaks around the value are dropped. If a session
+key, the previous keys, the database URL or the first owner's password is set
+both as a value and as a file, the server does not start.
 
 | Setting | Notes |
 |---|---|
+| `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`, `MACHINARCHY_RUN_OUTPUT_RETENTION` | Ages after which finished work is deleted and run output is cleared ([ADR-119](../adr/ADR-119-finished-work-is-deleted-after-a-set-age.md)). **Deletion is on by default**; `0` keeps. See [how long finished work is kept](execution.md#how-long-finished-work-is-kept). |
 | `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](../adr/ADR-063-audit-anchor-sink.md)); see [audit anchors](observability.md#audit-anchors). Off by default. |
 | `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](../adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
 | `MACHINARCHY_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. When set (also as `--log-level` or in the bootstrap file), the process logs at this level whatever the runtime configuration's `logging.level` says. Unset: `logging.level` applies and can be changed without a restart. It also seeds `logging.level` of a new database. The `log level` line at start shows the level and its source. |
-| `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to a configured broker. |
+| `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies (one exception: [a server for this computer only](#a-server-for-this-computer-only)), explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to a configured broker. |
 | `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
 | `MACHINARCHY_METRICS_LISTEN_ADDR` | Serve `/metrics` only on this address (for example `:9090`), not on the API port. Recommended in production; scrape this port from inside the cluster only. |
 | `MACHINARCHY_API_DOCS_ENABLED` | Serve `/openapi.json` and the `/scalar` reference. Default `true` in development, `false` in production. |
@@ -31,7 +42,10 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. See [sessions](#login-sessions). |
-| `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
+| `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Secret, required: the key that signs login sessions, 32 characters or more. Its old name `MACHINARCHY_OPERATOR_TOKEN` still works; both names together must have the same value. |
+| `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` / `_FILE` | Secret. Password of the first owner, used only while there is no owner. |
+| `MACHINARCHY_DATABASE_URL` / `_FILE` | PostgreSQL connection URL. |
+| `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](observability.md#dispatcher-classes). |
@@ -120,6 +134,16 @@ These counters are in memory, **per replica**: with N replicas a client can
 make up to N times as many requests. Failed-login throttling is different: it
 is kept in the database and shared (see [sessions](#login-sessions)).
 
+Live updates in the web UI are event streams, and each open one reads the
+database every 1 to 3 seconds. A server keeps at most 20 open for one user, API
+tokens included, and 200 in total; one more gets 429. A browser tab uses one,
+or two while it shows a run. The web UI tries again by itself after 1 to 30
+seconds. These limits are fixed and also count per replica.
+
+A test of a config policy reads the hosts of every assignment. A server runs at
+most 2 at once for one user, API tokens included, and 4 in total; one more gets
+429. These limits are fixed and count per replica too.
+
 ### Login sessions
 
 Every login creates a session on the server. The session token (cookie or
@@ -184,6 +208,10 @@ account's owner does not:
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
   login. These attempts have their own delay, which failed logins from any
   network do not set; the account limit holds for them too.
+- **Invitations and activation links:** `_IP_MAX_FAILURES` (20) refused tries to
+  accept one, from one network, make that network wait until the window ends,
+  with a valid token too. They are counted apart from failed logins, so neither
+  blocks the other. They are not audited.
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
 so every replica enforces the same limits. A network entering backoff on an
@@ -235,9 +263,10 @@ denial. Service-level refusals are not audited; for 401s see "Rejected
 tokens" above.
 
 **Rotating the signing key.** Sessions are signed with
-`MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
+`MACHINARCHY_SESSION_SIGNING_KEY`, and each token names its key (`kid`). Changing
+only the setting's name from `MACHINARCHY_OPERATOR_TOKEN` keeps every session.
 
-1. Set a new `MACHINARCHY_OPERATOR_TOKEN`.
+1. Set a new `MACHINARCHY_SESSION_SIGNING_KEY` (or change its file).
 2. Set `MACHINARCHY_SESSION_PREVIOUS_KEYS` to the old value, and restart.
    Existing sessions keep working, and new ones use the new key.
 3. After `MACHINARCHY_SESSION_TTL` has passed, remove the old value and
@@ -247,6 +276,23 @@ To end every session at once instead, rotate without listing the old key.
 
 **Upgrading to this release ends existing sessions once:** tokens issued before
 it carry no session ID. Log in again.
+
+#### A server for this computer only
+
+When **every** origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS` is `http://` with
+`localhost` or a loopback address (`http://127.0.0.1:8080`), and
+`MACHINARCHY_TRUSTED_PROXIES` is empty, production uses the cookie
+`auth_token` without `Secure`: Safari does not keep a `Secure` cookie over
+plain HTTP, not even from `127.0.0.1`. The server says so in its log at the
+start. The other production rules stay. Open the server by an address in the
+list.
+
+Browsers do not separate cookies by port. Another web server on the same
+computer that you open under the same name receives this cookie too, so do not
+open one you do not trust while you are signed in.
+
+Do not use such a list for a server that others reach, also not behind an
+HTTPS proxy: list its public origin, and the cookie is `Secure` again.
 
 ### Restart-required settings
 

@@ -180,21 +180,53 @@ func (s *Store) changed(ctx context.Context, query string, args ...any) (bool, e
 	return n > 0, nil
 }
 
-// ClaimNextAgentCommand implements resource.AgentDeliveryRepository. Only the
-// head of the queue is claimed: skipping a claimed head would deliver the
-// next command first.
+// claimLockClass namespaces the advisory lock for claiming an agent's next
+// command ("CM").
+const claimLockClass = 0x434d
+
+// ClaimNextAgentCommand implements resource.AgentDeliveryRepository. The next
+// command is not always the oldest, so a claim on any pending command of the
+// agent stops the queue. The lock makes that check and the claim one step: two
+// replicas may see different next commands.
 func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica string, now, until time.Time) (string, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, fmt.Errorf("begin agent command claim: %w", err)
+	}
+	defer sqldialect.Rollback(tx, s.logger, "agent command claim")
+	if s.dialect == sqldialect.PostgreSQL {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, claimLockClass, agentID); err != nil {
+			return "", false, fmt.Errorf("lock agent command claim: %w", err)
+		}
+	}
+	// A delivered or settled row keeps its claim_until, so only pending rows count.
+	pending, at := string(resource.AgentCommandPending), now.UnixNano()
+	var claims int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT
+			(SELECT count(*) FROM operation_agent_commands WHERE agent_id = ? AND state = ? AND claim_until_ns > ?)
+			+ (SELECT count(*) FROM agent_result_acks WHERE agent_id = ? AND state = ? AND claim_until_ns > ?)`),
+		agentID, pending, at, agentID, pending, at).Scan(&claims); err != nil {
+		return "", false, fmt.Errorf("find claimed agent command: %w", err)
+	}
+	if claims > 0 {
+		return "", false, nil
+	}
+	// Cancels first, the one with the fewest sends before the others, but none
+	// while its own request is pending. An expired request counts until it is
+	// settled: another replica's clock may still allow sending it.
 	var id, kind string
-	var created int64
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id, kind, created_at_ns FROM (
-			SELECT command_id AS id, type AS kind, created_at_ns FROM operation_agent_commands
-				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
+	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, kind FROM (
+			SELECT command_id AS id, type AS kind, created_at_ns, CASE WHEN type = ? THEN 0 ELSE 1 END AS place,
+				CASE WHEN type = ? THEN sends ELSE 0 END AS turn FROM operation_agent_commands c
+				WHERE agent_id = ? AND state = ? AND expires_at_ns > ? AND (type <> ? OR NOT EXISTS (
+					SELECT 1 FROM operation_agent_commands r WHERE r.agent_operation_id = c.agent_operation_id
+						AND r.type = ? AND r.state = ?))
 			UNION ALL
-			SELECT ack_id AS id, type AS kind, created_at_ns FROM agent_result_acks
+			SELECT ack_id AS id, type AS kind, created_at_ns, 1 AS place, 0 AS turn FROM agent_result_acks
 				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
-		) AS queue ORDER BY created_at_ns, id LIMIT 1`),
-		agentID, string(resource.AgentCommandPending), now.UnixNano(),
-		agentID, string(resource.AgentCommandPending), now.UnixNano()).Scan(&id, &kind, &created)
+		) AS queue ORDER BY place, turn, created_at_ns, id LIMIT 1`),
+		string(resource.AgentCommandCancel), string(resource.AgentCommandCancel), agentID, pending, at, string(resource.AgentCommandCancel),
+		string(resource.AgentCommandRequest), pending, agentID, pending, at).Scan(&id, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -203,11 +235,16 @@ func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica stri
 	}
 	table, column := agentQueue(resource.AgentCommandType(kind))
 	// #nosec G202 -- table and column are constants chosen by agentQueue.
-	claimed, err := s.changed(ctx, `UPDATE `+table+` SET claimed_by = ?, claim_until_ns = ?
-		WHERE `+column+` = ? AND state = ? AND claim_until_ns <= ?`,
-		replica, until.UnixNano(), id, string(resource.AgentCommandPending), now.UnixNano())
-	if err != nil || !claimed {
+	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE `+table+` SET claimed_by = ?, claim_until_ns = ?
+		WHERE `+column+` = ? AND state = ?`), replica, until.UnixNano(), id, pending)
+	if err != nil {
+		return "", false, fmt.Errorf("claim agent command: %w", err)
+	}
+	if n, err := updated.RowsAffected(); err != nil || n == 0 { // delivered or settled meanwhile
 		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, fmt.Errorf("commit agent command claim: %w", err)
 	}
 	return id, true, nil
 }
@@ -351,8 +388,11 @@ func (s *Store) ListUnsettledAgentCommands(ctx context.Context, now time.Time, l
 		return nil, err
 	}
 	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks
-		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?) ORDER BY created_at_ns, ack_id LIMIT ?`,
-		now.UnixNano(), resource.MaxAgentSends, unanswered, limit)
+		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?)
+			OR (type = ? AND NOT EXISTS (`+awaitedInstall+`
+				AND k.operation_id = agent_result_acks.agent_operation_id AND k.agent_id = agent_result_acks.agent_id))
+		ORDER BY created_at_ns, ack_id LIMIT ?`,
+		now.UnixNano(), resource.MaxAgentSends, unanswered, string(resource.AgentCommandCatalogInstall), limit)
 	if err != nil {
 		return nil, err
 	}

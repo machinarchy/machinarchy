@@ -120,22 +120,34 @@ type TargetResult struct {
 	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
 }
 
-// OperationSummary is the list view of an Operation (no argv or output).
+// OperationSummary is the list view of an Operation (no output).
 type OperationSummary struct {
 	ID              string         `json:"id" yaml:"id"`
 	Task            string         `json:"task" yaml:"task"`
 	State           string         `json:"state" yaml:"state"`
 	CancelRequested bool           `json:"cancelRequested,omitempty" yaml:"cancelRequested,omitempty"`
 	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`
+	StartedAt       *time.Time     `json:"startedAt,omitempty" yaml:"startedAt,omitempty"`
 	FinishedAt      *time.Time     `json:"finishedAt,omitempty" yaml:"finishedAt,omitempty"`
 	Targets         map[string]int `json:"targets" yaml:"targets"`
 	// CreatedBy is who started it; nil from a server that does not say.
 	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
+	// CreatedByName is that person's name, when the caller may know it.
+	CreatedByName string `json:"createdByName,omitempty" yaml:"createdByName,omitempty"`
+	// ScheduleID is set on a run that a schedule started.
+	ScheduleID string `json:"scheduleId,omitempty" yaml:"scheduleId,omitempty"`
+	// Title is the command, cut when long. TitleHidden says there is one that
+	// the caller may not see. A server that predates them sends neither.
+	Title       string `json:"title,omitempty" yaml:"title,omitempty"`
+	TitleHidden bool   `json:"titleHidden,omitempty" yaml:"titleHidden,omitempty"`
+	// Template is set when a run template built the run.
+	Template *RunTemplateRef `json:"template,omitempty" yaml:"template,omitempty"`
 }
 
-// OperationActor is the person behind a run.
+// OperationActor is the person behind a run, and the API token it came from.
 type OperationActor struct {
-	UserID int `json:"userId" yaml:"userId"`
+	UserID     int `json:"userId" yaml:"userId"`
+	APITokenID int `json:"apiTokenId,omitempty" yaml:"apiTokenId,omitempty"`
 }
 
 // OperationQuery filters GET /managed/operations.
@@ -154,14 +166,17 @@ func (c *HTTPClient) PreviewTargets(ctx context.Context, rule TargetRule) (*Targ
 	return &set, nil
 }
 
+func idempotencyHeader(key string) http.Header {
+	if key == "" {
+		return nil
+	}
+	return http.Header{"Idempotency-Key": {key}}
+}
+
 func (c *HTTPClient) SubmitOperation(ctx context.Context, input OperationInput) (*Operation, error) {
 	var op Operation
 	input.ConfirmEnvironment = c.confirmedEnvs()
-	var headers http.Header
-	if input.IdempotencyKey != "" {
-		headers = http.Header{"Idempotency-Key": {input.IdempotencyKey}}
-	}
-	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), headers, input, &op); err != nil {
+	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), idempotencyHeader(input.IdempotencyKey), input, &op); err != nil {
 		return nil, err
 	}
 	return &op, nil

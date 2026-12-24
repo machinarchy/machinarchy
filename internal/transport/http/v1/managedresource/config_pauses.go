@@ -35,6 +35,10 @@ type configPauseRequest struct {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/pauses [post]
 func (h *Handler) PauseConfigEnforcement(c echo.Context) error {
 	var request configPauseRequest
@@ -53,6 +57,8 @@ func (h *Handler) PauseConfigEnforcement(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/pauses [get]
 func (h *Handler) ListConfigEnforcementPauses(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigEnforcementPause, error) {
@@ -71,6 +77,8 @@ func (h *Handler) ListConfigEnforcementPauses(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/pauses/{pauseId} [delete]
 func (h *Handler) ResumeConfigEnforcement(c echo.Context) error {
 	// The ID is checked by the service after the caller is authorized.

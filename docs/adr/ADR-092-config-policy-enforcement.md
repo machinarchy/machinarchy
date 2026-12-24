@@ -100,7 +100,7 @@ Decisions are listed per assignment through the API and `machinarchy assignments
 
 It evaluates that document against every assignment as it is now: its configuration revision and the Hosts its target rule matches now. It returns, per assignment, the violations and the Hosts that would be blocked if the document were enforced, whatever its `mode`.
 
-The test is read-only: it stores nothing, creates no plan or Operation and contacts no Host. It needs `inventory:read`. The answer lists at most 100 assignments and says how many more there are.
+The test is read-only: it stores nothing, creates no plan or Operation and contacts no Host. It needs `inventory:read`. The answer lists at most 100 assignments and says how many more there are. Since 2026-12-24 a server runs at most 2 tests of one user and 4 in total at once and refuses one more with 429, because a test resolves the Hosts of every assignment.
 
 Testing is not required before publishing.
 

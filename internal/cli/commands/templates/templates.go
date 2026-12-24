@@ -29,6 +29,7 @@ func NewTemplatesCommand(f *cli.Factory) *cobra.Command {
 			"`machinarchy run --template NAME --param KEY=VALUE`. A template allows nothing by itself: the server's\n" +
 			"execution setting, approval rules and protected environments apply to every run.",
 		Example: "  machinarchy templates\n  machinarchy templates create restart --file restart.yaml\n" +
+			"  machinarchy templates create restart --from-run r-4k2p9x1a\n" +
 			"  machinarchy run --template restart --param unit=nginx --on tier=web",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error { return listTemplates(command, f) },
@@ -174,21 +175,37 @@ func writeError(action string, err error) error {
 const fileHelp = "YAML or JSON file, or - for standard input"
 
 func newCreateCommand(f *cli.Factory) *cobra.Command {
-	var file string
+	var file, fromRun string
+	var withHosts bool
 	command := &cobra.Command{
-		Use:   "create NAME --file FILE",
+		Use:   "create NAME --file FILE | --from-run ID",
 		Short: "Create a template with its first revision",
 		Long: "Create a template with its first revision. Nothing runs. Needs runs:execute.\n\n" +
 			"The file holds program, args (each a value or a param with name, type and default), and optionally\n" +
 			"description, targets, timeoutSeconds, concurrency and retry. Parameter types are unit, word, int, path\n" +
-			"and any. Do not put secrets in it.",
-		Example: "  machinarchy templates create restart --file restart.yaml",
-		Args:    cobra.ExactArgs(1),
+			"and any. Do not put secrets in it.\n\n" +
+			"--from-run saves the program of a run instead, with its time limit, hosts at once and retry. Every argument\n" +
+			"becomes fixed text, saved as it is: do not save a run whose arguments hold a secret. It shows the template and\n" +
+			"asks; --yes skips the question. The hosts of the run are saved as the default target only with --with-hosts.",
+		Example: "  machinarchy templates create restart --file restart.yaml\n" +
+			"  machinarchy templates create restart --from-run r-4k2p9x1a",
+		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			if !target.GroupRef(args[0]) {
 				return clierr.Usagef("%q cannot be a template name: use a-z, 0-9, '_', '.' and '-'", sanitize.Line(args[0]))
 			}
-			spec, err := readSpec(command, file)
+			var spec api.RunTemplateSpec
+			var err error
+			switch run := command.Flags().Changed("from-run"); {
+			case run && command.Flags().Changed("file"):
+				err = clierr.Usagef("give --file or --from-run, not both")
+			case run:
+				spec, err = specFromRun(command, f, args[0], fromRun, withHosts)
+			case withHosts:
+				err = clierr.Usagef("--with-hosts goes with --from-run; in a file, write targets")
+			default:
+				spec, err = readSpec(command, file)
+			}
 			if err != nil {
 				return err
 			}
@@ -206,6 +223,8 @@ func newCreateCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&file, "file", "", fileHelp)
+	command.Flags().StringVar(&fromRun, "from-run", "", "Save the program of this run, for example r-4k2p9x1a")
+	command.Flags().BoolVar(&withHosts, "with-hosts", false, "With --from-run: save the run's hosts as the default target")
 
 	return command
 }

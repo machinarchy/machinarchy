@@ -19,10 +19,34 @@ the first start. Your account menu (the round button, top right) says who you
 are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
 **Quiet mode** hides the mascot and friendly lines and stops small animations.
 Both apply at once and are kept per browser. **Setup guide** opens the first
-steps again, and **Sign out** ends the session.
+steps again, **Change password** opens the page below, and **Sign out** ends the
+session.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
+
+### Change your password
+
+Open your account menu and choose **Change password**. It asks for your current
+password and, twice, for the new one: 12 to 72 bytes (a letter outside English
+or an emoji takes more than one), not a common password, one repeated character
+or a run such as `123456789012`, and without your username or the name in your
+email address. A wrong current password counts as a failed sign-in, so after
+several you have to wait.
+
+The change ends every sign-in of your account, in every browser and in the CLI,
+the one you are using too: sign in again with the new password.
+
+- **API tokens keep working**, also the device tokens the CLI got from "stay
+  signed in". If someone else may know your password, tick **Also end my API
+  tokens**: every script and computer that used one needs a new one, and
+  schedules made with one stop. The sign-in page then says how many were ended
+  and how many still work.
+- **Schedules made while you were signed in with your password keep running.**
+  Stop one with `machinarchy schedules disable NAME`.
+
+If you forgot the password, you can't change it here. In the CLI the same is
+[`machinarchy password`](commands.md).
 
 To put Machinarchy on a phone's home screen, open its address and choose
 **Share**, **Add to Home Screen** in Safari, or **Add to Home screen** in
@@ -182,6 +206,9 @@ stops a run that has not finished. The panel also shows the matching
 - A run that needs a second person waits; another owner approves it with
   `machinarchy run ID --approve` (see [run
   approval](../operator/execution.md#run-approval)).
+- If no answer came, the run may have been created all the same. Press **Run on
+  N hosts** again without changing anything: it does not run twice. After a
+  change, or after closing the panel, it is a new run.
 - Closing the panel does not stop the run. Read it later with
   `machinarchy run ID`.
 
@@ -308,8 +335,11 @@ as the CLI does; the page shows no secret value, only references.
 
 ## Follow a run
 
-**Runs** in the sidebar lists the workspace's runs, newest first, with how many
-Hosts are in each state; **Show older runs** reads further back. **Running**,
+**Runs** in the sidebar lists the workspace's runs, newest first: what ran (the
+template's name or the command), on how many Hosts and their states, who asked
+and how long it took. The bell, Approvals and the search (⌘K) name runs the same
+way, and the search finds a run by its command. Only an owner sees the names of
+other people; **Show older runs** reads further back. **Running**,
 **Waiting** and **Failed** search all runs, and **Host**, **From** and **To**
 narrow the list to one Host and to days in your time zone (a `+` after a count
 means there are older runs not loaded). The filter is in the address, here and
@@ -324,7 +354,8 @@ program opens the panel with the same Hosts, command, time limit and Hosts at
 once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.
 
-A `reader` sees runs, states and exit codes, but no output.
+A `reader` sees runs, states and exit codes, but no output, and "Command hidden"
+in place of a command that no template named.
 
 ### Retry failed hosts
 

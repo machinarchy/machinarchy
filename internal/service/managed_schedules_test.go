@@ -182,8 +182,8 @@ func TestScheduleProtectedEnvironmentConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prod.Protected = true
-	if err := f.stores.Environments.UpdateEnvironment(ctx, prod); err != nil {
+	protected := true
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, domain.EnvironmentChange{ID: prod.ID, WorkspaceID: prod.WorkspaceID, Name: prod.Name, Protected: &protected}); err != nil {
 		t.Fatal(err)
 	}
 	const name = "prod"

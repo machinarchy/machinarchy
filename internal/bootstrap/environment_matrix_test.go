@@ -50,6 +50,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"GET /api/v1/managed/compliance-report":                            {why: read},
 	"GET /api/v1/managed/config-assignments":                           {why: read},
 	"GET /api/v1/managed/config-assignments/{id}":                      {why: read},
+	"GET /api/v1/managed/config-assignments/{id}/allow-list":           {why: read},
 	"GET /api/v1/managed/config-assignments/{id}/decisions":            {why: read},
 	"GET /api/v1/managed/config-assignments/{id}/drift":                {why: read},
 	"GET /api/v1/managed/config-assignments/{id}/items/{item}/explain": {why: read},

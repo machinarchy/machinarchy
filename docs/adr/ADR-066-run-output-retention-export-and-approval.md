@@ -5,6 +5,8 @@
 **Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): one approval per change
 **Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §3: approval rules apply per task
 **Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): one approval may cover Operations created later
+**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (2026-12-24): finished Operations may be deleted
+**Amended by:** [ADR-122](ADR-122-accounts-one-person-set-up-count-as-one.md) (proposed 2026-12-24): §3: a different account is not enough while one of the two is new
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
 ## Context
@@ -51,6 +53,8 @@ Migration adds a nullable `output_expired` flag on `operation_targets` and widen
 - Not covered: per-target output size quotas, encrypted-at-rest export files, and notification of pending approvals (polling or `run list --pending` only).
 
 ## Implementation notes
+The sweep (section 1.2) marks each finished run it looked at in `operations.output_swept`, so it looks at a run once, however long the history is (109.7, migration 000052). There is no lease: a second sweeper finds nothing left to do.
+
 Export (step 14.2, part 2) deviates from section 2: JSON only (no NDJSON), the CLI form is `machinarchy run ID --export FILE|-` with `--force` (the `run` command is mode-based, so no `run export` subcommand), and a run that has not finished answers 409. The response is the finished Operation as stored (`{exportedAt, operation}`), so size follows the existing per-target output caps. The audit event is recorded before the data is returned; an export that cannot be recorded is refused.
 
 Approval (part 3) follows section 3 with these differences: configuration is `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (more than N hosts), `_PROGRAMS` and `_TTL`; the permission is `runs:approve` (owner-only); the binding to the targets hash is inherent, since an Operation's targets and arguments are immutable once stored; the run waits in the new state `PendingApproval` (migration 000008, which rebuilds `operations` on SQLite; now part of baseline 000017 (ADR-055)) with its record in `operation_approvals`; expiry is a 30-second sweep by the Operation worker, and a late approval cancels instead of approving; the CLI is `run ID --approve|--reject` and a held `run` exits 10; agent capability runs were not held at first (they are since ADR-069 section 3); initiators can still cancel their run.

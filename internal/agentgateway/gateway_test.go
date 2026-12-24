@@ -240,7 +240,7 @@ func (f *fixture) register(agent ed25519.PrivateKey, token, requestID string) *a
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	reply, err := f.gateway.Register(context.Background(), raw, ClientCert{})
+	reply, err := f.gateway.Register(context.Background(), raw, ClientCert{}, nil)
 	if err != nil || reply == nil {
 		f.t.Fatalf("registration got no answer: %v", err)
 	}
@@ -265,7 +265,7 @@ func (f *fixture) renewAs(agent ed25519.PrivateKey, agentID, version string) *ag
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	reply, err := f.gateway.Renew(context.Background(), raw, ClientCert{})
+	reply, err := f.gateway.Renew(context.Background(), raw, ClientCert{}, nil)
 	if err != nil || reply == nil {
 		return nil
 	}

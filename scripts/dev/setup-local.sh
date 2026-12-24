@@ -249,7 +249,7 @@ setup_env() {
 
     success "Created .env with owner-only permissions (600)."
 
-    warn "Review MACHINARCHY_OPERATOR_TOKEN and MACHINARCHY_ENCRYPTION_SECRET."
+    warn "Review MACHINARCHY_SESSION_SIGNING_KEY and MACHINARCHY_ENCRYPTION_SECRET."
     warn "Set actual development values before starting the application."
 }
 

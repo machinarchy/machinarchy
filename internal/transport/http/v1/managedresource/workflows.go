@@ -53,6 +53,8 @@ type workflowRunDecisionRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows [get]
 func (h *Handler) ListWorkflows(c echo.Context) error {
 	var limit int
@@ -73,6 +75,10 @@ func (h *Handler) ListWorkflows(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows [post]
 func (h *Handler) CreateWorkflow(c echo.Context) error {
 	var request workflowRequest
@@ -91,6 +97,8 @@ func (h *Handler) CreateWorkflow(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id} [get]
 func (h *Handler) GetWorkflow(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Workflow, error) {
@@ -111,6 +119,8 @@ func (h *Handler) GetWorkflow(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id}/versions [get]
 func (h *Handler) ListWorkflowVersions(c echo.Context) error {
 	var limit int
@@ -135,6 +145,10 @@ func (h *Handler) ListWorkflowVersions(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id}/versions [post]
 func (h *Handler) PublishWorkflowVersion(c echo.Context) error {
 	var id resource.ID
@@ -156,6 +170,8 @@ func (h *Handler) PublishWorkflowVersion(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id}/versions/{number} [get]
 func (h *Handler) GetWorkflowVersion(c echo.Context) error {
 	var number uint64
@@ -180,6 +196,8 @@ func (h *Handler) GetWorkflowVersion(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id}/runs [get]
 func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 	var limit int
@@ -189,24 +207,43 @@ func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 }
 
 // @Summary Start a workflow run
-// @Description Fixes the version, Hosts, batches and reviewed plans, and sends nothing: the Control Manager starts the steps. version 0 or absent means the latest. plans has one reviewed plan, by ID and hash, for each assignment an apply or health_check step names. A run that needs approval waits in pending_approval. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment changed or has an unfinished apply.
+// @Description Fixes the version, Hosts, batches and reviewed plans, and sends nothing: the Control Manager starts the steps. version 0 or absent means the latest. plans has one reviewed plan, by ID and hash, for each assignment an apply or health_check step names. A run that needs approval waits in pending_approval. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts; audited. 409 when a Host is in an unfinished run, which the message names, or an assignment changed or has an unfinished apply.
 // @Tags Managed
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Workflow ID or name"
 // @Param request body workflowRunRequest true "Request"
+// @Param Idempotency-Key header string false "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first run in its current state and starts nothing (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header."
 // @Success 201 {object} service.WorkflowRunView
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflows/{id}/runs [post]
 func (h *Handler) StartWorkflowRun(c echo.Context) error {
 	var request workflowRunRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.WorkflowRunView, error) {
-		run, err := h.runs.StartWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, c.Param("id"), request.WorkflowRunSettings)
+		// Permission first: a reader learns nothing about the request's shape.
+		if !p.AllowsSomewhere(domain.PermissionRunsExecute) {
+			return nil, domain.ErrPermissionDenied
+		}
+		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
+		var run *resource.WorkflowRun
+		var err error
+		switch keys := c.Request().Header.Values(idempotencyHeader); len(keys) {
+		case 0:
+			run, err = h.runs.StartWorkflowRun(ctx, p, c.Param("id"), request.WorkflowRunSettings)
+		case 1:
+			run, err = h.runs.StartWorkflowRunIdempotent(ctx, p, keys[0], c.Param("id"), request.WorkflowRunSettings)
+		default:
+			return nil, domainInput("send one Idempotency-Key")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -225,6 +262,8 @@ func (h *Handler) StartWorkflowRun(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id} [get]
 func (h *Handler) GetWorkflowRun(c echo.Context) error {
 	var id resource.ID
@@ -245,6 +284,8 @@ func (h *Handler) GetWorkflowRun(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id}/pause [post]
 func (h *Handler) PauseWorkflowRun(c echo.Context) error {
 	var id resource.ID
@@ -265,6 +306,10 @@ func (h *Handler) PauseWorkflowRun(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id}/resume [post]
 func (h *Handler) ResumeWorkflowRun(c echo.Context) error {
 	var id resource.ID
@@ -287,6 +332,8 @@ func (h *Handler) ResumeWorkflowRun(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id}/abort [post]
 func (h *Handler) AbortWorkflowRun(c echo.Context) error {
 	var id resource.ID
@@ -307,6 +354,10 @@ func (h *Handler) AbortWorkflowRun(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id}/approve [post]
 func (h *Handler) ApproveWorkflowRun(c echo.Context) error {
 	return h.decideWorkflowRun(c, h.runs.ApproveWorkflowRun)
@@ -326,6 +377,10 @@ func (h *Handler) ApproveWorkflowRun(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/workflow-runs/{id}/reject [post]
 func (h *Handler) RejectWorkflowRun(c echo.Context) error {
 	return h.decideWorkflowRun(c, h.runs.RejectWorkflowRun)

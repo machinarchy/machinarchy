@@ -1,7 +1,8 @@
 # ADR-022: Separate operational retention from audit and backup policy
 
 **Status:** Accepted on recommended defaults when Phase 6 was authorized  
-**Date:** 2026-11-11
+**Date:** 2026-11-11  
+**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (2026-12-24): ages for finished Operations
 
 ## Context
 

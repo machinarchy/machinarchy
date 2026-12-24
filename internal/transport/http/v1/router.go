@@ -40,7 +40,10 @@ type Repositories struct {
 	// AllowedOrigins are the browser origins, besides the API's own, whose
 	// cookie-authenticated requests may change state.
 	AllowedOrigins []string
-	Audit          domain.AuditStore
+	// PlainHTTPOrigins also accepts the API's own origin over plain HTTP, for
+	// development; otherwise such an origin has to be in AllowedOrigins.
+	PlainHTTPOrigins bool
+	Audit            domain.AuditStore
 	// DenialAudit records authz.denied events; nil disables them.
 	DenialAudit *middleware.DenialAuditor
 	// TokenAudit records credentials refused with 401; nil disables it.
@@ -89,7 +92,7 @@ func RegisterRoutes(
 	}
 
 	// Public: no authentication middleware.
-	auth.RegisterRoutes(api, authHandler, middleware.SameOriginUnlessBearer(repos.AllowedOrigins, secureCookies))
+	auth.RegisterRoutes(api, authHandler, middleware.SameOriginUnlessBearer(repos.AllowedOrigins, !repos.PlainHTTPOrigins))
 
 	// Everything else needs a valid session or API token.
 	chain := []echo.MiddlewareFunc{
@@ -104,7 +107,7 @@ func RegisterRoutes(
 	}
 	// After the denial auditor, which records what it refuses.
 	chain = append(chain, middleware.ScopedTokenRoutes())
-	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, secureCookies))
+	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, !repos.PlainHTTPOrigins))
 	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)
 	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))

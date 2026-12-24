@@ -22,6 +22,9 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		(run.State != resource.WorkflowRunRunning && run.State != resource.WorkflowRunPendingApproval) {
 		return fmt.Errorf("%w: a new workflow run has started nothing", resource.ErrInvalidResource)
 	}
+	if run.IdempotencyKey != "" && (!resource.ValidIdempotencyKey(run.IdempotencyKey) || len(run.RequestFingerprint) == 0) {
+		return fmt.Errorf("%w: an idempotency key needs its request", resource.ErrInvalidResource)
+	}
 	targets, err := encodeJSON(run.Targets)
 	if err != nil {
 		return err
@@ -40,6 +43,9 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 			if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, plan); err != nil {
 				return err
 			}
+			if err := s.requirePlan(ctx, tx, run.WorkspaceID, plan.PlanID); err != nil {
+				return err
+			}
 			if !plan.Apply {
 				continue
 			}
@@ -49,12 +55,17 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_runs(id,workspace_id,workflow_id,workflow_version,document_sha256,
 			state,reason,batch_size,failure_threshold,targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,
-			confirmed_environments,approval,step_approvals,created_by_user_id,created_at,updated_at,expires_at,revision)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			confirmed_environments,approval,step_approvals,created_by_user_id,created_at,updated_at,expires_at,revision,
+			idempotency_key,request)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(run.ID), run.WorkspaceID, string(run.WorkflowID), run.Version, run.DocumentSHA256, string(run.State), run.Reason,
 			run.BatchSize, run.FailureThreshold, targets, run.Batch, run.Step, run.Failures, run.TotalFailures,
 			run.Actor.UserID, run.Actor.APITokenID, environments, approval, "[]", run.CreatedByUserID,
-			sqldialect.Time(run.CreatedAt), sqldialect.Time(run.UpdatedAt), sqldialect.Time(run.ExpiresAt), run.Revision); err != nil {
+			sqldialect.Time(run.CreatedAt), sqldialect.Time(run.UpdatedAt), sqldialect.Time(run.ExpiresAt), run.Revision,
+			run.IdempotencyKey, string(run.RequestFingerprint)); err != nil {
+			if sqldialect.IsUniqueViolation(err) {
+				return fmt.Errorf("%w: %w", resource.ErrConflict, err)
+			}
 			return fmt.Errorf("insert workflow run: %w", err)
 		}
 		for _, plan := range run.Plans {
@@ -89,7 +100,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 				return fmt.Errorf("claim a Host for a workflow run: %w", err)
 			}
 			if err := sqldialect.RowsAffected(result, resource.ErrWorkflowHostBusy); err != nil {
-				return err
+				return s.busyWorkflowHost(ctx, tx, host.Target.HostID, err)
 			}
 		}
 		return s.audit(ctx, tx, run.WorkspaceID, domain.AuditWorkflowRunCreated, domain.AuditTargetWorkflow, string(run.WorkflowID),
@@ -97,6 +108,40 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 				"hosts": strconv.Itoa(len(run.Hosts)), "batch_size": strconv.Itoa(run.BatchSize),
 				"failure_threshold": strconv.Itoa(run.FailureThreshold), "state": string(run.State)})
 	})
+}
+
+// busyWorkflowHost adds the run that holds the Host to refused, unless that run
+// has let go of it in the meantime.
+func (s *Store) busyWorkflowHost(ctx context.Context, tx *sql.Tx, hostID resource.ID, refused error) error {
+	if !errors.Is(refused, resource.ErrWorkflowHostBusy) {
+		return refused
+	}
+	var id resource.ID
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT run_id FROM workflow_run_claims WHERE host_id=?`), string(hostID)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return refused
+	}
+	if err != nil {
+		return fmt.Errorf("read the workflow run of a Host: %w", err)
+	}
+	return &resource.WorkflowHostBusyError{RunID: id}
+}
+
+func (s *Store) FindWorkflowRunByKey(ctx context.Context, workspaceID domain.WorkspaceID, userID int, key string) (resource.ID, []byte, error) {
+	if workspaceID <= 0 || userID <= 0 || !resource.ValidIdempotencyKey(key) {
+		return "", nil, fmt.Errorf("%w: workspace, user and key are required", resource.ErrInvalidResource)
+	}
+	var id resource.ID
+	var request string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id,request FROM workflow_runs
+		WHERE workspace_id=? AND created_by_user_id=? AND idempotency_key=?`), workspaceID, userID, key).Scan(&id, &request)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, resource.ErrWorkflowRunNotFound
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read workflow run by idempotency key: %w", err)
+	}
+	return id, []byte(request), nil
 }
 
 // GetWorkflowRun reads a run with its Hosts and results. It reads in one
@@ -115,10 +160,10 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID domain.Workspace
 	var targets, environments, approval, stepApprovals, created, updated, expires, checkAt string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT workflow_id,workflow_version,document_sha256,state,reason,batch_size,failure_threshold,
 		targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,confirmed_environments,approval,step_approvals,
-		created_by_user_id,created_at,updated_at,expires_at,revision,check_at FROM workflow_runs WHERE workspace_id=? AND id=?`),
+		created_by_user_id,created_at,updated_at,expires_at,revision,check_at,idempotency_key FROM workflow_runs WHERE workspace_id=? AND id=?`),
 		workspaceID, string(id)).Scan(&run.WorkflowID, &run.Version, &run.DocumentSHA256, &run.State, &run.Reason, &run.BatchSize,
 		&run.FailureThreshold, &targets, &run.Batch, &run.Step, &run.Failures, &run.TotalFailures, &run.Actor.UserID,
-		&run.Actor.APITokenID, &environments, &approval, &stepApprovals, &run.CreatedByUserID, &created, &updated, &expires, &run.Revision, &checkAt)
+		&run.Actor.APITokenID, &environments, &approval, &stepApprovals, &run.CreatedByUserID, &created, &updated, &expires, &run.Revision, &checkAt, &run.IdempotencyKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrWorkflowRunNotFound
 	}

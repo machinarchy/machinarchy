@@ -28,7 +28,16 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 ### Agent gRPC service
 
-Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease; `Secrets` gives an agent the [secret values](#secret-values-for-configuration-tasks) of a command it holds. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open `Commands` streams at 10000, calls on one connection at 16). Commands queued while an agent is away are delivered when it reconnects. Before a caller has proven who it is the service holds at most 256 calls at once, 64 from one address (`Register` and `Renew` count until they end), and ends a unary call after 30 seconds, also while its message still arrives. A call or connection over a limit is counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. An agent sends a refused result again, but does not repeat a refused `Secrets` request: the items that need a secret then fail as `secret_unavailable`. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` (sent within 2 minutes of the server's time, so a host needs a correct clock) return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease; `Secrets` gives an agent the [secret values](#secret-values-for-configuration-tasks) of a command it holds. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per agent; calls without a verified agent are limited per connection and client address (messages are capped at 512 KiB, open `Commands` streams at 10000, calls on one connection at 16). Commands queued while an agent is away are delivered when it reconnects. Before a caller has proven who it is the service holds at most 2048 calls at once, 512 from one address (`Register` counts until the agent is stored), reads the messages of 128 of them at a time, 32 from one address, while the others wait, and ends a unary call after 30 seconds, also while its message still arrives. A call or connection over a limit is counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. An agent sends a refused result again, but does not repeat a refused `Secrets` request: the items that need a secret then fail as `secret_unavailable`. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+
+**Agents behind one address.** Agents behind NAT, or behind a proxy that passes
+TCP or TLS through, may share an address: 500 of them can renew at the same
+moment, and junk calls from that address do not use up their limit, because each
+agent has a connection of its own. A proxy that ends the connections and calls
+over its own hides which caller is which: junk calls through it can block every
+agent behind it (refusals with the reason `rate`). Pass TLS through, or limit
+callers at the proxy. See the
+[threat model](threat-model.md#agent-gateway-before-identity).
 
 ### Agent client certificates
 
@@ -104,14 +113,25 @@ up.
 
 Every command and result acknowledgement is a database row; the rows are the
 source of truth with every engine ([ADR-082](../adr/ADR-082-agent-delivery-port.md)).
-Commands of one agent are delivered in order, one at a time. The agent has 30 s
+Commands of one agent are delivered one at a time, oldest first; a cancel is
+the exception, see below. The agent has 30 s
 to acknowledge. A command sent 5 times without an acknowledgement is given up
 (`undeliverable`) so it no longer holds back the agent's queue. A request that
 was never sent fails its target; one that was sent may be running, so its
 target waits for the result and ends `Lost` without one.
 
+**A cancel is not held back** by commands of other Operations: with the database
+engine it is sent before them, but never before the request it cancels. It
+normally goes out within about 30 s, also while the agent cannot save an older
+command (a full disk). It takes longer when its own request is still
+undelivered, or when more cancels of the same agent are not acknowledged; they
+take turns. A cancel is valid for 5 minutes and is not sent a second time after
+that. An agent acts on a cancel it cannot save from v0.13.5 on. With a broker
+engine every command keeps its place, so a cancel can expire behind commands the
+agent does not acknowledge: stop the work on the host then.
+
 **Database (default).** The replica that holds an agent's stream claims the
-oldest queued row, signs it with the current key and sends it. On PostgreSQL a
+agent's next row, signs it with the current key and sends it. On PostgreSQL a
 `NOTIFY` (carrying the agent ID only) wakes that replica; each replica also
 polls every 2 s with one query for all its agents. The listener needs a
 session-level connection: behind PgBouncer in transaction pooling mode, or any

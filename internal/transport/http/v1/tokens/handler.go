@@ -49,6 +49,10 @@ func NewHandler(service domain.APITokenService) *Handler {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/tokens [post]
 func (h *Handler) Create(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -76,6 +80,8 @@ func (h *Handler) Create(c echo.Context) error {
 // @Success 200 {array} domain.APIToken
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/tokens [get]
 func (h *Handler) List(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -101,6 +107,8 @@ func (h *Handler) List(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/tokens/{id} [delete]
 func (h *Handler) Revoke(c echo.Context) error {
 	principal, ok := middleware.Principal(c)

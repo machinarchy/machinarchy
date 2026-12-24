@@ -192,6 +192,7 @@ var contractTests = []struct {
 }{
 	{"signup", testSignup},
 	{"backlog counts", testBacklog},
+	{"run names", testRunNames},
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
@@ -203,6 +204,7 @@ var contractTests = []struct {
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},
+	{"agent cancel order", testAgentCancelOrder},
 	{"agent delivery replicas", testDeliveryReplicas},
 	{"host facts", testHostFacts},
 	{"host executor", testHostExecutor},
@@ -214,6 +216,20 @@ var contractTests = []struct {
 	{"host recheck request", testHostRecheck},
 	{"host label selectors", testHostLabelSelectors},
 	{"host resync keyset uses an index", testHostKeysPlan},
+	{"a long history is not read whole", testHistoryPlans},
+	{"output sweep looks at a run once", testOutputSweepLooksOnce},
+	{"old outbox events go in small batches", testOutboxPruneBatches},
+	{"what drift checks found", testConfigFindings},
+	{"upgrade to work retention", testUpgradeWorkRetention},
+	{"old quiet checks are deleted", testDeleteQuietChecks},
+	{"old checks without a finding are deleted", testDeleteUnmarkedChecks},
+	{"old plans are deleted", testDeletePlans},
+	{"old workflow runs are deleted", testDeleteWorkflowRuns},
+	{"old plans of deleted assignments are deleted", testDeletePlanHistory},
+	{"old runs are deleted", testDeleteRuns},
+	{"deleted work is audited", testWorkRetentionAudit},
+	{"a deleted plan is not applied", testApplyOfADeletedPlan},
+	{"old work is found by an index", testWorkRetentionPlans},
 	{"audit records intents and outcomes", testAuditScope},
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
@@ -243,6 +259,8 @@ var contractTests = []struct {
 	{"environments", testEnvironments},
 	{"environments leave an audit trail", testEnvironmentAudit},
 	{"deleting an environment races a new Host", testEnvironmentDeleteRacesHost},
+	{"only an owner's change unprotects an environment", testEnvironmentUnprotect},
+	{"a change of an environment waits for a protection", testEnvironmentProtectRacesChange},
 	{"API tokens", testAPITokens},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
@@ -259,6 +277,7 @@ var contractTests = []struct {
 	{"config enforcement", testConfigEnforcements},
 	{"config enforcement pauses", testConfigEnforcementPauses},
 	{"config catalogs", testConfigCatalogs},
+	{"config catalog binding", testConfigCatalogBinding},
 	{"config standing approval", testConfigStandingApprovals},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 	{"host groups in target rules", testHostGroupTargets},
@@ -407,6 +426,11 @@ func testConcurrentDemotion(t *testing.T, f *fixture) {
 	}
 }
 
+// changeTo asks, as an owner, for everything env says.
+func changeTo(env *domain.Environment) domain.EnvironmentChange {
+	return domain.EnvironmentChange{ID: env.ID, WorkspaceID: env.WorkspaceID, Name: env.Name, Description: env.Description, Protected: &env.Protected, MayUnprotect: true}
+}
+
 func testEnvironments(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	other := f.newWorkspace(t, "other")
@@ -450,7 +474,7 @@ func testEnvironments(t *testing.T, f *fixture) {
 	}
 
 	production.Description = "production systems"
-	if err := f.stores.Environments.UpdateEnvironment(ctx, production); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(production)); err != nil {
 		t.Fatalf("UpdateEnvironment() error = %v", err)
 	}
 	if got, err := f.stores.Environments.GetEnvironmentByID(ctx, 1, production.ID); err != nil || got.Description != "production systems" {
@@ -463,17 +487,17 @@ func testEnvironments(t *testing.T, f *fixture) {
 
 	// Protection is stored, and each change of it is audited with the new value.
 	staging.Protected = true
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil {
 		t.Fatalf("protect: %v", err)
 	}
 	if got, err := f.stores.Environments.GetEnvironmentByID(ctx, 1, staging.ID); err != nil || !got.Protected {
 		t.Errorf("protected environment = %+v, %v", got, err)
 	}
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil { // no change, no event
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil { // no change, no event
 		t.Fatal(err)
 	}
 	staging.Protected = false
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil {
 		t.Fatalf("unprotect: %v", err)
 	}
 	events, err := f.stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: domain.AuditEnvironmentProtection})
@@ -482,7 +506,7 @@ func testEnvironments(t *testing.T, f *fixture) {
 		t.Errorf("protection audit events = %+v, %v", events, err)
 	}
 	staging.Name = "production"
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); !errors.Is(err, domain.ErrEnvironmentAlreadyExists) {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); !errors.Is(err, domain.ErrEnvironmentAlreadyExists) {
 		t.Errorf("rename onto an existing name error = %v, want ErrEnvironmentAlreadyExists", err)
 	}
 	if err := f.stores.Environments.DeleteEnvironment(ctx, 1, staging.ID); err != nil {
