@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Few config policy tests run at once
+
+- **Fixed (API):** `POST /api/v1/managed/config-policy-tests` resolves the hosts of every assignment, and anyone who may read could start any number at once (finding H7 of the check of 2026-12-23: 0.5 s for 40 assignments and 303 hosts). A server now runs at most 2 for one user, API tokens included, and 4 in total. One more gets 429 with `Retry-After`. The limits are fixed, there is no setting. No migration.
+- **Decision:** the test still needs only `inventory:read` (ADR-092 §6), so a read-only token in CI keeps working; the cost is bounded instead.
+- **Known limit:** the counts are per server process, and one test costs as much as before. Two users at their limit make others wait.
+- **Affects:** `internal/transport/http/v1/managedresource/` (`config_policies.go`; the counter of the event streams moved to `userlimit.go`), API description, `docs/user/commands.md`, `docs/operator/` (settings, threat model), ADR-092.
+- **Checks:** the new limit tests failed first (no test was refused). `go test -race` on the managed-resource HTTP and HTTP server packages, the config policy tests of the service, and the role, matrix, denial and policy tests of bootstrap; `go test` on the API description test, the CLI packages and `./docs/`; golangci-lint on the HTTP and bootstrap packages; `make api-docs`. Not tried by hand on a running server. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — `retryOf` no longer confirms a guess of hidden arguments
 
 - **Fixed (API):** someone who sees a run without its arguments could submit a run with `retryOf` and learn from the answer whether a guess of them was right; on a host that failed in the old run a right guess was even accepted (finding H6 of the check of 2026-12-23). Such a `retryOf` is now refused with 400 and the same words before anything is compared. Retrying a run whose arguments the caller may see works as before. No migration.

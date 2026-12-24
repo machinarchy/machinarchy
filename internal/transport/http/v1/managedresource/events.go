@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -45,41 +44,7 @@ const (
 type streamState struct {
 	// stopping closes when the server shuts down; nil never does.
 	stopping <-chan struct{}
-	open     openStreams
-}
-
-// openStreams counts the open streams by user. The zero value is ready.
-type openStreams struct {
-	mu     sync.Mutex
-	total  int
-	byUser map[int]int
-}
-
-// take holds a place for a stream of the user, or reports that a limit is
-// reached. A user's API tokens count as the user, so that more tokens do not
-// give more streams.
-func (o *openStreams) take(userID int) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.total >= maxStreams || o.byUser[userID] >= maxStreamsPerUser {
-		return false
-	}
-	if o.byUser == nil {
-		o.byUser = map[int]int{}
-	}
-	o.total++
-	o.byUser[userID]++
-	return true
-}
-
-// release gives back a place that take held.
-func (o *openStreams) release(userID int) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.total--
-	if o.byUser[userID]--; o.byUser[userID] <= 0 {
-		delete(o.byUser, userID)
-	}
+	open     userLimit
 }
 
 // SetStopping ends open streams when the channel closes, so that they do not
@@ -113,7 +78,7 @@ func (s eventStream) send(event, id string, data any) error {
 // error response, then calls step every interval until it says it is done,
 // the client leaves, the server stops or the stream's time is up.
 func (h *Handler) stream(c echo.Context, principal domain.Principal, interval time.Duration, step func(context.Context, func() (eventStream, error)) (bool, error)) error {
-	if !h.open.take(principal.UserID) {
+	if !h.open.take(principal.UserID, maxStreamsPerUser, maxStreams) {
 		c.Response().Header().Set("Retry-After", streamRetryAfter)
 		return httperr.Status(c, http.StatusTooManyRequests, "too many open event streams; close some or retry after the time in Retry-After")
 	}

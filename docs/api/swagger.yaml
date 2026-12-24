@@ -6816,7 +6816,8 @@ paths:
       description: 'Evaluates the document, as it would be published, against every
         assignment as it is now and lists the violations and the hosts that would
         be blocked if it were enforced (ADR-092 §6). Read-only: it stores nothing
-        and contacts no host. At most 100 assignments are listed, violating ones first.'
+        and contacts no host. At most 100 assignments are listed, violating ones first.
+        A server runs at most 2 tests of one user and 4 in total at once.'
       parameters:
       - description: Request
         in: body
@@ -6841,6 +6842,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/httperr.Body'
       security:

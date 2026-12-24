@@ -126,6 +126,10 @@ tokens included, and 200 in total; one more gets 429. A browser tab uses one,
 or two while it shows a run. The web UI tries again by itself after 1 to 30
 seconds. These limits are fixed and also count per replica.
 
+A test of a config policy reads the hosts of every assignment. A server runs at
+most 2 at once for one user, API tokens included, and 4 in total; one more gets
+429. These limits are fixed and count per replica too.
+
 ### Login sessions
 
 Every login creates a session on the server. The session token (cookie or
