@@ -45,6 +45,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Secret, required: the key that signs login sessions, 32 characters or more. Its old name `MACHINARCHY_OPERATOR_TOKEN` still works; both names together must have the same value. |
 | `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` / `_FILE` | Secret. Password of the first owner, used only while there is no owner. |
 | `MACHINARCHY_DATABASE_URL` / `_FILE` | PostgreSQL connection URL. |
+| `MACHINARCHY_DATABASE_MAX_OPEN_CONNS` | Most database connections of one server, default `20` for PostgreSQL. PostgreSQL needs at least 2 and the server does not start with 1; SQLite always uses 1. |
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |

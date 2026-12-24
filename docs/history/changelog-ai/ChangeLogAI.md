@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — PostgreSQL with one connection is refused at the start
+
+- **Fixed (145.11):** with `MACHINARCHY_DATABASE_MAX_OPEN_CONNS=1` on PostgreSQL the server waited for itself until the migration time limit (10 minutes), because the migration lock held the only connection. The configuration is now refused at once, and the message names the setting. PostgreSQL needs at least 2; SQLite still needs exactly 1.
+- **Affects:** `internal/platform/bootconfig/database.go`, `docs/operator/settings.md`.
+- **Checks:** the new test failed first. Passed: `go test -race` on `bootconfig`, `internal/bootstrap`, `cmd` and `docs`, `make test-postgres`, `golangci-lint` on `bootconfig`. Not run: `make test-ha`.
+
 ## 2026-12-25 — A PostgreSQL migration gives up on a locked table
 
 - **Fixed (145.6):** a migration waited for a table lock until the migration time limit (10 minutes), and every request for that table queued behind it. Each lock wait of a migration now ends after 10 seconds. The start stops with the number of the migration and what to do; that migration is rolled back whole, and the next start goes on with it. The wait for another server's migrations is as long as before, and SQLite is unchanged. No setting, no migration.
