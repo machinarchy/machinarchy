@@ -4,7 +4,8 @@
 services:
   machinarchy:
     environment:
-      MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME: admin
+      MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME: ${INSTALL_OWNER_USERNAME:-admin}
+      MACHINARCHY_BOOTSTRAP_ADMIN_EMAIL: ${INSTALL_OWNER_EMAIL:-}
       MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/owner_password
     secrets:
       - {source: owner_password, target: owner_password, uid: "65532", gid: "65532", mode: 0400}

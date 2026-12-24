@@ -86,11 +86,15 @@ The first interactive `login` on a computer prints one line on stderr pointing a
 machinarchy server init                                  # one question, then it starts
 machinarchy server init --dry-run --address localhost    # show the files, write nothing
 machinarchy server init --address 192.168.1.20 --yes     # no questions
+machinarchy server init --advanced                       # asks for everything people often choose
+machinarchy server init --file server.yaml               # every answer from a file
 ```
 
 `server init` sets up a server **on this computer** with Docker (Linux and macOS). It is the only command that starts `docker`; everything else talks to the server's API. `--address` is `localhost` for this computer only, or the name or IP address that other computers use, and then the server has HTTPS on 443. `--port` changes the port with `localhost`, `--dir` the folder (default `machinarchy-server`), `--no-start` writes the files only.
 
-The password of the owner `admin` is shown once, on stdout; `-o json` prints `url`, `username`, `password`, `directory`, `caFile` and `reached` (`false` when the server runs but this computer cannot open its address). Nothing is replaced: a folder with a server or other files in it, or the data of an earlier server, ends the command with exit code 7. After a failure the same command goes on with the files that are there. A development build of the CLI has no server image and says so. What it writes, and how to back up, update and remove the server: [Install the server](../operator/install.md).
+`--advanced` asks group by group, from HTTPS and the database to mail and secrets; Enter keeps what the server does by itself, `back` starts a group again, and a secret is typed without showing it or given as the path of a file. It can save the answers as `server.yaml`, without secrets. `--file` reads such a file, asks nothing and starts the server; every setting of the server can stand in it, an unknown name is refused, and after a wrong value the corrected file goes on in the same folder with the same random secrets. Its names: [Choose everything yourself](../operator/install.md#choose-everything-yourself).
+
+The password of the owner `admin` is shown once, on stdout; `-o json` prints `url`, `username`, `password` (left out when you chose it), `directory`, `caFile` and `reached` (`false` when the server runs but this computer cannot open its address). Nothing is replaced: a folder with a server or other files in it, or the data of an earlier server, ends the command with exit code 7. After a failure the same command goes on with the files that are there. A development build of the CLI has no server image and says so. What it writes, and how to back up, update and remove the server: [Install the server](../operator/install.md).
 
 ## Signing in
 

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `machinarchy server init --advanced` and `--file`
+
+- **Added:** the two other ways of ADR-120. `--advanced` asks group by group (HTTPS or port, owner, hosts, commands, approvals, database, agents, mail, logs and metrics, secrets) and can save the answers as `server.yaml`. `--file server.yaml` asks nothing and takes every setting of the server. New are a certificate or proxy of your own, an existing PostgreSQL with its own authority, and ports for agents and metrics.
+- **Changed:** the CLI makes `docker-compose.override.yml` itself and only when something differs; `deployments/production/this-computer.yml` is removed. `first-start.yml` takes the owner's name and email address. In `-o json`, `password` is left out when the person chose it.
+- **Security:** a secret is typed hidden or read from a file, never a flag and never in `server.yaml`; it is stored in `.env` (`0600`) and reaches the server as a Compose secret. A secret given as a value, an unknown name, a line break in a value and `MACHINARCHY_TRUSTED_PROXIES` are refused. Another encryption secret is refused once the server has run.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `deployments/...`, `internal` and `internal/platform/bootconfig`; tests compare the files of the easy way with those of `--advanced` without a change, and those of `--advanced` with those of its saved `server.yaml`. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke` and builds for Linux, Windows and macOS passed. Tried on macOS (Compose 5.7.1) with a locally built image: PostgreSQL 16 with `verify-full` and its own authority, agents, metrics and mail settings, a wrong value and its correction, an own certificate, a proxy mode without a real proxy in front, and a secret typed on a terminal. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** Linux, the published image (not public yet), a proxy on another computer and a real mail server.
+
 ## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
 
 - **Added:** `machinarchy server init` (ADR-120, the easy way) in `internal/cli/commands/server`. It asks where the server will be opened, checks Docker, ports, free space and an earlier server, writes the files of `deployments/production/`, starts them, checks the sign-in and shows the owner's password once. `--address`, `--port`, `--dir`, `--no-start`, `--dry-run`, `--yes` and `-o json` for scripts. After a failure the same command goes on with the same secrets. The monolith has `check-config`, and `deployments/production/this-computer.yml` is for a server on `127.0.0.1` only.
