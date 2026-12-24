@@ -61,14 +61,18 @@ func (d DatabaseConfig) WithDefaults() DatabaseConfig {
 	return d
 }
 
-// loadDatabaseTarget reads the engine and its target (path or URL). It
-// cannot fail: Validate checks the values.
-func loadDatabaseTarget(get func(string, ...string) string) DatabaseConfig {
+// loadDatabaseTarget reads the engine and its target (path or URL). Validate
+// checks the values.
+func loadDatabaseTarget(get func(string, ...string) string) (DatabaseConfig, error) {
+	target, err := secretSetting(get, "MACHINARCHY_DATABASE_URL")
+	if err != nil {
+		return DatabaseConfig{}, err
+	}
 	return DatabaseConfig{
 		Engine: DatabaseEngine(strings.ToLower(get("MACHINARCHY_DATABASE_ENGINE", string(SQLite)))),
 		Path:   get("MACHINARCHY_DATABASE_PATH", DefaultDatabasePath),
-		URL:    get("MACHINARCHY_DATABASE_URL", ""),
-	}.WithDefaults()
+		URL:    target,
+	}.WithDefaults(), nil
 }
 
 // loadTuning reads the connection pool and timeout settings, whose defaults

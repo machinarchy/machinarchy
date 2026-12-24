@@ -81,7 +81,7 @@ cd machinarchy
 install -m 600 .env.example .env
 make executors >> .env
 cat >> .env <<EOF
-MACHINARCHY_OPERATOR_TOKEN=$(openssl rand -hex 32)
+MACHINARCHY_SESSION_SIGNING_KEY=$(openssl rand -hex 32)
 MACHINARCHY_ENCRYPTION_SECRET=$(openssl rand -hex 32)
 MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
 MACHINARCHY_EXECUTION_ENABLED=true
@@ -210,7 +210,7 @@ files. [`.env.example`](.env.example) lists everything.
 
 | Variable | Purpose |
 |---|---|
-| `MACHINARCHY_OPERATOR_TOKEN` | Login-session signing secret (required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/settings.md#login-sessions). |
+| `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Key that signs login sessions (old name `MACHINARCHY_OPERATOR_TOKEN`; required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/settings.md#login-sessions). |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h`. |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. |
 | `MACHINARCHY_ENCRYPTION_SECRET` / `_FILE` | Root key of the Secret Store. Keep it stable and backed up. |

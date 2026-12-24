@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Every secret of the server can come from a file
+
+- **Added:** `MACHINARCHY_DATABASE_URL_FILE`, `MACHINARCHY_SESSION_PREVIOUS_KEYS_FILE`, `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE` and `MACHINARCHY_SESSION_SIGNING_KEY_FILE`, with flags for the paths. The rules are those of the encryption secret file (regular file, `0600`, no link). Value and file together stop the start and name both settings.
+- **Changed:** the key that signs sessions is now `MACHINARCHY_SESSION_SIGNING_KEY`. The old name `MACHINARCHY_OPERATOR_TOKEN` still works and sessions stay valid; two different values are refused. The old name has no `_FILE` form.
+- **Fixed:** the JSON bootstrap file refused the path of a secret file (`MACHINARCHY_ENCRYPTION_SECRET_FILE`), although its message asked for one.
+- **Not changed:** `MACHINARCHY_DATABASE_URL` is still accepted as a flag and in the JSON file; `MACHINARCHY_ENCRYPTION_SECRET` and its file may still both be set when they agree.
+- **Checks:** the new tests failed first. `go test ./...` passed, with `-race` on `internal/platform`, `internal/bootstrap`, `internal` and `docs`; `golangci-lint` and `gosec` on the changed packages, `make shellcheck` and `make smoke` passed. The built monolith was started with every secret in a file: sign-in worked, the refusals named the settings, and no value was in the log. Security review of the diff in the same session. `make test-postgres` was not run (no store change).
+
 ## 2026-12-24 — The guides work when followed word for word
 
 - **Added:** `make executors` (`scripts/dev/download-executors.sh`) downloads the pinned executor builds, refuses one that differs from its checksum and prints the `MACHINARCHY_EXECUTOR_DIR` line. The README and `getting-started.md` use it instead of a copied loop.

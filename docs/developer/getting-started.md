@@ -45,7 +45,7 @@ If `.env` was not created by the setup script, create it from the committed exam
 cp .env.example .env
 ```
 
-Set `MACHINARCHY_OPERATOR_TOKEN` to a random value of at least 32 characters, and `MACHINARCHY_ENCRYPTION_SECRET` to a separate one. Keep the encryption secret unchanged while data encrypted with it is in use. To generate a value:
+Set `MACHINARCHY_SESSION_SIGNING_KEY` to a random value of at least 32 characters, and `MACHINARCHY_ENCRYPTION_SECRET` to a separate one. Keep the encryption secret unchanged while data encrypted with it is in use. To generate a value:
 
 ```bash
 openssl rand -hex 32

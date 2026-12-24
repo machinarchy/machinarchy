@@ -43,7 +43,10 @@ func readBootstrapFile(path string) (map[string]string, error) {
 	}
 	for key := range fileValues {
 		u := strings.ToUpper(key)
-		if strings.Contains(u, "_SECRET") || strings.Contains(u, "_PASSWORD") || strings.Contains(u, "_TOKEN") {
+		if strings.HasSuffix(u, "_FILE") {
+			continue // names a file; the secret is not in here
+		}
+		if u == sessionKeySetting || u == previousKeysSetting || strings.Contains(u, "_SECRET") || strings.Contains(u, "_PASSWORD") || strings.Contains(u, "_TOKEN") {
 			return nil, fmt.Errorf("bootstrap file must refer to secret files instead of containing %s values", key)
 		}
 	}
@@ -106,6 +109,12 @@ func parseCommandLine(args []string) (LoadOptions, error) {
 		"--log-level":      "MACHINARCHY_LOG_LEVEL",
 		"--signup-enabled": "MACHINARCHY_SIGNUP_ENABLED",
 		"--session-ttl":    "MACHINARCHY_SESSION_TTL",
+
+		// Paths only: the secrets themselves are never flags.
+		"--session-signing-key-file":      sessionKeySetting + "_FILE",
+		"--session-previous-keys-file":    previousKeysSetting + "_FILE",
+		"--database-url-file":             "MACHINARCHY_DATABASE_URL_FILE",
+		"--bootstrap-admin-password-file": "MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE", // #nosec G101 -- configuration setting, not secret material
 
 		"--login-free-failures":   "MACHINARCHY_LOGIN_FREE_FAILURES",
 		"--login-max-backoff":     "MACHINARCHY_LOGIN_MAX_BACKOFF",

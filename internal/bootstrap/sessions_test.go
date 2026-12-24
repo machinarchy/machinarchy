@@ -35,7 +35,7 @@ const (
 func startSessionServer(t *testing.T, dbPath, operatorToken string, previous ...string) *sessionServer {
 	t.Helper()
 	return startSessionServerWith(t, dbPath, func(cfg *bootconfig.Config) {
-		cfg.OperatorToken, cfg.SessionPreviousKeys = operatorToken, previous
+		cfg.SessionSigningKey, cfg.SessionPreviousKeys = operatorToken, previous
 	})
 }
 
@@ -43,7 +43,7 @@ func startSessionServer(t *testing.T, dbPath, operatorToken string, previous ...
 func testConfig(dbPath string) bootconfig.Config {
 	return bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
-		OperatorToken: sessionKeyA, SessionTTL: time.Hour,
+		SessionSigningKey: sessionKeyA, SessionTTL: time.Hour,
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},

@@ -11,8 +11,16 @@ naming the setting. `.env.example` lists every setting.
 
 Secrets are accepted only from the environment or from files with permissions
 `0600` or stricter, never from flags or the JSON file:
-`MACHINARCHY_OPERATOR_TOKEN`, `MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, the
-keyring file, and the agent gateway key and enrollment token.
+`MACHINARCHY_SESSION_SIGNING_KEY[_FILE]`, `MACHINARCHY_SESSION_PREVIOUS_KEYS[_FILE]`,
+`MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD[_FILE]`, `MACHINARCHY_ENCRYPTION_SECRET[_FILE]`,
+the keyring file, and the agent gateway key and enrollment token. A flag or the
+JSON file may give the path of a secret file.
+
+`MACHINARCHY_DATABASE_URL` holds a password too: prefer
+`MACHINARCHY_DATABASE_URL_FILE`. A secret file must be a regular file, not a
+symbolic link. Spaces and line breaks around the value are dropped. If a session
+key, the previous keys, the database URL or the first owner's password is set
+both as a value and as a file, the server does not start.
 
 | Setting | Notes |
 |---|---|
@@ -31,7 +39,10 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. See [sessions](#login-sessions). |
-| `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
+| `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Secret, required: the key that signs login sessions, 32 characters or more. Its old name `MACHINARCHY_OPERATOR_TOKEN` still works; both names together must have the same value. |
+| `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` / `_FILE` | Secret. Password of the first owner, used only while there is no owner. |
+| `MACHINARCHY_DATABASE_URL` / `_FILE` | PostgreSQL connection URL. |
+| `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](observability.md#dispatcher-classes). |
@@ -235,9 +246,10 @@ denial. Service-level refusals are not audited; for 401s see "Rejected
 tokens" above.
 
 **Rotating the signing key.** Sessions are signed with
-`MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
+`MACHINARCHY_SESSION_SIGNING_KEY`, and each token names its key (`kid`). Changing
+only the setting's name from `MACHINARCHY_OPERATOR_TOKEN` keeps every session.
 
-1. Set a new `MACHINARCHY_OPERATOR_TOKEN`.
+1. Set a new `MACHINARCHY_SESSION_SIGNING_KEY` (or change its file).
 2. Set `MACHINARCHY_SESSION_PREVIOUS_KEYS` to the old value, and restart.
    Existing sessions keep working, and new ones use the new key.
 3. After `MACHINARCHY_SESSION_TTL` has passed, remove the old value and

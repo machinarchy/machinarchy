@@ -26,11 +26,11 @@ func TestAuthzDenialsAreAuditedEndToEnd(t *testing.T) {
 	sqlitetest.Seed(t, filepath.Join(dir, "d.db"))
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
-		OperatorToken:    "denial-operator-token-0123456789abcdef",
-		EncryptionSecret: "denial-encryption-secret-0123456789abcdef",
-		ShutdownTimeout:  10 * time.Second,
-		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "d.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-owner-secret-phrase"},
+		SessionSigningKey: "denial-operator-token-0123456789abcdef",
+		EncryptionSecret:  "denial-encryption-secret-0123456789abcdef",
+		ShutdownTimeout:   10 * time.Second,
+		Database:          bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "d.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin:    bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-owner-secret-phrase"},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

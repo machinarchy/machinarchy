@@ -30,7 +30,7 @@ Write the settings before the first start:
 install -m 600 .env.example .env
 make executors >> .env
 cat >> .env <<EOF
-MACHINARCHY_OPERATOR_TOKEN=$(openssl rand -hex 32)
+MACHINARCHY_SESSION_SIGNING_KEY=$(openssl rand -hex 32)
 MACHINARCHY_ENCRYPTION_SECRET=$(openssl rand -hex 32)
 MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
 MACHINARCHY_EXECUTION_ENABLED=true
