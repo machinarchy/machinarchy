@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
+
+- **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.
+- **Not built yet:** nothing in the product changes; the code is roadmap 148.6 to 148.8.
+- **Affects:** ADR-122, ADR-066, the ADR index, D30 in the product vision.
+- **Checks:** `go test ./docs/...` passed.
+
 ## 2026-12-25 — An import does not read two hosts with one name (109.9)
 
 - **Fixed (CLI):** `hosts import` from an SSH configuration or an Ansible inventory leaves out a host whose quoted name begins or ends with a space, and says so. The spaces were dropped only after the check for repeated names, so `Host " web" web` gave two hosts called `web`. Our own YAML and CSV files are read as before: there the check comes after the spaces are dropped.
