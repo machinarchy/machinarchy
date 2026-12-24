@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A change of an environment keeps a protection made at the same moment
+
+- **Fixed (API):** `PUT /api/v1/environments/{id}` read the protection first and wrote it back later, so an operator's change of the text could undo an owner's protection made in between (finding H4 of the check of 2026-12-23). The store now locks the environment and judges the right to unprotect inside the transaction. A request without `protected` leaves the protection alone; `"protected": false` from an operator is refused with 403 if the environment is protected by then. No migration.
+- **Fixed (API):** the answer of the same request now carries the real `createdAt`; it was always `0001-01-01T00:00:00Z`.
+- **Affects:** `internal/store/accounts/environments.go`, `internal/transport/http/v1/environments/handler.go`, `internal/domain/environment.go`.
+- **Checks:** the handler test failed first, and the race test on PostgreSQL 16 fails without the row lock. `go test -race` on the environments, domain and store contract tests (SQLite and PostgreSQL 16), the environment and schedule tests of the service, and the role, matrix and denial tests of bootstrap; golangci-lint on the touched packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. All tests of `make test-postgres` passed, run in three parts; the architecture tests passed on a copy of the tree without other worktrees. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — Open event streams are limited per user and in total
 
 - **Fixed (API):** `GET /api/v1/managed/hosts/events` and `/operations/{id}/events` had no limit, and each open stream reads the database every 1 to 3 seconds (finding H2 of the check of 2026-12-23: 200 of 200 streams of one reader token were accepted). A server now keeps at most 20 for one user, API tokens included, and 200 in total. One more gets 429 with `Retry-After` before anything is read. The limits are fixed, there is no setting. No migration.

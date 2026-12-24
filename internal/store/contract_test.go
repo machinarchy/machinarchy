@@ -243,6 +243,8 @@ var contractTests = []struct {
 	{"environments", testEnvironments},
 	{"environments leave an audit trail", testEnvironmentAudit},
 	{"deleting an environment races a new Host", testEnvironmentDeleteRacesHost},
+	{"only an owner's change unprotects an environment", testEnvironmentUnprotect},
+	{"a change of an environment waits for a protection", testEnvironmentProtectRacesChange},
 	{"API tokens", testAPITokens},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
@@ -407,6 +409,11 @@ func testConcurrentDemotion(t *testing.T, f *fixture) {
 	}
 }
 
+// changeTo asks, as an owner, for everything env says.
+func changeTo(env *domain.Environment) domain.EnvironmentChange {
+	return domain.EnvironmentChange{ID: env.ID, WorkspaceID: env.WorkspaceID, Name: env.Name, Description: env.Description, Protected: &env.Protected, MayUnprotect: true}
+}
+
 func testEnvironments(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	other := f.newWorkspace(t, "other")
@@ -450,7 +457,7 @@ func testEnvironments(t *testing.T, f *fixture) {
 	}
 
 	production.Description = "production systems"
-	if err := f.stores.Environments.UpdateEnvironment(ctx, production); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(production)); err != nil {
 		t.Fatalf("UpdateEnvironment() error = %v", err)
 	}
 	if got, err := f.stores.Environments.GetEnvironmentByID(ctx, 1, production.ID); err != nil || got.Description != "production systems" {
@@ -463,17 +470,17 @@ func testEnvironments(t *testing.T, f *fixture) {
 
 	// Protection is stored, and each change of it is audited with the new value.
 	staging.Protected = true
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil {
 		t.Fatalf("protect: %v", err)
 	}
 	if got, err := f.stores.Environments.GetEnvironmentByID(ctx, 1, staging.ID); err != nil || !got.Protected {
 		t.Errorf("protected environment = %+v, %v", got, err)
 	}
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil { // no change, no event
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil { // no change, no event
 		t.Fatal(err)
 	}
 	staging.Protected = false
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); err != nil {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); err != nil {
 		t.Fatalf("unprotect: %v", err)
 	}
 	events, err := f.stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: domain.AuditEnvironmentProtection})
@@ -482,7 +489,7 @@ func testEnvironments(t *testing.T, f *fixture) {
 		t.Errorf("protection audit events = %+v, %v", events, err)
 	}
 	staging.Name = "production"
-	if err := f.stores.Environments.UpdateEnvironment(ctx, staging); !errors.Is(err, domain.ErrEnvironmentAlreadyExists) {
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, changeTo(staging)); !errors.Is(err, domain.ErrEnvironmentAlreadyExists) {
 		t.Errorf("rename onto an existing name error = %v, want ErrEnvironmentAlreadyExists", err)
 	}
 	if err := f.stores.Environments.DeleteEnvironment(ctx, 1, staging.ID); err != nil {

@@ -318,7 +318,8 @@ func TestHostEnvironmentOverHTTP(t *testing.T) {
 func TestProtectedEnvironmentOverHTTP(t *testing.T) {
 	f := newAPI(t)
 	ctx := context.Background()
-	if err := f.stores.Environments.UpdateEnvironment(ctx, &domain.Environment{ID: 1, WorkspaceID: 1, Name: "default", Protected: true}); err != nil {
+	protected := true
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, domain.EnvironmentChange{ID: 1, WorkspaceID: 1, Name: "default", Protected: &protected}); err != nil {
 		t.Fatal(err)
 	}
 	host := f.hosts[0]
