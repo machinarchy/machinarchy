@@ -23,7 +23,11 @@ func TestPausesGrowToTheLimitAndStartAgainForAnotherCommand(t *testing.T) {
 	if got := p.failed("a", "cmd-2", time.Time{}, now); got != firstPrepareRetry {
 		t.Fatalf("pause of another command = %s, want %s", got, firstPrepareRetry)
 	}
-	p.settled("a")
+	p.settled("a", "cmd-1") // a cancel sent meanwhile must not end it
+	if got := p.remaining("a", now); got != firstPrepareRetry {
+		t.Fatalf("remaining after another command was sent = %s", got)
+	}
+	p.settled("a", "cmd-2")
 	if got := p.remaining("a", now); got != 0 {
 		t.Fatalf("remaining after a send = %s", got)
 	}

@@ -138,9 +138,12 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.Worksp
 		if err != nil {
 			return 0, err
 		}
+		// Its lifetime counts from its creation, so it does not expire before
+		// its request when this clock runs behind.
+		created := after(now, request.CreatedAt)
 		if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
 			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
-			Type: resource.AgentCommandCancel, CreatedAt: after(now, request.CreatedAt), NextAttemptAt: now, ExpiresAt: now.Add(lifetime)}); err != nil {
+			Type: resource.AgentCommandCancel, CreatedAt: created, NextAttemptAt: now, ExpiresAt: created.Add(lifetime)}); err != nil {
 			return 0, err
 		}
 	}

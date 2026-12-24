@@ -81,8 +81,8 @@ func (g *Gateway) CountUndeliverable(t resource.AgentCommandType) {
 
 // NextCommand returns the agent's next command, signed, waiting up to wait.
 // false means there is none to send now. After a command could not be prepared
-// the agent's queue pauses, whichever engine delivers it: the command stays at
-// the head, and the ones behind it do not overtake it.
+// the agent's queue pauses, whichever engine delivers it, and the ones behind
+// that command do not overtake it. With the database engine a cancel may.
 func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool, error) {
 	if paused := g.pauses.remaining(agentID, time.Now()); paused > 0 {
 		waitFor(ctx, min(paused, wait))
@@ -102,7 +102,7 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 	prepared = true
 	switch {
 	case errors.Is(err, errNotSendable):
-		g.pauses.settled(agentID)
+		g.pauses.settled(agentID, item.ID)
 		item.Ack() // never to be sent; the dispatcher settles the row
 		return Delivery{}, false, nil
 	case err != nil:
@@ -114,7 +114,7 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 		item.Nack()
 		return Delivery{}, false, nil
 	}
-	g.pauses.settled(agentID)
+	g.pauses.settled(agentID, item.ID)
 	return Delivery{CommandID: item.ID, Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
 		// The stream may have ended by now; the acknowledgement still counts.
 		ackCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)

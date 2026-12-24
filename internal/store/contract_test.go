@@ -203,6 +203,7 @@ var contractTests = []struct {
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},
+	{"agent cancel order", testAgentCancelOrder},
 	{"agent delivery replicas", testDeliveryReplicas},
 	{"host facts", testHostFacts},
 	{"host executor", testHostExecutor},

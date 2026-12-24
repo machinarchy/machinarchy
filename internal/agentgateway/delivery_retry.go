@@ -50,11 +50,14 @@ func (p *pauses) failed(agentID, commandID string, expires, now time.Time) time.
 	return max(next.until.Sub(now), 0)
 }
 
-// settled ends the pause: the agent's head was prepared or needs no sending.
-func (p *pauses) settled(agentID string) {
+// settled ends the pause of commandID, which was prepared or needs no sending.
+// Another command (a cancel goes before the paused one) leaves it as it is.
+func (p *pauses) settled(agentID, commandID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	delete(p.agents, agentID)
+	if p.agents[agentID].commandID == commandID {
+		delete(p.agents, agentID)
+	}
 }
 
 // remaining is how long the agent's queue still waits.

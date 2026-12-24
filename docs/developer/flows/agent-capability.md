@@ -74,7 +74,7 @@ The command row is written and the target becomes running in one transaction.
 ### 9. Take the next command
 `Gateway.NextCommand` in [`agentgateway/delivery.go`](../../../internal/agentgateway/delivery.go)
 
-The delivery engine ([database](../../../internal/delivery/database/database.go) or [broker](../../../internal/delivery/brokered/brokered.go)) names the agent's next row.
+The delivery engine ([database](../../../internal/delivery/database/database.go) or [broker](../../../internal/delivery/brokered/brokered.go)) names the agent's next row: the oldest, except that the database engine takes a cancel first, once the request it cancels is no longer waiting.
 
 **Can fail:** the engine is unavailable, and the row waits.
 
