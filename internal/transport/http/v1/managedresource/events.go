@@ -144,6 +144,7 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/events [get]
 func (h *Handler) OperationEvents(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -227,6 +228,7 @@ func operationFinal(state resource.OperationState) bool {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/events [get]
 func (h *Handler) HostEvents(c echo.Context) error {
 	principal, ok := middleware.Principal(c)

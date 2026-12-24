@@ -32,7 +32,7 @@ Decide 1.0 in a new ADR when the owner chooses to promise API, CLI output and pr
 ## Consequences
 
 - Users read the upgrade notes before every minor upgrade; patch upgrades are safe to apply without them.
-- No compatibility test suite across releases is added by this ADR.
+- No compatibility test suite across releases is added by this ADR. Since 2026-12-24 (roadmap 147.4) CI compares the API description with the last release: a pull request that removes a route, parameter, field or status code must say so with `!` in its title.
 - Plan item 90.4 is settled; stage J needs no versioning work to exit.
 
 ## Alternatives considered

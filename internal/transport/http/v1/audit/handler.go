@@ -36,6 +36,8 @@ func NewHandler(service domain.AuditService) *Handler {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/audit/events [get]
 func (h *Handler) List(c echo.Context) error {
@@ -74,6 +76,8 @@ func (h *Handler) List(c echo.Context) error {
 // @Success 200 {object} domain.AuditVerification
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/audit/verify [get]
 func (h *Handler) Verify(c echo.Context) error {
@@ -101,6 +105,10 @@ func (h *Handler) Verify(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/audit/prune [post]
 func (h *Handler) Prune(c echo.Context) error {

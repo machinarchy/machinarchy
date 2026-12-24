@@ -42,8 +42,8 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"--group (repeatable) runs on the hosts of any of the groups; --on may then hold only tags, which narrow them.\n\n" +
 			"A run is detached from your terminal with --detach, or when --timeout is above 15 minutes. Ctrl+C while\n" +
 			"watching only stops the watching; the run keeps going. IDs are r- and the first characters, shown as r-xxxxxxxx.\n\n" +
-			"The CLI never sends a run twice by itself. With --idempotency-key KEY you can: the same command with the same\n" +
-			"key returns the run already created, if the server says it honored the key.\n\n" +
+			"The CLI never sends a run twice by itself. When no answer came it shows the --idempotency-key it sent, or use\n" +
+			"your own: the same command with the same key returns the run already created, if the server honors keys.\n\n" +
 			"Capabilities known today: " + strings.Join(shared.KnownCapabilities, ", ") + ". The server decides what it accepts; the\n" +
 			"names and values are sent as you type them.\n\n" +
 			"Exit codes: 0 every host succeeded, 8 some failed, 9 all failed, 5 --wait-timeout elapsed, 130 interrupted.",

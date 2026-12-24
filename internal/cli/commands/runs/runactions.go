@@ -100,7 +100,7 @@ func retryFailed(command *cobra.Command, f *cli.Factory, client api.Client, id s
 	if err != nil {
 		return err
 	}
-	request := &shared.RunRequest{Title: "Run again on", Note: "(same as " + short + ")", EnvName: renv.Scope.Env, RetryOf: op.ID}
+	request := &shared.RunRequest{Title: "Run again on", Note: "(same as " + short + ")", EnvName: renv.Scope.Env, RetryOf: op.ID, IdempotencyKey: o.IdempotencyKey}
 	ids := make([]string, len(plan.again))
 	for i, target := range plan.again {
 		ids[i] = target.Spec.HostID

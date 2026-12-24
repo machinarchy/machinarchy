@@ -115,8 +115,8 @@ func (s *Store) GetRevision(ctx context.Context, revision uint64) (rc.Revision, 
 	return r, err
 }
 func (s *Store) ListRevisions(ctx context.Context, limit int, before uint64) ([]rc.Revision, error) {
-	if limit < 1 || limit > 200 {
-		return nil, fmt.Errorf("revision list limit must be between 1 and 200")
+	if limit < 1 || limit > rc.MaxRevisionPage {
+		return nil, fmt.Errorf("revision list limit must be between 1 and %d", rc.MaxRevisionPage)
 	}
 	q := `SELECT revision,schema_version,document,checksum,created_at,created_by,change_note FROM runtime_config_revisions`
 	args := []any{}

@@ -12,6 +12,11 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
   interactive reference at `/scalar`.
 - `TestOpenAPISpecCoversEveryRoute` fails when a registered route is missing
   from `swagger.json`, so regenerate it after changing a handler.
+- `TestOpenAPISpecMatchesHandlers` reads the source of every handler and fails
+  when the success codes or query parameters differ from the description, or
+  when 413, 415, 429 with `Retry-After`, or `Location` on a 202 is missing.
+- `make api-compat` compares it with the last release; see
+  [CONTRIBUTING.md](../../CONTRIBUTING.md).
 - For a guided tour of the API through the CLI, see
   [the CLI user guide](../user/user-full-guide.md).
 
@@ -20,6 +25,14 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 A body must be sent as `Content-Type: application/json`; anything else gets 415.
 It must be one JSON object without unknown members, or the request gets 400.
 Bodies over `MACHINARCHY_HTTP_MAX_BODY_BYTES` (default 1 MiB) get 413.
+
+## Limits and accepted work
+
+- Any route can answer 429. `Retry-After` says how many seconds to wait.
+- A 202 for a run, or for its cancellation, names the Operation to poll in
+  `Location`. It is a path without the host; a proxy that serves the API under
+  a prefix has to add the prefix. A 202 for a runtime configuration change
+  points at `/api/v1/runtime-config/status`.
 
 ## Operations
 

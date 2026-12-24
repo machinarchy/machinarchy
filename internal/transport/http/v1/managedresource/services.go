@@ -197,6 +197,8 @@ type workflowRunService interface {
 	ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error)
 	StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
 		settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error)
+	StartWorkflowRunIdempotent(ctx context.Context, principal domain.Principal, key, ref string,
+		settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error)
 }
 
 type Handler struct {

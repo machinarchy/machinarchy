@@ -1,9 +1,11 @@
 package workflows
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/target"
@@ -41,7 +44,9 @@ func newWorkflowsStartCommand(f *cli.Factory) *cobra.Command {
 			"A workflow with apply or health_check steps needs --plan once for each assignment those steps name: a plan\n" +
 			"you reviewed, made with `assignments plan`.\n\n" +
 			"The command starts the run and returns; follow it with `workflows status`. Needs runs:execute.\n" +
-			"Exit code 10: the run waits for approval.",
+			"Exit code 10: the run waits for approval.\n\n" +
+			"The CLI never starts a run twice by itself. When no answer came it shows the --idempotency-key it sent, or use\n" +
+			"your own: the same command with the same key returns the run already created, if the server honors keys.",
 		Example: "  machinarchy workflows start restart-web --on tier=web --batch-size 2\n" +
 			"  machinarchy workflows start upgrade-web --group web --batch-size 5 --failure-threshold 2 --plan 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10",
 		Args:        cobra.ExactArgs(1),
@@ -54,6 +59,9 @@ func newWorkflowsStartCommand(f *cli.Factory) *cobra.Command {
 				return clierr.Usagef("--batch-size is required and is at least 1")
 			case command.Flags().Changed("failure-threshold") && o.settings.FailureThreshold < 1:
 				return clierr.Usagef("--failure-threshold is at least 1")
+			}
+			if err := shared.CheckIdempotencyKey(command, o.settings.IdempotencyKey); err != nil {
+				return err
 			}
 			for _, plan := range o.plans {
 				if !target.GroupRef(plan) {
@@ -71,6 +79,7 @@ func newWorkflowsStartCommand(f *cli.Factory) *cobra.Command {
 	flags.IntVar(&o.settings.BatchSize, "batch-size", 0, "Take this many hosts through the steps at a time")
 	flags.IntVar(&o.settings.FailureThreshold, "failure-threshold", 0, "Pause the run when this many hosts failed (default 1)")
 	flags.Uint64Var(&o.settings.Version, "version", 0, "Version to run (default the latest)")
+	flags.StringVar(&o.settings.IdempotencyKey, "idempotency-key", "", "Name this start so that sending it again returns the same run")
 	flags.StringSliceVar(&o.plans, "plan", nil, "ID of a reviewed plan for an apply or health_check step (repeatable)")
 
 	return command
@@ -147,9 +156,9 @@ func runWorkflowStart(command *cobra.Command, f *cli.Factory, ref string, o work
 	for _, host := range set.Hosts {
 		settings.HostIDs = append(settings.HostIDs, host.Metadata.ID)
 	}
-	run, err := workflows.StartWorkflowRun(ctx, workflow.ID, settings)
+	run, err := sendWorkflowStart(ctx, f, workflows, workflow, settings)
 	if err != nil {
-		return fmt.Errorf("start workflow run: %w", err)
+		return err
 	}
 	id := sanitize.Line(run.ID)
 	shared.WriteLine(f.Streams.ErrOut, "Workflow run "+id+" requested.")
@@ -165,6 +174,34 @@ func runWorkflowStart(command *cobra.Command, f *cli.Factory, ref string, o work
 	shared.WriteLine(f.Streams.ErrOut, "Follow it with: machinarchy workflows status "+id)
 
 	return nil
+}
+
+// sendWorkflowStart starts the run once, under the person's key or a new one.
+func sendWorkflowStart(ctx context.Context, f *cli.Factory, workflows api.WorkflowClient, workflow *api.Workflow,
+	settings api.WorkflowRunSettings) (*api.WorkflowRun, error) {
+	given := settings.IdempotencyKey
+	if given == "" {
+		settings.IdempotencyKey = shared.NewIdempotencyKey()
+	}
+	run, err := workflows.StartWorkflowRun(ctx, workflow.ID, settings)
+	if err != nil {
+		unanswered := shared.ReportUnanswered(f, err, "workflow.start", msg.Vars{"key": settings.IdempotencyKey,
+			"name": sanitize.Line(workflow.Name), "version": strconv.FormatUint(settings.Version, 10)})
+		switch {
+		case unanswered != nil:
+			return nil, unanswered
+		case shared.KeyReused(err):
+			return nil, clierr.Newf(clierr.ExitConflict, "use a new --idempotency-key for a different start; `machinarchy workflows runs` shows the runs there are",
+				"this --idempotency-key was already used for a different start: another workflow, version, set of hosts or setting. Nothing ran")
+		}
+
+		return nil, fmt.Errorf("start workflow run: %w", err)
+	}
+	if given != "" && run.IdempotencyKey != given {
+		shared.WriteLine(f.Streams.ErrOut, "Warning: the server ignored --idempotency-key. The run was created; starting it again would run it again.")
+	}
+
+	return run, nil
 }
 
 func newWorkflowsRunsCommand(f *cli.Factory) *cobra.Command {

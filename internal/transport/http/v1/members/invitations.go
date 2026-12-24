@@ -99,6 +99,10 @@ type AcceptResponse struct {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 501 {object} httperr.Body
 // @Failure 502 {object} httperr.Body
 // @Router /api/v1/members/invitations [post]
@@ -129,6 +133,8 @@ func (h *InvitationHandler) Invite(c echo.Context) error {
 // @Success 200 {array} domain.Invitation
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/invitations [get]
 func (h *InvitationHandler) List(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -153,6 +159,8 @@ func (h *InvitationHandler) List(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/invitations/{id} [delete]
 func (h *InvitationHandler) Revoke(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -182,6 +190,10 @@ func (h *InvitationHandler) Revoke(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members [post]
 func (h *InvitationHandler) AddMember(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -213,6 +225,8 @@ func (h *InvitationHandler) AddMember(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/{id}/link [post]
 func (h *InvitationHandler) Link(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -247,7 +261,10 @@ func writeLink(c echo.Context, status int, link *domain.MemberLink) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/auth/invitations/accept [post]
 func (h *InvitationHandler) Accept(c echo.Context) error {
 	var request AcceptRequest

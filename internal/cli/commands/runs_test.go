@@ -241,6 +241,19 @@ func TestRunConnectionLostDuringSubmit(t *testing.T) {
 	if strings.Contains(got.stderr, "EOF") {
 		t.Errorf("the raw transport error leaked:\n%s", got.stderr)
 	}
+	// The run was named, so it can be sent again without running twice.
+	key := fake.submits[0].IdempotencyKey
+	if key == "" || !strings.Contains(got.stderr, "--idempotency-key "+key) {
+		t.Errorf("the CLI does not say how to send it again safely (key %q):\n%s", key, got.stderr)
+	}
+	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+	if other := fake.submits[1].IdempotencyKey; other == "" || other == key {
+		t.Errorf("another command has the key %q, the first had %q", other, key)
+	}
+	got = runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--idempotency-key", "mine", "--", "uptime")
+	if fake.submits[2].IdempotencyKey != "mine" || !strings.Contains(got.stderr, "--idempotency-key mine") {
+		t.Errorf("a key that was given = %q:\n%s", fake.submits[2].IdempotencyKey, got.stderr)
+	}
 }
 
 // running is a run that never finishes.

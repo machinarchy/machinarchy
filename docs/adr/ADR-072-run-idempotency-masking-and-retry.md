@@ -1,6 +1,6 @@
 # ADR-072: Idempotency keys, output masking and opt-in retry for runs
 
-**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 31.2). Implemented so far: the idempotency key (§1, roadmap 31.3) and output masking (§2, roadmap 31.4). Retry (§3) is implemented (roadmap 31.5). Details settled there: the execution policy and the current profile revision are also checked before each further attempt; a refusal at that point keeps the last attempt's result; an unavailable credential is not retried; `--retry N` is the total number of attempts and the CLI's default backoff is 5 s. One limit was added in 31.4: if a form is longer than 12 KiB, no output of that target is stored.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 31.2). Implemented so far: the idempotency key (§1, roadmap 31.3) and output masking (§2, roadmap 31.4). Retry (§3) is implemented (roadmap 31.5). Details settled there: the execution policy and the current profile revision are also checked before each further attempt; a refusal at that point keeps the last attempt's result; an unavailable credential is not retried; `--retry N` is the total number of attempts and the CLI's default backoff is 5 s. One limit was added in 31.4: if a form is longer than 12 KiB, no output of that target is stored. Workflow starts and the version of the fingerprint (§4) were added on 2026-12-24 (roadmap 147.1).
 **Date:** 2026-12-03
 **Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §1, §3
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-066 (output retention, export, approval)
@@ -54,8 +54,19 @@ Masking guards against **accidental** disclosure. Anyone who may run commands ca
 - Approval is unchanged and the approver sees `retry` in the spec; one approval covers all attempts. Attempts add no audit events.
 - A server or worker without this feature runs the program once. The CLI (`run --retry N [--retry-backoff DURATION]`) warns when the reply does not echo `spec.run.retry`.
 
+### 4. Workflow starts, and a version for the fingerprint (added 2026-12-24, roadmap 147.1)
+
+- `POST /managed/workflows/{id}/runs` takes the same header with the rules of §1. Before, a start sent again after the first run had ended ran every step again. The answer to a repeat is 201 with the run as it is now, also when it has ended.
+- **Scope:** workspace and the user who created the run. Resuming a run does not move its key. Keys of workflow starts and of runs are separate.
+- **Request:** the workflow (its name and its ID are the same request) and the settings as given: version, `hostIds`, `targets`, `batchSize`, `failureThreshold` (left out is 1) and `plans` in any order. The order of `hostIds` counts, because it decides the batches. `confirmEnvironment` is not part of it. The latest version (0 or left out) stays the version the first start took.
+- **Stored** in `workflow_runs` (migration 000054), with a unique index on (workspace, creator, key), as long as the run. The request is not sealed: it holds no arguments, and the run stores the same in the clear.
+- **Version:** a stored fingerprint, of a run or of a workflow start, begins with `v1:`. One stored before has none and counts as version 1, so its retry still matches. A release that must change the form adds a version and compares a request in the version its key was stored with. An unknown version is a 409 `idempotency_key_reused`: nothing runs.
+- **Clients (147.2):** the web UI and the CLI send a key with every run, and the CLI with every workflow start. The web UI keeps the key while the same run is sent again after a failure, and takes a new one after a change or once a run was created. The CLI makes a new key for each command and shows it when no answer came. Neither sends anything twice by itself.
+- A start refused because a Host is in an unfinished run names that run, if the caller may see it.
+
 ## Consequences
 
+- While replicas of different releases serve together, an older one compares the fingerprint without its version and refuses the retry of a run that a newer one stored with 409 `idempotency_key_reused`. It ignores the key on a workflow start, as it does not know the header there.
 - Two migrations (000008, 000009; now part of baseline 000017 (ADR-055)). Older builds refuse an upgraded database, and an older replica still serving during a rolling upgrade ignores the key and creates a duplicate: upgrade every replica before relying on keys or retry.
 - Masking changes output that happens to contain a known value, including a weak password that is a common word.
 - A retried run can repeat a destructive effect if the caller marked it wrongly, and holds concurrency slots longer.

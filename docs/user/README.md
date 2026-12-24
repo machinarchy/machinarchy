@@ -76,7 +76,7 @@ machinarchy run | run ID | run ID --host NAME [--follow] | run ID --retry-failed
 - `run ID --follow` watches it, `run ID --host NAME --follow` prints one host's output as it arrives;
 - a stream keeps its first and last 15 KiB, and a skipped middle part shows as one `[… N bytes omitted …]` line.
 
-`--idempotency-key KEY` makes it safe to send the same run again after a lost reply.
+When a reply is lost, the CLI shows the `--idempotency-key KEY` that makes it safe to send the same run again.
 
 `--retry N [--retry-backoff DURATION]` tries a failed host again, up to N tries in all; use it only for a program that is safe to run twice. Attached runs only.
 

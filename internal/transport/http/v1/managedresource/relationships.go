@@ -29,6 +29,8 @@ type relationshipRequest struct {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/host-relationships [get]
 func (h *Handler) ListHostRelationships(c echo.Context) error {
 	var limit int
@@ -50,6 +52,10 @@ func (h *Handler) ListHostRelationships(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/host-relationships [post]
 func (h *Handler) CreateHostRelationship(c echo.Context) error {
 	var request relationshipRequest
@@ -68,6 +74,8 @@ func (h *Handler) CreateHostRelationship(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/host-relationships/{id} [delete]
 func (h *Handler) DeleteHostRelationship(c echo.Context) error {
 	var id resource.ID

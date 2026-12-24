@@ -134,6 +134,9 @@ type Features struct {
 	SignupEnabled bool `json:"signupEnabled"`
 }
 
+// MaxRevisionPage is the most revisions one list request may ask for.
+const MaxRevisionPage = 200
+
 type Revision struct {
 	Revision      uint64    `json:"revision"`
 	SchemaVersion int       `json:"schemaVersion"`

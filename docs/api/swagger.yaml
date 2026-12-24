@@ -245,6 +245,36 @@ definitions:
     - password
     - username
     type: object
+  configuration.pendingRevision:
+    properties:
+      applicationPending:
+        type: boolean
+      revision:
+        $ref: '#/definitions/runtimeconfig.Revision'
+    type: object
+  configuration.publishRequest:
+    properties:
+      changeNote:
+        type: string
+      config:
+        $ref: '#/definitions/runtimeconfig.Config'
+      expectedRevision:
+        type: integer
+    type: object
+  configuration.rollbackRequest:
+    properties:
+      changeNote:
+        type: string
+      expectedRevision:
+        type: integer
+      targetRevision:
+        type: integer
+    type: object
+  configuration.validateRequest:
+    properties:
+      config:
+        $ref: '#/definitions/runtimeconfig.Config'
+    type: object
   domain.APIToken:
     properties:
       createdAt:
@@ -3349,6 +3379,166 @@ definitions:
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
+  runtimeconfig.Config:
+    properties:
+      controlManager:
+        $ref: '#/definitions/runtimeconfig.ControlManager'
+      features:
+        $ref: '#/definitions/runtimeconfig.Features'
+      logging:
+        $ref: '#/definitions/runtimeconfig.Logging'
+      operations:
+        $ref: '#/definitions/runtimeconfig.Operations'
+      reconciliation:
+        $ref: '#/definitions/runtimeconfig.Reconciliation'
+      schemaVersion:
+        type: integer
+      ssh:
+        $ref: '#/definitions/runtimeconfig.SSH'
+      workQueue:
+        $ref: '#/definitions/runtimeconfig.WorkQueue'
+    type: object
+  runtimeconfig.ControlManager:
+    properties:
+      resyncSeconds:
+        type: integer
+      workers:
+        type: integer
+    type: object
+  runtimeconfig.Features:
+    properties:
+      signupEnabled:
+        type: boolean
+    type: object
+  runtimeconfig.Logging:
+    properties:
+      level:
+        type: string
+    type: object
+  runtimeconfig.Operations:
+    properties:
+      allowedPrograms:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      targetLeaseSeconds:
+        description: |-
+          TargetLeaseSeconds is how long a dispatched target stays with its
+          dispatcher without a renewal. 0, as in revisions stored before the
+          setting existed, means the default.
+        type: integer
+      timeoutSeconds:
+        type: integer
+      workers:
+        type: integer
+    type: object
+  runtimeconfig.ProcessStatus:
+    properties:
+      appliedRevision:
+        type: integer
+      attemptedRevision:
+        type: integer
+      heartbeat:
+        type: string
+      lastErrorClass:
+        type: string
+      lastSuccess:
+        type: string
+      processId:
+        type: string
+      restartPending:
+        description: |-
+          RestartPending is set by Status when the current revision changes a
+          restart-required setting that this process started without.
+        type: boolean
+      role:
+        type: string
+      startedRevision:
+        description: |-
+          StartedRevision is the revision the process read at startup. Its
+          restart-required settings (worker counts, resync interval, ...) stay in
+          effect until the next restart; 0 means it has not applied one yet.
+        type: integer
+    type: object
+  runtimeconfig.Reconciliation:
+    properties:
+      managedHostResyncSeconds:
+        type: integer
+      sshHostCheckSeconds:
+        description: |-
+          SSHHostCheckSeconds is how often a ready SSH Host is checked again.
+          0, as in revisions stored before the setting existed, means the default.
+        type: integer
+      timeoutSeconds:
+        type: integer
+    type: object
+  runtimeconfig.Revision:
+    properties:
+      changeNote:
+        type: string
+      checksum:
+        type: string
+      config:
+        $ref: '#/definitions/runtimeconfig.Config'
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      restartRequired:
+        description: |-
+          RestartRequired names the restart-required settings this revision
+          changed from the one before it. Only Publish and Rollback fill it. The
+          revision is stored and applies to every process at its next start; hot
+          reloadable settings apply at once.
+        items:
+          type: string
+        type: array
+      revision:
+        type: integer
+      schemaVersion:
+        type: integer
+    type: object
+  runtimeconfig.SSH:
+    properties:
+      allowLoopback:
+        type: boolean
+      allowPrivate:
+        type: boolean
+      allowedCIDRs:
+        items:
+          type: string
+        type: array
+      allowedPorts:
+        items:
+          type: integer
+        type: array
+      connectTimeoutSeconds:
+        type: integer
+      deniedCIDRs:
+        items:
+          type: string
+        type: array
+      keepaliveSeconds:
+        description: |-
+          KeepaliveSeconds is how often the session of a command is checked. 0 is
+          off; nil, as in revisions stored before 0 was written, means the default.
+        type: integer
+      maxConcurrent:
+        type: integer
+    type: object
+  runtimeconfig.WorkQueue:
+    properties:
+      capacity:
+        type: integer
+      ratePerSecond:
+        type: integer
+      retryBaseSeconds:
+        type: integer
+      retryMaxSeconds:
+        type: integer
+    type: object
   secret.RewrapCounts:
     properties:
       remaining:
@@ -3377,6 +3567,97 @@ definitions:
       rewrapped:
         description: Rewrapped and Remaining count secret versions.
         type: integer
+    type: object
+  secret.rewrapRequest:
+    properties:
+      batchSize:
+        type: integer
+      oldKeyId:
+        type: string
+    type: object
+  secret.rotateRequest:
+    properties:
+      expectedVersion:
+        type: integer
+      value:
+        type: string
+    type: object
+  secrets.Input:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      purpose:
+        $ref: '#/definitions/secrets.Purpose'
+      value:
+        type: string
+    type: object
+  secrets.Metadata:
+    properties:
+      createdAt:
+        type: string
+      currentVersion:
+        type: integer
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      purpose:
+        $ref: '#/definitions/secrets.Purpose'
+      retiredAt:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  secrets.Purpose:
+    enum:
+    - ssh-credential
+    - operation
+    - runtime-configuration
+    - configuration-item
+    - agent-signing-key
+    type: string
+    x-enum-comments:
+      PurposeSSHCredential: '#nosec G101 -- purpose identifier, not credential material'
+    x-enum-descriptions:
+    - '#nosec G101 -- purpose identifier, not credential material'
+    - ""
+    - ""
+    - ""
+    - ""
+    x-enum-varnames:
+    - PurposeSSHCredential
+    - PurposeOperation
+    - PurposeConfiguration
+    - PurposeConfigurationItem
+    - PurposeAgentSigning
+  secrets.Ref:
+    properties:
+      id:
+        type: string
+      version:
+        type: integer
+    type: object
+  secrets.Version:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      fingerprint:
+        type: string
+      publicKey:
+        description: |-
+          PublicKey (an authorized_keys line) and Fingerprint are set only for a
+          key Machinarchy generated (ADR-108). Neither is secret.
+        type: string
+      ref:
+        $ref: '#/definitions/secrets.Ref'
+      retiredAt:
+        type: string
     type: object
   service.AccessProfileCreated:
     properties:
@@ -4559,6 +4840,11 @@ definitions:
         type: array
       id:
         type: string
+      idempotencyKey:
+        description: |-
+          IdempotencyKey is the Idempotency-Key the run was started with (ADR-072
+          §4), empty when there was none.
+        type: string
       plans:
         items:
           $ref: '#/definitions/service.WorkflowPlanView'
@@ -4717,8 +5003,20 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "429":
           description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       summary: Accept an invitation
@@ -4753,6 +5051,22 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -4774,6 +5088,14 @@ paths:
             $ref: '#/definitions/auth.MessageResponse'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "500":
@@ -4816,6 +5138,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -4838,6 +5176,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -4868,6 +5214,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "503":
           description: Service Unavailable
           schema:
@@ -4888,6 +5242,14 @@ paths:
             $ref: '#/definitions/agents.controllerKeyResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "503":
@@ -4915,6 +5277,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -4954,6 +5324,22 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Issue a single-use agent enrolment token
@@ -4982,6 +5368,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Revoke an unused agent enrolment token
@@ -5004,6 +5398,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "503":
@@ -5034,6 +5436,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "503":
@@ -5067,6 +5477,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "503":
           description: Service Unavailable
           schema:
@@ -5097,6 +5515,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "503":
@@ -5145,6 +5571,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "500":
@@ -5199,6 +5633,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -5229,6 +5679,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -5251,6 +5709,14 @@ paths:
             type: array
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "500":
@@ -5291,6 +5757,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -5327,6 +5809,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "500":
@@ -5376,6 +5866,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:
@@ -5410,6 +5916,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5451,6 +5965,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create an Access Profile
@@ -5490,6 +6020,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete an Access Profile
@@ -5523,6 +6061,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5571,6 +6117,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5623,6 +6185,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Pin an Access Profile to another version of its secret
@@ -5645,6 +6223,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5703,6 +6289,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Report compliance with a baseline pack
@@ -5736,6 +6330,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5789,6 +6391,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a config assignment
@@ -5830,6 +6448,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete a config assignment
@@ -5861,6 +6487,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -5913,6 +6547,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Replace a config assignment
@@ -5953,6 +6603,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6012,6 +6670,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Approve enforcement of a config assignment
@@ -6047,6 +6721,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6088,6 +6770,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6133,6 +6823,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Explain one item of a config assignment
@@ -6167,6 +6865,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6219,6 +6925,22 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Pause enforcement of a config assignment
@@ -6256,6 +6978,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6302,6 +7032,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6358,6 +7096,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Promote a config assignment
@@ -6412,6 +7166,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Roll back a config assignment
@@ -6455,6 +7225,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: List config plans
@@ -6492,6 +7270,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6533,6 +7319,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6597,6 +7391,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Apply a config plan
@@ -6638,6 +7448,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Trace a config plan to its revision and people
@@ -6671,6 +7489,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6715,6 +7541,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a config policy
@@ -6757,6 +7599,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete a config policy and its revisions
@@ -6786,6 +7636,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6831,6 +7689,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6882,6 +7748,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Publish a config policy revision
@@ -6921,6 +7803,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -6963,8 +7853,20 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "429":
           description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7014,6 +7916,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: List config rollouts
@@ -7050,6 +7960,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7092,6 +8010,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7146,6 +8072,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Approve a config rollout
@@ -7186,6 +8128,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7237,6 +8187,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7292,6 +8258,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Resume a paused config rollout
@@ -7325,6 +8307,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7370,6 +8360,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a configuration
@@ -7412,6 +8418,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete a configuration and its revisions
@@ -7441,6 +8455,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7486,6 +8508,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7546,6 +8576,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Publish a revision
@@ -7591,6 +8637,14 @@ paths:
           description: The stored document does not match its digest
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get a revision with its canonical document
@@ -7624,6 +8678,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7664,6 +8726,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7711,6 +8789,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete a Host Group
@@ -7744,6 +8830,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7795,6 +8889,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Replace a Host Group definition
@@ -7838,6 +8948,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7885,6 +9003,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Declare a Host Relationship
@@ -7917,6 +9051,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -7973,6 +9115,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: List managed hosts
@@ -8012,8 +9162,24 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8035,6 +9201,14 @@ paths:
         name: revision
         required: true
         type: integer
+      - collectionFormat: multi
+        description: Name of the host's environment, needed when it is protected (409
+          without it)
+        in: query
+        items:
+          type: string
+        name: confirmEnvironment
+        type: array
       produces:
       - application/json
       responses:
@@ -8058,6 +9232,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8095,6 +9277,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8144,8 +9334,24 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8192,6 +9398,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "503":
           description: Service Unavailable
           schema:
@@ -8235,6 +9449,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get the drift of a managed host
@@ -8276,6 +9498,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Explain a managed host
@@ -8313,6 +9543,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8363,6 +9601,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Replace a host's labels
@@ -8400,6 +9654,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8454,6 +9716,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Trust a host's SSH host keys
@@ -8493,6 +9771,22 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Register up to 100 managed hosts at once
@@ -8520,6 +9814,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "429":
           description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8581,6 +9879,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: List operations
@@ -8612,6 +9918,10 @@ paths:
       responses:
         "202":
           description: Accepted
+          headers:
+            Location:
+              description: The Operation to poll
+              type: string
           schema:
             $ref: '#/definitions/resource.Operation'
         "400":
@@ -8632,6 +9942,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8669,6 +9995,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8714,6 +10048,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Approve a run that waits for approval
@@ -8732,6 +10074,10 @@ paths:
       responses:
         "202":
           description: Accepted
+          headers:
+            Location:
+              description: The Operation to poll
+              type: string
           schema:
             $ref: '#/definitions/resource.Operation'
         "400":
@@ -8752,6 +10098,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8792,6 +10146,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "429":
           description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8838,6 +10196,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Export a finished operation
@@ -8874,6 +10240,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8916,6 +10290,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -8971,6 +10353,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get one target's output
@@ -9010,6 +10400,22 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Preview the hosts a target rule selects
@@ -9045,6 +10451,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9088,6 +10502,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a run template
@@ -9116,6 +10546,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9148,6 +10586,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9200,6 +10646,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Publish a run template revision
@@ -9242,6 +10704,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get a run template revision
@@ -9276,6 +10746,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9323,6 +10801,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a schedule
@@ -9364,6 +10858,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Delete a schedule
@@ -9397,6 +10899,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9448,6 +10958,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Replace a schedule definition
@@ -9494,6 +11020,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9547,6 +11089,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Enable a schedule
@@ -9584,6 +11142,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9627,6 +11193,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9680,6 +11254,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Approve a workflow run
@@ -9720,6 +11310,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9770,6 +11368,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9824,6 +11438,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Resume a paused workflow run
@@ -9858,6 +11488,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9901,6 +11539,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create a workflow
@@ -9932,6 +11586,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -9979,6 +11641,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: List the runs of a workflow
@@ -9992,8 +11662,8 @@ paths:
         latest. plans has one reviewed plan, by ID and hash, for each assignment an
         apply or health_check step names. A run that needs approval waits in pending_approval.
         Needs runs:execute, and confirmEnvironment for the protected environments
-        of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment
-        changed or has an unfinished apply.'
+        of the Hosts; audited. 409 when a Host is in an unfinished run, which the
+        message names, or an assignment changed or has an unfinished apply.'
       parameters:
       - description: Workflow ID or name
         in: path
@@ -10006,6 +11676,13 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/managedresource.workflowRunRequest'
+      - description: '1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first
+          run in its current state and starts nothing (409 idempotency_key_reused
+          for a different request). Require idempotencyKey in the reply: older servers
+          ignore the header.'
+        in: header
+        name: Idempotency-Key
+        type: string
       produces:
       - application/json
       responses:
@@ -10031,6 +11708,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10076,6 +11769,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10127,6 +11828,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Publish a workflow version
@@ -10170,6 +11887,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get a workflow version with its canonical document
@@ -10186,6 +11911,14 @@ paths:
             $ref: '#/definitions/auth.MeResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "500":
@@ -10231,6 +11964,22 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Change my password
@@ -10254,6 +12003,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10299,6 +12056,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Add a user without email
@@ -10339,6 +12112,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10382,6 +12163,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10436,6 +12225,22 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Set a member's role in one environment
@@ -10477,6 +12282,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10531,6 +12344,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Change a member's role
@@ -10554,6 +12383,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10599,6 +12436,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "501":
           description: Not Implemented
           schema:
@@ -10641,6 +12494,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Revoke a pending invitation
@@ -10665,6 +12526,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get the active runtime configuration
@@ -10679,20 +12548,28 @@ paths:
         lists those settings in `restartRequired`, and `GET /runtime-config/status`
         shows `restartPending` for the processes that started without them.
       parameters:
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/configuration.publishRequest'
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/runtimeconfig.Revision'
+        "202":
+          description: Stored, but this server has not applied it yet
+          headers:
+            Location:
+              description: /api/v1/runtime-config/status, which shows when each process
+                applied it
+              type: string
+          schema:
+            $ref: '#/definitions/configuration.pendingRevision'
         "400":
           description: Bad Request
           schema:
@@ -10709,8 +12586,24 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10726,7 +12619,7 @@ paths:
         in: query
         name: before
         type: integer
-      - description: Page size
+      - description: Page size, 1 to 200; 100 without it
         in: query
         name: limit
         type: integer
@@ -10736,8 +12629,9 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            items:
+              $ref: '#/definitions/runtimeconfig.Revision'
+            type: array
         "400":
           description: Bad Request
           schema:
@@ -10748,6 +12642,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10770,8 +12672,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/runtimeconfig.Revision'
         "400":
           description: Bad Request
           schema:
@@ -10788,6 +12689,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Get one configuration revision
@@ -10800,20 +12709,28 @@ paths:
       description: Workspace owner, human session only. Like publish, it lists changed
         restart-required settings in `restartRequired`.
       parameters:
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/configuration.rollbackRequest'
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/runtimeconfig.Revision'
+        "202":
+          description: Stored, but this server has not applied it yet
+          headers:
+            Location:
+              description: /api/v1/runtime-config/status, which shows when each process
+                applied it
+              type: string
+          schema:
+            $ref: '#/definitions/configuration.pendingRevision'
         "400":
           description: Bad Request
           schema:
@@ -10832,6 +12749,26 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10848,14 +12785,23 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            items:
+              $ref: '#/definitions/runtimeconfig.ProcessStatus'
+            type: array
         "401":
           description: Unauthorized
           schema:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10869,12 +12815,12 @@ paths:
       - application/json
       description: Workspace owner, human session only.
       parameters:
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/configuration.validateRequest'
       produces:
       - application/json
       responses:
@@ -10895,8 +12841,24 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10913,14 +12875,23 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            items:
+              $ref: '#/definitions/secrets.Metadata'
+            type: array
         "401":
           description: Unauthorized
           schema:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10933,20 +12904,19 @@ paths:
       - application/json
       description: Workspace owner, human session only.
       parameters:
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/secrets.Input'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/secrets.Metadata'
         "400":
           description: Bad Request
           schema:
@@ -10961,6 +12931,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -10994,6 +12980,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Retire a secret
@@ -11013,8 +13007,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/secrets.Metadata'
         "401":
           description: Unauthorized
           schema:
@@ -11025,6 +13018,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -11043,20 +13044,19 @@ paths:
         name: id
         required: true
         type: string
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/secret.rotateRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/secrets.Metadata'
         "400":
           description: Bad Request
           schema:
@@ -11075,6 +13075,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -11097,8 +13113,9 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            items:
+              $ref: '#/definitions/secrets.Version'
+            type: array
         "401":
           description: Unauthorized
           schema:
@@ -11109,6 +13126,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -11156,6 +13181,14 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Retire one secret version
@@ -11169,12 +13202,12 @@ paths:
         batchSize at a time per kind; repeat until done. Workspace owner, human session
         only.
       parameters:
-      - description: '{\'
+      - description: Request
         in: body
         name: request
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/secret.rewrapRequest'
       produces:
       - application/json
       responses:
@@ -11192,6 +13225,22 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
         "503":
@@ -11222,6 +13271,14 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Log out everywhere
@@ -11243,6 +13300,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -11277,6 +13342,14 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Revoke one of my sessions
@@ -11301,6 +13374,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
@@ -11345,6 +13426,22 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Create an API token
@@ -11383,6 +13480,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
           schema:
             $ref: '#/definitions/httperr.Body'
       security:

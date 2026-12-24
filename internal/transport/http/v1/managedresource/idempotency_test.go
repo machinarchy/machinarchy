@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -13,19 +14,30 @@ import (
 
 func (f *apiFixture) submitWithKey(role domain.Role, body any, keys ...string) response {
 	f.t.Helper()
+	return f.postWithKey(role, "/managed/operations", body, keys...)
+}
+
+func (f *apiFixture) postWithKey(role domain.Role, path string, body any, keys ...string) response {
+	f.t.Helper()
+	return f.postWithKeyAs("1", role, path, body, keys...)
+}
+
+func (f *apiFixture) postWithKeyAs(user string, role domain.Role, path string, body any, keys ...string) response {
+	f.t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	request := httptest.NewRequest(http.MethodPost, "/managed/operations", bytes.NewReader(data))
+	request := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(data))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Role", string(role))
+	request.Header.Set("X-User", user)
 	for _, key := range keys {
 		request.Header.Add("Idempotency-Key", key)
 	}
 	recorder := httptest.NewRecorder()
 	f.server.ServeHTTP(recorder, request)
-	out := response{status: recorder.Code, raw: recorder.Body.String()}
+	out := response{status: recorder.Code, raw: recorder.Body.String(), location: recorder.Header().Get("Location")}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out.body)
 	return out
 }
@@ -123,4 +135,84 @@ func TestSubmitRetry(t *testing.T) {
 	f.expect(submit(map[string]any{"maxAttempts": 6, "backoffSeconds": 10}, false), http.StatusBadRequest, "too many attempts")
 	f.expect(submit(map[string]any{"maxAttempts": 2}, false), http.StatusBadRequest, "no backoff")
 	f.expect(submit(map[string]any{"maxAttempts": 2, "backoffSeconds": 10}, true), http.StatusBadRequest, "detached")
+}
+
+// A start sent again after its answer was lost returns the first run, also when
+// that run has ended and its hosts are free again.
+func TestStartWorkflowRunIdempotencyKey(t *testing.T) {
+	f := newAPI(t)
+	const owner, operator, reader = domain.RoleOwner, domain.RoleOperator, domain.RoleReader
+	document := "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: stop, kind: run, argv: [echo, stop], timeoutSeconds: 60}\n"
+	workflow := f.expect(f.do(operator, http.MethodPost, "/managed/workflows", map[string]any{"name": "maintain", "document": document}), http.StatusCreated, "create")
+	f.expect(f.do(operator, http.MethodPost, "/managed/workflows", map[string]any{"name": "other", "document": document}), http.StatusCreated, "create another")
+	const path = "/managed/workflows/maintain/runs"
+	ids := []string{string(f.hosts[0].Metadata.ID), string(f.hosts[1].Metadata.ID)}
+	start := map[string]any{"hostIds": ids, "batchSize": 1}
+	abort := func(run response) {
+		t.Helper()
+		f.expect(f.do(operator, http.MethodPost, "/managed/workflow-runs/"+run.body["id"].(string)+"/abort", nil), http.StatusOK, "abort")
+	}
+	count := func() int {
+		t.Helper()
+		return len(items(f.expect(f.do(reader, http.MethodGet, path, nil), http.StatusOK, "history")))
+	}
+
+	first := f.expect(f.postWithKey(operator, path, start, "maintain-1"), http.StatusCreated, "start")
+	if first.body["idempotencyKey"] != "maintain-1" {
+		t.Fatalf("the run does not echo its key: %s", first.raw)
+	}
+	again := f.expect(f.postWithKey(operator, path, start, "maintain-1"), http.StatusCreated, "start again while it runs")
+	if again.body["id"] != first.body["id"] {
+		t.Fatalf("the same key started another run: %s", again.raw)
+	}
+	abort(first)
+	byID := "/managed/workflows/" + workflow.body["id"].(string) + "/runs"
+	again = f.expect(f.postWithKey(operator, byID, start, "maintain-1"), http.StatusCreated, "start again after it ended")
+	if again.body["id"] != first.body["id"] || again.body["state"] != "aborted" || count() != 1 {
+		t.Fatalf("a retry after the run ended ran it again: %s", again.raw)
+	}
+
+	// Another request under the key is refused and starts nothing.
+	for name, request := range map[string]struct {
+		path string
+		body map[string]any
+	}{
+		"other hosts":      {path, map[string]any{"hostIds": ids[:1], "batchSize": 1}},
+		"other host order": {path, map[string]any{"hostIds": []string{ids[1], ids[0]}, "batchSize": 1}},
+		"other batch size": {path, map[string]any{"hostIds": ids, "batchSize": 2}},
+		"other workflow":   {"/managed/workflows/other/runs", start},
+	} {
+		if got := f.expect(f.postWithKey(operator, request.path, request.body, "maintain-1"), http.StatusConflict, name); got.body["code"] != "idempotency_key_reused" {
+			t.Fatalf("%s = %s", name, got.raw)
+		}
+	}
+	// Someone who may not start runs learns nothing about a key.
+	if got := f.expect(f.postWithKey(reader, path, start, "maintain-1"), http.StatusForbidden, "reader"); got.body["code"] == "idempotency_key_reused" {
+		t.Fatalf("reader = %s", got.raw)
+	}
+	for _, key := range []string{"", "a b", "ключ", string(bytes.Repeat([]byte("k"), 129))} {
+		f.expect(f.postWithKey(operator, path, start, key), http.StatusBadRequest, "bad key")
+	}
+	f.expect(f.postWithKey(operator, path, start, "one", "two"), http.StatusBadRequest, "two keys")
+	if count() != 1 {
+		t.Fatalf("a refused start ran something: %d runs", count())
+	}
+
+	// Another user's equal key is their own, and a refused start uses no key up.
+	held := f.expect(f.postWithKeyAs("2", owner, path, start, "maintain-1"), http.StatusCreated, "another user")
+	if held.body["id"] == first.body["id"] {
+		t.Fatal("a key is shared between users")
+	}
+	busy := f.expect(f.postWithKey(operator, path, start, "maintain-2"), http.StatusConflict, "busy hosts")
+	if busy.body["code"] != "conflict" || !strings.Contains(busy.body["error"].(string), held.body["id"].(string)) {
+		t.Fatalf("the refusal does not name the unfinished run: %s", busy.raw)
+	}
+	abort(held)
+	next := f.expect(f.postWithKey(operator, path, start, "maintain-2"), http.StatusCreated, "the key of a refused start")
+	abort(next)
+	// Without a key every start is a new run.
+	plain := f.expect(f.postWithKey(operator, path, start), http.StatusCreated, "no key")
+	if plain.body["idempotencyKey"] != nil {
+		t.Fatalf("a run without a key = %s", plain.raw)
+	}
 }

@@ -147,7 +147,8 @@ Interrupted while sending the run. It may or may not have been created.
 *Next:*
 
 ```text
-machinarchy run
+machinarchy run   (see whether it is there)
+the same command with --idempotency-key {key}   (send it again; it runs once)
 ```
 
 ### `run.submit_lost`
@@ -159,9 +160,34 @@ The connection ended while sending the run. It may or may not have been created.
 *Next:*
 
 ```text
-machinarchy run
+machinarchy run   (see whether it is there)
+the same command with --idempotency-key {key}   (send it again; it runs once)
 ```
 
 ### `run.unknown`
 
 A command on a "timed out" or "outcome unknown" host may still have run.
+
+### `workflow.start_interrupted`
+
+Interrupted while starting the workflow. The run may or may not have been created.
+
+*Next:*
+
+```text
+machinarchy workflows runs {name}   (see whether it is there)
+the same command with --version {version} --idempotency-key {key}   (start it again; it runs once, but a server up to 0.52 starts a second run)
+```
+
+### `workflow.start_lost`
+
+The connection ended while starting the workflow. The run may or may not have been created.
+
+*Why:* {why}
+
+*Next:*
+
+```text
+machinarchy workflows runs {name}   (see whether it is there)
+the same command with --version {version} --idempotency-key {key}   (start it again; it runs once, but a server up to 0.52 starts a second run)
+```

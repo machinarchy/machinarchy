@@ -22,6 +22,8 @@ import (
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-plans/{id}/provenance [get]
 func (h *Handler) GetConfigPlanProvenance(c echo.Context) error {
 	var id resource.ID
@@ -41,6 +43,8 @@ func (h *Handler) GetConfigPlanProvenance(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/provenance [get]
 func (h *Handler) GetOperationProvenance(c echo.Context) error {
 	var id resource.ID
@@ -60,6 +64,8 @@ func (h *Handler) GetOperationProvenance(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/drift [get]
 func (h *Handler) GetConfigAssignmentDrift(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigDriftView, error) {
@@ -78,6 +84,8 @@ func (h *Handler) GetConfigAssignmentDrift(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/drift [get]
 func (h *Handler) GetHostDrift(c echo.Context) error {
 	var id resource.ID
@@ -97,6 +105,8 @@ func (h *Handler) GetHostDrift(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/explain [get]
 func (h *Handler) ExplainHost(c echo.Context) error {
 	var id resource.ID
@@ -117,6 +127,8 @@ func (h *Handler) ExplainHost(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/items/{item}/explain [get]
 func (h *Handler) ExplainConfigItem(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.Explanation, error) {

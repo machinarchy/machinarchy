@@ -23,6 +23,13 @@ var (
 	ErrWorkflowHostBusy = errors.New("a host is already part of an unfinished workflow run")
 )
 
+// WorkflowHostBusyError is ErrWorkflowHostBusy with the run that holds the
+// Host. Its text does not name the run: the caller may not be allowed to see it.
+type WorkflowHostBusyError struct{ RunID ID }
+
+func (*WorkflowHostBusyError) Error() string { return ErrWorkflowHostBusy.Error() }
+func (*WorkflowHostBusyError) Unwrap() error { return ErrWorkflowHostBusy }
+
 // WorkflowRunLifetime is how long after creation a run may start steps, paused
 // or not.
 const WorkflowRunLifetime = 24 * time.Hour
@@ -279,9 +286,15 @@ type WorkflowRun struct {
 	// the run waits for that.
 	CheckAt         *time.Time `json:"checkAt,omitempty"`
 	CreatedByUserID int        `json:"createdByUserId"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	UpdatedAt       time.Time  `json:"updatedAt"`
-	ExpiresAt       time.Time  `json:"expiresAt"`
+	// IdempotencyKey is the Idempotency-Key the run was started with (ADR-072
+	// §4), empty when there was none.
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	// RequestFingerprint is the start IdempotencyKey stands for. It is only
+	// written: reading a run leaves it empty.
+	RequestFingerprint []byte    `json:"-"`
+	CreatedAt          time.Time `json:"createdAt"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+	ExpiresAt          time.Time `json:"expiresAt"`
 	// Revision orders the writes of a run.
 	Revision uint64 `json:"revision"`
 	// Hosts are in batch order.
@@ -494,8 +507,13 @@ type WorkflowRunRepository interface {
 	// ErrWorkflowHostBusy when a Host is in an unfinished run, with ErrConflict
 	// when an assignment is no longer as planned, and with
 	// ErrConfigApplyInProgress while an assignment an apply step names has an
-	// unfinished apply, rollout or run.
+	// unfinished apply, rollout or run. ErrConflict also reports an
+	// idempotency key the user already used.
 	CreateWorkflowRun(ctx context.Context, run *WorkflowRun) error
+	// FindWorkflowRunByKey returns the run a user's idempotency key created in
+	// a workspace, with the request it was created for, or
+	// ErrWorkflowRunNotFound when the key is unused.
+	FindWorkflowRunByKey(ctx context.Context, workspaceID domain.WorkspaceID, userID int, key string) (ID, []byte, error)
 	GetWorkflowRun(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*WorkflowRun, error)
 	// ListWorkflowRuns returns the runs of a workflow, newest first, after the
 	// run with ID after.

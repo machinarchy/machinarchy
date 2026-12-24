@@ -109,6 +109,10 @@ type tokenList struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents/enrollment-tokens [post]
 func (h *Handler) CreateToken(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -147,6 +151,8 @@ func (h *Handler) CreateToken(c echo.Context) error {
 // @Success 200 {object} tokenList
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents/enrollment-tokens [get]
 func (h *Handler) ListTokens(c echo.Context) error {
 	tokens, err := h.lister.ListEnrollmentTokens(c.Request().Context())
@@ -169,6 +175,8 @@ func (h *Handler) ListTokens(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents/enrollment-tokens/{id} [delete]
 func (h *Handler) RevokeToken(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -217,6 +225,8 @@ type agentList struct {
 // @Success 200 {object} agentList
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents [get]
 func (h *Handler) List(c echo.Context) error {
 	agents, err := h.lister.ListAgents(c.Request().Context())
@@ -241,6 +251,8 @@ func (h *Handler) List(c echo.Context) error {
 // @Security BearerAuth
 // @Success 200 {object} controllerKeyResponse
 // @Failure 401 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/controller-key [get]
 func (h *Handler) ControllerKey(c echo.Context) error {
@@ -279,6 +291,8 @@ type controllerKeyResponse struct {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/{id}/revoke [post]
 func (h *Handler) Revoke(c echo.Context) error {
@@ -354,6 +368,8 @@ func (h *Handler) signingKeyAction(c echo.Context, act func(context.Context, dom
 // @Success 200 {object} SigningKeysResponse
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys [get]
 func (h *Handler) ListSigningKeys(c echo.Context) error {
@@ -381,6 +397,8 @@ func (h *Handler) ListSigningKeys(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next [post]
 func (h *Handler) StageSigningKey(c echo.Context) error {
@@ -399,6 +417,8 @@ func (h *Handler) StageSigningKey(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next/activate [post]
 func (h *Handler) ActivateSigningKey(c echo.Context) error {
@@ -416,6 +436,8 @@ func (h *Handler) ActivateSigningKey(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next [delete]
 func (h *Handler) DiscardSigningKey(c echo.Context) error {

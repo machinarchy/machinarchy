@@ -33,6 +33,8 @@ type runTemplateRevisionRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates [get]
 func (h *Handler) ListRunTemplates(c echo.Context) error {
 	var limit int
@@ -53,6 +55,10 @@ func (h *Handler) ListRunTemplates(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates [post]
 func (h *Handler) CreateRunTemplate(c echo.Context) error {
 	var request runTemplateRequest
@@ -71,6 +77,8 @@ func (h *Handler) CreateRunTemplate(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates/{id} [get]
 func (h *Handler) GetRunTemplate(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.RunTemplate, error) {
@@ -87,6 +95,8 @@ func (h *Handler) GetRunTemplate(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates/{id} [delete]
 func (h *Handler) DeleteRunTemplate(c echo.Context) error {
 	return call(c, http.StatusNoContent, nil, func(ctx context.Context, p domain.Principal) (any, error) {
@@ -108,6 +118,10 @@ func (h *Handler) DeleteRunTemplate(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates/{id}/revisions [post]
 func (h *Handler) PublishRunTemplateRevision(c echo.Context) error {
 	var request runTemplateRevisionRequest
@@ -128,6 +142,8 @@ func (h *Handler) PublishRunTemplateRevision(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/run-templates/{id}/revisions/{number} [get]
 func (h *Handler) GetRunTemplateRevision(c echo.Context) error {
 	var number uint64

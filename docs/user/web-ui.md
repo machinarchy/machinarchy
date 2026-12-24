@@ -206,6 +206,9 @@ stops a run that has not finished. The panel also shows the matching
 - A run that needs a second person waits; another owner approves it with
   `machinarchy run ID --approve` (see [run
   approval](../operator/execution.md#run-approval)).
+- If no answer came, the run may have been created all the same. Press **Run on
+  N hosts** again without changing anything: it does not run twice. After a
+  change, or after closing the panel, it is a new run.
 - Closing the panel does not stop the run. Read it later with
   `machinarchy run ID`.
 

@@ -114,9 +114,10 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 }
 
 type response struct {
-	status int
-	body   map[string]any
-	raw    string
+	status   int
+	body     map[string]any
+	raw      string
+	location string
 }
 
 func (f *apiFixture) do(role domain.Role, method, path string, body any) response {
@@ -138,7 +139,7 @@ func (f *apiFixture) do(role domain.Role, method, path string, body any) respons
 	}
 	recorder := httptest.NewRecorder()
 	f.server.ServeHTTP(recorder, request)
-	out := response{status: recorder.Code, raw: recorder.Body.String()}
+	out := response{status: recorder.Code, raw: recorder.Body.String(), location: recorder.Header().Get("Location")}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out.body)
 	return out
 }
@@ -150,6 +151,15 @@ func (f *apiFixture) expect(got response, status int, what string) response {
 	}
 	if status >= 400 && (got.body["code"] == nil || got.body["error"] == nil) {
 		f.t.Fatalf("%s: error body %s lacks error/code", what, got.raw)
+	}
+	// Every 202 names the Operation to poll, and nothing else does (ADR-033).
+	id, _ := got.body["id"].(string)
+	want := ""
+	if status == http.StatusAccepted {
+		want = "/api/v1/managed/operations/" + id
+	}
+	if got.location != want {
+		f.t.Fatalf("%s: Location %q, want %q", what, got.location, want)
 	}
 	return got
 }

@@ -347,6 +347,9 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 		input.Template = r.Template
 		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
 	}
+	if input.IdempotencyKey == "" {
+		input.IdempotencyKey = NewIdempotencyKey()
+	}
 	op, err := client.SubmitOperation(command.Context(), input)
 	// A server that predates retryOf cannot read the request and has created
 	// nothing, so sending it again without the link is safe.
@@ -376,16 +379,8 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 		return op, nil
 	}
 
-	errOut := f.Streams.ErrOut
-	switch {
-	case errors.Is(err, context.Canceled):
-		_, _ = fmt.Fprint(errOut, "\n"+ui.Render(msg.Get("run.submit_interrupted"), f.Style()))
-
-		return nil, clierr.Reported(clierr.ExitInterrupted)
-	case isTransportFailure(err) || serverFailedMidway(err):
-		_, _ = fmt.Fprint(errOut, "\n"+ui.Render(msg.Get("run.submit_lost").With(msg.Vars{"why": DescribeFailure(err)}), f.Style()))
-
-		return nil, clierr.Reported(clierr.ExitUnavailable)
+	if unanswered := ReportUnanswered(f, err, "run.submit", msg.Vars{"key": input.IdempotencyKey}); unanswered != nil {
+		return nil, unanswered
 	}
 
 	var apiErr *api.Error
@@ -394,7 +389,7 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 		case apiErr.Status == 409 && apiErr.Field("code") == "targets_changed":
 			return nil, clierr.Newf(clierr.ExitConflict, "run the command again to see the new set of hosts",
 				"the set of hosts changed while you were deciding. Nothing ran")
-		case apiErr.Status == 409 && apiErr.Field("code") == "idempotency_key_reused":
+		case KeyReused(err):
 			return nil, clierr.Newf(clierr.ExitConflict, "use a new --idempotency-key for a different run",
 				"this --idempotency-key was already used for a different run. Nothing ran")
 		case r.Run != nil && apiErr.Status >= 400 && apiErr.Status < 500 && mentionsAgent(apiErr.Message):

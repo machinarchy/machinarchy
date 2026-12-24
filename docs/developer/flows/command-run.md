@@ -25,7 +25,7 @@ The CLI turns the flags into a target rule, asks the server which hosts it match
 
 The CLI posts the rule, the task and the hash of the previewed host set to `/api/v1/managed/operations`.
 
-**Can fail:** the connection drops, so the CLI cannot tell whether the run was created; `--idempotency-key` makes sending it again safe.
+**Can fail:** the connection drops, so the CLI cannot tell whether the run was created; the CLI then shows the `--idempotency-key` it sent, which makes sending it again safe.
 
 ### 3. Accept the request
 `Handler.SubmitOperation` in [`transport/http/v1/managedresource/handler.go`](../../../internal/transport/http/v1/managedresource/handler.go)
