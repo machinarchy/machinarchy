@@ -224,6 +224,7 @@ var contractTests = []struct {
 	{"old quiet checks are deleted", testDeleteQuietChecks},
 	{"old checks without a finding are deleted", testDeleteUnmarkedChecks},
 	{"old plans are deleted", testDeletePlans},
+	{"the last apply that ran is kept", testLastApplyThatRan},
 	{"old workflow runs are deleted", testDeleteWorkflowRuns},
 	{"old plans of deleted assignments are deleted", testDeletePlanHistory},
 	{"old runs are deleted", testDeleteRuns},

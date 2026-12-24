@@ -50,7 +50,7 @@ Things that belong together go in one transaction, so no plan points to a missin
 
 - Anything not finished, and anything a waiting approval points to.
 - The latest check of each assignment, and the latest one that ended.
-- The latest finished apply of each assignment, with its plan.
+- The latest finished apply of each assignment, with its plan. *(Clarified after 109.4: an apply that was rejected, expired or cancelled before it started changed nothing and does not count.)*
 - The latest ended run of each schedule.
 
 ### 4. What people see afterwards

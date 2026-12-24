@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A rejected apply no longer replaces the last one that ran
+
+- **Fixed (retention, ADR-119 §3):** the latest finished apply of an assignment is never deleted. An apply that was rejected, expired or cancelled before it started counted as finished too, so after its age the last apply that really changed something was deleted, with its plan or workflow run. Such an apply no longer counts. One that was cancelled while it ran still does.
+- **Affects:** `internal/store/resources/configs/work_retention.go`, its contract tests, ADR-119. No migration, no setting. Found by the security review of 109.4.
+- **Checks:** the new contract test failed first on SQLite. Passed with the race detector: all store contract tests on SQLite, those of retention, plans, workflows and audit on PostgreSQL 16, the jobs and docs tests; `golangci-lint` on the store. Not run for this change: the full PostgreSQL suite, `make test-ha`, e2e.
+
 ## 2026-12-24 — Work on the same host at the same moment does not end in a deadlock
 
 - **Fixed (PostgreSQL store):** a plan, apply, rollout step or workflow step beside a change of one of its Hosts, an agent that registers beside the deletion of its Host, and a relationship that is removed beside the deletion of its Host could wait for each other. PostgreSQL then ended one of them, and the caller got a 500. Hosts, Access Profiles and what hangs on a Host are now locked in one order, and the audit events of a transaction are written last, just before it commits.
