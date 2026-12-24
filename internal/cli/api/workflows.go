@@ -67,15 +67,19 @@ type WorkflowRunSettings struct {
 	BatchSize        int                     `json:"batchSize"`
 	FailureThreshold int                     `json:"failureThreshold,omitempty"`
 	Plans            []WorkflowPlanReference `json:"plans,omitempty"`
+	// IdempotencyKey is sent as a header (ADR-072 §4); empty sends none.
+	IdempotencyKey string `json:"-"`
 }
 
 // WorkflowRun is a run with its stages, steps and hosts.
 type WorkflowRun struct {
-	ID               string          `json:"id" yaml:"id"`
-	WorkflowID       string          `json:"workflowId" yaml:"workflowId"`
-	WorkflowName     string          `json:"workflowName" yaml:"workflowName"`
-	Version          uint64          `json:"workflowVersion" yaml:"workflowVersion"`
-	State            string          `json:"state" yaml:"state"`
+	ID           string `json:"id" yaml:"id"`
+	WorkflowID   string `json:"workflowId" yaml:"workflowId"`
+	WorkflowName string `json:"workflowName" yaml:"workflowName"`
+	Version      uint64 `json:"workflowVersion" yaml:"workflowVersion"`
+	State        string `json:"state" yaml:"state"`
+	// IdempotencyKey echoes the key the run was started with.
+	IdempotencyKey   string          `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
 	Reason           string          `json:"reason,omitempty" yaml:"reason,omitempty"`
 	BatchSize        int             `json:"batchSize" yaml:"batchSize"`
 	FailureThreshold int             `json:"failureThreshold" yaml:"failureThreshold"`
@@ -223,7 +227,7 @@ func (c *HTTPClient) StartWorkflowRun(ctx context.Context, ref string, settings 
 		ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 	}{settings, c.confirmedEnvs()}
 	var run WorkflowRun
-	if err := c.request(ctx, http.MethodPost, managedPath("workflows", ref, "runs"), body, &run); err != nil {
+	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("workflows", ref, "runs"), idempotencyHeader(settings.IdempotencyKey), body, &run); err != nil {
 		return nil, err
 	}
 	return &run, nil

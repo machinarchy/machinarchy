@@ -506,14 +506,17 @@ func (c *HTTPClient) PreviewTargets(ctx context.Context, rule TargetRule) (*Targ
 	return &set, nil
 }
 
+func idempotencyHeader(key string) http.Header {
+	if key == "" {
+		return nil
+	}
+	return http.Header{"Idempotency-Key": {key}}
+}
+
 func (c *HTTPClient) SubmitOperation(ctx context.Context, input OperationInput) (*Operation, error) {
 	var op Operation
 	input.ConfirmEnvironment = c.confirmedEnvs()
-	var headers http.Header
-	if input.IdempotencyKey != "" {
-		headers = http.Header{"Idempotency-Key": {input.IdempotencyKey}}
-	}
-	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), headers, input, &op); err != nil {
+	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), idempotencyHeader(input.IdempotencyKey), input, &op); err != nil {
 		return nil, err
 	}
 	return &op, nil

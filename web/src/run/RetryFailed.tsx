@@ -1,7 +1,7 @@
 // A new run of the same command on the hosts of a finished run that failed or
 // timed out, as `run ID --retry-failed`. A host whose outcome is unknown, or
 // that was cancelled, may already have run the command, so it is only listed.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, type Operation } from "../api";
@@ -9,7 +9,7 @@ import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
-import { CommandPreview, SubmitBar, useCanRun, useConfirmation, type Submit } from "./shared";
+import { CommandPreview, SubmitBar, useCanRun, useConfirmation, useSubmitRun } from "./shared";
 import { runActive } from "./states";
 
 // The CLI's defaults and limits for how many hosts run at once.
@@ -85,8 +85,7 @@ function RetryDialog({
     queryFn: () => api.previewTargets({ include: ids }),
     gcTime: 0,
   });
-  const submit: Submit = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.submitRun(body),
+  const submit = useSubmitRun({
     onSuccess: (run) => {
       void queries.invalidateQueries({ queryKey: ["run-retries", operation.id] });
       void queries.invalidateQueries({ queryKey: ["runs"] });

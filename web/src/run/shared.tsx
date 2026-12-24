@@ -1,8 +1,8 @@
 // What both ways of starting a run share: the hosts, the command preview and
 // the button with what can stop it.
-import type { UseMutationResult } from "@tanstack/react-query";
-import { useState } from "react";
-import { ApiError, type Environment, type Host, type Operation } from "../api";
+import { useMutation, type UseMutationOptions, type UseMutationResult } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { ApiError, api, type Environment, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { compareHosts, hostState, via } from "../status";
@@ -10,7 +10,34 @@ import { compareHosts, hostState, via } from "../status";
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
 
-export type Submit = UseMutationResult<Operation, Error, Record<string, unknown>>;
+type Body = Record<string, unknown>;
+export type Submit = UseMutationResult<Operation, Error, Body>;
+
+// crypto.randomUUID exists only over HTTPS or on localhost.
+const newKey = () => "web-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * Sends a run under a key of its own. The key stays while the same run is sent
+ * again after it failed, because the answer to an earlier try may have been
+ * lost. A changed run, and one after a run that was created, get a new key.
+ */
+export function useSubmitRun(options: Pick<UseMutationOptions<Operation, Error, Body>, "onSuccess" | "onError">): Submit {
+  const unanswered = useRef<{ request: string; key: string }>(undefined);
+  return useMutation({
+    ...options,
+    mutationFn: async (body: Body) => {
+      // What the server does not count as part of the request (ADR-072 §1).
+      const request = JSON.stringify({ ...body, expectTargetsHash: undefined, confirmEnvironment: undefined });
+      if (unanswered.current?.request !== request) unanswered.current = { request, key: newKey() };
+      const run = await api.submitRun(body, unanswered.current.key);
+      unanswered.current = undefined;
+      return run;
+    },
+  });
+}
+
+// No answer at all, or one that does not say whether the run was created.
+const answerLost = (error: Error) => !(error instanceof ApiError) || [500, 502, 504].includes(error.status);
 
 // quote shows one argument as a POSIX shell would need it typed, for the CLI
 // line only. The server receives the arguments as they are.
@@ -194,6 +221,7 @@ export function SubmitBar({
       {submit.error && (
         <p className="alert" role="alert">
           {submit.error.message}
+          {answerLost(submit.error) && ". The run may have been created. Press Run again without changing anything: it will not run twice."}
         </p>
       )}
       {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}

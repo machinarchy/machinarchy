@@ -39,6 +39,13 @@ func TestRunIdempotencyKey(t *testing.T) {
 			t.Errorf("key %q = %+v", bad, got)
 		}
 	}
+	// Running the failed hosts again takes a key too.
+	again := newRunFake(fleet("web", 2, 1)...)
+	id := runID("11112222", 1)
+	again.put(operation(id, "Failed", target("web-01", "Failed", exit(1), "", ""), target("web-02", "Succeeded", exit(0), "", "")))
+	if got := runCLI(t, again, runCfg{}, "run", "r-11112222", "--retry-failed", "--yes", "--idempotency-key", "retry-1"); again.submitCount() != 1 || again.submits[0].IdempotencyKey != "retry-1" {
+		t.Errorf("retry with a key = %+v", got)
+	}
 	if got := runCLI(t, newRunFake(), runCfg{}, "run", "--idempotency-key", "k"); got.code != clierr.ExitUsage {
 		t.Errorf("key without a submit = %+v", got)
 	}

@@ -61,6 +61,7 @@ Masking guards against **accidental** disclosure. Anyone who may run commands ca
 - **Request:** the workflow (its name and its ID are the same request) and the settings as given: version, `hostIds`, `targets`, `batchSize`, `failureThreshold` (left out is 1) and `plans` in any order. The order of `hostIds` counts, because it decides the batches. `confirmEnvironment` is not part of it. The latest version (0 or left out) stays the version the first start took.
 - **Stored** in `workflow_runs` (migration 000054), with a unique index on (workspace, creator, key), as long as the run. The request is not sealed: it holds no arguments, and the run stores the same in the clear.
 - **Version:** a stored fingerprint, of a run or of a workflow start, begins with `v1:`. One stored before has none and counts as version 1, so its retry still matches. A release that must change the form adds a version and compares a request in the version its key was stored with. An unknown version is a 409 `idempotency_key_reused`: nothing runs.
+- **Clients (147.2):** the web UI and the CLI send a key with every run, and the CLI with every workflow start. The web UI keeps the key while the same run is sent again after a failure, and takes a new one after a change or once a run was created. The CLI makes a new key for each command and shows it when no answer came. Neither sends anything twice by itself.
 - A start refused because a Host is in an unfinished run names that run, if the caller may see it.
 
 ## Consequences

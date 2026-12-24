@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, type Host } from "../api";
 import { Dialog } from "../components/Dialog";
@@ -9,7 +9,7 @@ import { Spinner } from "../components/Spinner";
 import { compareHosts } from "../status";
 import { SAFE_COMMANDS, shellWord, splitCommand, type StartCommand } from "./command";
 import { RunProgress } from "./RunProgress";
-import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, ReasonField, reasonBody, SubmitBar, useConfirmation, type Submit } from "./shared";
+import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, ReasonField, reasonBody, SubmitBar, useConfirmation, useSubmitRun } from "./shared";
 import { TemplateRun } from "./TemplateRun";
 
 // The CLI's default for a run that is watched, and the most the server takes
@@ -50,8 +50,7 @@ export function RunDrawer({
   // Templates come first, unless there are none.
   const tab = chosenTab ?? (templates.isPending || templates.data?.length ? "template" : "program");
   const queries = useQueryClient();
-  const submit: Submit = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.submitRun(body),
+  const submit = useSubmitRun({
     // The setup guide stops looking after a failed run; this wakes it.
     // The reason belongs to the run that was sent, not to the next one.
     onSuccess: () => {

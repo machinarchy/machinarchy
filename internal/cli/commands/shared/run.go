@@ -74,7 +74,7 @@ var allowedFlags = map[string][]string{
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	ModeHost:    {"host", "stream", "raw", "follow"},
 	ModeFollow:  {"follow", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
-	ModeRetry: {"retry-failed", "include-unknown", "include-cancelled", "timeout", "concurrency", "detach", "wait-timeout",
+	ModeRetry: {"retry-failed", "idempotency-key", "include-unknown", "include-cancelled", "timeout", "concurrency", "detach", "wait-timeout",
 		"no-groups", "groups", "fail-on-drift"},
 	ModeExport: {"export", "force"},
 	ModeDecide: {"approve", "reject"},
@@ -166,8 +166,8 @@ func (o *RunOptions) Parse(command *cobra.Command, mode string) error {
 		}
 		o.concurrencyValue = n
 	}
-	if flags.Changed("idempotency-key") && !idempotencyKeyPattern.MatchString(o.IdempotencyKey) {
-		return clierr.Usagef("--idempotency-key must be 1 to 128 characters of A-Z a-z 0-9 . _ : -")
+	if err := CheckIdempotencyKey(command, o.IdempotencyKey); err != nil {
+		return err
 	}
 	if err := o.parseRetry(command); err != nil {
 		return err

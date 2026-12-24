@@ -2,13 +2,22 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The web UI and the CLI can send a run again without running it twice
+
+- **Fixed (web UI):** a run whose answer was lost ran a second time when the button was pressed again (finding H2 of the internal review of 2026-12-23). Every run now goes with an `Idempotency-Key`. The same run keeps it until it was created; a changed run gets a new one. After a lost answer the Run window says that pressing Run again is safe. The web UI starts no workflows, so there is nothing to send there.
+- **Added (CLI):** `workflows start` and `run ID --retry-failed` take `--idempotency-key`. Every run and workflow start is sent under a key; when no answer came, the CLI shows the command option that sends it again safely.
+- **Fixed (CLI):** with `--idempotency-key` the HTTP library sent a run a second time by itself when the connection dropped. A server that ignores keys would have run it twice. Sending again is now always left to the person.
+- **Known limits:** closing the Run window forgets the key. A `workflows start` repeated after its hosts changed is refused, not repeated. A server up to 0.52 ignores the key on a workflow start.
+- **Affects:** `web/src/` (`api.ts`, `run/`), `internal/cli/`, `docs/user/`, ADR-072.
+- **Checks:** the new web and CLI tests failed first; without the fix of the HTTP library the CLI test saw two sends. All web tests, `tsc` and `vite build`; `go test -race ./internal/cli/...`; golangci-lint on the CLI; `go test ./docs/`. In a browser against a local server with SQLite: the answer of the first send was dropped, the second press had the same key and the server held one run. With the built CLI against the same kind of server: a workflow start repeated with its key returned the first run, also after that run was aborted. No program ran on a real host.
+
 ## 2026-12-24 — Starting a workflow twice by mistake runs it once
 
 - **Added (API):** `POST /managed/workflows/{id}/runs` takes an `Idempotency-Key` with the rules runs have (ADR-072 §4). Before, a start sent again after the first run had ended ran every step again (finding H2 of the internal review of 2026-12-23). The same key and request now return the first run as it is, another request is a 409 `idempotency_key_reused`, and several at once start one run. The run shows its `idempotencyKey`.
 - **Changed (API):** the 409 for a host that is in an unfinished workflow run names that run, if the caller may see it.
 - **Changed:** the stored request of a key carries a version, so that a later release can change its form without refusing a right retry (finding L9). Keys stored before still match.
 - **Migration 000054** (SQLite and PostgreSQL): two columns and an index on `workflow_runs`. 000052 and 000053 are on another branch that is not merged; the migrator applies whichever versions a database lacks.
-- **Known limits:** while old and new replicas serve together, an old one refuses the retry of a run a new one created, and ignores the key on a workflow start (upgrade notes). The web UI and the CLI do not send the key for workflows yet (147.2).
+- **Known limits:** while old and new replicas serve together, an old one refuses the retry of a run a new one created, and ignores the key on a workflow start (upgrade notes).
 - **Affects:** `internal/service/`, `internal/store/resources/configs/workflow_runs.go`, `internal/transport/http/`, `docs/api/`, ADR-072, threat model, upgrade notes.
 - **Checks:** the new API test failed first (the retry after the run ended made a second run). `go test` on the service package with SQLite and PostgreSQL 16, its workflow, key, retry and environment role tests also with the race detector; the store tests on both engines (`scripts/db/test-postgres.sh`); the HTTP, gRPC and domain packages; the authorization and workflow tests of bootstrap with the race detector; golangci-lint on the changed packages; `make api-docs`; `go test ./docs/`. Negative tests: a reader, another user, another workspace, bad and double keys, six starts at once. The diff was read for security in the same session, not by a second reviewer. An upgrade with a real older replica, `make test-ha` and e2e were not run.
 

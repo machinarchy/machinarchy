@@ -702,8 +702,9 @@ export const api = {
   },
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
-  submitRun: (body: unknown) =>
-    request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
+  /** The key names the run: sent again with the same key it does not run twice. */
+  submitRun: (body: unknown, key: string) =>
+    request<Operation>("/api/v1/managed/operations", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body) }),
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
