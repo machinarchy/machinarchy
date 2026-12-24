@@ -1,4 +1,4 @@
-import type { Host } from "./api";
+import type { Condition, Explanation, Host } from "./api";
 
 export type LampState = "ok" | "attention" | "danger" | "working" | "idle" | "done";
 
@@ -34,27 +34,8 @@ export function hostState(host: Host): HostState {
   return { lamp: "attention", label: "Needs attention", needsYou: true };
 }
 
-// What a reason of internal/hostaccess means and the one next step. The server
-// is to send these texts itself (plan 107.1); then this list goes.
-const reasons: Record<string, string> = {
-  HostKeyPendingApproval: "It answered for the first time. Compare its key once before Machinarchy signs in.",
-  HostKeyChanged: "It shows a different key than the one you trusted. Nothing runs on it. Ask whoever runs the machine why.",
-  HostKeyNotTrusted: "Its key is not trusted, so Machinarchy did not sign in.",
-  HostKeyRejected: "Its key was not accepted, so Machinarchy did not sign in.",
-  ConnectionRefused: "The connection was refused. Check that SSH is running there and that the port is right.",
-  ConnectionTimedOut: "It did not answer in time. Check the address and the firewall.",
-  ConnectionFailed: "The connection broke before sign-in. Check the address and the firewall.",
-  HostNameNotResolved: "No machine has this name in DNS. Check the address for a typing mistake.",
-  TargetNotAllowed: "This server's rules do not allow SSH to that address or port. Whoever runs the server can allow it.",
-  AuthenticationFailed: "The machine refused the sign-in. Check the user name, and that the public key is installed for that user.",
-  AccessProfileRequired: "It has no way to sign in yet. Give it an access profile.",
-  AccessProfileDisabled: "Its access profile is turned off.",
-  AgentGatewayDisabled: "It uses an agent, and this server does not accept agents yet.",
-  AgentNotEnrolled: "Its agent has not reported in yet. Run the install command on the machine.",
-  AgentDisconnected: "Its agent stopped reporting. Check that the machine is on and the agent is running.",
-};
-
-// The same in a few words, for a row of the bell.
+// A reason in a few words, for a row of the bell. The full text is the
+// server's (Explanation).
 const shortReasons: Record<string, string> = {
   HostKeyChanged: "Shows a different SSH key",
   HostKeyNotTrusted: "SSH key is not trusted",
@@ -83,13 +64,24 @@ export const shortReason = (reason: string): string | undefined => shortReasons[
 
 /** Why, in words, with one next step; the server's own text when there are none. */
 // A refusal by the network rules carries its own words: they name the setting.
-export const explain = (reason: string, message?: string): string =>
-  (reason === "TargetNotAllowed" && message) || (reasons[reason] ?? (message || reason));
+export function explain(c: { reason: string; message?: string; explanation?: Explanation }): string {
+  if (c.reason === "TargetNotAllowed" && c.message) return c.message;
+  if (c.explanation) return `${c.explanation.summary} ${c.explanation.next}`;
+  // Its message holds the whole fingerprint (see conditionText).
+  if (c.reason === "HostKeyPendingApproval") return "Compare its key once before Machinarchy signs in.";
+  return c.message || c.reason;
+}
 
-/** Why this host is not ready; nothing for a healthy one or one still being checked. */
-export function hostHelp(host: Host): string | undefined {
+/** The condition that says why this host needs you; nothing for a healthy one or one still being checked. */
+export function hostProblem(host: Host): Condition | undefined {
   const ready = host.status.conditions?.find((c) => c.type === "Ready");
-  return ready && hostState(host).needsYou ? explain(ready.reason, ready.message) : undefined;
+  return ready && hostState(host).needsYou ? ready : undefined;
+}
+
+/** Why this host is not ready, on one line. */
+export function hostHelp(host: Host): string | undefined {
+  const problem = hostProblem(host);
+  return problem && explain(problem);
 }
 
 // conditionText keeps the server's detail, but not for a key that waits for a

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Capacity } from "../api";
+import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
@@ -9,7 +10,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { rememberHost } from "../recent";
 import { quote } from "../run/shared";
-import { conditionText, hostHelp, hostState, keyPending, via } from "../status";
+import { conditionText, explain, hostProblem, hostState, keyPending, via } from "../status";
 import { Ago } from "../components/Ago";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
@@ -65,6 +66,7 @@ export function HostDetail() {
   }
   const host = query.data;
   const state = hostState(host);
+  const problem = hostProblem(host);
   const facts = host.facts;
   const tiles: [string, ReactNode][] = [
     ["System", facts ? [facts.osName ?? facts.osPlatform, facts.osVersion].filter(Boolean).join(" ") : undefined],
@@ -122,15 +124,13 @@ export function HostDetail() {
         </div>
       ) : (
         state.needsYou && (
-          <p className="card needs note">
-            {hostHelp(host)}
-            {state.label === "Host key changed" && (
-              <>
-                {" "}
-                When you know the new key is right, run <code>machinarchy hosts trust {quote(host.metadata.name)} --replace</code>.
-              </>
+          <div className="card needs note">
+            {problem?.explanation ? (
+              <Explained explanation={problem.explanation} message={problem.reason === "TargetNotAllowed" ? problem.message : undefined} />
+            ) : (
+              <p>{problem && explain(problem)}</p>
             )}
-          </p>
+          </div>
         )
       )}
       <dl className="tiles">
@@ -150,6 +150,7 @@ export function HostDetail() {
               <span className="muted small">
                 {conditionText(c)}
               </span>
+              {c !== problem && !keyPending(host) && c.explanation && <Explained explanation={c.explanation} />}
             </li>
           ))}
         </ul>

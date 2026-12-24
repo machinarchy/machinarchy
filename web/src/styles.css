@@ -277,6 +277,11 @@ main { flex: 1; min-width: 0; }
 .output-tools input { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 var(--space-2); color: var(--ink); background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; font-size: 13px; }
 .target mark { background: var(--select-soft); color: inherit; }
 .target mark.current { outline: 2px solid var(--focus); }
+.explained { display: grid; gap: var(--space-1); }
+.explained p { margin: 0; }
+.explained code { overflow-wrap: anywhere; user-select: all; }
+.target > .explained { padding: 0 var(--space-3) var(--space-3); }
+.conditions .explained { flex-basis: 100%; }
 .target > p { padding: var(--space-2) var(--space-3); }
 .palette { top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); border-radius: var(--radius-lg); padding: var(--space-3); }
 .modal { position: absolute; top: 8vh; left: 50%; transform: translateX(-50%); width: min(600px, calc(100% - 32px)); max-height: 84vh; overflow: auto; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }

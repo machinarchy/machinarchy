@@ -184,7 +184,9 @@ test("the connection test does not give the fingerprint away either", async () =
 });
 
 test("every count of hosts that need you agrees, and each says why", async () => {
-  replies[HOSTS] = { items: [host("1", "web-01"), host("2", "web-02", "HostKeyPendingApproval"), host("3", "db-01", "ConnectionRefused")] };
+  const refused = host("3", "db-01", "ConnectionRefused");
+  Object.assign(refused.status.conditions[0], { explanation: { summary: "The connection was refused.", why: "Nothing listens there.", next: "Check the port." } });
+  replies[HOSTS] = { items: [host("1", "web-01"), host("2", "web-02", "HostKeyPendingApproval"), refused] };
   mount();
   const panel = within(await screen.findByRole("region", { name: "Needs you" }));
   expect(panel.getByText("2")).toBeInTheDocument();

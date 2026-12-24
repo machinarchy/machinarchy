@@ -241,7 +241,7 @@ export function ConnectionTest({
             <p>
               <Lamp state={answer.state} label={answer.label} />
             </p>
-            {!check.data.ready && <p className="small muted">{explain(check.data.reason, check.data.message)}</p>}
+            {!check.data.ready && <p className="small muted">{explain(check.data)}</p>}
             {answer.state === "attention" && (
               <>
                 {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The web UI explains failed hosts and conditions (107.3)
+
+- **What:** each failed host of a run, and a host's page, show the server's explanation: what happened and why, whether it ran, the next step and its command. The UI's own list of reason texts is gone; the short texts of the bell stay. Without an explanation, a key that waits for a check still never shows its fingerprint.
+- **Affects:** `web/src/components/Explained.tsx`, `web/src/run/RunTargets.tsx`, `web/src/pages/{HostDetail,AddHost}.tsx`, `web/src/status.ts`, `docs/user/web-ui.md`.
+- **Checks:** `tsc`, `vitest` (297 tests), and by hand against a local server with a host that refuses the connection: run page, Hosts and host page, dark at desktop width and light at 390 px.
+
 ## 2026-12-24 — The CLI explains error codes (107.2)
 
 - **What:** `run` results, `run ID`, `run ID --host`, `hosts show` and `hosts check` show the server's explanation below a code: what happened and why, whether it ran, and the next step. `-o json` keeps the codes and adds `explanation`. Hosts that may have run the command are grouped apart from those that did not. An older server sends no explanation, and the output is then as before.
