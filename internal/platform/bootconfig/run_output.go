@@ -12,7 +12,8 @@ import (
 const MinRunOutputRetention = 24 * time.Hour
 
 // loadRunOutputRetention reads MACHINARCHY_RUN_OUTPUT_RETENTION (ADR-066).
-// Empty or 0 keeps output forever, the behavior before the setting existed.
+// 0 keeps output forever. So does an empty setting, except on a new database,
+// which has a default of its own (Config.RunOutputRetentionSet).
 func loadRunOutputRetention(get func(string, ...string) string) (time.Duration, error) {
 	retention, err := parseRunOutputRetention(get)
 	if err != nil {

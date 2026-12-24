@@ -50,6 +50,19 @@ const AgentCommandChannel = operations.AgentCommandChannel
 // HostKeysQuery pages through every Host in (workspace, ID) order.
 const HostKeysQuery = operations.HostKeysQuery
 
+// Queries whose plans are checked by a test: they run often, or while an agent
+// waits, so a long history must not slow them.
+const (
+	UnsweptOperationsQuery     = operations.UnsweptOperationsQuery
+	ConfigPlanByOperationQuery = configs.ConfigPlanByOperationQuery
+)
+
+// OldWorkQueries find the finished work of each kind, oldest first.
+var OldWorkQueries = configs.OldWorkQueries
+
+// OverdueCapabilityTargetsQuery finds agent requests whose result is late.
+var OverdueCapabilityTargetsQuery = operations.OverdueCapabilityTargetsQuery
+
 // New creates a Store.
 func New(db *sql.DB, dialect sqldialect.Dialect, cipher *DataCipher, logger *slog.Logger,
 	appendAudit func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
@@ -68,6 +81,7 @@ var (
 	_ resource.ConfigCatalogRepository          = (*Store)(nil)
 	_ resource.ConfigEnforcementPauseRepository = (*Store)(nil)
 	_ resource.ConfigEnforcementRepository      = (*Store)(nil)
+	_ resource.ConfigFindingRepository          = (*Store)(nil)
 	_ resource.ConfigPolicyRepository           = (*Store)(nil)
 	_ resource.ConfigReconciliationRepository   = (*Store)(nil)
 	_ resource.ConfigRolloutRepository          = (*Store)(nil)
@@ -87,6 +101,7 @@ var (
 	_ resource.ScheduleRepository               = (*Store)(nil)
 	_ resource.RunTemplateRepository            = (*Store)(nil)
 	_ resource.SecretResolutionAuditor          = (*Store)(nil)
+	_ resource.WorkDeleter                      = (*Store)(nil)
 	_ resource.WorkflowRepository               = (*Store)(nil)
 	_ resource.WorkflowRunRepository            = (*Store)(nil)
 )

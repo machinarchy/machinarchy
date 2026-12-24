@@ -80,7 +80,7 @@ func (f *fakeOutbox) Quarantine(_ context.Context, _, _ string, id resource.ID, 
 	f.quarantined = append(f.quarantined, id)
 	return nil
 }
-func (f *fakeOutbox) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
+func (f *fakeOutbox) Prune(context.Context, time.Time, int) (int64, error) { return 0, nil }
 
 type controllerFunc struct {
 	name string

@@ -71,6 +71,11 @@ type Config struct {
 	// RunOutputRetention clears the stored output of finished runs older than
 	// this (ADR-066); 0 keeps it forever.
 	RunOutputRetention time.Duration
+	// RunOutputRetentionSet reports that MACHINARCHY_RUN_OUTPUT_RETENTION was
+	// given; without it a new database has a default of its own (ADR-119).
+	RunOutputRetentionSet bool
+	// WorkRetention deletes finished work after its age (ADR-119).
+	WorkRetention WorkRetentionConfig
 	// FactsRefreshInterval keeps the facts of agent Hosts no older than this;
 	// 0 turns the refresh off.
 	FactsRefreshInterval time.Duration
@@ -321,6 +326,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.RunOutputRetention = retention
+	cfg.RunOutputRetentionSet = strings.TrimSpace(get("MACHINARCHY_RUN_OUTPUT_RETENTION")) != ""
+	if cfg.WorkRetention, err = loadWorkRetention(get); err != nil {
+		return Config{}, err
+	}
 
 	factsRefresh, err := loadFactsRefreshInterval(get)
 	if err != nil {

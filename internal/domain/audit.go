@@ -159,6 +159,9 @@ const (
 	// AuditOperationOutputExpired records one retention sweep that cleared
 	// run output (ADR-066); details carry counts and the cutoff only.
 	AuditOperationOutputExpired = "operation.output_expired"
+	// AuditWorkDeleted records one batch of finished work that reached its age
+	// and was deleted (ADR-119); details carry the kind, counts and the cutoff.
+	AuditWorkDeleted = "retention.work_deleted"
 	// AuditOperationExported records one export of a finished run's output
 	// (ADR-066); details carry the target count only.
 	AuditOperationExported = "operation.exported"

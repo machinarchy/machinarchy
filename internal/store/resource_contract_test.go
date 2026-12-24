@@ -467,7 +467,7 @@ func testOutboxRecovery(t *testing.T, f *fixture) {
 	if claimed, err := f.stores.Outbox.Claim(ctx, eventing.ConsumerControlManager, "manager-d", now.Add(time.Minute), 10*time.Second, 10); err != nil || len(claimed) != 0 {
 		t.Fatalf("claim after ACK = %d, %v", len(claimed), err)
 	}
-	pruned, err := f.stores.Outbox.Prune(ctx, now.Add(8*24*time.Hour))
+	pruned, err := f.stores.Outbox.Prune(ctx, now.Add(8*24*time.Hour), 100)
 	if err != nil || pruned != 3 {
 		t.Fatalf("pruned delivered events = %d, %v", pruned, err)
 	}

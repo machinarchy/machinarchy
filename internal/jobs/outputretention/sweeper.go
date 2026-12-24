@@ -63,7 +63,7 @@ func (s *Sweeper) Once(ctx context.Context) error {
 			s.failures.Inc()
 			return err
 		}
-		if result.Operations < batch {
+		if result.Examined < batch {
 			return nil
 		}
 	}

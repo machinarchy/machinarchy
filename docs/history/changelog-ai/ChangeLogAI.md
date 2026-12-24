@@ -71,6 +71,40 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Why:** people saw raw codes. The text comes from one place, so the CLI and the web UI can say the same.
 - **Limits:** other codes get a general text until the second part. On a run with several tries, "did not run" becomes "unknown", because only the last try's code is kept.
 - **Checks:** `go test` for `internal/domain/resource` and `internal/transport/http/...`, `make api-docs`.
+## 2026-12-24 — Old finished work is deleted by default (109.4)
+
+- **Behaviour:** the Control Manager deletes finished work after its age (ADR-119): drift checks that found nothing after 7 days, runs after a year, changes and checks that found something after a year. Settings `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`; `0` keeps, minimum 24h. Kept whatever their age: unfinished work, the latest ended check and the latest finished apply of each assignment, the latest ended run of each schedule. **Upgrades delete data**; see the upgrade notes.
+- **Run output:** a new database clears it after 30 days by default. A database in use keeps its setting.
+- **How:** migration 53 records what each check found, adds indexes by age, and marks new databases. A batch is one transaction of at most 100 things that also ends after 200 ms, with its audit event `retention.work_deleted`; one server sweeps at a time.
+- **Fixed on the way:** an apply, rollout or workflow run of a plan that no longer exists is refused as not found.
+- **Messages:** an unknown run, plan, rollout or workflow run answers that finished work is deleted after its retention (API, CLI, run page). The server cannot tell a deleted ID from a wrong one, which ADR-119 now says.
+- **Measured:** 500 hosts, 960 checks a day, age set to 2 days, seeded database: from day 3 on SQLite stays at 394 MB, PostgreSQL between 245 and 339 MB. On a busy machine a day of checks took 15 to 24 s to delete on SQLite and 37 to 55 s on PostgreSQL (2.6 ms per round trip); most batches ended near 200 ms, the slowest took 0.8 s and 1.5 s.
+- **Checks:** retention tests failed first; each of 15 protections was removed once and a test noticed. All Go packages passed, with `-race` for store, service, controlmanager, domain, jobs and bootstrap; the store and service tests also on PostgreSQL; web tests and type check; `golangci-lint` on `./internal/...`; `make tidy-check fmt-check vuln`. `make gosec` reports 3 older lines that are marked as accepted for `golangci-lint`, none in this change. Not run: `make test-ha`, the run page in a browser.
+
+## 2026-12-24 — ADR-119 is accepted: finished work is deleted after a set age (109.3b)
+
+- **Docs:** the owner accepted ADR-119 as proposed: quiet drift checks go after 7 days, runs and changes after a year, all by default; run output after 30 days on new databases only. The deletion is not built yet.
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-24 — Proposal: finished work is deleted after a set age (109.1)
+
+- **Docs:** ADR-119 is a draft for the owner: drift checks that found nothing go after 7 days, runs and changes after a year. It names the rule for each table, what is never deleted, and what audit events and schedules show afterwards. Nothing is built.
+- **Measured:** 500 hosts in 10 assignments add about 115 MB a day on PostgreSQL and 135 MB on SQLite (seeded database, without audit and outbox events).
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-24 — Old events are deleted in batches, beside event delivery (145.15)
+
+- **Fixed:** delivered events older than 7 days and quarantined ones older than 30 days were deleted in one statement inside the delivery loop. With a large backlog it hit the 20 s statement limit, so nothing was deleted and events waited meanwhile. They now go 500 at a time, each batch commits by itself, and the clean-up runs beside the delivery loop.
+- **Changed:** with several Control Managers one of them cleans up at a time (a lease, renewed for each batch). A pass that fails, or finds another server at work, is tried again after an hour instead of a day.
+- **Measured:** PostgreSQL 16 in Docker, 600,000 events of which about 61,000 were old: all gone in 6 s over 123 batches. No migration: the existing index covers it.
+- **Checks:** the test that events are delivered during a clean-up failed first on the old code. `-race` on the Control Manager, eventing and bootstrap packages, the store tests on SQLite and PostgreSQL, and lint passed. `make test-ha` not run.
+
+## 2026-12-24 — A long history no longer slows three frequent reads (109.7)
+
+- **Changed:** migration 52 adds an index on running targets (the search for late agent commands, four times a second), one that leads from a run to its plan (used when an agent asks for a secret), and a mark `operations.output_swept` with an index on finished runs that are not marked yet.
+- **Changed:** the output sweep (`MACHINARCHY_RUN_OUTPUT_RETENTION`) looks at each finished run once instead of reading all of them every 10 minutes. The same output is cleared as before. After the upgrade it looks at every old run one more time, 100 at a time.
+- **Measured:** PostgreSQL 16 in Docker on a laptop, 600,000 finished runs with one target each and nothing to do, before and after in one run: late commands 78 ms to 0.2 ms, sweep 100 ms to 0.1 ms, plan of a run 39 ms to 0.2 ms. Before, each read a whole table. The migration took 9 s on a busy machine. SQLite: query plans only, no times.
+- **Checks:** the new query-plan test failed first on both engines without the indexes. The store tests on SQLite and PostgreSQL and the tests of the domain, service, jobs and bootstrap packages passed.
 
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 

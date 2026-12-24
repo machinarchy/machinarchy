@@ -153,13 +153,19 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.Worksp
 	return len(requests), nil
 }
 
+// OverdueCapabilityTargetsQuery finds the requests whose target still runs
+// after its result was due. It runs several times a second, so it starts from
+// the few running targets: their state is a literal because SQLite uses a
+// partial index only then. Exported so a test can check its plan.
+var OverdueCapabilityTargetsQuery = `SELECT ` + prefixed("c.", agentCommandColumns) + `
+		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
+		WHERE c.type = ? AND t.state = 'Running' AND c.result_due_at_ns > 0 AND c.result_due_at_ns <= ?
+		ORDER BY c.result_due_at_ns LIMIT ?`
+
 // ListOverdueCapabilityTargets implements resource.CapabilityRepository.
 func (s *Store) ListOverdueCapabilityTargets(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
-	return s.listAgentCommands(ctx, `SELECT `+prefixed("c.", agentCommandColumns)+`
-		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
-		WHERE c.type = ? AND t.state = ? AND c.result_due_at_ns > 0 AND c.result_due_at_ns <= ?
-		ORDER BY c.result_due_at_ns LIMIT ?`,
-		string(resource.AgentCommandRequest), string(resource.TargetRunning), now.UnixNano(), limit)
+	return s.listAgentCommands(ctx, OverdueCapabilityTargetsQuery,
+		string(resource.AgentCommandRequest), now.UnixNano(), limit)
 }
 
 func (s *Store) listAgentCommands(ctx context.Context, query string, args ...any) ([]resource.AgentCommand, error) {
