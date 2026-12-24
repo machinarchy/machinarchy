@@ -106,6 +106,9 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
+		if err := s.requirePlan(ctx, tx, plan.WorkspaceID, plan.ID); err != nil {
+			return err
+		}
 		if err := s.refuseUnfinishedApply(ctx, tx, plan); err != nil {
 			return err
 		}

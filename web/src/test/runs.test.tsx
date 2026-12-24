@@ -144,7 +144,7 @@ test("a reader sees states but is told why there is no output", async () => {
 
 test("a run that does not exist says so", async () => {
   mount("/runs/nope");
-  expect(await screen.findByText("There is no run with this ID.")).toBeInTheDocument();
+  expect(await screen.findByText("There is no run with this ID. A finished run is deleted after its retention.")).toBeInTheDocument();
 });
 
 // A finished run with one host in each kind of outcome.

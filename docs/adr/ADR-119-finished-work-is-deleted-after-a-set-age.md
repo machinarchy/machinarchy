@@ -55,7 +55,7 @@ Things that belong together go in one transaction, so no plan points to a missin
 
 ### 4. What people see afterwards
 
-- **Audit events** stay and keep the ID. The CLI and the web UI say "this run was deleted after its retention" when the ID is no longer there and the event is older than the age; they do not call it an error.
+- **Audit events** stay and keep the ID. The CLI and the web UI say "this run was deleted after its retention" when the ID is no longer there and the event is older than the age; they do not call it an error. *(Implementation, 109.4: IDs are random and the audit trail has no index by target, so the server cannot tell a deleted ID from one that never existed. The answer to both is "there is no such run; finished work is deleted after its retention".)*
 - **A schedule's last run** is always there (§3).
 - **`retryOf`** of a newer run keeps the old ID as text. Retrying a deleted run is refused as "there is no such run", as today for an unknown ID.
 - **An idempotency key** lives as long as its Operation (ADR-072), so it can be used again after that.
@@ -64,8 +64,8 @@ Things that belong together go in one transaction, so no plan points to a missin
 
 ### 5. The sweep
 
-- One sweeper per database, under a lease, in the Control Manager, every 10 minutes; at most 100 plans or runs per transaction, with a pause between batches and a time limit per pass. What is left waits for the next pass.
-- Each pass writes one audit event per workspace with the counts and the cutoff, and counts in a metric.
+- One sweeper per database, under a lease, in the Control Manager, every 10 minutes; at most 100 plans or runs per transaction, which also ends after 200 ms *(added in 109.4: how much belongs to a plan depends on its Hosts)*, with a pause between batches and a time limit per pass. What is left waits for the next pass.
+- Each batch writes one audit event per workspace with the counts and the cutoff, in the same transaction, and counts in a metric. *(Implementation, 109.4: this said "each pass"; per batch, a stopped pass cannot delete without a record.)*
 - It needs indexes on the end of work in both engines. `idx_operations_unswept` (migration 000052) does not serve: it leaves out runs whose output was swept.
 - **First pass after the upgrade:** the backlog goes over many passes. The upgrade note says which data goes and how to set the ages before starting the new version.
 
@@ -75,7 +75,7 @@ PostgreSQL reuses the space after autovacuum. SQLite keeps the file at its size 
 
 ## Consequences
 
-- With the defaults, the 500 Hosts above level off at roughly 0.8 to 1 GB of quiet checks. This is calculated from the measurement; the implementation has to show it with a seeded database.
+- With the defaults, the 500 Hosts above level off at roughly 0.8 to 1 GB of quiet checks. This is calculated from the measurement; the implementation has to show it with a seeded database. *(Shown in 109.4 with an age of 2 days: 960 checks a day of 50 Hosts each stay at 394 MB on SQLite and between 245 and 339 MB on PostgreSQL from the third day on.)*
 - An upgrade deletes data without anybody asking for it: quiet checks after 7 days, everything else after a year.
 - A check that found something every time is kept for a year and grows as today. A broken item on many Hosts should be fixed or suppressed.
 - Whoever needs longer evidence sets a longer age or exports runs first (`machinarchy run ID --export`).

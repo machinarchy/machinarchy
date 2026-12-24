@@ -40,6 +40,9 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 			if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, plan); err != nil {
 				return err
 			}
+			if err := s.requirePlan(ctx, tx, run.WorkspaceID, plan.PlanID); err != nil {
+				return err
+			}
 			if !plan.Apply {
 				continue
 			}

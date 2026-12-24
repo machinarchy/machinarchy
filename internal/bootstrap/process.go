@@ -100,6 +100,9 @@ func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers 
 	if r.outputSweeper != nil {
 		workers = append(workers, r.outputSweeper)
 	}
+	if r.workSweeper != nil {
+		workers = append(workers, r.workSweeper)
+	}
 	if r.factsHistorySweeper != nil {
 		workers = append(workers, r.factsHistorySweeper)
 	}

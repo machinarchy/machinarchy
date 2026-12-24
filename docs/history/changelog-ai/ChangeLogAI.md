@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Old finished work is deleted by default (109.4)
+
+- **Behaviour:** the Control Manager deletes finished work after its age (ADR-119): drift checks that found nothing after 7 days, runs after a year, changes and checks that found something after a year. Settings `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`; `0` keeps, minimum 24h. Kept whatever their age: unfinished work, the latest ended check and the latest finished apply of each assignment, the latest ended run of each schedule. **Upgrades delete data**; see the upgrade notes.
+- **Run output:** a new database clears it after 30 days by default. A database in use keeps its setting.
+- **How:** migration 53 records what each check found, adds indexes by age, and marks new databases. A batch is one transaction of at most 100 things that also ends after 200 ms, with its audit event `retention.work_deleted`; one server sweeps at a time.
+- **Fixed on the way:** an apply, rollout or workflow run of a plan that no longer exists is refused as not found.
+- **Messages:** an unknown run, plan, rollout or workflow run answers that finished work is deleted after its retention (API, CLI, run page). The server cannot tell a deleted ID from a wrong one, which ADR-119 now says.
+- **Measured:** 500 hosts, 960 checks a day, age set to 2 days, seeded database: from day 3 on SQLite stays at 394 MB, PostgreSQL between 245 and 339 MB. On a busy machine a day of checks took 15 to 24 s to delete on SQLite and 37 to 55 s on PostgreSQL (2.6 ms per round trip); most batches ended near 200 ms, the slowest took 0.8 s and 1.5 s.
+- **Checks:** retention tests failed first; each of 15 protections was removed once and a test noticed. All Go packages passed, with `-race` for store, service, controlmanager, domain, jobs and bootstrap; the store and service tests also on PostgreSQL; web tests and type check; `golangci-lint` on `./internal/...`; `make tidy-check fmt-check vuln`. `make gosec` reports 3 older lines that are marked as accepted for `golangci-lint`, none in this change. Not run: `make test-ha`, the run page in a browser.
+
 ## 2026-12-24 — ADR-119 is accepted: finished work is deleted after a set age (109.3b)
 
 - **Docs:** the owner accepted ADR-119 as proposed: quiet drift checks go after 7 days, runs and changes after a year, all by default; run output after 30 days on new databases only. The deletion is not built yet.

@@ -138,6 +138,10 @@ func Map(target error, status int, message string) Mapping {
 	return Mapping{Target: target, Status: status, Code: CodeFor(status), Message: message}
 }
 
+// deletedByAge ends the message about work that retention may have deleted
+// (ADR-119 §4). Nothing remembers a deleted ID, so it does not claim more.
+const deletedByAge = "; finished work is deleted after its retention"
+
 // common maps errors shared by every API surface. Their messages are fixed
 // so internal details never leak.
 var common = []Mapping{
@@ -160,7 +164,7 @@ var common = []Mapping{
 	// The message says what to do; it holds at most a secret ID of the caller's workspace.
 	{secrets.ErrNameTaken, http.StatusConflict, CodeAlreadyExists, ""},
 	{resource.ErrHostNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
-	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "there is no such run" + deletedByAge},
 	{resource.ErrAccessProfileNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostRelationshipNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
@@ -177,21 +181,21 @@ var common = []Mapping{
 	{resource.ErrConfigAssignmentNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigItemNotFound, http.StatusNotFound, CodeNotFound, resource.ErrConfigItemNotFound.Error()},
 	{resource.ErrConfigEnforcementPauseNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
-	{resource.ErrConfigPlanNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrConfigPlanNotFound, http.StatusNotFound, CodeNotFound, "there is no such plan" + deletedByAge},
 	{resource.ErrConfigApplyNotFound, http.StatusNotFound, CodeNotFound, resource.ErrConfigApplyNotFound.Error()},
 	{resource.ErrConfigPlanInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigPlanInProgress.Error()},
 	// The message says what no longer holds; it names no item content.
 	{resource.ErrConfigPlanNotApplicable, http.StatusConflict, CodeConflict, ""},
 	// The message names the Config Policies, revisions and rules.
 	{resource.ErrConfigPolicyBlocked, http.StatusConflict, CodeConflict, ""},
-	{resource.ErrConfigRolloutNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrConfigRolloutNotFound, http.StatusNotFound, CodeNotFound, "there is no such rollout" + deletedByAge},
 	// The message says what does not hold.
 	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrRunTemplateRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowVersionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
-	{resource.ErrWorkflowRunNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrWorkflowRunNotFound, http.StatusNotFound, CodeNotFound, "there is no such workflow run" + deletedByAge},
 	// The message says what does not hold.
 	{resource.ErrWorkflowRunRefused, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrWorkflowHostBusy, http.StatusConflict, CodeConflict, resource.ErrWorkflowHostBusy.Error()},

@@ -34,7 +34,7 @@ export function RunPage() {
       ) : query.isPending ? (
         <Spinner size="sm" label="Loading run…" />
       ) : missing ? (
-        <p>There is no run with this ID.</p>
+        <p>There is no run with this ID. A finished run is deleted after its retention.</p>
       ) : (
         query.error && <Failure title="Couldn't load this run" error={query.error} onRetry={() => void query.refetch()} />
       )}

@@ -2,6 +2,7 @@ package configs
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -21,8 +22,14 @@ func (s *Store) RecordConfigReconciliation(ctx context.Context, entry *resource.
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, s.bind(`INSERT INTO config_reconciliations(id,workspace_id,assignment_id,started_at,body) VALUES(?,?,?,?,?)`),
-		string(entry.ID), entry.WorkspaceID, string(entry.AssignmentID), sqldialect.Time(entry.StartedAt), body); err != nil {
+	// A refused check ends as it starts.
+	finding, ended := "", ""
+	if entry.Outcome == resource.ReconcileRefused {
+		finding, ended = resource.FindingRefused, sqldialect.Time(entry.StartedAt)
+	}
+	if _, err := s.db.ExecContext(ctx, s.bind(`INSERT INTO config_reconciliations(id,workspace_id,assignment_id,started_at,body,plan_id,finding,ended_at)
+		VALUES(?,?,?,?,?,?,?,?)`), string(entry.ID), entry.WorkspaceID, string(entry.AssignmentID), sqldialect.Time(entry.StartedAt), body,
+		string(entry.PlanID), finding, ended); err != nil {
 		return fmt.Errorf("insert config reconciliation: %w", err)
 	}
 	return nil
@@ -35,6 +42,10 @@ func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID domai
 	if err != nil {
 		return nil, fmt.Errorf("list config reconciliations: %w", err)
 	}
+	return s.readReconciliations(rows)
+}
+
+func (s *Store) readReconciliations(rows *sql.Rows) ([]resource.ConfigReconciliation, error) {
 	defer func() { sqldialect.CloseRows(rows, s.logger, "list config reconciliations") }()
 	found := []resource.ConfigReconciliation{}
 	for rows.Next() {
@@ -52,6 +63,34 @@ func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID domai
 		return nil, fmt.Errorf("iterate config reconciliations: %w", err)
 	}
 	return found, nil
+}
+
+// ListConfigChecksToSettle implements resource.ConfigFindingRepository.
+func (s *Store) ListConfigChecksToSettle(ctx context.Context, workspaceID domain.WorkspaceID, since time.Time, limit int) ([]resource.ConfigReconciliation, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.body FROM config_reconciliations r
+		WHERE r.workspace_id=? AND r.finding='' AND r.started_at>=? AND NOT EXISTS (SELECT 1 FROM config_plan_operations po
+			JOIN operations o ON o.id=po.operation_id WHERE po.plan_id=r.plan_id AND o.finished_at IS NULL)
+		ORDER BY r.started_at,r.id LIMIT ?`), workspaceID, sqldialect.Time(since), resource.PageLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list config checks to settle: %w", err)
+	}
+	return s.readReconciliations(rows)
+}
+
+// RecordConfigFinding implements resource.ConfigFindingRepository. The check
+// ended with the last of its Operations; one without any ended as it started.
+func (s *Store) RecordConfigFinding(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, finding string) error {
+	if finding != resource.FindingClean && finding != resource.FindingFound {
+		return fmt.Errorf("%w: unknown finding of a config check", resource.ErrInvalidResource)
+	}
+	if _, err := s.db.ExecContext(ctx, s.bind(`UPDATE config_reconciliations SET finding=?, ended_at=COALESCE((SELECT MAX(o.finished_at)
+			FROM config_plan_operations po JOIN operations o ON o.id=po.operation_id WHERE po.plan_id=config_reconciliations.plan_id), started_at)
+		WHERE workspace_id=? AND id=? AND finding='' AND NOT EXISTS (SELECT 1 FROM config_plan_operations po
+			JOIN operations o ON o.id=po.operation_id WHERE po.plan_id=config_reconciliations.plan_id AND o.finished_at IS NULL)`),
+		finding, workspaceID, string(id)); err != nil {
+		return fmt.Errorf("record config finding: %w", err)
+	}
+	return nil
 }
 
 // ListConfigWorkspaces implements resource.ConfigReconciliationRepository.

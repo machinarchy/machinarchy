@@ -57,6 +57,9 @@ const (
 	ConfigPlanByOperationQuery = configs.ConfigPlanByOperationQuery
 )
 
+// OldWorkQueries find the finished work of each kind, oldest first.
+var OldWorkQueries = configs.OldWorkQueries
+
 // OverdueCapabilityTargetsQuery finds agent requests whose result is late.
 var OverdueCapabilityTargetsQuery = operations.OverdueCapabilityTargetsQuery
 
@@ -78,6 +81,7 @@ var (
 	_ resource.ConfigCatalogRepository          = (*Store)(nil)
 	_ resource.ConfigEnforcementPauseRepository = (*Store)(nil)
 	_ resource.ConfigEnforcementRepository      = (*Store)(nil)
+	_ resource.ConfigFindingRepository          = (*Store)(nil)
 	_ resource.ConfigPolicyRepository           = (*Store)(nil)
 	_ resource.ConfigReconciliationRepository   = (*Store)(nil)
 	_ resource.ConfigRolloutRepository          = (*Store)(nil)
@@ -97,6 +101,7 @@ var (
 	_ resource.ScheduleRepository               = (*Store)(nil)
 	_ resource.RunTemplateRepository            = (*Store)(nil)
 	_ resource.SecretResolutionAuditor          = (*Store)(nil)
+	_ resource.WorkDeleter                      = (*Store)(nil)
 	_ resource.WorkflowRepository               = (*Store)(nil)
 	_ resource.WorkflowRunRepository            = (*Store)(nil)
 )

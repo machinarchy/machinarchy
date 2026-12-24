@@ -70,6 +70,11 @@ type DriftCheckerDependencies struct {
 	Enforcer interface {
 		EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error)
 	}
+	// Findings, when set, records what ended checks found, which decides how
+	// long they are kept (ADR-119).
+	Findings interface {
+		SettleConfigChecks(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time) error
+	}
 	// Catalogs, when set, issues and re-signs the catalogs of assignments with
 	// local convergence after each step (vision F4).
 	Catalogs interface {
@@ -166,6 +171,11 @@ func (c *DriftChecker) step(ctx context.Context, workspaceID domain.WorkspaceID)
 			list: c.deps.Due.ListConfigAssignmentsWithEvents, check: c.deps.Checker.CheckTriggeredConfigAssignment}, &made))
 	}
 	failed = errors.Join(failed, c.enforce(ctx, workspaceID, now))
+	if c.deps.Findings != nil {
+		if err := c.deps.Findings.SettleConfigChecks(ctx, workspaceID, now); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("record what checks found: %w", err))
+		}
+	}
 	if c.deps.Catalogs != nil {
 		if err := c.deps.Catalogs.SyncConfigCatalogs(ctx, workspaceID, now); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("sync catalogs: %w", err))

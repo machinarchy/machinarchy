@@ -35,6 +35,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
 	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
 	"github.com/machinarchy/machinarchy/internal/jobs/sessionprune"
+	"github.com/machinarchy/machinarchy/internal/jobs/workretention"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
@@ -81,6 +82,8 @@ type Runtime struct {
 	anchorGuard domain.AnchorGuard
 	// outputSweeper clears old run output (ADR-066); nil when retention is off.
 	outputSweeper *outputretention.Sweeper
+	// workSweeper deletes old finished work (ADR-119); nil when all is kept.
+	workSweeper *workretention.Sweeper
 	// factsHistorySweeper prunes old fact history; nil when retention is off.
 	factsHistorySweeper *factshistory.Sweeper
 	// sessionPruner deletes long-ended login sessions of all users.
@@ -292,7 +295,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	// Every process reports what waits, so the ages grow while no Control
 	// Manager runs.
 	metrics.MustRegister(controlmanager.NewBacklogCollector(stores.Operations, componentLogger("backlog-metrics")))
-	if err = runtime.newSweepers(cfg, stores, metrics); err != nil {
+	if err = runtime.newSweepers(ctx, cfg, stores, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after sweeper failure", stores.Close()))
 	}
@@ -617,7 +620,7 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	}
 	slog.Info("drift checks are on", "interval", r.driftInterval)
 	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed, Enforce: enforce, Enforcer: managed,
-		Catalogs: managed, Registerer: r.metrics, Logger: componentLogger("drift-checker")}, r.driftInterval)
+		Findings: managed, Catalogs: managed, Registerer: r.metrics, Logger: componentLogger("drift-checker")}, r.driftInterval)
 }
 
 // NewDispatcher constructs the dispatcher of Operation targets and

@@ -27,7 +27,7 @@ func TestControlManagerRunsTheScheduler(t *testing.T) {
 	sqlitetest.Seed(t, filepath.Join(dir, "control.db"))
 	runtime, err := OpenControlManager(ctx, bootconfig.Config{
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
-		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes", RunApproval: policy,
+		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes", RunApproval: policy, RunOutputRetentionSet: true,
 	})
 	if err != nil {
 		t.Fatalf("OpenControlManager(): %v", err)

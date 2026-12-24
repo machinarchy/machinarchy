@@ -118,6 +118,9 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."
+	case e.Status == http.StatusNotFound && strings.Contains(e.Message, "deleted after its retention"):
+		return "The identifier is wrong, or the work reached the age after which this server deletes it. That is no error.",
+			"Check the identifier. The audit trail still says who did what and when: 'machinarchy audit'."
 	case e.Status == http.StatusNotFound:
 		return "The server has no resource with that identifier.",
 			"Check the identifier. If the whole feature is missing, the server may not have it enabled, or --server may point at the wrong address."

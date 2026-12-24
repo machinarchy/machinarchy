@@ -224,6 +224,8 @@ type ConfigDriftService struct {
 	enforcements       resource.ConfigEnforcementRepository
 	hosts              resource.HostStore
 	reconciliations    resource.ConfigReconciliationRepository
+	// findings records what each check found, for retention (ADR-119).
+	findings resource.ConfigFindingRepository
 }
 
 // ConfigEnforcementService decides, approves and pauses enforce mode.
@@ -350,7 +352,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigPlanService:        &ConfigPlanService{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts, relationships: deps.Hosts},
 		ConfigApplyService:       &ConfigApplyService{configurations: deps.Hosts, operations: deps.Operations, rollouts: deps.Hosts, workflowRuns: deps.Operations},
 		ConfigRolloutService:     &ConfigRolloutService{configurations: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, operations: deps.Operations, rollouts: deps.Hosts},
-		ConfigDriftService:       &ConfigDriftService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts},
+		ConfigDriftService:       &ConfigDriftService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, findings: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts},
 		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
