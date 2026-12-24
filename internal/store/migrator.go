@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -30,7 +32,16 @@ type Migrator struct {
 	// stopAfter, when above zero, leaves later migrations unapplied. Only
 	// tests set it, to build the schema of an earlier release.
 	stopAfter int
+	// lockWait bounds each wait of a PostgreSQL migration for a lock.
+	lockWait time.Duration
 }
+
+// migrationLockWait is short because every request for the table queues
+// behind a migration that waits for it.
+const migrationLockWait = 10 * time.Second
+
+// pgLockNotAvailable is the SQLSTATE of a wait that lock_timeout ended.
+const pgLockNotAvailable = "55P03"
 
 // migrationLockKey is the PostgreSQL advisory lock held while migrating
 // ("machinarchy migrations").
@@ -41,7 +52,7 @@ func NewMigrator(db *sql.DB, engine string, logger *slog.Logger) *Migrator {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Migrator{db: db, engine: engine, logger: logger}
+	return &Migrator{db: db, engine: engine, logger: logger, lockWait: migrationLockWait}
 }
 
 // Up applies all pending migrations for the configured database engine.
@@ -149,10 +160,13 @@ func (m *Migrator) Up(ctx context.Context) error {
 			if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
 				return fmt.Errorf("lift statement timeout for migration %d: %w", ver, err)
 			}
+			if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, true)", strconv.FormatInt(m.lockWait.Milliseconds(), 10)); err != nil {
+				return fmt.Errorf("limit the lock wait of migration %d: %w", ver, err)
+			}
 		}
 
 		if _, err := tx.ExecContext(ctx, string(content)); err != nil {
-			return fmt.Errorf("failed to execute migration %d: %w", ver, err)
+			return m.migrationError(ver, err)
 		}
 
 		placeholder := "?"
@@ -170,6 +184,17 @@ func (m *Migrator) Up(ctx context.Context) error {
 
 	m.logger.Info("Database migrations completed successfully")
 	return nil
+}
+
+// migrationError names the migration that failed and, when it gave up on a
+// lock, what to do.
+func (m *Migrator) migrationError(version int, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgLockNotAvailable {
+		return fmt.Errorf("migration %d waited %s for a lock that another database session holds, and changed nothing: "+
+			"stop every other server and end long transactions on this database, then start again: %w", version, m.lockWait, err)
+	}
+	return fmt.Errorf("failed to execute migration %d: %w", version, err)
 }
 
 // lockMigrations takes the session advisory lock on conn. The wait lasts as

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A PostgreSQL migration gives up on a locked table
+
+- **Fixed (145.6):** a migration waited for a table lock until the migration time limit (10 minutes), and every request for that table queued behind it. Each lock wait of a migration now ends after 10 seconds. The start stops with the number of the migration and what to do; that migration is rolled back whole, and the next start goes on with it. The wait for another server's migrations is as long as before, and SQLite is unchanged. No setting, no migration.
+- **Affects:** `internal/store/migrator.go`, `docs/operator/maintenance.md`.
+- **Checks:** the new test failed first on PostgreSQL 16. Passed: `make test-postgres`, `golangci-lint` on `internal/store`, `go test ./docs/`. Not run: the race detector, `make test-ha`, a large database.
+
 ## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
 
 - **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.
