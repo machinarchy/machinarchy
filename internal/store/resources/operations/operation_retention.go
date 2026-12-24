@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strconv"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // UnsweptOperationsQuery finds finished Operations that no retention sweep has
@@ -65,49 +67,43 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 }
 
 func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID domain.WorkspaceID, ids []string, cutoff time.Time) (resource.OutputExpiry, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return resource.OutputExpiry{}, fmt.Errorf("begin Operation output expiry: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation output expiry")
-	var expired resource.OutputExpiry
-	for _, id := range ids {
-		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET output = '', live = '', output_expired = ?
+	return txn.Value(ctx, s.db, s.logger, "Operation output expiry", func(ctx context.Context, tx *sql.Tx) (resource.OutputExpiry, error) {
+		var expired resource.OutputExpiry
+		for _, id := range ids {
+			result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET output = '', live = '', output_expired = ?
 			WHERE operation_id = ? AND output_expired = ? AND (output <> '' OR live <> '')
 			AND EXISTS (SELECT 1 FROM operations o WHERE o.id = operation_targets.operation_id AND o.workspace_id = ?
 				AND o.state IN (?, ?, ?, ?, ?, ?) AND o.finished_at < ?)`),
-			s.dialect.Bool(true), id, s.dialect.Bool(false), workspaceID,
-			string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
-			string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted), sqldialect.Time(cutoff))
-		if err != nil {
-			return resource.OutputExpiry{}, fmt.Errorf("expire Operation output: %w", err)
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return resource.OutputExpiry{}, fmt.Errorf("read Operation output expiry result: %w", err)
-		}
-		if n > 0 {
-			expired.Operations++
-			expired.Targets += int(n)
-		}
-		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET output_swept = TRUE
+				s.dialect.Bool(true), id, s.dialect.Bool(false), workspaceID,
+				string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
+				string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted), sqldialect.Time(cutoff))
+			if err != nil {
+				return resource.OutputExpiry{}, fmt.Errorf("expire Operation output: %w", err)
+			}
+			n, err := result.RowsAffected()
+			if err != nil {
+				return resource.OutputExpiry{}, fmt.Errorf("read Operation output expiry result: %w", err)
+			}
+			if n > 0 {
+				expired.Operations++
+				expired.Targets += int(n)
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET output_swept = TRUE
 			WHERE id = ? AND workspace_id = ? AND output_swept = FALSE AND finished_at < ?`),
-			id, workspaceID, sqldialect.Time(cutoff)); err != nil {
-			return resource.OutputExpiry{}, fmt.Errorf("mark Operation output as swept: %w", err)
+				id, workspaceID, sqldialect.Time(cutoff)); err != nil {
+				return resource.OutputExpiry{}, fmt.Errorf("mark Operation output as swept: %w", err)
+			}
 		}
-	}
-	if expired.Targets > 0 {
-		// Counts and the cutoff only: never any output.
-		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
-			TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
-				"targets": strconv.Itoa(expired.Targets), "cutoff": sqldialect.Time(cutoff)}}); err != nil {
-			return resource.OutputExpiry{}, err
+		if expired.Targets > 0 {
+			// Counts and the cutoff only: never any output.
+			if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
+				TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
+					"targets": strconv.Itoa(expired.Targets), "cutoff": sqldialect.Time(cutoff)}}); err != nil {
+				return resource.OutputExpiry{}, err
+			}
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return resource.OutputExpiry{}, fmt.Errorf("commit Operation output expiry: %w", err)
-	}
-	return expired, nil
+		return expired, nil
+	})
 }
 
 // RecordOperationExport implements resource.OperationExportRecorder: one
@@ -116,17 +112,11 @@ func (s *Store) RecordOperationExport(ctx context.Context, workspaceID domain.Wo
 	if workspaceID <= 0 || operationID.Validate() != nil {
 		return fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation export audit: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation export audit")
-	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationExported,
-		TargetType: domain.AuditTargetOperation, TargetID: string(operationID), Details: map[string]string{"targets": strconv.Itoa(targets)}}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation export audit: %w", err)
-	}
-	return nil
+	return s.inTx(ctx, "Operation export audit", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationExported,
+			TargetType: domain.AuditTargetOperation, TargetID: string(operationID), Details: map[string]string{"targets": strconv.Itoa(targets)}}); err != nil {
+			return err
+		}
+		return nil
+	})
 }

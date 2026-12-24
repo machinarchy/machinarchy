@@ -63,50 +63,44 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 	default:
 		return fmt.Errorf("%w: unknown approval decision", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation approval: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation approval")
-	result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, finished_at = ?
+	return s.inTx(ctx, "Operation approval", func(ctx context.Context, tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, finished_at = ?
 		WHERE workspace_id = ? AND id = ? AND revision = ? AND state = ?`), string(op.Status.State), op.Revision, nullableTimeText(op.FinishedAt),
-		op.WorkspaceID, string(op.ID), expectedRevision, string(resource.OperationPendingApproval))
-	if err != nil {
-		return fmt.Errorf("update Operation for approval: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
-	if op.IsTerminal() {
-		if _, err = tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ? WHERE operation_id = ? AND state = ?`),
-			string(resource.TargetCancelled), string(op.ID), string(resource.TargetPending)); err != nil {
-			return fmt.Errorf("cancel targets of an undecided Operation: %w", err)
+			op.WorkspaceID, string(op.ID), expectedRevision, string(resource.OperationPendingApproval))
+		if err != nil {
+			return fmt.Errorf("update Operation for approval: %w", err)
 		}
-	}
-	if _, err = tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ? WHERE operation_id = ?`),
-		approval.Decision, approval.DecidedByUserID, sqldialect.Time(*approval.DecidedAt), string(op.ID)); err != nil {
-		return fmt.Errorf("record Operation approval: %w", err)
-	}
-	if op.IsTerminal() {
-		var ownerKind, ownerID string
-		if err := tx.QueryRowContext(ctx, s.bind(`SELECT owner_kind, owner_id FROM operations WHERE id = ?`), string(op.ID)).Scan(&ownerKind, &ownerID); err != nil {
-			return fmt.Errorf("read Operation owner: %w", err)
-		}
-		if err := s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID)); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-	}
-	if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
-		return err
-	}
-	if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID),
-		map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation approval: %w", err)
-	}
-	return nil
+		if op.IsTerminal() {
+			if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ? WHERE operation_id = ? AND state = ?`),
+				string(resource.TargetCancelled), string(op.ID), string(resource.TargetPending)); err != nil {
+				return fmt.Errorf("cancel targets of an undecided Operation: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ? WHERE operation_id = ?`),
+			approval.Decision, approval.DecidedByUserID, sqldialect.Time(*approval.DecidedAt), string(op.ID)); err != nil {
+			return fmt.Errorf("record Operation approval: %w", err)
+		}
+		if op.IsTerminal() {
+			var ownerKind, ownerID string
+			if err := tx.QueryRowContext(ctx, s.bind(`SELECT owner_kind, owner_id FROM operations WHERE id = ?`), string(op.ID)).Scan(&ownerKind, &ownerID); err != nil {
+				return fmt.Errorf("read Operation owner: %w", err)
+			}
+			if err := s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID)); err != nil {
+				return err
+			}
+		}
+		if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
+			return err
+		}
+		if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID),
+			map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // ListExpiredApprovals implements resource.OperationApprovalRepository.

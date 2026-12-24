@@ -31,7 +31,7 @@ func New(c *core.Core) *HostStore {
 
 func (s *Store) bind(query string) string { return s.dialect.Bind(query) }
 
-func (s *Store) inTx(ctx context.Context, what string, write func(*sql.Tx) error) error {
+func (s *Store) inTx(ctx context.Context, what string, write func(context.Context, *sql.Tx) error) error {
 	return s.core.InTx(ctx, what, write)
 }
 

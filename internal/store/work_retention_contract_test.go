@@ -403,6 +403,35 @@ func testDeleteWorkflowRuns(t *testing.T, f *fixture) {
 	w.wantNoLooseEnds()
 }
 
+// An apply that was rejected, expired or cancelled before it started changed
+// nothing. It does not take the place of the last one that did.
+func testLastApplyThatRan(t *testing.T, f *fixture) {
+	w := newOldWork(t, f, "last-apply")
+	never := row{"state": string(resource.OperationCancelled)}
+	stopped := row{"state": string(resource.OperationCancelled), "started_at": w.at(-7)}
+	observed := func(id string) string { return w.run(id, w.at(-20), nil) }
+
+	a := w.assignment("a")
+	w.applied(w.plan("a1-older", a, -30, observed("ro-a1")), w.run("ap-a1", w.at(-25), nil))
+	w.applied(w.plan("a2-ran", a, -20, observed("ro-a2")), w.run("ap-a2", w.at(-9), nil))
+	w.applied(w.plan("a3-rejected", a, -19, observed("ro-a3")), w.run("ap-a3", w.at(-6), never))
+	// One that was stopped half way did change something.
+	b := w.assignment("b")
+	w.applied(w.plan("b1-older", b, -20, observed("ro-b1")), w.run("ap-b1", w.at(-9), nil))
+	w.applied(w.plan("b2-stopped", b, -19, observed("ro-b2")), w.run("ap-b2", w.at(-6), stopped))
+	// A workflow run that made the last apply.
+	c := w.assignment("c")
+	plan := w.plan("c1-workflow", c, -20, observed("ro-c1"))
+	w.workflowRun("w-c", string(resource.WorkflowRunCompleted), -8, plan)
+	w.applied(plan, w.run("ap-c1", w.at(-9), row{"owner_kind": resource.WorkflowRunOwnerKind, "owner_id": "w-c"}))
+	w.applied(w.plan("c2-rejected", c, -19, observed("ro-c2")), w.run("ap-c2", w.at(-6), never))
+
+	w.sweep(2, resource.WorkWorkflowRuns, resource.WorkPlans)
+	w.wantLeft("workflow_runs", "w-c")
+	w.wantLeft("config_plans", "a2-ran", "b2-stopped", "c1-workflow")
+	w.wantNoLooseEnds()
+}
+
 func testDeletePlanHistory(t *testing.T, f *fixture) {
 	w := newOldWork(t, f, "old-history")
 	w.history("h-old", -20, w.run("r-old", w.at(-5), nil))

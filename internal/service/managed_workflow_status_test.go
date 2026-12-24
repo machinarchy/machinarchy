@@ -79,9 +79,19 @@ func TestWorkflowRunHistoryIsNewestFirstAndPaged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Somebody else resumes it: the history names both.
+		if _, err := f.service.PauseWorkflowRun(ctx, f.operator, second.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.service.ResumeWorkflowRun(ctx, f.owner, second.ID); err != nil {
+			t.Fatal(err)
+		}
 		page, err := f.service.ListWorkflowRuns(ctx, f.operator, "maintain", "", 1)
 		if err != nil || len(page.Items) != 1 || page.Items[0].ID != second.ID || page.Items[0].Hosts != 1 || page.NextCursor == "" {
 			t.Fatalf("first page = %+v, %v", page, err)
+		}
+		if run := page.Items[0]; run.CreatedByUserID != f.operator.UserID || run.Actor.UserID != f.owner.UserID || f.owner.UserID == f.operator.UserID {
+			t.Fatalf("created by %d, resumed by %+v", run.CreatedByUserID, run.Actor)
 		}
 		page, err = f.service.ListWorkflowRuns(ctx, f.operator, "maintain", resource.ID(page.NextCursor), 10)
 		if err != nil || len(page.Items) != 1 || page.Items[0].ID != first.ID || page.Items[0].Hosts != 2 ||

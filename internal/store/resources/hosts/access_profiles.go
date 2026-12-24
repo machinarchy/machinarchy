@@ -16,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 func (s *Store) CreateAccessProfile(ctx context.Context, profile *resource.AccessProfile, revision resource.AccessProfileRevision) error {
@@ -27,28 +28,25 @@ func (s *Store) CreateAccessProfile(ctx context.Context, profile *resource.Acces
 		return err
 	}
 	revision.Checksum = checksum
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Access Profile creation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Access Profile creation")
-	if err = s.freeAccessProfileName(ctx, tx, profile.WorkspaceID, profile.Name); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profiles(id,workspace_id,name,description,current_revision,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, profile.Name, profile.Description, 1, sqldialect.Time(profile.CreatedAt), sqldialect.Time(profile.UpdatedAt), profile.CreatedBy)
-	if err != nil {
-		if sqldialect.IsUniqueViolation(err) {
-			return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
+	return s.inTx(ctx, "Access Profile creation", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.freeAccessProfileName(ctx, tx, profile.WorkspaceID, profile.Name); err != nil {
+			return err
 		}
-		return fmt.Errorf("insert Access Profile: %w", err)
-	}
-	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, 1, doc, checksum, sqldialect.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
-		return fmt.Errorf("insert initial Access Profile revision: %w", err)
-	}
-	if err = s.accessProfileAuditAndEvent(ctx, tx, profile.WorkspaceID, *profile, revision, true); err != nil {
-		return err
-	}
-	return tx.Commit()
+		_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profiles(id,workspace_id,name,description,current_revision,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, profile.Name, profile.Description, 1, sqldialect.Time(profile.CreatedAt), sqldialect.Time(profile.UpdatedAt), profile.CreatedBy)
+		if err != nil {
+			if sqldialect.IsUniqueViolation(err) {
+				return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
+			}
+			return fmt.Errorf("insert Access Profile: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(profile.ID), profile.WorkspaceID, 1, doc, checksum, sqldialect.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
+			return fmt.Errorf("insert initial Access Profile revision: %w", err)
+		}
+		if err := s.accessProfileAuditAndEvent(ctx, tx, profile.WorkspaceID, *profile, revision, true); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // freeAccessProfileName renames a deleted profile that still holds name, so
@@ -184,49 +182,43 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, cmd resource.UpdateAcce
 		return nil, err
 	}
 	r.Checksum = sum
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Access Profile revision")
-	query := `SELECT current_revision FROM access_profiles WHERE workspace_id=? AND id=?`
-	if s.dialect == sqldialect.PostgreSQL {
-		query += " FOR UPDATE"
-	}
-	var current uint64
-	if err = tx.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&current); errors.Is(err, sql.ErrNoRows) {
-		return nil, resource.ErrAccessProfileNotFound
-	} else if err != nil {
-		return nil, fmt.Errorf("lock Access Profile %s: %w", id, err)
-	}
-	if current != expected {
-		return nil, resource.ErrConflict
-	}
-	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(id), workspaceID, r.Revision, doc, sum, sqldialect.Time(now), actor); err != nil {
-		return nil, err
-	}
-	res, err := tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET current_revision=?,updated_at=? WHERE workspace_id=? AND id=? AND current_revision=? AND deleted_at IS NULL`), r.Revision, sqldialect.Time(now), workspaceID, string(id), expected)
-	if err != nil {
-		return nil, err
-	}
-	if err = sqldialect.RowsAffected(res, resource.ErrConflict); err != nil {
-		return nil, err
-	}
-	if err = s.accessProfileAuditAndEvent(ctx, tx, workspaceID, *p, r, false); err != nil {
-		return nil, err
-	}
-	if before != nil && before.Spec.Credential.ID != "" && before.Spec.Credential.ID == spec.Credential.ID &&
-		before.Spec.Credential.Version != spec.Credential.Version {
-		if err = s.audit(ctx, tx, workspaceID, domain.AuditAccessCredentialRotated, "access-profile", string(id), map[string]string{
-			"old_revision": fmt.Sprint(expected), "new_revision": fmt.Sprint(r.Revision), "secret_id": spec.Credential.ID,
-			"old_version": fmt.Sprint(before.Spec.Credential.Version), "new_version": fmt.Sprint(spec.Credential.Version)}); err != nil {
+	return txn.Value(ctx, s.db, s.logger, "Access Profile revision", func(ctx context.Context, tx *sql.Tx) (*resource.AccessProfileRevision, error) {
+		query := `SELECT current_revision FROM access_profiles WHERE workspace_id=? AND id=?`
+		if s.dialect == sqldialect.PostgreSQL {
+			query += " FOR UPDATE"
+		}
+		var current uint64
+		if err := tx.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&current); errors.Is(err, sql.ErrNoRows) {
+			return nil, resource.ErrAccessProfileNotFound
+		} else if err != nil {
+			return nil, fmt.Errorf("lock Access Profile %s: %w", id, err)
+		}
+		if current != expected {
+			return nil, resource.ErrConflict
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(id), workspaceID, r.Revision, doc, sum, sqldialect.Time(now), actor); err != nil {
 			return nil, err
 		}
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	return &r, nil
+		res, err := tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET current_revision=?,updated_at=? WHERE workspace_id=? AND id=? AND current_revision=? AND deleted_at IS NULL`), r.Revision, sqldialect.Time(now), workspaceID, string(id), expected)
+		if err != nil {
+			return nil, err
+		}
+		if err := sqldialect.RowsAffected(res, resource.ErrConflict); err != nil {
+			return nil, err
+		}
+		if err := s.accessProfileAuditAndEvent(ctx, tx, workspaceID, *p, r, false); err != nil {
+			return nil, err
+		}
+		if before != nil && before.Spec.Credential.ID != "" && before.Spec.Credential.ID == spec.Credential.ID &&
+			before.Spec.Credential.Version != spec.Credential.Version {
+			if err := s.audit(ctx, tx, workspaceID, domain.AuditAccessCredentialRotated, "access-profile", string(id), map[string]string{
+				"old_revision": fmt.Sprint(expected), "new_revision": fmt.Sprint(r.Revision), "secret_id": spec.Credential.ID,
+				"old_version": fmt.Sprint(before.Spec.Credential.Version), "new_version": fmt.Sprint(spec.Credential.Version)}); err != nil {
+				return nil, err
+			}
+		}
+		return &r, nil
+	})
 }
 
 func (s *Store) DisableAccessProfile(ctx context.Context, cmd resource.DisableAccessProfileCommand) (*resource.AccessProfileRevision, error) {
@@ -268,41 +260,38 @@ func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID domain
 
 func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, actor int, now time.Time) error {
 	_ = actor
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Access Profile deletion")
-	// Lock the row first, so a Host being bound at this moment either commits
-	// before the count or finds the profile deleted (120.7).
-	lockQuery := `SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`
-	if s.dialect == sqldialect.PostgreSQL {
-		lockQuery += ` FOR UPDATE`
-	}
-	var live int
-	if err = tx.QueryRowContext(ctx, s.bind(lockQuery), workspaceID, string(id)).Scan(&live); errors.Is(err, sql.ErrNoRows) {
-		return resource.ErrAccessProfileNotFound
-	} else if err != nil {
-		return fmt.Errorf("lock Access Profile %s: %w", id, err)
-	}
-	var refs int
-	if err = tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM managed_hosts WHERE workspace_id=? AND access_profile_id=?`), workspaceID, string(id)).Scan(&refs); err != nil {
-		return err
-	}
-	if refs > 0 {
-		return resource.ErrConflict
-	}
-	res, err := tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET deleted_at=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL`), sqldialect.Time(now), sqldialect.Time(now), workspaceID, string(id))
-	if err != nil {
-		return err
-	}
-	if err = sqldialect.RowsAffected(res, resource.ErrAccessProfileNotFound); err != nil {
-		return err
-	}
-	if err = s.audit(ctx, tx, workspaceID, domain.AuditAccessProfileDeleted, "access-profile", string(id), map[string]string{"action": "tombstoned"}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.inTx(ctx, "Access Profile deletion", func(ctx context.Context, tx *sql.Tx) error {
+		// Lock the row first, so a Host being bound at this moment either commits
+		// before the count or finds the profile deleted (120.7).
+		lockQuery := `SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`
+		if s.dialect == sqldialect.PostgreSQL {
+			lockQuery += ` FOR UPDATE`
+		}
+		var live int
+		if err := tx.QueryRowContext(ctx, s.bind(lockQuery), workspaceID, string(id)).Scan(&live); errors.Is(err, sql.ErrNoRows) {
+			return resource.ErrAccessProfileNotFound
+		} else if err != nil {
+			return fmt.Errorf("lock Access Profile %s: %w", id, err)
+		}
+		var refs int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM managed_hosts WHERE workspace_id=? AND access_profile_id=?`), workspaceID, string(id)).Scan(&refs); err != nil {
+			return err
+		}
+		if refs > 0 {
+			return resource.ErrConflict
+		}
+		res, err := tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET deleted_at=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL`), sqldialect.Time(now), sqldialect.Time(now), workspaceID, string(id))
+		if err != nil {
+			return err
+		}
+		if err := sqldialect.RowsAffected(res, resource.ErrAccessProfileNotFound); err != nil {
+			return err
+		}
+		if err := s.audit(ctx, tx, workspaceID, domain.AuditAccessProfileDeleted, "access-profile", string(id), map[string]string{"action": "tombstoned"}); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) accessProfileAuditAndEvent(ctx context.Context, tx *sql.Tx, workspace domain.WorkspaceID, p resource.AccessProfile, r resource.AccessProfileRevision, created bool) error {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -80,7 +81,8 @@ func TestPortTaken(t *testing.T) {
 	if portTaken(context.Background(), port) {
 		t.Error("a free port counts as taken")
 	}
-	if freeSpace(t.TempDir()) == 0 {
+	// Only the systems that can run a server know it.
+	if (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && freeSpace(t.TempDir()) == 0 {
 		t.Error("the free space is unknown")
 	}
 }

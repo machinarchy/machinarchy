@@ -386,7 +386,6 @@ var oversizedFiles = map[string]int{
 	"cli/commands/assignments/assignments.go":      619,
 	"cli/commands/hosts/hostsadd.go":               792,
 	"cli/commands/schedules/schedules.go":          843,
-	"cli/profile/config.go":                        607,
 	"controlmanager/engine.go":                     806,
 	"service/managed_resources.go":                 894,
 	"transport/http/v1/managedresource/handler.go": 750,

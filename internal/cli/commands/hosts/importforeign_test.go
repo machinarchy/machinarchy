@@ -145,7 +145,7 @@ func TestSSHConfigInclude(t *testing.T) {
 
 		return path
 	}
-	config := write(filepath.Join(dir, "config"), "Include parts/*\nInclude "+filepath.Join(outside, "more")+"\nInclude ../up\nInclude work id_ed25519 absent\nHost web\n  Include inner\nHost *\n  User last\n")
+	config := write(filepath.Join(dir, "config"), "Include parts/*\nInclude "+filepath.ToSlash(filepath.Join(outside, "more"))+"\nInclude ../up\nInclude work id_ed25519 absent\nHost web\n  Include inner\nHost *\n  User last\n")
 	write(filepath.Join(dir, "parts", "a"), "Host part\n  User first\n")
 	write(filepath.Join(dir, "parts", "secret"), "-----BEGIN OPENSSH PRIVATE KEY-----\nHost stolen\n")
 	write(filepath.Join(dir, "work"), "Host broken\nHost job\n  HostName 10.0.0.9\n")
@@ -397,6 +397,7 @@ func fuzzForeign(f *testing.F, format string) {
 func FuzzParseSSHConfig(f *testing.F) {
 	f.Add([]byte("Host a b\n HostName=%h.x\n Port 22\nHost * !a\n ProxyJump none\nMatch all\nInclude x\n"))
 	f.Add([]byte("host \"a\nUser 'x' # c\n"))
+	f.Add([]byte("Host \" 0\" 0\n Port 22\n"))
 	fuzzForeign(f, formatSSH)
 }
 
@@ -404,5 +405,31 @@ func FuzzParseAnsible(f *testing.F) {
 	f.Add([]byte(iniInventory))
 	f.Add([]byte("all: &a\n  hosts: {w[1:3]: {ansible_port: 22}}\n  children: {b: *a}\n"))
 	f.Add([]byte("---\nweb: {hosts: {a: }, vars: {<<: {x: !vault y}}}\n"))
+	f.Add([]byte("all:\n  hosts: {\"0\": {ansible_host: a}, \"0 \": {ansible_host: b}}\n"))
 	fuzzForeign(f, formatAnsible)
+}
+
+// A quoted name can hold spaces. Without them it could be the name of another
+// host, so it is left out and does not replace or repeat one.
+func TestForeignImportLeavesOutNamesWithOuterSpaces(t *testing.T) {
+	for name, tc := range map[string]struct{ format, data string }{
+		"ssh, before":       {formatSSH, "Host \" 0\" 0\n Port 22\n"},
+		"ssh, after":        {formatSSH, "Host 0\n HostName a.example\nHost \"0 \"\n HostName b.example\n"},
+		"ssh, vertical tab": {formatSSH, "Host 0\n HostName a.example\nHost \"0\v\"\n HostName b.example\n"},
+		"ansible, after":    {formatAnsible, "all:\n  hosts:\n    \"0\": {ansible_host: a.example}\n    \"0 \": {ansible_host: b.example}\n"},
+		"ansible, no-break": {formatAnsible, "all:\n  hosts:\n    \"0\": {ansible_host: a.example}\n    \"0\\u00a0\": {ansible_host: b.example}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := parseForeignImport([]byte(tc.data), tc.format, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.records) != 1 || s.records[0].Name != "0" {
+				t.Errorf("records = %+v", s.records)
+			}
+			if !strings.Contains(strings.Join(s.notes, "\n"), "left out") {
+				t.Errorf("notes = %q", s.notes)
+			}
+		})
+	}
 }

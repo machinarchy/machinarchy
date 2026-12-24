@@ -11,6 +11,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 const agentCommandColumns = `command_id, operation_id, host_id, workspace_id, agent_id, agent_operation_id, type, state,
@@ -65,40 +66,37 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 		c.AgentID == "" || c.AgentOperationID == "" || c.Type != resource.AgentCommandRequest || c.ExpiresAt.IsZero() || c.ResultDueAt.IsZero() {
 		return fmt.Errorf("%w: a complete request command is required", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin capability dispatch: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "capability dispatch")
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, c.WorkspaceID, c.OperationID); err != nil {
-			return err
+	if err := s.inTx(ctx, "capability dispatch", func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, c.WorkspaceID, c.OperationID); err != nil {
+				return err
+			}
 		}
-	}
-	// Only a Pending target is taken, so of two replicas one wins. It holds no
-	// lease: the stored command reports its outcome.
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, dispatch_attempt = 1, dispatch_owner = '', dispatch_lease_ns = 0
+		// Only a Pending target is taken, so of two replicas one wins. It holds no
+		// lease: the stored command reports its outcome.
+		updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, dispatch_attempt = 1, dispatch_owner = '', dispatch_lease_ns = 0
 		WHERE operation_id = ? AND host_id = ? AND state = ?
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND task_name <> ? AND state = ?)`),
-		string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending),
-		string(c.OperationID), c.WorkspaceID, resource.TaskExecRun, string(resource.OperationRunning))
-	if err != nil {
-		return fmt.Errorf("start capability target: %w", err)
-	}
-	if n, err := updated.RowsAffected(); err != nil {
-		return fmt.Errorf("start capability target: %w", err)
-	} else if n == 0 {
-		return resource.ErrOperationFinished
-	}
-	if err := s.insertAgentCommand(ctx, tx, c); err != nil {
+			string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending),
+			string(c.OperationID), c.WorkspaceID, resource.TaskExecRun, string(resource.OperationRunning))
+		if err != nil {
+			return fmt.Errorf("start capability target: %w", err)
+		}
+		if n, err := updated.RowsAffected(); err != nil {
+			return fmt.Errorf("start capability target: %w", err)
+		} else if n == 0 {
+			return resource.ErrOperationFinished
+		}
+		if err := s.insertAgentCommand(ctx, tx, c); err != nil {
+			return err
+		}
+		// System-driven progress is not audited (AUDIT/20 F20-05, owner
+		// decision): the audit trail records intents and outcomes, and every
+		// append serializes on the workspace's chain lock. The state is in the
+		// row itself.
+		return nil
+	}); err != nil {
 		return err
-	}
-	// System-driven progress is not audited (AUDIT/20 F20-05, owner
-	// decision): the audit trail records intents and outcomes, and every
-	// append serializes on the workspace's chain lock. The state is in the
-	// row itself.
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit capability dispatch: %w", err)
 	}
 	s.agentQueued(c.AgentID)
 	return nil
@@ -106,49 +104,47 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 
 // AddCancelCommands implements resource.CapabilityRepository.
 func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID, now time.Time, lifetime time.Duration) (int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("begin capability cancel: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "capability cancel")
-	//nolint:sqlclosecheck // closed before the inserts below use the transaction
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT `+prefixed("c.", agentCommandColumns)+`
+	requests, err := txn.Value(ctx, s.db, s.logger, "capability cancel", func(ctx context.Context, tx *sql.Tx) ([]resource.AgentCommand, error) {
+		//nolint:sqlclosecheck // closed before the inserts below use the transaction
+		rows, err := tx.QueryContext(ctx, s.bind(`SELECT `+prefixed("c.", agentCommandColumns)+`
 		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
 		WHERE c.operation_id = ? AND c.workspace_id = ? AND c.type = ? AND t.state = ?
 		AND NOT EXISTS (SELECT 1 FROM operation_agent_commands x WHERE x.operation_id = c.operation_id AND x.host_id = c.host_id AND x.type = ?)`),
-		string(operationID), workspaceID, string(resource.AgentCommandRequest), string(resource.TargetRunning), string(resource.AgentCommandCancel))
+			string(operationID), workspaceID, string(resource.AgentCommandRequest), string(resource.TargetRunning), string(resource.AgentCommandCancel))
+		if err != nil {
+			return nil, fmt.Errorf("list capability targets to cancel: %w", err)
+		}
+		var requests []resource.AgentCommand
+		for rows.Next() {
+			c, err := scanAgentCommand(rows)
+			if err != nil {
+				sqldialect.CloseRows(rows, s.logger, "capability cancel")
+				return nil, err
+			}
+			requests = append(requests, c)
+		}
+		sqldialect.CloseRows(rows, s.logger, "capability cancel")
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		for _, request := range requests {
+			id, err := resource.NewAgentCommandID()
+			if err != nil {
+				return nil, err
+			}
+			// Its lifetime counts from its creation, so it does not expire before
+			// its request when this clock runs behind.
+			created := after(now, request.CreatedAt)
+			if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
+				WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
+				Type: resource.AgentCommandCancel, CreatedAt: created, NextAttemptAt: now, ExpiresAt: created.Add(lifetime)}); err != nil {
+				return nil, err
+			}
+		}
+		return requests, nil
+	})
 	if err != nil {
-		return 0, fmt.Errorf("list capability targets to cancel: %w", err)
-	}
-	var requests []resource.AgentCommand
-	for rows.Next() {
-		c, err := scanAgentCommand(rows)
-		if err != nil {
-			sqldialect.CloseRows(rows, s.logger, "capability cancel")
-			return 0, err
-		}
-		requests = append(requests, c)
-	}
-	sqldialect.CloseRows(rows, s.logger, "capability cancel")
-	if err := rows.Err(); err != nil {
 		return 0, err
-	}
-	for _, request := range requests {
-		id, err := resource.NewAgentCommandID()
-		if err != nil {
-			return 0, err
-		}
-		// Its lifetime counts from its creation, so it does not expire before
-		// its request when this clock runs behind.
-		created := after(now, request.CreatedAt)
-		if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
-			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
-			Type: resource.AgentCommandCancel, CreatedAt: created, NextAttemptAt: now, ExpiresAt: created.Add(lifetime)}); err != nil {
-			return 0, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit capability cancel: %w", err)
 	}
 	for _, request := range requests {
 		s.agentQueued(request.AgentID)
@@ -241,19 +237,23 @@ func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCom
 	if c.BindingEpoch == 0 {
 		return true, nil
 	}
-	return s.lockBindingRows(ctx, tx, c.AgentID, ` AND bound_at_ns = ?`, c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch)
+	return s.lockBindingRows(ctx, tx, c.WorkspaceID, c.HostID, c.AgentID, ` AND bound_at_ns = ?`, c.BindingEpoch)
 }
 
-// lockBindingRows locks the agent and its binding; host holds the values of
-// the binding's workspace, Host and agent, and those of the extra condition.
-func (s *Store) lockBindingRows(ctx context.Context, tx *sql.Tx, agentID, extra string, host ...any) (bool, error) {
+// lockBindingRows locks the Host, the agent and their binding, in the order a
+// registration and a Host deletion take them; args are the values of the extra
+// condition on the binding.
+func (s *Store) lockBindingRows(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID, agentID, extra string, args ...any) (bool, error) {
+	if err := s.core.KeepHosts(ctx, tx, workspaceID, hostID); err != nil {
+		return false, err
+	}
 	for _, statement := range []struct {
 		query string
 		args  []any
 	}{
 		{`UPDATE agents SET revoked_at = revoked_at WHERE id = ? AND revoked_at IS NULL`, []any{agentID}},
 		{`UPDATE agent_host_bindings SET bound_at_ns = bound_at_ns
-			WHERE workspace_id = ? AND host_id = ? AND agent_id = ?` + extra, host},
+			WHERE workspace_id = ? AND host_id = ? AND agent_id = ?` + extra, append([]any{workspaceID, string(hostID), agentID}, args...)},
 	} {
 		updated, err := tx.ExecContext(ctx, s.bind(statement.query), statement.args...)
 		if err != nil {
@@ -300,39 +300,40 @@ func (s *Store) StoreAgentResult(ctx context.Context, cmd resource.StoreAgentRes
 	if err != nil {
 		return false, fmt.Errorf("encrypt Operation target output: %w", err)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, fmt.Errorf("begin agent result: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "agent result")
-	current, err := s.lockBinding(ctx, tx, c)
-	if err != nil {
+	var stale bool
+	var targetErr error
+	if err := s.inTx(ctx, "agent result", func(ctx context.Context, tx *sql.Tx) error {
+		state, result, output := state, result, output // set anew by each try
+		current, err := s.lockBinding(ctx, tx, c)
+		if err != nil {
+			return err
+		}
+		stale = !current
+		if stale {
+			state, output = resource.TargetInterrupted, ""
+			result = &resource.TargetResult{ErrorClass: resource.ErrorClassStaleAssignment}
+		} else {
+			if facts != nil {
+				if err := s.saveFacts(ctx, tx, *facts, encodedFacts); err != nil {
+					return err
+				}
+			}
+			if packages != nil {
+				if err := s.savePackages(ctx, tx, *packages); err != nil {
+					return err
+				}
+			}
+		}
+		targetErr = s.updateTargetTx(ctx, tx, c.WorkspaceID, c.OperationID, c.HostID, state, result, output)
+		if targetErr != nil && !errors.Is(targetErr, resource.ErrOperationFinished) {
+			return targetErr
+		}
+		// Facts and the inventory are kept even when the target was already final.
+		return nil
+	}); err != nil {
 		return false, err
 	}
-	if !current {
-		state, output = resource.TargetInterrupted, ""
-		result = &resource.TargetResult{ErrorClass: resource.ErrorClassStaleAssignment}
-	} else {
-		if facts != nil {
-			if err := s.saveFacts(ctx, tx, *facts, encodedFacts); err != nil {
-				return false, err
-			}
-		}
-		if packages != nil {
-			if err := s.savePackages(ctx, tx, *packages); err != nil {
-				return false, err
-			}
-		}
-	}
-	targetErr := s.updateTargetTx(ctx, tx, c.WorkspaceID, c.OperationID, c.HostID, state, result, output)
-	if targetErr != nil && !errors.Is(targetErr, resource.ErrOperationFinished) {
-		return false, targetErr
-	}
-	// Facts and the inventory are kept even when the target was already final.
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit agent result: %w", err)
-	}
-	return !current, targetErr
+	return stale, targetErr
 }
 
 // prefixed qualifies a comma-separated column list with a table alias.

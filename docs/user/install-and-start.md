@@ -1,7 +1,7 @@
 # Install and start
 
-From nothing to your first command on a host, in five steps. For macOS and
-Linux. You need no knowledge of Machinarchy.
+From nothing to your first command on a host, in five steps. For macOS,
+Linux and Windows. You need no knowledge of Machinarchy.
 
 **Have these ready:**
 
@@ -19,6 +19,8 @@ No server yet? On a computer with Docker, do step 1 and run
 Copy the whole block. It picks the right file for your computer and checks it
 before installing.
 
+### macOS and Linux
+
 ```sh
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -32,10 +34,55 @@ grep "  $file\$" checksums.txt | shasum -a 256 -c - &&
   sudo install -m 0755 "$file" /usr/local/bin/machinarchy
 ```
 
+### Windows
+
+In PowerShell, as yourself; you need no administrator:
+
+```powershell
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$file = "machinarchy-windows-$arch.exe"
+$url = 'https://github.com/machinarchy/machinarchy/releases/latest/download'
+$dir = "$env:LOCALAPPDATA\Programs\machinarchy"
+$ProgressPreference = 'SilentlyContinue'
+
+Invoke-WebRequest "$url/$file" -OutFile $file -UseBasicParsing
+Invoke-WebRequest "$url/checksums.txt" -OutFile checksums.txt -UseBasicParsing
+$want = (Select-String checksums.txt -Pattern "^([0-9a-f]{64})  $([regex]::Escape($file))$").Matches.Groups[1].Value
+if ($want -and (Get-FileHash $file -Algorithm SHA256).Hash -eq $want) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Move-Item -Force $file "$dir\machinarchy.exe"
+  "${file}: OK"
+} else {
+  "${file}: FAILED, nothing is installed"
+}
+```
+
+When it says `OK`, add the folder to your `PATH`, once:
+
+```powershell
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($path -split ';') -notcontains $dir) {
+  [Environment]::SetEnvironmentVariable('Path', "$path;$dir".Trim(';'), 'User')
+}
+$env:Path += ";$dir"
+```
+
+**The file is not signed,** so Windows cannot say who made it. If you download it
+with a browser and open it, Windows can show "Windows protected your PC" and
+"Unknown publisher". Check the file as above first; then **More info** and **Run
+anyway**, or `Unblock-File machinarchy-windows-amd64.exe` in PowerShell. A
+computer that your company manages, or one with Smart App Control, can refuse a
+file that is not signed: ask who runs it.
+
+On Windows you get the CLI only. The server and the managed hosts run on Linux;
+`machinarchy server init` does not work there.
+
+### Check it
+
 You should see `OK` after the file name. If you see `FAILED`, nothing is
 installed: delete the file and download it again.
 
-Check that it works:
+Then see that it works:
 
 ```sh
 machinarchy version
@@ -71,6 +118,16 @@ echo 'source <(machinarchy completion bash)' >> ~/.bashrc
 mkdir -p ~/.config/fish/completions
 machinarchy completion fish > ~/.config/fish/completions/machinarchy.fish
 ```
+
+**PowerShell**:
+
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -Force $PROFILE | Out-Null }
+Add-Content $PROFILE 'machinarchy completion powershell | Out-String | Invoke-Expression'
+```
+
+If a new window says that running scripts is disabled, allow your own with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 Open a new terminal, type `machinarchy ho` and press Tab. It becomes
 `machinarchy hosts`. Host names and tags work after you sign in.
@@ -169,6 +226,7 @@ machinarchy envs use production
 | You see | Do this |
 |---|---|
 | `command not found: machinarchy` | Open a new terminal. If it stays, check that `/usr/local/bin` is in your `PATH` |
+| `machinarchy` is not recognized (Windows) | Open a new window. If it stays, run the `PATH` block of step 1 again |
 | `command not found: compdef` | Add `autoload -Uz compinit && compinit` above the `source` line in `~/.zshrc` |
 | Tab offers no host names | Sign in first. When the server cannot be reached, Tab stays silent |
 | `waiting for key approval` | `machinarchy hosts trust web-01` |

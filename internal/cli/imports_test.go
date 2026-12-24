@@ -26,9 +26,10 @@ func TestPackageDependencyRules(t *testing.T) {
 		"ui":       {"msg", "sanitize"},
 		"group":    {"msg", "sanitize", "ui"},
 		"clierr":   {},
+		"shell":    {},
 	}
 	thirdParty := map[string]map[string]bool{
-		"ui": {"golang.org/x/term": true},
+		"ui": {"golang.org/x/term": true, "golang.org/x/sys/windows": true},
 	}
 
 	for pkg, cliImports := range allowed {
@@ -98,6 +99,9 @@ func TestCLIBinaryHasNoNewThirdPartyDependencies(t *testing.T) {
 		"github.com/spf13/cobra", "github.com/spf13/pflag",
 		"go.yaml.in/yaml/v3",
 		"golang.org/x/term", "golang.org/x/sys",
+		// Part of cobra on Windows only: it says that the CLI is for a terminal
+		// when somebody double-clicks the file.
+		"github.com/inconshreveable/mousetrap",
 	}
 	for _, path := range strings.Fields(string(out)) {
 		ok := false

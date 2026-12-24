@@ -39,6 +39,9 @@ func TestOneErrorShape(t *testing.T) {
 	e.GET("/policy", func(c echo.Context) error {
 		return FromError(c, fmt.Errorf("%w: program \"rm\" is not on the allowed list", domain.ErrExecutionNotAllowed))
 	})
+	e.GET("/busy", func(c echo.Context) error {
+		return FromError(c, fmt.Errorf("config plan creation: %w: %w", domain.ErrBusy, errors.New("deadlock detected")))
+	})
 	e.GET("/unknown", func(c echo.Context) error { return FromError(c, errors.New("db password=hunter2")) })
 	e.GET("/escaped", func(echo.Context) error { return errors.New("boom") })
 
@@ -49,6 +52,7 @@ func TestOneErrorShape(t *testing.T) {
 		{"/mapped", CodeConflict, "resource revision conflict", http.StatusConflict},
 		{"/input", CodeInvalidRequest, "invalid input: name is too long", http.StatusBadRequest},
 		{"/policy", CodeExecutionNotAllowed, `command execution is not permitted: program "rm" is not on the allowed list`, http.StatusForbidden},
+		{"/busy", CodeUnavailable, domain.ErrBusy.Error(), http.StatusServiceUnavailable},
 		{"/unknown", CodeInternal, "request failed", http.StatusInternalServerError}, // never leaks detail
 		{"/escaped", CodeInternal, "request failed", http.StatusInternalServerError},
 		{"/no-such-route", CodeNotFound, "Not Found", http.StatusNotFound},

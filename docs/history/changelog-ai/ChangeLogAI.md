@@ -2,6 +2,90 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
+
+- **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.
+- **Not built yet:** nothing in the product changes; the code is roadmap 148.6 to 148.8.
+- **Affects:** ADR-122, ADR-066, the ADR index, D30 in the product vision.
+- **Checks:** `go test ./docs/...` passed.
+
+## 2026-12-25 — An import does not read two hosts with one name (109.9)
+
+- **Fixed (CLI):** `hosts import` from an SSH configuration or an Ansible inventory leaves out a host whose quoted name begins or ends with a space, and says so. The spaces were dropped only after the check for repeated names, so `Host " web" web` gave two hosts called `web`. Our own YAML and CSV files are read as before: there the check comes after the spaces are dropped.
+- **Found by:** the fuzz step of CI, which failed now and then for this reason. The input is now a seed of both fuzz targets.
+- **Affects:** `internal/cli/commands/hosts/importsource.go`, `importforeign_test.go`.
+- **Checks:** the new test failed first in all five cases. Passed: all CLI command tests, `go test -race` on the package, 30 seconds of fuzzing for each of the two formats, `golangci-lint`, `go vet` for Windows, `go test ./docs/...`. Not run: e2e.
+
+## 2026-12-25 — What the first run of the CLI on Windows found (130.13)
+
+- **Fixed (CLI, every system):** a UTF-8 byte order mark at the start of standard input is no part of a password, token, secret or document. Windows PowerShell 5.1 puts one there when the console is set to UTF-8, and the sign-in then said that the password is wrong.
+- **Fixed (CLI on Windows):** a printed command never lets part of a value become arguments of its own. PowerShell 5.1 splits a value such as `"a b"`, whose spaces all follow an odd number of double quotes, whatever the spelling. Such a value is now shown as `<VALUE>`, which PowerShell refuses to run until it is filled in.
+- **Fixed (CLI on Windows):** a completion request writes nothing to standard error. The note that cobra writes there can make PowerShell 5.1 offer file names instead of hosts, and PowerShell 7 showed it.
+- **How it was found:** the causes of the completion and password failures were read from the output of CI run 51683520337 and the code, not reproduced by hand. With the fixes the CI job `cli-windows` passes. The Windows tests now also cover a console set to UTF-8, and a failed completion test prints its trace.
+- **Affects:** `internal/cli/shell/`, `internal/cli/run.go`, `internal/cli/commands/shared/stdin.go` and the commands that read standard input, `internal/cli/commands/powershell_windows_test.go`, `docs/user/configuration.md`.
+- **Checks:** the new tests cover the byte order mark for a password, a token, an invitation and a password change, the quoting and the quiet completion. Passed on macOS: all CLI tests, `go test -race` on the changed packages, `go test ./docs/... ./internal`, `golangci-lint` for macOS and Windows, `go vet` for Windows, the arm64 build; the diff was read for security. The Windows tests passed in CI on c1baba28. **Not run:** e2e.
+
+## 2026-12-25 — A workflow run you resumed does not wait for you
+
+- **Fixed (web UI, 141.3):** the server refuses an approval by whoever last resumed a workflow run, but Approvals and the bell looked only at who started it. A run you resumed that waits for approval again is now under "Your requests" too.
+- **API (added):** a run in `GET /api/v1/managed/workflows/{id}/runs` has `actor`, who started or last resumed it, as a rollout has. The CLI does not show it.
+- **Docs:** the PowerShell steps in the README install nothing when `gh attestation verify` fails. The execution page says that an apply that never started does not count as the latest one.
+- **Known, not changed:** a rollout you started and somebody else resumed still stands under "Waiting for you"; the API does not say who created a rollout.
+- **Affects:** `internal/domain/resource/workflow_run.go`, `internal/store/resources/configs/workflow_runs.go`, `docs/api/`, `web/src/run/waiting.ts`, `web/src/pages/Approvals.tsx`, `web/src/api.ts`, `README.md`, `docs/operator/execution.md`, `docs/user/web-ui.md`. Found by the review of the branch.
+- **Checks:** passed: all 324 web tests and the type check; `go test -race` on the workflow tests of the service, on domain, HTTP, docs and `./internal`; the workflow store tests and the new history test on PostgreSQL 16; `golangci-lint` on domain, store and service; `make api-compat`. Not run: the PowerShell steps (no Windows here), e2e, `make test-ha`, `make vuln`, a look in a browser.
+
+## 2026-12-24 — Production without an audit anchor warns at every start
+
+- **Added (148.9, ADR-063):** in production with `MACHINARCHY_AUDIT_ANCHOR_SINK` off, which is the default, every server process logs a warning at start that names the setting: somebody who can write to the database can rewrite the audit trail unseen. The start is never refused. Development and a server with a `file` or `http` sink stay silent.
+- **Known limit:** each process looks at its own settings only, so an API replica without them warns although the Control Manager writes anchors. A sink that fails is not part of this; its metrics show that.
+- **Affects:** `internal/platform/bootconfig/sshpolicy.go`, `internal/bootstrap/runtime.go`, `docs/operator/settings.md`, `docs/operator/deploy.md`.
+- **Checks:** the new tests failed first; one opens the API and the Control Manager in production without a sink. Passed: `go test -race` on bootconfig, bootstrap, `cmd`, `server init` and docs; `golangci-lint` and `go vet` on the changed packages; `go build ./...`. The store tests on PostgreSQL and e2e were not run again for this change.
+
+## 2026-12-24 — Your own workflow runs and enforcement no longer wait for you
+
+- **Fixed (web UI, 141.3):** a workflow run you started, and enforcement of an assignment you changed last, stood under "Waiting for you" in Approvals and were counted by the bell, though the same card said that another owner must decide. They are now under "Your requests", without buttons, and the bell leaves them out, as it does for runs and rollouts. The server already sent who asked. No API change.
+- **Looked at in a browser (left open by 119.1):** the bell, "Your requests" and every page of a reader, against a development server with made-up data and an owner, an operator and a reader. The reader's pages and API answers held no command argument, no reason and no name of another member. Tokens limited to an environment listed only its runs (`filter.Environments`) and showed commands only where they may run them (`filter.HostEnvironments`).
+- **Known, not changed:** the bell and Approvals say "waiting for you" to operators and readers too, although only an owner can decide.
+- **Affects:** `web/src/run/waiting.ts`, `web/src/pages/Approvals.tsx`, `web/src/components/Bell.tsx`, `web/src/api.ts`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Checks:** the two new web tests failed first; one replaces a test that expected the disabled button on such an enforcement card. Passed: all 322 web tests, type check and build; `go vet` and `go test -race ./...`; `make test-postgres` (PostgreSQL 16); `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); `make lint`, `make vuln`, `make audit-web`. The fix was seen in the browser as the operator. Not run: `make test-ha`, the light theme, and a comparison with the design.
+
+## 2026-12-24 — Releases will carry the CLI for Windows (130.4)
+
+- **Added (release):** the next release publishes `machinarchy-windows-amd64.exe` and `machinarchy-windows-arm64.exe`, with a line in `checksums.txt` and a build attestation like the other files. The release notes list them, and `make build-cli-cross` builds them on every pull request.
+- **Docs:** PowerShell steps in "Install and start", the README and the release notes compare the checksum before they install the file for the current user, without an administrator. The pages say that the file is not signed and what Windows can show then. Tab completion for PowerShell is described.
+- **Decision recorded:** Q6 of the CLI spec, a Windows build of the CLI only (owner, 2026-12-23).
+- **Before a release:** the CI job `cli-windows` must pass; the release job needs it. It also runs the PowerShell block of "Install and start" against a local server with a right, a wrong and a missing checksum.
+- **Affects:** `.github/workflows/release.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`, `scripts/release/checksums_test.sh`, `README.md`, `docs/user/install-and-start.md`, `docs/reference/cli-spec/`, `internal/cli/commands/install_windows_test.go`.
+- **Checks:** passed: `make build-cli-cross` for all six platforms, `scripts/release/checksums_test.sh`, shellcheck, actionlint, `go vet` and `golangci-lint` for Windows, `go test ./docs/ ./internal`; both files were built with the flags of the release, and the notes were rendered from the workflow. **Not run:** the PowerShell steps and the files themselves (no Windows here), `zizmor` (not installed, so `make lint-workflows` stops), the release workflow.
+
+## 2026-12-24 — The CLI is made ready for Windows (130.3)
+
+- **Changed (CLI on Windows only):**
+  - Every file with a secret, and every export, gets its own access list for the user and the system. The credentials file is refused when its list, or its owner, lets in anybody but the user, the system and the administrators; before, this check was skipped there. The error prints the `icacls` commands that repair it.
+  - Replacing a file waits about two seconds for a program that holds it, then stops with a clear error; the old file stays.
+  - Commands for the person's own computer are written for PowerShell (quotes, `Move-Item`, secrets from `$env:`); commands for a managed host stay POSIX. A `~` in a path of `--key-file`, `--file` and `--ca-file` works.
+  - Symbols are shown in Windows Terminal, VS Code and a UTF-8 console, words elsewhere. Colours and the redrawn progress line are used only where the console accepts escape codes, which the CLI turns on.
+- **Unchanged:** what macOS and Linux print. All 305 help pages and seven errors with hints are the same as before.
+- **New CI job `cli-windows`:** vets and tests only `internal/cli` and `cmd/machinarchy` on `windows-2025`; `ci-gate` and releases need it.
+- **Dependencies:** none new. On Windows cobra also links `mousetrap`, which was in `go.sum` already; `golang.org/x/sys/windows` is now used directly.
+- **Known limits:** a value with a double quote is written for PowerShell 5.1 and not for 7. `server init` still refuses Windows.
+- **Affects:** `internal/cli/` (new packages `shell` and `fsutil/testutil`), `cmd/machinarchy`, `.github/`, `docs/user/configuration.md`, `docs/reference/cli-spec/01-summary.md`.
+- **Checks:** passed on macOS: `go test -race` on the CLI, again with the PowerShell texts switched on by hand; `go vet` and `golangci-lint` for macOS and for Windows; `go vet` for `windows/arm64`; actionlint; `go test ./docs/`; a security review of the credential handling. **Nothing has run on Windows yet:** the access lists, the console, the completion and Ctrl+Break tests wait for the first run of the new job. Not run: `zizmor` (not installed here), e2e.
+
+## 2026-12-24 — A rejected apply no longer replaces the last one that ran
+
+- **Fixed (retention, ADR-119 §3):** the latest finished apply of an assignment is never deleted. An apply that was rejected, expired or cancelled before it started counted as finished too, so after its age the last apply that really changed something was deleted, with its plan or workflow run. Such an apply no longer counts. One that was cancelled while it ran still does.
+- **Affects:** `internal/store/resources/configs/work_retention.go`, its contract tests, ADR-119. No migration, no setting. Found by the security review of 109.4.
+- **Checks:** the new contract test failed first on SQLite. Passed with the race detector: all store contract tests on SQLite, those of retention, plans, workflows and audit on PostgreSQL 16, the jobs and docs tests; `golangci-lint` on the store. Not run for this change: the full PostgreSQL suite, `make test-ha`, e2e.
+
+## 2026-12-24 — Work on the same host at the same moment does not end in a deadlock
+
+- **Fixed (PostgreSQL store):** a plan, apply, rollout step or workflow step beside a change of one of its Hosts, an agent that registers beside the deletion of its Host, and a relationship that is removed beside the deletion of its Host could wait for each other. PostgreSQL then ended one of them, and the caller got a 500. Hosts, Access Profiles and what hangs on a Host are now locked in one order, and the audit events of a transaction are written last, just before it commits.
+- **New:** a transaction that PostgreSQL still ends for a deadlock runs again, at most 4 times in all, with a warning in the log. After that nothing is changed and the API answers 503 `unavailable` with "try again".
+- **How:** `internal/store/txn` runs the write transactions of `store/resources` and `store/agents`. The other stores write one audit event after their rows and are not changed. The locks and their order are on the architecture page. No migration, no setting. SQLite has one writer and behaves as before.
+- **Affects:** `internal/store/txn` (new), `internal/store/resources`, `internal/store/agents`, `internal/domain/errors.go`, `internal/transport/http/httperr`.
+- **Checks:** the tests of the three cases failed first on PostgreSQL 16 with `deadlock detected`. New contract tests also cover an apply, a rollout step, a workflow step, host facts beside a deletion, and a real deadlock that is tried again and written once with a valid audit chain. Passed: `go test -race` on all Go packages, with the store on SQLite and PostgreSQL 16; `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); `golangci-lint` on the changed packages; a security review of the diff by the same session. Not run: `make test-ha`, `make vuln`, a review by a second session.
+
 ## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
 
 - **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.

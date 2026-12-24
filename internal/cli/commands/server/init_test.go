@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -83,6 +84,9 @@ type lab struct {
 
 func newLab(t *testing.T) *lab {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("server init refuses to run on Windows, and the fake docker is a shell script")
+	}
 	l := &lab{t: t, docker: t.TempDir(), work: t.TempDir()}
 	if err := os.Symlink(dockerScript, filepath.Join(l.docker, "docker")); err != nil {
 		t.Fatal(err)

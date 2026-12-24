@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 )
 
 // sshBlock is a Host line with the settings under it. The settings before the
@@ -191,7 +193,7 @@ func (c *sshConfig) include(where, pattern string, depth int) error {
 
 		return nil
 	}
-	path := expandHome(pattern)
+	path := fsutil.ExpandHome(pattern)
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(c.dir, path)
 	}
@@ -221,6 +223,7 @@ func (c *sshConfig) includeFile(where, file string, depth int) error {
 	if err != nil {
 		name = filepath.Base(file)
 	}
+	name = filepath.ToSlash(name) // as the Include lines write it
 	path, why := c.includable(file)
 	if why != "" {
 		c.note(where, "%s is not read: %s", shorten(name), why)

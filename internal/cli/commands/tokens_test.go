@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 )
 
 func ownerConfig(t *testing.T, server *authServer) string {
@@ -108,11 +108,7 @@ func TestTokensCreate(t *testing.T) {
 		if err != nil || !strings.HasPrefix(string(data), "mch_pat_ci-file-") {
 			t.Fatalf("file = %q, %v", data, err)
 		}
-		if runtime.GOOS != "windows" {
-			if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
-				t.Fatalf("mode = %v, %v", info, err)
-			}
-		}
+		testutil.WantPrivate(t, file)
 
 		again := runAuth(t, authRun{config: path}, "tokens", "create", "ci-file2", "--role", "reader", "--out", file)
 		if again.code != clierr.ExitUsage || !strings.Contains(again.stderr, "already exists") || strings.Contains(again.stderr, "mch_pat_") {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -33,12 +34,17 @@ func Run(ctx context.Context, options Options, args []string) int { //nolint:con
 		ctx = context.Background()
 	}
 	options.Streams = normalizedStreams(options.Streams)
+	given := args
+	if args == nil {
+		args = os.Args[1:]
+	}
+	if quietCompletion(shell.PowerShell, args) {
+		options.Streams.ErrOut = io.Discard
+	}
 
 	root, factory := newRoot(options)
-	if args != nil {
-		root.SetArgs(args)
-	} else {
-		args = os.Args[1:]
+	if given != nil {
+		root.SetArgs(given)
 	}
 
 	command, err := root.ExecuteContextC(ctx)
@@ -57,6 +63,15 @@ func Run(ctx context.Context, options Options, args []string) int { //nolint:con
 	presentation := factory.errorPresentation(root)
 
 	return reportError(options.Streams.ErrOut, err, factory.started, path, presentation)
+}
+
+// quietCompletion says that the completion script of PowerShell is asking.
+// Cobra ends each answer with a note on standard error. The other shells drop
+// it, but Windows PowerShell can take it for a failure and offer file names
+// instead, and PowerShell 7 can show it to the person who pressed Tab.
+func quietCompletion(powerShell bool, args []string) bool {
+	return powerShell && len(args) > 0 &&
+		(args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd)
 }
 
 // presentation says how an error is written: the style of the diagnostics

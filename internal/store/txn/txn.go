@@ -1,0 +1,133 @@
+// Package txn runs the write transactions of the stores. It keeps them out of
+// each other's way: audit events are written last, and a transaction that the
+// database ended because of a deadlock is run again.
+package txn
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+)
+
+// maxTries is how often a transaction runs before its deadlock is reported.
+const maxTries = 4
+
+// retryPause is the longest pause before the second try; it doubles for each
+// further one.
+const retryPause = 25 * time.Millisecond
+
+// AuditAppender writes an audit event inside a transaction.
+type AuditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
+
+type queueKey struct{}
+
+// queue holds the audit events of one try of a transaction.
+type queue struct {
+	tx     *sql.Tx
+	events []queuedEvent
+}
+
+type queuedEvent struct {
+	workspaceID domain.WorkspaceID
+	write       func() error
+}
+
+// AuditLast returns an appender that keeps the events of a transaction started
+// by Run until everything else in it is written. An audit event locks the
+// workspace's chain until commit, so whoever waits for a row after its first
+// event can deadlock with the holder of that row, which waits for the chain. In
+// any other transaction the event is written at once.
+func AuditLast(appendAudit AuditAppender) AuditAppender {
+	return func(ctx context.Context, tx *sql.Tx, event domain.AuditEvent) error {
+		q, ok := ctx.Value(queueKey{}).(*queue)
+		if !ok || q.tx != tx {
+			return appendAudit(ctx, tx, event)
+		}
+		event.Details = maps.Clone(event.Details)
+		// The context names the event's actor, which can differ per event.
+		q.events = append(q.events, queuedEvent{event.WorkspaceID, func() error { return appendAudit(ctx, tx, event) }})
+		return nil
+	}
+}
+
+// flush writes the events in the order they were recorded, one workspace after
+// the other, so that two transactions lock two chains in the same order.
+func (q *queue) flush() error {
+	slices.SortStableFunc(q.events, func(a, b queuedEvent) int { return int(a.workspaceID - b.workspaceID) })
+	for _, event := range q.events {
+		if err := event.write(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Run runs write in one transaction and commits it. write must use the context
+// it is given, and can run more than once: after a deadlock PostgreSQL has
+// undone the whole transaction, so it runs again from the start, a few times at
+// most. Then Run returns domain.ErrBusy.
+func Run(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, write func(context.Context, *sql.Tx) error) error {
+	for try := 1; ; try++ {
+		err := once(ctx, db, logger, what, write)
+		// Only a deadlock is certain to have written nothing. A lost connection
+		// during a commit is not, so nothing else is run again.
+		if err == nil || !sqldialect.IsDeadlock(err) {
+			return err
+		}
+		if try == maxTries {
+			logger.Error("gave up after repeated deadlocks", "operation", what, "tries", try, "error", err)
+			return fmt.Errorf("%s: %w: %w", what, domain.ErrBusy, err)
+		}
+		logger.Warn("transaction ended by a deadlock; trying again", "operation", what, "try", try, "error", err)
+		longest := retryPause << (try - 1)
+		// #nosec G404 -- spreads the retries; nothing depends on it being secret.
+		pause := time.NewTimer(longest/2 + rand.N(longest/2))
+		select {
+		case <-pause.C:
+		case <-ctx.Done():
+			pause.Stop()
+			return fmt.Errorf("%s: %w", what, ctx.Err())
+		}
+	}
+}
+
+// Value is Run for a write that returns a value.
+func Value[T any](ctx context.Context, db *sql.DB, logger *slog.Logger, what string, write func(context.Context, *sql.Tx) (T, error)) (T, error) {
+	var value T
+	err := Run(ctx, db, logger, what, func(ctx context.Context, tx *sql.Tx) (err error) {
+		value, err = write(ctx, tx)
+		return err
+	})
+	if err != nil {
+		var none T
+		return none, err
+	}
+	return value, nil
+}
+
+func once(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, write func(context.Context, *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin %s: %w", what, err)
+	}
+	defer sqldialect.Rollback(tx, logger, what)
+	events := &queue{tx: tx}
+	if err := write(context.WithValue(ctx, queueKey{}, events), tx); err != nil {
+		return err
+	}
+	if err := events.flush(); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit %s: %w", what, err)
+	}
+	return nil
+}

@@ -25,16 +25,11 @@ func (s *Store) CreateHostRelationship(ctx context.Context, relationship *resour
 	if relationship.To.HostID != relationship.From.HostID {
 		hosts = append(hosts, relationship.To.HostID)
 	}
-	return s.inTx(ctx, "host relationship creation", func(tx *sql.Tx) error {
-		// Keeps both Hosts until commit. Taken before the workspace row, so
-		// that this cannot deadlock with a Host deletion.
-		if s.dialect == sqldialect.PostgreSQL {
-			for _, id := range hosts {
-				if _, err := tx.ExecContext(ctx, s.bind(`SELECT id FROM managed_hosts WHERE workspace_id=? AND id=? FOR KEY SHARE`),
-					relationship.WorkspaceID, string(id)); err != nil {
-					return fmt.Errorf("lock managed Host: %w", err)
-				}
-			}
+	return s.inTx(ctx, "host relationship creation", func(ctx context.Context, tx *sql.Tx) error {
+		// Taken before the workspace row, so that this cannot deadlock with a
+		// Host deletion.
+		if err := s.core.KeepHosts(ctx, tx, relationship.WorkspaceID, hosts...); err != nil {
+			return err
 		}
 		// The workspace row is held until commit, so that concurrent creations
 		// cannot pass a limit together.
@@ -109,7 +104,7 @@ func (s *Store) ListHostRelationships(ctx context.Context, workspaceID domain.Wo
 }
 
 func (s *Store) DeleteHostRelationship(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) error {
-	return s.inTx(ctx, "host relationship delete", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "host relationship delete", func(ctx context.Context, tx *sql.Tx) error {
 		// #nosec G202 -- hostRelationshipColumns is a constant.
 		row := tx.QueryRowContext(ctx, s.bind(`DELETE FROM host_relationships WHERE workspace_id=? AND id=? RETURNING `+hostRelationshipColumns),
 			workspaceID, string(id))
@@ -127,6 +122,13 @@ func (s *Store) DeleteHostRelationship(ctx context.Context, workspaceID domain.W
 // deleteHostRelationshipsOf deletes the relationships naming a Host, each with
 // its own audit event, in the transaction that deletes the Host.
 func (s *Store) deleteHostRelationshipsOf(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID) error {
+	if s.dialect == sqldialect.PostgreSQL {
+		// Two Hosts deleted at once can share several relationships.
+		if _, err := tx.ExecContext(ctx, s.bind(`SELECT id FROM host_relationships WHERE workspace_id=? AND (from_host_id=? OR to_host_id=?) ORDER BY id FOR UPDATE`),
+			workspaceID, string(hostID), string(hostID)); err != nil {
+			return fmt.Errorf("lock host relationships of a Host: %w", err)
+		}
+	}
 	// #nosec G202 -- hostRelationshipColumns is a constant.
 	rows, err := tx.QueryContext(ctx, s.bind(`DELETE FROM host_relationships WHERE workspace_id=? AND (from_host_id=? OR to_host_id=?) RETURNING `+hostRelationshipColumns),
 		workspaceID, string(hostID), string(hostID))

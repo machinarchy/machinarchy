@@ -37,46 +37,40 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 	if host.Spec.Presence == "" {
 		host.Spec.Presence = resource.PresenceManaged
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin managed Host creation: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "managed Host creation")
-	if host.Spec.AccessProfileID != "" {
-		if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
-			return err
+	return s.inTx(ctx, "managed Host creation", func(ctx context.Context, tx *sql.Tx) error {
+		if host.Spec.AccessProfileID != "" {
+			if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
+				return err
+			}
 		}
-	}
-	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO managed_hosts (
+		_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO managed_hosts (
 		id, workspace_id, environment_id, name, labels, desired_presence, access_profile_id, access_target,
 		access_profile_revision, generation, revision, observed_generation, phase, conditions,
 		last_observed_at, deletion_timestamp, created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		string(host.Metadata.ID), host.Metadata.WorkspaceID, nullablePositiveID(host.Metadata.EnvironmentID), host.Metadata.Name,
-		labels, string(host.Spec.Presence), string(host.Spec.AccessProfileID), accessTarget, host.Spec.ProfileRevision,
-		host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
-		conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
-		sqldialect.Time(host.Metadata.CreatedAt), sqldialect.Time(host.Metadata.UpdatedAt))
-	if err != nil {
-		if sqldialect.IsUniqueViolation(err) {
-			return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
+			string(host.Metadata.ID), host.Metadata.WorkspaceID, nullablePositiveID(host.Metadata.EnvironmentID), host.Metadata.Name,
+			labels, string(host.Spec.Presence), string(host.Spec.AccessProfileID), accessTarget, host.Spec.ProfileRevision,
+			host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
+			conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
+			sqldialect.Time(host.Metadata.CreatedAt), sqldialect.Time(host.Metadata.UpdatedAt))
+		if err != nil {
+			if sqldialect.IsUniqueViolation(err) {
+				return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
+			}
+			return fmt.Errorf("insert managed Host: %w", err)
 		}
-		return fmt.Errorf("insert managed Host: %w", err)
-	}
-	if err := s.writeHostLabels(ctx, tx, host.Metadata.WorkspaceID, host.Metadata.ID, host.Metadata.Labels); err != nil {
-		return err
-	}
-	if err := s.audit(ctx, tx, host.Metadata.WorkspaceID, domain.AuditResourceHostCreated,
-		domain.AuditTargetResourceHost, string(host.Metadata.ID), map[string]string{"name": host.Metadata.Name}); err != nil {
-		return err
-	}
-	if err := s.appendHostEvent(ctx, tx, host, eventing.HostCreated, "created"); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit managed Host creation: %w", err)
-	}
-	return nil
+		if err := s.writeHostLabels(ctx, tx, host.Metadata.WorkspaceID, host.Metadata.ID, host.Metadata.Labels); err != nil {
+			return err
+		}
+		if err := s.audit(ctx, tx, host.Metadata.WorkspaceID, domain.AuditResourceHostCreated,
+			domain.AuditTargetResourceHost, string(host.Metadata.ID), map[string]string{"name": host.Metadata.Name}); err != nil {
+			return err
+		}
+		if err := s.appendHostEvent(ctx, tx, host, eventing.HostCreated, "created"); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Store) GetHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
@@ -348,36 +342,43 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin managed Host update: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "managed Host update")
-	if eventType == eventing.HostSpecChanged && host.Spec.AccessProfileID != "" {
-		if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
+	return s.inTx(ctx, "managed Host update", func(ctx context.Context, tx *sql.Tx) error {
+		// First, as whoever plans for the Host or deletes it does.
+		if err := s.core.LockRows(ctx, tx, "managed_hosts", "NO KEY UPDATE", host.Metadata.WorkspaceID, host.Metadata.ID); err != nil {
 			return err
 		}
-	}
-	if fence != nil {
-		if err := s.verifyLeaseFence(ctx, tx, *fence, host.Metadata.WorkspaceID, host.Metadata.ID); err != nil {
-			return err
+		if eventType == eventing.HostSpecChanged && host.Spec.AccessProfileID != "" {
+			if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
+				return err
+			}
 		}
-	}
-	result, err := tx.ExecContext(ctx, s.bind(`UPDATE managed_hosts SET environment_id = ?, name = ?, labels = ?,
+		if fence != nil {
+			if err := s.verifyLeaseFence(ctx, tx, *fence, host.Metadata.WorkspaceID, host.Metadata.ID); err != nil {
+				return err
+			}
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE managed_hosts SET environment_id = ?, name = ?, labels = ?,
 		desired_presence = ?, access_profile_id = ?, access_profile_revision = ?, access_target = ?, generation = ?, revision = ?,
 		observed_generation = ?, phase = ?, conditions = ?, last_observed_at = ?, deletion_timestamp = ?, updated_at = ?,
 		observed_host_keys = ?
 		WHERE workspace_id = ? AND id = ? AND revision = ?`), nullablePositiveID(host.Metadata.EnvironmentID), host.Metadata.Name, labels,
-		string(host.Spec.Presence), string(host.Spec.AccessProfileID), host.Spec.ProfileRevision, accessTarget,
-		host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
-		conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
-		sqldialect.Time(host.Metadata.UpdatedAt), observedKeys, host.Metadata.WorkspaceID, string(host.Metadata.ID), expectedRevision)
-	if err != nil {
-		return fmt.Errorf("update managed Host: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
+			string(host.Spec.Presence), string(host.Spec.AccessProfileID), host.Spec.ProfileRevision, accessTarget,
+			host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
+			conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
+			sqldialect.Time(host.Metadata.UpdatedAt), observedKeys, host.Metadata.WorkspaceID, string(host.Metadata.ID), expectedRevision)
+		if err != nil {
+			return fmt.Errorf("update managed Host: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		return s.recordHostWrite(ctx, tx, host, labelsChanged, auditAction, auditDetails, eventType, eventChange)
+	})
+}
+
+// recordHostWrite writes what goes with an update of a Host.
+func (s *Store) recordHostWrite(ctx context.Context, tx *sql.Tx, host *resource.Host, labelsChanged bool, auditAction string,
+	auditDetails map[string]string, eventType, eventChange string) error {
 	if labelsChanged {
 		if err := s.writeHostLabels(ctx, tx, host.Metadata.WorkspaceID, host.Metadata.ID, host.Metadata.Labels); err != nil {
 			return err
@@ -400,70 +401,69 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit managed Host update: %w", err)
-	}
 	return nil
 }
 
 func (s *Store) DeleteHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expectedRevision uint64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin managed Host deletion: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "managed Host deletion")
-	if s.dialect == sqldialect.PostgreSQL {
-		var lockedID string
-		if err = tx.QueryRowContext(ctx, s.bind(`SELECT id FROM managed_hosts WHERE workspace_id=? AND id=? FOR UPDATE`), workspaceID, string(id)).Scan(&lockedID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return resource.ErrHostNotFound
+	return s.inTx(ctx, "managed Host deletion", func(ctx context.Context, tx *sql.Tx) error {
+		if s.dialect == sqldialect.PostgreSQL {
+			var lockedID string
+			if err := tx.QueryRowContext(ctx, s.bind(`SELECT id FROM managed_hosts WHERE workspace_id=? AND id=? FOR UPDATE`), workspaceID, string(id)).Scan(&lockedID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return resource.ErrHostNotFound
+				}
+				return fmt.Errorf("lock managed Host for deletion: %w", err)
 			}
-			return fmt.Errorf("lock managed Host for deletion: %w", err)
 		}
-	}
-	host, err := s.getHost(ctx, tx, workspaceID, id)
-	if err != nil {
-		return err
-	}
-	if host.Metadata.Revision != expectedRevision {
-		return resource.ErrConflict
-	}
+		host, err := s.getHost(ctx, tx, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if host.Metadata.Revision != expectedRevision {
+			return resource.ErrConflict
+		}
+		if err := s.requireIdleHost(ctx, tx, workspaceID, id); err != nil {
+			return err
+		}
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, id); err != nil {
+				return err
+			}
+		}
+		if err := s.audit(ctx, tx, workspaceID, domain.AuditResourceHostDeleted,
+			domain.AuditTargetResourceHost, string(id), map[string]string{"name": host.Metadata.Name}); err != nil {
+			return err
+		}
+		if err := s.deleteHostRelationshipsOf(ctx, tx, workspaceID, id); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM managed_hosts WHERE workspace_id = ? AND id = ? AND revision = ?`),
+			workspaceID, string(id), expectedRevision)
+		if err != nil {
+			return fmt.Errorf("delete managed Host: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		deleted := *host
+		deleted.Metadata.Revision = expectedRevision + 1
+		if err := s.appendHostEvent(ctx, tx, &deleted, eventing.HostDeleted, "deleted"); err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
+// requireIdleHost refuses the deletion of a Host with unfinished Operations.
+func (s *Store) requireIdleHost(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID) error {
 	var activeOperations int
-	if err = tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(DISTINCT o.id) FROM operations o JOIN operation_targets t ON t.operation_id=o.id
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(DISTINCT o.id) FROM operations o JOIN operation_targets t ON t.operation_id=o.id
 		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?,?)`), workspaceID, string(id), string(resource.OperationPendingApproval), string(resource.OperationQueued),
 		string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&activeOperations); err != nil {
 		return fmt.Errorf("check active Operations before Host deletion: %w", err)
 	}
 	if activeOperations > 0 {
 		return resource.ErrConflict
-	}
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, id); err != nil {
-			return err
-		}
-	}
-	if err := s.audit(ctx, tx, workspaceID, domain.AuditResourceHostDeleted,
-		domain.AuditTargetResourceHost, string(id), map[string]string{"name": host.Metadata.Name}); err != nil {
-		return err
-	}
-	if err := s.deleteHostRelationshipsOf(ctx, tx, workspaceID, id); err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM managed_hosts WHERE workspace_id = ? AND id = ? AND revision = ?`),
-		workspaceID, string(id), expectedRevision)
-	if err != nil {
-		return fmt.Errorf("delete managed Host: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-		return err
-	}
-	deleted := *host
-	deleted.Metadata.Revision = expectedRevision + 1
-	if err := s.appendHostEvent(ctx, tx, &deleted, eventing.HostDeleted, "deleted"); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit managed Host deletion: %w", err)
 	}
 	return nil
 }
@@ -495,26 +495,20 @@ func (s *Store) RequestHostRecheck(ctx context.Context, workspaceID domain.Works
 	if workspaceID <= 0 || id.Validate() != nil {
 		return fmt.Errorf("%w: workspace and canonical Host ID are required", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Host recheck: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Host recheck")
-	host, err := s.getHost(ctx, tx, workspaceID, id)
-	if errors.Is(err, resource.ErrHostNotFound) {
+	return s.inTx(ctx, "Host recheck", func(ctx context.Context, tx *sql.Tx) error {
+		host, err := s.getHost(ctx, tx, workspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// The event is dated now: it is delivered at once, and retention counts
+		// from it.
+		host.Metadata.UpdatedAt = time.Now().UTC()
+		if err := s.appendHostEvent(ctx, tx, host, eventing.HostSpecChanged, reason); err != nil {
+			return err
+		}
 		return nil
-	}
-	if err != nil {
-		return err
-	}
-	// The event is dated now: it is delivered at once, and retention counts
-	// from it.
-	host.Metadata.UpdatedAt = time.Now().UTC()
-	if err := s.appendHostEvent(ctx, tx, host, eventing.HostSpecChanged, reason); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Host recheck: %w", err)
-	}
-	return nil
+	})
 }

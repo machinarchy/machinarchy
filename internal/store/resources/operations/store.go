@@ -35,6 +35,10 @@ func New(c *core.Core) *OperationStore {
 
 func (s *Store) bind(query string) string { return s.dialect.Bind(query) }
 
+func (s *Store) inTx(ctx context.Context, what string, write func(context.Context, *sql.Tx) error) error {
+	return s.core.InTx(ctx, what, write)
+}
+
 func (s *Store) insertConfigPolicyDecision(ctx context.Context, tx *sql.Tx, decision *resource.ConfigPolicyDecision) error {
 	return s.core.InsertConfigPolicyDecision(ctx, tx, decision)
 }

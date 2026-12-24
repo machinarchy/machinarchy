@@ -52,6 +52,16 @@ A target is dispatched at most once: the Operation controller commits it as `Run
 
 Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
 
+### Audit anchors in production
+
+Without an audit anchor, somebody who can write to the database can rewrite the
+audit trail unseen. Every process in production warns about it at start and
+starts all the same. Set `MACHINARCHY_AUDIT_ANCHOR_SINK` to `file` or `http`, on
+storage that the database's administrators cannot change
+([audit anchors](observability.md#audit-anchors)). Give the API replicas the same
+settings as the Control Managers: the Control Manager (or monolith) writes the
+anchors, but each process checks its own settings.
+
 ## Containers
 
 ```sh

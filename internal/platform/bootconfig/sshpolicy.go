@@ -70,3 +70,14 @@ func (c Config) HostKeyPolicyWarning() string {
 	return "MACHINARCHY_SSH_HOST_KEY_POLICY=tofu in production: the first host key a Host presents is trusted and pinned, so someone on the path at first contact can be pinned. " +
 		"Prefer approve (an owner checks each key), pinned, or move the Host to an agent."
 }
+
+// AuditAnchorWarning returns the reminder logged at start when production
+// writes no audit anchors (ADR-063), or "" when none is due. It is a warning,
+// not a refusal.
+func (c Config) AuditAnchorWarning() string {
+	if c.Environment == Development || c.AuditAnchor.Enabled() {
+		return ""
+	}
+	return "MACHINARCHY_AUDIT_ANCHOR_SINK is off in production: someone who can write to the database can rewrite the audit trail or cut its end unseen. " +
+		"Set it to file or http, so that the server also keeps the trail's hashes outside the database."
+}

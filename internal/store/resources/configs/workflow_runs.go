@@ -37,7 +37,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "workflow run creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "workflow run creation", func(ctx context.Context, tx *sql.Tx) error {
 		// Before the run's own rows, so that it does not find itself.
 		for _, plan := range run.Plans {
 			if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, plan); err != nil {
@@ -210,7 +210,8 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID domain.Workspace
 }
 
 func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
-	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,r.created_at,r.updated_at,
+	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,
+		r.actor_user_id,r.actor_token_id,r.created_at,r.updated_at,
 		(SELECT COUNT(*) FROM workflow_run_hosts h WHERE h.run_id=r.id)
 		FROM workflow_runs r WHERE r.workspace_id=? AND r.workflow_id=?`
 	arguments := []any{workspaceID, string(workflowID)}
@@ -228,7 +229,7 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.Workspa
 		var run resource.WorkflowRunSummary
 		var created, updated string
 		if err := rows.Scan(&run.ID, &run.Version, &run.State, &run.Reason, &run.TotalFailures, &run.CreatedByUserID,
-			&created, &updated, &run.Hosts); err != nil {
+			&run.Actor.UserID, &run.Actor.APITokenID, &created, &updated, &run.Hosts); err != nil {
 			return nil, fmt.Errorf("read workflow run summary: %w", err)
 		}
 		if run.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
@@ -380,7 +381,7 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	if err != nil {
 		return err
 	}
-	err = s.inTx(ctx, "workflow run step", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "workflow run step", func(ctx context.Context, tx *sql.Tx) error {
 		var state resource.WorkflowRunState
 		var batch int
 		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,batch FROM workflow_runs WHERE workspace_id=? AND id=? AND revision=?`),
@@ -429,6 +430,9 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 				string(host.State), host.ErrorClass, string(run.ID), string(host.Target.HostID)); err != nil {
 				return fmt.Errorf("update workflow run Host: %w", err)
 			}
+		}
+		if err := s.lockTargets(ctx, tx, operations); err != nil {
+			return err
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {

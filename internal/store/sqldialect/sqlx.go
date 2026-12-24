@@ -104,6 +104,13 @@ func IsForeignKeyViolation(err error) bool {
 	return false
 }
 
+// IsDeadlock reports whether PostgreSQL ended the transaction to resolve a
+// deadlock (SQLSTATE 40P01). SQLite has one writer and no deadlocks.
+func IsDeadlock(err error) bool {
+	var postgres interface{ SQLState() string }
+	return errors.As(err, &postgres) && postgres.SQLState() == "40P01"
+}
+
 // IsUniqueViolation reports whether err is a unique or primary-key violation
 // from either driver: PostgreSQL SQLSTATE 23505, or SQLite's extended codes.
 func IsUniqueViolation(err error) bool {

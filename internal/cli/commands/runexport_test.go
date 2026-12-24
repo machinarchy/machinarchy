@@ -8,6 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
 )
 
 func exportFixture() (*runFake, string) {
@@ -33,9 +34,7 @@ func TestRunExportToFileIsPrivateAndPrettyJSON(t *testing.T) {
 	if !strings.Contains(string(data), "\n  \"operation\"") || !strings.Contains(string(data), id) {
 		t.Fatalf("export file is not the indented document:\n%s", data)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
-		t.Fatalf("export file mode = %v, want 0600", info.Mode().Perm())
-	}
+	testutil.WantPrivate(t, path)
 	if !strings.Contains(got.stderr, "Saved run r-9a8b7c6d") || !strings.Contains(got.stderr, "keep it private") {
 		t.Fatalf("stderr = %q", got.stderr)
 	}

@@ -100,7 +100,7 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 	if !c.CommandExpiresAt.IsZero() {
 		commandExpires = sqldialect.Time(c.CommandExpiresAt)
 	}
-	err = s.inTx(ctx, "config catalog save", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "config catalog save", func(ctx context.Context, tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, c.WorkspaceID, string(c.AssignmentID))
 		if err != nil {
 			return err
@@ -155,7 +155,7 @@ func (s *Store) QueueConfigCatalogCommand(ctx context.Context, c *resource.Confi
 	if err := validCatalogCommand(command); err != nil {
 		return err
 	}
-	err := s.inTx(ctx, "config catalog command", func(tx *sql.Tx) error {
+	err := s.inTx(ctx, "config catalog command", func(ctx context.Context, tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_catalogs SET delivery=?, operation_id=?, command_expires_at=?, command_delivered=0
 			WHERE workspace_id=? AND assignment_id=? AND host_id=? AND revision=? AND operation_id=?`),
 			string(delivery), command.AgentOperationID, sqldialect.Time(command.ExpiresAt),
@@ -186,8 +186,9 @@ func (s *Store) RecordConfigCatalogResult(ctx context.Context, agentID, operatio
 	if !succeeded {
 		installed, removed = resource.CatalogRefused, resource.CatalogRemoving
 	}
-	stored := false
-	err := s.inTx(ctx, "config catalog result", func(tx *sql.Tx) error {
+	var stored bool
+	err := s.inTx(ctx, "config catalog result", func(ctx context.Context, tx *sql.Tx) error {
+		stored = false // also when a deadlock ended a try
 		var workspaceID domain.WorkspaceID
 		var hostID resource.ID
 		err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id,host_id FROM config_catalogs WHERE operation_id=? AND agent_id=?`),
@@ -233,8 +234,9 @@ func (s *Store) RecordConfigLocalRun(ctx context.Context, run *resource.ConfigLo
 	if run.CatalogSuspended {
 		suspended = 1
 	}
-	stored := false
-	err = s.inTx(ctx, "config local run", func(tx *sql.Tx) error {
+	var stored bool
+	err = s.inTx(ctx, "config local run", func(ctx context.Context, tx *sql.Tx) error {
+		stored = false // also when a deadlock ended a try
 		err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id,assignment_id,host_id FROM config_catalogs
 			WHERE catalog_id=? AND agent_id=? AND revision>=?`), run.CatalogID, run.AgentID, run.CatalogRevision).
 			Scan(&run.WorkspaceID, &run.AssignmentID, &run.HostID)

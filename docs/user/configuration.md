@@ -6,7 +6,7 @@ The CLI keeps two files side by side. Their location is chosen in this order:
 
 1. `--config PATH`
 2. `MACHINARCHY_CONFIG`
-3. The operating system's user config directory, under `.machinarchy/config.yaml` (for example `~/.config/.machinarchy/config.yaml` on Linux, `~/Library/Application Support/.machinarchy/config.yaml` on macOS)
+3. The operating system's user config directory, under `.machinarchy/config.yaml` (for example `~/.config/.machinarchy/config.yaml` on Linux, `~/Library/Application Support/.machinarchy/config.yaml` on macOS, `%AppData%\.machinarchy\config.yaml` on Windows)
 
 | File | Holds | Mode |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The CLI keeps two files side by side. Their location is chosen in this order:
 
 The credentials file sits next to the config file with `.credentials` before the extension (`cli.yaml` → `cli.credentials.yaml`). `machinarchy config path` prints both paths and `machinarchy config show` prints everything that is saved with every secret replaced by `***`; both are hidden commands for support and scripts.
 
-A credentials file that other users can read is **refused**, not tolerated: the command stops and prints `chmod 600 PATH`. A file that is damaged, too large, or written by a newer CLI also stops the command; the CLI never falls back to something less safe.
+A credentials file that other users can read is **refused**, not tolerated: the command stops and prints `chmod 600 PATH` (on Windows two `icacls` commands). A file that is damaged, too large, or written by a newer CLI also stops the command; the CLI never falls back to something less safe.
 
 A config file in the format of earlier versions (contexts, clusters and users) is not read. The CLI names it, says that its tokens were not copied, and prints the two commands that move it aside and sign in again:
 
@@ -24,6 +24,15 @@ A config file in the format of earlier versions (contexts, clusters and users) i
 mv "$HOME/.config/.machinarchy/config.yaml" "$HOME/.config/.machinarchy/config.yaml.old"
 machinarchy login YOUR-SERVER-URL
 ```
+
+### On Windows
+
+- **Who can read the files.** Windows has no modes such as `0600`. Every file the CLI writes, tokens and exports included, gets an access list of its own that lets in only you and the system, also in a folder that others can read. The credentials file is refused when its list lets in anybody but you, the system and the administrators, or when it is on a disk without such lists (FAT, exFAT). If you choose another place with `--config`, use a folder that only you can change.
+- **A file that is in use.** When another program holds the config or credentials file open, the CLI tries again for about two seconds, then stops with an error. The old file stays as it was.
+- **Commands to copy.** What the CLI prints for your own computer is written for PowerShell; what it prints for a managed host stays a command for Linux. A value with a double quote in it is written for the PowerShell that comes with Windows (5.1). In PowerShell 7 type such a value yourself. PowerShell 5.1 cannot pass on every such value, for example `"a b"`: the command then shows `<VALUE>` in its place and does not run until you fill it in.
+- **Passwords and tokens from a script.** `$env:TOKEN | machinarchy login SERVER --with-token`. PowerShell 5.1 sends letters outside ASCII as `?`, unless you run `$OutputEncoding = New-Object Text.UTF8Encoding $false` first.
+- **Symbols and colours.** Windows Terminal and VS Code show both. An old console shows words such as `OK` for the symbols, and colours if it can. If you pipe the output, `[Console]::OutputEncoding = [Text.Encoding]::UTF8` keeps symbols and names whole.
+- **Not on Windows:** `machinarchy server init`, and Windows as a managed host.
 
 ## Servers
 

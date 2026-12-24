@@ -34,7 +34,7 @@ shellcheck: ## Lint shell scripts under scripts/, .claude/hooks/ and .githooks/
 
 # The platforms release.yml publishes, built the way it builds them, so a change
 # that breaks one fails its pull request and not the release.
-CLI_PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+CLI_PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 build-cli-cross: ## Check that the CLI builds for every released platform (writes nothing)
 	@for platform in $(CLI_PLATFORMS); do \

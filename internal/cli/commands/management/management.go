@@ -15,6 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 )
@@ -356,10 +357,10 @@ func newSecretDelete(f *cli.Factory) *cobra.Command {
 }
 
 func readManagementInput(cmd *cobra.Command, file string) (json.RawMessage, error) {
-	r := cmd.InOrStdin()
+	r := shared.Input(cmd.InOrStdin())
 	if file != "" {
 		// #nosec G304 -- file is an operator-configured configuration file path.
-		f, e := os.Open(file)
+		f, e := os.Open(fsutil.ArgPath(file))
 		if e != nil {
 			return nil, clierr.Usage(e)
 		}
@@ -380,7 +381,7 @@ func readManagementInput(cmd *cobra.Command, file string) (json.RawMessage, erro
 }
 
 func readSecretInput(cmd *cobra.Command) (string, error) {
-	b, e := io.ReadAll(io.LimitReader(cmd.InOrStdin(), (1<<20)+1))
+	b, e := io.ReadAll(io.LimitReader(shared.Input(cmd.InOrStdin()), (1<<20)+1))
 	if e != nil {
 		return "", e
 	}

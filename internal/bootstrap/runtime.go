@@ -278,8 +278,10 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
-	if warning := cfg.HostKeyPolicyWarning(); warning != "" {
-		slog.Warn(warning)
+	for _, warning := range []string{cfg.HostKeyPolicyWarning(), cfg.AuditAnchorWarning()} {
+		if warning != "" {
+			slog.Warn(warning)
+		}
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
 	runtime := &Runtime{requireAllowedCIDRs: cfg.Environment == bootconfig.Production, executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,

@@ -186,4 +186,4 @@ Rule: any later dependency needs an entry in this table with the same three ques
 
 - Version stamping stays (`buildinfo`, `-ldflags`, `release.yml`). `machinarchy --version` prints it.
 - The CLI declares the API generation it speaks. With C-11 the server answers with its version and supported range; without it the CLI treats a response that fails to decode as "incompatible" and says so (`03-ux.md` section 10).
-- Release artefacts: linux and darwin, amd64 and arm64 (today). A Windows build is an open question (Q6); the code already contains Windows-aware branches (`config.go:257`).
+- Release artefacts: linux, darwin and windows, amd64 and arm64. Windows was decided on 2026-12-23 (Q6); its file is not signed.

@@ -221,7 +221,7 @@ func watchConfig[T any](command *cobra.Command, f *cli.Factory, w watched[T], fi
 	if quiet {
 		sink = io.Discard
 	}
-	progress := ui.NewProgress(sink, f.Style(), ui.IsTerminal(f.Streams.ErrOut), f.Now)
+	progress := ui.NewProgress(sink, f.Style(), ui.Redraws(f.Streams.ErrOut), f.Now)
 	last := w.counts(first)
 	progress.Update(last)
 

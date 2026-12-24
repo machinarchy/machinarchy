@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
@@ -118,6 +119,7 @@ func ChooseHostKeyPolicy(p *ui.Prompter, given, how string) (string, error) {
 }
 
 func ReadKeyFile(path string) (string, error) {
+	path = fsutil.ArgPath(path)
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", clierr.Newf(clierr.ExitNotFound, "Check the path of the private key file.", "cannot read the key file %q", sanitize.Line(path))
@@ -140,7 +142,7 @@ func ReadKeyFile(path string) (string, error) {
 }
 
 func ReadLimitedStdin(in io.Reader, what string) (string, error) {
-	data, err := io.ReadAll(io.LimitReader(in, maxKeyFile+1))
+	data, err := io.ReadAll(io.LimitReader(Input(in), maxKeyFile+1))
 	if err != nil {
 		return "", fmt.Errorf("read %s from stdin: %w", what, err)
 	}

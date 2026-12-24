@@ -34,8 +34,10 @@ type Style struct {
 //   - Plain mode turns everything off.
 //   - NO_COLOR (any non-empty value), TERM=dumb or a writer that is not a
 //     terminal turn colour off.
+//   - A console of Windows that knows no escape codes turns colour off.
 //   - A locale that is not UTF-8, or TERM=dumb, turns Unicode off. A pipe with
-//     a UTF-8 locale keeps the symbols: they are text, not escape codes.
+//     a UTF-8 locale keeps the symbols: they are text, not escape codes. Windows
+//     sets no locale, so there the console decides (windowsUnicode).
 func DetectStyle(getenv func(string) string, w io.Writer, plain bool) Style {
 	if plain {
 		return Style{Plain: true}
@@ -44,8 +46,8 @@ func DetectStyle(getenv func(string) string, w io.Writer, plain bool) Style {
 	dumb := getenv("TERM") == "dumb"
 
 	return Style{
-		Color:   getenv("NO_COLOR") == "" && !dumb && IsTerminal(w),
-		Unicode: !dumb && utf8Locale(getenv),
+		Color:   getenv("NO_COLOR") == "" && !dumb && Redraws(w),
+		Unicode: !dumb && unicode(getenv, w),
 	}
 }
 
@@ -57,6 +59,14 @@ func IsTerminal(w io.Writer) bool {
 	}
 
 	return term.IsTerminal(int(file.Fd())) // #nosec G115 -- a file descriptor fits in int
+}
+
+// Redraws reports whether w is an interactive terminal that acts on escape
+// codes, so a line can be coloured and drawn again.
+func Redraws(w io.Writer) bool {
+	file, ok := w.(*os.File)
+
+	return ok && IsTerminal(w) && escapes(file)
 }
 
 // IsTerminalReader reports whether r is an interactive terminal. A character
@@ -91,16 +101,28 @@ func Width(getenv func(string) string, w io.Writer) int {
 	return max(width, 40)
 }
 
-// utf8Locale reports whether the first locale variable that is set names a
-// UTF-8 character set. The order is the POSIX one: LC_ALL, LC_CTYPE, LANG.
-func utf8Locale(getenv func(string) string) bool {
+// unicode reports whether the symbols can be shown on w. The first locale
+// variable that is set decides, by whether it names a UTF-8 character set. The
+// order is the POSIX one: LC_ALL, LC_CTYPE, LANG.
+func unicode(getenv func(string) string, w io.Writer) bool {
 	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
 		if value := strings.ToLower(getenv(name)); value != "" {
 			return strings.Contains(value, "utf-8") || strings.Contains(value, "utf8")
 		}
 	}
 
-	return false
+	return consoleUnicode(getenv, w)
+}
+
+// codePageUTF8 is the number Windows gives UTF-8.
+const codePageUTF8 = 65001
+
+// windowsUnicode decides for Windows. Windows Terminal and the terminal of
+// VS Code have the symbols in their fonts; an old console may not, unless it was
+// set to UTF-8. PowerShell reads what is piped to it in the code page of the
+// console.
+func windowsUnicode(getenv func(string) string, terminal bool, codePage uint32) bool {
+	return codePage == codePageUTF8 || terminal && (getenv("WT_SESSION") != "" || getenv("TERM_PROGRAM") == "vscode")
 }
 
 // Symbol is a status marker.

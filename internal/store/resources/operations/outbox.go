@@ -10,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // HostKeysQuery pages through every Host in (workspace, ID) order for the
@@ -53,78 +54,72 @@ func (s *Store) Claim(ctx context.Context, consumer, owner string, now time.Time
 		limit = 32
 	}
 	now = now.UTC()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin outbox claim: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "outbox claim")
-	query := `SELECT e.event_id, e.event_type, e.schema_version, e.occurred_at, e.producer,
+	return txn.Value(ctx, s.db, s.logger, "outbox claim", func(ctx context.Context, tx *sql.Tx) ([]eventing.ClaimedEvent, error) {
+		query := `SELECT e.event_id, e.event_type, e.schema_version, e.occurred_at, e.producer,
 		e.workspace_id, e.subject_kind, e.subject_id, e.subject_generation, e.subject_revision,
 		e.correlation_id, e.causation_id, e.actor_user_id, e.actor_token_id, e.payload, d.attempts
 		FROM outbox_events e JOIN outbox_deliveries d ON d.event_id = e.event_id
 		WHERE d.consumer_group = ? AND d.delivered_at_ns = 0 AND d.quarantined_at_ns = 0
 		AND d.available_at_ns <= ? AND (d.lease_expires_at_ns <= ? OR d.lease_owner = ?)
 		ORDER BY d.available_at_ns, e.event_id LIMIT ?`
-	if s.dialect == sqldialect.PostgreSQL {
-		query += ` FOR UPDATE OF d SKIP LOCKED`
-	}
-	rows, err := tx.QueryContext(ctx, s.bind(query), consumer, now.UnixNano(), now.UnixNano(), owner, limit)
-	if err != nil {
-		return nil, fmt.Errorf("select pending outbox deliveries: %w", err)
-	}
-	defer func() { sqldialect.CloseRows(rows, s.logger, "query pending outbox deliveries") }()
-
-	events := make([]eventing.ClaimedEvent, 0)
-	for rows.Next() {
-		var event eventing.Envelope
-		var eventID, eventType, subjectKind, subjectID, payload, occurred string
-		var schemaVersion int
-		var actorUser, actorToken sql.NullInt64
-		var attempts int
-		if err := rows.Scan(&eventID, &eventType, &schemaVersion, &occurred, &event.Producer,
-			&event.WorkspaceID, &subjectKind, &subjectID, &event.Subject.Generation, &event.Subject.Revision,
-			&event.CorrelationID, &event.CausationID, &actorUser, &actorToken, &payload, &attempts); err != nil {
-			return nil, fmt.Errorf("scan outbox event: %w", err)
+		if s.dialect == sqldialect.PostgreSQL {
+			query += ` FOR UPDATE OF d SKIP LOCKED`
 		}
-		if schemaVersion < 0 || schemaVersion > int(^uint16(0)) {
-			return nil, fmt.Errorf("schema version %d is out of uint16 range", schemaVersion)
-		}
-		event.ID, event.Type, event.SchemaVersion = resource.ID(eventID), eventType, uint16(schemaVersion)
-		event.Subject.Kind, event.Subject.ID = subjectKind, resource.ID(subjectID)
-		event.Data = []byte(payload)
-		event.OccurredAt, err = time.Parse(time.RFC3339Nano, occurred)
+		rows, err := tx.QueryContext(ctx, s.bind(query), consumer, now.UnixNano(), now.UnixNano(), owner, limit)
 		if err != nil {
-			return nil, fmt.Errorf("parse outbox event timestamp: %w", err)
+			return nil, fmt.Errorf("select pending outbox deliveries: %w", err)
 		}
-		if actorUser.Valid || actorToken.Valid {
-			event.Actor = &eventing.Actor{}
-			if actorUser.Valid {
-				event.Actor.UserID = int(actorUser.Int64)
+		defer func() { sqldialect.CloseRows(rows, s.logger, "query pending outbox deliveries") }()
+
+		events := make([]eventing.ClaimedEvent, 0)
+		for rows.Next() {
+			var event eventing.Envelope
+			var eventID, eventType, subjectKind, subjectID, payload, occurred string
+			var schemaVersion int
+			var actorUser, actorToken sql.NullInt64
+			var attempts int
+			if err := rows.Scan(&eventID, &eventType, &schemaVersion, &occurred, &event.Producer,
+				&event.WorkspaceID, &subjectKind, &subjectID, &event.Subject.Generation, &event.Subject.Revision,
+				&event.CorrelationID, &event.CausationID, &actorUser, &actorToken, &payload, &attempts); err != nil {
+				return nil, fmt.Errorf("scan outbox event: %w", err)
 			}
-			if actorToken.Valid {
-				event.Actor.APITokenID = int(actorToken.Int64)
+			if schemaVersion < 0 || schemaVersion > int(^uint16(0)) {
+				return nil, fmt.Errorf("schema version %d is out of uint16 range", schemaVersion)
 			}
+			event.ID, event.Type, event.SchemaVersion = resource.ID(eventID), eventType, uint16(schemaVersion)
+			event.Subject.Kind, event.Subject.ID = subjectKind, resource.ID(subjectID)
+			event.Data = []byte(payload)
+			event.OccurredAt, err = time.Parse(time.RFC3339Nano, occurred)
+			if err != nil {
+				return nil, fmt.Errorf("parse outbox event timestamp: %w", err)
+			}
+			if actorUser.Valid || actorToken.Valid {
+				event.Actor = &eventing.Actor{}
+				if actorUser.Valid {
+					event.Actor.UserID = int(actorUser.Int64)
+				}
+				if actorToken.Valid {
+					event.Actor.APITokenID = int(actorToken.Int64)
+				}
+			}
+			events = append(events, eventing.ClaimedEvent{Envelope: event, Attempt: attempts + 1})
 		}
-		events = append(events, eventing.ClaimedEvent{Envelope: event, Attempt: attempts + 1})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate pending outbox deliveries: %w", err)
-	}
-	for _, claimed := range events {
-		result, err := tx.ExecContext(ctx, s.bind(`UPDATE outbox_deliveries SET lease_owner = ?, lease_expires_at_ns = ?, attempts = attempts + 1
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("iterate pending outbox deliveries: %w", err)
+		}
+		for _, claimed := range events {
+			result, err := tx.ExecContext(ctx, s.bind(`UPDATE outbox_deliveries SET lease_owner = ?, lease_expires_at_ns = ?, attempts = attempts + 1
 			WHERE event_id = ? AND consumer_group = ? AND delivered_at_ns = 0 AND quarantined_at_ns = 0
 			AND (lease_expires_at_ns <= ? OR lease_owner = ?)`), owner, now.Add(lease).UnixNano(), string(claimed.Envelope.ID), consumer, now.UnixNano(), owner)
-		if err != nil {
-			return nil, fmt.Errorf("lease outbox delivery: %w", err)
+			if err != nil {
+				return nil, fmt.Errorf("lease outbox delivery: %w", err)
+			}
+			if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+				return nil, err
+			}
 		}
-		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
-			return nil, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit outbox claim: %w", err)
-	}
-	return events, nil
+		return events, nil
+	})
 }
 
 func (s *Store) Acknowledge(ctx context.Context, consumer, owner string, id resource.ID, now time.Time) error {

@@ -24,18 +24,12 @@ func (s *Store) SaveHostPackages(ctx context.Context, packages resource.HostPack
 	if err := packages.Validate(time.Now()); err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Host packages: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "save Host packages")
-	if err := s.savePackages(ctx, tx, packages); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Host packages: %w", err)
-	}
-	return nil
+	return s.inTx(ctx, "save Host packages", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.savePackages(ctx, tx, packages); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // savePackages replaces a Host's inventory with a validated, newer one.
@@ -43,6 +37,9 @@ func (s *Store) savePackages(ctx context.Context, tx *sql.Tx, packages resource.
 	truncated := 0
 	if packages.Truncated {
 		truncated = 1
+	}
+	if err := s.core.KeepHosts(ctx, tx, packages.WorkspaceID, packages.HostID); err != nil {
+		return err
 	}
 	// Selecting from managed_hosts drops the inventory of a Host that is gone
 	// or in another workspace. The casts give PostgreSQL the parameter types.

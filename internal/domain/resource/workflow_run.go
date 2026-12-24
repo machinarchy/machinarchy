@@ -496,8 +496,11 @@ type WorkflowRunSummary struct {
 	Hosts           int              `json:"hosts"`
 	TotalFailures   int              `json:"totalFailures"`
 	CreatedByUserID int              `json:"createdByUserId"`
-	CreatedAt       time.Time        `json:"createdAt"`
-	UpdatedAt       time.Time        `json:"updatedAt"`
+	// Actor started or last resumed the run. Like its creator, they cannot
+	// approve it.
+	Actor     ActorRef  `json:"actor"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // WorkflowRunRepository stores runs. Every change of state, and every batch

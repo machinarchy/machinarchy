@@ -24,12 +24,13 @@ export function Approvals() {
   // The bell leads here, so the hosts it also counted are named.
   const hosts = useShell().hosts.filter((h) => hostState(h).needsYou).length;
   const { me } = useShell();
-  const { runs, rollouts, workflows, enforcement, count, forYou } = useWaiting(me.id);
+  const { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, workflowsForYou, workflowsYours, enforcementForYou, forYou } = useWaiting(me.id);
   const [view, setView] = useState<"waiting" | "mine">("waiting");
-  // Runs and rollouts you started wait for someone else; the other kinds list no requester.
+  // What you started or resumed, and enforcement you changed last, waits for someone else.
   const mineRuns = runs.data?.filter((r) => r.createdBy?.userId === me.id) ?? [];
   const mineRollouts = rollouts.data?.filter((r) => r.actor?.userId === me.id) ?? [];
-  const mine = mineRuns.length + mineRollouts.length;
+  const mineEnforcement = enforcement.data?.items.filter((a) => a.updatedBy === me.id) ?? [];
+  const mine = count - forYou;
   const showMine = view === "mine";
   const lists = [runs, rollouts, workflows, enforcement];
   const complete = lists.every((q) => q.data) && !workflows.data?.truncated && !enforcement.data?.truncated;
@@ -139,7 +140,30 @@ export function Approvals() {
             <p className="small muted">Waiting for someone else to approve it.</p>
           </section>
         ))}
-      {!showMine && runs.data?.filter((r) => r.createdBy?.userId !== me.id).map((run) => (
+      {showMine &&
+        workflowsYours.map((run) => (
+          <section key={run.id} className="card note approval" aria-label={`Workflow run ${run.id}`}>
+            <p className="approval-label small">Workflow · your request</p>
+            <p>
+              <span className="mono">{run.id}</span>{" "}
+              <span className="small muted">
+                workflow {visible(run.workflowName)} · started <Ago at={run.createdAt} />
+              </span>
+            </p>
+            <p className="small muted">Waiting for someone else to approve it.</p>
+          </section>
+        ))}
+      {showMine &&
+        mineEnforcement.map((assignment) => (
+          <section key={assignment.id} className="card note approval" aria-label={`Enforcement of ${assignment.name}`}>
+            <p className="approval-label small">Enforcement · your request</p>
+            <p>
+              <span className="mono">{visible(assignment.name)}</span> <span className="small muted">enforcement</span>
+            </p>
+            <p className="small muted">Waiting for someone else to approve it.</p>
+          </section>
+        ))}
+      {!showMine && runsForYou.map((run) => (
         <section key={run.id} className="card needs note approval" aria-label={`Run ${run.id}`}>
           <p className="approval-label small">Run · waiting for you</p>
           <p>
@@ -157,7 +181,7 @@ export function Approvals() {
           </p>
         </section>
       ))}
-      {!showMine && rollouts.data?.filter((r) => r.actor?.userId !== me.id).map((rollout) => (
+      {!showMine && rolloutsForYou.map((rollout) => (
         <section key={rollout.id} className="card needs note approval" aria-label={`Rollout ${rollout.id}`}>
           <p className="approval-label small">Rollout · waiting for you</p>
           <p>
@@ -166,7 +190,7 @@ export function Approvals() {
           <HeldRollout id={rollout.id} decision={rolloutDecision} />
         </section>
       ))}
-      {!showMine && workflows.data?.items.map((run) => (
+      {!showMine && workflowsForYou.map((run) => (
         <section key={run.id} className="card needs note approval" aria-label={`Workflow run ${run.id}`}>
           <p className="approval-label small">Workflow · waiting for you</p>
           <p>
@@ -178,7 +202,7 @@ export function Approvals() {
           <HeldWorkflow id={run.id} decision={workflowDecision} />
         </section>
       ))}
-      {!showMine && enforcement.data?.items.map((assignment) => (
+      {!showMine && enforcementForYou.map((assignment) => (
         <section key={assignment.id} className="card needs note approval" aria-label={`Enforcement of ${assignment.name}`}>
           <p className="approval-label small">Enforcement · waiting for you</p>
           <p>

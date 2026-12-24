@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 )
 
 const secret = "mch_pat_SUPER-SECRET-VALUE-1234567890"
@@ -104,12 +106,7 @@ func TestPutGetDeleteRoundTrip(t *testing.T) {
 		t.Fatalf("deleting an unknown server must succeed: %v", err)
 	}
 
-	if runtime.GOOS != "windows" {
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0o600 {
-			t.Fatalf("mode = %v, %v", info.Mode().Perm(), err)
-		}
-	}
+	testutil.WantPrivate(t, path)
 }
 
 func TestPutRejectsEmptyValues(t *testing.T) {
@@ -126,17 +123,16 @@ func TestPutRejectsEmptyValues(t *testing.T) {
 
 // S-27: a credentials file that other users can read is refused, with the fix.
 func TestLaxPermissionsAreRefused(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("file modes do not apply on Windows")
-	}
 	t.Parallel()
 
 	store, path := newStore(t)
 	if err := store.Put("lab", Credential{Kind: KindToken, Secret: secret}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
+	testutil.LetOthersRead(t, path)
+	fix := "chmod 600 " + path
+	if runtime.GOOS == "windows" {
+		fix = "icacls " + shell.QuotePowerShell(path) + " /inheritance:r /grant:r "
 	}
 
 	for name, call := range map[string]func() error{
@@ -151,7 +147,7 @@ func TestLaxPermissionsAreRefused(t *testing.T) {
 		if code, _ := clierr.Classify(err); code != clierr.ExitUsage {
 			t.Errorf("%s exit code = %d", name, code)
 		}
-		if !strings.Contains(clierr.Hint(err), "chmod 600 "+path) || strings.Contains(err.Error(), secret) || strings.Contains(clierr.Why(err), secret) {
+		if !strings.Contains(clierr.Hint(err), fix) || strings.Contains(err.Error(), secret) || strings.Contains(clierr.Why(err), secret) {
 			t.Errorf("%s: next = %q, error = %q", name, clierr.Hint(err), err)
 		}
 	}

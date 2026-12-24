@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Store) RecordConfigPolicyDecision(ctx context.Context, decision *resource.ConfigPolicyDecision) error {
-	return s.inTx(ctx, "config policy decision", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config policy decision", func(ctx context.Context, tx *sql.Tx) error {
 		return s.insertConfigPolicyDecision(ctx, tx, decision)
 	})
 }

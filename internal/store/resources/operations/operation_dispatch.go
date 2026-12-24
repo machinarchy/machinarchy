@@ -80,27 +80,21 @@ func (s *Store) GetDispatchState(ctx context.Context, workspaceID domain.Workspa
 
 // dispatchTx runs one fenced target write.
 func (s *Store) dispatchTx(ctx context.Context, what string, workspaceID domain.WorkspaceID, operationID resource.ID, write func(*sql.Tx) (sql.Result, error)) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin %s: %w", what, err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, what)
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+	return s.inTx(ctx, what, func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+				return err
+			}
+		}
+		updated, err := write(tx)
+		if err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		if err := s.finishedUnlessUpdated(ctx, tx, updated, workspaceID, operationID); err != nil {
 			return err
 		}
-	}
-	updated, err := write(tx)
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	if err := s.finishedUnlessUpdated(ctx, tx, updated, workspaceID, operationID); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit %s: %w", what, err)
-	}
-	return nil
+		return nil
+	})
 }
 
 // StartTargetDispatch implements resource.DispatchRepository.
@@ -166,36 +160,30 @@ func (s *Store) CompleteTargetAttempt(ctx context.Context, cmd resource.Complete
 	if err != nil {
 		return fmt.Errorf("encrypt Operation target output: %w", err)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation target result: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation target result")
-	// The row is locked by this no-op write, so the attempt cannot change
-	// between the check and the result.
-	matched, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET dispatch_attempt = dispatch_attempt
+	return s.inTx(ctx, "Operation target result", func(ctx context.Context, tx *sql.Tx) error {
+		// The row is locked by this no-op write, so the attempt cannot change
+		// between the check and the result.
+		matched, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET dispatch_attempt = dispatch_attempt
 		WHERE operation_id = ? AND host_id = ? AND dispatch_attempt = ?`), string(operationID), string(hostID), attempt)
-	if err != nil {
-		return fmt.Errorf("check Operation target attempt: %w", err)
-	}
-	if n, err := matched.RowsAffected(); err != nil {
-		return fmt.Errorf("check Operation target attempt: %w", err)
-	} else if n == 0 {
-		var exists int
-		err := tx.QueryRowContext(ctx, s.bind(`SELECT 1 FROM operations WHERE id = ? AND workspace_id = ?`), string(operationID), workspaceID).Scan(&exists)
-		if errors.Is(err, sql.ErrNoRows) {
-			return resource.ErrOperationNotFound
-		}
 		if err != nil {
-			return fmt.Errorf("inspect Operation for target result: %w", err)
+			return fmt.Errorf("check Operation target attempt: %w", err)
 		}
-		return resource.ErrOperationFinished
-	}
-	if err := s.updateTargetTx(ctx, tx, workspaceID, operationID, hostID, state, result, output); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation target result: %w", err)
-	}
-	return nil
+		if n, err := matched.RowsAffected(); err != nil {
+			return fmt.Errorf("check Operation target attempt: %w", err)
+		} else if n == 0 {
+			var exists int
+			err := tx.QueryRowContext(ctx, s.bind(`SELECT 1 FROM operations WHERE id = ? AND workspace_id = ?`), string(operationID), workspaceID).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return resource.ErrOperationNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("inspect Operation for target result: %w", err)
+			}
+			return resource.ErrOperationFinished
+		}
+		if err := s.updateTargetTx(ctx, tx, workspaceID, operationID, hostID, state, result, output); err != nil {
+			return err
+		}
+		return nil
+	})
 }

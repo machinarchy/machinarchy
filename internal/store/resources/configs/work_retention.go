@@ -73,6 +73,10 @@ const (
 		AND NOT EXISTS (SELECT 1 FROM config_rollouts r WHERE r.plan_id = p.id))`
 	// young: o has not ended, or not long enough ago.
 	young = `(o.finished_at IS NULL OR o.finished_at >= ?)`
+	// oRan, nRan: o or n was started. An apply that was rejected, expired or
+	// cancelled before that changed nothing, so it is not the latest apply.
+	oRan = `(o.state <> 'Cancelled' OR o.started_at IS NOT NULL)`
+	nRan = `(n.state <> 'Cancelled' OR n.started_at IS NOT NULL)`
 )
 
 type oldWork struct {
@@ -169,8 +173,10 @@ func (s *Store) findOldWork(ctx context.Context, query, before string, after res
 // its time was up.
 func (s *Store) deleteWorkspaceWork(ctx context.Context, kind resource.WorkKind, workspaceID domain.WorkspaceID, ids []string,
 	before string) (deleted resource.WorkDeletion, handled int, err error) {
-	started := time.Now()
-	err = s.inTx(ctx, "deletion of old work", func(tx *sql.Tx) error {
+	err = s.inTx(ctx, "deletion of old work", func(ctx context.Context, tx *sql.Tx) error {
+		// A try that a deadlock ended deleted nothing.
+		started := time.Now()
+		deleted, handled = resource.WorkDeletion{}, 0
 		d := workDeleter{Store: s, tx: tx, workspaceID: workspaceID, before: before, done: &deleted}
 		for _, id := range ids {
 			if handled > 0 && time.Since(started) > workTime {
@@ -312,18 +318,18 @@ func (d *workDeleter) lockPlan(ctx context.Context, id string) (assignment strin
 }
 
 // hasLatestApply reports whether the plan holds the latest finished apply of
-// its assignment. A plan without an apply answers at once.
+// its assignment. A plan without an apply that ran answers at once.
 func (d *workDeleter) hasLatestApply(ctx context.Context, plan, assignment string) (bool, error) {
 	var newest sql.NullString
 	if err := d.tx.QueryRowContext(ctx, d.bind(`SELECT MAX(o.finished_at) FROM config_apply_operations a
-		JOIN operations o ON o.id=a.operation_id WHERE a.plan_id=?`), plan).Scan(&newest); err != nil {
+		JOIN operations o ON o.id=a.operation_id WHERE a.plan_id=? AND `+oRan), plan).Scan(&newest); err != nil {
 		return false, fmt.Errorf("read the applies of an old plan: %w", err)
 	}
 	if !newest.Valid {
 		return false, nil
 	}
 	return d.holds(ctx, `NOT EXISTS (SELECT 1 FROM config_plans p JOIN config_apply_operations a ON a.plan_id = p.id
-		JOIN operations o ON o.id = a.operation_id WHERE p.workspace_id = ? AND p.assignment_id = ? AND o.finished_at > ?)`,
+		JOIN operations o ON o.id = a.operation_id WHERE p.workspace_id = ? AND p.assignment_id = ? AND o.finished_at > ? AND `+oRan+`)`,
 		d.workspaceID, assignment, newest.String)
 }
 
@@ -351,9 +357,9 @@ func (d *workDeleter) workflowRun(ctx context.Context, id string) error {
 		return err
 	}
 	may, err := d.holds(ctx, `NOT EXISTS (SELECT 1 FROM operations o WHERE o.owner_id = ? AND o.owner_id <> '' AND o.owner_kind = ? AND (`+young+`
-		OR EXISTS (SELECT 1 FROM config_apply_operations a JOIN config_plans p ON p.id = a.plan_id WHERE a.operation_id = o.id
+		OR EXISTS (SELECT 1 FROM config_apply_operations a JOIN config_plans p ON p.id = a.plan_id WHERE a.operation_id = o.id AND `+oRan+`
 			AND NOT EXISTS (SELECT 1 FROM config_plans q JOIN config_apply_operations b ON b.plan_id = q.id JOIN operations n ON n.id = b.operation_id
-				WHERE q.workspace_id = p.workspace_id AND q.assignment_id = p.assignment_id AND n.finished_at > o.finished_at))))`,
+				WHERE q.workspace_id = p.workspace_id AND q.assignment_id = p.assignment_id AND n.finished_at > o.finished_at AND `+nRan+`))))`,
 		id, resource.WorkflowRunOwnerKind, d.before)
 	if err != nil || !may {
 		return err

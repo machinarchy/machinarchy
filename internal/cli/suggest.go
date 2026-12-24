@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 )
 
 var unknownCommand = regexp.MustCompile(`^unknown command "([^"]*)" for "([^"]*)"`)
@@ -62,6 +63,9 @@ func suggestCommand(root *cobra.Command, args []string, err error) error {
 // shellQuote quotes an argument only when it holds characters a shell would
 // treat specially, so the corrected command can be pasted as it is.
 func shellQuote(arg string) string {
+	if shell.PowerShell {
+		return shell.QuotePowerShell(arg)
+	}
 	if arg != "" && !strings.ContainsAny(arg, " \t\n'\"\\$`&|;<>()*?[]{}!#~") {
 		return arg
 	}

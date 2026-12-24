@@ -22,7 +22,7 @@ func (s *Store) CreateConfigPolicy(ctx context.Context, policy *resource.ConfigP
 		first.PolicyID != policy.ID || first.WorkspaceID != policy.WorkspaceID || first.Number != 1 || policy.LatestRevision != 1 {
 		return fmt.Errorf("%w: invalid config policy", resource.ErrInvalidResource)
 	}
-	return s.inTx(ctx, "config policy creation", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config policy creation", func(ctx context.Context, tx *sql.Tx) error {
 		// The workspace row is held until commit, so that concurrent creations
 		// cannot pass the limit together.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE workspaces SET id=id WHERE id=?`), policy.WorkspaceID)
@@ -59,7 +59,7 @@ func (s *Store) PublishConfigPolicyRevision(ctx context.Context, revision *resou
 	if revision == nil || revision.PolicyID.Validate() != nil || revision.Number < 2 {
 		return fmt.Errorf("%w: invalid config policy revision", resource.ErrInvalidResource)
 	}
-	return s.inTx(ctx, "config policy publish", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config policy publish", func(ctx context.Context, tx *sql.Tx) error {
 		var name string
 		err := tx.QueryRowContext(ctx, s.bind(`UPDATE config_policies SET latest_revision=? WHERE workspace_id=? AND id=? AND latest_revision=? RETURNING name`),
 			revision.Number, revision.WorkspaceID, string(revision.PolicyID), revision.Number-1).Scan(&name)
@@ -85,7 +85,7 @@ func (s *Store) PublishConfigPolicyRevision(ctx context.Context, revision *resou
 }
 
 func (s *Store) DeleteConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
-	return s.inTx(ctx, "config policy delete", func(tx *sql.Tx) error {
+	return s.inTx(ctx, "config policy delete", func(ctx context.Context, tx *sql.Tx) error {
 		// Holds the row until commit, so that no revision is published meanwhile.
 		last := resource.ConfigPolicyRevision{WorkspaceID: workspaceID, PolicyID: id}
 		var name string

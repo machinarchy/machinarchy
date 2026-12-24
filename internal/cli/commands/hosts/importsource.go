@@ -121,6 +121,13 @@ func (s *source) noteOnce(format string, args ...any) {
 // add checks one host like an entry of our own formats, and reports whether it
 // can be imported. port "" is 22.
 func (s *source) add(r importRecord, host, port string) bool {
+	// checkImportRecord drops the spaces around a name, but these programs do
+	// not: without them it could be the name of another host in the file.
+	if r.Name != strings.TrimSpace(r.Name) {
+		s.note(r.Where, "%s is left out: its name begins or ends with a space", shorten(strings.TrimSpace(r.Name)))
+
+		return false
+	}
 	r.Address = host
 	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
 		r.Address = "[" + host + "]"

@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil/testutil"
+	"github.com/machinarchy/machinarchy/internal/cli/shell"
 )
 
 func flagSet(t *testing.T, args ...string) *pflag.FlagSet {
@@ -129,7 +131,7 @@ func TestLoadRefusesTheOlderFormat(t *testing.T) {
 			t.Errorf("error = %q, want %q", err, want)
 		}
 	}
-	if !strings.Contains(clierr.Hint(err), "mv \""+path+"\" \""+path+".old\"") || strings.Contains(err.Error()+clierr.Why(err)+clierr.Hint(err), "OLD-TOKEN") {
+	if !strings.Contains(clierr.Hint(err), shell.Move(path, path+".old")) || strings.Contains(err.Error()+clierr.Why(err)+clierr.Hint(err), "OLD-TOKEN") {
 		t.Errorf("next = %q", clierr.Hint(err))
 	}
 }
@@ -169,11 +171,8 @@ func TestSaveServerActivateRemove(t *testing.T) {
 	if server, _ := reloaded.Server("Prod.EU"); server.CAFile != "ca/Prod.EU.pem" || server.Env != "eu" {
 		t.Fatalf("Prod.EU = %+v", server)
 	}
+	testutil.WantPrivate(t, path)
 	if runtime.GOOS != "windows" {
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0o600 {
-			t.Fatalf("mode = %v, %v", info, err)
-		}
 		dir, err := os.Stat(filepath.Dir(path))
 		if err != nil || dir.Mode().Perm() != 0o700 {
 			t.Fatalf("directory mode = %v, %v", dir, err)

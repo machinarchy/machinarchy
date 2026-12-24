@@ -1,6 +1,6 @@
 # ADR-122: For an approval, accounts that one person set up in the last 7 days count as one person
 
-**Status:** Proposed 2026-12-24 (drafted after the owner decided D30).
+**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 148.6 to 148.8). Proposed 2026-12-24, after the owner decided D30.
 **Date:** 2026-12-24
 **Decides:** who may approve while accounts are new (D30, phase M1 of the [product vision](../product/product-vision.md)). The separate approver role of D30 is phase M4 and not part of this ADR
 **Amends:** ADR-066 (§3: a different account is not enough while one of the two is new)
@@ -75,4 +75,6 @@ Accounts that exist at the upgrade have no grants and do not wait. The rule star
 
 ## Open questions
 
-1. Is the wider rule in §1 right, with the cost for a server with one owner? Recommended: yes. Without it, "one person cannot be both" is not true.
+None. Answered on 2026-12-25:
+
+1. Is the wider rule in §1 right, with the cost for a server with one owner? **Yes.** Without it, "one person cannot be both" is not true.

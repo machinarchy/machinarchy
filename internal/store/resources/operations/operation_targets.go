@@ -25,27 +25,21 @@ func (s *Store) UpdateOperationTarget(ctx context.Context, cmd resource.UpdateOp
 	if err != nil {
 		return fmt.Errorf("encrypt Operation target output: %w", err)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation target update: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation target update")
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+	return s.inTx(ctx, "Operation target update", func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+				return err
+			}
+		}
+		if err := s.updateTargetTx(ctx, tx, workspaceID, operationID, hostID, state, result, output); err != nil {
 			return err
 		}
-	}
-	if err := s.updateTargetTx(ctx, tx, workspaceID, operationID, hostID, state, result, output); err != nil {
-		return err
-	}
-	// System-driven progress is not audited (AUDIT/20 F20-05, owner
-	// decision): the audit trail records intents and outcomes, and every
-	// append serializes on the workspace's chain lock. The state is in the
-	// row itself.
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation target update: %w", err)
-	}
-	return nil
+		// System-driven progress is not audited (AUDIT/20 F20-05, owner
+		// decision): the audit trail records intents and outcomes, and every
+		// append serializes on the workspace's chain lock. The state is in the
+		// row itself.
+		return nil
+	})
 }
 
 func validateTargetUpdate(workspaceID domain.WorkspaceID, operationID, hostID resource.ID, state resource.TargetState) error {
@@ -91,34 +85,28 @@ func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID domain.Worksp
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil || attempts < 1 || attempts > resource.MaxRetryAttempts {
 		return fmt.Errorf("%w: workspace, Operation, host and a bounded attempt count are required", resource.ErrInvalidResource)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin Operation target attempt: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "Operation target attempt")
-	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
-		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
-			return err
+	return s.inTx(ctx, "Operation target attempt", func(ctx context.Context, tx *sql.Tx) error {
+		if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
+			if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
+				return err
+			}
 		}
-	}
-	// A further attempt follows the one before it, so a stale caller cannot
-	// count one twice; the dispatch attempt moves with it.
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET attempts = ?,
+		// A further attempt follows the one before it, so a stale caller cannot
+		// count one twice; the dispatch attempt moves with it.
+		updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET attempts = ?,
 		dispatch_attempt = CASE WHEN dispatch_attempt = 0 THEN 0 ELSE ? END
 		WHERE operation_id = ? AND host_id = ? AND state = ? AND dispatch_attempt IN (0, ?, ?)
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND state = ?)`),
-		attempts, attempts, string(operationID), string(hostID), string(resource.TargetRunning), max(attempts-1, 1), max(attempts-1, 1),
-		string(operationID), workspaceID, string(resource.OperationRunning))
-	if err != nil {
-		return fmt.Errorf("record Operation target attempt: %w", err)
-	}
-	if err := sqldialect.RowsAffected(updated, resource.ErrOperationFinished); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation target attempt: %w", err)
-	}
-	return nil
+			attempts, attempts, string(operationID), string(hostID), string(resource.TargetRunning), max(attempts-1, 1), max(attempts-1, 1),
+			string(operationID), workspaceID, string(resource.OperationRunning))
+		if err != nil {
+			return fmt.Errorf("record Operation target attempt: %w", err)
+		}
+		if err := sqldialect.RowsAffected(updated, resource.ErrOperationFinished); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // GetOperationState reads only the Operation state. Polling and per-target
