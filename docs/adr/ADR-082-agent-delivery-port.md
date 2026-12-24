@@ -1,6 +1,6 @@
 # ADR-082: Agent commands are delivered through a port; the database is the default engine
 
-**Status:** Implemented 2026-12-04 (roadmap 43.3); the `NATSUserJWT` protocol field (§5) is gone since protocol module v0.1.3 (checked 2026-12-24 in v0.1.14, the version used here). An [amendment about cancels](#proposed-amendment-2026-12-24-a-cancel-is-not-held-back-by-other-operations) is proposed and not built. Accepted 2026-12-04 (owner, as revised; roadmap 43.2). Proposed in roadmap 43.1
+**Status:** Implemented 2026-12-04 (roadmap 43.3); the `NATSUserJWT` protocol field (§5) is gone since protocol module v0.1.3 (checked 2026-12-24 in v0.1.14, the version used here). An [amendment about cancels](#amendment-2026-12-24-owner-decision-a-cancel-is-not-held-back-by-other-operations) was accepted 2026-12-24 (owner) and is not built yet. Accepted 2026-12-04 (owner, as revised; roadmap 43.2). Proposed in roadmap 43.1
 **Date:** 2026-12-04
 **Amends:** ADR-059 (the `Bus`, its guarantees and the per-agent credential), ADR-062 (what the engine setting means and the NATS production rules), ADR-065 (what CI runs)
 **Consistent with:** ADR-018, ADR-049 (a broker only on measured need), ADR-044 (bounded metric labels), ADR-079 (secret values never enter the database or a broker)
@@ -151,9 +151,9 @@ The three questions were answered yes, as written above.
 - **An agent target is claimed with its command** (amends ADR-074 §3, owner 2026-12-04): one transaction stores the command and moves the target `Pending` → `Running`, with attempt 1 and no lease. Before, the controller committed `Running` first, and a replica killed in between ended the target `dispatch_lost` with nothing ever sent. SSH targets keep commit-then-hand-over.
 - The tables are in baseline version 15.
 
-## Proposed amendment, 2026-12-24: a cancel is not held back by other Operations
+## Amendment, 2026-12-24 (owner decision): a cancel is not held back by other Operations
 
-**Proposed 2026-12-24 (roadmap 128.4b). Not accepted and not built:** until the owner accepts it, everything above holds, and a cancel waits its turn. It would amend §1 (the per-agent order), §2 (claiming the head only) and the pause of §1 for one command type, `operation.cancel`.
+**Accepted 2026-12-24 (owner, as proposed; roadmap 128.4c). Proposed in roadmap 128.4b. Not built yet (128.4d):** until it is, everything above holds, and a cancel waits its turn. It amends §1 (the per-agent order), §2 (claiming the head only) and the pause of §1 for one command type, `operation.cancel`.
 
 ### Why
 
@@ -221,8 +221,10 @@ Two points the implementation must respect:
 - **Withdraw a request that was never sent instead of sending its cancel:** the target could end at once, without the agent. A separate improvement; it does not help work that is already running.
 - **Priority queues in NATS and RabbitMQ:** a second queue per agent, whose order against the first is not guaranteed, so a cancel could overtake its request.
 
-### Question for the owner
+### Owner decision (2026-12-24)
+
+The question was answered yes, as recommended.
 
 May a cancel be sent to an agent before older commands of other Operations, with the `database` engine only and never before its own request, so that creation order no longer holds for cancels?
 
-**Recommendation: yes.** The order protects a cancel from overtaking its request, and that stays. Between different Operations it gives a cancel nothing, and it can cost the cancel itself. If the answer is no, the limit is written in the runbook and nothing is built (roadmap 128.4d is dropped).
+The reason: the order protects a cancel from overtaking its request, and that stays. Between different Operations it gives a cancel nothing, and it can cost the cancel itself.

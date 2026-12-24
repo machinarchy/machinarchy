@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Accepted: a cancel is not held back by other Operations
+
+- **Decided (owner, ADR-082):** the amendment proposed the same day is accepted as written. It is not built yet, so the index lists ADR-082 as partially implemented until it is. No behavior changed.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`.
+
 ## 2026-12-24 — Proposal: a cancel is not held back by other Operations
 
 - **Proposed (ADR-082, not accepted and not built):** with the `database` engine a cancel would be sent before older commands of other Operations to the same agent, never before its own request. Today two commands that an agent with a full disk cannot save are enough to let a later cancel expire unsent. The amendment covers the pause for commands that cannot be prepared, replaced agents, two replicas, the broker engines (order unchanged there), alternatives and risks, and ends with the question for the owner. No behavior changed.
