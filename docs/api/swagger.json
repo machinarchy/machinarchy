@@ -12086,6 +12086,14 @@
         "resource.Condition": {
             "type": "object",
             "properties": {
+                "explanation": {
+                    "description": "Explanation says what Reason means. Only an API answer has it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
                 "lastTransitionTime": {
                     "type": "string"
                 },
@@ -16117,6 +16125,14 @@
             "properties": {
                 "checkedAt": {
                     "type": "string"
+                },
+                "explanation": {
+                    "description": "Explanation says what Reason means when the Host is not ready.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
                 },
                 "hostId": {
                     "type": "string"

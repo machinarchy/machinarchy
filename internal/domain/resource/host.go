@@ -42,6 +42,8 @@ type Condition struct {
 	Message            string          `json:"message,omitempty"`
 	ObservedGeneration uint64          `json:"observedGeneration"`
 	LastTransitionTime time.Time       `json:"lastTransitionTime"`
+	// Explanation says what Reason means. Only an API answer has it.
+	Explanation *Explanation `json:"explanation,omitempty"`
 }
 
 type HostMetadata struct {

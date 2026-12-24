@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Every error code and host reason explains itself (107.1, second part)
+
+- **What:** every error class, every refusal and result code of the agent protocol and every reason of a host condition that is not true has an entry in `internal/domain/resource/explanation_catalogue.go`. Hosts, `hosts check` and runs carry it as `explanation`. The runbook has a generated table of all error codes.
+- **Tests:** a new code without words fails, also one that comes with a new protocol version; the codes the runbook calls uncertain must say `unknown`; every CLI command named must exist with those arguments; the codes in the runbook's hand-written tables must be in the catalogue.
+- **Limits:** plans, applies, drift checks and workflow runs still show the code alone.
+- **Checks:** `go test` for the domain, service, host access, HTTP, CLI and docs packages, `golangci-lint`, `make api-docs`.
+
 ## 2026-12-24 — The ten most common error codes explain themselves (107.1, first part)
 
 - **What:** a run's failed target carries `explanation` beside `errorClass`: what happened, whether the command ran (`yes`, `no`, `unknown`), why, and one next step with its command. The API adds it to an answer and to the run's event stream; it is never stored. Codes do not change.

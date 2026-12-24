@@ -30,11 +30,23 @@ type Explanation struct {
 // ExplainErrorClass explains the error class of a target. A Host may report a
 // class of its own, so one that is not in the catalogue is explained too.
 func ExplainErrorClass(class ErrorClass) Explanation {
+	if same, ok := launchClasses[class]; ok {
+		class = same
+	}
 	if explanation, ok := errorExplanations[class]; ok {
 		return explanation
 	}
 	return Explanation{Summary: "The host reported a problem this server has no explanation for.", Ran: RanUnknown,
 		Why: "The code comes from the host's agent or executor, which may be newer than this server.", Next: lookFirst, Command: showOutput}
+}
+
+// ExplainHostReason explains the reason of a Host condition that is not True.
+func ExplainHostReason(reason, host string) *Explanation {
+	explanation, ok := hostExplanations[reason]
+	if !ok {
+		return nil
+	}
+	return explanation.fill(host, "")
 }
 
 // fill puts the names into the command, quoted for a shell.
@@ -84,6 +96,26 @@ func (o *Operation) Explained() *Operation {
 		result := *target.Result
 		result.Explanation = explanation.fill(target.Spec.DisplayName, o.ID)
 		target.Result = &result
+	}
+	return &out
+}
+
+// Explained returns a copy of the Host whose conditions say what is wrong. A
+// reason that several conditions share is explained once.
+func (h *Host) Explained() *Host {
+	if h == nil {
+		return nil
+	}
+	out := *h
+	out.Status.Conditions = append([]Condition(nil), h.Status.Conditions...)
+	said := map[string]bool{}
+	for i := range out.Status.Conditions {
+		condition := &out.Status.Conditions[i]
+		if condition.Status == ConditionTrue || said[condition.Reason] {
+			continue
+		}
+		condition.Explanation = ExplainHostReason(condition.Reason, h.Metadata.Name)
+		said[condition.Reason] = true
 	}
 	return &out
 }

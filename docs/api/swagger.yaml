@@ -1391,6 +1391,10 @@ definitions:
     type: object
   resource.Condition:
     properties:
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what Reason means. Only an API answer has it.
       lastTransitionTime:
         type: string
       message:
@@ -4309,6 +4313,10 @@ definitions:
     properties:
       checkedAt:
         type: string
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what Reason means when the Host is not ready.
       hostId:
         type: string
       message:

@@ -142,8 +142,24 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 
 // explained adds to a result that holds error codes what they mean.
 func explained(result any) any {
-	if operation, ok := result.(*resource.Operation); ok {
-		return operation.Explained()
+	switch result := result.(type) {
+	case *resource.Operation:
+		return result.Explained()
+	case *resource.Host:
+		return result.Explained()
+	case *service.HostDetail:
+		if result != nil {
+			return &service.HostDetail{Host: *result.Explained(), Facts: result.Facts}
+		}
+	case *resource.Page[resource.Host]:
+		if result != nil {
+			page := *result
+			page.Items = make([]resource.Host, len(result.Items))
+			for i := range result.Items {
+				page.Items[i] = *result.Items[i].Explained()
+			}
+			return &page
+		}
 	}
 	return result
 }

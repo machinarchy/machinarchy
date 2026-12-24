@@ -35,6 +35,8 @@ type HostCheck struct {
 	Reason    string      `json:"reason"`
 	Message   string      `json:"message,omitempty"`
 	CheckedAt time.Time   `json:"checkedAt"`
+	// Explanation says what Reason means when the Host is not ready.
+	Explanation *resource.Explanation `json:"explanation,omitempty"`
 }
 
 // CheckHost verifies a Host now: address policy, host key against the trusted
@@ -74,6 +76,9 @@ func (s *HostService) CheckHost(ctx context.Context, principal domain.Principal,
 		case "Reachable":
 			result.Reachable = condition.Status == resource.ConditionTrue
 		}
+	}
+	if !result.Ready {
+		result.Explanation = resource.ExplainHostReason(result.Reason, host.Metadata.Name)
 	}
 	return result, nil
 }

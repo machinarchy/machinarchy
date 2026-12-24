@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // publishedReasons is the public contract of ADR-064: Host condition reason
@@ -80,6 +82,14 @@ func TestHostReasonNamesAreStable(t *testing.T) {
 	}
 	if len(unpinned) > 0 {
 		t.Errorf("Host reasons emitted but not in publishedReasons (add them here and to docs/operator/runbook.md): %v", unpinned)
+	}
+	// What a condition that is True says needs no words.
+	good := map[string]bool{"AgentConnected": true, "ConfigurationPresent": true, "ExecutorInstalled": true,
+		"Reachable": true, "RootExecutorPresent": true, "SSHVerified": true}
+	for name := range pinned {
+		if !good[name] && resource.ExplainHostReason(name, "web-01") == nil {
+			t.Errorf("Host reason %q has no entry in internal/domain/resource/explanation_catalogue.go", name)
+		}
 	}
 	runbook, err := os.ReadFile("../../docs/operator/runbook.md")
 	if err != nil {
