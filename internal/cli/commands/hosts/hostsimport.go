@@ -34,6 +34,8 @@ type importRecord struct {
 	Env     string
 	Access  string
 	Tags    map[string]string
+	// User is the login that a file of another program names; "" otherwise.
+	User string
 }
 
 // importYAML is the YAML shape: `hosts:` holding a list of entries.
@@ -49,25 +51,34 @@ type importYAML struct {
 
 var importCSVColumns = map[string]bool{"name": true, "address": true, "env": true, "access": true, "tags": true}
 
-// importFormat picks yaml or csv from --format or the file extension.
+// importFormat picks the format from --format or the file name.
 func importFormat(file, flag string) (string, error) {
-	choice := strings.ToLower(strings.TrimSpace(flag))
-	if choice == "" {
-		switch strings.ToLower(filepath.Ext(file)) {
-		case ".yaml", ".yml":
-			choice = "yaml"
-		case ".csv":
-			choice = "csv"
-		}
+	switch strings.ToLower(strings.TrimSpace(flag)) {
+	case formatYAML, "yml":
+		return formatYAML, nil
+	case formatCSV:
+		return formatCSV, nil
+	case formatSSH:
+		return formatSSH, nil
+	case formatAnsible:
+		return formatAnsible, nil
+	case "":
+	default:
+		return "", clierr.Usagef("--format must be yaml, csv, ssh-config or ansible, not %q", sanitize.Line(flag))
 	}
-	switch choice {
-	case "yaml", "yml":
-		return "yaml", nil
-	case "csv":
-		return "csv", nil
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".yaml", ".yml":
+		return formatYAML, nil
+	case ".csv":
+		return formatCSV, nil
+	case ".ini":
+		return formatAnsible, nil
+	}
+	if name := filepath.Base(file); name == "ssh_config" || name == "config" && filepath.Base(filepath.Dir(file)) == ".ssh" {
+		return formatSSH, nil
 	}
 
-	return "", clierr.Usagef("cannot tell whether %q is YAML or CSV; name it .yaml, .yml or .csv, or pass --format yaml|csv", sanitize.Line(file))
+	return "", clierr.Usagef("cannot tell what kind of file %q is; pass --format yaml, csv, ssh-config or ansible", sanitize.Line(file))
 }
 
 // parseHostImport turns the file's bytes into records and checks each one the
@@ -88,12 +99,11 @@ func parseHostImport(data []byte, format string) ([]importRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case len(records) == 0:
+	if len(records) == 0 {
 		return nil, clierr.Usagef("the file lists no hosts")
-	case len(records) > api.MaxHostBatch:
-		return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("the file lists %d hosts; one import takes at most %d", len(records), api.MaxHostBatch),
-			"the server registers hosts in batches of 100", "split the file and import each part")
+	}
+	if err := checkImportSize(len(records)); err != nil {
+		return nil, err
 	}
 
 	var problems []string
@@ -103,23 +113,7 @@ func parseHostImport(data []byte, format string) ([]importRecord, error) {
 		fail := func(err error) {
 			problems = append(problems, fmt.Sprintf("%s: %s", r.Where, sanitize.Line(err.Error())))
 		}
-		if err := validateHostName(r.Name); err != nil {
-			fail(err)
-
-			continue
-		}
-		r.Name = strings.TrimSpace(r.Name)
-		if r.Address == "" {
-			fail(errors.New("the address is empty (hosts reached through an agent are added with 'hosts add NAME --agent')"))
-
-			continue
-		}
-		if r.Address, err = normaliseAddress(r.Address); err != nil {
-			fail(err)
-
-			continue
-		}
-		if err := validateTags(r.Tags, nil); err != nil {
+		if err := checkImportRecord(r); err != nil {
 			fail(err)
 
 			continue
@@ -133,18 +127,29 @@ func parseHostImport(data []byte, format string) ([]importRecord, error) {
 		seen[key] = r.Where
 	}
 	if len(problems) > 0 {
-		const shown = 20
-		more := ""
-		if len(problems) > shown {
-			more = fmt.Sprintf("\n... and %d more", len(problems)-shown)
-			problems = problems[:shown]
-		}
-
-		return nil, clierr.Detailed(clierr.ExitUsage, errors.New("the file has errors; nothing was sent:\n  "+strings.Join(problems, "\n  ")+more),
+		return nil, clierr.Detailed(clierr.ExitUsage, errors.New("the file has errors; nothing was sent:\n  "+strings.Join(firstNotes(problems), "\n  ")),
 			"every entry is checked before anything is sent", "")
 	}
 
 	return records, nil
+}
+
+// checkImportRecord checks an entry the way `hosts add` checks its arguments,
+// and completes its address.
+func checkImportRecord(r *importRecord) error {
+	if err := validateHostName(r.Name); err != nil {
+		return err
+	}
+	r.Name = strings.TrimSpace(r.Name)
+	if r.Address == "" {
+		return errors.New("the address is empty (hosts reached through an agent are added with 'hosts add NAME --agent')")
+	}
+	var err error
+	if r.Address, err = normaliseAddress(r.Address); err != nil {
+		return err
+	}
+
+	return validateTags(r.Tags, nil)
 }
 
 func parseImportYAML(data []byte) ([]importRecord, error) {
@@ -246,6 +251,7 @@ func parseCSVTags(cell string) (map[string]string, error) {
 
 type hostsImportOptions struct {
 	format      string
+	access      string
 	skipInvalid bool
 }
 
@@ -253,22 +259,27 @@ func newHostsImportCommand(f *cli.Factory) *cobra.Command {
 	var o hostsImportOptions
 	command := &cobra.Command{
 		Use:   "import FILE",
-		Short: "Register many SSH hosts from a YAML or CSV file (owner only)",
+		Short: "Register many SSH hosts from a file, ~/.ssh/config or an Ansible inventory (owner only)",
 		Long: "Reads up to 100 hosts from FILE (use - for standard input), checks them, asks the server to validate them and shows what would\n" +
 			"happen. Only then, after you confirm (or with --yes), are the hosts registered. Nothing is written before that.\n" +
 			"With --dry-run it stops after the check. The import only adds: a name that already exists is reported and left as it is. It runs\n" +
 			"no commands and trusts no SSH key; approve keys afterwards with 'hosts trust --all-pending'.\n\n" +
 			"YAML: a 'hosts:' list of entries with name, address and optionally env, access (an access entry name) and tags.\n" +
 			"CSV: a header row with name, address and optionally env, access, tags (tags as k=v;k2=v2).\n" +
+			"ssh-config: the Host entries of an OpenSSH configuration such as ~/.ssh/config, with HostName, Port and User.\n" +
+			"ansible: a plain inventory, INI or YAML; a host of the group web gets the tag group-web=true.\n" +
+			"These two can hold more than a host needs: the command says what it leaves out. It reads no private key and runs nothing.\n\n" +
 			"An entry without env goes to the active env. If the check finds a problem the import stops, unless --skip-invalid.",
-		Example: "  machinarchy hosts import fleet.yaml --dry-run\n  machinarchy hosts import fleet.csv --yes\n  cat fleet.yaml | machinarchy hosts import - --format yaml --yes",
-		Args:    cobra.ExactArgs(1),
+		Example: "  machinarchy hosts import fleet.yaml --dry-run\n  machinarchy hosts import fleet.csv --yes\n" +
+			"  machinarchy hosts import ~/.ssh/config --access deploy\n  machinarchy hosts import inventory.ini\n  cat fleet.yaml | machinarchy hosts import - --format yaml --yes",
+		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			return runHostsImport(command, f, args[0], o)
 		},
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
 	}
-	command.Flags().StringVar(&o.format, "format", "", "yaml or csv (default: from the file name)")
+	command.Flags().StringVar(&o.format, "format", "", "yaml, csv, ssh-config or ansible (default: from the file name)")
+	command.Flags().StringVar(&o.access, "access", "", "Access entry for every host that names none")
 	command.Flags().BoolVar(&o.skipInvalid, "skip-invalid", false, "Register the hosts that pass the check and skip the others")
 
 	return command
@@ -307,16 +318,21 @@ func runHostsImport(command *cobra.Command, f *cli.Factory, file string, o hosts
 	if err != nil {
 		return err
 	}
-	records, err := parseHostImport(data, format)
+	src, err := parseImport(data, format, file)
 	if err != nil {
 		return err
 	}
+	records, foreign := src.records, isForeign(format)
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
 	}
 	client, err := f.NewAPIClient(command.Context())
 	if err != nil {
+		return err
+	}
+	src.explain(command.ErrOrStderr())
+	if err := chooseImportAccess(command, f, client, records, o.access, foreign); err != nil {
 		return err
 	}
 	inputs, err := resolveImport(command, f, client, records)
@@ -339,27 +355,16 @@ func runHostsImport(command *cobra.Command, f *cli.Factory, file string, o hosts
 
 		return err
 	}
-	if printer.Format() == output.FormatTable {
-		errPrinter, err := output.NewPrinter(command.ErrOrStderr(), output.FormatTable, output.Options{})
-		if err != nil {
-			return err
-		}
-		if err := renderImport(errPrinter, records, preview); err != nil {
-			return err
-		}
+	if err := showPreview(command, printer, records, preview); err != nil {
+		return err
 	}
-
-	var apply []api.HostInput
-	var applied []importRecord
-	for i, outcome := range preview.Results {
-		if outcome.Status == "valid" {
-			apply = append(apply, inputs[i])
-			applied = append(applied, records[i])
-		}
+	apply, applied, known := passed(inputs, records, preview, foreign)
+	if known == len(records) {
+		return nothingToAdd(command, printer, records, preview)
 	}
-	if skipped := len(records) - len(apply); skipped > 0 && !o.skipInvalid {
+	if skipped := len(records) - len(apply) - known; skipped > 0 && !o.skipInvalid {
 		return clierr.Detailed(clierr.ExitFailure, fmt.Errorf("%d of %d hosts did not pass the check; nothing was written", skipped, len(records)),
-			"fix the entries above, or skip them", "machinarchy hosts import "+file+" --skip-invalid")
+			"fix the entries above, or skip them", importCommand(file, o)+" --skip-invalid")
 	}
 	if len(apply) == 0 {
 		return clierr.Newf(clierr.ExitFailure, "", "no host passed the check; nothing was written")
@@ -392,6 +397,74 @@ func runHostsImport(command *cobra.Command, f *cli.Factory, file string, o hosts
 	}
 
 	return nil
+}
+
+// showPreview prints the check on stderr: stdout is for the result.
+func showPreview(command *cobra.Command, printer *output.Printer, records []importRecord, preview *api.HostBatchResult) error {
+	if printer.Format() != output.FormatTable {
+		return nil
+	}
+	errPrinter, err := output.NewPrinter(command.ErrOrStderr(), output.FormatTable, output.Options{})
+	if err != nil {
+		return err
+	}
+
+	return renderImport(errPrinter, records, preview)
+}
+
+// passed returns what the server would add, and how many hosts of a file of ssh
+// or Ansible it knows already: these files grow and are imported again.
+func passed(inputs []api.HostInput, records []importRecord, preview *api.HostBatchResult, foreign bool) (apply []api.HostInput, applied []importRecord, known int) {
+	for i, outcome := range preview.Results {
+		switch {
+		case outcome.Status == "valid":
+			apply = append(apply, inputs[i])
+			applied = append(applied, records[i])
+		case foreign && outcome.Status == "conflict":
+			known++
+		}
+	}
+
+	return apply, applied, known
+}
+
+func nothingToAdd(command *cobra.Command, printer *output.Printer, records []importRecord, preview *api.HostBatchResult) error {
+	if printer.Format() != output.FormatTable { // the table was shown before
+		if err := renderImport(printer, records, preview); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(command.ErrOrStderr(), "Nothing to add: every host of the file that can be imported (%d) is registered already.\n", len(records))
+
+	return err
+}
+
+func isForeign(format string) bool { return format == formatSSH || format == formatAnsible }
+
+func parseImport(data []byte, format, file string) (source, error) {
+	if !isForeign(format) {
+		records, err := parseHostImport(data, format)
+
+		return source{records: records}, err
+	}
+	if file == "-" {
+		file = ""
+	}
+
+	return parseForeignImport(data, format, file)
+}
+
+// importCommand repeats the command of the person.
+func importCommand(file string, o hostsImportOptions) string {
+	text := "machinarchy hosts import " + shared.ShellQuote(file)
+	if o.format != "" {
+		text += " --format " + shared.ShellQuote(o.format)
+	}
+	if o.access != "" {
+		text += " --access " + shared.ShellQuote(o.access)
+	}
+
+	return text
 }
 
 // importAPIError explains the whole-request refusals.

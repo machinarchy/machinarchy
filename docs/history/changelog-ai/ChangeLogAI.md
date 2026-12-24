@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `hosts import` reads `~/.ssh/config` and Ansible inventories
+
+- **Added:** `machinarchy hosts import --format ssh-config|ansible` (`internal/cli/commands/hosts`), with the preview, server check and 100-host limit of the YAML and CSV import. It says what it leaves out and why: patterns, `Match`, jump hosts, templates, vault values, connections other than SSH. Groups of Ansible become tags (`group-web=true`). `--access NAME` works for all formats; without it a terminal asks once for each login of an ssh or Ansible file. A second import of such a file adds nothing and says so.
+- **Why:** a new user has this list already and had to type it again.
+- **Security:** it only reads files: no dynamic inventory is run, private keys are refused also as an `Include`, and `Include` stays in the folder of the file. Passwords are never printed or sent, and an error names the line without repeating it. Names, groups, ranges, includes and YAML references have limits.
+- **Checks:** `go test` on `internal/cli/...`, `docs`, `cmd/machinarchy` and `internal`; two new fuzz targets, 30 seconds each, and `make fuzz` with 3 seconds for each target. `golangci-lint`, `gosec`, `make vuln`, `make smoke` and builds for Linux and Windows passed. Tried with made-up files against a server in Docker: ssh, the same file again, and an INI inventory with a password. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** a real `~/.ssh/config`, and a large real inventory.
+
 ## 2026-12-24 — `machinarchy server init --advanced` and `--file`
 
 - **Added:** the two other ways of ADR-120. `--advanced` asks group by group (HTTPS or port, owner, hosts, commands, approvals, database, agents, mail, logs and metrics, secrets) and can save the answers as `server.yaml`. `--file server.yaml` asks nothing and takes every setting of the server. New are a certificate or proxy of your own, an existing PostgreSQL with its own authority, and ports for agents and metrics.
