@@ -326,6 +326,13 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 		g.metrics.renewals.WithLabelValues("invalid").Inc()
 		return nil, err
 	}
+	// Judged before allow, so a replayed message does not use up the limit of
+	// the agent it was taken from.
+	if !withinClockSkew(request.SentAt) {
+		g.metrics.renewals.WithLabelValues("clock").Inc()
+		g.logger.Warn("agent lease renewal refused: replayed, or the host's clock is wrong", "agent_id", request.AgentID, "sent_at", request.SentAt)
+		return nil, ErrNotAuthorized
+	}
 	if allow != nil && !allow(request.AgentID) {
 		g.metrics.renewals.WithLabelValues("limited").Inc()
 		return nil, ErrRateLimited

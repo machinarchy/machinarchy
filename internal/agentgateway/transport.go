@@ -29,10 +29,18 @@ func (g *Gateway) Register(ctx context.Context, data []byte, cert ClientCert, re
 }
 
 // Renew handles a signed lease renewal, with the same results as Register.
+// ErrNotAuthorized also reports a renewal sent outside the allowed clock skew.
 // allow, when set, is asked once the agent is authenticated and before the
 // lease is renewed; false yields ErrRateLimited.
 func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert, allow func(agentID string) bool) ([]byte, error) {
 	return g.handleRenew(ctx, data, cert, allow)
+}
+
+// withinClockSkew reports whether a signed request dated sentAt is recent
+// enough to be the agent's own and not a captured one sent again.
+func withinClockSkew(sentAt time.Time) bool {
+	d := time.Since(sentAt)
+	return d <= agentv1.MaxClockSkew && d >= -agentv1.MaxClockSkew
 }
 
 // liveAgent returns the agent when it is enrolled, not revoked and holds an
@@ -82,8 +90,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, g.keyFor(ctx), &request); err != nil {
 		return "", ErrNotAuthorized
 	}
-	now := time.Now()
-	if d := now.Sub(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {
+	if !withinClockSkew(request.SentAt) {
 		return "", ErrNotAuthorized
 	}
 	agent, err := g.liveAgent(ctx, request.AgentID)

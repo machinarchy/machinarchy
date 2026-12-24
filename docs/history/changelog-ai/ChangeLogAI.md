@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — An old lease renewal is refused
+
+- **Fixed (agent gateway):** a captured lease renewal could be sent again at any time later and kept the lease of an agent alive that was gone, with the version it had then (finding G4 of the check of 2026-12-23). A renewal must now be sent within 2 minutes of the server's time, the rule that opening a command stream and asking for secrets already had. It is refused before it counts against the agent's own rate limit, logged with the agent ID, and counted as `lease_renewals_total{outcome="clock"}`. No migration, no change of the protocol.
+- **Changed:** an agent on a host whose clock is more than 2 minutes off now shows as not connected and its results are not stored; before, it looked connected but got no commands. It retries and goes on once the clock is right. A revoked agent with such a clock no longer learns that it is revoked. See the upgrade notes.
+- **Known limit:** within the 2 minutes a captured renewal still works, as a retry after a lost answer does.
+- **Affects:** `internal/agentgateway/` (`gateway.go`, `transport.go`, `secrets.go`), `docs/operator/` (upgrade notes, runbook, observability, agents, threat model), ADR-059.
+- **Checks:** the new gateway and gRPC tests failed first (the old renewal got a new lease). `go test -race` on the agent gateway, gRPC and Control Manager packages and the agent, gateway, catalog, lease and delivery tests of bootstrap; golangci-lint on the agent gateway and gRPC packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. Not tried with a real agent; that it retries was read in its code. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — A replaced agent stores nothing more for its old host
 
 - **Fixed (agent gateway, Control Manager):** after a host was enrolled with another agent, the old agent could still store local runs and catalog answers for it, and a `catalog.install` queued before was still sent to it with the host's configuration (finding G3 of the check of 2026-12-23). Local runs and answers now need the current binding of an agent that is not revoked, checked with a lock in the transaction that writes them. Such an install is not sent and leaves the queue at the next sweep. `catalog.remove` still goes to the old agent. No migration, no change of the protocol.

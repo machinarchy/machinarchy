@@ -395,6 +395,21 @@ func TestRegisterRenewStreamAndResult(t *testing.T) {
 	}
 }
 
+// A renewal shares its form with the request that opens a stream, and so its
+// clock rule. The agent dates each retry anew, so a refusal is not final.
+func TestOldRenewalIsRefused(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.mustRegister(2, "web-01")
+	if _, err := e.unary("Renew", a.openRequest(a.leaseID, time.Now().Add(-time.Hour))); code(err) != codes.Unauthenticated {
+		t.Fatalf("old renewal = %v, want Unauthenticated", err)
+	}
+	// The lease the agent holds still works, and so does its next renewal.
+	e.mustOpen(a)
+	if _, err := e.unary("Renew", a.openRequest(a.leaseID, time.Now())); err != nil {
+		t.Fatalf("renewal after a refused one: %v", err)
+	}
+}
+
 func TestOfflineQueueIsDeliveredOnReconnectAndUnackedIsRedelivered(t *testing.T) {
 	e := newEnv(t, nil)
 	a := e.mustRegister(2, "web-01")

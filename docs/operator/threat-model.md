@@ -126,6 +126,8 @@ The agent gRPC listener reads a message before it knows who sent it, so it bound
 
 Connections are limited to 10000, 1000 per address; an idle one costs under 80 KiB (under 800 MiB in all), a TLS handshake has 20 seconds and a connection without a call is closed after 5 minutes.
 
+A lease renewal is accepted only when the agent sent it within 2 minutes of the server's time, like the request that opens a stream. A captured renewal can still be sent again within those 2 minutes: it extends the lease once more and gives the sender neither commands nor secrets, but the agent's next stream is refused until its own next renewal. Capturing one needs a listener without TLS, or a proxy that reads the traffic; with client certificates required it cannot be sent again without the agent's key.
+
 Residual risks: the limits protect memory, not availability. A caller with four addresses can take every place by leaving calls unfinished, and with ten every connection, so agents cannot renew, send results or fetch secrets while it keeps them. Each new connection buys a caller ten more checks (a signature and a lookup of the agent), for the price of a TLS handshake. Results are sent again, but a refused secrets request is not: the items that need one fail as `secret_unavailable`; watch `machinarchy_agent_gateway_grpc_refused_total`. Agents that share an address with the caller share its places and connections. Behind a proxy that puts several callers on one connection they share its rate limit too: junk calls through it then block them. Let the proxy pass TLS through, or limit callers there. Restrict who can reach the listener.
 
 ## Member administration
