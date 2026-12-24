@@ -37,6 +37,9 @@ var (
 	ErrMailNotConfigured = errors.New("email delivery is not configured")
 	// ErrMailFailed is returned when the invitation email could not be sent.
 	ErrMailFailed = errors.New("invitation email could not be sent")
+	// ErrMailUnconfirmed is returned when the mail server took the whole
+	// invitation email but its answer was lost. The invitation stays valid.
+	ErrMailUnconfirmed = errors.New("invitation email may have been sent")
 )
 
 // Invitation is a pending invitation. It never carries the token.

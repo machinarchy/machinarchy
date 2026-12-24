@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An invitation whose email arrived still works (147.10)
+
+- **Fixed:** when the mail server took an invitation but its answer got lost, the server reported a failure and deleted the invitation, so the link in the email did not work. The invitation now stays, and the answer is 502 with the new code `mail_unconfirmed`: the mail may have been sent. A mail that was clearly refused still removes the invitation, as before.
+- **Fixed:** sending has at most 30 seconds and at most four fifths of the time left for the request, so there is time to answer and to clean up.
+- **Affects:** `internal/mailer/`, `internal/service/invitation_service.go`, `internal/domain/invitation.go`, `internal/transport/http/v1/members/`, `docs/user/commands.md`, `docs/api/`.
+- **Checks:** the new tests failed first. Passed: `go test -race` on the mailer, the services and the members handlers; `golangci-lint`; `make api-docs` and `make api-compat`. Security review by reading the diff: no finding. Not tried with a real mail server.
+
 ## 2026-12-25 — An agent hears "try again" when the database is down (147.16)
 
 - **Fixed (agent gateway):** when the database did not answer, an agent was told that it is not authorized. Renewals, results, secret requests and command streams now answer `Unavailable`, also a stream that is already open. No detail of the database is in the answer; the server logs it.

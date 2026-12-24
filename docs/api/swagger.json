@@ -10701,7 +10701,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501.",
+                "description": "Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501. After a 502 with the code mail_unconfirmed the mail may have been sent and the invitation stays valid; after any other error there is no invitation.",
                 "consumes": [
                     "application/json"
                 ],
