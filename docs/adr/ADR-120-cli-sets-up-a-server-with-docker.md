@@ -1,6 +1,6 @@
 # ADR-120: The CLI can set up a server on this computer with Docker
 
-**Status:** Proposed 2026-12-24 (Claude, for the owner to decide).
+**Status:** Accepted 2026-12-24 (owner).
 **Date:** 2026-12-24
 **Decides:** whether `machinarchy server init` exists, what it may start, and what the server it makes looks like
 **Amends:** ADR-035 (one command group may start a local program and write server files; everything else stays a client of the HTTP API)
@@ -111,12 +111,12 @@ On 2026-12-24, on macOS with Compose 5.7.1:
 - **Secrets as `file:`:** the usual form, but on Linux the files would have to be readable by others or owned by user 65532.
 - **A server binary without Docker:** none is published, and each system would need its own service setup.
 
-## Open questions
+## Owner decisions
 
-For the owner, with the proposed answer first:
+2026-12-24, all as proposed:
 
-1. May the CLI start `docker` as in §2? **Yes.**
-2. `production` for "only this computer" too, with the cookie rule of §4? **Yes.** Without the rule, people with Safari cannot stay signed in; the other ways out are under the alternatives.
-3. Caddy as the proxy? **Yes**: it gets public certificates and makes its own authority without a second program.
-4. Will `machinarchy-monolith` be made public? **Yes**; without it, `init` cannot work for new people.
-5. Windows later? **Yes**, once somebody can test it there.
+1. The CLI may start `docker` as in §2.
+2. "Only this computer" uses `production` too, with the cookie rule of §4.
+3. Caddy is the proxy.
+4. `machinarchy-monolith` will be made public. The owner does this on GitHub, before the easy way is released.
+5. Windows comes later, once somebody can test it there.

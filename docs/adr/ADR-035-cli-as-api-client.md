@@ -2,7 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 9 was authorized
 **Date:** 2026-11-11
-**Amended by:** [ADR-120](ADR-120-cli-sets-up-a-server-with-docker.md) (proposed 2026-12-24, not in force until accepted): `server init` may start `docker` and write server files
+**Amended by:** [ADR-120](ADR-120-cli-sets-up-a-server-with-docker.md) (2026-12-24): `server init` may start `docker` and write server files
 
 ## Context
 
