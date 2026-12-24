@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -27,8 +30,8 @@ type PrepareInput struct {
 	// Profile is the Access Profile whose login has sudo. It is used for this
 	// task only and is not the Host's own profile.
 	Profile ID `json:"profile"`
-	// Allow replaces the root executor's allow list. It must be given, empty
-	// to allow nothing, unless Remove is set.
+	// Allow replaces the root executor's allow list with these task names. It
+	// must be given, empty to allow nothing, unless Remove is set.
 	Allow []string `json:"allow"`
 	// Remove uninstalls the root executor.
 	Remove bool `json:"remove,omitempty"`
@@ -74,6 +77,9 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 	}
 	for _, name := range input.Allow {
 		if !validTaskName(name) || name == TaskExecutorPrepare {
+			if err := refuseConfigNames([]string{name}); err != nil {
+				return PrepareInput{}, err
+			}
 			return invalid("allow list holds something that is not a task name")
 		}
 	}
@@ -81,6 +87,19 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 	slices.Sort(input.Allow)
 	input.Allow = slices.Compact(input.Allow)
 	return input, nil
+}
+
+// refuseConfigNames refuses an allow list with a configuration task: a Host
+// allows those per item, so the name alone would allow nothing (ADR-121 §4).
+func refuseConfigNames(allow []string) error {
+	for _, line := range allow {
+		name, _, _ := strings.Cut(line, " ")
+		if name == agentv1.TaskConfigObserve || name == agentv1.TaskConfigApply {
+			return fmt.Errorf("%w: %s cannot allow %s: a host allows it for each item, with lines of its own; add those that `machinarchy assignments allow-list NAME` prints on the host",
+				ErrInvalidResource, TaskExecutorPrepare, name)
+		}
+	}
+	return nil
 }
 
 // ExecutorPrepareAuditor records what is about to be written to a Host as

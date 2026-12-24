@@ -29,6 +29,8 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 			"It logs in once with --access, a separate access entry whose login can run sudo without a password,\n" +
 			"and lets each host's normal login use the service.\n" +
 			"--allow replaces the list of tasks the service may run; --allow '' allows nothing.\n" +
+			"It takes no config.observe or config.apply: a host allows those for each item, with lines that\n" +
+			"machinarchy assignments allow-list prints and that you add on the host after each hosts prepare.\n" +
 			"exec.run and executor.upgrade give whoever holds the controller signing key full root.\n" +
 			"Nothing runs until another owner approves it: machinarchy run ID --approve.",
 		Example: "  machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe\n" +
@@ -43,6 +45,10 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 			case remove == command.Flags().Changed("allow"):
 				return clierr.Usagef("give either --allow or --remove")
 			}
+			tasks, err := prepareTasks(allow)
+			if err != nil {
+				return err
+			}
 			client, err := f.NewAPIClient(command.Context())
 			if err != nil {
 				return err
@@ -55,12 +61,7 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 				Profile string   `json:"profile"`
 				Allow   []string `json:"allow"`
 				Remove  bool     `json:"remove,omitempty"`
-			}{Profile: profileID, Allow: []string{}, Remove: remove}
-			for _, name := range allow {
-				if name = strings.TrimSpace(name); name != "" {
-					input.Allow = append(input.Allow, name)
-				}
-			}
+			}{Profile: profileID, Allow: tasks, Remove: remove}
 			raw, err := json.Marshal(input)
 			if err != nil {
 				return fmt.Errorf("encode the task input: %w", err)
@@ -91,4 +92,22 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().BoolVar(&remove, "remove", false, "Uninstall the root executor")
 
 	return command
+}
+
+// prepareTasks reads --allow. A configuration task is allowed for each item, so
+// its name alone would allow nothing on the host; the server refuses it too.
+func prepareTasks(allow []string) ([]string, error) {
+	tasks := []string{}
+	for _, name := range allow {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		if task, _, _ := strings.Cut(name, " "); task == "config.observe" || task == "config.apply" {
+			return nil, clierr.Newf(clierr.ExitUsage, "machinarchy assignments allow-list NAME",
+				"--allow cannot take %s: a host allows it for each item, with lines you add there after hosts prepare", task)
+		}
+		tasks = append(tasks, name)
+	}
+
+	return tasks, nil
 }

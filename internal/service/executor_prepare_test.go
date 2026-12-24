@@ -57,6 +57,12 @@ func TestExecutorPrepareSubmission(t *testing.T) {
 		t.Errorf("schedule: %v", err)
 	}
 
+	bare := request(sudo.ID)
+	bare.Task.Input = json.RawMessage(strings.Replace(string(bare.Task.Input), "executor.probe", "config.apply", 1))
+	if _, err := f.service.SubmitOperation(ctx, f.owner, hosts, bare); !errors.Is(err, resource.ErrInvalidResource) || !strings.Contains(err.Error(), "for each item") {
+		t.Errorf("a configuration task by name: %v", err)
+	}
+
 	// The default policy requires no approval for anything else.
 	op, err := f.service.SubmitOperation(ctx, f.owner, hosts, request(sudo.ID))
 	if err != nil {

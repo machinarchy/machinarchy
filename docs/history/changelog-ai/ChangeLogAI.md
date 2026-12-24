@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `hosts prepare` refuses names that would allow nothing (M2, second part)
+
+- **What:** `hosts prepare --allow config.apply` (or `config.observe`) is refused by the CLI before anything is sent, and by the server for every submission of `executor.prepare`. The message says that a host allows these for each item and names `assignments allow-list`.
+- **Why:** the name was accepted, a second owner approved it, and the host still refused every configuration.
+- **Kept:** an input stored before this rule still reads, so a run that waits for approval, or was approved, is not lost.
+- **Affects:** `internal/domain/resource/{prepare,task}.go`, `internal/cli/commands/hosts/hostsprepare.go`, `docs/`. See the [upgrade notes](../../operator/upgrade-notes.md).
+- **Checks:** on Linux, for both parts together: `go test ./...`; service, bootstrap and store on PostgreSQL 16; `-race` for the domain, service, dispatch, secrets, HTTP and CLI packages; all of `test/e2e` except RabbitMQ; `golangci-lint`. The new tests failed before the fix. Not run: HA, and an upgrade with a real waiting run (a unit test covers the stored input).
+
 ## 2026-12-24 — `assignments allow-list` prints what a host must allow (M2, first part)
 
 - **What:** `machinarchy assignments allow-list NAME` prints the lines the hosts of an assignment need in `/etc/machinarchy/executor/allow`, one per task and item, and the group lines of `user` items. `GET /api/v1/managed/config-assignments/{id}/allow-list` gives the same to readers. A plan or apply that a host refuses names the command, and so does the explanation of `task_not_allowed_on_host`.

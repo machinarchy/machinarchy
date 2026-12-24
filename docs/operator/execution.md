@@ -230,7 +230,8 @@ privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
 (`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
 `machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
-`hosts prepare` cannot write such lines and replaces the list on every run.
+`hosts prepare` cannot write such lines, refuses the bare names `config.observe`
+and `config.apply`, and replaces the list on every run: add the lines after it.
 
 #### Preparing an SSH host
 
