@@ -5,6 +5,7 @@
 **Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): one approval per change
 **Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §3: approval rules apply per task
 **Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): one approval may cover Operations created later
+**Amended by:** [ADR-122](ADR-122-accounts-one-person-set-up-count-as-one.md) (proposed 2026-12-24): §3: a different account is not enough while one of the two is new
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
 ## Context

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — ADR-122 is proposed: accounts one person set up count as one
+
+- **What:** ADR-122 says how the 7-day wait of D30 works, before any code of M1. It is wider than D30 as worded: read word for word, an owner could still add an operator, ask as that operator and approve as themselves.
+- **Waits for the owner:** whether the wider rule is right, although it makes a server with one owner wait a week for a new operator's changes.
+- **Affects:** `docs/adr/` (ADR-122, ADR-066, index), `docs/product/product-vision.md`. No code changed.
+- **Checks:** `go test ./docs/...`; the four approval places and every write to a membership were read in the code.
+
 ## 2026-12-24 — `hosts prepare` refuses names that would allow nothing (M2, second part)
 
 - **What:** `hosts prepare --allow config.apply` (or `config.observe`) is refused by the CLI before anything is sent, and by the server for every submission of `executor.prepare`. The message says that a host allows these for each item and names `assignments allow-list`.
