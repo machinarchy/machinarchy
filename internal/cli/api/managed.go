@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -156,135 +155,6 @@ type TargetSet struct {
 	Groups []string `json:"groups,omitempty" yaml:"groups,omitempty"`
 }
 
-// RetrySpec bounds the attempts on each host of an attached run.
-type RetrySpec struct {
-	MaxAttempts    int `json:"maxAttempts" yaml:"maxAttempts"`
-	BackoffSeconds int `json:"backoffSeconds" yaml:"backoffSeconds"`
-}
-
-// OperationInput submits a task on a rule, bound to a previewed target set.
-type OperationInput struct {
-	Targets           TargetRule `json:"targets"`
-	ExpectTargetsHash string     `json:"expectTargetsHash,omitempty"`
-	// Template is sent in place of a task; Work then holds no task.
-	Template *TemplateRun `json:"template,omitempty"`
-	Work
-	// RetryOf is the run this one retries. A server that predates it refuses
-	// the unknown field and creates nothing.
-	RetryOf string `json:"retryOf,omitempty"`
-	// Reason says why. A server that predates it refuses the unknown field or
-	// ignores it.
-	Reason string `json:"reason,omitempty"`
-	// ConfirmEnvironment lists the protected environments the user confirmed
-	// (set by the client); the server refuses a run that misses one.
-	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
-	// IdempotencyKey is sent as a header (ADR-072); empty sends none.
-	IdempotencyKey string `json:"-"`
-}
-
-type Operation struct {
-	ID        string          `json:"id" yaml:"id"`
-	CreatedAt time.Time       `json:"createdAt" yaml:"createdAt"`
-	Spec      OperationSpec   `json:"spec" yaml:"spec"`
-	Status    OperationStatus `json:"status" yaml:"status"`
-	// IdempotencyKey echoes the key the Operation was submitted with.
-	IdempotencyKey string `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
-}
-
-type OperationSpec struct {
-	Work `yaml:",inline"`
-	// Template is set when a run template built the run.
-	Template *RunTemplateRef `json:"template,omitempty" yaml:"template,omitempty"`
-	// RetryOf is the run this one retries.
-	RetryOf string `json:"retryOf,omitempty" yaml:"retryOf,omitempty"`
-	// Reason says why the run was started; hidden from who may not run.
-	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
-}
-
-// OperationApproval is the approval record of a run that needed one.
-type OperationApproval struct {
-	ExpiresAt       time.Time  `json:"expiresAt" yaml:"expiresAt"`
-	Decision        string     `json:"decision,omitempty" yaml:"decision,omitempty"`
-	DecidedByUserID int        `json:"decidedByUserId,omitempty" yaml:"decidedByUserId,omitempty"`
-	DecidedAt       *time.Time `json:"decidedAt,omitempty" yaml:"decidedAt,omitempty"`
-}
-
-type OperationStatus struct {
-	State       string             `json:"state" yaml:"state"`
-	Approval    *OperationApproval `json:"approval,omitempty" yaml:"approval,omitempty"`
-	CancelAsked bool               `json:"cancelAsked,omitempty" yaml:"cancelAsked,omitempty"`
-	Conditions  []Condition        `json:"conditions,omitempty" yaml:"conditions,omitempty"`
-	Targets     []OperationTarget  `json:"targets" yaml:"targets"`
-}
-
-type OperationTarget struct {
-	Spec     OperationTargetSpec `json:"spec" yaml:"spec"`
-	State    string              `json:"state" yaml:"state"`
-	Result   *TargetResult       `json:"result,omitempty" yaml:"result,omitempty"`
-	Progress *TargetProgress     `json:"progress,omitempty" yaml:"progress,omitempty"`
-	// Attempts counts the tries of a run sent with retry.
-	Attempts int `json:"attempts,omitempty" yaml:"attempts,omitempty"`
-}
-
-// TargetProgress is a running detached target's progress (no output).
-type TargetProgress struct {
-	StdoutBytes   int64      `json:"stdoutBytes" yaml:"stdoutBytes"`
-	StderrBytes   int64      `json:"stderrBytes" yaml:"stderrBytes"`
-	LastContactAt *time.Time `json:"lastContactAt,omitempty" yaml:"lastContactAt,omitempty"`
-	Polls         int        `json:"polls" yaml:"polls"`
-	CancelReason  string     `json:"cancelReason,omitempty" yaml:"cancelReason,omitempty"`
-}
-
-// TargetOutput is one stream of one target's output from an offset.
-type TargetOutput struct {
-	OperationID string `json:"operationId" yaml:"operationId"`
-	HostID      string `json:"hostId" yaml:"hostId"`
-	Stream      string `json:"stream" yaml:"stream"`
-	State       string `json:"state" yaml:"state"`
-	Live        bool   `json:"live" yaml:"live"`
-	Text        string `json:"text" yaml:"text"`
-	From        int64  `json:"from" yaml:"from"`
-	Next        int64  `json:"next" yaml:"next"`
-	Bytes       int64  `json:"bytes" yaml:"bytes"`
-	Truncated   bool   `json:"truncated" yaml:"truncated"`
-}
-
-type OperationTargetSpec struct {
-	HostID      string `json:"hostId" yaml:"hostId"`
-	DisplayName string `json:"displayName" yaml:"displayName"`
-}
-
-type TargetResult struct {
-	ExitCode    *int   `json:"exitCode,omitempty" yaml:"exitCode,omitempty"`
-	Output      string `json:"output,omitempty" yaml:"output,omitempty"`
-	Stdout      string `json:"stdout,omitempty" yaml:"stdout,omitempty"`
-	Stderr      string `json:"stderr,omitempty" yaml:"stderr,omitempty"`
-	StdoutBytes int64  `json:"stdoutBytes,omitempty" yaml:"stdoutBytes,omitempty"`
-	StderrBytes int64  `json:"stderrBytes,omitempty" yaml:"stderrBytes,omitempty"`
-	Truncated   bool   `json:"truncated,omitempty" yaml:"truncated,omitempty"`
-	ErrorClass  string `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
-	// Explanation says what ErrorClass means; nil from a server that does not say.
-	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
-}
-
-// OperationSummary is the list view of an Operation (no argv or output).
-type OperationSummary struct {
-	ID              string         `json:"id" yaml:"id"`
-	Task            string         `json:"task" yaml:"task"`
-	State           string         `json:"state" yaml:"state"`
-	CancelRequested bool           `json:"cancelRequested,omitempty" yaml:"cancelRequested,omitempty"`
-	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`
-	FinishedAt      *time.Time     `json:"finishedAt,omitempty" yaml:"finishedAt,omitempty"`
-	Targets         map[string]int `json:"targets" yaml:"targets"`
-	// CreatedBy is who started it; nil from a server that does not say.
-	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
-}
-
-// OperationActor is the person behind a run.
-type OperationActor struct {
-	UserID int `json:"userId" yaml:"userId"`
-}
-
 // Page is one page of a list response.
 type Page[T any] struct {
 	Items      []T    `json:"items"`
@@ -303,14 +173,6 @@ type HostQuery struct {
 	Cursor string
 	// Limit is the page size (server maximum 500); 0 uses the server default.
 	Limit int
-}
-
-// OperationQuery filters GET /managed/operations.
-type OperationQuery struct {
-	State  string
-	HostID string
-	Cursor string
-	Limit  int
 }
 
 func managedPath(segments ...string) string {
@@ -511,96 +373,5 @@ func (c *HTTPClient) ListAccessProfiles(ctx context.Context, cursor string) (Pag
 		values.Set("cursor", cursor)
 	}
 	err := c.get(ctx, withQuery(managedPath("access-profiles"), values), &page)
-	return page, err
-}
-
-func (c *HTTPClient) PreviewTargets(ctx context.Context, rule TargetRule) (*TargetSet, error) {
-	var set TargetSet
-	if err := c.request(ctx, http.MethodPost, managedPath("operations", "preview"), map[string]any{"targets": rule}, &set); err != nil {
-		return nil, err
-	}
-	return &set, nil
-}
-
-func (c *HTTPClient) SubmitOperation(ctx context.Context, input OperationInput) (*Operation, error) {
-	var op Operation
-	input.ConfirmEnvironment = c.confirmedEnvs()
-	var headers http.Header
-	if input.IdempotencyKey != "" {
-		headers = http.Header{"Idempotency-Key": {input.IdempotencyKey}}
-	}
-	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), headers, input, &op); err != nil {
-		return nil, err
-	}
-	return &op, nil
-}
-
-func (c *HTTPClient) GetOperation(ctx context.Context, id string) (*Operation, error) {
-	var op Operation
-	if err := c.get(ctx, managedPath("operations", id), &op); err != nil {
-		return nil, err
-	}
-	return &op, nil
-}
-
-// TargetOutput reads one stream of one target's output from byte offset
-// from; follow it by asking again from the reply's Next while Live.
-func (c *HTTPClient) TargetOutput(ctx context.Context, operationID, hostID, stream string, from int64) (*TargetOutput, error) {
-	var out TargetOutput
-	path := withQuery(managedPath("operations", operationID, "targets", hostID, "output"),
-		url.Values{"stream": {stream}, "from": {strconv.FormatInt(from, 10)}})
-	if err := c.get(ctx, path, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ExportOperation reads a finished run with its stored output (ADR-066).
-func (c *HTTPClient) ExportOperation(ctx context.Context, id string) (json.RawMessage, error) {
-	var document json.RawMessage
-	if err := c.get(ctx, managedPath("operations", id, "export"), &document); err != nil {
-		return nil, err
-	}
-	return document, nil
-}
-
-// ApproveOperation releases a run that waits for approval (ADR-066).
-func (c *HTTPClient) ApproveOperation(ctx context.Context, id string) (*Operation, error) {
-	var op Operation
-	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "approve"), nil, &op); err != nil {
-		return nil, err
-	}
-	return &op, nil
-}
-
-// RejectOperation cancels a run that waits for approval.
-func (c *HTTPClient) RejectOperation(ctx context.Context, id string) (*Operation, error) {
-	var op Operation
-	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "reject"), nil, &op); err != nil {
-		return nil, err
-	}
-	return &op, nil
-}
-
-func (c *HTTPClient) CancelOperation(ctx context.Context, id string) (*Operation, error) {
-	var op Operation
-	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "cancel"), nil, &op); err != nil {
-		return nil, err
-	}
-	return &op, nil
-}
-
-func (c *HTTPClient) ListOperations(ctx context.Context, query OperationQuery) (Page[OperationSummary], error) {
-	values := url.Values{}
-	for key, value := range map[string]string{"state": query.State, "host": query.HostID, "cursor": query.Cursor} {
-		if value != "" {
-			values.Set(key, value)
-		}
-	}
-	if query.Limit > 0 {
-		values.Set("limit", strconv.Itoa(query.Limit))
-	}
-	var page Page[OperationSummary]
-	err := c.get(ctx, withQuery(managedPath("operations"), values), &page)
 	return page, err
 }

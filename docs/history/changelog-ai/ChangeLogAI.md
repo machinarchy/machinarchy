@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — CI passes again: two CLI files split, a test race fixed
+
+- **Fixed (tests):** `TestKeepalive` read the time of the cut while the test server's goroutine could still be writing it, so the race detector could fail the run. The time now goes through a channel. The SSH client itself is unchanged.
+- **Refactor, no behaviour change:** the explanations of 107.2 took two CLI files over the size limit. The run types and calls moved from `internal/cli/api/managed.go` to `operations.go`, and `hosts show` from `hostsgroup.go` to `hostsshow.go`; `hostsgroup.go` left the list of oversized files.
+- **Checks:** `go test -race` on `./internal` (size limit), `./internal/cli/...`, `./pkg/sshclient` and `./docs`, and `TestKeepalive` 12 more times; golangci-lint on the changed packages. The other packages, `make test-postgres`, `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — The web UI explains failed hosts and conditions (107.3)
 
 - **What:** each failed host of a run, and a host's page, show the server's explanation: what happened and why, whether it ran, the next step and its command. The UI's own list of reason texts is gone; the short texts of the bell stay. Without an explanation, a key that waits for a check still never shows its fingerprint.
