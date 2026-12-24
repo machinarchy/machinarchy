@@ -122,6 +122,16 @@ These counters are in memory, **per replica**: with N replicas a client can
 make up to N times as many requests. Failed-login throttling is different: it
 is kept in the database and shared (see [sessions](#login-sessions)).
 
+Live updates in the web UI are event streams, and each open one reads the
+database every 1 to 3 seconds. A server keeps at most 20 open for one user, API
+tokens included, and 200 in total; one more gets 429. A browser tab uses one,
+or two while it shows a run. The web UI tries again by itself after 1 to 30
+seconds. These limits are fixed and also count per replica.
+
+A test of a config policy reads the hosts of every assignment. A server runs at
+most 2 at once for one user, API tokens included, and 4 in total; one more gets
+429. These limits are fixed and count per replica too.
+
 ### Login sessions
 
 Every login creates a session on the server. The session token (cookie or
@@ -186,6 +196,10 @@ account's owner does not:
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
   login. These attempts have their own delay, which failed logins from any
   network do not set; the account limit holds for them too.
+- **Invitations and activation links:** `_IP_MAX_FAILURES` (20) refused tries to
+  accept one, from one network, make that network wait until the window ends,
+  with a valid token too. They are counted apart from failed logins, so neither
+  blocks the other. They are not audited.
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
 so every replica enforces the same limits. A network entering backoff on an

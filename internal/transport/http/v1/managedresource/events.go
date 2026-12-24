@@ -31,12 +31,20 @@ const (
 	streamRetry = time.Second
 	// hostEventsLimit bounds the hosts one stream watches.
 	hostEventsLimit = 2000
+	// Each open stream reads the database again and again, so their number is
+	// bounded on each server. A browser tab holds one stream, two while it
+	// shows a run.
+	maxStreamsPerUser = 20
+	maxStreams        = 200
+	// streamRetryAfter is the Retry-After in seconds of a stream over a limit.
+	streamRetryAfter = "5"
 )
 
 // streamState is what the event streams need of the Handler.
 type streamState struct {
 	// stopping closes when the server shuts down; nil never does.
 	stopping <-chan struct{}
+	open     userLimit
 }
 
 // SetStopping ends open streams when the channel closes, so that they do not
@@ -65,10 +73,16 @@ func (s eventStream) send(event, id string, data any) error {
 	return nil
 }
 
-// stream reads once before any header is sent, so that a refusal is a normal
+// stream refuses a stream over the limits with 429 before it reads anything.
+// It reads once before any header is sent, so that a refusal is a normal
 // error response, then calls step every interval until it says it is done,
 // the client leaves, the server stops or the stream's time is up.
-func (h *Handler) stream(c echo.Context, interval time.Duration, step func(context.Context, func() (eventStream, error)) (bool, error)) error {
+func (h *Handler) stream(c echo.Context, principal domain.Principal, interval time.Duration, step func(context.Context, func() (eventStream, error)) (bool, error)) error {
+	if !h.open.take(principal.UserID, maxStreamsPerUser, maxStreams) {
+		c.Response().Header().Set("Retry-After", streamRetryAfter)
+		return httperr.Status(c, http.StatusTooManyRequests, "too many open event streams; close some or retry after the time in Retry-After")
+	}
+	defer h.open.release(principal.UserID)
 	ctx := c.Request().Context()
 	lifetime := streamLifetime
 	if deadline, ok := ctx.Deadline(); ok {
@@ -129,6 +143,7 @@ func (h *Handler) stream(c echo.Context, interval time.Duration, step func(conte
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
 // @Router /api/v1/managed/operations/{id}/events [get]
 func (h *Handler) OperationEvents(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -143,7 +158,7 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 	mayReadOutput := principal.Role.Allows(domain.PermissionRunsExecute)
 	var last []byte
 	sent := map[string]resource.TargetOutput{}
-	return h.stream(c, runPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
+	return h.stream(c, principal, runPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
 		operation, err := h.operations.GetOperation(ctx, principal, id)
 		if err != nil {
 			return false, err
@@ -211,6 +226,7 @@ func operationFinal(state resource.OperationState) bool {
 // @Success 200 {string} string "event stream"
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
 // @Router /api/v1/managed/hosts/events [get]
 func (h *Handler) HostEvents(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -218,7 +234,7 @@ func (h *Handler) HostEvents(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	known := c.Request().Header.Get("Last-Event-ID")
-	return h.stream(c, hostsPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
+	return h.stream(c, principal, hostsPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
 		digest, err := h.hostsDigest(ctx, principal)
 		if err != nil {
 			return false, err

@@ -25,6 +25,8 @@ type rows struct {
 	queue  []*row
 	nextID int
 	queued func(string)
+	// panicOnce makes the next GetQueuedAgentCommand panic.
+	panicOnce bool
 }
 
 func (r *rows) add(c resource.AgentCommand) {
@@ -63,6 +65,10 @@ func (r *rows) GetAgentCommand(context.Context, string, string) (resource.AgentC
 func (r *rows) GetQueuedAgentCommand(_ context.Context, agentID, id string) (resource.AgentCommand, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.panicOnce {
+		r.panicOnce = false
+		panic("rows: panic for the test")
+	}
 	if i := r.find(id); i >= 0 && r.queue[i].command.AgentID == agentID {
 		return r.queue[i].command, nil
 	}

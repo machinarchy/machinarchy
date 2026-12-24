@@ -24,13 +24,14 @@ Control Manager's operations listener is never public.
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_approvals_pending`, `_hosts{state}`, `_schedules_suspended`, `_oldest_queued_run_age_seconds`, `_oldest_undelivered_event_age_seconds`, `_backlog_collection_success` | What waits, read from the database: see [what waits](#what-waits). |
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
-| `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
+| `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
+| `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
-for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`; a rate of
+for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total` or `agent_gateway_grpc_panics_total`; a rate of
 `agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
@@ -213,6 +214,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
 | `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
 | `agent_gateway_grpc_refused_total` | `reason` | The five limits; never the address. |
+| `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 
@@ -379,6 +381,13 @@ matched it, and at most 200 assignments are read per request.
   `maxTargets`, or the revision is gone) is recorded as `refused` with its
   reason and is tried again only after the interval, never in a loop. Other
   failures, such as a database error, are retried at the next step.
+- A check reads no host at all, and is recorded as `refused` with the missing
+  environments, when the roles of the assignment's last editor do not cover
+  every host it matches now, for example after a production host joined the
+  rule of a staging operator or the editor left
+  ([ADR-112](../adr/ADR-112-environment-roles-and-existing-work.md) §4). Someone
+  with the role in all of them saves the assignment again, or the rule is made
+  narrower. An API token that ran out does not stop the checks.
 - Every check is a row in `config_reconciliations` (outcome `observing` with
   the plan ID, or `refused`). The plan, its Operations and its audit event are
   those of a requested plan, with no creator and the audit source

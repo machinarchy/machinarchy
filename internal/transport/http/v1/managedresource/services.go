@@ -218,6 +218,7 @@ type Handler struct {
 	runTemplates   runTemplateService
 	runs           workflowRunService
 	streamState
+	policyTests userLimit
 }
 
 func NewHandler(application *service.ManagedResourceService) *Handler {

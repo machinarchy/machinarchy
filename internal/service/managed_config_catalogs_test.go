@@ -27,8 +27,33 @@ func catalogFixture(t *testing.T, f *managedFixture, hosts int) ed25519.PublicKe
 	setDependency(t, f.service, "identities", f.stores.Access)
 	setDependency(t, f.service, "agentBindings", &boundAgent{agent: &resource.Agent{ID: "agent-1"}})
 	f.service.catalogSigner = private
-	approvalHosts(t, f, hosts)
+	bindAgent(t, f, "agent-1", approvalHosts(t, f, hosts)[0])
 	return public
+}
+
+// bindAgent enrols agentID for the Host: the store keeps only what the agent a
+// Host is bound to reports.
+func bindAgent(t *testing.T, f *managedFixture, agentID string, hostID resource.ID) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	secret, token, err := resource.NewEnrollmentToken("", 0, f.owner.UserID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token.HostID = string(hostID)
+	if err := f.stores.Agents.CreateEnrollmentToken(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	key, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.stores.Agents.RegisterAgent(ctx, resource.Agent{ID: agentID, Hostname: "h", PublicKey: key, LeaseID: "lease",
+		LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now}, "request-"+agentID,
+		resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: "h"}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func localAssignment(t *testing.T, f *managedFixture, mutate func(*resource.ConfigAssignmentSpec)) *resource.ConfigAssignment {

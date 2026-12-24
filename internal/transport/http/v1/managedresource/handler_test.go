@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +98,11 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if role := c.Request().Header.Get("X-Role"); role != "" {
-				middleware.SetPrincipal(c, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.Role(role)})
+				user := 1
+				if id, err := strconv.Atoi(c.Request().Header.Get("X-User")); err == nil {
+					user = id
+				}
+				middleware.SetPrincipal(c, domain.Principal{UserID: user, WorkspaceID: 1, Role: domain.Role(role)})
 			}
 			return next(c)
 		}
@@ -313,7 +318,8 @@ func TestHostEnvironmentOverHTTP(t *testing.T) {
 func TestProtectedEnvironmentOverHTTP(t *testing.T) {
 	f := newAPI(t)
 	ctx := context.Background()
-	if err := f.stores.Environments.UpdateEnvironment(ctx, &domain.Environment{ID: 1, WorkspaceID: 1, Name: "default", Protected: true}); err != nil {
+	protected := true
+	if _, err := f.stores.Environments.UpdateEnvironment(ctx, domain.EnvironmentChange{ID: 1, WorkspaceID: 1, Name: "default", Protected: &protected}); err != nil {
 		t.Fatal(err)
 	}
 	host := f.hosts[0]

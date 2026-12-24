@@ -1,6 +1,8 @@
 package members
 
 import (
+	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -245,13 +247,19 @@ func writeLink(c echo.Context, status int, link *domain.MemberLink) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
 // @Router /api/auth/invitations/accept [post]
 func (h *InvitationHandler) Accept(c echo.Context) error {
 	var request AcceptRequest
 	if err := jsonbody.Decode(c, &request); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
-	user, err := h.service.Accept(c.Request().Context(), request.Token, request.Username, request.Password)
+	user, err := h.service.Accept(c.Request().Context(), c.RealIP(), request.Token, request.Username, request.Password)
+	var limited *domain.ThrottledError
+	if errors.As(err, &limited) {
+		c.Response().Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds()))))
+		return httperr.Status(c, http.StatusTooManyRequests, "too many refused invitations from this network; retry after the time in Retry-After")
+	}
 	if err != nil {
 		return respondInvitationError(c, err)
 	}

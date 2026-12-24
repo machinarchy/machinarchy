@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -527,4 +528,162 @@ func TestScopedTokenCannotRetryHiddenRun(t *testing.T) {
 	check("unfinished")
 	finishOperation(t, f.managedFixture, hidden)
 	check("finished")
+}
+
+// retryOf must not confirm a guess of arguments the caller may not see: a right
+// and a wrong one are refused with the same words, also for a host that failed
+// in the old run and could be retried.
+func TestRetryDoesNotConfirmHiddenArguments(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator, f.production.ID: domain.RoleReader}
+
+	retry := func(principal domain.Principal, id resource.ID, word string) error {
+		request := run("echo", word)
+		request.RetryOf = id
+		_, err := s.SubmitOperation(ctx, principal, []resource.ID{f.stagingHost}, request)
+		return err
+	}
+	for _, old := range []struct {
+		name  string
+		hosts []resource.ID
+	}{
+		{"production only", []resource.ID{f.productionHost}},
+		{"staging and production", []resource.ID{f.stagingHost, f.productionHost}},
+	} {
+		hidden, err := s.SubmitOperation(ctx, f.owner, old.hosts, run("echo", "pin-4711"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(state string) {
+			t.Helper()
+			for who, principal := range map[string]domain.Principal{"member": f.member, "token": token} {
+				shown, err := s.GetOperation(ctx, principal, hidden.ID)
+				if err != nil || len(shown.Spec.Task.Argv()) != 0 {
+					t.Fatalf("%s sees the arguments %q, %v", who, shown.Spec.Task.Argv(), err)
+				}
+				right, wrong := retry(principal, hidden.ID, "pin-4711"), retry(principal, hidden.ID, "pin-0000")
+				if !errors.Is(right, domain.ErrInvalidInput) || !errors.Is(wrong, domain.ErrInvalidInput) || right.Error() != wrong.Error() {
+					t.Errorf("%s, %s %s run: right guess = %v, wrong guess = %v", who, state, old.name, right, wrong)
+				}
+			}
+		}
+		check("unfinished")
+		finishOperation(t, f.managedFixture, hidden, old.hosts...)
+		check("finished")
+	}
+
+	// Whoever sees the arguments retries as before. A member whose right is only
+	// an environment role sees none, not even of their own run.
+	own, err := s.SubmitOperation(ctx, f.member, []resource.ID{f.stagingHost}, run("echo", "own"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishOperation(t, f.managedFixture, own, f.stagingHost)
+	for who, principal := range map[string]domain.Principal{"operator": f.operator, "token": token} {
+		if err := retry(principal, own.ID, "own"); err != nil {
+			t.Errorf("%s retries a visible run = %v", who, err)
+		}
+	}
+	right, wrong := retry(f.member, own.ID, "own"), retry(f.member, own.ID, "guess")
+	if !errors.Is(right, domain.ErrInvalidInput) || !errors.Is(wrong, domain.ErrInvalidInput) || right.Error() != wrong.Error() {
+		t.Errorf("member, own run: right = %v, wrong = %v", right, wrong)
+	}
+}
+
+// countingOperations counts the reads a run list makes.
+type countingOperations struct {
+	resource.ApplicationOperationStore
+	lists, gets int
+}
+
+func (c *countingOperations) ListOperations(ctx context.Context, filter resource.OperationListFilter) ([]resource.OperationSummary, error) {
+	c.lists++
+	return c.ApplicationOperationStore.ListOperations(ctx, filter)
+}
+
+func (c *countingOperations) GetOperation(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
+	c.gets++
+	return c.ApplicationOperationStore.GetOperation(ctx, workspaceID, id)
+}
+
+// The run list of a limited token costs the same however many runs other
+// environments have: one list query and no run opened.
+func TestScopedTokenRunListDoesNotReadHiddenRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleReader}
+
+	submit := func(hosts ...resource.ID) resource.ID {
+		t.Helper()
+		op, err := s.SubmitOperation(ctx, f.owner, hosts, run("uptime"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return op.ID
+	}
+	var want []resource.ID // newest first
+	for range 3 {
+		want = append([]resource.ID{submit(f.stagingHost)}, want...)
+		for range 5 {
+			submit(f.productionHost)
+		}
+		submit(f.stagingHost, f.productionHost)
+	}
+
+	counting := &countingOperations{ApplicationOperationStore: s.OperationService.operations}
+	s.OperationService.operations = counting
+	list := func(filter resource.OperationListFilter) *resource.Page[resource.OperationSummary] {
+		t.Helper()
+		counting.lists, counting.gets = 0, 0
+		page, err := s.ListOperations(ctx, token, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if counting.lists != 1 || counting.gets != 0 {
+			t.Fatalf("a page of %d took %d list queries and opened %d runs, want 1 and 0", len(page.Items), counting.lists, counting.gets)
+		}
+		return page
+	}
+
+	// Pages of one show every visible run once, in order.
+	var got []resource.ID
+	filter := resource.OperationListFilter{Limit: 1}
+	for {
+		page := list(filter)
+		for _, item := range page.Items {
+			got = append(got, item.ID)
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		if len(got) > len(want) {
+			t.Fatalf("pages repeat runs: %v, want %v", got, want)
+		}
+		filter.After = page.NextCursor
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("paged runs = %v, want %v", got, want)
+	}
+	// Asking for the hidden Host by ID shows nothing, not even the mixed runs.
+	if page := list(resource.OperationListFilter{HostID: f.productionHost}); len(page.Items) != 0 {
+		t.Fatalf("runs of a hidden host = %+v, want none", page.Items)
+	}
+	// The environments come from the token, never from the caller's filter.
+	if page := list(resource.OperationListFilter{Environments: []int{f.production.ID}}); len(page.Items) != len(want) {
+		t.Fatalf("list with a foreign filter = %+v, want the staging runs", page.Items)
+	}
+	// An empty allow-list sees nothing.
+	token.TokenEnvironments = map[int]domain.Role{}
+	if page := list(resource.OperationListFilter{}); len(page.Items) != 0 {
+		t.Fatalf("empty allow-list = %+v, want none", page.Items)
+	}
 }

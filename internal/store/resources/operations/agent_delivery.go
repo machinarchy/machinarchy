@@ -351,8 +351,11 @@ func (s *Store) ListUnsettledAgentCommands(ctx context.Context, now time.Time, l
 		return nil, err
 	}
 	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks
-		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?) ORDER BY created_at_ns, ack_id LIMIT ?`,
-		now.UnixNano(), resource.MaxAgentSends, unanswered, limit)
+		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?)
+			OR (type = ? AND NOT EXISTS (`+awaitedInstall+`
+				AND k.operation_id = agent_result_acks.agent_operation_id AND k.agent_id = agent_result_acks.agent_id))
+		ORDER BY created_at_ns, ack_id LIMIT ?`,
+		now.UnixNano(), resource.MaxAgentSends, unanswered, string(resource.AgentCommandCatalogInstall), limit)
 	if err != nil {
 		return nil, err
 	}

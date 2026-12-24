@@ -198,7 +198,7 @@ func randomID(prefix string) (string, error) {
 
 // handleRegister returns nil data to send no answer, and ErrNotAuthorized
 // when the client certificate is refused (before the token is looked at).
-func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
+func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCert, registered func(string)) ([]byte, error) {
 	request, err := agentv1.OpenRegisterRequest(data)
 	if err != nil {
 		g.metrics.registrations.WithLabelValues("invalid").Inc()
@@ -274,6 +274,9 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
 		return g.seal(agentv1.KindRegisterResponse, response), nil
 	}
+	if registered != nil {
+		registered(response.AgentID)
+	}
 	response.Lease = lease
 	g.metrics.registrations.WithLabelValues("registered").Inc()
 	g.logger.Info("agent registered", "agent_id", response.AgentID, "hostname", request.Hostname, "version", request.AgentVersion)
@@ -305,7 +308,7 @@ func (g *Gateway) lookupAgent(ctx context.Context, agentID string) (*resource.Ag
 	return g.store.GetAgent(ctx, agentID)
 }
 
-func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
+func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert, allow func(string) bool) ([]byte, error) {
 	var request agentv1.RenewRequest
 	var agentKey ed25519.PublicKey
 	keyFor := func(agentID string) (ed25519.PublicKey, bool) {
@@ -322,6 +325,17 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert)
 	if err := g.checkClientCert("renew", cert, agentKey); err != nil {
 		g.metrics.renewals.WithLabelValues("invalid").Inc()
 		return nil, err
+	}
+	// Judged before allow, so a replayed message does not use up the limit of
+	// the agent it was taken from.
+	if !withinClockSkew(request.SentAt) {
+		g.metrics.renewals.WithLabelValues("clock").Inc()
+		g.logger.Warn("agent lease renewal refused: replayed, or the host's clock is wrong", "agent_id", request.AgentID, "sent_at", request.SentAt)
+		return nil, ErrNotAuthorized
+	}
+	if allow != nil && !allow(request.AgentID) {
+		g.metrics.renewals.WithLabelValues("limited").Inc()
+		return nil, ErrRateLimited
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
 	now := g.now().UTC()

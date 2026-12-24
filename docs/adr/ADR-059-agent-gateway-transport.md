@@ -24,7 +24,7 @@ Owner decision (2026-11-26): no broker address or credential is exposed. An agen
 | Step | Direction | Authentication | Result |
 |---|---|---|---|
 | Register | agent to gateway | single-use enrolment token plus agent Ed25519 signature | agent ID, lease (ID, expiry, heartbeat interval), signed by the controller key |
-| Renew | agent to gateway | signed by the agent key; accepted for revoked agents too | new lease, or a signed `lease_revoked` / `unknown_agent` / `unavailable` |
+| Renew | agent to gateway | signed by the agent key and sent within the clock skew; accepted for revoked agents too | new lease, or a signed `lease_revoked` / `unknown_agent` / `unavailable` |
 | Commands | gateway to agent, one stream per agent | lease credential issued by the gateway (not a broker credential) | signed commands, each acknowledged after the agent has accepted it |
 | SendResult | agent to gateway | signed by the agent key; `agent_id` must equal the authenticated stream identity | stored, then a `result_ack` command for terminal results |
 

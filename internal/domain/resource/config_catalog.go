@@ -122,10 +122,12 @@ type ConfigCatalogRepository interface {
 	// stored catalog is no longer as given.
 	QueueConfigCatalogCommand(ctx context.Context, catalog *ConfigCatalog, delivery CatalogDelivery, command AgentCommand) error
 	// RecordConfigCatalogResult stores an agent's answer to the awaited command
-	// of a catalog. false means no catalog awaits that operation of that agent.
+	// of a catalog. false means no catalog awaits that operation of that agent,
+	// or the Host is no longer bound to it.
 	RecordConfigCatalogResult(ctx context.Context, agentID, operationID string, succeeded bool, code string) (bool, error)
 	// RecordConfigLocalRun stores a local run once. false means it was stored
-	// before, or the agent holds no such catalog at that revision or a later one.
+	// before, the agent holds no such catalog at that revision or a later one,
+	// or the Host is no longer bound to it.
 	RecordConfigLocalRun(ctx context.Context, run *ConfigLocalRun) (bool, error)
 	// ListConfigLocalRuns returns the kept runs of an assignment, by Host,
 	// newest first.

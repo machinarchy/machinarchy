@@ -38,6 +38,8 @@ type store struct {
 	mu     sync.Mutex
 	agents map[string]*resource.Agent
 	tokens map[string]*resource.EnrollmentToken
+	// panicWith, when set, is the value the next GetAgent panics with.
+	panicWith any
 }
 
 func newStore() *store {
@@ -86,6 +88,10 @@ func (s *store) RegisterAgent(_ context.Context, agent resource.Agent, _ string,
 func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if value := s.panicWith; value != nil {
+		s.panicWith = nil
+		panic(value)
+	}
 	agent, ok := s.agents[id]
 	if !ok {
 		return nil, resource.ErrAgentNotFound
@@ -386,6 +392,21 @@ func TestRegisterRenewStreamAndResult(t *testing.T) {
 	defer mu.Unlock()
 	if len(stored) != 1 || stored[0].AgentID != a.id {
 		t.Fatalf("stored = %+v", stored)
+	}
+}
+
+// A renewal shares its form with the request that opens a stream, and so its
+// clock rule. The agent dates each retry anew, so a refusal is not final.
+func TestOldRenewalIsRefused(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.mustRegister(2, "web-01")
+	if _, err := e.unary("Renew", a.openRequest(a.leaseID, time.Now().Add(-time.Hour))); code(err) != codes.Unauthenticated {
+		t.Fatalf("old renewal = %v, want Unauthenticated", err)
+	}
+	// The lease the agent holds still works, and so does its next renewal.
+	e.mustOpen(a)
+	if _, err := e.unary("Renew", a.openRequest(a.leaseID, time.Now())); err != nil {
+		t.Fatalf("renewal after a refused one: %v", err)
 	}
 }
 

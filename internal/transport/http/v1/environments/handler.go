@@ -134,19 +134,12 @@ func (h *Handler) Update(c echo.Context) error {
 		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
-	current, err := h.repo.GetEnvironmentByID(c.Request().Context(), principal.WorkspaceID, id)
+	// The store compares with the protection it holds at the moment of the
+	// write: one made meanwhile must not be undone.
+	env, err := h.repo.UpdateEnvironment(c.Request().Context(), domain.EnvironmentChange{
+		ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description),
+		Protected: body.Protected, MayUnprotect: principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)})
 	if err != nil {
-		return respondError(c, err)
-	}
-	protected := current.Protected
-	if body.Protected != nil {
-		protected = *body.Protected
-	}
-	if current.Protected && !protected && !principal.Role.Allows(domain.PermissionEnvironmentsUnprotect) {
-		return respondError(c, domain.ErrEnvironmentUnprotectOwnerOnly)
-	}
-	env := &domain.Environment{ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: protected}
-	if err := h.repo.UpdateEnvironment(c.Request().Context(), env); err != nil {
 		return respondError(c, err)
 	}
 	return c.JSON(http.StatusOK, env)

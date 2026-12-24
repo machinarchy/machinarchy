@@ -755,7 +755,7 @@ func (r *Runtime) NewAPIServer(
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)
 	}
-	invitations, err := newInvitationService(r.stores, cfg)
+	invitations, err := newInvitationService(r.stores, cfg, throttle)
 	if err != nil {
 		return nil, err
 	}

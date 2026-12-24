@@ -33,7 +33,7 @@ export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation;
       {waiting && <p className="card needs note">Waiting for another person to approve this run.</p>}
       {progress.lost && (
         <p className="alert" role="alert">
-          Live updates stopped. Run <code>machinarchy run {operation.id}</code> to see the result.
+          Live updates are paused; trying again. You can also run <code>machinarchy run {operation.id}</code>.
         </p>
       )}
       <RunTargets operation={operation} output={progress.output} />

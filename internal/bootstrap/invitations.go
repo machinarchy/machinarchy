@@ -13,7 +13,7 @@ import (
 // newInvitationService wires email invitations. Without MACHINARCHY_SMTP_HOST
 // the service still exists (listing, revoking, accepting), and inviting
 // answers "email delivery is not configured".
-func newInvitationService(stores *store.Stores, cfg bootconfig.Config) (domain.InvitationService, error) {
+func newInvitationService(stores *store.Stores, cfg bootconfig.Config, throttle domain.LoginThrottlePolicy) (domain.InvitationService, error) {
 	var sender domain.Mailer
 	if cfg.Mail.Enabled() {
 		smtp, err := mailer.NewSMTP(cfg.Mail)
@@ -22,7 +22,8 @@ func newInvitationService(stores *store.Stores, cfg bootconfig.Config) (domain.I
 		}
 		sender = smtp
 	}
-	svc, err := service.NewInvitationService(stores.Invitations, stores.Users, sender, cfg.Mail.PublicURL)
+	svc, err := service.NewInvitationService(stores.Invitations, stores.Users, sender, cfg.Mail.PublicURL,
+		service.WithInvitationThrottle(stores.LoginThrottle, throttle))
 	if err != nil {
 		return nil, fmt.Errorf("configure invitation service: %w", err)
 	}

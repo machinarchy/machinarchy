@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -53,7 +52,7 @@ func (g *Gateway) secretValues(ctx context.Context, data []byte, cert ClientCert
 	if err := agentv1.OpenFromAgent(agentv1.KindSecretsRequest, data, agentv1.MaxControlMessageBytes, g.keyFor(ctx), &request); err != nil {
 		return nil, ErrNotAuthorized
 	}
-	if d := time.Since(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {
+	if !withinClockSkew(request.SentAt) {
 		return nil, ErrNotAuthorized
 	}
 	agent, err := g.liveAgent(ctx, request.AgentID)
