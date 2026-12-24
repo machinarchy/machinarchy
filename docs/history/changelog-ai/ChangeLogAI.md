@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — `retryOf` no longer confirms a guess of hidden arguments
+
+- **Fixed (API):** someone who sees a run without its arguments could submit a run with `retryOf` and learn from the answer whether a guess of them was right; on a host that failed in the old run a right guess was even accepted (finding H6 of the check of 2026-12-23). Such a `retryOf` is now refused with 400 and the same words before anything is compared. Retrying a run whose arguments the caller may see works as before. No migration.
+- **Changed (API):** a member whose right to run comes only from an environment role sees no arguments, not even of their own runs, so they can no longer set `retryOf`; they start the run without it. The CLI and the web UI never could retry such a run.
+- **Affects:** `internal/service/operation_retry.go`, `docs/user/commands.md`.
+- **Checks:** the new test failed first (a right guess was accepted, or refused with other words). `go test -race` on the service, managed-resource HTTP and CLI command packages; golangci-lint on the service package; `go test ./docs/`. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — A drift check needs the saver's roles on every matched host
 
 - **Fixed (Control Manager):** a drift check read every host an assignment matched, also in environments where whoever saved it has no role (finding H5 of the check of 2026-12-23), against ADR-112 §4. It now reads no host then and is recorded as refused, naming the environments. The same holds when that person left or lost the role. It is tried again after the interval. No migration, no change of the API.
