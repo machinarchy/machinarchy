@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The documents say what the product is: change control (ADR-121, proposed)
+
+- **What:** the README, the product vision and `status.md` now describe one product: change control for Linux servers, with commands and configuration changes as two kinds of change behind the same gate. ADR-121 records it and amends ADR-067. The vision has a new stage M (M1 to M8) and open questions D29 to D32. No code changed, and nothing in stage M is built.
+- **Corrected in the README:** commands run over SSH only (the picture showed one on an agent host); approval is off until it is set, does not see the environment or the arguments, and trusts owners; configuration needs a root helper and a list on each host.
+- **Why:** the documents named different products, so nothing said which feature to refuse. The owner wants both parts in one product.
+- **Waits for the owner:** ADR-121 and D29 to D31. The local plan is not changed.
+- **Affects:** `README.md`, `docs/product/`, `docs/adr/`, `docs/brand/assets/how-it-works-{dark,light}.png` and its source.
+- **Checks:** `go test` for `./docs/...`, `./internal/cli/...` and `./internal` on Linux, on `main` at 0.53.0; both pictures were made again with Chrome on Linux and looked at. The other packages and the web tests were not run, because no code changed.
+
 ## 2026-12-24 — CI passes again: two CLI files split, a test race fixed
 
 - **Fixed (tests):** `TestKeepalive` read the time of the cut while the test server's goroutine could still be writing it, so the race detector could fail the run. The time now goes through a channel. The SSH client itself is unchanged.

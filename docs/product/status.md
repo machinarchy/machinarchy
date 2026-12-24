@@ -1,6 +1,6 @@
 # Machinarchy Product and Engineering Roadmap
 
-> Future product direction (configuration management) is set in [`product-vision.md`](product-vision.md) and [ADR-067](../adr/ADR-067-configuration-management-direction.md). This file stays the record of shipped status.
+> Future product direction (change control, with configuration management as one kind of change) is set in [`product-vision.md`](product-vision.md), [ADR-067](../adr/ADR-067-configuration-management-direction.md) and [ADR-121](../adr/ADR-121-change-control-is-the-product.md) (proposed). This file stays the record of shipped status.
 
 Status refers to shipped behavior, not intent. The product is a self-hosted control plane for SSH hosts and `machinarchy-agent` hosts: inventory, bulk import, and command execution as managed Operations (default-off, previewed, audited).
 

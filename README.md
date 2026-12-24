@@ -12,11 +12,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/machinarchy/machinarchy" alt="MIT license"></a>
 </p>
 
-**Run commands across your Linux servers. See exactly what will happen, and who said yes.**
+**Change control for your Linux servers. See exactly what will happen, and who said yes.**
 
-Machinarchy is a self-hosted control room for a fleet of hosts. It reaches them
-over SSH or through an agent, shows each command before it runs, can hold it for
-a second person, and writes everything down. You work in the browser, in the
+Machinarchy is a self-hosted gate in front of your servers. Run a command, or
+describe how your hosts should look: either way you see the change first, it can
+wait for a second person, and everything is written down. Commands run over SSH;
+configuration also works through an agent. You work in the browser, in the
 terminal or through the API, and the same rules hold in all three.
 
 [Try it](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
@@ -31,9 +32,10 @@ terminal or through the API, and the same rules hold in all three.
 ## Why Machinarchy
 
 - **You see it before it runs.** The hosts, the program and every argument are on
-  screen first. No shell reads them, so nothing hidden can slip in.
+  screen first. No shell reads them, so nothing hidden can slip in. For a
+  configuration you see what would change on each host.
 - **A second person can say yes.** Choose which programs, or how many hosts, need
-  approval. Nobody approves their own request.
+  approval; it is off until you do. Nobody approves their own request.
 - **Every action is written down.** The audit trail is append-only and each
   entry is chained to the one before, so a changed entry shows.
 - **It tells you what is wrong.** A host that needs you says why, and what to do
@@ -49,7 +51,7 @@ terminal or through the API, and the same rules hold in all three.
 | | Browser | CLI |
 |---|---|---|
 | Add hosts, check their SSH keys, see their state | ✓ | ✓ |
-| Run a command on many hosts, follow it, retry the hosts that failed | ✓ | ✓ |
+| Run a command on many SSH hosts, follow it, retry the hosts that failed | ✓ | ✓ |
 | Approve or reject a waiting change, also from a phone | ✓ | ✓ |
 | Describe how hosts should look, find drift, plan and apply | ✓ | ✓ |
 | Roll a change out in batches, with a canary and health checks | read, approve | ✓ |
@@ -65,7 +67,13 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
 - Managed hosts are Linux on `amd64` or `arm64`.
 - No two-factor or single sign-on. Put your company login in front of it
   ([how](docs/operator/deploy.md#company-login-in-front-of-owner-sign-in)).
-- No SSH through a jump host. Use the agent for hosts you can't reach directly.
+- Approval looks at the program and the number of hosts, not yet at the
+  environment or the arguments. It also trusts your owners: an owner can make
+  somebody else an owner, who may then approve.
+- Configuration needs a root helper on each host, and a list on that host of what
+  it may touch ([how](docs/operator/execution.md#privileged-tasks)).
+- No SSH through a jump host. The agent reaches such hosts for facts, services
+  and configuration, but it runs no commands.
 - Meant for up to about 500 hosts. The control plane was measured with 100; larger
   fleets and long use on real servers are not proven.
 
@@ -167,7 +175,7 @@ CLI answers "Update the CLI", the server is newer than the CLI; see
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/assets/how-it-works-light.png">
-  <img src="docs/brand/assets/how-it-works-dark.png" alt="A run in four steps: you ask in the browser, the terminal or through the API; you see the exact command and every host; someone else says yes when your rules ask for it; it runs over SSH or through an agent. Every action is written down.">
+  <img src="docs/brand/assets/how-it-works-dark.png" alt="A run in four steps: you ask in the browser, the terminal or through the API; you see the exact command and every host; someone else says yes when your rules ask for it; it runs over SSH. Configuration also works through an agent. Every action is written down.">
 </picture>
 
 The parts behind it:

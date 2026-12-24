@@ -1,6 +1,6 @@
 # Machinarchy Product Vision and Feature Roadmap
 
-> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is done; stage K (web UI) is accepted (2026-12-16); stage I is backlog. [`status.md`](status.md) records what shipped.
+> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is done; stage K (web UI) is accepted (2026-12-16); stage M (change control) and §1 as written here are proposed (2026-12-24, [ADR-121](../adr/ADR-121-change-control-is-the-product.md)); stage I is backlog. [`status.md`](status.md) records what shipped.
 > **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2; stage K drafted on 2026-12-16 against v0.38.4.
 > **Replaces:** `tmp/feature-roadmap.md` in the stack folder (a generic draft that did not reflect shipped work).
 > **Relation to other documents:** [`status.md`](status.md) is the record of what has shipped. This document sets direction and the order of future phases. When they disagree about shipped behavior, `status.md` and the code win. Decisions live in ADRs, not here.
@@ -9,21 +9,26 @@
 
 ## 1. Vision
 
-Machinarchy is a self-hosted **infrastructure configuration and operations platform**. It lets a team:
+Machinarchy is **change control for Linux servers**. Run a command or change a configuration: you see exactly what will happen, the right person says yes, it is sent once, and it is written down ([ADR-121](../adr/ADR-121-change-control-is-the-product.md)).
 
-1. inventory and reach hosts over SSH or the Machinarchy agent;
-2. declare how those hosts should be configured;
-3. preview, apply and verify that configuration safely;
-4. detect and explain drift;
-5. roll changes out across a fleet under explicit limits and approvals;
-6. trace every change to a person, a configuration revision and an audit record.
+Every change goes through five steps, whoever or whatever asks for it:
 
-**Strategy:** build a small, correct configuration engine on top of what already exists (the managed resource model, the control loop, Operations, preview and approval, and the audit chain). Then add convergence, safe rollouts and explainability. Do not rebuild Puppet, Chef, CFEngine, Ansible and Salt at once.
+1. **Propose** — a person, a schedule, an API token or a drift check asks for a change. A command and a configuration are the two kinds.
+2. **See** — the exact command and hosts, or what would change on each host, before anything is sent.
+3. **Approve** — a rule says whether the right person must agree first. `enforce` means that this kind of change was agreed to beforehand.
+4. **Do** — under explicit limits: batches, a canary, a stop on failure. An attempt with an unknown outcome is never repeated by itself.
+5. **Prove** — who asked, who agreed, what ran, what resulted, in an audit chain.
+
+**Strategy:** the engine for both kinds of change exists. Make the gate in front of it as good as the engine, then make configuration easy to switch on and complete for one real job (stage M). Do not rebuild Puppet, Chef, CFEngine, Ansible and Salt at once.
+
+**For whom:** teams of about 2 to 20 people with 10 to 500 Linux servers who need to know, or to show, who changed what and who agreed. This is an assumption; the trials test it.
 
 **Differentiators** to protect in every design:
 
 - **Safe by default.** Nothing changes without a resolved target set, a preview, limits and an audit record. Registration and import never execute anything.
-- **One model for SSH and agent hosts.** The same configuration applies to a host however it is reached.
+- **Approval of the change itself.** The approver sees the exact command or the difference on each host, and that is what is sent. A host that changed in the meantime is refused.
+- **The host has the last word.** For work as root, the host checks each request against its own keys and its own allow list, which the controller cannot change unless the host allows it.
+- **One model for SSH and agent hosts.** The same configuration applies to a host however it is reached. Commands are the exception: they run over SSH only.
 - **Explainable.** For any host or configuration item you can answer: what is desired, what is observed, what changed, who or what caused it, and why something was skipped or failed.
 
 ### Scale profile (decision D6)
@@ -34,6 +39,8 @@ The first supported profile is **up to ~500 hosts per installation**: one contro
 
 | Product | What to learn | What Machinarchy does differently |
 |---|---|---|
+| Rundeck | Jobs, schedules and run history for people without server access | The approval covers the exact command and hosts; configurations go through the same gate |
+| Terraform | What was reviewed is what gets applied | The same idea for files, packages, services and accounts on existing hosts; no cloud resources and no state file |
 | Puppet / Chef | Declarative items, catalogs, dependencies, convergence reports | Smaller model, plan-first, explainable results |
 | CFEngine | Autonomous agents, convergence while disconnected | Agent autonomy only under explicit expiry and authorization rules |
 | Ansible | Agentless SSH, low adoption cost, idempotent modules | Persistent state, drift detection and durable Operations, not one-shot runs |
@@ -61,6 +68,7 @@ These come from the existing ADRs and stay in force unless an ADR changes them. 
 8. **Evidence before complexity.** No new brokers, plugin layers, DSLs or distributed coordination without a measured need.
 9. **Test the real boundary.** Controller–agent and controller–SSH behavior is proven against real components, on both database engines.
 10. **Verified before claimed.** A phase is done only when its checks have run and passed and the docs match the code.
+11. **One gate** (ADR-121). Commands and configuration changes share the rules, the approval and the record, whoever or whatever asks for them. Stage M makes this true everywhere.
 
 ---
 
@@ -85,7 +93,7 @@ Each one becomes an ADR in stage C (D7 and D8 in A4). The recommendations are st
 
 ## 5. Phases
 
-Phases are grouped into **stages** (A–K; stages J and K are placed before the stage I backlog and run first) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
+Phases are grouped into **stages** (A–M; stages J, K and M are placed before the stage I backlog and run first; L is kept for the polish phases that follow stage K) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
 
 **Sizing rule:** a phase has one theme, fits one branch, and has at most ~5 plan steps and one exit check. If a phase grows beyond that while planning, split it before starting. A phase starts only when the previous phase's exit check has been verified. Phases in the same stage may run in parallel only where the dependency column allows it.
 
@@ -262,6 +270,44 @@ Owner decisions still open (numbers to be checked against the earlier draft's D1
 | D20 | **Which editing forms come first in K8?** | Configurations and assignments; members and invitations; schedules; access profiles and secrets | **Decided 2026-12-21: Configurations and assignments first** ([ADR-110](../adr/ADR-110-web-ui-editing-forms-for-configurations.md), accepted); then schedules, members and invitations; secrets last, with a review of their own; access profiles through ADR-108. |
 
 
+### Stage M — Change control (proposed 2026-12-24; gate: owner accepts ADR-121 and D29–D31)
+
+Stages D to K built the engine for both kinds of change. Stage M makes the gate in front of it as good as the engine, then makes configuration usable for one real job. It adds no item types and no workflow features.
+
+The stage is done when one story works on real hosts, from the browser or the CLI: change the nginx configuration on ten servers, see the difference on each host, have a second person approve it, try one server, do the rest, restart nginx where its file changed, and read afterwards who asked, who agreed and what happened.
+
+Starting point (2026-12-24, v0.53.0):
+
+- Approval is off until it is set. It knows the number of hosts and the program's name, not the environment or the arguments, and changing it needs a restart. `sh -c uptime` starts at once where `uptime` waits, if the execution policy allows `sh`.
+- Four places decide an approval, and only owners may give one. An owner can add an account, make it an owner and approve with it.
+- Nothing in the product writes the lines a configuration needs in a host's allow list. `hosts prepare` accepts a bare `config.apply`, which allows nothing on the host, and it always needs a second owner.
+- A changed file does not restart its service, and an `enforce` assignment cannot be rolled out in batches.
+- The plan, the preview, batches with a canary and a health gate, and the audit chain work.
+
+| Phase | Scope | Exit check | Depends on |
+|---|---|---|---|
+| **M1 — One person cannot be both** | An account that the requester added or made an approver cannot approve that person's changes for a set time (D30); a membership stores who added it, who last changed its role, and when; one check used in all four places; a warning at every production start without an audit anchor | Adding an account, promoting it and approving with it is refused for a run, a rollout, a workflow run and an `enforce` assignment, on SQLite and PostgreSQL | D30 |
+| **M2 — Configuration can be switched on** | A command that prints the allow-list lines an assignment needs on each host; `hosts prepare` refuses `config.observe` and `config.apply` without a scope and says why | An end-to-end run that uses only the printed lines reaches a compliant host, over SSH and through an agent | — |
+| **M3 — Rules that know the change** | Approval rules as a versioned resource (D29): environment, command with arguments, task, number of hosts; one function decides in all four places; the settings of today become the first revision; the preview says whether a change waits, why, and whether anybody can approve it (`PLAN.md` 125.1) | With one set of rules, `systemctl status` starts and `systemctl restart` waits in production, for a typed run, a template, a schedule and a workflow step; the preview says the same as the submission | M1, D29 |
+| **M4 — The right people decide in time** | A role that may approve and not run, for the workspace or one environment (D30); one signed webhook for a waiting or failed change (`PLAN.md` 109.2–109.5) | A person who is no owner approves a production change from the link in the message, and cannot start one | M3 |
+| **M5 — A stolen password is not enough** | A second factor for owners, and a fresh code before execution or the network rules are widened (`PLAN.md` 104) | An owner signs in with a code and recovers after losing the device; widening execution without a fresh code is refused | — |
+| **M6 — Hosts are prepared from Machinarchy** | `hosts prepare` takes scopes, adds to the host's list instead of replacing it and shows the list before and after; an owner alone may use it with a fresh code (the first part of `PLAN.md` 117) | From an assignment to a compliant host without editing a file on that host, with one owner and with two | M2, M5 |
+| **M7 — A changed file restarts its service** | A service item may name the files it depends on; the restart is remembered on the host before the file changes; needs its own ADR and a change in the agent repository | A changed nginx file restarts nginx once; stopping the executor between the two does not lose the restart; protected units stay protected | M2 |
+| **M8 — A new revision reaches enforced hosts in batches** | Each host has its own effective revision, which moves when its batch is released (D31) | A canary that fails stops the rollout; the hosts not released yet stay enforced on the earlier revision | M3 |
+
+Order: the open work of `PLAN.md` (144, 147, 109, 142, 141 and 130) comes first. The small trial (`PLAN.md` 128.6) can start now. M1 and M2 are fixes and may run beside it; M3 and later start after its findings are in (`PLAN.md` 129) and may change with them. What `PLAN.md` lists after 130, such as the demo, company sign-in and the comfort phases, comes after stage M, unless the trial asks for it earlier. AI agents that propose changes (`PLAN.md` 131) need M3, M4 and M5.
+
+If nobody outside the project keeps using it after the trials, stop here and look at §1 again before building more.
+
+Owner decisions:
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D29 | **How are approval rules written?** | (a) a versioned resource with a closed set of conditions, the strictest matching rule wins; (b) more startup settings; (c) an expression language or an outside policy engine | **(a)**: it can be shown in a preview, audited and changed without a restart. (b) can do none of these; (c) is more than an approver can read. |
+| D30 | **Who may approve?** | (a) owners only, as today; (b) a role of its own, and an account the requester added or promoted waits before it may approve that person's changes; (c) two approvers for everything | **(b)**, with 7 days and an exception for the first day of a new server. An owner stays trusted with everything: this makes a way around slow and visible, not impossible. |
+| D31 | **How does a new revision reach `enforce` hosts?** | (a) all at once, or by switching to `detect`, rolling out and switching back, as today; (b) in batches, with an effective revision for each host | **(b)**: the mode that keeps hosts correct should not be the only one without a canary. |
+| D32 | **Do NATS and RabbitMQ stay (D8)?** | (a) keep both; (b) remove both after one release of warning | **(b)**: the database delivers by default, and no measurement asks for a broker. Blocks no phase. |
+
 ### Stage I — Ecosystem (backlog, demand-driven)
 
 Not phased yet. Each item becomes its own phase only when there is demand:
@@ -280,6 +326,8 @@ Not phased yet. Each item becomes its own phase only when there is demand:
 
 ## 6. Postpone or avoid
 
+- New item types, templating, workflow features and compliance packs while stage M is open (ADR-121).
+- Creating machines or cloud resources; Machinarchy starts where a server exists.
 - A custom configuration language (D4).
 - Shell-script item providers (D2).
 - A third broker engine, or Kafka (D8); the broker stays optional.
