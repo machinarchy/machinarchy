@@ -55,6 +55,7 @@ In a script or CI, set `MACHINARCHY_SERVER` and `MACHINARCHY_TOKEN` instead; not
 
 ```text
 machinarchy hosts [--status ready|attention|all] | hosts show|tag|remove NAME | hosts add|enroll|trust ...
+machinarchy hosts import FILE [--format yaml|csv|ssh-config|ansible] [--access NAME]
 machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
 machinarchy logout [--everywhere]
 machinarchy password [--revoke-tokens] [--password-stdin]
