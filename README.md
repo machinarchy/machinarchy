@@ -160,9 +160,10 @@ On Windows, in PowerShell:
 $file = 'machinarchy-windows-amd64.exe'
 gh attestation verify $file --repo machinarchy/machinarchy `
   --signer-workflow machinarchy/machinarchy/.github/workflows/release.yml
+$attested = $?
 $dir = "$env:LOCALAPPDATA\Programs\machinarchy"
 $want = (Select-String checksums.txt -Pattern "^([0-9a-f]{64})  $([regex]::Escape($file))$").Matches.Groups[1].Value
-if ($want -and (Get-FileHash $file -Algorithm SHA256).Hash -eq $want) {
+if ($attested -and $want -and (Get-FileHash $file -Algorithm SHA256).Hash -eq $want) {
   New-Item -ItemType Directory -Force $dir | Out-Null
   Move-Item -Force $file "$dir\machinarchy.exe"
   "${file}: OK"

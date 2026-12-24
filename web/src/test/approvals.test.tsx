@@ -436,9 +436,13 @@ test("enforcement you changed last is under Your requests, with no Approve butto
   expect(screen.getByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
 });
 
-test("a workflow run you started is under Your requests, and the bell does not count it", async () => {
-  workflow(workflowRun({ createdByUserId: 1, actor: { userId: 1 } }));
-  replies[RUNS] = { items: [{ id: "wr-1", state: "pending_approval", createdAt: new Date().toISOString(), createdByUserId: 1 }] };
+test.each([
+  ["started", 1, 1],
+  ["started and somebody else resumed", 1, 2],
+  ["resumed", 2, 1],
+])("a workflow run you %s is under Your requests, and the bell does not count it", async (_, createdByUserId, userId) => {
+  workflow(workflowRun({ createdByUserId, actor: { userId } }));
+  replies[RUNS] = { items: [{ id: "wr-1", state: "pending_approval", createdAt: new Date().toISOString(), createdByUserId, actor: { userId } }] };
   mount();
   await userEvent.click(await screen.findByRole("button", { name: "Your requests 1" }));
   expect(screen.getByRole("button", { name: "Waiting for you 0" })).toBeInTheDocument();

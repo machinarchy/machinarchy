@@ -560,6 +560,8 @@ Finished work is deleted for good after a set age, counted from its end
 - **Never deleted:** anything unfinished or waiting for approval; the latest
   check of each assignment and the latest one that ended; the latest finished
   apply of each assignment with its plan; the latest ended run of each schedule.
+  An apply that was rejected, expired or cancelled before it started changed
+  nothing and does not count as the latest.
 - A plan goes together with its check, applies, rollouts and all their runs. A
   plan that a workflow run used goes after that workflow run.
 - What a check found is recorded when it ends. A check from before this was

@@ -210,7 +210,8 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID domain.Workspace
 }
 
 func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
-	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,r.created_at,r.updated_at,
+	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,
+		r.actor_user_id,r.actor_token_id,r.created_at,r.updated_at,
 		(SELECT COUNT(*) FROM workflow_run_hosts h WHERE h.run_id=r.id)
 		FROM workflow_runs r WHERE r.workspace_id=? AND r.workflow_id=?`
 	arguments := []any{workspaceID, string(workflowID)}
@@ -228,7 +229,7 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.Workspa
 		var run resource.WorkflowRunSummary
 		var created, updated string
 		if err := rows.Scan(&run.ID, &run.Version, &run.State, &run.Reason, &run.TotalFailures, &run.CreatedByUserID,
-			&created, &updated, &run.Hosts); err != nil {
+			&run.Actor.UserID, &run.Actor.APITokenID, &created, &updated, &run.Hosts); err != nil {
 			return nil, fmt.Errorf("read workflow run summary: %w", err)
 		}
 		if run.CreatedAt, err = sqldialect.ParseTime(created); err != nil {

@@ -17534,6 +17534,14 @@
         "resource.WorkflowRunSummary": {
             "type": "object",
             "properties": {
+                "actor": {
+                    "description": "Actor started or last resumed the run. Like its creator, they cannot\napprove it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ActorRef"
+                        }
+                    ]
+                },
                 "createdAt": {
                     "type": "string"
                 },

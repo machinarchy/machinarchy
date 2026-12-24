@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A workflow run you resumed does not wait for you
+
+- **Fixed (web UI, 141.3):** the server refuses an approval by whoever last resumed a workflow run, but Approvals and the bell looked only at who started it. A run you resumed that waits for approval again is now under "Your requests" too.
+- **API (added):** a run in `GET /api/v1/managed/workflows/{id}/runs` has `actor`, who started or last resumed it, as a rollout has. The CLI does not show it.
+- **Docs:** the PowerShell steps in the README install nothing when `gh attestation verify` fails. The execution page says that an apply that never started does not count as the latest one.
+- **Known, not changed:** a rollout you started and somebody else resumed still stands under "Waiting for you"; the API does not say who created a rollout.
+- **Affects:** `internal/domain/resource/workflow_run.go`, `internal/store/resources/configs/workflow_runs.go`, `docs/api/`, `web/src/run/waiting.ts`, `web/src/pages/Approvals.tsx`, `web/src/api.ts`, `README.md`, `docs/operator/execution.md`, `docs/user/web-ui.md`. Found by the review of the branch.
+- **Checks:** passed: all 324 web tests and the type check; `go test -race` on the workflow tests of the service, on domain, HTTP, docs and `./internal`; the workflow store tests and the new history test on PostgreSQL 16; `golangci-lint` on domain, store and service; `make api-compat`. Not run: the PowerShell steps (no Windows here), e2e, `make test-ha`, `make vuln`, a look in a browser.
+
 ## 2026-12-24 — Production without an audit anchor warns at every start
 
 - **Added (148.9, ADR-063):** in production with `MACHINARCHY_AUDIT_ANCHOR_SINK` off, which is the default, every server process logs a warning at start that names the setting: somebody who can write to the database can rewrite the audit trail unseen. The start is never refused. Development and a server with a `file` or `http` sink stay silent.

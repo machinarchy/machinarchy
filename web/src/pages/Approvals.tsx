@@ -24,12 +24,11 @@ export function Approvals() {
   // The bell leads here, so the hosts it also counted are named.
   const hosts = useShell().hosts.filter((h) => hostState(h).needsYou).length;
   const { me } = useShell();
-  const { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, workflowsForYou, enforcementForYou, forYou } = useWaiting(me.id);
+  const { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, workflowsForYou, workflowsYours, enforcementForYou, forYou } = useWaiting(me.id);
   const [view, setView] = useState<"waiting" | "mine">("waiting");
-  // What you started, and enforcement you changed last, waits for someone else.
+  // What you started or resumed, and enforcement you changed last, waits for someone else.
   const mineRuns = runs.data?.filter((r) => r.createdBy?.userId === me.id) ?? [];
   const mineRollouts = rollouts.data?.filter((r) => r.actor?.userId === me.id) ?? [];
-  const mineWorkflows = workflows.data?.items.filter((r) => r.createdByUserId === me.id) ?? [];
   const mineEnforcement = enforcement.data?.items.filter((a) => a.updatedBy === me.id) ?? [];
   const mine = count - forYou;
   const showMine = view === "mine";
@@ -142,7 +141,7 @@ export function Approvals() {
           </section>
         ))}
       {showMine &&
-        mineWorkflows.map((run) => (
+        workflowsYours.map((run) => (
           <section key={run.id} className="card note approval" aria-label={`Workflow run ${run.id}`}>
             <p className="approval-label small">Workflow · your request</p>
             <p>

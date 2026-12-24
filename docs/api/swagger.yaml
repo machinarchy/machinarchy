@@ -3324,6 +3324,12 @@ definitions:
     - WorkflowRunAborted
   resource.WorkflowRunSummary:
     properties:
+      actor:
+        allOf:
+        - $ref: '#/definitions/resource.ActorRef'
+        description: |-
+          Actor started or last resumed the run. Like its creator, they cannot
+          approve it.
       createdAt:
         type: string
       createdByUserId:
