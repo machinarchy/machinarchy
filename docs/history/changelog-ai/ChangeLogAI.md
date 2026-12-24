@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Lint passes on the Linux build of the agent gateway
+
+- **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.
+- **Checks:** `GOOS=linux golangci-lint run ./...` and `go vet` for Linux passed. The Linux test of the socket option was not run here.
+
 ## 2026-12-24 — Upgrade notes name the right release
 
 - **Docs:** 0.51.0 shipped without the changes that `upgrade-notes.md` listed as "next after 0.50.0"; the rows now say "next after 0.51.0", and the metrics fault covers 0.38.2 to 0.51.0.

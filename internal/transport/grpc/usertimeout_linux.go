@@ -19,7 +19,7 @@ func setUserTimeout(conn net.Conn, timeout time.Duration) {
 		return
 	}
 	// Without the option the keepalive ping still ends a dead connection.
-	_ = raw.Control(func(fd uintptr) {
-		_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, int(timeout/time.Millisecond)) // #nosec G115 -- a file descriptor fits in int
+	_ = raw.Control(func(fd uintptr) { //nolint:errcheck // best effort, see above
+		_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, int(timeout/time.Millisecond)) //nolint:errcheck // #nosec G115 -- a file descriptor fits in int
 	})
 }
