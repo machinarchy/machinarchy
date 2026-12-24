@@ -367,6 +367,14 @@ machinarchy templates create restart --file restart.yaml
 machinarchy run --template restart --param unit=sshd --on tier=web
 ```
 
+A run that worked can be saved without writing a file:
+
+```sh
+machinarchy templates create restart-nginx --from-run r-4k2p9x1a
+```
+
+It shows the template and asks (`--yes` skips the question). The time limit, hosts at once and retry of the run are kept. Every argument becomes a fixed `value`, saved as it is, so do not save a run whose arguments hold a secret. The run's hosts are saved as the default target only with `--with-hosts`. It refuses a run that is not a program, one whose command is hidden from you, one with an argument that looks masked (`***`), and one that came from a template, which it names. A detached run is saved without `--detach`: add it when you run the template.
+
 Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
 
 | Command | Does | Needs |
@@ -374,6 +382,7 @@ Each entry of `args` is exactly one argument: a fixed `value` or a `param` of ty
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |
 | `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
 | `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
+| `templates create NAME --from-run ID` | Saves the program of a run as a template (asks first; `--with-hosts`, `--yes`); nothing runs | `runs:execute` |
 | `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
 | `run --template NAME [--param K=V]...` | Shows the command and hosts, asks, and runs it (`--revision`, `--timeout`, `--concurrency`, `--retry`, `--detach`) | `runs:execute` |
 

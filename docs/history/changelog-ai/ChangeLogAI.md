@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A run can be saved as a template (141.1)
+
+- **What:** `machinarchy templates create NAME --from-run ID` saves the program of a run as a template without a YAML file. It shows the template and asks. The time limit, hosts at once and retry are kept, and every argument becomes a fixed value. No API change.
+- **Safety:** it warns that arguments are saved as they are and must hold no secret. It refuses a run whose command is hidden from the caller, one with an argument that looks masked (`***`, without repeating the argument), one that is not a program, and one that came from a template, which it names. Nothing is sent before the question is answered.
+- **Choices:** the hosts are saved only with `--with-hosts`, by name. A template cannot hold `--detach`, so a detached run says to add it. A real argument that contains `***` is refused too; `--file` saves it.
+- **Affects:** `internal/cli/commands/templates`, `docs/user/commands.md`.
+- **Checks:** passed: `go test` for `internal/cli`, docs and the size limits, with negative tests for each refusal; `golangci-lint` on `internal/cli`; by hand against a local server (ask, save with hosts, a name in use, a run from a template, running the saved template). Security review by reading the diff: no finding. Not run: the other Go packages and the web tests, which this change does not touch, and `make test-race`.
+
 ## 2026-12-24 — Runs have names (119.1)
 
 - **What:** the list of runs says what ran, on how many hosts, who asked and how long it took, in Runs, the bell, Approvals, ⌘K, the sidebar, `machinarchy run` and the home screen. `GET /managed/operations` gains `title`, `titleHidden`, `template` and `createdByName`; nothing is removed. `machinarchy run` makes one request for its list instead of one per run; only a server without titles is still asked run by run. No migration: the title is read from the stored spec.
