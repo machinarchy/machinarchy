@@ -25,6 +25,7 @@ const pages = [
   { name: "Groups", to: "/groups" },
   { name: "Settings", to: "/settings" },
   { name: "Settings: Server", to: "/settings/server" },
+  { name: "Change password", to: "/account/password" },
 ];
 
 type Found = { name: string; to: string; kind: "Recent" | "Host" | "Run" | "Page"; host?: Host; id?: string; state?: string; text?: string };

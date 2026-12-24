@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Change your own password in the web UI
+
+- **Added:** **Change password** in the account menu and in search (`/account/password`). It asks for the current password, says the rules and what happens to other sign-ins, API tokens and schedules before anything is sent, and can end the API tokens too. After a change the sign-in page says how many tokens were ended and still work. The server's API is unchanged.
+- **Why:** only the CLI could do it.
+- **Affects:** `web/src/pages/ChangePassword.tsx`, `SignIn.tsx`, `App.tsx`, the account menu, `docs/user/web-ui.md`.
+- **Checks:** the new tests failed first. All 308 web tests passed with two workers (with the default number, a few older tests timed out on the busy machine and passed alone), `tsc`, the web build and `go test ./docs/ ./internal`. In the browser against a real server, light, dark and at phone width: a wrong current password, a change that keeps an API token and one that ends it; the other sessions and the old password stopped working and no password was in the log. Security review of the diff in the same session. The other Go tests were not run (no Go change).
+
 ## 2026-12-24 — Every secret of the server can come from a file
 
 - **Added:** `MACHINARCHY_DATABASE_URL_FILE`, `MACHINARCHY_SESSION_PREVIOUS_KEYS_FILE`, `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE` and `MACHINARCHY_SESSION_SIGNING_KEY_FILE`, with flags for the paths. The rules are those of the encryption secret file (regular file, `0600`, no link). Value and file together stop the start and name both settings.

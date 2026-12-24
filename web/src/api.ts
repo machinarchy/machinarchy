@@ -65,6 +65,12 @@ export interface Me {
   role?: string;
 }
 
+/** What a password change left of the caller's API tokens. */
+export interface PasswordChange {
+  revokedTokens: number;
+  liveTokens: number;
+}
+
 export interface AccessProfile {
   id: string;
   name: string;
@@ -670,6 +676,9 @@ export const api = {
       body: JSON.stringify(login.includes("@") ? { email: login, password } : { username: login, password }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
+  /** Ends every login session of the caller, this one included. */
+  changePassword: (currentPassword: string, newPassword: string, revokeTokens: boolean) =>
+    request<PasswordChange>("/api/v1/me/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword, revokeTokens }) }),
   environments: async () => {
     const found = await request<Environment[] | { items: Environment[] }>("/api/v1/environments");
     return Array.isArray(found) ? found : found.items;

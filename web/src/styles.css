@@ -322,6 +322,12 @@ main { flex: 1; min-width: 0; }
 .skel-row:first-child { border-top: 0; }
 .skel-block { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
 
+.password-form { max-width: 560px; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); align-items: stretch; }
+.password-form > div, .password-form > section { display: flex; flex-direction: column; gap: var(--space-1); }
+.password-form h2 { font-size: 14px; font-weight: 600; }
+.password-form ul { margin: 0; padding-left: var(--space-4); }
+.password-form > .btn { align-self: flex-start; }
+
 .splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); }
 .failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 720px; padding: var(--space-4) var(--space-6); box-shadow: inset 3px 0 0 var(--danger); }
 .server-down { width: min(560px, 100%); }
