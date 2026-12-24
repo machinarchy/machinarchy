@@ -58,6 +58,13 @@ something in front of it answered instead.
    (`controlManager.workers`) for a long time means hosts are slow or hanging; compare with
    `target_duration_seconds` and each Operation's `timeoutSeconds`.
 
+## The API answers 500
+
+`machinarchy_http_requests_total{status="500"}` rises. Find the request in the
+API log by its `request_id` field; the entry with level `ERROR` has the cause.
+`http request panicked` is a bug: only that request failed, and the log has
+the stack under `stack`. File it with the log.
+
 ## Operations end Interrupted
 
 - Reason `worker_stopped`: the process stopped while a command ran. The
@@ -373,7 +380,10 @@ a live lease has not taken its commands. Check that the agent's stream is open
 `agent_delivery_sends_total`: rising sends mean the agent receives but does not
 acknowledge; no sends mean delivery itself is stuck. On PostgreSQL a lost
 `LISTEN` connection (`database notification listener failed`) only adds up to
-2 s.
+2 s. The log line `prepare agent command failed` names a command that cannot be
+read or signed, for example because its secret cannot be decrypted: it is tried
+again after 1 s, then after twice as long each time up to 30 s (`retry_in`), and
+the commands behind it wait until it is sent or expires.
 
 **Alert: undeliverable command** (any increase of
 `machinarchy_agent_delivery_undeliverable_total`). A command was sent 5 times

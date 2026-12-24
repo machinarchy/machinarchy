@@ -78,6 +78,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Why:** people saw raw codes. The text comes from one place, so the CLI and the web UI can say the same.
 - **Limits:** other codes get a general text until the second part. On a run with several tries, "did not run" becomes "unknown", because only the last try's code is kept.
 - **Checks:** `go test` for `internal/domain/resource` and `internal/transport/http/...`, `make api-docs`.
+
 ## 2026-12-24 — Old finished work is deleted by default (109.4)
 
 - **Behaviour:** the Control Manager deletes finished work after its age (ADR-119): drift checks that found nothing after 7 days, runs after a year, changes and checks that found something after a year. Settings `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`; `0` keeps, minimum 24h. Kept whatever their age: unfinished work, the latest ended check and the latest finished apply of each assignment, the latest ended run of each schedule. **Upgrades delete data**; see the upgrade notes.
@@ -112,6 +113,23 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed:** the output sweep (`MACHINARCHY_RUN_OUTPUT_RETENTION`) looks at each finished run once instead of reading all of them every 10 minutes. The same output is cleared as before. After the upgrade it looks at every old run one more time, 100 at a time.
 - **Measured:** PostgreSQL 16 in Docker on a laptop, 600,000 finished runs with one target each and nothing to do, before and after in one run: late commands 78 ms to 0.2 ms, sweep 100 ms to 0.1 ms, plan of a run 39 ms to 0.2 ms. Before, each read a whole table. The migration took 9 s on a busy machine. SQLite: query plans only, no times.
 - **Checks:** the new query-plan test failed first on both engines without the indexes. The store tests on SQLite and PostgreSQL and the tests of the domain, service, jobs and bootstrap packages passed.
+
+## 2026-12-24 — A request that panics or is too large is logged and counted
+
+- **Fixed (API):** a request that panicked or declared a body over the limit was in no request log and no HTTP metric, so the rate of 5xx answers missed panics (finding 6 of the internal review of 2026-12-23). One over the limit also had no request ID, no security headers and no CORS headers. Panics are now caught, and the body limit is checked, inside the middleware that logs and counts. The limit still holds before a body is read.
+- **Changed (API, Control Manager health listener):** a panic is logged through the server's own logger with level `ERROR`, the request ID and the stack, not by Echo's logger without a level. Only the type of the panic's value is logged, because the value can quote the request; errors of the Go runtime are logged in full. The answer is always a 500 without detail, also when the value is an HTTP error with its own status.
+- **Known limits:** a panic after the answer began is logged and counted as 500, but the client keeps the status it already got. The Control Manager's health listener has no HTTP request metrics, as before.
+- **Affects:** `internal/transport/http/` (`server.go`, `middleware/recover.go`), runbook.
+- **Checks:** the new test on the full server failed first. `go test -race` on the HTTP packages and on the bootstrap package with SQLite; golangci-lint on both; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. PostgreSQL tests, `make test-ha` and e2e were not run (no SQL changed).
+
+## 2026-12-24 — An agent command that cannot be prepared waits before the next try
+
+- **Fixed (agent gateway):** a command whose Operation or secrets could not be read was tried again at once until it expired, with database reads and a warning each time (finding 5 of the internal review of 2026-12-23: 325 tries in 4 s on SQLite). It now waits 1 s, then twice as long each time up to 30 s, or until it expires. The commands behind it wait too, so order is kept; other agents are not held back. The warning says when the next try is (`retry_in`). No migration, no setting.
+- **Also fixed (NATS):** the tries used up the broker's 20 deliveries in under half a second. The broker then dropped the command, and the next one was sent before it.
+- **Known limits:** the pause is in the memory of one server, so another server that gets the agent's stream tries at once. Once a command can be prepared again it may wait up to 30 s more. NATS still drops a command after 20 failed tries, now after about 7 minutes instead of at once.
+- **Affects:** `internal/agentgateway/` (`delivery_retry.go`, `delivery.go`, `gateway.go`), ADR-082, runbook.
+- **Checks:** the new test failed first on SQLite and NATS. `go test -race` on the agent gateway and delivery packages with SQLite, PostgreSQL 16, NATS and RabbitMQ, on the gRPC and dispatch packages, and on the agent, gateway, catalog, delivery, broker and secret tests of bootstrap; `make test-postgres`; golangci-lint on the agent gateway package; `go test ./docs/`. In `./internal`, `TestOnlyTheCLIImportsTheCLI` and `TestEveryFuzzFunctionIsAFuzzTarget` fail on this machine only because they also read other worktrees under `.claude/worktrees/`. Not tried with a real agent. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — A test shows that the audit trail names who revoked an agent
 
 - **Tests (API):** finding G5 of the check of 2026-12-23 said that `agent.revoked` names no actor. That holds only for a direct call of the store, as the check made it. Through the API the event already names the user, the request and the source, as other events do. No behavior changed; a new test on the full server keeps it so.
@@ -201,6 +219,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **New metric:** `machinarchy_agent_gateway_grpc_panics_total{method}`. The log has the method, the type of the panic and the stack, never its text, which could quote a message.
 - **Affects:** `internal/transport/grpc`, `internal/agentgateway/delivery.go`, `docs/operator/observability.md`, `docs/developer/architecture.md`.
 - **Checks:** the new tests failed first (three ended the test process). `go test -race` on the gRPC, gateway, delivery and bootstrap packages, `go test ./docs/`, golangci-lint and `go vet` passed. `make test-postgres`, `make test-ha` and a real agent were not run.
+
 ## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
 
 - **Added:** `machinarchy server init` (ADR-120, the easy way) in `internal/cli/commands/server`. It asks where the server will be opened, checks Docker, ports, free space and an earlier server, writes the files of `deployments/production/`, starts them, checks the sign-in and shows the owner's password once. `--address`, `--port`, `--dir`, `--no-start`, `--dry-run`, `--yes` and `-o json` for scripts. After a failure the same command goes on with the same secrets. The monolith has `check-config`, and `deployments/production/this-computer.yml` is for a server on `127.0.0.1` only.
@@ -1571,6 +1590,7 @@ One commit each; this entry grows with them.
 - **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.
 - **Added:** Rivet's `banner` pose, coloured from the brand tokens (`web/src/components/Rivet.tsx`).
 - **Checked:** `npm --prefix web test` (63 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run of the built UI against a mock API (dark, light, narrow, failed sign-in). Not run against a real server.
+
 ## 2026-12-17 — Web UI: approve rollouts (96.6)
 
 - **Added:** Approvals lists rollouts waiting for a decision and approves or rejects the stage they wait for; the bell counts them. Hosts by batch, each item's desired state and what the plan observed are shown first; approval is disabled when the plan no longer covers them. No server change.
@@ -1808,6 +1828,7 @@ One commit each; this entry grows with them.
 - **Why:** a shared brand for the README, docs and the web UI proposed as stage K; until now there was none in the repository.
 - **Not changed:** no product code; the README, CLI and server do not use the brand yet. The lockup SVGs set the wordmark as live text in Chakra Petch, not outlines.
 - **Checks:** text and background colour pairs checked for WCAG contrast in both themes (4.5:1 for text, 3:1 for borders, focus and status marks); orange `ember` on light surfaces is 2.4:1 and is documented as fill only. `go test ./docs` failed on links to a missing `components/`; those links were removed. `go test ./docs` passed after that. Not run: other tests.
+
 ## 2026-12-14 — Fix: a graceful stop no longer drops queued Host checks
 
 - **Fixed:** on stop, the Host prober halted at once while the engine was still draining its queue into it, and a check finishing then had its result write cancelled. The events behind those checks were already acknowledged, so the Hosts stayed unchecked until the next periodic resync (4 min observed in `test/ha`). The prober now stops after the engine, then finishes queued and running checks within a quarter of the shutdown timeout.
@@ -2049,6 +2070,7 @@ One commit each; this entry grows with them.
 - **Why:** stages A–H are released, so the roadmap had no phases left. Many phase exits record HA, root-executor or real-Host checks as not run; the CI evidence for each starting point is in `.github/workflows/ci.yml`, `test/systemd`, `test/e2e/privileged_test.go` and `test/bench`.
 - **Changed:** decision D6 is shown as decided (2026-12-09, about 500 hosts, 15-minute drift checks) in the vision and in `docs/operator/maintenance.md`, matching the drift-check entry below. It has not yet been measured at that size.
 - **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — Fix flaky tampered-session denial test
 
 - **Fixed:** `TestCredentialDenialPaths` replaced the last two characters of the session JWT with `xx`. The final base64url character carries unused padding bits, so about 1 in 1000 sessions decoded to the same signature and stayed valid (seen once in CI on postgres, PR 157). The test now changes a character inside the signature (`tamperToken`), which always alters the decoded bytes. Test-only; no production change.
@@ -3134,4 +3156,3 @@ One commit each; this entry grows with them.
 - **Docs:** trust model in `docs/SECURITY.md`; install and allow-list guidance in `docs/operations.md`; runbook errors and reasons; ADR-075 notes.
 - **Limitations:** `hosts prepare` (46.3), `executor.upgrade` and privileged `exec.run` are not offered. The condition changes only when a privileged task runs.
 - **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass (race run included `test/e2e`); `make test-postgres` passes on PostgreSQL 15 (on 16 the restore exercise fails because the local `pg_dump` is 15). `MACHINARCHY_E2E_ROOT_EXECUTOR=1` systemd container test passes on Docker Desktop (amd64): probe over SSH and agent, and the missing, denied, not-allowed, bad-signature and wrong-target refusals. Replayed and expired requests are covered here only as result mapping, not against the real service. `make gosec` (5 findings) and `make shellcheck` (SC1128) fail as before. **`make test-ha` fails as committed:** two API replicas race to seed the runtime configuration (`runtime_config_revisions_pkey`), also at d18e777 before this change. It passes for all three delivery engines on a scratch copy with a temporary retry of that seeding, which is not committed.
-

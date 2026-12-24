@@ -116,8 +116,9 @@ func NewServer(
 	e.HTTPErrorHandler = httperr.Handler
 	e.HideBanner = true
 	e.IPExtractor = ClientIPExtractor(httpCfg.TrustedProxies)
-	e.Use(echomw.BodyLimit(strconv.FormatInt(httpCfg.MaxBodyBytes, 10)))
-	e.Use(echomw.Recover())
+	// The first is the outermost. What can refuse or fail a request comes after
+	// the request ID, the headers, the log and the metrics, so none of them
+	// misses it. Nothing before the body limit may read the body.
 	e.Use(echomw.RequestID())
 	e.Use(custommw.Logging())
 	e.Use(custommw.SecurityHeaders(cfg.Environment == bootconfig.Production))
@@ -126,6 +127,8 @@ func NewServer(
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	e.Use(registerHTTPMetrics(registry, database.DatabaseStats))
+	e.Use(custommw.Recover())
+	e.Use(echomw.BodyLimit(strconv.FormatInt(httpCfg.MaxBodyBytes, 10)))
 
 	metricsHandler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
 	s := &Server{
@@ -281,10 +284,10 @@ func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessCh
 	e.HTTPErrorHandler = httperr.Handler
 	e.HideBanner = true
 	e.IPExtractor = echo.ExtractIPDirect()
-	e.Use(echomw.Recover())
 	e.Use(echomw.RequestID())
 	e.Use(custommw.Logging())
 	e.Use(custommw.SecurityHeaders(false))
+	e.Use(custommw.Recover())
 
 	s := &Server{
 		registry:       registry,
