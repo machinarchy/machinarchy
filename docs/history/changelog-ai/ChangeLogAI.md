@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Production without an audit anchor warns at every start
+
+- **Added (148.9, ADR-063):** in production with `MACHINARCHY_AUDIT_ANCHOR_SINK` off, which is the default, every server process logs a warning at start that names the setting: somebody who can write to the database can rewrite the audit trail unseen. The start is never refused. Development and a server with a `file` or `http` sink stay silent.
+- **Known limit:** each process looks at its own settings only, so an API replica without them warns although the Control Manager writes anchors. A sink that fails is not part of this; its metrics show that.
+- **Affects:** `internal/platform/bootconfig/sshpolicy.go`, `internal/bootstrap/runtime.go`, `docs/operator/settings.md`, `docs/operator/deploy.md`.
+- **Checks:** the new tests failed first; one opens the API and the Control Manager in production without a sink. Passed: `go test -race` on bootconfig, bootstrap, `cmd`, `server init` and docs; `golangci-lint` and `go vet` on the changed packages; `go build ./...`. The store tests on PostgreSQL and e2e were not run again for this change.
+
 ## 2026-12-24 — Your own workflow runs and enforcement no longer wait for you
 
 - **Fixed (web UI, 141.3):** a workflow run you started, and enforcement of an assignment you changed last, stood under "Waiting for you" in Approvals and were counted by the bell, though the same card said that another owner must decide. They are now under "Your requests", without buttons, and the bell leaves them out, as it does for runs and rollouts. The server already sent who asked. No API change.

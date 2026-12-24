@@ -88,6 +88,31 @@ func TestHostKeyPolicyWarning(t *testing.T) {
 	}
 }
 
+func TestAuditAnchorWarning(t *testing.T) {
+	cases := []struct {
+		env  Environment
+		sink string
+		warn bool
+	}{
+		{Production, "", true},
+		{Production, AuditAnchorOff, true},
+		{Production, AuditAnchorFile, false},
+		{Production, AuditAnchorHTTP, false},
+		{Development, "", false},
+		{Development, AuditAnchorOff, false},
+		{Development, AuditAnchorFile, false},
+	}
+	for _, tc := range cases {
+		got := Config{Environment: tc.env, AuditAnchor: AuditAnchorConfig{Sink: tc.sink}}.AuditAnchorWarning()
+		if (got != "") != tc.warn {
+			t.Errorf("%s/%q: warning = %q, want warning %v", tc.env, tc.sink, got, tc.warn)
+		}
+		if tc.warn && !strings.Contains(got, "MACHINARCHY_AUDIT_ANCHOR_SINK") {
+			t.Errorf("%s/%q: warning %q does not name the setting", tc.env, tc.sink, got)
+		}
+	}
+}
+
 func TestProductionRequiresAllowedCIDRs(t *testing.T) {
 	cases := map[string]struct {
 		env, cidrs string
