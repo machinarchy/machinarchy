@@ -216,6 +216,7 @@ var contractTests = []struct {
 	{"host resync keyset uses an index", testHostKeysPlan},
 	{"a long history is not read whole", testHistoryPlans},
 	{"output sweep looks at a run once", testOutputSweepLooksOnce},
+	{"old outbox events go in small batches", testOutboxPruneBatches},
 	{"audit records intents and outcomes", testAuditScope},
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},

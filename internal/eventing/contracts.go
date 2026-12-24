@@ -179,7 +179,9 @@ type OutboxStore interface {
 	Acknowledge(context.Context, string, string, resource.ID, time.Time) error
 	Retry(context.Context, string, string, resource.ID, time.Time, string) error
 	Quarantine(context.Context, string, string, resource.ID, time.Time, string) error
-	Prune(context.Context, time.Time) (int64, error)
+	// Prune deletes at most limit events whose deliveries all ended long ago
+	// and returns how many. Fewer than limit means none is left.
+	Prune(ctx context.Context, now time.Time, limit int) (int64, error)
 }
 
 type ClaimedEvent struct {

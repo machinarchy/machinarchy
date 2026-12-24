@@ -157,29 +157,6 @@ func (s *Store) Quarantine(ctx context.Context, consumer, owner string, id resou
 	return sqldialect.RowsAffected(result, resource.ErrConflict)
 }
 
-func (s *Store) Prune(ctx context.Context, now time.Time) (int64, error) {
-	deliveredBefore := now.Add(-7 * 24 * time.Hour).UTC().UnixNano()
-	quarantinedBefore := now.Add(-30 * 24 * time.Hour).UTC().UnixNano()
-	result, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM outbox_events WHERE EXISTS (
-		SELECT 1 FROM outbox_deliveries d WHERE d.event_id = outbox_events.event_id
-		AND d.delivered_at_ns = 0 AND d.quarantined_at_ns = 0
-	) = FALSE AND NOT EXISTS (
-		SELECT 1 FROM outbox_deliveries d WHERE d.event_id = outbox_events.event_id AND d.delivered_at_ns > ?
-	) AND NOT EXISTS (
-		SELECT 1 FROM outbox_deliveries d WHERE d.event_id = outbox_events.event_id AND d.quarantined_at_ns > ?
-	) AND EXISTS (
-		SELECT 1 FROM outbox_deliveries d WHERE d.event_id = outbox_events.event_id
-	)`), deliveredBefore, quarantinedBefore)
-	if err != nil {
-		return 0, fmt.Errorf("prune retained outbox events: %w", err)
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("read pruned outbox count: %w", err)
-	}
-	return count, nil
-}
-
 func boundedFailure(value string) string {
 	if len(value) > 128 {
 		return value[:128]

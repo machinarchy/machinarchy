@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Old events are deleted in batches, beside event delivery (145.15)
+
+- **Fixed:** delivered events older than 7 days and quarantined ones older than 30 days were deleted in one statement inside the delivery loop. With a large backlog it hit the 20 s statement limit, so nothing was deleted and events waited meanwhile. They now go 500 at a time, each batch commits by itself, and the clean-up runs beside the delivery loop.
+- **Changed:** with several Control Managers one of them cleans up at a time (a lease, renewed for each batch). A pass that fails, or finds another server at work, is tried again after an hour instead of a day.
+- **Measured:** PostgreSQL 16 in Docker, 600,000 events of which about 61,000 were old: all gone in 6 s over 123 batches. No migration: the existing index covers it.
+- **Checks:** the test that events are delivered during a clean-up failed first on the old code. `-race` on the Control Manager, eventing and bootstrap packages, the store tests on SQLite and PostgreSQL, and lint passed. `make test-ha` not run.
+
 ## 2026-12-24 — A long history no longer slows three frequent reads (109.7)
 
 - **Changed:** migration 52 adds an index on running targets (the search for late agent commands, four times a second), one that leads from a run to its plan (used when an agent asks for a secret), and a mark `operations.output_swept` with an index on finished runs that are not marked yet.

@@ -21,7 +21,7 @@ type noOutbox struct{ eventing.OutboxStore }
 func (noOutbox) Claim(context.Context, string, string, time.Time, time.Duration, int) ([]eventing.ClaimedEvent, error) {
 	return nil, nil
 }
-func (noOutbox) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
+func (noOutbox) Prune(context.Context, time.Time, int) (int64, error) { return 0, nil }
 
 // Stack is one process's Operation execution.
 type Stack struct {
