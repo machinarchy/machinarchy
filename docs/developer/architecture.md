@@ -60,7 +60,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 ## Operations
 
 - One shutdown budget (`MACHINARCHY_SHUTDOWN_TIMEOUT`, default 25s) covers HTTP drain, worker drain and runtime close; keep it below the orchestrator's grace period.
-- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue.
+- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue. A panic in an agent gRPC call fails that call only (`internal/transport/grpc/panics.go`).
 - `make smoke` runs the CLI end to end against a fresh monolith.
 
 ## Known limitations

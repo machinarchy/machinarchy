@@ -91,7 +91,7 @@ type Config struct {
 	// accepted by Serve.
 	MaxConnections           int
 	MaxConnectionsPerAddress int
-	// Registerer receives the refusal counter; nil registers nothing.
+	// Registerer receives the refusal and panic counters; nil registers nothing.
 	Registerer prometheus.Registerer
 }
 
@@ -105,6 +105,7 @@ type Server struct {
 	pending     *quota // calls of callers that have not proven who they are
 	connections *quota
 	refusals    *prometheus.CounterVec
+	panics      *prometheus.CounterVec
 
 	mu        sync.Mutex
 	streams   map[string]*streamRef // agent ID -> its current stream
@@ -160,6 +161,7 @@ func New(cfg Config) (*Server, error) {
 		pending:     newQuota(cfg.MaxPending, cfg.MaxPendingPerAddress),
 		connections: newQuota(cfg.MaxConnections, cfg.MaxConnectionsPerAddress),
 		refusals:    newRefusals(cfg.Registerer),
+		panics:      newPanics(cfg.Registerer),
 		limiters:    newLimiterCache(maxLimiters, rate.Limit(cfg.CallsPerSecond), cfg.CallBurst)}
 	options := []grpc.ServerOption{
 		grpc.ForceServerCodecV2(codec{}),
@@ -170,6 +172,8 @@ func New(cfg Config) (*Server, error) {
 		grpc.StaticConnWindowSize(windowBytes),
 		grpc.ConnectionTimeout(handshakeTimeout),
 		grpc.InTapHandle(s.tap),
+		grpc.UnaryInterceptor(s.isolateUnary),
+		grpc.StreamInterceptor(s.isolateStream),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: time.Minute, Timeout: keepaliveTimeout,
 			MaxConnectionIdle: maxConnectionIdle}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 20 * time.Second, PermitWithoutStream: true}),
@@ -344,7 +348,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	first := make(chan *frame, 1)
 	go func() {
 		var in frame
-		if err := stream.RecvMsg(&in); err != nil {
+		if err := s.receive(stream, &in); err != nil {
 			first <- nil
 			return
 		}
@@ -398,7 +402,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		defer cancel()
 		for {
 			var in frame
-			if err := stream.RecvMsg(&in); err != nil {
+			if err := s.receive(stream, &in); err != nil {
 				return
 			}
 			if len(in.data) == 0 || len(in.data) > maxAckBytes {
@@ -416,6 +420,8 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	}()
 
 	// 3. Deliver one command at a time, in queue order, until it is acknowledged.
+	unsettled := func() {} // returns the command in hand to the queue, also after a panic
+	defer func() { unsettled() }()
 	for {
 		if ctx.Err() != nil {
 			return status.FromContextError(ctx.Err()).Err()
@@ -433,6 +439,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		if !ok {
 			continue
 		}
+		unsettled = delivery.Nack
 		sentMu.Lock()
 		sent = delivery.CommandID
 		select { // drop a stale acknowledgement
@@ -441,14 +448,15 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		}
 		sentMu.Unlock()
 		if err := stream.SendMsg(&frame{data: delivery.Payload}); err != nil {
-			delivery.Nack()
-			return err
+			return err // unsettled returns the command
 		}
 		if !s.waitAck(ctx, acks, agentID) {
 			delivery.Nack()
+			unsettled = func() {}
 			continue
 		}
 		delivery.Ack()
+		unsettled = func() {}
 	}
 }
 

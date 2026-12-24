@@ -43,8 +43,13 @@ const (
 )
 
 func newRefusals(registerer prometheus.Registerer) *prometheus.CounterVec {
+	return registerCounter(registerer, "grpc_refused_total", "Agent gRPC calls and connections refused by a limit.", "reason")
+}
+
+// registerCounter returns the counter registered under name, or a new one.
+func registerCounter(registerer prometheus.Registerer, name, help, label string) *prometheus.CounterVec {
 	counter := prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
-		Name: "grpc_refused_total", Help: "Agent gRPC calls and connections refused by a limit."}, []string{"reason"})
+		Name: name, Help: help}, []string{label})
 	if registerer == nil {
 		return counter
 	}

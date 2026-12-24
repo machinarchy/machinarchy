@@ -38,6 +38,8 @@ type store struct {
 	mu     sync.Mutex
 	agents map[string]*resource.Agent
 	tokens map[string]*resource.EnrollmentToken
+	// panicWith, when set, is the value the next GetAgent panics with.
+	panicWith any
 }
 
 func newStore() *store {
@@ -86,6 +88,10 @@ func (s *store) RegisterAgent(_ context.Context, agent resource.Agent, _ string,
 func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if value := s.panicWith; value != nil {
+		s.panicWith = nil
+		panic(value)
+	}
 	agent, ok := s.agents[id]
 	if !ok {
 		return nil, resource.ErrAgentNotFound

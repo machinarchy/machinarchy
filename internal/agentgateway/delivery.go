@@ -86,7 +86,14 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 	if err != nil || !ok {
 		return Delivery{}, false, err
 	}
+	prepared := false
+	defer func() {
+		if !prepared { // a panic, which the transport survives: free the command
+			item.Nack()
+		}
+	}()
 	command, payload, err := g.prepare(ctx, agentID, item.ID)
+	prepared = true
 	switch {
 	case errors.Is(err, errNotSendable):
 		item.Ack() // never to be sent; the dispatcher settles the row

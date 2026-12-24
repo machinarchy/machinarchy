@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A panic in an agent call no longer ends the server
+
+- **Fixed (agent gateway):** a panic in a handler of the agent gRPC service, unary or stream, ended the whole process. Now only that call fails with `Internal`, and agents try again. A command that was in hand goes back to the queue at once. No panic that an agent can cause is known (finding G6 of the check of 2026-12-23).
+- **New metric:** `machinarchy_agent_gateway_grpc_panics_total{method}`. The log has the method, the type of the panic and the stack, never its text, which could quote a message.
+- **Affects:** `internal/transport/grpc`, `internal/agentgateway/delivery.go`, `docs/operator/observability.md`, `docs/developer/architecture.md`.
+- **Checks:** the new tests failed first (three ended the test process). `go test -race` on the gRPC, gateway, delivery and bootstrap packages, `go test ./docs/`, golangci-lint and `go vet` passed. `make test-postgres`, `make test-ha` and a real agent were not run.
+
 ## 2026-12-24 — Lint passes on the Linux build of the agent gateway
 
 - **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.
