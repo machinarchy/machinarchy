@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.52.0](https://github.com/machinarchy/machinarchy/compare/v0.51.0...v0.52.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* a non-empty ssh.allowedCIDRs refuses public addresses outside it, only an entry wholly inside a private, loopback or link-local range opens one, and production cannot publish an empty list.
+
+### Features
+
+* reliable SSH runs, tighter security boundaries and daily helpers ([#224](https://github.com/machinarchy/machinarchy/issues/224)) ([5227717](https://github.com/machinarchy/machinarchy/commit/5227717fd2bc5cb51a6fad1c900e69649441a642))
+
 ## [0.51.0](https://github.com/machinarchy/machinarchy/compare/v0.50.0...v0.51.0) (2026-12-23)
 
 
