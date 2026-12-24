@@ -37,13 +37,26 @@ func workflowRunRefused(format string, args ...any) error {
 // nothing: the Control Manager starts the steps.
 func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
 	settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error) {
-	// Runs:execute in at least one environment; operationTargetsFor then
-	// needs it in the environment of every Host of the run (ADR-111 §4, §6).
+	return s.startWorkflowRun(ctx, principal, ref, settings, idempotency{})
+}
+
+// authorizeWorkflowStart needs runs:execute in at least one environment;
+// operationTargetsFor then needs it in the environment of every Host of the run
+// (ADR-111 §4, §6).
+func (s *WorkflowRunService) authorizeWorkflowStart(principal domain.Principal) error {
 	if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
-		return nil, err
+		return err
 	}
 	if !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
+		return domain.ErrPermissionDenied
+	}
+	return nil
+}
+
+func (s *WorkflowRunService) startWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
+	settings resource.WorkflowRunSettings, once idempotency) (*resource.WorkflowRun, error) {
+	if err := s.authorizeWorkflowStart(principal); err != nil {
+		return nil, err
 	}
 	workflow, err := s.workflows.GetWorkflow(ctx, principal.WorkspaceID, ref)
 	if err != nil {
@@ -106,8 +119,9 @@ func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal dom
 			return nil, err
 		}
 	}
+	run.IdempotencyKey, run.RequestFingerprint = once.key, once.fingerprint
 	if err := s.workflowRuns.CreateWorkflowRun(ctx, run); err != nil {
-		return nil, err
+		return nil, s.nameBusyRun(ctx, principal, err)
 	}
 	return run, nil
 }

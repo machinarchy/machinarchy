@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Starting a workflow twice by mistake runs it once
+
+- **Added (API):** `POST /managed/workflows/{id}/runs` takes an `Idempotency-Key` with the rules runs have (ADR-072 §4). Before, a start sent again after the first run had ended ran every step again (finding H2 of the internal review of 2026-12-23). The same key and request now return the first run as it is, another request is a 409 `idempotency_key_reused`, and several at once start one run. The run shows its `idempotencyKey`.
+- **Changed (API):** the 409 for a host that is in an unfinished workflow run names that run, if the caller may see it.
+- **Changed:** the stored request of a key carries a version, so that a later release can change its form without refusing a right retry (finding L9). Keys stored before still match.
+- **Migration 000054** (SQLite and PostgreSQL): two columns and an index on `workflow_runs`. 000052 and 000053 are on another branch that is not merged; the migrator applies whichever versions a database lacks.
+- **Known limits:** while old and new replicas serve together, an old one refuses the retry of a run a new one created, and ignores the key on a workflow start (upgrade notes). The web UI and the CLI do not send the key for workflows yet (147.2).
+- **Affects:** `internal/service/`, `internal/store/resources/configs/workflow_runs.go`, `internal/transport/http/`, `docs/api/`, ADR-072, threat model, upgrade notes.
+- **Checks:** the new API test failed first (the retry after the run ended made a second run). `go test` on the service package with SQLite and PostgreSQL 16, its workflow, key, retry and environment role tests also with the race detector; the store tests on both engines (`scripts/db/test-postgres.sh`); the HTTP, gRPC and domain packages; the authorization and workflow tests of bootstrap with the race detector; golangci-lint on the changed packages; `make api-docs`; `go test ./docs/`. Negative tests: a reader, another user, another workspace, bad and double keys, six starts at once. The diff was read for security in the same session, not by a second reviewer. An upgrade with a real older replica, `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — A request that panics or is too large is logged and counted
 
 - **Fixed (API):** a request that panicked or declared a body over the limit was in no request log and no HTTP metric, so the rate of 5xx answers missed panics (finding 6 of the internal review of 2026-12-23). One over the limit also had no request ID, no security headers and no CORS headers. Panics are now caught, and the body limit is checked, inside the middleware that logs and counts. The limit still holds before a body is read.

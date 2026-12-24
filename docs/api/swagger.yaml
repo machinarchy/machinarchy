@@ -4484,6 +4484,11 @@ definitions:
         type: array
       id:
         type: string
+      idempotencyKey:
+        description: |-
+          IdempotencyKey is the Idempotency-Key the run was started with (ADR-072
+          §4), empty when there was none.
+        type: string
       plans:
         items:
           $ref: '#/definitions/service.WorkflowPlanView'
@@ -9873,8 +9878,8 @@ paths:
         latest. plans has one reviewed plan, by ID and hash, for each assignment an
         apply or health_check step names. A run that needs approval waits in pending_approval.
         Needs runs:execute, and confirmEnvironment for the protected environments
-        of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment
-        changed or has an unfinished apply.'
+        of the Hosts; audited. 409 when a Host is in an unfinished run, which the
+        message names, or an assignment changed or has an unfinished apply.'
       parameters:
       - description: Workflow ID or name
         in: path
@@ -9887,6 +9892,13 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/managedresource.workflowRunRequest'
+      - description: '1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first
+          run in its current state and starts nothing (409 idempotency_key_reused
+          for a different request). Require idempotencyKey in the reply: older servers
+          ignore the header.'
+        in: header
+        name: Idempotency-Key
+        type: string
       produces:
       - application/json
       responses:

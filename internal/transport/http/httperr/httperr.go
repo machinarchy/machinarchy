@@ -194,7 +194,8 @@ var common = []Mapping{
 	{resource.ErrWorkflowRunNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	// The message says what does not hold.
 	{resource.ErrWorkflowRunRefused, http.StatusConflict, CodeConflict, ""},
-	{resource.ErrWorkflowHostBusy, http.StatusConflict, CodeConflict, resource.ErrWorkflowHostBusy.Error()},
+	// The message names the unfinished run only when the caller may see it.
+	{resource.ErrWorkflowHostBusy, http.StatusConflict, CodeConflict, ""},
 	// Before ErrConfigApplyInProgress, which it also is.
 	{resource.ErrConfigRolloutInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigRolloutInProgress.Error()},
 	{resource.ErrConfigApplyInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigApplyInProgress.Error()},

@@ -189,13 +189,14 @@ func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 }
 
 // @Summary Start a workflow run
-// @Description Fixes the version, Hosts, batches and reviewed plans, and sends nothing: the Control Manager starts the steps. version 0 or absent means the latest. plans has one reviewed plan, by ID and hash, for each assignment an apply or health_check step names. A run that needs approval waits in pending_approval. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment changed or has an unfinished apply.
+// @Description Fixes the version, Hosts, batches and reviewed plans, and sends nothing: the Control Manager starts the steps. version 0 or absent means the latest. plans has one reviewed plan, by ID and hash, for each assignment an apply or health_check step names. A run that needs approval waits in pending_approval. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts; audited. 409 when a Host is in an unfinished run, which the message names, or an assignment changed or has an unfinished apply.
 // @Tags Managed
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Workflow ID or name"
 // @Param request body workflowRunRequest true "Request"
+// @Param Idempotency-Key header string false "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first run in its current state and starts nothing (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header."
 // @Success 201 {object} service.WorkflowRunView
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
@@ -206,7 +207,21 @@ func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 func (h *Handler) StartWorkflowRun(c echo.Context) error {
 	var request workflowRunRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.WorkflowRunView, error) {
-		run, err := h.runs.StartWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, c.Param("id"), request.WorkflowRunSettings)
+		// Permission first: a reader learns nothing about the request's shape.
+		if !p.AllowsSomewhere(domain.PermissionRunsExecute) {
+			return nil, domain.ErrPermissionDenied
+		}
+		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
+		var run *resource.WorkflowRun
+		var err error
+		switch keys := c.Request().Header.Values(idempotencyHeader); len(keys) {
+		case 0:
+			run, err = h.runs.StartWorkflowRun(ctx, p, c.Param("id"), request.WorkflowRunSettings)
+		case 1:
+			run, err = h.runs.StartWorkflowRunIdempotent(ctx, p, keys[0], c.Param("id"), request.WorkflowRunSettings)
+		default:
+			return nil, domainInput("send one Idempotency-Key")
+		}
 		if err != nil {
 			return nil, err
 		}
