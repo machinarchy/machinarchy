@@ -40,7 +40,7 @@ func TestCheckConfig(t *testing.T) {
 		main()
 		return
 	}
-	dir := t.TempDir()
+	dir, coverage := t.TempDir(), t.TempDir()
 	run := func(cidrs string) (string, error) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCheckConfig$")
 		cmd.Env = []string{
@@ -49,6 +49,8 @@ func TestCheckConfig(t *testing.T) {
 			"MACHINARCHY_ENCRYPTION_SECRET=fedcba9876543210fedcba9876543210",
 			"MACHINARCHY_CORS_ALLOWED_ORIGINS=https://m.example.test",
 			"MACHINARCHY_SSH_ALLOWED_CIDRS=" + cidrs,
+			// Without it, a binary built for coverage adds a warning to the output.
+			"GOCOVERDIR=" + coverage,
 		}
 		out, err := cmd.CombinedOutput()
 		return string(out), err

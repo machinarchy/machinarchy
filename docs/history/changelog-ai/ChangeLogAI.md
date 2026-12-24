@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Two tests pass in CI, and none reaches the real Docker
+
+- **Fixed (tests):** two tests of the CI job "Race tests (rest)" failed. `TestCheckConfig` starts its own binary, and one built for coverage added "GOCOVERDIR not set" to the output that the test compares; the test now gives it a folder for coverage. `TestInitStopsBeforeItWrites/no_docker` removed only its fake `docker`, so on a computer with `/usr/bin/docker` it went on with the real one and tried to fetch the images. The tests of `server init` now have only the fake on their `PATH`. No product code changed.
+- **Affects:** `cmd/monolith/main_test.go`, `internal/cli/commands/server/init_test.go`.
+- **Checks:** both failures were reproduced first, the second in a Linux container with another `docker` in `/usr/bin`; there all tests of `server init` pass now. Passed: `go test` with `-race` and coverage on `cmd` and `internal/cli`, `golangci-lint` on both, `go test ./docs/`. The CI job itself has not run again yet.
+
 ## 2026-12-24 — Old drift checks without a finding are deleted too
 
 - **Fixed (retention, ADR-119 §1):** drift checks from before the upgrade have no recorded finding. When an assignment got no newly settled check afterwards (for example because its mode no longer detects), none of its old checks, plans and runs was ever deleted. An ended check without a finding now counts as `found` here as well, so all but the last that ended go at their age.

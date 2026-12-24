@@ -27,6 +27,7 @@ import (
 // computer. A file fail-VERB in FAKE_DOCKER makes that verb fail with its text;
 // a file answer-VERB replaces the answer.
 const fakeDocker = `#!/bin/sh
+PATH=/usr/bin:/bin
 verb=
 for arg in "$@"; do
   case "$arg" in context|version|volume|pull|run|up|ps|logs|cp) verb=$arg; break ;; esac
@@ -86,7 +87,8 @@ func newLab(t *testing.T) *lab {
 	if err := os.Symlink(dockerScript, filepath.Join(l.docker, "docker")); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", l.docker+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	// Nothing else is on the PATH: a test must never reach the real docker.
+	t.Setenv("PATH", l.docker)
 	t.Setenv("FAKE_DOCKER", l.docker)
 	t.Chdir(l.work)
 
