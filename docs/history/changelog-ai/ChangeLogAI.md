@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Phases 147, 142 and the rest of 130 and 141 are merged into `ai/new-next`
+
+- **Merged:** 147.1 to 147.4 (safe retries, API description), 128.4b to 128.4d (a cancel before commands of other operations), 112.6 (`hosts import`), and as copied commits 119.1 and 141.1 (names of runs, a template from a run), because the rest of phase 141 is in 0.53.0. Their entries are below.
+- **Conflicts:** the change log, the ADR index, the upgrade notes and the CLI client; both sides are kept. The upgrade rows of 147 name 0.53.0 as the last release without these changes.
+- **Fixed in the merge:** the description of `GET /managed/config-assignments/{id}/allow-list` (148.2) names its 429 answer, which the new test of 147.3 asks for.
+- **Checks on the merged code:** passed: `go test -race` on all Go packages, with the store also on PostgreSQL 16; service, bootstrap, gateway and delivery on PostgreSQL 16; `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); all 321 web tests, type check and build (10 tests timed out in a first run beside the Go tests); `golangci-lint`, `make vuln`, `test-hooks`, `test-api-compat`, `shellcheck`, `make api-docs` without a difference; `make test-ha` for NATS and RabbitMQ.
+- **Known failure:** `make test-ha` with the database engine fails in "restart PostgreSQL": one SSH target ended as `access_profile_unavailable`. It was seen on the branch of 142 before this merge; the branch of 144 fails the same scenario at times with `connection_failed`. Not fixed here.
+- **Not run:** `make lint-workflows` (zizmor is not installed on this machine), and a review by a second session.
+
 ## 2026-12-24 — A cancel is not held back by other Operations
 
 - **Changed (agent gateway, `database` engine):** a cancel is sent before commands of other Operations to the same agent, never before its own request. Before, two commands that an agent with a full disk could not save were enough to let a later cancel expire unsent. Several cancels take turns. Implements the amendment of ADR-082. No migration, no setting, no protocol change.
