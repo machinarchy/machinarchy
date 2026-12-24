@@ -19,9 +19,15 @@ const PowerShell = runtime.GOOS == "windows"
 // it the rest of the value could become arguments of its own. PowerShell 7.3
 // and later passes the backslash on as well, so such a value has to be typed by
 // hand there. No spelling is right for both.
+//
+// For a value that 5.1 would split whatever the spelling, the result is
+// NotQuotable, which PowerShell refuses to run.
 func QuotePowerShell(arg string) string {
 	if plainPowerShell(arg) {
 		return arg
+	}
+	if splitByPowerShell(arg) {
+		return NotQuotable
 	}
 
 	var b strings.Builder
@@ -47,6 +53,33 @@ func QuotePowerShell(arg string) string {
 	b.WriteByte('\'')
 
 	return b.String()
+}
+
+// NotQuotable stands for a value that has to be typed by hand. PowerShell
+// reserves "<", so a command that holds it stops before anything runs.
+const NotQuotable = "<VALUE>"
+
+// splitByPowerShell says that Windows PowerShell 5.1 would make several
+// arguments of one. It puts an argument in double quotes only when a space
+// follows an even number of double quotes, and counts those with a backslash
+// too. A quote more or less moves the count and the protection together, so
+// no spelling helps when every space follows an odd number.
+func splitByPowerShell(arg string) bool {
+	quotes, split := 0, false
+	for _, r := range arg {
+		switch r {
+		case '"':
+			quotes++
+		case ' ', '\t', '\r', '\n':
+			if quotes%2 == 0 {
+				return false
+			}
+			// Programs split their command line at these two only.
+			split = split || r == ' ' || r == '\t'
+		}
+	}
+
+	return split
 }
 
 func plainPowerShell(arg string) bool {

@@ -142,7 +142,7 @@ func ReadKeyFile(path string) (string, error) {
 }
 
 func ReadLimitedStdin(in io.Reader, what string) (string, error) {
-	data, err := io.ReadAll(io.LimitReader(in, maxKeyFile+1))
+	data, err := io.ReadAll(io.LimitReader(Input(in), maxKeyFile+1))
 	if err != nil {
 		return "", fmt.Errorf("read %s from stdin: %w", what, err)
 	}

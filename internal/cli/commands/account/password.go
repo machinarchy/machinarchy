@@ -139,7 +139,7 @@ func readPasswordChange(command *cobra.Command, p *ui.Prompter, o *passwordOptio
 	script := shell.Pipe("machinarchy password --password-stdin", "OLD", "NEW")
 
 	if o.stdin {
-		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), 2*maxPasswordInput+4))
+		reader := bufio.NewReader(io.LimitReader(shared.Input(command.InOrStdin()), 2*maxPasswordInput+4))
 		if current, err = readLine(reader); err != nil {
 			return "", "", fmt.Errorf("read the passwords from stdin: %w", err)
 		}

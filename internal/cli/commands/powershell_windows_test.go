@@ -67,13 +67,15 @@ func TestPowerShellCompletionOffersHosts(t *testing.T) {
 	config := writeConfig(t, server.URL, "tok")
 	folder := buildCLI(t)
 	for _, program := range powerShells(t) {
+		trace := filepath.Join(t.TempDir(), "trace.txt")
 		out := runPowerShell(t, program, `
 machinarchy completion powershell | Out-String | Invoke-Expression
 $line = 'machinarchy hosts show we'
 (TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches | ForEach-Object { $_.CompletionText.Trim() }
-`, "PATH="+folder+";"+os.Getenv("PATH"), "MACHINARCHY_CONFIG="+config)
+`, "PATH="+folder+";"+os.Getenv("PATH"), "MACHINARCHY_CONFIG="+config, "BASH_COMP_DEBUG_FILE="+trace)
 		if strings.TrimSpace(out) != "web-01" {
-			t.Errorf("%s offers %q", program, out)
+			steps, _ := os.ReadFile(trace) // only to explain the failure
+			t.Errorf("%s offers %q\n%s", program, out, strings.ReplaceAll(string(steps), "\x00", ""))
 		}
 	}
 }
@@ -107,26 +109,50 @@ func TestPowerShellReadsQuotedArguments(t *testing.T) {
 		}
 	}
 	// A double quote is written for the PowerShell that comes with Windows.
-	const tricky = `x" --yes "y`
+	const tricky = `say "x" --yes "y`
 	script = "& " + shell.QuotePowerShell(self) + " '-test.run=^TestPowerShellReadsQuotedArguments$' " + shell.QuotePowerShell(tricky)
 	if got := runPowerShell(t, "powershell.exe", script, helper+"=1"); got != "["+tricky+"]\n" {
 		t.Errorf("a double quote arrives as %s", got)
+	}
+	// A value that cannot be written stops the command before it runs.
+	for _, program := range powerShells(t) {
+		file := filepath.Join(t.TempDir(), "refused.ps1")
+		script = "'it ran'\n& " + shell.QuotePowerShell(self) + " '-test.run=^TestPowerShellReadsQuotedArguments$' " + shell.QuotePowerShell(`x" --yes "y`)
+		if err := os.WriteFile(file, []byte("\ufeff"+script), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		command := exec.Command(program, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file)
+		command.Env = append(os.Environ(), helper+"=1")
+		out, err := command.CombinedOutput()
+		if err == nil || strings.HasPrefix(string(out), "it ran") || strings.Contains(string(out), "[--yes]") {
+			t.Errorf("%s ran a command with a value to fill in: %v\n%s", program, err, out)
+		}
 	}
 }
 
 func TestPipedSecretsReachTheCLI(t *testing.T) {
 	server := newAuthServer(t, false)
 	folder := buildCLI(t)
-	for _, program := range powerShells(t) {
-		config := configPath(t)
-		out := runPowerShell(t, program, shell.Pipe("machinarchy login "+server.URL+" --name lab --email "+testEmail+
-			" --password-stdin --no-stay-signed-in", "SECRET")+"\nexit $LASTEXITCODE",
-			"PATH="+folder+";"+os.Getenv("PATH"), "MACHINARCHY_CONFIG="+config, "SECRET="+testPassword)
-		if strings.Contains(out, testPassword) {
-			t.Errorf("%s printed the password", program)
-		}
-		if got := runAuth(t, authRun{config: config}, "whoami"); got.code != 0 {
-			t.Errorf("%s: whoami = %+v", program, got)
+	login := shell.Pipe("machinarchy login "+server.URL+" --name lab --email "+testEmail+
+		" --password-stdin --no-stay-signed-in", "SECRET") + "\n$code = $LASTEXITCODE\n"
+	// With a console set to UTF-8, Windows PowerShell puts a byte order mark first.
+	for console, setUp := range map[string]string{
+		"as it is": "",
+		"UTF-8":    "[Console]::InputEncoding = [Text.Encoding]::UTF8\n",
+	} {
+		for _, program := range powerShells(t) {
+			t.Run(program+", console "+console, func(t *testing.T) {
+				config := configPath(t)
+				out := runPowerShell(t, program, "$before = [Console]::InputEncoding\n"+setUp+login+
+					"[Console]::InputEncoding = $before\nexit $code",
+					"PATH="+folder+";"+os.Getenv("PATH"), "MACHINARCHY_CONFIG="+config, "SECRET="+testPassword)
+				if strings.Contains(out, testPassword) {
+					t.Error("the password was printed")
+				}
+				if got := runAuth(t, authRun{config: config}, "whoami"); got.code != 0 {
+					t.Errorf("whoami = %+v", got)
+				}
+			})
 		}
 	}
 }

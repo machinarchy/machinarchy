@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — What the first run of the CLI on Windows found (130.13)
+
+- **Fixed (CLI, every system):** a UTF-8 byte order mark at the start of standard input is no part of a password, token, secret or document. Windows PowerShell 5.1 puts one there when the console is set to UTF-8, and the sign-in then said that the password is wrong.
+- **Fixed (CLI on Windows):** a printed command never lets part of a value become arguments of its own. PowerShell 5.1 splits a value such as `"a b"`, whose spaces all follow an odd number of double quotes, whatever the spelling. Such a value is now shown as `<VALUE>`, which PowerShell refuses to run until it is filled in.
+- **Fixed (CLI on Windows):** a completion request writes nothing to standard error. The note that cobra writes there can make PowerShell 5.1 offer file names instead of hosts, and PowerShell 7 showed it.
+- **Not proven yet:** the causes of the completion and password failures were read from the output of CI run 51683520337 and the code, not reproduced, because there is no Windows here. The Windows tests now also cover a console set to UTF-8, and a failed completion test prints its trace.
+- **Affects:** `internal/cli/shell/`, `internal/cli/run.go`, `internal/cli/commands/shared/stdin.go` and the commands that read standard input, `internal/cli/commands/powershell_windows_test.go`, `docs/user/configuration.md`.
+- **Checks:** the new tests cover the byte order mark for a password, a token, an invitation and a password change, the quoting and the quiet completion. Passed on macOS: all CLI tests, `go test -race` on the changed packages, `go test ./docs/... ./internal`, `golangci-lint` for macOS and Windows, `go vet` for Windows, the arm64 build; the diff was read for security. **Not run:** the Windows tests, which need the CI job `cli-windows`; e2e.
+
 ## 2026-12-25 — A workflow run you resumed does not wait for you
 
 - **Fixed (web UI, 141.3):** the server refuses an approval by whoever last resumed a workflow run, but Approvals and the bell looked only at who started it. A run you resumed that waits for approval again is now under "Your requests" too.

@@ -93,7 +93,7 @@ func ReadDocument(command *cobra.Command, file string) (string, error) {
 	if file == "" {
 		return "", clierr.Usagef("give the document with --file FILE, or --file - to read it from standard input")
 	}
-	reader := command.InOrStdin()
+	reader := Input(command.InOrStdin())
 	if file != "-" {
 		// #nosec G304 -- the operator names the file to publish.
 		opened, err := os.Open(fsutil.ArgPath(file))

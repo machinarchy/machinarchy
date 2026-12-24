@@ -416,7 +416,7 @@ func readPassword(command *cobra.Command, p *ui.Prompter, o loginOptions) (strin
 		return o.presetPassword, nil
 	}
 	if o.passwordStdin {
-		data, err := io.ReadAll(io.LimitReader(command.InOrStdin(), maxPasswordInput+1))
+		data, err := io.ReadAll(io.LimitReader(shared.Input(command.InOrStdin()), maxPasswordInput+1))
 		if err != nil {
 			return "", fmt.Errorf("read the password from stdin: %w", err)
 		}
@@ -556,7 +556,7 @@ func readToken(command *cobra.Command, p *ui.Prompter) (string, error) {
 		return strings.TrimSpace(token), nil
 	}
 
-	data, err := io.ReadAll(io.LimitReader(command.InOrStdin(), profile.MaxTokenBytes+1))
+	data, err := io.ReadAll(io.LimitReader(shared.Input(command.InOrStdin()), profile.MaxTokenBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read the token from stdin: %w", err)
 	}
@@ -683,7 +683,7 @@ func acceptInvite(ctx context.Context, command *cobra.Command, f *cli.Factory, p
 		if username == "" {
 			return o, shared.InputRequired("--username", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
 		}
-		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), profile.MaxTokenBytes+maxPasswordInput+4))
+		reader := bufio.NewReader(io.LimitReader(shared.Input(command.InOrStdin()), profile.MaxTokenBytes+maxPasswordInput+4))
 		var err error
 		if token, err = readLine(reader); err != nil || token == "" {
 			return o, shared.InputRequired("the invitation token on the first line of stdin", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
