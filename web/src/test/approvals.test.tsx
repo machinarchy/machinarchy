@@ -425,11 +425,29 @@ test("an owner sees what would be enforced and approves the version shown", asyn
   expect(bodies).toContainEqual({ expectedResourceVersion: 7 });
 });
 
-test("the last editor cannot approve enforcement", async () => {
+test("enforcement you changed last is under Your requests, with no Approve button", async () => {
   enforcement(assignment({ updatedBy: 1 }));
   mount();
-  await (await enforcementCard()).findByLabelText("Desired motd");
-  expect((await enforcementCard()).getByRole("button", { name: "Approve enforcement" })).toBeDisabled();
+  await userEvent.click(await screen.findByRole("button", { name: "Your requests 1" }));
+  expect(screen.getByRole("button", { name: "Waiting for you 0" })).toBeInTheDocument();
+  const mine = await enforcementCard();
+  expect(mine.getByText("Waiting for someone else to approve it.")).toBeInTheDocument();
+  expect(mine.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
+});
+
+test("a workflow run you started is under Your requests, and the bell does not count it", async () => {
+  workflow(workflowRun({ createdByUserId: 1, actor: { userId: 1 } }));
+  replies[RUNS] = { items: [{ id: "wr-1", state: "pending_approval", createdAt: new Date().toISOString(), createdByUserId: 1 }] };
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Your requests 1" }));
+  expect(screen.getByRole("button", { name: "Waiting for you 0" })).toBeInTheDocument();
+  const mine = within(await screen.findByRole("region", { name: "Workflow run wr-1" }));
+  expect(mine.getByText("Waiting for someone else to approve it.")).toBeInTheDocument();
+  expect(mine.queryByRole("button")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Needs you: nothing waiting" }));
+  const menu = within(await screen.findByRole("region", { name: "Notifications" }));
+  expect(menu.getByText("Nothing is waiting for you")).toBeInTheDocument();
 });
 
 test("enforcement that already acts does not wait", async () => {

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Your own workflow runs and enforcement no longer wait for you
+
+- **Fixed (web UI, 141.3):** a workflow run you started, and enforcement of an assignment you changed last, stood under "Waiting for you" in Approvals and were counted by the bell, though the same card said that another owner must decide. They are now under "Your requests", without buttons, and the bell leaves them out, as it does for runs and rollouts. The server already sent who asked. No API change.
+- **Looked at in a browser (left open by 119.1):** the bell, "Your requests" and every page of a reader, against a development server with made-up data and an owner, an operator and a reader. The reader's pages and API answers held no command argument, no reason and no name of another member. Tokens limited to an environment listed only its runs (`filter.Environments`) and showed commands only where they may run them (`filter.HostEnvironments`).
+- **Known, not changed:** the bell and Approvals say "waiting for you" to operators and readers too, although only an owner can decide.
+- **Affects:** `web/src/run/waiting.ts`, `web/src/pages/Approvals.tsx`, `web/src/components/Bell.tsx`, `web/src/api.ts`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Checks:** the two new web tests failed first; one replaces a test that expected the disabled button on such an enforcement card. Passed: all 322 web tests, type check and build; `go vet` and `go test -race ./...`; `make test-postgres` (PostgreSQL 16); `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped); `make lint`, `make vuln`, `make audit-web`. The fix was seen in the browser as the operator. Not run: `make test-ha`, the light theme, and a comparison with the design.
+
 ## 2026-12-24 — Releases will carry the CLI for Windows (130.4)
 
 - **Added (release):** the next release publishes `machinarchy-windows-amd64.exe` and `machinarchy-windows-arm64.exe`, with a line in `checksums.txt` and a build attestation like the other files. The release notes list them, and `make build-cli-cross` builds them on every pull request.

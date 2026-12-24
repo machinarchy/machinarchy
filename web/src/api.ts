@@ -578,6 +578,7 @@ export interface WaitingWorkflowRun {
   id: string;
   workflowName: string;
   createdAt: string;
+  createdByUserId?: number;
 }
 
 export class ApiError extends Error {
@@ -658,12 +659,13 @@ async function waitingWorkflowRuns(): Promise<Waiting<WaitingWorkflowRun>> {
   const workflows = await patient<Page<{ id: string; name: string }>>(`/api/v1/managed/workflows?limit=${WAITING_LIMIT}`);
   const found: Waiting<WaitingWorkflowRun> = { items: [], truncated: !!workflows.nextCursor };
   for (const workflow of workflows.items ?? []) {
-    const runs = await patient<Page<{ id: string; state: string; createdAt: string }>>(
+    const runs = await patient<Page<{ id: string; state: string; createdAt: string; createdByUserId?: number }>>(
       `/api/v1/managed/workflows/${encodeURIComponent(workflow.id)}/runs?limit=100`,
     );
     const items = runs.items ?? [];
     for (const run of items) {
-      if (run.state === "pending_approval") found.items.push({ id: run.id, workflowName: workflow.name, createdAt: run.createdAt });
+      if (run.state === "pending_approval")
+        found.items.push({ id: run.id, workflowName: workflow.name, createdAt: run.createdAt, createdByUserId: run.createdByUserId });
     }
     const oldest = items[items.length - 1];
     if (runs.nextCursor && oldest && Date.now() - Date.parse(oldest.createdAt) < RUN_LIFETIME_MS) found.truncated = true;

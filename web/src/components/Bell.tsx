@@ -52,8 +52,8 @@ export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, 
       return { key: r.id, title: runTitle(r) + (on && ` on ${on}`), asked: r.createdAt };
     }),
     ...waiting.rolloutsForYou.map((r) => ({ key: r.id, title: "Rollout", asked: r.createdAt })),
-    ...(workflows.data?.items ?? []).map((r) => ({ key: r.id, title: `Workflow ${visible(r.workflowName)}`, asked: r.createdAt })),
-    ...(enforcement.data?.items ?? []).map((a) => ({ key: a.id, title: `Enforcement of ${visible(a.name)}`, asked: undefined })),
+    ...waiting.workflowsForYou.map((r) => ({ key: r.id, title: `Workflow ${visible(r.workflowName)}`, asked: r.createdAt })),
+    ...waiting.enforcementForYou.map((a) => ({ key: a.id, title: `Enforcement of ${visible(a.name)}`, asked: undefined })),
   ];
 
   return (

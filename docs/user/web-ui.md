@@ -247,8 +247,9 @@ assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
 The bell at the top counts the approvals that wait for you together with Hosts
-that need you, such as a key to check, and schedules that need you. Runs and rollouts you started yourself are
-not counted: they wait for someone else.
+that need you, such as a key to check, and schedules that need you. What you started yourself, and enforcement of an
+assignment you changed last, is not counted: it waits for someone else and is
+under **Your requests** in **Approvals**.
 
 It opens a panel with three groups, **Hosts**, **Schedules** and **Approvals**,
 each with up to

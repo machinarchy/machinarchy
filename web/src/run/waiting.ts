@@ -13,6 +13,9 @@ export function useWaiting(me: number) {
   const count = (runs.data?.length ?? 0) + (rollouts.data?.length ?? 0) + (workflows.data?.items.length ?? 0) + (enforcement.data?.items.length ?? 0);
   const runsForYou = (runs.data ?? []).filter((r) => r.createdBy?.userId !== me);
   const rolloutsForYou = (rollouts.data ?? []).filter((r) => r.actor?.userId !== me);
-  const mine = (runs.data?.length ?? 0) - runsForYou.length + (rollouts.data?.length ?? 0) - rolloutsForYou.length;
-  return { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, forYou: count - mine };
+  const workflowsForYou = (workflows.data?.items ?? []).filter((r) => r.createdByUserId !== me);
+  // Whoever last changed an assignment asked for its enforcement.
+  const enforcementForYou = (enforcement.data?.items ?? []).filter((a) => a.updatedBy !== me);
+  const forYou = runsForYou.length + rolloutsForYou.length + workflowsForYou.length + enforcementForYou.length;
+  return { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, workflowsForYou, enforcementForYou, forYou };
 }
