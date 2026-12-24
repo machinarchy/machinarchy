@@ -163,3 +163,30 @@ test("a run shows its output as it arrives, and Escape still closes the panel", 
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
 });
+
+test("a refused run stream says so, is opened again and goes on", async () => {
+  replies["/api/v1/managed/operations/op-1"] = operation("Running", "Running");
+  mount("/runs/op-1");
+  const streams = () => FakeEventSource.at("/operations/op-1/events");
+  await waitFor(() => expect(streams()).toHaveLength(1));
+  await screen.findByRole("region", { name: "web-01" });
+  streams()[0].refuse();
+  expect(await screen.findByText(/Live updates are paused/)).toBeInTheDocument();
+
+  await waitFor(() => expect(streams()).toHaveLength(2), { timeout: 3000 });
+  act(() => streams()[1].onopen?.());
+  expect(screen.queryByText(/Live updates are paused/)).toBeNull();
+  streams()[1].emit("output", { hostId: "1", stream: "stdout", text: "up 3 days", truncated: false });
+  expect(screen.getByLabelText("Output from web-01")).toHaveTextContent("up 3 days");
+});
+
+test("a page that was left does not open its refused run stream again", async () => {
+  replies["/api/v1/managed/operations/op-1"] = operation("Running", "Running");
+  const page = mount("/runs/op-1");
+  const streams = () => FakeEventSource.at("/operations/op-1/events");
+  await waitFor(() => expect(streams()).toHaveLength(1));
+  streams()[0].refuse();
+  page.unmount();
+  await new Promise((done) => setTimeout(done, 1200));
+  expect(streams()).toHaveLength(1);
+});

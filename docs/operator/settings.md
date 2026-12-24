@@ -120,6 +120,12 @@ These counters are in memory, **per replica**: with N replicas a client can
 make up to N times as many requests. Failed-login throttling is different: it
 is kept in the database and shared (see [sessions](#login-sessions)).
 
+Live updates in the web UI are event streams, and each open one reads the
+database every 1 to 3 seconds. A server keeps at most 20 open for one user, API
+tokens included, and 200 in total; one more gets 429. A browser tab uses one,
+or two while it shows a run. The web UI tries again by itself after 1 to 30
+seconds. These limits are fixed and also count per replica.
+
 ### Login sessions
 
 Every login creates a session on the server. The session token (cookie or

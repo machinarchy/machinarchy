@@ -5013,6 +5013,12 @@
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
                     }
                 }
             }
@@ -6122,6 +6128,12 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }

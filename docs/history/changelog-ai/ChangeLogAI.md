@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Open event streams are limited per user and in total
+
+- **Fixed (API):** `GET /api/v1/managed/hosts/events` and `/operations/{id}/events` had no limit, and each open stream reads the database every 1 to 3 seconds (finding H2 of the check of 2026-12-23: 200 of 200 streams of one reader token were accepted). A server now keeps at most 20 for one user, API tokens included, and 200 in total. One more gets 429 with `Retry-After` before anything is read. The limits are fixed, there is no setting. No migration.
+- **Changed (web UI):** a run whose stream is refused opens it again after 1 to 30 seconds, as the hosts list already did, and says "Live updates are paused; trying again". Before, it stopped until the page was reloaded.
+- **Known limit:** the counts are per server process, and a user's scripts and browser tabs share the 20. Ten users at their limit fill a server; others then see the run and the lists without live updates.
+- **Affects:** `internal/transport/http/v1/managedresource/events.go`, `web/src/live.ts`, the run page and Run window, the API spec, `docs/operator/` (settings, threat model), ADR-105.
+- **Checks:** the two tests of the limits failed first. `go test -race` on the HTTP packages and on the role, matrix and denial tests of bootstrap; all web UI tests and the type check; golangci-lint on the changed package; `go test ./docs/`. In a browser on a local server with all 20 places taken, a run page said it was paused and went on by itself once places were free. `make test-postgres`, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — The run list of a limited token no longer reads the whole history
 
 - **Fixed (API):** `GET /api/v1/managed/operations` with a token limited to some environments opened and decrypted every run of the workspace until a page was full (finding H1 of the check of 2026-12-23: 1.3 s with 1,000 runs elsewhere). The database now leaves the hidden runs out, so a page takes one list query and opens no run. The same runs are visible as before (ADR-111 §5): all their hosts exist and are in a listed environment. No migration, no change of the API.

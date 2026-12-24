@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +98,11 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if role := c.Request().Header.Get("X-Role"); role != "" {
-				middleware.SetPrincipal(c, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.Role(role)})
+				user := 1
+				if id, err := strconv.Atoi(c.Request().Header.Get("X-User")); err == nil {
+					user = id
+				}
+				middleware.SetPrincipal(c, domain.Principal{UserID: user, WorkspaceID: 1, Role: domain.Role(role)})
 			}
 			return next(c)
 		}

@@ -8394,6 +8394,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
       summary: Watch hosts
@@ -8660,6 +8664,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/httperr.Body'
       security:
