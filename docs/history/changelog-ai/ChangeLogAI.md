@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — An agent command that cannot be prepared waits before the next try
+
+- **Fixed (agent gateway):** a command whose Operation or secrets could not be read was tried again at once until it expired, with database reads and a warning each time (finding 5 of the internal review of 2026-12-23: 325 tries in 4 s on SQLite). It now waits 1 s, then twice as long each time up to 30 s, or until it expires. The commands behind it wait too, so order is kept; other agents are not held back. The warning says when the next try is (`retry_in`). No migration, no setting.
+- **Also fixed (NATS):** the tries used up the broker's 20 deliveries in under half a second. The broker then dropped the command, and the next one was sent before it.
+- **Known limits:** the pause is in the memory of one server, so another server that gets the agent's stream tries at once. Once a command can be prepared again it may wait up to 30 s more. NATS still drops a command after 20 failed tries, now after about 7 minutes instead of at once.
+- **Affects:** `internal/agentgateway/` (`delivery_retry.go`, `delivery.go`, `gateway.go`), ADR-082, runbook.
+- **Checks:** the new test failed first on SQLite and NATS. `go test -race` on the agent gateway and delivery packages with SQLite, PostgreSQL 16, NATS and RabbitMQ, on the gRPC and dispatch packages, and on the agent, gateway, catalog, delivery, broker and secret tests of bootstrap; `make test-postgres`; golangci-lint on the agent gateway package; `go test ./docs/`. In `./internal`, `TestOnlyTheCLIImportsTheCLI` and `TestEveryFuzzFunctionIsAFuzzTarget` fail on this machine only because they also read other worktrees under `.claude/worktrees/`. Not tried with a real agent. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — A test shows that the audit trail names who revoked an agent
 
 - **Tests (API):** finding G5 of the check of 2026-12-23 said that `agent.revoked` names no actor. That holds only for a direct call of the store, as the check made it. Through the API the event already names the user, the request and the source, as other events do. No behavior changed; a new test on the full server keeps it so.

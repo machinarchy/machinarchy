@@ -67,6 +67,7 @@ type Gateway struct {
 	now     func() time.Time // issues agent leases and decides their expiry
 
 	results atomic.Pointer[ResultHandler]
+	pauses  pauses
 }
 
 // ResultHandler persists an agent's result (ADR-057). The gateway queues

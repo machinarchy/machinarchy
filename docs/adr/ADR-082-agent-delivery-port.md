@@ -35,6 +35,7 @@
   - for a request, skips it if the agent's host binding is no longer current (the dispatcher fails the target `assignment_superseded`);
   - records the send (`sent_at`, `sends`).
   On the agent's acknowledgement it records `delivered_at`. With the broker engine, a skipped message is acknowledged to the broker and dropped.
+- A row that cannot be prepared (its Operation or its secrets cannot be read) goes back to the queue, and the gateway asks for the agent's next row only after a pause: 1 s, then twice as long each time up to 30 s, or until the row expires. The pause is in the gateway's memory, the same with both engines, so order is kept and a broker's delivery limit is not used up at once. *(Added 2026-12-24.)*
 - Expiry, superseded bindings and overdue results are settled by the agent dispatcher, from the rows, with either engine.
 - Results stay agent → gateway (gRPC) → database. The broker carries commands and acknowledgements only.
 

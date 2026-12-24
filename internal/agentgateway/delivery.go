@@ -80,8 +80,14 @@ func (g *Gateway) CountUndeliverable(t resource.AgentCommandType) {
 }
 
 // NextCommand returns the agent's next command, signed, waiting up to wait.
-// false means there is none to send now.
+// false means there is none to send now. After a command could not be prepared
+// the agent's queue pauses, whichever engine delivers it: the command stays at
+// the head, and the ones behind it do not overtake it.
 func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool, error) {
+	if paused := g.pauses.remaining(agentID, time.Now()); paused > 0 {
+		waitFor(ctx, min(paused, wait))
+		return Delivery{}, false, nil
+	}
 	item, ok, err := g.cfg.Delivery.Next(ctx, agentID, wait)
 	if err != nil || !ok {
 		return Delivery{}, false, err
@@ -96,15 +102,19 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 	prepared = true
 	switch {
 	case errors.Is(err, errNotSendable):
+		g.pauses.settled(agentID)
 		item.Ack() // never to be sent; the dispatcher settles the row
 		return Delivery{}, false, nil
 	case err != nil:
-		item.Nack()
-		if ctx.Err() == nil {
-			g.logger.Warn("prepare agent command failed", "agent_id", agentID, "command_id", item.ID, "error", err)
+		if ctx.Err() == nil { // else the stream ended, which says nothing about the command
+			retryIn := g.pauses.failed(agentID, item.ID, command.ExpiresAt, time.Now())
+			g.logger.Warn("prepare agent command failed", "agent_id", agentID, "command_id", item.ID,
+				"retry_in", retryIn.String(), "error", err)
 		}
+		item.Nack()
 		return Delivery{}, false, nil
 	}
+	g.pauses.settled(agentID)
 	return Delivery{CommandID: item.ID, Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
 		// The stream may have ended by now; the acknowledgement still counts.
 		ackCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
@@ -243,6 +253,7 @@ func (g *Gateway) watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-heartbeat.C:
+			g.pauses.forget(time.Now())
 			if err := g.register(ctx); err != nil && ctx.Err() == nil {
 				g.logger.Error("refresh the agent delivery registration", "error", err)
 			}
