@@ -2,6 +2,30 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A cancel is not held back by other Operations
+
+- **Changed (agent gateway, `database` engine):** a cancel is sent before commands of other Operations to the same agent, never before its own request. Before, two commands that an agent with a full disk could not save were enough to let a later cancel expire unsent. Several cancels take turns. Implements the amendment of ADR-082. No migration, no setting, no protocol change.
+- **How:** the claim no longer looks at the oldest row only, so it stops while any pending command of the agent is claimed, and on PostgreSQL it runs under a lock per agent.
+- **Fixed (every engine):** a cancel stored by a server whose clock runs behind could expire before the request it cancels. Its lifetime now counts from its creation time, which is after the request's.
+- **Fixed (agent gateway):** sending another command no longer resets the growing pause of one that cannot be prepared.
+- **Known limits:** with NATS or RabbitMQ a cancel keeps its place and can still expire behind other commands. While cancels stay unacknowledged, the agent's other commands wait longer and may expire. A cancel that expired is not sent again.
+- **Affects:** `internal/store/resources/operations/`, `internal/agentgateway/`, `docs/operator/agents.md`, runbook, `docs/developer/flows/agent-capability.md`, ADR-082 and its index row.
+- **Checks:** the new store tests failed first on SQLite and PostgreSQL 16; without the lock, the test with concurrent claims fails on PostgreSQL. `go test -race` on the agent gateway, delivery, broker, dispatch and gRPC packages with PostgreSQL 16, NATS and RabbitMQ, and on the agent, gateway, catalog and delivery tests of bootstrap; `make test-postgres`; golangci-lint on the changed packages; `go test ./docs/`. Not tried: a real agent with a full disk. e2e was not run.
+- **HA scenarios:** NATS and RabbitMQ pass. With `database` all pass except "restart PostgreSQL", which failed in 2 of 4 runs: SSH targets whose access profile was read during the restart ended `access_profile_unavailable`. The commit before this change fails the same check in 1 of 5 runs, there with `connection_failed`. This change does not touch SSH dispatch; the cause is not fixed here.
+
+## 2026-12-24 — Accepted: a cancel is not held back by other Operations
+
+- **Decided (owner, ADR-082):** the amendment proposed the same day is accepted as written. It is not built yet, so the index lists ADR-082 as partially implemented until it is. No behavior changed.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-24 — Proposal: a cancel is not held back by other Operations
+
+- **Proposed (ADR-082, not accepted and not built):** with the `database` engine a cancel would be sent before older commands of other Operations to the same agent, never before its own request. Today two commands that an agent with a full disk cannot save are enough to let a later cancel expire unsent. The amendment covers the pause for commands that cannot be prepared, replaced agents, two replicas, the broker engines (order unchanged there), alternatives and risks, and ends with the question for the owner. No behavior changed.
+- **Fixed (docs):** the status line and index row of ADR-082 said that the `NATSUserJWT` protocol field still had to be deleted. It is gone since protocol module v0.1.3; v0.1.14 is used here.
+- **Affects:** `docs/adr/` (ADR-082, index).
+- **Checks:** `go test ./docs/`. The amendment was checked by reading the delivery code and the agent's code, not by a test or a measurement; the proposed rule was not tried.
+
 ## 2026-12-24 — A run can be saved as a template (141.1)
 
 - **What:** `machinarchy templates create NAME --from-run ID` saves the program of a run as a template without a YAML file. It shows the template and asks. The time limit, hosts at once and retry are kept, and every argument becomes a fixed value. No API change.

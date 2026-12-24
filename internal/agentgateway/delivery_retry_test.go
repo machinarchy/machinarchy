@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -68,6 +69,47 @@ func TestACommandThatCannotBePreparedWaitsBeforeTheNextTry(t *testing.T) {
 			expect(t, r, agentID, behind).delivery.Ack()
 		})
 	}
+}
+
+// A cancel queued while the head cannot be prepared goes out at the end of the
+// pause, before that head, and does not make its next pause shorter.
+func TestACancelGoesBeforeACommandThatCannotBePrepared(t *testing.T) {
+	i := sqliteInstallation(t, delivery.Database)
+	secrets := &brokenSecrets{}
+	secrets.repaired.Store(true)
+	i.secrets = secrets
+	r := i.start(options{})
+	var agentID string
+	_, running := i.request(r, func(hostID string) string {
+		agentID = i.register(r, i.hostToken(r, hostID))
+		return agentID
+	})
+	expect(t, r, agentID, running.CommandID).delivery.Ack()
+	secrets.repaired.Store(false)
+	secrets.tries.Store(0)
+	broken := i.requestAgain(r, running)
+	// Tries at about 0 s and 1 s; the pause then lasts until 3 s.
+	if got, ok := next(t, r, agentID, 1500*time.Millisecond); ok {
+		t.Fatalf("command %q was sent", got.command.CommandID)
+	}
+	i.cancel(r, running)
+	got, ok := next(t, r, agentID, 10*time.Second)
+	if !ok || got.command.Type != agentv1.CommandOperationCancel || got.command.OperationID != running.AgentOperationID {
+		t.Fatalf("next command = %+v (got one: %v), want the cancel", got.command, ok)
+	}
+	if tries := secrets.tries.Load(); tries != 2 {
+		t.Fatalf("the broken command was tried %d times before the cancel, want 2", tries)
+	}
+	got.delivery.Ack()
+	// Its next try is due now, and the one after that 4 s later.
+	if got, ok := next(t, r, agentID, 2500*time.Millisecond); ok {
+		t.Fatalf("command %q was sent", got.command.CommandID)
+	}
+	if tries := secrets.tries.Load(); tries != 3 {
+		t.Fatalf("the broken command was tried %d times, want 3: the cancel reset its pause", tries)
+	}
+	secrets.repaired.Store(true)
+	expect(t, r, agentID, broken.CommandID).delivery.Ack()
 }
 
 // The pause of one agent does not hold back another, and ends with the stream.

@@ -113,14 +113,25 @@ up.
 
 Every command and result acknowledgement is a database row; the rows are the
 source of truth with every engine ([ADR-082](../adr/ADR-082-agent-delivery-port.md)).
-Commands of one agent are delivered in order, one at a time. The agent has 30 s
+Commands of one agent are delivered one at a time, oldest first; a cancel is
+the exception, see below. The agent has 30 s
 to acknowledge. A command sent 5 times without an acknowledgement is given up
 (`undeliverable`) so it no longer holds back the agent's queue. A request that
 was never sent fails its target; one that was sent may be running, so its
 target waits for the result and ends `Lost` without one.
 
+**A cancel is not held back** by commands of other Operations: with the database
+engine it is sent before them, but never before the request it cancels. It
+normally goes out within about 30 s, also while the agent cannot save an older
+command (a full disk). It takes longer when its own request is still
+undelivered, or when more cancels of the same agent are not acknowledged; they
+take turns. A cancel is valid for 5 minutes and is not sent a second time after
+that. An agent acts on a cancel it cannot save from v0.13.5 on. With a broker
+engine every command keeps its place, so a cancel can expire behind commands the
+agent does not acknowledge: stop the work on the host then.
+
 **Database (default).** The replica that holds an agent's stream claims the
-oldest queued row, signs it with the current key and sends it. On PostgreSQL a
+agent's next row, signs it with the current key and sends it. On PostgreSQL a
 `NOTIFY` (carrying the agent ID only) wakes that replica; each replica also
 polls every 2 s with one query for all its agents. The listener needs a
 session-level connection: behind PgBouncer in transaction pooling mode, or any

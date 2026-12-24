@@ -383,7 +383,10 @@ acknowledge; no sends mean delivery itself is stuck. On PostgreSQL a lost
 2 s. The log line `prepare agent command failed` names a command that cannot be
 read or signed, for example because its secret cannot be decrypted: it is tried
 again after 1 s, then after twice as long each time up to 30 s (`retry_in`), and
-the commands behind it wait until it is sent or expires.
+the commands behind it wait until it is sent or expires. Only a cancel goes
+before it, and only with the database engine. Cancels that the agent does not
+acknowledge hold the other commands back in the same way, each for up to 5 sends
+of 30 s.
 
 **Alert: undeliverable command** (any increase of
 `machinarchy_agent_delivery_undeliverable_total`). A command was sent 5 times
