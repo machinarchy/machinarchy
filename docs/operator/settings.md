@@ -7,7 +7,8 @@ Environment variables and runtime settings of the server.
 Configuration comes from environment variables, a JSON file (`--config FILE`)
 and non-secret flags; precedence is flags, environment, file, defaults.
 Everything is validated at startup and the process exits with a message
-naming the setting. `.env.example` lists every setting.
+naming the setting. `.env.example` lists the common settings; the page of each
+feature names the others.
 
 Secrets are accepted only from the environment or from files with permissions
 `0600` or stricter, never from flags or the JSON file:
@@ -16,6 +17,7 @@ keyring file, and the agent gateway key and enrollment token.
 
 | Setting | Notes |
 |---|---|
+| `MACHINARCHY_QUIET_CHECK_RETENTION`, `MACHINARCHY_RUN_RETENTION`, `MACHINARCHY_CHANGE_RETENTION`, `MACHINARCHY_RUN_OUTPUT_RETENTION` | Ages after which finished work is deleted and run output is cleared ([ADR-119](../adr/ADR-119-finished-work-is-deleted-after-a-set-age.md)). **Deletion is on by default**; `0` keeps. See [how long finished work is kept](execution.md#how-long-finished-work-is-kept). |
 | `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](../adr/ADR-063-audit-anchor-sink.md)); see [audit anchors](observability.md#audit-anchors). Off by default. |
 | `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](../adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
 | `MACHINARCHY_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. When set (also as `--log-level` or in the bootstrap file), the process logs at this level whatever the runtime configuration's `logging.level` says. Unset: `logging.level` applies and can be changed without a restart. It also seeds `logging.level` of a new database. The `log level` line at start shows the level and its source. |

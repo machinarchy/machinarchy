@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Review fixes for the deletion of old work (109.4)
+
+- **Docs:** `.env.example` and the settings page name the four retention settings. The settings page no longer says that `.env.example` lists every setting: about 30 others are missing there. The ADR index says that finished work is deleted (ADR-022 row), and the export text says that a run is deleted after a year.
+- **Upgrade note:** stop all servers before the upgrade. A check recorded by an old server beside a new one is not linked to its plan, and its row stays when the plan is deleted (known from reading the code, not reproduced).
+- **Merged:** `ai/p109-old-work-deleted` into `ai/new-next`; the upgrade notes name 0.53.0 as the last release without the deletion.
+- **Checks on the merged code:** all Go packages, the store tests on PostgreSQL, web tests and type check, `golangci-lint`, and `test/e2e` with the agent source (3 passed; RabbitMQ, root executor and SSH facts skipped). For these fixes: `go test ./docs/...`. Not run: the security review of 109.4 and `make test-ha`.
+
 ## 2026-12-24 — ADR-122 is proposed: accounts one person set up count as one
 
 - **What:** ADR-122 says how the 7-day wait of D30 works, before any code of M1. It is wider than D30 as worded: read word for word, an owner could still add an operator, ask as that operator and approve as themselves.
@@ -79,7 +86,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Fixed on the way:** an apply, rollout or workflow run of a plan that no longer exists is refused as not found.
 - **Messages:** an unknown run, plan, rollout or workflow run answers that finished work is deleted after its retention (API, CLI, run page). The server cannot tell a deleted ID from a wrong one, which ADR-119 now says.
 - **Measured:** 500 hosts, 960 checks a day, age set to 2 days, seeded database: from day 3 on SQLite stays at 394 MB, PostgreSQL between 245 and 339 MB. On a busy machine a day of checks took 15 to 24 s to delete on SQLite and 37 to 55 s on PostgreSQL (2.6 ms per round trip); most batches ended near 200 ms, the slowest took 0.8 s and 1.5 s.
-- **Checks:** retention tests failed first; each of 15 protections was removed once and a test noticed. All Go packages passed, with `-race` for store, service, controlmanager, domain, jobs and bootstrap; the store and service tests also on PostgreSQL; web tests and type check; `golangci-lint` on `./internal/...`; `make tidy-check fmt-check vuln`. `make gosec` reports 3 older lines that are marked as accepted for `golangci-lint`, none in this change. Not run: `make test-ha`, the run page in a browser.
+- **Checks:** retention tests failed first; each of 15 protections was removed once and a test noticed. All Go packages passed, but the agent end-to-end tests skipped themselves in that worktree (run later, see the review fixes above); with `-race` for store, service, controlmanager, domain, jobs and bootstrap; the store and service tests also on PostgreSQL; web tests and type check; `golangci-lint` on `./internal/...`; `make tidy-check fmt-check vuln`. `make gosec` reports 3 older lines that are marked as accepted for `golangci-lint`, none in this change. Not run: the security review that the step asks for, `make test-ha`, the run page in a browser.
 
 ## 2026-12-24 — ADR-119 is accepted: finished work is deleted after a set age (109.3b)
 
