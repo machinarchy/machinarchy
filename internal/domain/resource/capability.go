@@ -114,8 +114,8 @@ type CapabilityRepository interface {
 	AddCancelCommands(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID, now time.Time, lifetime time.Duration) (int, error)
 	// ListUnsettledAgentCommands returns undelivered commands that must not
 	// be delivered any more: expired, sent MaxAgentSends times with the last
-	// send unacknowledged for AgentAckTimeout, or a request whose host
-	// binding is no longer current.
+	// send unacknowledged for AgentAckTimeout, or a request or catalog.install
+	// for which BindingCurrent is false.
 	ListUnsettledAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
 	// SettleAgentCommand moves such a command to state (an acknowledgement
 	// row is deleted). false means it was delivered or sent again meanwhile.
@@ -126,8 +126,9 @@ type CapabilityRepository interface {
 	// still Running after its ResultDueAt.
 	ListOverdueCapabilityTargets(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
 	// BindingCurrent reports whether the command's host binding is still the
-	// host's current one and its agent is not revoked. A command without an
-	// epoch is always current.
+	// host's current one and its agent is not revoked. A catalog.install is
+	// current while its catalog awaits it and the host is bound to its agent.
+	// Any other command without an epoch is always current.
 	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
 	// StoreAgentResult stores an agent's result for the command's target,
 	// with the host facts or package inventory it reported if any, in one

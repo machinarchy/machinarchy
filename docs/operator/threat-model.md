@@ -93,7 +93,7 @@ Host Groups (ADR-071) are managed through `/api/v1/managed/groups`; target rules
 
 Agents are authenticated by signed messages. A TLS client certificate for the same identity key can also authenticate the connection (ADR-069), but it is enforced with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`, the default in production when the gRPC listener is served (`optional` elsewhere; ADR-100); agents from 0.2.0 send one over TLS, and secret values are given only with it. Agents get no database or broker access or credential: a broker, if used, is for controller processes only and carries command row IDs, never task input (ADR-082). It does not protect against a stolen identity key, and the identity stays long-lived.
 
-An agent result is stored only while the host binding its command was issued under is current and the agent is not revoked (ADR-069), so a replaced or revoked machine cannot report output or facts for the host. It does not stop an already published command from running there until it expires.
+An agent result is stored only while the host binding its command was issued under is current and the agent is not revoked (ADR-069), so a replaced or revoked machine cannot report output or facts for the host. It does not stop an already published command from running there until it expires. The same holds for what an agent reports about a signed catalog (ADR-095): its local runs and its answers are stored only while the host is bound to it, and a queued `catalog.install` is not sent to a replaced agent. `catalog.remove` still is; its answer is not stored, so the removal is repeated until the catalog expires. An agent that ignores it keeps applying the catalog on its own machine until then.
 
 ## Configurations and config assignments
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	opstore "github.com/machinarchy/machinarchy/internal/store/resources/operations"
 )
@@ -24,6 +25,6 @@ func (s *Store) queueStandalone(ctx context.Context, tx *sql.Tx, c resource.Agen
 
 func (s *Store) agentQueued(agentID string) { s.ops.AgentQueued(agentID) }
 
-func (s *Store) changed(ctx context.Context, query string, args ...any) (bool, error) {
-	return s.ops.Changed(ctx, query, args...)
+func (s *Store) lockHostAgent(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID, agentID string) (bool, error) {
+	return s.ops.LockHostAgent(ctx, tx, workspaceID, hostID, agentID)
 }

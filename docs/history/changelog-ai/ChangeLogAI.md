@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — A replaced agent stores nothing more for its old host
+
+- **Fixed (agent gateway, Control Manager):** after a host was enrolled with another agent, the old agent could still store local runs and catalog answers for it, and a `catalog.install` queued before was still sent to it with the host's configuration (finding G3 of the check of 2026-12-23). Local runs and answers now need the current binding of an agent that is not revoked, checked with a lock in the transaction that writes them. Such an install is not sent and leaves the queue at the next sweep. `catalog.remove` still goes to the old agent. No migration, no change of the protocol.
+- **Changed:** an install whose catalog was replaced by a newer revision, or deleted with its assignment, is no longer sent either.
+- **Known limit:** the old agent's answer to a removal is not stored, so the removal is repeated every 5 minutes until its catalog expires (at most 4 h) or the new agent's catalog replaces it. An agent that ignores the removal keeps applying the catalog on its own machine until then.
+- **Affects:** `internal/store/resources/` (`configs/config_catalogs.go`, `operations/capability.go`, `operations/agent_delivery.go`), `internal/agentgateway/delivery.go`, threat model, ADR-095.
+- **Checks:** the new store and gateway tests failed first. `go test -race` on the store, agent gateway, dispatch, service, gRPC, domain and Control Manager packages and the agent, catalog and delivery tests of bootstrap; `make test-postgres`, and the catalog tests of store, service and gateway on PostgreSQL 16 with the race detector, a replacement at the same moment included; golangci-lint on the store, gateway, service and resource packages; `go test ./docs/`. The diff was read for security in the same session, not by a second reviewer. Not tried with a real agent. `make test-ha` and e2e were not run.
+
 ## 2026-12-24 — Few config policy tests run at once
 
 - **Fixed (API):** `POST /api/v1/managed/config-policy-tests` resolves the hosts of every assignment, and anyone who may read could start any number at once (finding H7 of the check of 2026-12-23: 0.5 s for 40 assignments and 303 hosts). A server now runs at most 2 for one user, API tokens included, and 4 in total. One more gets 429 with `Retry-After`. The limits are fixed, there is no setting. No migration.

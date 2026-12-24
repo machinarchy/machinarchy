@@ -176,7 +176,8 @@ func (s *Store) QueueConfigCatalogCommand(ctx context.Context, c *resource.Confi
 }
 
 // RecordConfigCatalogResult implements resource.ConfigCatalogRepository. A
-// removal the agent refused stays removing, so it is sent again.
+// removal the agent refused stays removing, so it is sent again. An answer of
+// an agent the Host is no longer bound to is not stored.
 func (s *Store) RecordConfigCatalogResult(ctx context.Context, agentID, operationID string, succeeded bool, code string) (bool, error) {
 	if agentID == "" || operationID == "" {
 		return false, nil
@@ -185,9 +186,35 @@ func (s *Store) RecordConfigCatalogResult(ctx context.Context, agentID, operatio
 	if !succeeded {
 		installed, removed = resource.CatalogRefused, resource.CatalogRemoving
 	}
-	return s.changed(ctx, `UPDATE config_catalogs SET delivery = CASE WHEN delivery IN (?, ?) THEN ? ELSE ? END, result_code = ?
-		WHERE operation_id = ? AND agent_id = ?`,
-		string(resource.CatalogRemoving), string(resource.CatalogRemoved), string(removed), string(installed), code, operationID, agentID)
+	stored := false
+	err := s.inTx(ctx, "config catalog result", func(tx *sql.Tx) error {
+		var workspaceID domain.WorkspaceID
+		var hostID resource.ID
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id,host_id FROM config_catalogs WHERE operation_id=? AND agent_id=?`),
+			operationID, agentID).Scan(&workspaceID, &hostID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("find the catalog of a result: %w", err)
+		}
+		if current, err := s.lockHostAgent(ctx, tx, workspaceID, hostID, agentID); err != nil || !current {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_catalogs SET delivery = CASE WHEN delivery IN (?, ?) THEN ? ELSE ? END, result_code = ?
+			WHERE operation_id = ? AND agent_id = ?`),
+			string(resource.CatalogRemoving), string(resource.CatalogRemoved), string(removed), string(installed), code, operationID, agentID)
+		if err != nil {
+			return fmt.Errorf("store config catalog result: %w", err)
+		}
+		n, err := result.RowsAffected()
+		stored = n > 0
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return stored, nil
 }
 
 const localRunColumns = `agent_id,operation_id,workspace_id,assignment_id,host_id,catalog_revision,status,code,items,dropped_results,catalog_suspended,completed_at,received_at`
@@ -216,6 +243,9 @@ func (s *Store) RecordConfigLocalRun(ctx context.Context, run *resource.ConfigLo
 		}
 		if err != nil {
 			return fmt.Errorf("find the catalog of a local run: %w", err)
+		}
+		if current, err := s.lockHostAgent(ctx, tx, run.WorkspaceID, run.HostID, run.AgentID); err != nil || !current {
+			return err
 		}
 		// #nosec G202 -- localRunColumns is a constant.
 		result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_local_runs(`+localRunColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)

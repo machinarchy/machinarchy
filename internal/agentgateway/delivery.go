@@ -121,6 +121,12 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 // errNotSendable marks a row that must not go to the agent.
 var errNotSendable = errors.New("agent command must not be sent")
 
+// needsBinding reports whether a command is only for the agent its Host is
+// bound to now.
+func needsBinding(t resource.AgentCommandType) bool {
+	return t == resource.AgentCommandRequest || t == resource.AgentCommandCatalogInstall
+}
+
 // prepare checks the row, signs its command and records the send.
 func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.AgentCommand, []byte, error) {
 	row, err := g.cfg.Commands.GetQueuedAgentCommand(ctx, agentID, id)
@@ -136,9 +142,10 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 	if _, err := g.liveAgent(ctx, agentID); err != nil {
 		return row, nil, err
 	}
-	// A request for a replaced or revoked binding is not sent. Cancel commands
-	// still go to the agent that may be running the call.
-	if row.Type == resource.AgentCommandRequest {
+	// A request or a catalog for a replaced or revoked binding is not sent.
+	// Cancel commands and catalog removals still go to the agent that may be
+	// running the call or holding the catalog.
+	if needsBinding(row.Type) {
 		current, err := g.cfg.Commands.BindingCurrent(ctx, row)
 		if err != nil {
 			return row, nil, err
