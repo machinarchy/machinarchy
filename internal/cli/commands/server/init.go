@@ -35,6 +35,9 @@ type initOptions struct {
 	address string
 	port    int
 	noStart bool
+	// advanced and file are the two other ways to answer.
+	advanced bool
+	file     string
 }
 
 // initializer is one run of the command.
@@ -56,13 +59,17 @@ func newInitCommand(factory *cli.Factory, pc computer) *cobra.Command {
 		Long: "Set up a Machinarchy server on this computer with Docker, and start it.\n\n" +
 			"It asks one question: where you will open the server. Everything else is chosen for you, " +
 			"and you can change it later in the files it writes. Your password and the secrets are made at random.\n\n" +
+			"--advanced asks for everything that people often choose: HTTPS, the owner, networks, commands, " +
+			"approvals, the database, agents, mail, logs and secrets. --file reads the answers from a file and asks nothing.\n\n" +
 			"It never replaces a server that is there. If the start fails, run the same command again: it goes on with the same files.",
 		Args: cobra.NoArgs,
 		// It works before any server is saved, and with a damaged config file.
 		Annotations: map[string]string{cli.AnnotationSkipConfig: "true", cli.AnnotationDryRun: "true"},
 		Example: "  machinarchy server init\n" +
 			"  machinarchy server init --dry-run --address localhost\n" +
-			"  machinarchy server init --address machinarchy.example.com --yes",
+			"  machinarchy server init --address machinarchy.example.com --yes\n" +
+			"  machinarchy server init --advanced\n" +
+			"  machinarchy server init --file server.yaml",
 		RunE: func(command *cobra.Command, _ []string) error {
 			return (&initializer{command: command, factory: factory, pc: pc, options: o}).run(command.Context())
 		},
@@ -72,6 +79,12 @@ func newInitCommand(factory *cli.Factory, pc computer) *cobra.Command {
 	flags.StringVar(&o.address, "address", "", "Where you open the server: localhost, or its name or IP address for other computers")
 	flags.IntVar(&o.port, "port", defaultPort, "Port on this computer, only with localhost")
 	flags.BoolVar(&o.noStart, "no-start", false, "Write the files and do not start the server")
+	flags.BoolVar(&o.advanced, "advanced", false, "Ask group by group; Enter keeps what the server does by itself")
+	flags.StringVarP(&o.file, "file", "f", "", "Take the answers from a YAML file and ask nothing")
+	command.MarkFlagsMutuallyExclusive("file", "advanced")
+	command.MarkFlagsMutuallyExclusive("file", "address")
+	command.MarkFlagsMutuallyExclusive("file", "port")
+	command.MarkFlagsMutuallyExclusive("advanced", "port")
 
 	return command
 }
@@ -85,6 +98,9 @@ func (i *initializer) again() string {
 	command := "machinarchy server init"
 	if i.options.dir != defaultDir {
 		command += " --dir " + shared.ShellQuote(i.options.dir)
+	}
+	if i.options.file != "" {
+		command += " --file " + shared.ShellQuote(i.options.file)
 	}
 
 	return command
@@ -124,6 +140,10 @@ func (i *initializer) run(ctx context.Context) error {
 	case folderEmpty, folderUnfinished:
 	}
 	unfinished := state == folderUnfinished
+	fromFile := i.options.file != ""
+	if unfinished && i.options.advanced {
+		return clierr.Newf(clierr.ExitConflict, i.again(), "%s has the answers of an earlier try; go on with them, or choose another folder with --dir", i.dir)
+	}
 
 	if !i.factory.DryRun() {
 		if i.docker, err = findDocker(i.dir, i.factory.Streams.ErrOut); err != nil {
@@ -134,16 +154,17 @@ func (i *initializer) run(ctx context.Context) error {
 		}
 	}
 
-	var p plan
-	if unfinished {
-		p, err = i.goOn()
-	} else {
-		p, err = i.easy(ctx, match[1])
-	}
+	p, err := i.choose(ctx, match[1], unfinished)
 	if err != nil {
 		return err
 	}
 	if i.factory.DryRun() {
+		if unfinished && !fromFile {
+			i.say("Dry run: it would start the server with the files that are there.")
+
+			return nil
+		}
+
 		return i.show(p)
 	}
 	if err := i.check(ctx, p); err != nil {
@@ -154,12 +175,16 @@ func (i *initializer) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !unfinished {
+	if !unfinished || fromFile {
 		files, err := p.files()
 		if err != nil {
 			return err
 		}
-		if err := writeFiles(i.dir, files); err != nil {
+		write := writeFiles
+		if unfinished {
+			write = rewriteFiles
+		}
+		if err := write(i.dir, files); err != nil {
 			return clierr.Usage(err)
 		}
 		i.say("The files are in %s.", i.dir)
@@ -171,6 +196,20 @@ func (i *initializer) run(ctx context.Context) error {
 	}
 
 	return i.start(ctx, p, format)
+}
+
+// choose gets the answers in the way that the person asked for.
+func (i *initializer) choose(ctx context.Context, version string, unfinished bool) (plan, error) {
+	switch {
+	case i.options.file != "":
+		return i.fromFile(ctx, version, unfinished)
+	case unfinished:
+		return i.goOn()
+	case i.options.advanced:
+		return i.advanced(ctx, version)
+	}
+
+	return i.easy(ctx, version)
 }
 
 // goOn reads the server that an earlier run wrote. Its files decide; flags that
@@ -202,25 +241,56 @@ func (i *initializer) easy(ctx context.Context, version string) (plan, error) {
 	if err != nil {
 		return plan{}, err
 	}
-	p := plan{version: version, site: site{address: address}}
+	a := answers{Address: address}
 	if address == loopback {
-		if i.options.port < 1 || i.options.port > 65535 {
+		if !isPort(i.options.port) {
 			return plan{}, clierr.Usagef("--port must be a number from 1 to 65535")
 		}
-		p.site.port = i.options.port
-	} else {
-		if i.command.Flags().Changed("port") {
-			return plan{}, clierr.Usagef("--port is only for a server that this computer alone can open; for other computers it is 443")
-		}
-		i.describeAddress(ctx, &p.site)
+		a.Port = i.options.port
+	} else if i.command.Flags().Changed("port") {
+		return plan{}, clierr.Usagef("--port is only for a server that this computer alone can open; for other computers it is 443")
 	}
-	if i.factory.DryRun() {
-		p.sessionKey, p.encryptionSecret, p.ownerPassword = hidden, hidden, hidden
-	} else {
-		p.sessionKey, p.encryptionSecret, p.ownerPassword = i.pc.random(32), i.pc.random(32), i.pc.random(12)
+	p, err := build(version, a)
+	if err != nil {
+		return plan{}, err
 	}
 
-	return p, nil
+	return i.finish(ctx, p, nil)
+}
+
+// fromFile takes every answer from server.yaml. In a folder that is not
+// finished it replaces the answers and keeps the secrets made at random.
+func (i *initializer) fromFile(ctx context.Context, version string, unfinished bool) (plan, error) {
+	a, err := readAnswers(i.options.file)
+	if err != nil {
+		return plan{}, err
+	}
+	p, err := build(version, a)
+	if err != nil {
+		return plan{}, err
+	}
+	if !unfinished {
+		return i.finish(ctx, p, nil)
+	}
+	earlier, err := readPlan(i.dir)
+	if err != nil {
+		return plan{}, err
+	}
+
+	return i.finish(ctx, p, &earlier)
+}
+
+// finish decides what the answers left open.
+func (i *initializer) finish(ctx context.Context, p plan, earlier *plan) (plan, error) {
+	if !p.site.local() {
+		i.chooseHTTPS(ctx, &p.site)
+	}
+	random := i.pc.random
+	if i.factory.DryRun() {
+		random = func(int) string { return hidden }
+	}
+
+	return p, p.complete(earlier, random)
 }
 
 func (i *initializer) askAddress() (string, error) {
@@ -263,14 +333,32 @@ func stopped(err error) error {
 	return err
 }
 
-// describeAddress finds out who can sign the certificate and says what follows
-// from it, before anything is started.
-func (i *initializer) describeAddress(ctx context.Context, s *site) {
-	own, unknown := needsOwnAuthority(ctx, i.pc, s.address)
-	s.ownAuthority = own
+// chooseHTTPS finds out who can sign the certificate, unless the person said
+// it, and says what follows from it, before anything is started.
+func (i *initializer) chooseHTTPS(ctx context.Context, s *site) {
+	unknown := false
+	if s.https == "" {
+		var own bool
+		own, unknown = needsOwnAuthority(ctx, i.pc, s.address)
+		s.https = httpsPublic
+		if own {
+			s.https = httpsOwn
+		}
+	}
 	switch {
-	case own:
+	case s.https == httpsOwn:
 		i.say("HTTPS: the server makes its own certificate for %s. Browsers warn until you trust it.", s.address)
+	case s.https == httpsCertificate:
+		i.say("HTTPS: your certificate for %s. Nothing renews it by itself.", s.address)
+	case s.https == httpsProxy && s.proxyAddress == "":
+		i.say("HTTPS: your proxy on this computer. Let it pass https://%s on to http://%s:%d.", s.address, loopback, s.proxyPort)
+
+		return // no port is open to others
+	case s.https == httpsProxy:
+		i.say("HTTPS: your proxy at %s. Let it pass https://%s on to port %d of this computer. That way is not encrypted, and everybody who reaches the port can open it.", s.proxyAddress, s.address, s.proxyPort)
+		i.say("Docker opens port %d itself; a firewall such as ufw on this computer may not hold it back.", s.proxyPort)
+
+		return
 	case unknown:
 		i.say("HTTPS: a public certificate for %s. The name leads nowhere yet: it must point to this computer, and ports 80 and 443 must be open to the internet.", s.address)
 	default:
@@ -281,7 +369,7 @@ func (i *initializer) describeAddress(ctx context.Context, s *site) {
 
 // check looks at the computer before anything is written or started.
 func (i *initializer) check(ctx context.Context, p plan) error {
-	if p.started {
+	if p.started != "" {
 		return nil // the volumes and ports are this server's own
 	}
 	volume, err := i.docker.existingVolume(ctx)
@@ -293,11 +381,14 @@ func (i *initializer) check(ctx context.Context, p plan) error {
 			"a new server has a new encryption secret and could not read the passwords and keys that are stored there",
 			"Start that server from its own folder with `docker compose up --detach --wait`.\nTo set it up again from a backup: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/install.md#restore")
 	}
-	ports, next := []int{80, 443}, "Stop that program, then run the same command again."
-	if p.site.local() {
-		ports, next = []int{p.site.port}, "Choose another port, for example: machinarchy server init --address localhost --port "+fmt.Sprint(p.site.port%65535+1)
+	next := "Stop that program, then run the same command again."
+	switch {
+	case i.options.file != "":
+		next = "Stop that program, or choose another port in " + i.options.file + " if it is not 80 or 443."
+	case p.site.local():
+		next = "Choose another port, for example: machinarchy server init --address localhost --port " + fmt.Sprint(p.site.port%65535+1)
 	}
-	for _, port := range ports {
+	for _, port := range p.ports() {
 		if i.pc.portTaken(ctx, port) {
 			return clierr.Newf(clierr.ExitConflict, next, "another program uses port %d on this computer", port)
 		}
@@ -327,7 +418,7 @@ func (i *initializer) wantsStart() (bool, error) {
 	if i.options.noStart {
 		return false, nil
 	}
-	if i.factory.Yes() {
+	if i.factory.Yes() || i.options.file != "" { // the file is the answer to every question
 		return true, nil
 	}
 	yes, err := i.factory.Prompter().YesNo("Start it?", true)
@@ -340,9 +431,7 @@ func (i *initializer) wantsStart() (bool, error) {
 
 // show prints the files of a dry run. The secrets in them were never made.
 func (i *initializer) show(p plan) error {
-	if p.sessionKey != hidden {
-		p.sessionKey, p.encryptionSecret, p.ownerPassword = hidden, hidden, hidden
-	}
+	p.hide()
 	files, err := p.files()
 	if err != nil {
 		return err
@@ -361,11 +450,12 @@ func (i *initializer) show(p plan) error {
 // summary is what the person needs after the start, and the document of
 // -o json and yaml.
 type summary struct {
-	URL       string `json:"url" yaml:"url"`
-	Username  string `json:"username" yaml:"username"`
-	Password  string `json:"password" yaml:"password"`
+	URL      string `json:"url" yaml:"url"`
+	Username string `json:"username" yaml:"username"`
+	// Password is empty when the person chose it.
+	Password  string `json:"password,omitempty" yaml:"password,omitempty"`
 	Directory string `json:"directory" yaml:"directory"`
-	// CAFile is set when the server signs its own certificate.
+	// CAFile is set when this computer does not trust the certificate by itself.
 	CAFile string `json:"caFile,omitempty" yaml:"caFile,omitempty"`
 	// Reached is false when the server runs, but its address does not lead to
 	// it from this computer.
@@ -376,28 +466,22 @@ func (s summary) print(w io.Writer, style ui.Style) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s The server runs.\n", style.Marker(ui.SymOK))
 	fmt.Fprintf(&b, "  Address   %s\n", s.URL)
-	fmt.Fprintf(&b, "  Sign in   %s / %s  (shown only now; you can change it after you sign in)\n", s.Username, s.Password)
+	if s.Password == "" {
+		fmt.Fprintf(&b, "  Sign in   %s, with the password you chose\n", s.Username)
+	} else {
+		fmt.Fprintf(&b, "  Sign in   %s / %s  (shown only now; you can change it after you sign in)\n", s.Username, s.Password)
+	}
 	fmt.Fprintf(&b, "  Files     %s\n", s.Directory)
 	fmt.Fprintf(&b, "Copy %s to a safe place now: without it every stored password and key is lost.\n", filepath.Join(s.Directory, secretsFile))
 	login := "machinarchy login " + s.URL
 	if s.CAFile != "" {
 		login += " --ca-file " + shared.ShellQuote(s.CAFile)
-		fmt.Fprintf(&b, "Other computers need %s too, for the CLI and to end the browser's warning.\n", s.CAFile)
+		fmt.Fprintf(&b, "Other computers that do not trust it yet need %s, for the CLI and to end the browser's warning.\n", s.CAFile)
 	}
 	fmt.Fprintf(&b, "Next, sign in and add your first host:\n  %s\n  machinarchy hosts add\n", login)
 	_, err := io.WriteString(w, b.String())
 
 	return err
-}
-
-// endpoint is the server as the API client needs it.
-func (i *initializer) endpoint(p plan) api.Endpoint {
-	e := api.Endpoint{URL: p.site.url()}
-	if p.site.ownAuthority {
-		e.CAFile = filepath.Join(i.dir, authorityFile)
-	}
-
-	return e
 }
 
 // endSession signs out the session of the sign-in check.

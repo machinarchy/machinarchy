@@ -2,7 +2,9 @@
 
 One Machinarchy server on one Linux machine with Docker: from nothing to a
 sign-in over HTTPS and a first command. The database is SQLite on a volume,
-and Caddy provides HTTPS. For PostgreSQL or several servers, see
+and Caddy provides HTTPS. An existing PostgreSQL, a certificate or proxy of your
+own, agents and mail: [choose everything yourself](#choose-everything-yourself).
+For several servers, see
 [Deploy and high availability](deploy.md).
 
 **You need:**
@@ -50,11 +52,62 @@ safe place, as it says.
 | See the files first, write nothing | `machinarchy server init --dry-run` |
 | Write the files, start later | `machinarchy server init --no-start` |
 | No questions | `machinarchy server init --address 192.168.1.20 --yes` |
+| Choose everything yourself | `machinarchy server init --advanced` |
+| Choose everything in a file | `machinarchy server init --file server.yaml` |
 
 If it stops half way, correct what it names and run the same command again: it
 goes on with the same files and secrets. It never replaces a server that is
 there. Back up, restore, update and remove work as described below, in that
 folder.
+
+### Choose everything yourself
+
+`machinarchy server init --advanced` asks group by group: HTTPS, the owner,
+networks and ports of hosts, commands, approvals, the database, agents, mail,
+logs and metrics, and secrets. Enter skips a group; without a change you get
+the same files as above. At the end it can save the answers as `server.yaml`,
+without the secrets.
+
+`--file` takes such a file and asks nothing, which suits scripts and a second
+server. Only `address` is required:
+
+```yaml
+address: machinarchy.example.com   # or localhost
+https: certificate                 # leave out: chosen for the address
+certificateFile: web.pem           # with the ones between it and its authority
+certificateKeyFile: web-key.pem
+metricsPort: 9100                  # /metrics on 127.0.0.1 of this computer
+databaseCAFile: db-ca.pem          # only for an authority of your own
+settings:                          # any setting of the server
+  MACHINARCHY_DATABASE_ENGINE: postgres
+  MACHINARCHY_DATABASE_URL_FILE: db-url.txt
+  MACHINARCHY_SSH_ALLOWED_CIDRS: 10.20.0.0/16
+  MACHINARCHY_LOG_LEVEL: warn
+```
+
+| Name | Meaning |
+|---|---|
+| `address` | `localhost`, or the name or IPv4 address that people open |
+| `port` | with `localhost`: the port, 8080 if left out |
+| `https` | `public` (Caddy gets and renews the certificate), `own` (Caddy signs it itself), `certificate` (yours; nothing renews it), `proxy` (one that is there already; Caddy is not started) |
+| `proxyPort`, `proxyAddress` | with `proxy`: where it finds the server (8080 if left out), and the IPv4 address it connects from. Leave the address out for a proxy on this computer; the port is then open on `127.0.0.1` only. For another computer the port is open to everybody who reaches it, without encryption: limit it with a firewall in front of this machine |
+| `settings` | every [setting](settings.md) by its name, except the few that follow from the lines above |
+
+- **Secrets never stand in the file.** Give each as `NAME_FILE`: the path of a
+  file on this computer, seen from the folder of `server.yaml`. `init` copies
+  the content into `.env`, and the server gets it as a secret file. An own
+  first password is `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE`. Delete your
+  copies afterwards if nothing else needs them.
+- An unknown name is refused. The server itself checks the values before it
+  starts; after a wrong one, correct the file and run the same command again.
+- PostgreSQL has to be empty or this server's own, with `sslmode=verify-full`.
+  `localhost` does not work there: the server runs in a container.
+- With `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":9443"` the port for agents is
+  open too, on `127.0.0.1` only when the address is `localhost`. It needs a
+  certificate of its own (`…_GRPC_CERT_FILE`, `…_GRPC_KEY_FILE`).
+
+What differs from the files of this page is in `docker-compose.override.yml`.
+Compose adds it by itself, so the commands below stay the same.
 
 The rest of this page is the same by hand.
 
@@ -251,7 +304,7 @@ docker compose logs --tail 30
 | `unauthorized` or `denied` while it gets the image | The version in `.env` does not exist. Look at the [releases](https://github.com/machinarchy/machinarchy/releases). |
 | `ENCRYPTION_SECRET_FILE must be a regular file` or the same for the signing key, in the log | The secret has no value in `.env`. If this server ran before, put back the saved value, not a new one. |
 | `The settings are not valid`, or a setting's name in the log | Correct it in `server.env`. To ask the server without starting it: `docker compose run --rm --no-deps machinarchy check-config`. |
-| `port is already allocated` or `address already in use` | Another program has port 80 or 443. Stop it, or [use the proxy you have](settings.md#behind-a-reverse-proxy). |
+| `port is already allocated` or `address already in use` | Another program has port 80 or 443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). |
 | `Pool overlaps with other one on this address space` | Another network uses `172.31.250.0/29`. Change the subnet and both addresses in `docker-compose.yml` together. |
 | `no workspace owner exists` in the log | The first start was without `first-start.yml`. Do step 3 again; nothing is lost. |
 | The browser warns about the certificate | With an IP address or an inner name: step 4. With a public name: `docker compose logs caddy` says why there is no certificate, most often the name points elsewhere or port 80 is closed. |

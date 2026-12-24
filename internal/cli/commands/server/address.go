@@ -25,10 +25,24 @@ type site struct {
 	// port is the port on loopback; 0 when other computers can open the
 	// server, which is then on 443.
 	port int
-	// ownAuthority: Caddy signs the certificate itself, because no public
-	// authority can.
-	ownAuthority bool
+	// https says where the certificate comes from; "" with a port, and until
+	// chooseHTTPS has decided.
+	https string
+	// proxyAddress is where the person's own proxy connects from; "" when it
+	// is on this computer. proxyPort is where it finds the server.
+	proxyAddress string
+	proxyPort    int
 }
+
+// Values of https.
+const (
+	httpsPublic = "public"
+	// httpsOwn: Caddy signs the certificate itself, because no public
+	// authority can.
+	httpsOwn         = "own"
+	httpsCertificate = "certificate"
+	httpsProxy       = "proxy"
+)
 
 func (s site) local() bool { return s.port != 0 }
 
@@ -84,14 +98,20 @@ var innerSuffixes = []string{
 	".local", ".internal", ".home.arpa", ".localdomain", ".lan", ".home", ".corp", ".intranet", ".private", ".test",
 }
 
+// isInner reports whether the address alone tells that no public authority
+// signs a certificate for it.
+func isInner(address string) bool {
+	_, err := netip.ParseAddr(address)
+
+	return err == nil || !strings.Contains(address, ".") ||
+		slices.ContainsFunc(innerSuffixes, func(suffix string) bool { return strings.HasSuffix(address, suffix) })
+}
+
 // needsOwnAuthority reports whether no public certificate is possible for the
 // address: an IP address, or a name that only the own network knows. unknown is
 // set when the name leads nowhere yet.
 func needsOwnAuthority(ctx context.Context, pc computer, address string) (own, unknown bool) {
-	if _, err := netip.ParseAddr(address); err == nil || !strings.Contains(address, ".") {
-		return true, false
-	}
-	if slices.ContainsFunc(innerSuffixes, func(suffix string) bool { return strings.HasSuffix(address, suffix) }) {
+	if isInner(address) {
 		return true, false
 	}
 	found, err := pc.lookup(ctx, address)

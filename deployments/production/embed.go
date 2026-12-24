@@ -9,5 +9,5 @@ import "embed"
 
 // Files are the Compose files and the settings of the server.
 //
-//go:embed docker-compose.yml first-start.yml this-computer.yml server.env
+//go:embed docker-compose.yml first-start.yml server.env
 var Files embed.FS

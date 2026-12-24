@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/deployments/production"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 )
 
 // The files of a server. Compose reads .env, docker-compose.yml and, when it
@@ -27,6 +28,8 @@ const (
 	// It also marks a folder that `init` has not finished.
 	ownerFile     = "first-start.env"
 	authorityFile = "ca.crt"
+	// answersFile is what --advanced saves and --file reads.
+	answersFile = "server.yaml"
 )
 
 // Names in secretsFile and ownerFile.
@@ -38,8 +41,27 @@ const (
 	keySession    = "INSTALL_SESSION_SIGNING_KEY"
 	keyEncryption = "INSTALL_ENCRYPTION_SECRET" // #nosec G101 -- a name, not a secret
 	keyOwner      = "INSTALL_OWNER_PASSWORD"    // #nosec G101 -- a name, not a secret
-	// keyStarted says that this folder's server made the volumes.
-	keyStarted = "INSTALL_STARTED"
+	keyOwnerName  = "INSTALL_OWNER_USERNAME"
+	keyOwnerEmail = "INSTALL_OWNER_EMAIL"
+	// keyChosen says that the person knows the owner's password already.
+	keyChosen = "INSTALL_OWNER_CHOSEN"
+	// keyProxyPort is where the person's own proxy finds the server.
+	keyProxyPort = "INSTALL_PROXY_PORT"
+	keyStarted   = "INSTALL_STARTED"
+)
+
+// Values of keyStarted: how far an earlier try got.
+const (
+	// startedCheck: this folder's server made the volumes.
+	startedCheck = "check"
+	// startedUp: it ran, so there may be data that needs its secret.
+	startedUp = "yes"
+)
+
+// Values of keyTLS, a line of the Caddyfile.
+const (
+	tlsInternal = "tls internal"
+	tlsFiles    = "tls /run/secrets/" + tlsCert + " /run/secrets/" + tlsKey
 )
 
 // plan is one server: what the files say.
@@ -48,8 +70,18 @@ type plan struct {
 	site    site
 	// The secrets. A dry run has placeholders here.
 	sessionKey, encryptionSecret, ownerPassword string
-	// started: an earlier try got as far as making the volumes.
-	started bool
+	ownerName, ownerEmail                       string
+	ownerChosen                                 bool
+	// settings go into server.env.
+	settings map[string]string
+	// secrets of settings, and of the proxy, by their name in the container.
+	secrets map[string]string
+	// Ports besides that of the server; 0 for none.
+	metricsPort, agentPort int
+	// answers is the text of server.yaml when the person wants to keep it.
+	answers string
+	// started is how far an earlier try got; "" when it did not start anything.
+	started string
 }
 
 type file struct {
@@ -60,47 +92,74 @@ type file struct {
 // files renders the server. ownerFile is the last one: a folder without it was
 // not written completely.
 func (p plan) files() ([]file, error) {
-	names := []string{composeFile, firstStartFile, settingsFile}
-	if p.site.local() {
-		names = append(names, "this-computer.yml")
-	}
 	var files []file
-	for _, name := range names {
-		content, err := production.Files.ReadFile(name)
+	for _, name := range []string{composeFile, firstStartFile, settingsFile} {
+		data, err := production.Files.ReadFile(name)
 		if err != nil {
 			return nil, err
 		}
-		if name == "this-computer.yml" {
-			name = overrideFile
+		content := string(data)
+		if name == settingsFile && len(p.settings) > 0 {
+			content = renderSettings(content, p.settings)
 		}
-		files = append(files, file{name, string(content)})
+		files = append(files, file{name, content})
+	}
+	override, err := p.override()
+	if err != nil {
+		return nil, err
+	}
+	if override != "" {
+		files = append(files, file{overrideFile, override})
+	}
+	if p.answers != "" {
+		files = append(files, file{answersFile, p.answers})
 	}
 
 	var env strings.Builder
 	env.WriteString("# Made by `machinarchy server init`. Keep a copy in a safe place, away from the\n" +
 		"# backups: without INSTALL_ENCRYPTION_SECRET every stored password and key is\n" +
 		"# lost. Never replace it.\n")
-	set := func(name, value string) { env.WriteString(name + "=" + value + "\n") }
+	set := func(name, value string) { env.WriteString(name + "=" + quoteEnv(value) + "\n") }
 	set(keyVersion, p.version)
 	set(keyAddress, p.site.address)
 	if p.site.local() {
 		set(keyPort, strconv.Itoa(p.site.port))
 	}
-	if p.site.ownAuthority {
-		set(keyTLS, "tls internal")
+	switch p.site.https {
+	case httpsOwn:
+		set(keyTLS, tlsInternal)
+	case httpsCertificate:
+		set(keyTLS, tlsFiles)
 	}
 	set(keySession, p.sessionKey)
 	set(keyEncryption, p.encryptionSecret)
+	for _, id := range sortedKeys(p.secrets) {
+		set(secretKey(id), p.secrets[id])
+	}
 
 	return append(files, file{secretsFile, env.String()}, file{ownerFile, p.ownerEnv()}), nil
 }
 
 func (p plan) ownerEnv() string {
 	text := "# The first owner's password. `machinarchy server init` deletes this file and\n" +
-		"# first-start.yml once the owner can sign in.\n" + keyOwner + "=" + p.ownerPassword + "\n"
-	if p.started {
-		text += keyStarted + "=yes\n"
+		"# first-start.yml once the owner can sign in.\n"
+	set := func(name, value string) {
+		if value != "" {
+			text += name + "=" + quoteEnv(value) + "\n"
+		}
 	}
+	set(keyOwner, p.ownerPassword)
+	if p.ownerName != owner {
+		set(keyOwnerName, p.ownerName)
+	}
+	set(keyOwnerEmail, p.ownerEmail)
+	if p.ownerChosen {
+		set(keyChosen, "yes")
+	}
+	if p.site.https == httpsProxy {
+		set(keyProxyPort, strconv.Itoa(p.site.proxyPort))
+	}
+	set(keyStarted, p.started)
 
 	return text
 }
@@ -148,11 +207,7 @@ func readPlan(dir string) (plan, error) {
 		if err != nil {
 			return plan{}, clierr.Usage(err)
 		}
-		for _, line := range strings.Split(string(data), "\n") {
-			if key, value, found := strings.Cut(strings.TrimSpace(line), "="); found && !strings.HasPrefix(key, "#") {
-				values[key] = value
-			}
-		}
+		readEnv(data, values)
 	}
 	for _, key := range []string{keyVersion, keyAddress, keySession, keyEncryption, keyOwner} {
 		if values[key] == "" {
@@ -169,15 +224,34 @@ func readPlan(dir string) (plan, error) {
 	}
 	p := plan{
 		version: values[keyVersion], sessionKey: values[keySession], encryptionSecret: values[keyEncryption],
-		ownerPassword: values[keyOwner], started: values[keyStarted] != "",
-		site: site{address: values[keyAddress], ownAuthority: values[keyTLS] != ""},
+		ownerPassword: values[keyOwner], ownerName: values[keyOwnerName], ownerEmail: values[keyOwnerEmail],
+		ownerChosen: values[keyChosen] != "", started: values[keyStarted],
+		site: site{address: values[keyAddress]}, secrets: map[string]string{},
 	}
-	if port := values[keyPort]; port != "" {
-		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 {
-			return plan{}, clierr.Usagef("%s in %s is not a port", keyPort, secretsFile)
+	if p.ownerName == "" {
+		p.ownerName = owner
+	}
+	for key, port := range map[string]*int{keyPort: &p.site.port, keyProxyPort: &p.site.proxyPort} {
+		if values[key] == "" {
+			continue
 		}
-		p.site.port = n
+		n, err := strconv.Atoi(values[key])
+		if err != nil || !isPort(n) {
+			return plan{}, clierr.Usagef("%s in %s is not a port", key, shared.ShellQuote(dir))
+		}
+		*port = n
+	}
+	switch {
+	case p.site.local():
+	case p.site.proxyPort != 0:
+		p.site.https = httpsProxy
+	case values[keyTLS] == tlsInternal:
+		p.site.https = httpsOwn
+	case values[keyTLS] == tlsFiles:
+		p.site.https = httpsCertificate
+		p.secrets[tlsCert] = values[secretKey(tlsCert)]
+	default:
+		p.site.https = httpsPublic
 	}
 
 	return p, nil
@@ -220,6 +294,25 @@ func writeFiles(dir string, files []file) (err error) {
 		_, err = out.WriteString(f.content)
 		if err = errors.Join(err, out.Sync(), out.Close()); err != nil {
 			return fmt.Errorf("write the files: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// rewriteFiles renders an unfinished folder again, for --file. The names are
+// this command's own, so nothing of the person's is replaced.
+func rewriteFiles(dir string, files []file) error {
+	hasOverride := false
+	for _, f := range files {
+		hasOverride = hasOverride || f.name == overrideFile
+		if err := fsutil.WriteAtomic(filepath.Join(dir, f.name), []byte(f.content), 0o700, 0o600); err != nil {
+			return fmt.Errorf("write the files: %w", err)
+		}
+	}
+	if !hasOverride {
+		if err := os.Remove(filepath.Join(dir, overrideFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove the old %s: %w", overrideFile, err)
 		}
 	}
 

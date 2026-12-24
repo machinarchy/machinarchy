@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Phases 144 and 130 are merged into `ai/new-next`
+
+- **Merged:** 144.1 to 144.12, 144.14 and 144.15 (security fixes of the API and gRPC), and 108.1, 108.1b, 130.7 to 130.11, 135.1 (installing a server, `server init`). Their entries are below. Phase 141 was already there through 0.53.0.
+- **Conflicts:** docs, one test table and the parts of the drift service; both sides are kept. The upgrade notes name 0.53.0 as the last release without these changes.
+- **Fixed in the merge:** `server init --file` knows the three retention settings of 109.4, and `--advanced` always writes the answer about command output. Before, the answer "0 for ever" was left out, and a new server would have cleared the output after 30 days.
+- **Checks on the merged code:** all Go packages, the store tests on PostgreSQL, `test/e2e` with the agent source (RabbitMQ, root executor and SSH facts skipped), web tests and type check, `golangci-lint`, `make api-docs` without a difference. The two tests of the fix failed first. Not run: `make test-ha`, race detector, `server init` against real Docker.
+
 ## 2026-12-24 — Review fixes for the deletion of old work (109.4)
 
 - **Docs:** `.env.example` and the settings page name the four retention settings. The settings page no longer says that `.env.example` lists every setting: about 30 others are missing there. The ADR index says that finished work is deleted (ADR-022 row), and the export text says that a run is deleted after a year.
@@ -219,6 +226,14 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **New metric:** `machinarchy_agent_gateway_grpc_panics_total{method}`. The log has the method, the type of the panic and the stack, never its text, which could quote a message.
 - **Affects:** `internal/transport/grpc`, `internal/agentgateway/delivery.go`, `docs/operator/observability.md`, `docs/developer/architecture.md`.
 - **Checks:** the new tests failed first (three ended the test process). `go test -race` on the gRPC, gateway, delivery and bootstrap packages, `go test ./docs/`, golangci-lint and `go vet` passed. `make test-postgres`, `make test-ha` and a real agent were not run.
+
+## 2026-12-24 — `machinarchy server init --advanced` and `--file`
+
+- **Added:** the two other ways of ADR-120. `--advanced` asks group by group (HTTPS or port, owner, hosts, commands, approvals, database, agents, mail, logs and metrics, secrets) and can save the answers as `server.yaml`. `--file server.yaml` asks nothing and takes every setting of the server. New are a certificate or proxy of your own, an existing PostgreSQL with its own authority, and ports for agents and metrics.
+- **Changed:** the CLI makes `docker-compose.override.yml` itself and only when something differs; `deployments/production/this-computer.yml` is removed. `first-start.yml` takes the owner's name and email address. In `-o json`, `password` is left out when the person chose it.
+- **Security:** a secret is typed hidden or read from a file, never a flag and never in `server.yaml`; it is stored in `.env` (`0600`) and reaches the server as a Compose secret. A secret given as a value, an unknown name, a line break in a value and `MACHINARCHY_TRUSTED_PROXIES` are refused. Another encryption secret is refused once the server has run.
+- **Checks:** `go test` on `internal/cli/...`, `cmd/...`, `docs`, `deployments/...`, `internal` and `internal/platform/bootconfig`; tests compare the files of the easy way with those of `--advanced` without a change, and those of `--advanced` with those of its saved `server.yaml`. `golangci-lint` and `gosec` on the changed packages, `make vuln`, `make smoke` and builds for Linux, Windows and macOS passed. Tried on macOS (Compose 5.7.1) with a locally built image: PostgreSQL 16 with `verify-full` and its own authority, agents, metrics and mail settings, a wrong value and its correction, an own certificate, a proxy mode without a real proxy in front, and a secret typed on a terminal. Security review of the diff in the same session. The full `go test ./...` and `-race` were not run.
+- **Not checked:** Linux, the published image (not public yet), a proxy on another computer and a real mail server.
 
 ## 2026-12-24 — `machinarchy server init`: a server from one command and one answer
 

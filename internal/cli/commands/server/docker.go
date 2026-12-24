@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -181,15 +182,16 @@ func (d docker) existingVolume(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// composeCommand is `docker compose` for the server in d.dir. first adds the
-// files of the first start.
-func (d docker) composeCommand(ctx context.Context, local, first bool, args ...string) *exec.Cmd {
+// composeCommand is `docker compose` for the server in d.dir, with the files
+// that a plain `docker compose` there would take. first adds the files of the
+// first start.
+func (d docker) composeCommand(ctx context.Context, first bool, args ...string) *exec.Cmd {
 	base := []string{"compose", "--project-name", project, "--env-file", secretsFile}
 	if first {
 		base = append(base, "--env-file", ownerFile)
 	}
 	base = append(base, "--file", composeFile)
-	if local {
+	if _, err := os.Stat(filepath.Join(d.dir, overrideFile)); err == nil {
 		base = append(base, "--file", overrideFile)
 	}
 	if first {

@@ -46,6 +46,26 @@ case "$verb" in
 esac
 `
 
+// dockerScript is the one copy of fakeDocker: macOS checks a new program for
+// half a second when it starts for the first time.
+var dockerScript string
+
+func TestMain(m *testing.M) { os.Exit(runTests(m)) }
+
+func runTests(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "fake-docker")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	dockerScript = filepath.Join(dir, "docker")
+	if err := os.WriteFile(dockerScript, []byte(fakeDocker), 0o700); err != nil { // #nosec G306 -- a program of the tests
+		panic(err)
+	}
+
+	return m.Run()
+}
+
 // lab is one computer for a test.
 type lab struct {
 	t      *testing.T
@@ -63,8 +83,7 @@ type lab struct {
 func newLab(t *testing.T) *lab {
 	t.Helper()
 	l := &lab{t: t, docker: t.TempDir(), work: t.TempDir()}
-	l.write("docker", fakeDocker)
-	if err := os.Chmod(filepath.Join(l.docker, "docker"), 0o700); err != nil {
+	if err := os.Symlink(dockerScript, filepath.Join(l.docker, "docker")); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", l.docker+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
@@ -435,7 +454,7 @@ func TestInitWithAnotherOwnerPassword(t *testing.T) {
 	}
 	for range 2 {
 		got := l.init("--address", "localhost", "--yes")
-		if got.code != clierr.ExitFailure || !strings.Contains(got.stderr, "another password") || !strings.Contains(l.names(defaultDir), ownerFile) {
+		if got.code != clierr.ExitFailure || !strings.Contains(got.stderr, "another name or password") || !strings.Contains(l.names(defaultDir), ownerFile) {
 			t.Fatalf("init = %+v", got)
 		}
 	}
