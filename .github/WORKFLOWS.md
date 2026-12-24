@@ -127,7 +127,7 @@ beside `machinarchy/`.
   - `prepare`: finds the merged release pull request labelled
     `autorelease: pending`. It stops the run if that pull request's merge commit
     is not the commit the run tested. Otherwise, when this commit is a release,
-    it builds, checksums and attests the four CLI binaries.
+    it builds, checksums and attests the six CLI binaries.
   - `release`: Release Please opens or updates the release pull request, or
     creates the tag and the GitHub Release. It creates them only when `prepare`
     found the release on this commit, so a release pull request merged while an

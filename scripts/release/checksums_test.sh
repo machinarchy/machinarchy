@@ -10,16 +10,19 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 mkdir "$work/ok"
 printf a >"$work/ok/machinarchy-linux-amd64"
 printf b >"$work/ok/machinarchy-darwin-arm64"
+printf c >"$work/ok/machinarchy-windows-amd64.exe"
 ln -s machinarchy-linux-amd64 "$work/ok/machinarchy-alias"
 printf x >"$work/ok/other-file"
 "$script" "$work/ok" >/dev/null
-[ "$(wc -l <"$work/ok/checksums.txt" | tr -d ' ')" = 2 ] || fail "want 2 entries"
+[ "$(wc -l <"$work/ok/checksums.txt" | tr -d ' ')" = 3 ] || fail "want 3 entries"
 grep -q '  machinarchy-darwin-arm64$' "$work/ok/checksums.txt" || fail "missing darwin"
+# The PowerShell steps of the docs look for exactly this line.
+grep -Eq '^[0-9a-f]{64}  machinarchy-windows-amd64\.exe$' "$work/ok/checksums.txt" || fail "missing windows"
 grep -q alias "$work/ok/checksums.txt" && fail "symlink listed"
 grep -q other-file "$work/ok/checksums.txt" && fail "foreign file listed"
 [ "$(cut -d' ' -f3 "$work/ok/checksums.txt" | head -1)" = machinarchy-darwin-arm64 ] || fail "not sorted"
 "$script" "$work/ok" >/dev/null || fail "rerun must not list checksums.txt"
-[ "$(wc -l <"$work/ok/checksums.txt" | tr -d ' ')" = 2 ] || fail "rerun changed entries"
+[ "$(wc -l <"$work/ok/checksums.txt" | tr -d ' ')" = 3 ] || fail "rerun changed entries"
 
 # A tampered binary no longer matches.
 printf z >"$work/ok/machinarchy-linux-amd64"

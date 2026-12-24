@@ -140,9 +140,9 @@ Every step explained, with tab completion:
 
 ## Install the CLI
 
-Release binaries are `machinarchy-<os>-<arch>` for Linux and macOS, `amd64` and
-`arm64`, with a `checksums.txt` and a GitHub build attestation. Windows binaries
-are not published (owner decision pending). Download the binary and
+Release binaries are `machinarchy-<os>-<arch>` for Linux, macOS and Windows
+(`.exe`), `amd64` and `arm64`, with a `checksums.txt` and a GitHub build
+attestation. Download the binary and
 `checksums.txt` from the [latest release](https://github.com/machinarchy/machinarchy/releases),
 then verify before installing (Linux; on macOS use `shasum -a 256 -c -`):
 
@@ -154,7 +154,29 @@ sudo install -m 0755 machinarchy-linux-amd64 /usr/local/bin/machinarchy
 machinarchy version
 ```
 
-`checksums.txt` lists every published `machinarchy-<os>-<arch>` binary, written only after all four builds succeeded. A local `make checksums` writes the same manifest to `bin/`. Do not install a binary whose checksum does not match. `machinarchy version`
+On Windows, in PowerShell:
+
+```powershell
+$file = 'machinarchy-windows-amd64.exe'
+gh attestation verify $file --repo machinarchy/machinarchy `
+  --signer-workflow machinarchy/machinarchy/.github/workflows/release.yml
+$dir = "$env:LOCALAPPDATA\Programs\machinarchy"
+$want = (Select-String checksums.txt -Pattern "^([0-9a-f]{64})  $([regex]::Escape($file))$").Matches.Groups[1].Value
+if ($want -and (Get-FileHash $file -Algorithm SHA256).Hash -eq $want) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Move-Item -Force $file "$dir\machinarchy.exe"
+  "${file}: OK"
+} else {
+  "${file}: FAILED, nothing is installed"
+}
+```
+
+The Windows file is **not signed**: opened after a download with a browser, it can
+show "Windows protected your PC" and "Unknown publisher".
+[Install and start](docs/user/install-and-start.md#windows) says what to do, and
+how to add the folder to your `PATH`. Only the CLI runs on Windows, not the server.
+
+`checksums.txt` lists every published `machinarchy-<os>-<arch>` binary, written only after all six builds succeeded. A local `make checksums` writes the same manifest to `bin/`. Do not install a binary whose checksum does not match. `machinarchy version`
 prints the version, commit, platform and Go version (`-o json` for scripts);
 there is no `--version` flag.
 

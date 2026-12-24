@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Releases will carry the CLI for Windows (130.4)
+
+- **Added (release):** the next release publishes `machinarchy-windows-amd64.exe` and `machinarchy-windows-arm64.exe`, with a line in `checksums.txt` and a build attestation like the other files. The release notes list them, and `make build-cli-cross` builds them on every pull request.
+- **Docs:** PowerShell steps in "Install and start", the README and the release notes compare the checksum before they install the file for the current user, without an administrator. The pages say that the file is not signed and what Windows can show then. Tab completion for PowerShell is described.
+- **Decision recorded:** Q6 of the CLI spec, a Windows build of the CLI only (owner, 2026-12-23).
+- **Before a release:** the CI job `cli-windows` must pass; the release job needs it. It also runs the PowerShell block of "Install and start" against a local server with a right, a wrong and a missing checksum.
+- **Affects:** `.github/workflows/release.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`, `scripts/release/checksums_test.sh`, `README.md`, `docs/user/install-and-start.md`, `docs/reference/cli-spec/`, `internal/cli/commands/install_windows_test.go`.
+- **Checks:** passed: `make build-cli-cross` for all six platforms, `scripts/release/checksums_test.sh`, shellcheck, actionlint, `go vet` and `golangci-lint` for Windows, `go test ./docs/ ./internal`; both files were built with the flags of the release, and the notes were rendered from the workflow. **Not run:** the PowerShell steps and the files themselves (no Windows here), `zizmor` (not installed, so `make lint-workflows` stops), the release workflow.
+
 ## 2026-12-24 — The CLI is made ready for Windows (130.3)
 
 - **Changed (CLI on Windows only):**

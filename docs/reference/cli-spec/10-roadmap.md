@@ -174,7 +174,7 @@
 **Scope**
 1. **JSON/YAML stability:** schema goldens for every `-o` output (N-01, N-02); document the compatibility promise (fields are added, never renamed or removed) in `docs/cli`.
 2. **CI behaviour:** `--no-input`, `MACHINARCHY_TOKEN`, stdout/stderr discipline, error JSON on stderr, quiet mode, dry-run everywhere (N-04..N-09, S-30).
-3. **Release:** the `publish-assets` job keeps linux/darwin amd64/arm64 with checksums and attestation; decision on a Windows build (Q6); install steps in the README with checksum and attestation verification; pin the agent protocol dependency once `protocol/v0.1.0` exists (audit F-22, D-4); `machinarchy --version` documented.
+3. **Release:** the `publish-assets` job keeps linux/darwin amd64/arm64 with checksums and attestation; a Windows CLI build (Q6, decided 2026-12-23: yes); install steps in the README with checksum and attestation verification; pin the agent protocol dependency once `protocol/v0.1.0` exists (audit F-22, D-4); `machinarchy --version` documented.
 4. **Version compatibility:** use C-11 if present; otherwise decode-failure messaging; document the supported server range.
 5. **Docs:** rewrite `docs/user/README.md` quick start; mark the old guides legacy with replacements; migration notes; troubleshooting entries generated from the message catalogue; the `docs/user/spec` files stay as design record with a pointer to the implemented behaviour.
 6. **Removal stubs** for R+1 prepared (`08-migration.md` section 4) but not enabled.
@@ -206,4 +206,4 @@ Only questions that stop work are listed.
 | Q3 | Is C-02 (protected envs with server-side `confirmEnvironment`) accepted, or should the protected guard remain local-only for V1? | the meaning of "protected" in M3 | product owner and controller owner |
 | Q4 | The 200-target cap: is it final (V1 refuses larger runs) or will it be raised (C-05, C-06)? | the 500/5,000-host claims of decision 9 | controller owner |
 | Q5 | May the keychain backend ship if the M2 checklist passes, given a new third-party dependency? | M2 item 7 | product owner: **decided 2026-11-26, not in V1** (see `05-architecture.md` 4.4) |
-| Q6 | Is a Windows CLI build in scope for V1 (the release builds none; the code has Windows branches)? | M6 release and the credential store design | product owner |
+| Q6 | Is a Windows CLI build in scope for V1 (the release builds none; the code has Windows branches)? | M6 release and the credential store design | product owner: **decided 2026-12-23, yes, the CLI only** (steps 130.3 and 130.4: `amd64` and `arm64`, not signed; no server and no managed host on Windows) |

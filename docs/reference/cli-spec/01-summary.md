@@ -69,7 +69,7 @@ Decisions D1-D5 were fixed by the product owner; D6-D17 are made in this spec. "
 | Declarative `apply`/YAML authoring | The beginner path must not need YAML or JSON. |
 | Signup | `POST /api/auth/signup` exists but is disabled by default (`MACHINARCHY_SIGNUP_ENABLED`, README). The first owner comes from the server's bootstrap setting. |
 | Member management, audit, signing-key rotation | Reachable through `admin` later; not on the path to a first managed machine. |
-| Windows binaries | The release builds linux and darwin only (`release.yml`). Decision needed (open question Q6). |
+| Windows, except the CLI | Decided on 2026-12-23 (Q6): releases carry the CLI for Windows, `amd64` and `arm64`, not signed. The server and managed hosts stay on Linux. |
 
 ## 7. Step 1 audit findings referenced in this spec
 
