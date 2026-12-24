@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — The API description says what the handlers do
+
+- **Fixed (API description):** publishing and rolling back the runtime configuration answer 201 or 202, not 200; deleting a host reads `confirmEnvironment`; 413 and 415 stand on every route with a body, 429 with `Retry-After` on every route under `/api` except the version (finding H3 of the internal review of 2026-12-23). The bodies and answers of the runtime configuration and secret routes have their real types; four lists were described as objects.
+- **Fixed (API):** `limit` outside 1 to 200 on the runtime configuration revisions is a 400, not a 500 (L1).
+- **Added (API):** a 202 says in `Location` what to poll: the Operation on submit and cancel, the status route for a revision that is not applied yet (L4). An invitation sends none; ADR-033 says why.
+- **Added (test):** `TestOpenAPISpecMatchesHandlers` reads the source of the handlers and compares success codes, query parameters, bodies and these headers with the description.
+- **Known limits:** the test does not compare error codes other than 413, 415 and 429, nor the types of bodies. `Location` has no prefix when a proxy adds one.
+- **Affects:** `internal/transport/http/`, `internal/platform/runtimeconfig/`, `internal/store/runtimeconfig/`, `mk/build.mk`, `docs/api/`, ADR-033.
+- **Checks:** the new comparison failed first with the three wrong descriptions above and all missing 413, 415 and 429. `go test -race` on the HTTP packages, `internal/platform/runtimeconfig` and `internal/store/runtimeconfig` (SQLite); the authorization, content type, configuration and secret tests of bootstrap; `go test` on `internal/cli/api`; golangci-lint on the changed packages; `make api-docs`, a second time without a difference; `go test ./docs/`. PostgreSQL, `make test-ha` and e2e were not run (no SQL changed).
+
 ## 2026-12-24 — The web UI and the CLI can send a run again without running it twice
 
 - **Fixed (web UI):** a run whose answer was lost ran a second time when the button was pressed again (finding H2 of the internal review of 2026-12-23). Every run now goes with an `Idempotency-Key`. The same run keeps it until it was created; a changed run gets a new one. After a lost answer the Run window says that pressing Run again is safe. The web UI starts no workflows, so there is nothing to send there.

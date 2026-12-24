@@ -34,6 +34,8 @@ type configPolicyRevisionRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies [get]
 func (h *Handler) ListConfigPolicies(c echo.Context) error {
 	var limit int
@@ -54,6 +56,10 @@ func (h *Handler) ListConfigPolicies(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies [post]
 func (h *Handler) CreateConfigPolicy(c echo.Context) error {
 	var request configPolicyRequest
@@ -71,6 +77,8 @@ func (h *Handler) CreateConfigPolicy(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies/{id} [get]
 func (h *Handler) GetConfigPolicy(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicy, error) {
@@ -90,6 +98,8 @@ func (h *Handler) GetConfigPolicy(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies/{id} [delete]
 func (h *Handler) DeleteConfigPolicy(c echo.Context) error {
 	var id resource.ID
@@ -115,6 +125,8 @@ func (h *Handler) DeleteConfigPolicy(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies/{id}/revisions [get]
 func (h *Handler) ListConfigPolicyRevisions(c echo.Context) error {
 	var limit int
@@ -139,6 +151,10 @@ func (h *Handler) ListConfigPolicyRevisions(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies/{id}/revisions [post]
 func (h *Handler) PublishConfigPolicyRevision(c echo.Context) error {
 	var id resource.ID
@@ -159,6 +175,8 @@ func (h *Handler) PublishConfigPolicyRevision(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policies/{id}/revisions/{number} [get]
 func (h *Handler) GetConfigPolicyRevision(c echo.Context) error {
 	var number uint64
@@ -196,7 +214,10 @@ type configPolicyTestRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-policy-tests [post]
 func (h *Handler) TestConfigPolicy(c echo.Context) error {
 	var request configPolicyTestRequest
@@ -220,6 +241,8 @@ func (h *Handler) TestConfigPolicy(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/decisions [get]
 func (h *Handler) ListConfigPolicyDecisions(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigPolicyDecision, error) {

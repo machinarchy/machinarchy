@@ -37,7 +37,7 @@ func (f *apiFixture) postWithKeyAs(user string, role domain.Role, path string, b
 	}
 	recorder := httptest.NewRecorder()
 	f.server.ServeHTTP(recorder, request)
-	out := response{status: recorder.Code, raw: recorder.Body.String()}
+	out := response{status: recorder.Code, raw: recorder.Body.String(), location: recorder.Header().Get("Location")}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out.body)
 	return out
 }

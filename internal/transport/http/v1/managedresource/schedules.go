@@ -62,6 +62,8 @@ type scheduleDisableRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules [get]
 func (h *Handler) ListSchedules(c echo.Context) error {
 	var limit int
@@ -83,6 +85,10 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules [post]
 func (h *Handler) CreateSchedule(c echo.Context) error {
 	var request scheduleRequest
@@ -101,6 +107,8 @@ func (h *Handler) CreateSchedule(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules/{id} [get]
 func (h *Handler) GetSchedule(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
@@ -122,6 +130,10 @@ func (h *Handler) GetSchedule(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules/{id} [put]
 func (h *Handler) UpdateSchedule(c echo.Context) error {
 	var id resource.ID
@@ -145,6 +157,10 @@ func (h *Handler) UpdateSchedule(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules/{id}/enable [post]
 func (h *Handler) EnableSchedule(c echo.Context) error {
 	var id resource.ID
@@ -167,6 +183,10 @@ func (h *Handler) EnableSchedule(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules/{id}/disable [post]
 func (h *Handler) DisableSchedule(c echo.Context) error {
 	var id resource.ID
@@ -187,6 +207,8 @@ func (h *Handler) DisableSchedule(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/schedules/{id} [delete]
 func (h *Handler) DeleteSchedule(c echo.Context) error {
 	var id resource.ID

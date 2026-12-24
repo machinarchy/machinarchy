@@ -22,6 +22,8 @@ type compliancePackList struct {
 // @Success 200 {object} compliancePackList
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/compliance-packs [get]
 func (h *Handler) ListCompliancePacks(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*compliancePackList, error) {
@@ -48,6 +50,8 @@ func (h *Handler) ListCompliancePacks(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/compliance-report [get]
 func (h *Handler) GetComplianceReport(c echo.Context) error {
 	query := service.ComplianceQuery{Pack: c.QueryParam("pack"), HostID: resource.ID(c.QueryParam("host")),

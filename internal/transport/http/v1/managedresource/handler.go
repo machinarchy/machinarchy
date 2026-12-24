@@ -184,6 +184,8 @@ func all(steps ...func() error) func() error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts [get]
 func (h *Handler) ListHosts(c echo.Context) error {
 	query := service.HostQuery{Selector: c.QueryParam("selector"), Group: c.QueryParam("group"), Phase: resource.HostPhase(c.QueryParam("phase")),
@@ -206,7 +208,11 @@ func (h *Handler) ListHosts(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 422 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts [post]
 func (h *Handler) CreateHost(c echo.Context) error {
 	var request hostRequest
@@ -226,6 +232,10 @@ func (h *Handler) CreateHost(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/batch [post]
 func (h *Handler) CreateHostsBatch(c echo.Context) error {
 	var request hostBatchRequest
@@ -249,6 +259,8 @@ func (h *Handler) CreateHostsBatch(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id} [get]
 func (h *Handler) GetHost(c echo.Context) error {
 	var id resource.ID
@@ -268,6 +280,8 @@ func (h *Handler) GetHost(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/facts/history [get]
 func (h *Handler) GetHostFactsHistory(c echo.Context) error {
 	var id resource.ID
@@ -287,6 +301,8 @@ func (h *Handler) GetHostFactsHistory(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/packages [get]
 func (h *Handler) GetHostPackages(c echo.Context) error {
 	var id resource.ID
@@ -309,7 +325,11 @@ func (h *Handler) GetHostPackages(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 422 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id} [put]
 func (h *Handler) UpdateHost(c echo.Context) error {
 	var id resource.ID
@@ -327,12 +347,15 @@ func (h *Handler) UpdateHost(c echo.Context) error {
 // @Security BearerAuth
 // @Param id path string true "Host ID"
 // @Param revision query int true "Current revision"
+// @Param confirmEnvironment query []string false "Name of the host's environment, needed when it is protected (409 without it)" collectionFormat(multi)
 // @Success 204
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id} [delete]
 func (h *Handler) DeleteHost(c echo.Context) error {
 	var id resource.ID
@@ -359,6 +382,10 @@ func (h *Handler) DeleteHost(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/labels [patch]
 func (h *Handler) SetHostLabels(c echo.Context) error {
 	var id resource.ID
@@ -384,6 +411,10 @@ func (h *Handler) SetHostLabels(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/hosts/{id}/trust [post]
 func (h *Handler) TrustHostKeys(c echo.Context) error {
 	var id resource.ID
@@ -408,6 +439,8 @@ func (h *Handler) TrustHostKeys(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/managed/hosts/{id}/check [post]
 func (h *Handler) CheckHost(c echo.Context) error {
@@ -427,6 +460,8 @@ func (h *Handler) CheckHost(c echo.Context) error {
 // @Success 200 {object} resource.Page[resource.AccessProfile]
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles [get]
 func (h *Handler) ListProfiles(c echo.Context) error {
 	var limit int
@@ -447,6 +482,10 @@ func (h *Handler) ListProfiles(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles [post]
 func (h *Handler) CreateProfile(c echo.Context) error {
 	var request profileRequest
@@ -472,6 +511,8 @@ func (h *Handler) CreateProfile(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles/{id} [get]
 func (h *Handler) GetProfile(c echo.Context) error {
 	var id resource.ID
@@ -494,6 +535,10 @@ func (h *Handler) GetProfile(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles/{id} [put]
 func (h *Handler) UpdateProfile(c echo.Context) error {
 	var id resource.ID
@@ -517,6 +562,10 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles/{id}/rotate-credential [post]
 func (h *Handler) RotateProfileCredential(c echo.Context) error {
 	var id resource.ID
@@ -544,6 +593,8 @@ func (h *Handler) RotateProfileCredential(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/access-profiles/{id} [delete]
 func (h *Handler) DeleteProfile(c echo.Context) error {
 	var id resource.ID
@@ -568,6 +619,8 @@ func (h *Handler) DeleteProfile(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations [get]
 func (h *Handler) ListOperations(c echo.Context) error {
 	filter := resource.OperationListFilter{HostID: resource.ID(c.QueryParam("host")),
@@ -591,11 +644,16 @@ func (h *Handler) ListOperations(c echo.Context) error {
 // @Param request body operationRequest true "Request"
 // @Param Idempotency-Key header string false "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first Operation (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header."
 // @Success 202 {object} resource.Operation
+// @Header 202 {string} Location "The Operation to poll"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations [post]
 func (h *Handler) SubmitOperation(c echo.Context) error {
 	var request operationRequest
@@ -631,9 +689,11 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
-			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, Template: request.Template, TaskRequest: task}, submit)
+			operation, err := h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, Template: request.Template, TaskRequest: task}, submit)
+			return locate(c, operation, err)
 		default:
-			return submit(ctx)
+			operation, err := submit(ctx)
+			return locate(c, operation, err)
 		}
 	})
 }
@@ -649,6 +709,10 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/preview [post]
 func (h *Handler) PreviewOperation(c echo.Context) error {
 	var request previewRequest
@@ -668,6 +732,8 @@ func (h *Handler) PreviewOperation(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id} [get]
 func (h *Handler) GetOperation(c echo.Context) error {
 	var id resource.ID
@@ -688,6 +754,8 @@ func (h *Handler) GetOperation(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/export [get]
 func (h *Handler) ExportOperation(c echo.Context) error {
 	var id resource.ID
@@ -710,6 +778,8 @@ func (h *Handler) ExportOperation(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/targets/{hostId}/output [get]
 func (h *Handler) TargetOutput(c echo.Context) error {
 	var id, hostID resource.ID
@@ -744,6 +814,8 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/approve [post]
 func (h *Handler) ApproveOperation(c echo.Context) error {
 	var id resource.ID
@@ -764,6 +836,8 @@ func (h *Handler) ApproveOperation(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/reject [post]
 func (h *Handler) RejectOperation(c echo.Context) error {
 	var id resource.ID
@@ -772,22 +846,35 @@ func (h *Handler) RejectOperation(c echo.Context) error {
 	})
 }
 
+// locate sets the Location of an accepted Operation, which the caller polls
+// (ADR-033), and passes the result on.
+func locate(c echo.Context, operation *resource.Operation, err error) (*resource.Operation, error) {
+	if err == nil && operation != nil {
+		c.Response().Header().Set(echo.HeaderLocation, "/api/v1/managed/operations/"+string(operation.ID))
+	}
+	return operation, err
+}
+
 // @Summary Request cancellation of an operation
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Operation ID"
 // @Success 202 {object} resource.Operation
+// @Header 202 {string} Location "The Operation to poll"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/operations/{id}/cancel [post]
 func (h *Handler) CancelOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusAccepted, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.operations.CancelOperation(ctx, p, id)
+		operation, err := h.operations.CancelOperation(ctx, p, id)
+		return locate(c, operation, err)
 	})
 }
 

@@ -34,6 +34,8 @@ type configRolloutDecisionRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts [get]
 func (h *Handler) ListConfigRollouts(c echo.Context) error {
 	filter := resource.ConfigRolloutListFilter{State: resource.ConfigRolloutState(c.QueryParam("state")), After: c.QueryParam("cursor")}
@@ -53,6 +55,8 @@ func (h *Handler) ListConfigRollouts(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id} [get]
 func (h *Handler) GetConfigRollout(c echo.Context) error {
 	return h.rollout(c, h.rollouts.GetConfigRollout)
@@ -70,6 +74,8 @@ func (h *Handler) GetConfigRollout(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id}/pause [post]
 func (h *Handler) PauseConfigRollout(c echo.Context) error {
 	return h.rollout(c, h.rollouts.PauseConfigRollout)
@@ -89,6 +95,10 @@ func (h *Handler) PauseConfigRollout(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id}/resume [post]
 func (h *Handler) ResumeConfigRollout(c echo.Context) error {
 	var id resource.ID
@@ -110,6 +120,8 @@ func (h *Handler) ResumeConfigRollout(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id}/abort [post]
 func (h *Handler) AbortConfigRollout(c echo.Context) error {
 	return h.rollout(c, h.rollouts.AbortConfigRollout)
@@ -129,6 +141,10 @@ func (h *Handler) AbortConfigRollout(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id}/approve [post]
 func (h *Handler) ApproveConfigRollout(c echo.Context) error {
 	return h.decideRollout(c, h.rollouts.ApproveConfigRollout)
@@ -148,6 +164,10 @@ func (h *Handler) ApproveConfigRollout(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-rollouts/{id}/reject [post]
 func (h *Handler) RejectConfigRollout(c echo.Context) error {
 	return h.decideRollout(c, h.rollouts.RejectConfigRollout)

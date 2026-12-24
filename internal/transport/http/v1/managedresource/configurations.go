@@ -131,6 +131,8 @@ func queryUint(c echo.Context, name string, target *uint64) func() error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations [get]
 func (h *Handler) ListConfigurations(c echo.Context) error {
 	var limit int
@@ -151,6 +153,10 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations [post]
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
@@ -168,6 +174,8 @@ func (h *Handler) CreateConfiguration(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations/{id} [get]
 func (h *Handler) GetConfiguration(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
@@ -187,6 +195,8 @@ func (h *Handler) GetConfiguration(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations/{id} [delete]
 func (h *Handler) DeleteConfiguration(c echo.Context) error {
 	var id resource.ID
@@ -212,6 +222,8 @@ func (h *Handler) DeleteConfiguration(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations/{id}/revisions [get]
 func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 	var limit int
@@ -237,6 +249,10 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations/{id}/revisions [post]
 func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var id resource.ID
@@ -263,6 +279,8 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body "The stored document does not match its digest"
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/configurations/{id}/revisions/{number} [get]
 func (h *Handler) GetConfigurationRevision(c echo.Context) error {
 	var number uint64
@@ -291,6 +309,8 @@ func (h *Handler) GetConfigurationRevision(c echo.Context) error {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments [get]
 func (h *Handler) ListConfigAssignments(c echo.Context) error {
 	var limit int
@@ -312,6 +332,10 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments [post]
 func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 	var request assignmentRequest
@@ -334,6 +358,8 @@ func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id} [get]
 func (h *Handler) GetConfigAssignment(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
@@ -355,6 +381,10 @@ func (h *Handler) GetConfigAssignment(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id} [put]
 func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
 	var id resource.ID
@@ -379,6 +409,8 @@ func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id} [delete]
 func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
 	var id resource.ID
@@ -410,6 +442,10 @@ type enforcementApprovalRequest struct {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/approval [post]
 func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
 	var request enforcementApprovalRequest
@@ -430,6 +466,8 @@ func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/plans [post]
 func (h *Handler) PlanConfigAssignment(c echo.Context) error {
 	return call(c, http.StatusCreated, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigPlanView, error) {
@@ -448,6 +486,8 @@ func (h *Handler) PlanConfigAssignment(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-plans/{id} [get]
 func (h *Handler) GetConfigPlan(c echo.Context) error {
 	var id resource.ID
@@ -480,6 +520,10 @@ type configApplyRequest struct {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-plans/{id}/apply [post]
 func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 	var id resource.ID
@@ -504,6 +548,8 @@ func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-plans/{id}/apply [get]
 func (h *Handler) GetConfigApply(c echo.Context) error {
 	var id resource.ID

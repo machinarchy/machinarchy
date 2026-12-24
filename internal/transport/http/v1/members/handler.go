@@ -38,6 +38,8 @@ func NewHandler(service domain.MemberService) *Handler {
 // @Success 200 {array} domain.WorkspaceMember
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members [get]
 func (h *Handler) List(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -66,6 +68,10 @@ func (h *Handler) List(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/{id}/role [put]
 func (h *Handler) SetRole(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -101,6 +107,8 @@ func (h *Handler) SetRole(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/{id} [delete]
 func (h *Handler) Remove(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -137,6 +145,10 @@ type SetEnvironmentRoleRequest struct {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/{id}/environments/{environmentId}/role [put]
 func (h *Handler) SetEnvironmentRole(c echo.Context) error {
 	principal, ok := middleware.Principal(c)
@@ -172,6 +184,8 @@ func (h *Handler) SetEnvironmentRole(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/members/{id}/environments/{environmentId}/role [delete]
 func (h *Handler) ClearEnvironmentRole(c echo.Context) error {
 	principal, ok := middleware.Principal(c)

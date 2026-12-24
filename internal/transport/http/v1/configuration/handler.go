@@ -5,6 +5,7 @@ package configuration
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -29,6 +30,8 @@ func NewHandler(s *runtimeconfig.Service) *Handler { return &Handler{service: s}
 // @Success 200 {object} map[string]interface{}
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config [get]
 func (h *Handler) Current(c echo.Context) error {
 	r, err := h.service.Current(c.Request().Context())
@@ -44,11 +47,13 @@ func (h *Handler) Current(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param before query int false "Return revisions older than this"
-// @Param limit query int false "Page size"
-// @Success 200 {object} map[string]interface{}
+// @Param limit query int false "Page size, 1 to 200; 100 without it"
+// @Success 200 {array} runtimeconfig.Revision
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config/revisions [get]
 func (h *Handler) List(c echo.Context) error {
 	limit := 100
@@ -56,6 +61,9 @@ func (h *Handler) List(c echo.Context) error {
 		v, e := strconv.Atoi(raw)
 		if e != nil {
 			return httperr.Status(c, 400, "invalid limit")
+		}
+		if v < 1 || v > runtimeconfig.MaxRevisionPage {
+			return httperr.Status(c, 400, fmt.Sprintf("limit must be between 1 and %d", runtimeconfig.MaxRevisionPage))
 		}
 		limit = v
 	}
@@ -80,11 +88,13 @@ func (h *Handler) List(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param revision path int true "Revision"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} runtimeconfig.Revision
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config/revisions/{revision} [get]
 func (h *Handler) Get(c echo.Context) error {
 	v, err := strconv.ParseUint(c.Param("revision"), 10, 64)
@@ -104,23 +114,35 @@ type publishRequest struct {
 	ChangeNote       string               `json:"changeNote,omitempty"`
 }
 
+type validateRequest struct {
+	Config runtimeconfig.Config `json:"config"`
+}
+
+type rollbackRequest struct {
+	ExpectedRevision uint64 `json:"expectedRevision"`
+	TargetRevision   uint64 `json:"targetRevision"`
+	ChangeNote       string `json:"changeNote,omitempty"`
+}
+
 // @Summary Validate a configuration document
 // @Description Workspace owner, human session only.
 // @Tags Runtime configuration
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body object true "{\"config\": {...}}"
+// @Param request body validateRequest true "Request"
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 422 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config/validate [post]
 func (h *Handler) Validate(c echo.Context) error {
-	var body struct {
-		Config runtimeconfig.Config `json:"config"`
-	}
+	var body validateRequest
 	if err := jsonbody.Decode(c, &body); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
@@ -136,13 +158,19 @@ func (h *Handler) Validate(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body object true "{\"expectedRevision\", \"config\", \"changeNote\"}"
-// @Success 200 {object} map[string]interface{}
+// @Param request body publishRequest true "Request"
+// @Success 201 {object} runtimeconfig.Revision
+// @Success 202 {object} pendingRevision "Stored, but this server has not applied it yet"
+// @Header 202 {string} Location "/api/v1/runtime-config/status, which shows when each process applied it"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
 // @Failure 422 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config [put]
 func (h *Handler) Publish(c echo.Context) error {
 	var req publishRequest
@@ -155,7 +183,7 @@ func (h *Handler) Publish(c echo.Context) error {
 	}
 	r, err := h.service.Publish(c.Request().Context(), p, req.ExpectedRevision, req.Config, req.ChangeNote)
 	if errors.Is(err, runtimeconfig.ErrApplyPending) {
-		return c.JSON(http.StatusAccepted, map[string]any{"revision": r, "applicationPending": true})
+		return respondPending(c, r)
 	}
 	if err != nil {
 		return respondError(c, err)
@@ -169,20 +197,23 @@ func (h *Handler) Publish(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body object true "{\"expectedRevision\", \"targetRevision\", \"changeNote\"}"
-// @Success 200 {object} map[string]interface{}
+// @Param request body rollbackRequest true "Request"
+// @Success 201 {object} runtimeconfig.Revision
+// @Success 202 {object} pendingRevision "Stored, but this server has not applied it yet"
+// @Header 202 {string} Location "/api/v1/runtime-config/status, which shows when each process applied it"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 422 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config/rollback [post]
 func (h *Handler) Rollback(c echo.Context) error {
-	var req struct {
-		ExpectedRevision uint64 `json:"expectedRevision"`
-		TargetRevision   uint64 `json:"targetRevision"`
-		ChangeNote       string `json:"changeNote,omitempty"`
-	}
+	var req rollbackRequest
 	if err := jsonbody.Decode(c, &req); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
@@ -192,7 +223,7 @@ func (h *Handler) Rollback(c echo.Context) error {
 	}
 	r, err := h.service.Rollback(c.Request().Context(), p, req.ExpectedRevision, req.TargetRevision, req.ChangeNote)
 	if errors.Is(err, runtimeconfig.ErrApplyPending) {
-		return c.JSON(http.StatusAccepted, map[string]any{"revision": r, "applicationPending": true})
+		return respondPending(c, r)
 	}
 	if err != nil {
 		return respondError(c, err)
@@ -205,9 +236,11 @@ func (h *Handler) Rollback(c echo.Context) error {
 // @Tags Runtime configuration
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {array} runtimeconfig.ProcessStatus
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/runtime-config/status [get]
 func (h *Handler) Status(c echo.Context) error {
 	rows, err := h.service.Status(c.Request().Context())
@@ -215,6 +248,20 @@ func (h *Handler) Status(c echo.Context) error {
 		return respondError(c, err)
 	}
 	return c.JSON(200, rows)
+}
+
+// pendingRevision is the answer when a revision is stored but this server
+// could not apply it yet.
+type pendingRevision struct {
+	Revision           runtimeconfig.Revision `json:"revision"`
+	ApplicationPending bool                   `json:"applicationPending"`
+}
+
+// respondPending answers 202 and points at the status route, where the caller
+// sees when each process has applied the revision (ADR-033).
+func respondPending(c echo.Context, revision runtimeconfig.Revision) error {
+	c.Response().Header().Set(echo.HeaderLocation, "/api/v1/runtime-config/status")
+	return c.JSON(http.StatusAccepted, pendingRevision{Revision: revision, ApplicationPending: true})
 }
 
 var errorMappings = []httperr.Mapping{

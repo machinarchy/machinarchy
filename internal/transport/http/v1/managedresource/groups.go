@@ -31,6 +31,8 @@ type groupUpdateRequest struct {
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/groups [get]
 func (h *Handler) ListGroups(c echo.Context) error {
 	var limit int
@@ -51,6 +53,10 @@ func (h *Handler) ListGroups(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/groups [post]
 func (h *Handler) CreateGroup(c echo.Context) error {
 	var request groupRequest
@@ -69,6 +75,8 @@ func (h *Handler) CreateGroup(c echo.Context) error {
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/groups/{id} [get]
 func (h *Handler) GetGroup(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.HostGroup, error) {
@@ -90,6 +98,10 @@ func (h *Handler) GetGroup(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/groups/{id} [put]
 func (h *Handler) UpdateGroup(c echo.Context) error {
 	var id resource.ID
@@ -113,6 +125,8 @@ func (h *Handler) UpdateGroup(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/groups/{id} [delete]
 func (h *Handler) DeleteGroup(c echo.Context) error {
 	var id resource.ID

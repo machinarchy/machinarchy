@@ -72,6 +72,10 @@ func moveResponse(c echo.Context, moved *service.ConfigMove, err error) (*config
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/promote [post]
 func (h *Handler) PromoteConfigAssignment(c echo.Context) error {
 	var id resource.ID
@@ -96,6 +100,10 @@ func (h *Handler) PromoteConfigAssignment(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/managed/config-assignments/{id}/rollback [post]
 func (h *Handler) RollbackConfigAssignment(c echo.Context) error {
 	var id resource.ID
