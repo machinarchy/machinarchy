@@ -5,6 +5,7 @@
 **Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): one approval per change
 **Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §3: approval rules apply per task
 **Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): one approval may cover Operations created later
+**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (proposed 2026-12-24): finished Operations may be deleted
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
 ## Context

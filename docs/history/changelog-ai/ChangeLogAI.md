@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Proposal: finished work is deleted after a set age (109.1)
+
+- **Docs:** ADR-119 is a draft for the owner: drift checks that found nothing go after 7 days, runs and changes after a year. It names the rule for each table, what is never deleted, and what audit events and schedules show afterwards. Nothing is built.
+- **Measured:** 500 hosts in 10 assignments add about 115 MB a day on PostgreSQL and 135 MB on SQLite (seeded database, without audit and outbox events).
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-24 — Old events are deleted in batches, beside event delivery (145.15)
 
 - **Fixed:** delivered events older than 7 days and quarantined ones older than 30 days were deleted in one statement inside the delivery loop. With a large backlog it hit the 20 s statement limit, so nothing was deleted and events waited meanwhile. They now go 500 at a time, each batch commits by itself, and the clean-up runs beside the delivery loop.

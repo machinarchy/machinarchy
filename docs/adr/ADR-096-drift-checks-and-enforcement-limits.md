@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-22 (owner, roadmap 120.1). Proposed 2026-12-11 (roadmap 87.2). Records what shipped as vision F1–F3 and F5 (#109, #111, #113, #117; v0.19.0–v0.23.0) and the exact limits ADR-078 §4 left open.
 **Date:** 2026-12-11
+**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (proposed 2026-12-24): §1: old checks are deleted
 **Decides:** `docs/product/product-vision.md` D6 (about 500 Hosts, 15 minutes), as shipped
 **Builds on:** ADR-078 (§1 modes, §3 standing approval, §4 bounds), ADR-074 (the controller decides), ADR-080 (offline Hosts), ADR-083 (one audit trail)
 
