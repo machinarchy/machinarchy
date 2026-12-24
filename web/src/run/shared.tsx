@@ -138,6 +138,34 @@ export function useCanRun() {
   return me.role === "owner" || me.role === "operator";
 }
 
+// AllowHint says how a refused program gets allowed. The command's arguments are
+// not repeated: they can hold anything a person typed.
+function AllowHint({ message }: { message: string }) {
+  if (message.includes("execution is disabled")) return <p className="small">An owner turns running programs on in the server's settings.</p>;
+  return (
+    <p className="small">
+      An owner can allow it, naming the program and one pattern per argument, for example:{" "}
+      <code>machinarchy runtime-config allow "systemctl is-active {"{unit}"}"</code>
+    </p>
+  );
+}
+
+// Why the run is started, for whoever approves it or reads it later.
+export function ReasonField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <>
+      <label>
+        Why (optional)
+        <input className="field" maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
+      </label>
+      <p className="small muted">Whoever approves or reads the run sees this. Do not write passwords here.</p>
+    </>
+  );
+}
+
+/** What a submission says about its reason: nothing when there is none. */
+export const reasonBody = (reason: string) => (reason.trim() ? { reason: reason.trim() } : {});
+
 export function SubmitBar({
   submit,
   confirmation,
@@ -168,6 +196,7 @@ export function SubmitBar({
           {submit.error.message}
         </p>
       )}
+      {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
       <footer className="drawer-foot">
         {needsConfirmation && (

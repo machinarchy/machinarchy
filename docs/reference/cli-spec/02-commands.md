@@ -337,7 +337,7 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | | |
 |---|---|
 | Purpose | Change your own password. |
-| Behaviour | `POST /api/v1/me/password` with the saved login session, also when an API token is saved too. The server ends every login session; the CLI removes the saved session. `--revoke-tokens` also ends every API token of the user, and the CLI then removes the device token it created. The answer says how many tokens ended and how many still work. |
+| Behaviour | `POST /api/v1/me/password` with the saved login session, also when an API token is saved too. The server ends every login session; the CLI removes the saved session. `--revoke-tokens` also ends every API token of the user, and the CLI then removes the device token it created. The answer says how many tokens ended and how many still work, and warns that schedules made with a login session keep running. |
 | Interactive | Current password, new password twice (no echo), then "Also end your API tokens?" `[y/N]` unless `--revoke-tokens` was given. |
 | Non-interactive | `--password-stdin`: current password on the first line, new one on the second. Never a flag. |
 | Errors | No login session: exit 3, nothing is asked or sent. Wrong current password: exit 3, nothing changed. A refused new password: exit 2 with the server's rule. Throttled: shows the wait. No answer: says the password may or may not have changed. An older server that counts no tokens: says they may all still work, and keeps the device token. |

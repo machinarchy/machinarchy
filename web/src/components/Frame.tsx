@@ -11,7 +11,9 @@ import { forgetHosts } from "../recent";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
+import { scheduleProblem } from "../schedules";
 import { hostState } from "../status";
+import { pageTitle } from "../title";
 import { Bell } from "./Bell";
 import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
@@ -49,6 +51,8 @@ export interface Shell {
   openAddHost: () => void;
   /** Opens the host key check. */
   openTrust: (hostId: string) => void;
+  /** What the open page says about itself in the browser tab. */
+  setOwnTitle: (title?: string) => void;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -84,6 +88,7 @@ export function Frame({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
+  const [ownTitle, setOwnTitle] = useState<string>();
   const [quiet, setQuiet] = useQuiet();
   const accountButton = useRef<HTMLButtonElement>(null);
   const bellButton = useRef<HTMLButtonElement>(null);
@@ -103,13 +108,17 @@ export function Frame({ me }: { me: Me }) {
   // Shared with the Approvals page.
   const waitingNow = useWaiting(me.id);
   const held = waitingNow.forYou;
-  // The bell counts both kinds of waiting: approvals, and hosts (key checks).
-  const waiting = needsYou + held;
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 60_000 });
+  const brokenSchedules = (schedules.data ?? []).filter(scheduleProblem).length;
+  // The bell counts what waits for a person: approvals, hosts and schedules.
+  const waiting = needsYou + held + brokenSchedules;
   // Only a list that was read whole may say that nothing waits.
   const { runs, rollouts, workflows, enforcement } = waitingNow;
   const nothingWaits =
     waiting === 0 &&
     !hosts.error &&
+    schedules.data !== undefined &&
+    !schedules.error &&
     [runs, rollouts, workflows, enforcement].every((q) => q.data !== undefined && !q.error) &&
     !workflows.data?.truncated &&
     !enforcement.data?.truncated;
@@ -125,6 +134,12 @@ export function Frame({ me }: { me: Me }) {
     dark?.addEventListener("change", apply);
     return () => dark?.removeEventListener("change", apply);
   }, [theme]);
+
+  useEffect(() => {
+    document.title = pageTitle(pathname, waiting, ownTitle);
+  }, [pathname, waiting, ownTitle]);
+  // Signed out, nothing waits and no page is open.
+  useEffect(() => () => void (document.title = "Machinarchy"), []);
 
   const toggleSidebar = () => setCollapsed(collapsed === "open" ? "closed" : "open");
 
@@ -177,6 +192,7 @@ export function Frame({ me }: { me: Me }) {
     openRun: (hostIds, command) => setRun({ hostIds, command }),
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
+    setOwnTitle,
   };
   const closed = !phone && collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
@@ -290,7 +306,7 @@ export function Frame({ me }: { me: Me }) {
                 {waiting > 0 && <span className="badge">{waiting}</span>}
               </button>
               {menu === "bell" && (
-                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
+                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} schedulesQuery={schedules} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
             {!phone && (

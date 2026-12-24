@@ -191,9 +191,12 @@ var contractTests = []struct {
 	run  func(*testing.T, *fixture)
 }{
 	{"signup", testSignup},
+	{"backlog counts", testBacklog},
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
+	{"login attempt never released", testLoginThrottleStaleAttempt},
+	{"password change audits every revoked token", testPasswordChangeAuditsEveryRevokedToken},
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},
 	{"secret name reuse", testSecretNameReuse},
@@ -262,6 +265,7 @@ var contractTests = []struct {
 	{"schedules", testSchedules},
 	{"run templates", testRunTemplates},
 	{"schedule firing is written once", testScheduleFiring},
+	{"a schedule says how its last run ended", testScheduleLastRun},
 	{"concurrent schedule creation keeps the limit", testScheduleLimitRace},
 }
 

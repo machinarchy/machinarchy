@@ -67,6 +67,46 @@ func TestSSHConnectorRejectsIncorrectHostKeyBeforeAuthentication(t *testing.T) {
 	}
 }
 
+// The Host once showed another Ed25519 key. Its second trusted key still
+// matches, but the change is reported at every check, not only at the first.
+func TestAChangedKeyStaysReportedNextToASecondTrustedKey(t *testing.T) {
+	server := sshtest.Start(t, sshtest.Options{Password: "ssh-test-password", ExtraECDSAHostKey: true})
+	connector, err := NewSSHConnector(&testResolver{}, netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}},
+		1, 5*time.Second, secrets.WorkloadControlManager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, revision := testHostAndRevision(t, server.Addr(), "SHA256:old-ed25519")
+	host.Spec.AccessTarget.Trust = append(host.Spec.AccessTarget.Trust, server.Fingerprints[1])
+	enrolled := time.Now().Add(-24 * time.Hour)
+	host.Status.ObservedHostKeys = []resource.ObservedHostKey{
+		{Algorithm: "ssh-ed25519", Fingerprint: "SHA256:old-ed25519", FirstSeenAt: enrolled},
+		{Algorithm: "ecdsa-sha2-nistp256", Fingerprint: server.Fingerprints[1], FirstSeenAt: enrolled},
+	}
+	for _, check := range []string{"before the scan", "after the scan"} {
+		if err := connector.Verify(context.Background(), host, revision); !errors.Is(err, ErrHostKey) {
+			t.Fatalf("%s: Verify() error = %v, want a host key error", check, err)
+		}
+		keys, err := connector.ScanHostKeys(context.Background(), host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range keys {
+			if keys[i].Fingerprint == server.Fingerprints[1] {
+				keys[i].FirstSeenAt = enrolled // as the store keeps it
+			}
+		}
+		host.Status.ObservedHostKeys = keys
+	}
+	if server.AuthAttempts() != 0 {
+		t.Fatalf("%d logins", server.AuthAttempts())
+	}
+	host.Spec.AccessTarget.Trust = server.Fingerprints // the owner replaces the trust
+	if err := connector.Verify(context.Background(), host, revision); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSSHConnectorHonorsCancellationWhileWaitingForCapacity(t *testing.T) {
 	resolver := &testResolver{err: errors.New("secret unavailable")}
 	connector, err := NewSSHConnector(resolver, netpolicy.Default(), 1, time.Second, secrets.WorkloadControlManager)

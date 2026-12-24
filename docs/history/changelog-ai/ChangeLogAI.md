@@ -2,6 +2,236 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Lint passes on the Linux build of the agent gateway
+
+- **Fixed:** CI lint failed on `usertimeout_linux.go`, which a macOS lint run does not build. The two errors are ignored on purpose (the keepalive ping is the backstop) and now say so.
+- **Checks:** `GOOS=linux golangci-lint run ./...` and `go vet` for Linux passed. The Linux test of the socket option was not run here.
+
+## 2026-12-24 — Upgrade notes name the right release
+
+- **Docs:** 0.51.0 shipped without the changes that `upgrade-notes.md` listed as "next after 0.50.0"; the rows now say "next after 0.51.0", and the metrics fault covers 0.38.2 to 0.51.0.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-24 — CI skips the Go tests for web-only pull requests
+
+- **What:** a pull request that changes only the web UI skips the race tests, coverage and security jobs. The build, web tests, images and the docs tests still run, and every push still runs everything. Merged from `ai/ci-path-split` (written 2026-12-21).
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`.
+- **Checks:** `go test ./docs/`, a YAML parse and the detection script on sample file lists. `actionlint` not run (not installed). The workflow has not run on GitHub.
+
+## 2026-12-24 — Review fixes for phase 128
+
+- **Fixed (agent gateway):** a `SendResult` or `Secrets` call of a verified agent held one of the 256 places for callers without identity until it ended, so busy agents could be refused. The place is now freed once the agent is verified. The docs now say that a refused secrets request is not repeated.
+- **Fixed (sign-in):** a release after the pending groups had turned was taken from the newer group, which could let one attempt over the limit through. A release now names when its attempt was admitted (`LoginThrottleStore.ReleaseLogin`).
+- **Docs:** the port 22 default in the status page, the threat model and a code comment (ADR-117).
+- **Checks:** both new tests failed first. `go test -race` on the gateway, store, service and bootstrap packages and `make test-postgres` passed.
+
+## 2026-12-24 — Old merged branches are deleted weekly
+
+- **What:** `.github/workflows/cleanup-branches.yml` and `scripts/dev/cleanup-branches.sh` delete branches older than 14 days whose work is in `main`; unmerged, protected and open pull request branches are kept.
+- **Why:** dozens of merged branches had collected on GitHub.
+- **Affects:** CI only; `.github/WORKFLOWS.md`.
+- **Checks:** `shellcheck` and `actionlint` passed; `zizmor` not run (not installed); a dry run of the same script listed 53 branches to delete and 3 to review. The workflow has not run on GitHub.
+
+## 2026-12-24 — Two files of phase 132 are back under the size limit
+
+- **What:** the query-parameter helpers moved from `managedresource/handler.go` to `query.go`, and the list of waiting runs from `home/home.go` to `waiting.go`. No behaviour change.
+- **Why:** 132.5 and 132.6 pushed both files over the limit of `TestNoFileExceedsSizeLimit`; their checks did not run that test. The full run at the end of the phase found it.
+- **Checks:** `make fmt-check tidy-check vet lint test-race test-postgres shellcheck test-hooks build-cli-cross smoke test-ha test-web vuln`. `test-race` failed only on the size limit; after the move `-race` passed again on `internal`, `internal/cli/...` and `internal/transport/http/...`, with `lint`, `vuln` and `api-docs` (no change). `make gosec` still reports the known 2 G101 and 1 G404 (CI uses lint, which passes).
+
+## 2026-12-23 — Settings shows a protected environment with a lock (132.15)
+
+- **What:** the Environments table shows a lock and "Protected", or plain "Not protected", instead of a yellow or grey lamp (ADR-113 §4).
+- **Why:** a lamp means a state that may need somebody; protection does not.
+- **Affects:** `web/src/pages/Settings.tsx`, `styles.css`, the ADR-113 index row, design parity.
+- **Checks:** failing test first, `npm --prefix web test`, `tsc --noEmit`, browser in both themes. Final run of the phase's checks: see the entry about the file-size limit.
+
+## 2026-12-23 — Runs say how long they took (132.11)
+
+- **What:** the Runs list has a "Took" column and the run page says "took 12 s", or "running for 40 s" while the work goes on. Counted from `startedAt`, so approval and queue time are not part of it; nothing for a run that never started.
+- **Affects:** `web/src/pages/Runs.tsx`, `RunPage.tsx`, `web/src/components/Took.tsx`, `duration` in `status.ts`. No API change.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser with a finished run; "running for" checked in tests only.
+
+## 2026-12-23 — "12 min ago" shows the exact time (132.10)
+
+- **What:** every relative time in the web UI is a `<time>` that shows the exact local time with its zone on hover and on keyboard focus, and gives it to a screen reader. Inside a link it adds no tab stop.
+- **How:** one component, `web/src/components/Ago.tsx`; on focus the time is added in the line, so tables cannot cut it off. A failed schedule in the bell carries its time and reason apart.
+- **Affects:** `web/src/components/`, the pages that used `ago`, `web/src/schedules.ts`, `styles.css`.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser on the Hosts page (focus). Screen reader and the other pages not tried by hand.
+
+## 2026-12-23 — A failure in the web UI shows the request ID (132.9)
+
+- **What:** a part of a page that did not load shows the server's `X-Request-ID` with **Copy**: time, page, status, request ID and server version. Never a command, a host name, output or the address's query. Nothing is added when there was no answer or no ID.
+- **Why:** the server logged the ID and the web UI dropped it, so a report could not be matched to a log line.
+- **Affects:** `web/src/api.ts` (`ApiError`), `web/src/components/Failure.tsx`, the runbook. A refused (403) page and the inline errors of forms are unchanged.
+- **Checks:** `npm --prefix web test` (287), `tsc --noEmit`, browser against a local server (the shown ID is in its log; Copy checked in tests only).
+
+## 2026-12-23 — `/metrics` counts what waits (132.7)
+
+- **What:** pending approvals, Hosts by state, suspended schedules, and the age of the oldest queued run and of the oldest unhandled event; `machinarchy_backlog_collection_success` says when the database could not be read. Alert rules are in the observability guide.
+- **Why:** an operator could not see from monitoring that work is stuck.
+- **How:** one query (`resource.BacklogReader`), at most every 10 s, in every process, so the ages grow while no Control Manager runs. Combine several processes with `max`, not `sum`. No label holds a name. Where `/metrics` is on the public API port, these totals are public too.
+- **Affects:** `internal/domain/resource`, the operation store, `internal/controlmanager`, bootstrap, `docs/operator/observability.md`.
+- **Checks:** failing-state tests for the collector, the store query (SQLite and `make test-postgres`) and the API without a Control Manager; `-race` on the touched packages; `make lint`. Not run: the full suite, `make test-ha`.
+
+## 2026-12-23 — The CLI points to a run's page and to runs that wait for you (132.6)
+
+- **What:** after `run` and `run ID` the CLI prints `Web: SERVER/runs/ID` on stderr. `machinarchy` alone lists the held runs that somebody else started, each with `machinarchy run ID`, to an owner signed in with a password (one more request, for owners only).
+- **API:** `GET /api/v1/version` has `ui`: whether this build serves the web UI. No address is printed without it, so nothing for older servers. `-o json` gains only `waiting` and `moreWaiting` on the home screen and `createdBy` on listed runs.
+- **Affects:** CLI `run` and home screen, the version endpoint, the CLI guide.
+- **Checks:** Go tests of the CLI, HTTP and docs packages with the race detector, `make lint`, `make api-docs`, tried by hand against a local server. No PostgreSQL run: no store change.
+
+## 2026-12-23 — Filter runs by host and day; filters are in the address (132.5)
+
+- **API:** `GET /api/v1/managed/operations` accepts `state` several times (any of them; at most 16, more is 400). One `state` works as before.
+- **Web:** Running, Waiting and Failed on Runs now ask the server, so an old failed run is found; Host, From and To narrow the list. The filters of Runs and Hosts are in the address. A count with `+` covers only the runs loaded.
+- **Affects:** operation list filter (domain, store, handler), API docs, `Runs`, `Hosts`, the web UI guide, design parity.
+- **Checks:** web tests (283 of 283), `tsc` and build, Go tests of the store, service, handler and docs packages with the race detector, `make test-postgres`, `make lint`, `make api-docs`, a browser on a local server. No migration.
+
+## 2026-12-23 — Decided: the execution policy stays changeable at runtime (ADR-118)
+
+- **Docs:** ADR-099 said the execution policy is set at deployment only; an owner can change it at runtime. ADR-118 keeps that and asks for a fresh one-time code before widening, which is not built. ADR-099's back-link and index row updated. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — A new server allows SSH to port 22 (128.22)
+
+- **Changed:** with `MACHINARCHY_SSH_ALLOWED_PORTS` unset, a new database allows port 22; before, it allowed none. A list replaces the default. Existing databases keep their list. With every public network allowed, or in development with no list, port 22 is open to any public address. ADR-117; README, `.env.example` and settings docs updated.
+- **Checks:** the new default test failed first. `go test ./...` passed.
+
+## 2026-12-23 — Decided: the SSH network rules stay changeable at runtime (128.16)
+
+- **Docs:** the owner accepted ADR-116. ADR-099's back-link and the index rows of ADR-041, ADR-099 and ADR-116 now say so. The execution policy, which ADR-099 also calls deploy-time, is not decided by it. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — Proposed: the SSH network rules may change at runtime (128.15)
+
+- **Docs:** ADR-116 (proposed, waits for the owner) puts to the owner that ADR-099 says egress is set at deployment only while an owner can change it at runtime in production. It recommends keeping the code's behavior and sets out what refusing would take. Index rows and ADR-099's back-link updated. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — A password change audits every API token it ends (128.20)
+
+- **Fixed:** on PostgreSQL a token made while a password change was ending the tokens could be revoked without an audit event and left out of `revokedTokens`. Events and the count now come from the rows the update changed (`UPDATE ... RETURNING`).
+- **Checks:** a new PostgreSQL test failed first (2 revoked, 1 audited); SQLite has one writer at a time, so it skips there. Passed: `make test-postgres`, `go test` on `internal`, the account store, service and bootstrap, `golangci-lint` on the store. Security review by the author, of the diff.
+
+## 2026-12-23 — A sign-in attempt that was never released stops counting (128.19)
+
+- **Fixed:** every admitted sign-in renewed the lease of all pending ones, so after a crash or a failed release the lost attempt counted for as long as sign-ins went on, and attempts at once got 429 too early. A lost attempt now drops out within a minute. No migration: a pending row holds two generations of 30 s. Attempts at once stay bounded.
+- **Checks:** the test failed on the old code. Passed: the login tests with `-race` on SQLite, `make test-postgres`, `go test` on `internal`, the account store, service and bootstrap, `golangci-lint` on the store. Security review by the author, of the diff.
+
+## 2026-12-23 — Signup takes only an email address, or none (128.13)
+
+- **Fixed:** signup stored any text as the email address. A given address now follows the rule of invitations (a plain address, at most 320 characters); leaving it out still works. Accounts already stored are not changed.
+- **Checks:** the test failed first. `go test` on `internal/service`, `internal/bootstrap` and `internal/transport/http/...` and `golangci-lint` on the service passed.
+
+## 2026-12-23 — The list of allowed networks really limits where Hosts may be reached (128.14)
+
+- **Breaking:** a non-empty `ssh.allowedCIDRs` now refuses public addresses outside it; a private, loopback or link-local address is opened only by an entry wholly inside such a range (`0.0.0.0/0` no longer does). Production cannot publish or roll back to an empty list, and a stored empty one reaches no public address and is logged at start. See the upgrade notes.
+- **Why:** ADR-099 and the startup error call the list the networks Hosts may be reached on, but it only opened more.
+- **Affects:** `pkg/netpolicy` (new refusal rule with its advice, shown on each Host), runtime configuration validate/publish/rollback, bootstrap, operator docs, `.env.example`.
+- **Checks:** the new tests; `go test -race` on `pkg/`, bootstrap, runtime configuration, hostaccess and the configuration handler; `go test ./...` (the file-size cap failed, `runtime.go` was split, then passed for `internal` and bootstrap); `golangci-lint` on the touched packages; `FuzzParsePrefixes` 30 s. Security review by the author, of the diff.
+- **Not covered:** whether the list may change at runtime (128.15); port 22 by default (128.6).
+
+## 2026-12-23 — Copy and search one Host's output (132.4)
+
+- **What:** each Host on a run's page has **Copy** (stdout then stderr, as shown; it says when part was not kept, or why the browser refused) and **Find** (marks matches without case, counts them, Enter or Next moves on; at most 1,000 marks).
+- **Affects:** web UI only (`TargetOutput`, `RunTargets`, styles), the web UI guide.
+- **Checks:** web tests, `tsc` and build; Find and the refused copy seen in a browser with output fed to the page by a stub (no SSH host produced it). A successful copy was checked in tests only.
+
+## 2026-12-23 — The browser tab says what goes on (132.3)
+
+- **What:** the title names the page, with the bell's count first ("(2) Hosts · Machinarchy"); a run's page adds its short ID and, when ended, how it ended.
+- **Privacy:** only fixed words and a run's short ID, never a command, argument, reason or name, because titles stay in the browser's history. Quiet mode changes nothing.
+- **Affects:** web UI only (`title.ts`, `Frame`, `RunPage`), the web UI guide.
+- **Checks:** web tests (271 of 271, with one worker and a longer timeout: the machine was loaded and tests timed out otherwise), `tsc` and build, the titles seen in a browser. No Go change.
+
+## 2026-12-23 — The separate metrics address serves every metric again (128.21)
+
+- **Fixed:** with `MACHINARCHY_METRICS_LISTEN_ADDR` set, agent, Control Manager and dispatcher metrics were missing since 0.38.2, so their alerts never fired: the listener kept the handler from before they were added. It now looks the handler up per request. Upgrade note added.
+- **Checks:** a test on the server built by bootstrap failed first. `go test ./internal/transport/http/ ./internal/bootstrap/` and `golangci-lint` on both passed.
+
+## 2026-12-23 — A stranger can no longer fill the memory through the agent gateway (128.18)
+
+- **Fixed:** the gRPC listener read messages before the rate limit and the identity check, with no deadline, 1024 streams per connection and no limit on connections. Unfinished calls could exhaust the Control Manager's memory, which also runs SSH runs and schedules.
+- **How:** rate limit and new limits apply before a message is read: 256 calls without identity (64 per address), 30 s per unary call, 16 streams per connection, 8 KiB headers, fixed 64 KiB windows, 20 s handshake, 5 min idle. Connections are limited to 10000, 1000 per address (`MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS`, `_PER_ADDRESS`). Refusals are counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. The unused `Handler` and `IsGRPC`, which would have skipped these limits, are removed.
+- **Affects:** more than about 900 agents behind one address need the per-address setting (upgrade notes).
+- **Checks:** memory, bound and connection tests failed first. Passed: `make lint`, `go test -race ./...` (`internal/dispatch` and `internal/hostaccess` timed out while the machine was loaded and passed when run again), the gateway package on Linux, `make test-ha` on database delivery only (its first run, under the same load, failed two SSH scenarios). Security review by the author, of the diff.
+- **Not covered:** availability. A caller with several addresses can still take every place and keep agents out; fairness behind a shared address is 144.1.
+
+## 2026-12-23 — An invented HTTP method no longer stays in memory (128.17)
+
+- **Fixed:** any caller, signed in or not, could grow the server's memory: the HTTP metrics kept every invented method name for good, and the request log and traces held it in full.
+- **How:** both HTTP servers rename a method that is not one of the nine standard ones to `other` before metrics, logs and tracing see it. Methods are case-sensitive, so `get` is `other` too.
+- **Checks:** the test on the full server failed first. L2 passed; security review by the author, of the diff.
+- **Not covered:** an `X-Request-ID` sent by the caller is still written to the log as sent (bounded by the 1 MB header limit).
+
+## 2026-12-23 — Logout ends the session it is given, and only for its own page (128.12)
+
+- **Fixed:** `Authorization: bearer …` in lower case signed in but logout ignored it (200, session kept). A page of another site or a sibling subdomain could clear the cookie, and the sibling could also end the session.
+- **How:** logout reads the bearer token as authentication does. A logout without a bearer token must come from the API's own origin or an allowed one; otherwise 403, nothing is revoked and no cookie is cleared. Scripts that log out this way must send `Origin` (upgrade notes).
+- **Checks:** both tests failed first; `go test -race` of `internal/transport/http/...`, `internal/bootstrap` and `internal/cli/...`, `go vet` and `golangci-lint` of the changed packages pass; security review: self, of the diff. Not tried in a browser.
+
+## 2026-12-23 — CI holds SSH reliability at 99 % (111.11)
+
+- **Now:** `make test-ssh-reliability` fails when fewer than 99 % of its 1,000 connections work. CI runs it in the `real-hosts` job (SQLite leg), so it gates `ci-gate` and releases; like that job, it is skipped on pull requests that cannot affect a Host.
+- **Docs:** `docs/user/commands.md` still said a ready SSH Host is checked weekly; it is every 10 minutes (ADR-114). Also `CONTRIBUTING.md` and `.github/WORKFLOWS.md`.
+- **Limit:** the margin is small: 99.0 to 99.5 % on a very busy developer machine. The failures left are `MaxStartups` drops after all 4 tries. Not yet run on a GitHub runner.
+- **Checks:** with retries switched off the target fails (63.8 %); restored, 99.6 %. Format, tidy, vet, lint, race tests (`internal/bootstrap`, `internal/dispatch` and `internal/hostaccess` timed out at a load near 190 and passed on a rerun), PostgreSQL tests, govulncheck, shellcheck, hook tests and actionlint pass. `make gosec` fails on 2 G101 findings in files that 111 does not change. Not run: zizmor (not installed), `make test-ha`.
+
+## 2026-12-23 — A short database outage does not kill or lose a run (111.7b)
+
+- **Before:** one failed lease renewal stopped the remote command, with about three quarters of the lease still valid; a result was tried 6 times in about 1.5 s, so a command that ended during a longer outage was recorded `dispatch_lost`. A reconcile gave up its lease after one failed renewal, and a detached poll never renewed its 2-minute host lease.
+- **Now:** one keeper (`internal/platform/leasekeep`) for target, reconcile and poll leases: a renewal that fails or hangs is tried again every few seconds, and the work stops one eighth of the lease before the stored lease ends. A taken-over or finished target stops at once. A result is tried until its lease ends; a stopping process tries 6 times only, each limited in time.
+- **Limit:** before the first renewal the dispatch's lease is taken to be three quarters of its length, so a database that is away from the start of a run allows about 75 s with the default 120 s.
+- **Tests:** refusing and hanging database with a fake clock (dispatcher), a failed renewal in a reconcile and a slow poll; the HA restart of PostgreSQL now also has an attached `sleep 60`. Docs: `docs/operator/deploy.md`.
+
+## 2026-12-23 — Phase 111 and the last 128.10 fix joined with 132
+
+- **Merged:** `ai/p111-ssh-reliability` up to 111.7, and the schedule warning of `machinarchy password`. Open work of 128 and 111 is not in it.
+- **Conflicts:** a refused address keeps the advice of 128.2, a login that asks for more than the password keeps the message of 111.4; the older text for refused addresses is gone.
+- **Checks:** `go build ./...`, `go test` without PostgreSQL and `tsc` pass. The web tests failed 7 of 267, cause not looked into. Lint, race, PostgreSQL, HA and e2e were not run on the result.
+
+## 2026-12-23 — `machinarchy password` warns that schedules keep running (128.10)
+
+- **Fixed:** the output did not say that schedules made with a login session keep running after a password change, which 128.10 requires. It now does, and names `machinarchy schedules disable NAME`.
+- **Docs:** user commands and CLI spec 02.
+- **Checks:** the new assertion failed first; `make fmt`, `go test ./internal/cli/... ./docs/`, `golangci-lint run ./internal/cli/...` and `go build ./...` pass.
+
+## 2026-12-23 — A run can say why (132.2)
+
+- **What:** an optional reason, one line of at most 200 characters, set at submission: `machinarchy run --reason`, a "Why" field in the Run window, `reason` in the API. The person who approves sees it above the command, in the browser and in `machinarchy run ID`.
+- **Who sees it:** as the arguments; readers and limited reader tokens do not. It is part of the idempotency request. Retry and "Run again" do not copy it.
+- **Decided by the owner:** it is not masked (like arguments), and the audit event says only `reason: given`. Schedules take none (they have a description).
+- **Storage:** inside the sealed run spec; no migration.
+- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. Checked in a browser on a local server (2026-12-23): the Run window field, the approval page and the run page; markup stays text and a right-to-left mark is shown as `\u{202e}`.
+
+## 2026-12-23 — Run a schedule's command now (132.14)
+
+- **CLI:** `machinarchy schedules run NAME` runs what the schedule runs, on the hosts it reaches now, to try it without waiting for the night.
+- **An ordinary run by the caller:** their permissions, the preview, protected environments (the schedule's stored confirmation is not used), approval, `--dry-run` and `maxTargets`. It refuses when a kept host is gone, when the arguments are hidden from the caller, or when a chosen env does not hold every host.
+- **Not changed:** the schedule, its timetable, next time and last outcome; the server and its API. No web button (waits for 134.5).
+- **Checks:** `go test` of `internal` and `docs` and `make lint` pass. Tried by hand against a throwaway local server (SQLite, a host that does not exist): preview, `--dry-run`, refusal without `--yes`, the note for a disabled schedule, a run, and an unchanged schedule. Security review of the diff by its author only. Not run: the race detector, a real host.
+
+## 2026-12-23 — A schedule that failed is in "Needs you" (132.1)
+
+- **Bell:** a new group, Schedules, lists those that are suspended, whose last time was refused or missed, or whose latest finished run failed, partly failed, timed out or was interrupted. The count includes them on every page; a list that did not load is said so.
+- **Server:** schedules answer `status.lastRun` (run ID and state), read from the runs. A run that goes on or was cancelled does not hide an earlier failure; a later good run does. No migration.
+- **Schedules page:** "Last" opens its run, and a failed earlier run has its own link.
+- **Checks:** `go test` of `internal` and `docs`, `make test-postgres`, `make lint`, `make api-docs`, the web tests (264 of 264) and `tsc` pass. One earlier `go test` run reported a failure that two later runs did not repeat; the test was not identified. Seen in the browser with a mock API, not a real server: the bell (dark) and the Schedules page (light). Not run: the race detector.
+
+## 2026-12-23 — Check many hosts at once (132.13)
+
+- **CLI:** `machinarchy hosts check` takes several names, `--tagged TAGS` or `--all`. Four hosts are checked at once; each gets one line with its reason and next step, those not ready first, then a count. Exit code 1 when any is not ready; `-o json|yaml` prints a list. One name works as before.
+- **Failures:** a host that could not be checked is `not checked` and does not stop the others. A request refused by the rate limit is sent again. A refused sign-in stops the command once.
+- **Not changed:** the server and its API. A check still runs no command and trusts no key.
+- **Checks:** `go test -race` of `internal/cli`, `go test` of `internal` (architecture) and `docs`, `go build ./...` and `make lint` pass. Tried against a local server with 12 unresolvable hosts and a low rate limit: every host was reported, none as `not checked`. Not tried against real SSH or agent hosts.
+
+## 2026-12-23 — One command allows a program (132.12)
+
+- **CLI:** `machinarchy runtime-config allow "systemctl status {unit}"` adds one entry to the allowed programs. It shows the list before and after and asks; an entry ending in `*` must be typed again (`--confirm`), `--yes` is not enough. An entry that is there changes nothing, execution is never turned on, and a revision published meanwhile is refused.
+- **Same rules as publish:** it prepares the document and publishes through the owner-only endpoint. ADR-041's fresh sign-in and second person are still not built (104.1).
+- **Refusals:** the CLI and the web UI's run footer name the command.
+- **Docs:** the settings page showed a `curl` and `jq` line that read the wrong fields of the answer; the command replaces it.
+- **Checks:** `go test` of `internal/cli`, `internal` (architecture) and `docs`, `make lint`, `go build ./...` and `tsc` pass. The web tests passed 260 of 260 in one run; another run had two timing failures in tests this change does not touch. The command and the refusals were tried against a local server with SQLite and in the browser. Security review of the diff by its author only. Not run: the full Go suite, the race detector, PostgreSQL.
+
 ## 2026-12-23 — ADR-115: sign-in through one identity provider (143.1, 143.2)
 
 - **Decision:** accepted by the owner. One outside provider at a time (OpenID Connect first, GitHub second, no LDAP or SAML), for invited people only; roles stay in Machinarchy and local sign-in stays on for everyone by default. Amends ADR 0002, decision 7.
@@ -217,6 +447,96 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Web UI:** `web/public/` gets four PNG icons and `manifest.json`, and `index.html` names them. A phone that adds the UI to its home screen shows the M in its ring; before, the page named only an SVG tab icon. `display` is `browser`, so the address stays in sight and sign-in is unchanged.
 - **Security:** the UI's content security policy gets one directive, `manifest-src 'self'`; `default-src 'none'` blocked the manifest. ADR-105 §2 and the web UI guide say so; the drawings are in `docs/brand/assets/source/`.
 - **Checks:** `make fmt`, `GOWORK=off go test ./internal/transport/http/... ./docs/...`, `go vet` of the HTTP package, `npm --prefix web run build` and `npm --prefix web test` (221) pass; the new test failed before the change. In a browser on a local development server, the sign-in page and Hosts showed no policy error and no 404 (only the expected 401 before sign-in), and the manifest and four icons loaded. Security review of the policy by the author only: one directive, this origin only, and the new files are public static pictures. Not run: a phone (123.2), a separate security review.
+
+## 2026-12-23 — Slow servers get the time set; a dead IPv6 address costs 300 ms (111.7)
+
+- **Before:** the SSH key exchange and login were limited to a fixed 10 s, and a name's addresses were dialed one after another, each for the whole connect timeout.
+- **Now:** the login limit follows `ssh.connectTimeoutSeconds`, in checks, runs and host-key scans (a setting below 10 also shortens it). The other address family starts 300 ms after the first, or at once when it failed; the first connection wins and the other is closed. When none connects, IPv4's error is reported. Every address is still checked by the policy before dialing.
+- **Docs:** `docs/operator/settings.md`, `docs/operator/execution.md`.
+- **Security review:** `Resolve` still checks every address and returns them before anything is dialed; only the order and overlap of the dials changed.
+- **Checks:** `go build ./...`, `make lint`, tests with the race detector of `pkg`, `internal/hostaccess`, `internal` and `docs`, and 30 s of each `pkg/netpolicy` fuzz target pass. `make test-ssh-reliability`: 98.9, 99.2, 99.1 and 99.3 % of 1,000 connections worked, on a loaded machine. Not run: a try against a dual-stack name or a server with a slow login, e2e.
+
+## 2026-12-23 — Waiting for an SSH slot is not running (111.6)
+
+- **Before:** with all SSH slots busy, a waiting run used up its time limit in line and could be `timed out` without having started; its signed request (5 minutes of life) could expire there.
+- **Now:** attached, detached, privileged and facts targets take a slot before anything with a time limit starts and keep it for that attempt; the request is signed when the slot is held. The Operation's deadline (`operation_deadline_exceeded`) and a cancel end the wait with nothing started. When the worker stops, an attached target in line is interrupted as before; a detached launch gets one launch call's time to reach its slot.
+- **Limit:** a target in line still shows `running`.
+- **Checks:** `go build ./...`, `make lint`, and tests with the race detector of `internal/dispatch`, `internal/dispatch/ssh`, `internal/hostaccess`, `internal` and `docs` pass. Not run: PostgreSQL tests, `make test-ha`, e2e.
+
+## 2026-12-23 — Password login works with keyboard-interactive only servers (111.4)
+
+- **Before:** a password profile used only the SSH `password` method, so a server with `PasswordAuthentication no` refused it.
+- **Now:** a single hidden question is answered with the password. The password is sent once, also when the server offers both methods. A visible question, several at once or a second one (such as a one-time code) is not answered; the Host's condition says why, without the server's own text.
+- **Docs:** `docs/operator/execution.md`.
+- **Checks:** `go build ./...`, `make lint`, tests with the race detector of `pkg/sshclient` and `internal/hostaccess`, and tests of `internal` and `docs` pass, negative cases included. Not run: a try against a real OpenSSH with `PasswordAuthentication no` (the test server stands in), e2e.
+
+## 2026-12-23 — The CLI trusts only the host keys that were checked (111.3b)
+
+- **Before:** `hosts trust` (also `--fingerprint` and `--replace`) and `hosts add` checked one key and then trusted every key the server had seen, so someone on the network could slip in a key.
+- **Now:** `--fingerprint` and `--trust-fingerprint` trust exactly the keys given. On a terminal every key is asked about on its own (`yes`, Enter to leave it out, `no` to trust nothing); in a replacement each new key is typed by its start, and already trusted keys that the host still shows stay. The web UI already asked about each key.
+- **Scripts:** a script that relied on one `--fingerprint` to trust all keys now trusts one; that is enough to connect (111.3).
+- **Docs:** `docs/user/` (README, commands, install and full guide), `docs/reference/cli-spec/04-security.md` (T4).
+- **Security review:** what is sent is a subset of what the server saw and holds only given or confirmed keys, plus, in a typed replacement, keys that were trusted before; `--yes` still answers nothing; end of input trusts nothing.
+- **Checks:** `make lint` and tests of `internal/cli`, `internal` and `docs` pass, negative cases included. Not run: a try against a real server, e2e.
+
+## 2026-12-23 — One trusted host key of a server is enough (111.3)
+
+- **Before:** a server has several host keys and the client asked for ECDSA before Ed25519. A Host with only its Ed25519 fingerprint trusted (the `pinned` policy, or a fingerprint set through the API) got the ECDSA key and became `HostKeyChanged`.
+- **Now:** the types of the trusted keys are asked for first. When they are unknown and the server shows a key that is not trusted, its other types are asked for before the Host is `HostKeyChanged`; these connections end before the login. A trusted type that shows another key is still a change, also when a second trusted key would match, and stays reported until the trust is replaced. The `ca` policy does not search.
+- **Docs:** `docs/operator/execution.md`, including the `pinned` row and the safety rules.
+- **Security review:** what is accepted did not change (only a trusted fingerprint or a certificate from a trusted CA). The scan results only change the order and what is reported. The offered algorithms are those the SSH library offers by default.
+- **Checks:** `go build ./...`, `make lint`, and race tests for `pkg`, `internal/hostaccess`, `internal/dispatch`, `internal/service`, `internal` and `docs` pass. `internal/controlmanager` passes without race; with race on a loaded machine `TestDeadlineAndPolicyStopDispatch` fails (the timing flake fixed by 128.1, not yet on `main`) and passes alone. Not run: the SSH reliability measure, e2e.
+
+## 2026-12-23 — A dropped SSH connection is tried again (111.2)
+
+- **Before:** one dropped connection failed the target. A busy OpenSSH server drops new connections on purpose (`MaxStartups`).
+- **Now:** a connection that the server closes or resets before its host key was accepted is tried up to three more times, after about 0.5, 1 and 2 s with random spread; a TCP connection that is never answered once more. After the host key was accepted nothing is repeated, because a password or a command may have been sent. Tries end at the caller's deadline or cancel, and the log names their number. Host checks use the same connection and gain it too; host-key scans keep their single retry.
+- **Result:** `make test-ssh-reliability` against OpenSSH 10.0, with its source penalties on: 99.3 %, 99.3 % and 99.2 % (before: 64–66 %).
+- **Cost:** a server that does not answer now holds its connection slot for up to about 21 s, not 10 s.
+- **Checks:** with the race detector the tests of `pkg/sshclient` (eight runs, four at a time), `internal/hostaccess` and `internal/dispatch` pass, among them that a wrong password is sent once and a lost session is not repeated; `make lint`, the docs and architecture tests pass. Not run: the full test suite, a real network.
+
+## 2026-12-23 — Healthy hosts are checked every 10 minutes, SSH sessions are kept alive (111.10)
+
+- **Defaults (ADR-114):** `reconciliation.sshHostCheckSeconds` is 600 (was one week) and `ssh.keepaliveSeconds` is 30 (was off). A dead server that nothing runs on leaves Healthy after about 11 minutes; a command on a cut network ends after three to four keepalives.
+- **Existing servers:** at start, a stored week is replaced by one new audited revision, only if no revision ever held another interval. It happens once; a week published or restored later stays. If the history cannot be read, the interval stays and a warning is logged. A keepalive of 0 is now stored, so "off" is a choice; a missing value means the default.
+- **Docs:** settings, deployment, observability, runbook and two upgrade notes. `deploy.md` said that detached launches and polls send no keepalive; they do.
+- **Checks:** with the race detector the tests of `internal/platform`, `internal/store`, `internal/controlmanager`, `internal/dispatch`, `internal/hostaccess`, `internal/bootstrap`, `internal/transport/http` and `pkg/sshclient` pass; on PostgreSQL the settings tests of `internal/store`, among them eight processes that start together; `make lint`, the docs and architecture tests pass. Not run: the full test suite, a real server that dies, an upgrade of a real installation.
+
+## 2026-12-23 — New SSH defaults, accepted (111.9)
+
+- **Decision:** the owner accepted ADR-114 with a check of healthy SSH Hosts every 10 minutes and an SSH keepalive every 30 s.
+- **Unchanged:** no product code; the defaults change with 111.10.
+- **Checks:** the docs tests pass. Not run: any other test.
+
+## 2026-12-23 — New SSH defaults, proposed (111.8)
+
+- **Decision drafted:** ADR-114 proposes an SSH keepalive every 30 s (off today) and a check of healthy SSH Hosts every 10 minutes (every week today). It waits for the owner, who also picks the interval; nothing changes until then.
+- **Load, measured and calculated:** a check takes 0.1 s nearby and 0.9 s at 100 ms distance. 500 Hosts every 10 minutes keep about one of the 16 probe slots busy. The price is about 137 logins per server and day.
+- **Existing servers:** their stored settings hold the old week. The draft replaces it once, with a new audited revision, only if no revision ever held another value.
+- **Unchanged:** no product code.
+- **Checks:** the docs tests pass. The measurements ran against one OpenSSH container on a Mac, the network delay added in the client; the test for them is not in the repository. Not run: any other test.
+
+## 2026-12-23 — A run that cannot connect has the Host checked at once (111.5)
+
+- **Before:** only a rejected host key asked for a check. A dead server kept showing Healthy until its next scheduled check, up to a week later.
+- **Now:** a run that meets a refused, timed-out or failed connection, an unknown name or a rejected login asks too, at most once a minute for each Host in each server process. This covers runs, detached runs and their polls, fact collection and privileged tasks. Our own limits, a cancel and a refused target ask for nothing.
+- **Limit:** a Host is checked only when something runs on it; an idle dead server still waits for the schedule (111.8).
+- **Checks:** the two new run tests failed before the change. With the race detector the tests of `internal/dispatch`, `internal/controlmanager`, `internal/store/resources`, `internal` (architecture) and `docs` pass; `make lint` and `go build ./...` pass. Not run: the full test suite, PostgreSQL, a run against a real dead server.
+
+## 2026-12-23 — The list of complicated functions can only shrink (111.1b)
+
+- **Tests:** `internal/architecture_test.go` lists the 72 functions that are excused from the `gocognit` lint limit. It fails on a new one, on a listed one that no longer needs the excuse, and on a `//nolint` covering `gocognit` that is not on a function, such as one for a whole file. Test files are not read, as the lint does not hold them to the limit.
+- **Limit:** the test does not stop someone from adding a line to the list, or an exclusion to `.golangci.yml`; a review has to.
+- **Unchanged:** no product code and no function.
+- **Checks:** the tests of `internal` and `docs`, and `go vet` and `golangci-lint` on `internal`'s own package, pass; a temporary new exception made the test fail. Not run: the full test suite, the race detector.
+
+## 2026-12-23 — How often an SSH connection works, measured before any fix (111.1)
+
+- **Tests:** `make test-ssh-reliability` makes 1,000 connections, 32 at once, with the application's own client to a stock OpenSSH server in a container (`test/sshreliability`), and prints the share that worked and why the others failed. The share does not fail it yet (111.11), and CI does not run it.
+- **Result before any fix:** 64.1 %, 63.9 % and 65.9 % in three runs against OpenSSH 10.0 with the default `MaxStartups` (10:30:100). Every failure was the server closing the connection before the login; the client reports only `handshake failed: EOF`. With `MaxStartups` raised to 200 and nothing else changed, 1,000 of 1,000 worked.
+- **Limits:** one server on the same computer (Docker on a Mac) and one short command per connection; no real network. All connections go to one server, which is the worst case: a run on 32 different servers does not meet this limit.
+- **Unchanged:** no product code.
+- **Checks:** the measurement itself, `make lint`, `go build ./...` and the tests of `test/sshreliability`, `pkg/sshclient`, `internal` (architecture) and `docs` pass. Not run: the full test suite, the race detector, PostgreSQL.
 
 ## 2026-12-23 — The new sidebar and its icons in the design
 

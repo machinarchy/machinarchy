@@ -2,6 +2,7 @@ import type { Operation } from "../api";
 import { Lamp } from "../components/Lamp";
 import type { RunProgress } from "../live";
 import { targetLook } from "./states";
+import { TargetOutput } from "./TargetOutput";
 
 // Both mean the server has no executor builds to upload to a host.
 const noExecutor = new Set(["executor_unavailable", "detached_unsupported"]);
@@ -23,15 +24,8 @@ export function RunTargets({ operation, output }: { operation: Operation; output
                 {code !== undefined && `exit ${code}`} {target.result?.errorClass}
               </span>
             </header>
-            {text?.stdout && (
-              <pre tabIndex={0} aria-label={`Output from ${target.spec.displayName}`}>
-                {text.stdout}
-              </pre>
-            )}
-            {text?.stderr && (
-              <pre tabIndex={0} className="stderr" aria-label={`Errors from ${target.spec.displayName}`}>
-                {text.stderr}
-              </pre>
+            {(text?.stdout || text?.stderr) && (
+              <TargetOutput host={target.spec.displayName} stdout={text.stdout} stderr={text.stderr} partial={text.truncated} />
             )}
             {text?.truncated && <p className="small muted">Part of the output was not kept.</p>}
             {target.outputExpired && <p className="small muted">The output is no longer kept.</p>}

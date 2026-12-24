@@ -1,0 +1,42 @@
+name: cleanup-branches
+
+# Weekly: deletes merged branches older than 14 days. A manual run only lists
+# them unless "apply" is ticked.
+on:
+  schedule:
+    - cron: "0 7 * * 1" # Mondays, 07:00 UTC
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete, not only list"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-branches
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # deletes branches
+      pull-requests: read
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Clean up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: |
+          args=("$REPO")
+          if [[ $APPLY == true ]]; then args+=(--apply); fi
+          bash scripts/dev/cleanup-branches.sh "${args[@]}"

@@ -36,6 +36,11 @@ type AgentGatewayConfig struct {
 	// WithClientCertDefault: required in production when the listener is
 	// served (ADR-100), otherwise optional.
 	GRPCClientCert string
+	// GRPCMaxConnections and GRPCMaxConnectionsPerAddress bound the
+	// connections of the gRPC listener (MACHINARCHY_AGENT_GATEWAY_GRPC_
+	// MAX_CONNECTIONS and _PER_ADDRESS). Zero uses the service's default.
+	GRPCMaxConnections           int
+	GRPCMaxConnectionsPerAddress int
 }
 
 // Values of MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT.
@@ -120,8 +125,7 @@ func loadAgentGateway(get func(string, ...string) string) (AgentGatewayConfig, e
 	if cfg.Heartbeat, err = parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", DefaultAgentHeartbeat.String()), "MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", false); err != nil {
 		return cfg, err
 	}
-	readAgentGRPC(&cfg, get)
-	return cfg, nil
+	return cfg, readAgentGRPC(&cfg, get)
 }
 
 // Validate checks the broker and, when the gateway is enabled, its
@@ -149,11 +153,26 @@ func (c AgentGatewayConfig) Validate(environment Environment) error {
 }
 
 // readAgentGRPC reads the agent-facing gRPC listener settings (ADR-059).
-func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) {
+func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) error {
 	cfg.GRPCAddr = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"))
 	cfg.GRPCCertFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE"))
 	cfg.GRPCKeyFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE"))
 	cfg.GRPCClientCert = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT"))
+	for key, field := range map[string]*int{
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS":             &cfg.GRPCMaxConnections,
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS_PER_ADDRESS": &cfg.GRPCMaxConnectionsPerAddress,
+	} {
+		raw := strings.TrimSpace(get(key))
+		if raw == "" {
+			continue
+		}
+		n, err := parseNumericBounds(raw, key, 1, false)
+		if err != nil {
+			return err
+		}
+		*field = n
+	}
+	return nil
 }
 
 // validateGRPC checks the gRPC listener settings. TLS is never optional in

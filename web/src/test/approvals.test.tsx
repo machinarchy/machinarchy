@@ -51,6 +51,7 @@ beforeEach(() => {
     "/api/v1/me": { id: 1, username: "maria", role: "owner" },
     "/api/v1/environments": [],
     "/api/v1/managed/hosts?limit=100": { items: [] },
+    "/api/v1/managed/schedules?limit=100": { items: [] },
     [WORKFLOWS]: { items: [] },
     [ASSIGNMENTS]: { items: [] },
     [ROLLOUTS]: { items: [] },
@@ -256,7 +257,7 @@ test("a row of the bell says why, and only an owner is offered the key check", a
   expect(menu.getByText("First SSH key, compare it once")).toBeInTheDocument();
   expect(menu.getByRole("link", { name: "Open web-14" })).toHaveAttribute("href", "/hosts/web-14");
   expect(menu.queryByRole("button", { name: /Check the key/ })).toBeNull();
-  expect(menu.getByText("Refused the connection · just now")).toBeInTheDocument();
+  expect(menu.getByText("Refused the connection", { exact: false })).toHaveTextContent("Refused the connection · just now");
   // A character that could reorder the name is spelled out.
   expect(menu.getByText("web\\u{202e}09")).toBeInTheDocument();
   expect(menu.getByText("Run a program on 3 hosts")).toBeInTheDocument();

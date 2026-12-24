@@ -118,8 +118,10 @@ starts with `SHA256:`. On the machine itself, run:
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-If it matches the `ssh-ed25519` line, type `yes`. If it does not match, press
-Enter and ask whoever runs the machine. You can approve it later:
+The CLI asks about each key the server saw. For the `ssh-ed25519` key: if it
+matches, type `yes`; one trusted key is enough. Press Enter to leave out a key
+you have not compared. If a key does not match, type `no`, so that nothing is
+trusted, and ask whoever runs the machine. You can approve it later:
 
 ```sh
 machinarchy hosts trust web-01
@@ -147,6 +149,7 @@ Everything after `--` is the command that runs on the host.
 | List my hosts | `machinarchy hosts` |
 | See what is wrong with one host | `machinarchy hosts show web-01` |
 | Test the connection again | `machinarchy hosts check web-01` |
+| Test every connection | `machinarchy hosts check --all` |
 | Tag a host | `machinarchy hosts tag web-01 tier=web` |
 | Run on every host with a tag | `machinarchy run --on tier=web -- uptime` |
 | See recent runs | `machinarchy run` |

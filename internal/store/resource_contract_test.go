@@ -840,6 +840,31 @@ func testResourceListing(t *testing.T, f *fixture) {
 	if _, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID, After: "!!"}); !errors.Is(err, resource.ErrInvalidResource) {
 		t.Fatalf("bad cursor error = %v", err)
 	}
+	// Several states keep the runs in any of them.
+	held, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, ops[0].Spec, now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = held.RequireApproval(now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.Operations.CreateOperation(ctx, held); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		states []resource.OperationState
+		want   int
+	}{
+		{[]resource.OperationState{resource.OperationFailed}, 0},
+		{[]resource.OperationState{resource.OperationPendingApproval}, 1},
+		{[]resource.OperationState{resource.OperationFailed, resource.OperationPendingApproval}, 1},
+		{[]resource.OperationState{resource.OperationQueued, resource.OperationPendingApproval}, 5},
+	} {
+		got, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID, States: c.states})
+		if err != nil || len(got) != c.want {
+			t.Fatalf("states %v = %d Operations, %v; want %d", c.states, len(got), err, c.want)
+		}
+	}
 }
 
 // testHostKeyTrust covers observed_host_keys (managed_hosts) and the

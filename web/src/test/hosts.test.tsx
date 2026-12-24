@@ -250,7 +250,7 @@ test("the Hosts page lists who needs you with a fix, says how each is reached an
   expect(within(panel).getByRole("button", { name: "Test connection" })).toBeInTheDocument();
   expect(within(panel).getByText("web-14")).toBeInTheDocument();
   expect(within(panel).queryByText("db-primary")).toBeNull();
-  expect(screen.getByText(/3 hosts · checked just now/)).toBeInTheDocument();
+  expect(screen.getByText(/3 hosts/)).toHaveTextContent(/3 hosts · checked just now/);
 
   const table = screen.getByRole("table", { name: "Hosts" });
   expect(within(table).getByText("Agent")).toBeInTheDocument();

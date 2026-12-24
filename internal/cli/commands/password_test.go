@@ -65,7 +65,8 @@ func TestPasswordChange(t *testing.T) {
 	if len(got.secretsAsked) != 3 {
 		t.Fatalf("hidden prompts = %q", got.secretsAsked)
 	}
-	for _, want := range []string{"Password changed", "Every login session", "API tokens that still work: 1", "machinarchy login lab"} {
+	for _, want := range []string{"Password changed", "Every login session", "API tokens that still work: 1", "machinarchy login lab",
+		"Schedules made with a login session keep running", "machinarchy schedules disable NAME"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Fatalf("output lacks %q: %+v", want, got)
 		}

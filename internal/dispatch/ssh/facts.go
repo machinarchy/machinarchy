@@ -79,9 +79,18 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 			fail("executor_no_reply")
 			return
 		}
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		fail(connectionErrorClass(err))
 	}
+	hold, release, err := a.reserveSlot(ctx, key, op)
+	if err != nil {
+		if state, result := notStarted(ctx, err); state != "" {
+			finish(state, result)
+		}
+		return
+	}
+	defer release()
+	ctx = hold(ctx)
 	// The upload has its own bound and is not part of the task's timeout.
 	if err := a.ensureExecutor(ctx, key, target.host, target.revision); err != nil {
 		if ctx.Err() == nil {

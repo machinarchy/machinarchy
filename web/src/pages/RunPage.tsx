@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Operation } from "../api";
 import { Failure } from "../components/Failure";
@@ -13,7 +13,9 @@ import { RunTargets } from "../run/RunTargets";
 import type { StartCommand } from "../run/command";
 import { useCanRun } from "../run/shared";
 import { hostCounts, runActive, runCancellable, runLook, shortRun, targetLook, taskName } from "../run/states";
-import { ago } from "../status";
+import { visible } from "../visible";
+import { Ago } from "../components/Ago";
+import { Took } from "../components/Took";
 
 export function RunPage() {
   const { id = "" } = useParams();
@@ -122,12 +124,18 @@ function Follow({ initial }: { initial: Operation }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const canRun = useCanRun();
-  const { openRun } = useShell();
+  const { openRun, setOwnTitle } = useShell();
   const decision = useDecision();
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
   const retryOf = operation.spec?.retryOf;
   const state = runLook(operation.status.state);
+  // Someone who went to another tab reads there how the run ended.
+  const ownTitle = runActive(operation.status.state) ? `Run ${shortRun(operation.id)}` : `${state.label}: ${shortRun(operation.id)}`;
+  useEffect(() => {
+    setOwnTitle(ownTitle);
+    return () => setOwnTitle(undefined);
+  }, [ownTitle, setOwnTitle]);
   const repeat = again(operation);
   const held = operation.status.approval?.decision;
   const neverStarted =
@@ -142,8 +150,15 @@ function Follow({ initial }: { initial: Operation }) {
           <Lamp state={state.lamp} label={state.label} />
           <p className="small muted">
             {hostCounts(counts)}
-            {operation.createdAt && ` · started ${ago(operation.createdAt)}`}
+            {operation.createdAt && <> · started <Ago at={operation.createdAt} /></>}
+            {operation.startedAt && (operation.finishedAt || runActive(operation.status.state)) && (
+              <>
+                {" · "}
+                <Took startedAt={operation.startedAt} finishedAt={operation.finishedAt} state={operation.status.state} label="took " />
+              </>
+            )}
           </p>
+          {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
           {operation.spec?.template && (
             <p className="small muted">
               From template <span className="mono">{operation.spec.template.name}</span>, revision {operation.spec.template.revision}

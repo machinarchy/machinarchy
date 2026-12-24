@@ -89,7 +89,7 @@ func RegisterRoutes(
 	}
 
 	// Public: no authentication middleware.
-	auth.RegisterRoutes(api, authHandler)
+	auth.RegisterRoutes(api, authHandler, middleware.SameOriginUnlessBearer(repos.AllowedOrigins, secureCookies))
 
 	// Everything else needs a valid session or API token.
 	chain := []echo.MiddlewareFunc{

@@ -2,6 +2,7 @@ package hosts
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -14,15 +15,36 @@ import (
 )
 
 func newHostsCheckCommand(f *cli.Factory) *cobra.Command {
-	return &cobra.Command{
-		Use:   "check NAME",
-		Short: "Test the SSH connection to a host now",
+	var (
+		selector string
+		all      bool
+	)
+	command := &cobra.Command{
+		Use:   "check NAME...",
+		Short: "Test the SSH connection to hosts now",
 		Long: "Asks the server to connect to the host now and verify the address policy, the trusted SSH host key and the sign-in.\n" +
 			"It runs no command, trusts no key and changes nothing; a changed or unknown key fails closed.\n" +
-			"Exit code 0 when the host is ready, 1 with the reason when it is not.",
-		Example: "  machinarchy hosts check web-01\n  machinarchy hosts check web-01 -o json",
-		Args:    cobra.ExactArgs(1),
+			"Give several names, --tagged or --all to get one line per host, those not ready first.\n" +
+			"Exit code 0 when every checked host is ready, 1 when one is not.",
+		Example: "  machinarchy hosts check web-01\n  machinarchy hosts check web-01 web-02\n" +
+			"  machinarchy hosts check --all",
+		Args: func(command *cobra.Command, args []string) error {
+			tagged := command.Flags().Changed("tagged")
+			switch {
+			case tagged && strings.TrimSpace(selector) == "":
+				return clierr.Usagef("--tagged needs tags, for example tier=web")
+			case all && (tagged || len(args) > 0), tagged && len(args) > 0:
+				return clierr.Usagef("give host names, --tagged or --all, not several of them")
+			case !all && !tagged && len(args) == 0:
+				return clierr.Usagef("give host names, --tagged TAGS or --all")
+			}
+
+			return nil
+		},
 		RunE: func(command *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return checkManyHosts(command, f, args, selector)
+			}
 			printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 			if err != nil {
 				return err
@@ -55,6 +77,10 @@ func newHostsCheckCommand(f *cli.Factory) *cobra.Command {
 				"", checkNextStep(host.Metadata.Name, check.Reason))
 		},
 	}
+	command.Flags().StringVarP(&selector, "tagged", "l", "", "Check the hosts with these tags, for example tier=web")
+	command.Flags().BoolVar(&all, "all", false, "Check every host (of the active env, if one is set)")
+
+	return command
 }
 
 func printCheck(command *cobra.Command, name string, check *api.HostCheck) error {

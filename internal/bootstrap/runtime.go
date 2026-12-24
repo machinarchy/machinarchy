@@ -53,19 +53,22 @@ import (
 // Runtime owns the process-local database connections.
 // Close it only after all servers and workers using it have stopped.
 type Runtime struct {
-	hostKeyPolicy    string // deployment default host-key policy (MACHINARCHY_SSH_HOST_KEY_POLICY)
-	stores           *store.Stores
-	sqlitePath       string    // database file when the engine is SQLite
-	managerLock      io.Closer // held by the control manager on SQLite (ADR-047)
-	shutdownTimeout  time.Duration
-	configuration    *runtimeconfig.Service
-	snapshots        *runtimeconfig.SnapshotManager
-	secrets          *secrets.Service
-	operationSecrets *secrets.Service
-	itemSecrets      *secrets.Service
-	agentSecrets     *dispatchagent.CommandSecrets
-	configCancel     context.CancelFunc
-	configWG         sync.WaitGroup
+	hostKeyPolicy string // deployment default host-key policy (MACHINARCHY_SSH_HOST_KEY_POLICY)
+	// requireAllowedCIDRs refuses public addresses while no network is listed
+	// (production, ADR-099).
+	requireAllowedCIDRs bool
+	stores              *store.Stores
+	sqlitePath          string    // database file when the engine is SQLite
+	managerLock         io.Closer // held by the control manager on SQLite (ADR-047)
+	shutdownTimeout     time.Duration
+	configuration       *runtimeconfig.Service
+	snapshots           *runtimeconfig.SnapshotManager
+	secrets             *secrets.Service
+	operationSecrets    *secrets.Service
+	itemSecrets         *secrets.Service
+	agentSecrets        *dispatchagent.CommandSecrets
+	configCancel        context.CancelFunc
+	configWG            sync.WaitGroup
 	// metrics collects component metrics (agent gateway, workers) that every
 	// server of this process also serves on /metrics.
 	metrics      *prometheus.Registry
@@ -198,8 +201,16 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if cfg.Execution.AllowAny {
 		defaults.Operations.AllowedPrograms = []string{"*"}
 	}
+	if cfg.Environment == bootconfig.Production {
+		configuration.RequireAllowedCIDRs()
+	}
 	if err = configuration.Bootstrap(ctx, defaults); err != nil {
 		return nil, fmt.Errorf("initialize runtime configuration: %w", err)
+	}
+	// A revision stored before the list was required.
+	if snapshot, ok := configuration.Snapshot(); ok && cfg.Environment == bootconfig.Production && len(snapshot.Revision.Config.SSH.AllowedCIDRs) == 0 {
+		slog.Warn("ssh.allowedCIDRs is empty: no Host with a public address can be reached; an owner must publish the networks Hosts live on",
+			"setting", "ssh.allowedCIDRs", "revision", snapshot.Revision.Revision)
 	}
 	logLevelSource := "runtime_config"
 	if cfg.LogLevelPinned {
@@ -260,7 +271,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 			slog.Warn("agent signing keys not loaded yet", "error", err)
 		}
 	}
-	grpcService, err := newAgentGRPC(cfg.AgentGateway, gateway, cfg.ShutdownTimeout)
+	grpcService, err := newAgentGRPC(cfg.AgentGateway, gateway, cfg.ShutdownTimeout, metrics)
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
@@ -268,7 +279,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		slog.Warn(warning)
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{requireAllowedCIDRs: cfg.Environment == bootconfig.Production, executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, itemSecrets: itemSecretService, agentSecrets: agentSecrets, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -278,6 +289,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
 	}
+	// Every process reports what waits, so the ages grow while no Control
+	// Manager runs.
+	metrics.MustRegister(controlmanager.NewBacklogCollector(stores.Operations, componentLogger("backlog-metrics")))
 	if err = runtime.newSweepers(cfg, stores, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after sweeper failure", stores.Close()))
@@ -834,49 +848,6 @@ func (a logLevelApplier) Prepare(_ context.Context, s runtimeconfig.Snapshot) (r
 	next := parseLogLevel(s.Revision.Config.Logging.Level)
 	previous := a.level.Level()
 	return runtimeconfig.PreparedApply{Commit: func() error { a.level.Set(next); return nil }, Rollback: func() { a.level.Set(previous) }}, nil
-}
-
-func (r *Runtime) targetPolicyProvider(fallback netpolicy.Policy) func() netpolicy.Policy {
-	return func() netpolicy.Policy {
-		snapshot, ok := r.snapshots.Current()
-		if !ok {
-			return fallback
-		}
-		cfg := snapshot.Revision.Config.SSH
-		allowed, err := netpolicy.ParsePrefixes(strings.Join(cfg.AllowedCIDRs, ","))
-		if err != nil {
-			slog.Warn("parse allowed CIDRs", "error", err)
-		}
-		denied, err := netpolicy.ParsePrefixes(strings.Join(cfg.DeniedCIDRs, ","))
-		if err != nil {
-			slog.Warn("parse denied CIDRs", "error", err)
-		}
-		ports := make([]uint16, 0, len(cfg.AllowedPorts))
-		for _, port := range cfg.AllowedPorts {
-			if port < 1 || port > int(^uint16(0)) {
-				slog.Warn("invalid allowed port: must be between 1 and 65535",
-					"port", port,
-				)
-				continue
-			}
-
-			ports = append(ports, uint16(port))
-		}
-		return netpolicy.Policy{AllowPrivate: cfg.AllowPrivate, AllowLoopback: cfg.AllowLoopback, Allow: allowed, Deny: denied, AllowedPorts: ports, DialTimeout: time.Duration(cfg.ConnectTimeoutSeconds) * time.Second}
-	}
-}
-func (r *Runtime) executionPolicyProvider(fallback domain.ExecutionPolicy) func() domain.ExecutionPolicy {
-	return func() domain.ExecutionPolicy {
-		snapshot, ok := r.snapshots.Current()
-		if !ok {
-			return fallback
-		}
-		policy, err := domain.NewExecutionPolicy(snapshot.Revision.Config.Operations.Enabled, snapshot.Revision.Config.Operations.AllowedPrograms)
-		if err != nil {
-			return domain.ExecutionPolicy{}
-		}
-		return policy
-	}
 }
 
 func wrapCloseError(operation string, err error) error {

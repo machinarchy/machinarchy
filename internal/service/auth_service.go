@@ -86,6 +86,13 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 	if !validUsername(req.Username) {
 		return nil, fmt.Errorf("%w: username is required, at most 64 characters, without spaces or @", domain.ErrInvalidInput)
 	}
+	// An account needs no address; one that is given follows the rule of
+	// invitations.
+	if req.Email != "" {
+		if _, err := normalizeInviteEmail(req.Email); err != nil {
+			return nil, err
+		}
+	}
 	if !validPassword(req.Password) {
 		return nil, fmt.Errorf("%w: password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
@@ -177,7 +184,7 @@ func (s *authService) admitLogin(ctx context.Context, account, network string) (
 	}
 	return func() {
 		// A client that has hung up must not leave its attempt counted.
-		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), account, network); err != nil {
+		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), account, network, now); err != nil {
 			s.logger.Warn("release login attempt", "error", err)
 		}
 	}, nil

@@ -6,7 +6,8 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago, type LampState } from "../status";
+import { type LampState } from "../status";
+import { Ago } from "../components/Ago";
 
 const look = (result: string): { lamp: LampState; label: string } =>
   result === "pass" ? { lamp: "ok", label: "Pass" } : result === "fail" ? { lamp: "attention", label: "Fail" } : { lamp: "idle", label: "Unknown" };
@@ -76,7 +77,7 @@ function Report({ pack }: { pack: string }) {
       )}
       {r && (
         <>
-          <p className="small muted">Computed {ago(r.generatedAt)}</p>
+          <p className="small muted">Computed <Ago at={r.generatedAt} /></p>
           {r.incomplete && <p className="small" role="status">This report is incomplete: {(r.incompleteReasons ?? []).join("; ") || "some results are missing"}.</p>}
           {(r.environments ?? []).length > 0 && (
             <table className="card table" aria-label="Environments">

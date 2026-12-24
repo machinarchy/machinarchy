@@ -38,6 +38,22 @@ func SameOrigin(allowedOrigins []string, requireHTTPS bool) echo.MiddlewareFunc 
 	}
 }
 
+// SameOriginUnlessBearer is SameOrigin for a route that runs without JWTAuth
+// and acts on the session cookie, such as logout. Every request without a
+// bearer token must come from an allowed origin, also one that carries no
+// cookie: SameSite keeps the cookie off a cross-site request, but the answer
+// to it could still clear the cookie.
+func SameOriginUnlessBearer(allowedOrigins []string, requireHTTPS bool) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if BearerToken(c) != "" || sameOrigin(c.Request(), allowedOrigins, requireHTTPS) {
+				return next(c)
+			}
+			return httperr.Status(c, http.StatusForbidden, "cross-origin request refused")
+		}
+	}
+}
+
 func sameOrigin(request *http.Request, allowedOrigins []string, requireHTTPS bool) bool {
 	// Set by the browser; a page cannot change it.
 	if request.Header.Get("Sec-Fetch-Site") == "same-origin" {

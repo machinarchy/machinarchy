@@ -3,6 +3,7 @@ package runtimeconfig
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -11,6 +12,24 @@ import (
 type Service struct {
 	repo      Repository
 	snapshots *SnapshotManager
+	// requireCIDRs refuses a configuration that names no allowed network
+	// (production, ADR-099).
+	requireCIDRs bool
+}
+
+// RequireAllowedCIDRs makes Check, Publish and Rollback refuse an empty
+// ssh.allowedCIDRs. Call it before serving.
+func (s *Service) RequireAllowedCIDRs() { s.requireCIDRs = true }
+
+// Check reports whether c could be published on this server.
+func (s *Service) Check(c Config) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if s.requireCIDRs && len(c.SSH.AllowedCIDRs) == 0 {
+		return fmt.Errorf("%w: ssh.allowedCIDRs must not be empty in production: list the networks Hosts may be reached on (0.0.0.0/0 and ::/0 for every public address)", ErrInvalid)
+	}
+	return nil
 }
 
 func NewService(repo Repository, snapshots *SnapshotManager) (*Service, error) {
@@ -24,6 +43,9 @@ func (s *Service) Bootstrap(ctx context.Context, defaults Config) error {
 		return err
 	}
 	if _, err := s.repo.Seed(ctx, defaults); err != nil {
+		return err
+	}
+	if err := s.replaceOldHostCheckDefault(ctx); err != nil {
 		return err
 	}
 	return s.snapshots.Reload(ctx)
@@ -74,7 +96,7 @@ func (s *Service) publish(ctx context.Context, actor domain.Principal, expected 
 	if err := authorize(actor); err != nil {
 		return Revision{}, err
 	}
-	if err := c.Validate(); err != nil {
+	if err := s.Check(c); err != nil {
 		return Revision{}, err
 	}
 	current, err := s.repo.Current(ctx)
@@ -117,7 +139,7 @@ func RestartFields(a, b Config) []string {
 	add(a.Reconciliation.SSHHostCheckInterval() != b.Reconciliation.SSHHostCheckInterval(), "reconciliation.sshHostCheckSeconds")
 	add(a.SSH.ConnectTimeoutSeconds != b.SSH.ConnectTimeoutSeconds, "ssh.connectTimeoutSeconds")
 	add(a.SSH.MaxConcurrent != b.SSH.MaxConcurrent, "ssh.maxConcurrent")
-	add(a.SSH.KeepaliveSeconds != b.SSH.KeepaliveSeconds, "ssh.keepaliveSeconds")
+	add(a.SSH.Keepalive() != b.SSH.Keepalive(), "ssh.keepaliveSeconds")
 	add(a.Operations.Workers != b.Operations.Workers, "operations.workers")
 	add(a.Operations.TimeoutSeconds != b.Operations.TimeoutSeconds, "operations.timeoutSeconds")
 	add(a.Operations.TargetLease() != b.Operations.TargetLease(), "operations.targetLeaseSeconds")

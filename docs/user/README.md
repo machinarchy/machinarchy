@@ -82,12 +82,13 @@ machinarchy run | run ID | run ID --host NAME [--follow] | run ID --retry-failed
 Reading output needs the right to run commands: readers see states and exit codes, not output. The full description is in [commands.md](commands.md#running-programs).
 
 `hosts trust` (owner only) shows the SSH host keys the controller observed for a
-host. On a terminal you approve by typing `yes` after comparing the key with the
-key on the machine; the `--yes` flag never answers this. In a script, pass `--fingerprint SHA256:...` of a key you
-checked; it must be one the controller saw (all observed keys are trusted
-together, because the controller refuses an incomplete set). A host that
+host. On a terminal you are asked about each key: type `yes` after comparing it
+with the key on the machine, press Enter to leave it out, or `no` to trust
+nothing; the `--yes` flag never answers this. In a script, pass `--fingerprint
+SHA256:...` for each key you checked; each must be one the controller saw, and
+exactly these are trusted. One trusted key is enough to connect. A host that
 already trusts keys is changed only with `--replace`: type the first 8
-characters of the new key and the host's name (`--confirm NAME` in a script),
+characters of each new key and the host's name (`--confirm NAME` in a script),
 and check the key out of band first. A host in a locally protected env also
 needs the env's name. `--all-pending` asks about each waiting host in turn, needs
 a terminal and is refused with `--no-input`. Hosts whose Access Profile uses

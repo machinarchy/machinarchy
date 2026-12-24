@@ -139,12 +139,21 @@ export interface RunTemplateRevision {
   };
 }
 
+/** Which runs to list. The states are alternatives; the times are RFC 3339. */
+export interface RunFilter {
+  states?: string[];
+  host?: string;
+  createdAfter?: string;
+  createdBefore?: string;
+}
+
 export interface OperationSummary {
   id: string;
   task: string;
   state: string;
   createdAt: string;
   startedAt?: string;
+  finishedAt?: string;
   /** Who asked for it. */
   createdBy?: { userId?: number };
   /** How many of the run's hosts are in each state. */
@@ -204,6 +213,9 @@ export interface Provenance {
 export interface Operation {
   id: string;
   createdAt?: string;
+  /** When the work started, after any approval and queue. */
+  startedAt?: string;
+  finishedAt?: string;
   createdBy?: { userId?: number };
   spec?: {
     template?: { id: string; name: string; revision: number };
@@ -212,6 +224,8 @@ export interface Operation {
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
+    /** Why it was started; left out for a reader. */
+    reason?: string;
   };
   status: {
     state: string;
@@ -294,7 +308,7 @@ export interface Schedule {
   /** Hidden from a reader: it can hold arguments. */
   spec?: { description?: string; timetable?: { cron: string; timeZone?: string }; task?: { name: string } };
   runsAs?: { userId?: number; apiTokenId?: number };
-  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string } };
+  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string }; lastRun?: { operationId: string; state: string } };
   updatedAt: string;
 }
 
@@ -539,10 +553,15 @@ export interface WaitingWorkflowRun {
 }
 
 export class ApiError extends Error {
+  /** When the answer came, to find it in the server log. */
+  readonly at = new Date();
+
   constructor(
     readonly status: number,
     message: string,
     readonly code?: string,
+    /** The server's X-Request-ID, which its log line holds too. */
+    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -565,6 +584,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       response.status,
       problem.detail ?? problem.message ?? problem.error ?? problem.title ?? `Request failed (${response.status})`,
       problem.code,
+      response.headers.get("X-Request-ID") ?? undefined,
     );
   }
   return body as T;
@@ -674,10 +694,12 @@ export const api = {
       body: JSON.stringify({ targets }),
     }),
   // One page at a time, newest first: a workspace keeps many runs.
-  runs: (cursor: string) =>
-    request<{ items: OperationSummary[] | null; nextCursor?: string }>(
-      `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
-    ),
+  runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
+    const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });
+    for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);
+    for (const state of states) query.append("state", state);
+    return request<{ items: OperationSummary[] | null; nextCursor?: string }>(`/api/v1/managed/operations?${query}`);
+  },
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>

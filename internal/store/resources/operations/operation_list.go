@@ -21,9 +21,11 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 	query := `SELECT o.id, o.task_name, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at, o.schedule_id, o.scheduled_for
 		FROM operations o WHERE o.workspace_id = ?`
 	args := []any{filter.WorkspaceID}
-	if filter.State != "" {
-		query += ` AND o.state = ?`
-		args = append(args, string(filter.State))
+	if len(filter.States) > 0 {
+		query += ` AND o.state IN (?` + strings.Repeat(",?", len(filter.States)-1) + `)`
+		for _, state := range filter.States {
+			args = append(args, string(state))
+		}
 	}
 	if filter.HostID != "" {
 		query += ` AND EXISTS (SELECT 1 FROM operation_targets t WHERE t.operation_id = o.id AND t.host_id = ?)`

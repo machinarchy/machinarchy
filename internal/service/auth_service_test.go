@@ -218,6 +218,24 @@ func TestSignUp(t *testing.T) {
 			t.Errorf("%s: %v, want ErrInvalidInput", name, err)
 		}
 	}
+	for name, email := range map[string]string{
+		"not an address": "not-an-address",
+		"no domain":      "carol@",
+		"a display name": "Carol <carol@example.test>",
+		"angle brackets": "<carol@example.test>",
+		"two addresses":  "carol@example.test, dan@example.test",
+		"a line break":   "carol@example.test\r\nbcc: dan@example.test",
+		"too long":       strings.Repeat("c", 320) + "@example.test",
+	} {
+		request := domain.AuthSignUpRequest{Username: "carol", Email: email, Password: "correct-horse-battery"}
+		if _, err := auth.SignUp(ctx, request); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("email %s: %v, want ErrInvalidInput", name, err)
+		}
+	}
+	// An account needs no email address.
+	if _, err := auth.SignUp(ctx, domain.AuthSignUpRequest{Username: "dave", Email: "  ", Password: "correct-horse-battery"}); err != nil {
+		t.Errorf("no email: %v", err)
+	}
 	if _, err := auth.SignUp(ctx, domain.AuthSignUpRequest{Username: "ALICE", Password: "another-long-password"}); !errors.Is(err, domain.ErrUserAlreadyExists) {
 		t.Fatalf("duplicate username (different case) = %v", err)
 	}
@@ -485,7 +503,9 @@ func (c *countingThrottle) AdmitLogin(context.Context, string, string, domain.Lo
 	return time.Time{}, nil
 }
 
-func (c *countingThrottle) ReleaseLogin(context.Context, string, string) error { return nil }
+func (c *countingThrottle) ReleaseLogin(context.Context, string, string, time.Time) error {
+	return nil
+}
 
 func (c *countingThrottle) ResetLoginFailures(context.Context, string, string) error { return nil }
 

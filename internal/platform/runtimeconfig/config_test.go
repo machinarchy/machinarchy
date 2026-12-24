@@ -42,7 +42,7 @@ func TestSSHAllowedPortsRequireExplicitBoundedUniqueValues(t *testing.T) {
 
 func TestSSHHostCheckSeconds(t *testing.T) {
 	c := Defaults()
-	if got := c.Reconciliation.SSHHostCheckInterval(); got != 7*24*time.Hour {
+	if got := c.Reconciliation.SSHHostCheckInterval(); got != 10*time.Minute {
 		t.Fatalf("default = %v", got)
 	}
 	for seconds, ok := range map[int]bool{-1: false, 0: true, 299: false, 300: true, 2592000: true, 2592001: false} {
@@ -65,7 +65,7 @@ func TestSSHHostCheckSeconds(t *testing.T) {
 
 func TestTargetLeaseAndKeepalive(t *testing.T) {
 	c := Defaults()
-	if c.Operations.TargetLease() != 2*time.Minute || c.SSH.Keepalive() != 0 {
+	if c.Operations.TargetLease() != 2*time.Minute || c.SSH.Keepalive() != 30*time.Second {
 		t.Fatalf("defaults = %v, %v", c.Operations.TargetLease(), c.SSH.Keepalive())
 	}
 	for seconds, ok := range map[int]bool{-1: false, 0: true, 29: false, 30: true, 900: true, 901: false} {
@@ -77,14 +77,14 @@ func TestTargetLeaseAndKeepalive(t *testing.T) {
 	}
 	for seconds, ok := range map[int]bool{-1: false, 0: true, 9: false, 10: true, 300: true, 301: false} {
 		c := Defaults()
-		c.SSH.KeepaliveSeconds = seconds
+		c.SSH.KeepaliveSeconds = &seconds
 		if err := c.Validate(); (err == nil) != ok {
 			t.Errorf("keepaliveSeconds %d: err = %v", seconds, err)
 		}
 	}
 	// A revision stored before the settings existed keeps its document and
 	// means the defaults.
-	c.Operations.TargetLeaseSeconds = 0
+	c.Operations.TargetLeaseSeconds, c.SSH.KeepaliveSeconds = 0, nil
 	document, err := json.Marshal(c)
 	if err != nil || strings.Contains(string(document), "targetLeaseSeconds") || strings.Contains(string(document), "keepaliveSeconds") {
 		t.Fatalf("unset settings are written: %s, %v", document, err)
@@ -92,9 +92,15 @@ func TestTargetLeaseAndKeepalive(t *testing.T) {
 	if fields := RestartFields(c, Defaults()); len(fields) != 0 {
 		t.Fatalf("unset and default differ: %v", fields)
 	}
-	changed := Defaults()
-	changed.Operations.TargetLeaseSeconds, changed.SSH.KeepaliveSeconds = 60, 30
+	changed, off := Defaults(), 0
+	changed.Operations.TargetLeaseSeconds, changed.SSH.KeepaliveSeconds = 60, &off
 	if fields := RestartFields(Defaults(), changed); len(fields) != 2 {
 		t.Fatalf("restart fields = %v", fields)
+	}
+	// Off is a choice, so it is written and read back as off.
+	document, err = json.Marshal(changed)
+	var read Config
+	if err != nil || json.Unmarshal(document, &read) != nil || read.SSH.Keepalive() != 0 || !strings.Contains(string(document), `"keepaliveSeconds":0`) {
+		t.Fatalf("off is stored as %s, read as %v (%v)", document, read.SSH.Keepalive(), err)
 	}
 }

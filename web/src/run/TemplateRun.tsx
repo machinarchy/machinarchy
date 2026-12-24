@@ -12,6 +12,8 @@ import {
   HostPicker,
   quote,
   SubmitBar,
+  ReasonField,
+  reasonBody,
   useCanRun,
   useConfirmation,
   type Submit,
@@ -105,6 +107,7 @@ function RevisionForm({
   );
   const [ownTimeout, setTimeoutSeconds] = useState<number>();
   const [watch, setWatch] = useState<boolean>();
+  const [reason, setReason] = useState("");
 
   const timeout = ownTimeout ?? spec.timeoutSeconds;
   // A watched run is detached, which cannot retry: a template with a retry is
@@ -137,6 +140,7 @@ function RevisionForm({
     useDefault ? "" : `--on ${quote(picked.map((h) => h.metadata.name).join(",") || "HOST")}`,
     ownTimeout === undefined ? "" : `--timeout ${timeout}s`,
     detach ? "--detach" : "",
+    reason.trim() && `--reason ${quote(reason.trim())}`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -151,6 +155,7 @@ function RevisionForm({
         ...(useDefault
           ? { targets: spec.targets, expectTargetsHash: preview.data?.targetsHash }
           : { hostIds: picked.map((h) => h.metadata.id) }),
+        ...reasonBody(reason),
         ...confirmation.body,
       },
       // The hosts may have changed since they were shown.
@@ -211,6 +216,8 @@ function RevisionForm({
           This template tries a failed host up to {spec.retry.maxAttempts} times, only when output is not shown while it runs.
         </p>
       )}
+
+      <ReasonField value={reason} onChange={setReason} />
 
       <CommandPreview argv={argv} />
 

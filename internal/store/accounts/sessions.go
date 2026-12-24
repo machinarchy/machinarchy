@@ -1,10 +1,12 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -244,39 +246,43 @@ func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash str
 }
 
 // revokeAPITokens revokes every live API token of userID, one audit event
-// each, as RevokeAPIToken writes it, and returns how many.
+// each, as RevokeAPIToken writes it, and returns how many. The events come
+// from the rows the update itself changed, so a token made meanwhile is never
+// ended without one.
 func (s *Store) revokeAPITokens(ctx context.Context, tx *sql.Tx, userID int, now time.Time) (int, error) {
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, workspace_id, name FROM api_tokens
-		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY id`), userID, sqldialect.Time(now))
+	rows, err := tx.QueryContext(ctx, s.bind(`UPDATE api_tokens SET revoked_at = ?
+		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+		RETURNING id, workspace_id, name`), sqldialect.Time(now), userID, sqldialect.Time(now))
 	if err != nil {
-		return 0, fmt.Errorf("list API tokens to revoke: %w", err)
-	}
-	defer func() { sqldialect.CloseRows(rows, s.logger, "revoke API tokens") }()
-	var events []domain.AuditEvent
-	for rows.Next() {
-		var id int
-		var workspaceID domain.WorkspaceID
-		var name string
-		if err := rows.Scan(&id, &workspaceID, &name); err != nil {
-			return 0, fmt.Errorf("scan API token to revoke: %w", err)
-		}
-		events = append(events, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditAPITokenRevoked,
-			TargetType: domain.AuditTargetAPIToken, TargetID: fmt.Sprint(id),
-			Details: map[string]string{"name": name, "reason": domain.SessionRevokedPasswordChanged}})
-	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("list API tokens to revoke: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE api_tokens SET revoked_at = ?
-		WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`), sqldialect.Time(now), userID, sqldialect.Time(now)); err != nil {
 		return 0, fmt.Errorf("revoke API tokens: %w", err)
 	}
-	for _, event := range events {
-		if err := s.appendAudit(ctx, tx, event); err != nil {
+	defer func() { sqldialect.CloseRows(rows, s.logger, "revoke API tokens") }()
+	type token struct {
+		id        int
+		workspace domain.WorkspaceID
+		name      string
+	}
+	var tokens []token
+	for rows.Next() {
+		var t token
+		if err := rows.Scan(&t.id, &t.workspace, &t.name); err != nil {
+			return 0, fmt.Errorf("scan revoked API token: %w", err)
+		}
+		tokens = append(tokens, t)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("revoke API tokens: %w", err)
+	}
+	// RETURNING has no order; the trail lists the tokens by ID.
+	slices.SortFunc(tokens, func(a, b token) int { return cmp.Compare(a.id, b.id) })
+	for _, t := range tokens {
+		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: t.workspace, Action: domain.AuditAPITokenRevoked,
+			TargetType: domain.AuditTargetAPIToken, TargetID: fmt.Sprint(t.id),
+			Details: map[string]string{"name": t.name, "reason": domain.SessionRevokedPasswordChanged}}); err != nil {
 			return 0, err
 		}
 	}
-	return len(events), nil
+	return len(tokens), nil
 }
 
 // revokeAll ends every active session of userID and returns the count and

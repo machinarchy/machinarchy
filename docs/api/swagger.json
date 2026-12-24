@@ -115,7 +115,7 @@
         },
         "/api/auth/logout": {
             "post": {
-                "description": "Revokes the session of the token sent (cookie or bearer) and clears the cookie. Succeeds even without a valid session.",
+                "description": "Revokes the session of the token sent (cookie or bearer) and clears the cookie. Succeeds even without a valid session. A request without a bearer token must come from the API's own origin or an allowed one.",
                 "produces": [
                     "application/json"
                 ],
@@ -128,6 +128,12 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/auth.MessageResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "500": {
@@ -5676,8 +5682,12 @@
                 "summary": "List operations",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Operation state",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Operation state; repeat it for runs in any of several",
                         "name": "state",
                         "in": "query"
                     },
@@ -11382,6 +11392,10 @@
                         "type": "string"
                     }
                 },
+                "reason": {
+                    "description": "why, one line of at most 200 characters; shown as the arguments are",
+                    "type": "string"
+                },
                 "retry": {
                     "$ref": "#/definitions/resource.RetrySpec"
                 },
@@ -13560,6 +13574,10 @@
                 "deadline": {
                     "type": "string"
                 },
+                "reason": {
+                    "description": "Reason says why, for whoever approves or reads the run later. It is set\nat submission and never changes. People write secrets into such fields,\nso it is shown only to who may see the arguments.",
+                    "type": "string"
+                },
                 "retry": {
                     "$ref": "#/definitions/resource.RetrySpec"
                 },
@@ -14216,6 +14234,17 @@
                 }
             }
         },
+        "resource.ScheduleRun": {
+            "type": "object",
+            "properties": {
+                "operationId": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.OperationState"
+                }
+            }
+        },
         "resource.ScheduleSpec": {
             "type": "object",
             "properties": {
@@ -14264,6 +14293,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/resource.ScheduleFiring"
+                        }
+                    ]
+                },
+                "lastRun": {
+                    "description": "LastRun is the latest run of the schedule that has ended. It is read from\nthe runs, not stored; a cancelled run does not count.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ScheduleRun"
                         }
                     ]
                 },

@@ -224,3 +224,33 @@ func TestClientCertDefault(t *testing.T) {
 		t.Fatalf("production default with TLS files = %v, want nil", err)
 	}
 }
+
+func TestAgentGRPCConnectionLimits(t *testing.T) {
+	read := func(total, perAddress string) (AgentGatewayConfig, error) {
+		cfg := AgentGatewayConfig{On: true}
+		err := readAgentGRPC(&cfg, func(key string, _ ...string) string {
+			switch key {
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS":
+				return total
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS_PER_ADDRESS":
+				return perAddress
+			}
+			return ""
+		})
+		return cfg, err
+	}
+	if cfg, err := read("", ""); err != nil || cfg.GRPCMaxConnections != 0 || cfg.GRPCMaxConnectionsPerAddress != 0 {
+		t.Fatalf("unset = %d %d %v", cfg.GRPCMaxConnections, cfg.GRPCMaxConnectionsPerAddress, err)
+	}
+	if cfg, err := read("20000", "5000"); err != nil || cfg.GRPCMaxConnections != 20000 || cfg.GRPCMaxConnectionsPerAddress != 5000 {
+		t.Fatalf("set = %d %d %v", cfg.GRPCMaxConnections, cfg.GRPCMaxConnectionsPerAddress, err)
+	}
+	for _, bad := range []string{"0", "-1", "many"} {
+		if _, err := read(bad, ""); err == nil {
+			t.Errorf("total %q accepted", bad)
+		}
+		if _, err := read("", bad); err == nil {
+			t.Errorf("per address %q accepted", bad)
+		}
+	}
+}

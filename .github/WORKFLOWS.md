@@ -69,7 +69,9 @@ beside `machinarchy/`.
     `nats`, `rabbitmq`), on pushes only, not on pull requests. It gates releases: the release job needs it, so a push whose HA
     scenarios fail or are cancelled creates no release (about 25 minutes
     later than without it).
-  - `real-hosts` (D12): `test/systemd/run.sh` and the root-executor end-to-end test
+  - `real-hosts` (D12): first `make test-ssh-reliability` (1,000 connections to a
+    stock OpenSSH container, at least 99 % must work; SQLite leg only), then
+    `test/systemd/run.sh` and the root-executor end-to-end test
     (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) against privileged systemd containers
     on the runner; it checks out `machinarchy-agent`. It runs once on SQLite and
     once on PostgreSQL 16 (the systemd script only on SQLite, it uses no
@@ -89,7 +91,11 @@ beside `machinarchy/`.
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
     `runbook.md`. Any other file runs them all, as does a failed
-    detection. Other pushes always run everything. Before adding a path to the list
+    detection. Other pushes always run everything.
+    A pull request that changes only web UI files (`web/` except Go files, and
+    `docs/user/web-ui.md`, plus anything on the list) is `web_only`: `test`,
+    `coverage`, `security` and `real-hosts` are skipped, and `docs`, `checks`
+    (web tests, audit, build, lint) and `images` still run. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
   - `docs`: only on those pull requests, runs
@@ -133,6 +139,15 @@ beside `machinarchy/`.
 (critical and high). A failure opens an issue titled "Weekly security run
 failed", or comments on the open one; watch the repository's issues to get it,
 and close it once fixed.
+
+## Old branches
+
+A merged pull request removes its own branch. `cleanup-branches.yml` runs on
+Mondays for what is left: it deletes branches that are older than 14 days and
+whose work is already in `main`. It keeps `main`, branches with an open pull
+request and branches a ruleset protects, and only lists unmerged ones. "Run
+workflow" lists without deleting unless `apply` is ticked. Locally:
+`scripts/dev/cleanup-branches.sh machinarchy/machinarchy`.
 
 ## Releases
 

@@ -24,10 +24,10 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"net/http"
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -81,6 +81,18 @@ type Config struct {
 	// results per agent.
 	CallsPerSecond float64
 	CallBurst      int
+	// UnaryTimeout ends a unary call, also while its message still arrives.
+	UnaryTimeout time.Duration
+	// MaxPending and MaxPendingPerAddress bound the calls not yet finished
+	// whose caller has not proven an identity: each may hold one message.
+	MaxPending           int
+	MaxPendingPerAddress int
+	// MaxConnections and MaxConnectionsPerAddress bound the connections
+	// accepted by Serve.
+	MaxConnections           int
+	MaxConnectionsPerAddress int
+	// Registerer receives the refusal counter; nil registers nothing.
+	Registerer prometheus.Registerer
 }
 
 // Server serves the agent gateway over gRPC.
@@ -89,15 +101,17 @@ type Server struct {
 	logger *slog.Logger
 	grpc   *grpc.Server
 
-	limiters *limiterCache
+	limiters    *limiterCache
+	pending     *quota // calls of callers that have not proven who they are
+	connections *quota
+	refusals    *prometheus.CounterVec
 
 	mu        sync.Mutex
 	streams   map[string]*streamRef // agent ID -> its current stream
 	openCount int
 }
 
-// New builds the service. Serve it with Serve, or mount Handler on the
-// controller's TLS endpoint.
+// New builds the service. Serve it with Serve.
 func New(cfg Config) (*Server, error) {
 	if cfg.Gateway == nil {
 		return nil, errors.New("the agent gRPC service requires a gateway")
@@ -123,17 +137,41 @@ func New(cfg Config) (*Server, error) {
 	if cfg.CallBurst <= 0 {
 		cfg.CallBurst = DefaultCallBurst
 	}
+	if cfg.UnaryTimeout <= 0 {
+		cfg.UnaryTimeout = DefaultUnaryTimeout
+	}
+	if cfg.MaxPending <= 0 {
+		cfg.MaxPending = DefaultMaxPending
+	}
+	if cfg.MaxPendingPerAddress <= 0 {
+		cfg.MaxPendingPerAddress = DefaultMaxPendingPerAddress
+	}
+	if cfg.MaxConnections <= 0 {
+		cfg.MaxConnections = DefaultMaxConnections
+	}
+	if cfg.MaxConnectionsPerAddress <= 0 {
+		cfg.MaxConnectionsPerAddress = DefaultMaxConnectionsPerAddress
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
 	s := &Server{cfg: cfg, logger: cfg.Logger.With("component", "agent-grpc"),
-		streams:  map[string]*streamRef{},
-		limiters: newLimiterCache(maxLimiters, rate.Limit(cfg.CallsPerSecond), cfg.CallBurst)}
+		streams:     map[string]*streamRef{},
+		pending:     newQuota(cfg.MaxPending, cfg.MaxPendingPerAddress),
+		connections: newQuota(cfg.MaxConnections, cfg.MaxConnectionsPerAddress),
+		refusals:    newRefusals(cfg.Registerer),
+		limiters:    newLimiterCache(maxLimiters, rate.Limit(cfg.CallsPerSecond), cfg.CallBurst)}
 	options := []grpc.ServerOption{
 		grpc.ForceServerCodecV2(codec{}),
 		grpc.MaxRecvMsgSize(agentv1.MaxResultMessageBytes),
-		grpc.MaxConcurrentStreams(1024),
-		grpc.KeepaliveParams(keepalive.ServerParameters{Time: time.Minute, Timeout: 20 * time.Second}),
+		grpc.MaxConcurrentStreams(maxStreamsPerConnection),
+		grpc.MaxHeaderListSize(maxHeaderBytes),
+		grpc.StaticStreamWindowSize(windowBytes),
+		grpc.StaticConnWindowSize(windowBytes),
+		grpc.ConnectionTimeout(handshakeTimeout),
+		grpc.InTapHandle(s.tap),
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: time.Minute, Timeout: keepaliveTimeout,
+			MaxConnectionIdle: maxConnectionIdle}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 20 * time.Second, PermitWithoutStream: true}),
 	}
 	if cfg.TLS != nil {
@@ -148,19 +186,11 @@ func New(cfg Config) (*Server, error) {
 	return s, nil
 }
 
-// Handler returns the service as an http.Handler for HTTP/2 over TLS.
-func (s *Server) Handler() http.Handler { return s.grpc }
-
-// IsGRPC reports whether r is a gRPC request, so a shared TLS endpoint can
-// route it here and everything else to the HTTP API.
-func IsGRPC(r *http.Request) bool {
-	return r.ProtoMajor == 2 && len(r.Header.Get("Content-Type")) >= len("application/grpc") &&
-		r.Header.Get("Content-Type")[:len("application/grpc")] == "application/grpc"
-}
-
 // Serve accepts connections on l until Stop. With Config.TLS, l is a plain
 // listener; otherwise the caller decides what it carries.
-func (s *Server) Serve(l net.Listener) error { return s.grpc.Serve(l) }
+func (s *Server) Serve(l net.Listener) error {
+	return s.grpc.Serve(limitedListener{Listener: l, server: s})
+}
 
 // Stop closes all connections and streams.
 func (s *Server) Stop() { s.grpc.Stop() }
@@ -170,19 +200,16 @@ func (s *Server) GracefulStop() { s.grpc.GracefulStop() }
 
 func clientKey(ctx context.Context) string {
 	if p, ok := peer.FromContext(ctx); ok && p.Addr != nil {
-		if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
-			return "ip:" + host
-		}
-		return "ip:" + p.Addr.String()
+		return addressKey(p.Addr)
 	}
 	return "ip:unknown"
 }
 
-func (s *Server) allowCall(ctx context.Context) error {
-	if !s.limiters.get(clientKey(ctx)).Allow() {
-		return status.Error(codes.ResourceExhausted, "too many requests")
+func addressKey(addr net.Addr) string {
+	if host, _, err := net.SplitHostPort(addr.String()); err == nil {
+		return "ip:" + host
 	}
-	return nil
+	return "ip:" + addr.String()
 }
 
 // clientCert reports the certificate TLS accepted on this connection.
@@ -224,24 +251,15 @@ func reply(out []byte) (*frame, error) {
 }
 
 func (s *Server) register(ctx context.Context, in *frame) (*frame, error) {
-	if err := s.allowCall(ctx); err != nil {
-		return nil, err
-	}
 	return answer(s.cfg.Gateway.Register(ctx, in.data, s.clientCert(ctx)))
 }
 
 func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
-	if err := s.allowCall(ctx); err != nil {
-		return nil, err
-	}
 	return answer(s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx)))
 }
 
 func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
-	if err := s.allowCall(ctx); err != nil {
-		return nil, err
-	}
-	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("agent:" + agentID).Allow() })
+	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "agent:"))
 	switch {
 	case err == nil:
 		return &frame{}, nil
@@ -255,10 +273,7 @@ func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 }
 
 func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
-	if err := s.allowCall(ctx); err != nil {
-		return nil, err
-	}
-	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("secrets:" + agentID).Allow() })
+	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "secrets:"))
 	switch {
 	case err == nil:
 		return reply(out)
@@ -268,6 +283,15 @@ func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
 		return nil, errUnauthorized
 	default:
 		return nil, status.Error(codes.Unavailable, "secret values are not available")
+	}
+}
+
+// verified is asked by the gateway once it has checked who the agent is: the
+// call gives back its pending place, and the agent's own rate limit applies.
+func (s *Server) verified(ctx context.Context, limit string) func(agentID string) bool {
+	return func(agentID string) bool {
+		proven(ctx)
+		return s.limiters.get(limit + agentID).Allow()
 	}
 }
 
@@ -316,9 +340,6 @@ func (s *Server) admit(agentID string, cancel context.CancelFunc) (release func(
 func (s *Server) commands(stream grpc.ServerStream) error {
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
-	if err := s.allowCall(ctx); err != nil {
-		return err
-	}
 	// 1. The first message proves identity and lease.
 	first := make(chan *frame, 1)
 	go func() {
@@ -347,6 +368,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	if err != nil {
 		return errUnauthorized
 	}
+	proven(ctx)
 	release, prev, err := s.admit(agentID, cancel)
 	if err != nil {
 		return err

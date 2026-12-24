@@ -45,3 +45,12 @@ func TestNotAllowedDropsTheAddress(t *testing.T) {
 		t.Fatalf("message = %q", got)
 	}
 }
+
+// A login that needs more than the password says so on the Host, without the
+// server's own words.
+func TestExtraSSHQuestionHasItsOwnMessage(t *testing.T) {
+	err := classify(fmt.Errorf("dial: %w", domain.ErrSSHExtraQuestion))
+	if failureReason(err) != "AuthenticationFailed" || failureMessage(err) != extraQuestionMessage {
+		t.Fatalf("reason %q, message %q", failureReason(err), failureMessage(err))
+	}
+}

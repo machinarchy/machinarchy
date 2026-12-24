@@ -29,6 +29,12 @@ To put Machinarchy on a phone's home screen, open its address and choose
 Chrome's menu. The icon opens the normal browser, so the address stays in sight
 and sign-in works as before.
 
+The browser tab names the page, with the number of things that need you first,
+as the bell counts them: **(2) Hosts · Machinarchy**. A run's page says how the
+run ended (**Failed: r-1a2b3c4d**), so you can wait in another tab. No command,
+argument or name you typed is in a title, because titles stay in the browser's
+history.
+
 ## Add your first Host
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
@@ -160,7 +166,9 @@ not press Run.
    so `|`, `>` and `$HOME` are plain text and the panel says so. An argument can
    also have its own box, where everything stays as typed. **Exactly what will
    run** shows each argument.
-3. Set the time limit per Host, then press **Run on N hosts**.
+3. Set the time limit per Host. **Why (optional)** takes one line for whoever
+   approves or reads the run; do not write passwords there.
+4. Press **Run on N hosts**.
 
 The panel shows each Host's state, exit code and output, and **Cancel run**
 stops a run that has not finished. The panel also shows the matching
@@ -181,7 +189,8 @@ stops a run that has not finished. The panel also shows the matching
 
 **Approvals** lists the runs and configuration applies that wait for a second
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
-page has the same buttons. Each shows the Hosts, when the request expires, and
+page has the same buttons. Each shows the Hosts, when the request expires, the
+reason if one was given, and
 the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. An apply split into several runs is decided one run at a time.
@@ -211,16 +220,20 @@ assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
 The bell at the top counts the approvals that wait for you together with Hosts
-that need you, such as a key to check. Runs and rollouts you started yourself are
+that need you, such as a key to check, and schedules that need you. Runs and rollouts you started yourself are
 not counted: they wait for someone else.
 
-It opens a panel with two groups, **Hosts** and **Approvals**, each with up to
+It opens a panel with three groups, **Hosts**, **Schedules** and **Approvals**,
+each with up to
 five rows and **See all**. A Host row says why it needs you in a few words, when
 it was last checked, and has one button: an owner can **Check the key** of a new
 Host from there, others open its page. An approval row names the kind of run and
 the number of hosts, or the workflow or assignment; **Review** opens
 **Approvals**. Nothing is approved from the bell, because the exact command is
-not shown there. A list that could not be read is said in the panel. The frame and
+not shown there. A schedule is there when it is suspended, when its last time was
+refused or missed, or when its latest finished run failed; **Open the run** goes
+to that run. A later run that works takes it away, and a schedule you disabled is
+left out. A list that could not be read is said in the panel. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
 Only an `owner` who did not start the run can approve or reject it; others see
@@ -285,8 +298,8 @@ shows the command next to what it describes.
 - **Workflows** lists each workflow; pick one to read the stages and steps of
   its latest version (arguments are left out) and its recent runs.
 - **Templates**, **Schedules** and **Groups** are read-only lists: a template's
-  latest revision, a schedule's timetable, next and last firing, and who it
-  runs as, and groups with their selector and included groups, plus which host
+  latest revision, a schedule's timetable, next and last firing (a link to its
+  run), and who it runs as, and groups with their selector and included groups, plus which host
   depends on which. Creating, changing, enabling and deleting are done in the
   CLI; each page shows the command.
 
@@ -296,10 +309,17 @@ as the CLI does; the page shows no secret value, only references.
 ## Follow a run
 
 **Runs** in the sidebar lists the workspace's runs, newest first, with how many
-Hosts are in each state; **Show older runs** reads further back. Choose a run to
+Hosts are in each state; **Show older runs** reads further back. **Running**,
+**Waiting** and **Failed** search all runs, and **Host**, **From** and **To**
+narrow the list to one Host and to days in your time zone (a `+` after a count
+means there are older runs not loaded). The filter is in the address, here and
+on **Hosts**, so a link opens the same list and Back returns. Choose a run to
 open its page (the panel's **Open the run page** does the same): each Host has
 its own state, exit code and output, updated while the run goes on, and **Cancel
-run** stops one that has not finished. **Run again** on a finished run of a
+run** stops one that has not finished. **Copy** takes one Host's output as it
+is shown, and says so when part was not kept; a browser allows it only over
+HTTPS or on `localhost`. **Find** marks a word in it, without case, and Enter
+goes to the next match. **Run again** on a finished run of a
 program opens the panel with the same Hosts, command, time limit and Hosts at
 once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.

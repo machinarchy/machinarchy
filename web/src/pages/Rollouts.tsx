@@ -7,7 +7,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 type Filter = "all" | "running" | "needs" | "finished";
 const matches = (r: RolloutSummary, f: Filter) =>
@@ -94,7 +94,7 @@ function Chunk({ cursor, filter, first, last, onOlder }: { cursor: string; filte
                     {r.reason && <div className="small muted">{r.reason}</div>}
                   </td>
                   <td className="small">{whoIs(r.actor)}</td>
-                  <td className="small">{ago(r.createdAt)}</td>
+                  <td className="small"><Ago at={r.createdAt} /></td>
                 </tr>
               );
             })}

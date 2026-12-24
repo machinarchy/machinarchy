@@ -75,6 +75,7 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	out := f.Streams.ErrOut
 	short := shared.ShortRunID(op.ID)
 	run, capability := op.Spec.Program(), op.Spec.Capability()
+	writeReason(f, op)
 	switch {
 	case run != nil && len(run.Argv) > 0:
 		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
@@ -97,5 +98,12 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	shared.WriteLine(out, fmt.Sprintf("Hosts (%d): %s", len(names), compressNames(names)))
 	if op.Status.Approval != nil {
 		shared.WriteLine(out, "Cancelled automatically at "+op.Status.Approval.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")+" if nobody decides.")
+	}
+}
+
+// writeReason prints why a run was started, above what it runs.
+func writeReason(f *cli.Factory, op *api.Operation) {
+	if op.Spec.Reason != "" {
+		shared.WriteLine(f.Streams.ErrOut, "Reason: "+sanitize.Line(op.Spec.Reason))
 	}
 }

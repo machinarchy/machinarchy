@@ -10,8 +10,9 @@ import (
 )
 
 // loadSSHTargetPolicy reads the destination policy applied to every SSH dial.
-// Destination access is deny-by-default. Operators explicitly enable private
-// ranges or configure permitted CIDRs for the deployment.
+// Port 22 is allowed unless MACHINARCHY_SSH_ALLOWED_PORTS lists others
+// (ADR-117). Private and loopback ranges are denied until an operator enables
+// them or lists them in the permitted CIDRs.
 func loadSSHTargetPolicy(get func(string, ...string) string) (netpolicy.Policy, error) {
 	allowPrivate, err := strconv.ParseBool(get("MACHINARCHY_SSH_ALLOW_PRIVATE", "false"))
 	if err != nil {
@@ -29,7 +30,7 @@ func loadSSHTargetPolicy(get func(string, ...string) string) (netpolicy.Policy, 
 	if err != nil {
 		return netpolicy.Policy{}, fmt.Errorf("MACHINARCHY_SSH_DENIED_CIDRS: %w", err)
 	}
-	ports, err := parseAllowedPorts(get("MACHINARCHY_SSH_ALLOWED_PORTS"))
+	ports, err := parseAllowedPorts(get("MACHINARCHY_SSH_ALLOWED_PORTS", "22"))
 	if err != nil {
 		return netpolicy.Policy{}, fmt.Errorf("MACHINARCHY_SSH_ALLOWED_PORTS: %w", err)
 	}

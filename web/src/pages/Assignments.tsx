@@ -7,8 +7,8 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { ago } from "../status";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, useCanWriteAssignments } from "./AssignmentForm";
+import { Ago } from "../components/Ago";
 
 // The rule in words, as far as it fits a row.
 export function targetsText(t: TargetRule): string {
@@ -91,7 +91,7 @@ function Row({ assignment: a }: { assignment: ConfigAssignment }) {
         {look && <Lamp state={look.lamp} label={look.label} />}
         {drift.isPending && <span className="small muted">Reading…</span>}
         {drift.error && <span className="small muted">Couldn't read the state</span>}
-        {drift.data?.checkedAt && <div className="small muted">checked {ago(drift.data.checkedAt)}</div>}
+        {drift.data?.checkedAt && <div className="small muted">checked <Ago at={drift.data.checkedAt} /></div>}
       </td>
     </tr>
   );

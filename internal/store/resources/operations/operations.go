@@ -123,6 +123,11 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 		details["template_id"], details["template_name"] = string(from.ID), from.Name
 		details["template_revision"] = strconv.FormatUint(from.Revision, 10)
 	}
+	// The audit trail can never be cleaned, so it says only that there is a
+	// reason, not what it says.
+	if operation.Spec.Reason != "" {
+		details["reason"] = "given"
+	}
 	if operation.Spec.RetryOf != "" {
 		details["retry_of"] = string(operation.Spec.RetryOf)
 	}

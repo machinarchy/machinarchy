@@ -352,6 +352,17 @@ func TestChangedHostKeyIsNeverAccepted(t *testing.T) {
 	}
 }
 
+// One key verified out of band is enough, also when the server has others and
+// it is not the one asked for first.
+func TestOnePinnedKeyOfAServerWithThree(t *testing.T) {
+	server := sshtest.Start(t, sshtest.Options{Password: "pw", ExtraECDSAHostKey: true, ExtraRSAHostKey: true})
+	e := newTrustEnv(t, resource.HostKeyPolicyPinned, server)
+	profile := e.profile("pinned-profile", resource.AuthenticationPassword, "pw", nil)
+	for i, name := range []string{"ed25519", "ecdsa", "rsa"} {
+		e.waitReady(e.host(name, profile, server, server.Fingerprints[i]), "SSHVerified")
+	}
+}
+
 // pinned never scans: without a trusted key nothing connects at all.
 func TestPinnedPolicyNeverScans(t *testing.T) {
 	server := sshtest.Start(t, sshtest.Options{Password: "pw"})

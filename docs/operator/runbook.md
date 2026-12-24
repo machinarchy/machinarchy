@@ -4,6 +4,19 @@ Symptoms, how to confirm them, and what to do. Logs are JSON on stdout;
 filter on `"level":"ERROR"` and read the `error` field. Metrics are described
 in [observability](observability.md#metrics).
 
+## A user reports a failure in the web UI
+
+A part of a page that did not load shows the ID of the request; **Copy** gives
+the time, page, status, request ID and server version. Find the request in the
+API log by its `request_id` field:
+
+```sh
+grep '"request_id":"THE-ID"' api.log
+```
+
+Without an ID the failure did not come with one: the server did not answer, or
+something in front of it answered instead.
+
 ## The process exits at startup
 
 | Log message contains | Cause | Fix |
@@ -145,7 +158,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 The Host controller verifies SSH with the bound Access Profile. Read
 `status.conditions` on the host:
 
-- egress denied: the endpoint is outside `MACHINARCHY_SSH_ALLOWED_CIDRS` (required
+- egress denied: the endpoint is outside `ssh.allowedCIDRs` (required
   in production) or
   its port is not allowed;
 - `HostKeyPendingApproval`: the keys were scanned and wait for an owner. Check
@@ -178,11 +191,15 @@ The `Ready` reason on a Host (`status.conditions`) comes from a fixed set in
 `internal/hostaccess/access_checker.go`. Reasons never carry credentials or
 fingerprints in the message.
 
+A run that cannot connect to a Host asks for a check of it at once, at most
+once a minute for each Host, so the reason does not wait for the next
+scheduled check.
+
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
 | `ProbePending` | the Host or its spec just changed; no check of this version has reported yet | wait; if it stays, see `ProbeOverdue` |
-| `ProbeOverdue` | no check result within twice the resync interval of when it was expected (for a `Ready` SSH Host, of when its weekly check was due): the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
+| `ProbeOverdue` | no check result within twice the resync interval of when it was expected (for a `Ready` SSH Host, of when its next check was due): the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
 | `AccessProfileRequired`, `AccessProfileUnavailable`, `AccessProfileDisabled` | no profile, a missing profile or revision, or a disabled one | bind or enable a profile |
 | `HostKeyTrusting` | `tofu` policy: pinning the keys seen on first contact | none |
 | `HostKeyPendingApproval` | keys scanned, waiting for an owner | `hosts trust NAME` |

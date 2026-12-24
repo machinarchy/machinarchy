@@ -19,7 +19,8 @@ func TestRefusalSaysWhatToChange(t *testing.T) {
 	}
 	settings := []string{"ssh.allowedPorts", "ssh.allowPrivate", "ssh.allowLoopback", "ssh.allowedCIDRs", "ssh.deniedCIDRs"}
 	for _, tc := range []struct{ endpoint, setting string }{
-		{"203.0.113.5:2222", "ssh.allowedPorts"},
+		{"192.0.2.5:2222", "ssh.allowedPorts"},
+		{"203.0.113.5:22", "ssh.allowedCIDRs"},
 		{"10.1.2.3:22", "ssh.allowPrivate"},
 		{"127.0.0.1:22", "ssh.allowLoopback"},
 		{"169.254.10.10:22", "ssh.allowedCIDRs"},

@@ -161,6 +161,9 @@ func HumanSeconds(seconds int) string {
 // is unambiguous, otherwise in single quotes, and as a Go string when it holds
 // anything a terminal could act on. The program is never run through a shell;
 // the quoting only makes the argument list readable.
+// ShellQuote writes arg so that a POSIX shell reads it back as it is.
+func ShellQuote(arg string) string { return shellQuote(arg) }
+
 func shellQuote(arg string) string {
 	if arg == "" {
 		return "''"

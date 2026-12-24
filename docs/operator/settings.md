@@ -62,31 +62,31 @@ The execution policy allows commands, not just programs (D-11). Each entry is a 
 
 A refused command gets HTTP 403 with code `execution_not_allowed`. The message names the program and its allowed entries, never the arguments.
 
-To change the policy on a running deployment, an owner publishes a new runtime configuration revision. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration:
+To allow one more entry on a running deployment, an owner signs in and runs:
 
 ```sh
-curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" |
-  jq '{expectedRevision: .revision, changeNote: "allow systemctl is-active",
-       config: (.config | .operations.allowedPrograms += ["systemctl is-active {unit}"])}' |
-  curl -s -X PUT https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" \
-    -H 'Content-Type: application/json' --data-binary @- | jq '{revision, allowed: .config.operations.allowedPrograms}'
+machinarchy runtime-config allow "systemctl is-active {unit}"
 ```
+
+It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
 ### Network rules for SSH
 
-A new server reaches no Host until a port is listed, not even 22. A refusal says which rule refused and names the one setting that lifts it:
+A new server allows SSH to port 22 only; `MACHINARCHY_SSH_ALLOWED_PORTS` replaces that list. A database made by an earlier version keeps its own list. A refusal says which rule refused and names the one setting that lifts it:
 
 | Refused | Setting |
 |---|---|
 | the port | `ssh.allowedPorts` |
 | a private address | `ssh.allowPrivate` |
 | a loopback address | `ssh.allowLoopback` |
-| a link-local address | `ssh.allowedCIDRs` |
+| a link-local address, or one outside the listed networks | `ssh.allowedCIDRs` |
 | a blocked address | `ssh.deniedCIDRs` |
 
 Cloud metadata, multicast, broadcast and unspecified addresses are never allowed.
+
+`ssh.allowedCIDRs`, when it is not empty, lists the only public networks Hosts may be reached on; `0.0.0.0/0` and `::/0` together mean every public address. An entry also opens private, loopback or link-local addresses when it lies wholly inside such a range (`10.0.0.0/8` does, `0.0.0.0/0` does not). In production the list cannot be published empty.
 
 The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
 
@@ -128,7 +128,7 @@ active, so ending a session takes effect at once:
 
 | Action | API | Effect |
 |---|---|---|
-| Log out | `POST /api/auth/logout` | Ends the session of the token sent and clears the cookie |
+| Log out | `POST /api/auth/logout` | Ends the session of the token sent and clears the cookie; without a bearer token, only from an allowed origin (see **Cross-origin requests**) |
 | List my sessions | `GET /api/v1/sessions` | Active sessions with time, client IP and user agent; `current` marks this one |
 | End one session | `DELETE /api/v1/sessions/{id}` | E.g. a lost laptop |
 | Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
@@ -217,6 +217,9 @@ tokens are deleted, so they report `api_token_unknown`.
 own origin or from one in `MACHINARCHY_CORS_ALLOWED_ORIGINS`: the browser's
 `Sec-Fetch-Site: same-origin`, or a matching `Origin` header. Anything else
 gets 403. Requests with a bearer token (the CLI, API tokens) are not affected.
+`POST /api/auth/logout` follows the same rule for every
+request without a bearer token, with or without a cookie, so another site
+cannot sign a user out.
 A script that sends the cookie itself must also send `Origin`. Behind a proxy
 that rewrites the `Host` header, list the public origin in the setting.
 
@@ -255,9 +258,9 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `workQueue.capacity`, `retryBaseSeconds`, `retryMaxSeconds`, `ratePerSecond` | Reconcile queue and its retry and rate limits |
 | `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
 | `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
-| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
-| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
-| `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
+| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 600, 10 minutes; 300–2592000) |
+| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | Time to open the TCP connection, and then for the SSH key exchange and login; concurrent SSH sessions |
+| `ssh.keepaliveSeconds` | Keepalive on the SSH session of a command (default 30; 0 is off; 10–300) |
 | `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
 | `operations.workers`, `operations.timeoutSeconds` | No effect: validated and stored, but nothing reads them. For parallel Operations use `controlManager.workers`; a task without its own timeout gets its task type's default |
 

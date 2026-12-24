@@ -5,7 +5,8 @@ import { quote, rolloutLook, whoIs } from "../config/format";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
-import { ago, type LampState } from "../status";
+import { type LampState } from "../status";
+import { Ago } from "../components/Ago";
 
 const batchLook = (state: string | undefined, failed: number): { lamp: LampState; label: string } =>
   failed > 0 ? { lamp: "danger", label: "Failed" } : state === "finished" ? { lamp: "ok", label: "Done" } : state === "running" ? { lamp: "working", label: "Running" } : { lamp: "idle", label: "Not started" };
@@ -31,7 +32,9 @@ export function RolloutPage() {
               <p className="small muted">
                 <Lamp state={look.lamp} label={look.label} /> · {r.hosts.length} hosts, up to {r.batchSize} at a time · stops at {r.failureThreshold} failed
                 {r.healthGate ? " · each batch is checked before the next" : ""}
-                {r.createdAt ? ` · started ${ago(r.createdAt)} by ${whoIs(r.actor)}` : ` · by ${whoIs(r.actor)}`}
+                {r.createdAt && <> · started <Ago at={r.createdAt} /></>}
+                {r.createdAt ? " by " : " · by "}
+                {whoIs(r.actor)}
               </p>
               {r.reason && <p className="small">{r.reason}</p>}
               <p className="small">

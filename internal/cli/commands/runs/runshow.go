@@ -124,6 +124,11 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	if err := shared.CheckOperation(op, "GET /api/v1/managed/operations/"+id); err != nil {
 		return err
 	}
+	if !f.Config().Quiet() {
+		writeReason(f, op)
+	}
+	// Printed after the result, also when the run did not succeed.
+	defer shared.WriteRunAddress(command.Context(), f, client, op.ID)
 	if err := shared.PrintAndExit(command, f, client, op, o.Result()); err != nil {
 		return err
 	}

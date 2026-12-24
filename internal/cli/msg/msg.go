@@ -200,8 +200,9 @@ func init() {
 		Next:    "machinarchy login\nmachinarchy logout"})
 	register(Message{ID: "auth.password_changed", Kind: KindSuccess,
 		Primary: "Password changed on {server}.",
-		Why:     "Every login session of your account has ended, on every computer.\n{detail}",
-		Next:    "machinarchy login {server}"})
+		Why: "Every login session of your account has ended, on every computer.\n{detail}\n" +
+			"Schedules made with a login session keep running. To stop one: machinarchy schedules disable NAME",
+		Next: "machinarchy login {server}"})
 	register(Message{ID: "auth.password_tokens_unknown", Kind: KindWarning,
 		Primary: "The server did not say what happened to your API tokens, so they may all still work.",
 		Why:     "It is older than this CLI and cannot end them with a password change.",
@@ -293,6 +294,14 @@ func init() {
 		Primary: "No resources found."})
 	register(Message{ID: "secret.created", Kind: KindInfo,
 		Primary: "Secret \"{name}\" created: {id} (version {version})."})
+	register(Message{ID: "config.allowed", Kind: KindSuccess,
+		Primary: "Allowed \"{entry}\" in a new configuration revision.",
+		Next:    "machinarchy runtime-config history"})
+	register(Message{ID: "config.allow_present", Kind: KindInfo,
+		Primary: "\"{entry}\" is already allowed; nothing was changed."})
+	register(Message{ID: "config.execution_off", Kind: KindWarning,
+		Primary: "Execution is off on this server, so nothing runs yet.",
+		Next:    "machinarchy runtime-config get"})
 	register(Message{ID: "secret.version_retired", Kind: KindInfo,
 		Primary: "Secret version retired."})
 	register(Message{ID: "secret.retired", Kind: KindInfo,

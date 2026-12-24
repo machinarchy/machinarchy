@@ -6,9 +6,9 @@ import { driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
-import { ago } from "../status";
 import { targetsText } from "./Assignments";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, PauseForm, useCanWriteAssignments } from "./AssignmentForm";
+import { Ago } from "../components/Ago";
 
 type Filter = "all" | "differs" | "paused";
 
@@ -55,7 +55,7 @@ export function AssignmentPage() {
             </h1>
             <p className="small muted">
               {a.mode === "enforce" ? "Enforce" : "Detect"} mode · {targetsText(a.targets)}
-              {d?.checkedAt ? ` · last check ${ago(d.checkedAt)}` : ""}
+              {d?.checkedAt && <> · last check <Ago at={d.checkedAt} /></>}
               {d ? ` · ${hosts.filter((h) => h.state === "compliant").length} match, ${hosts.filter((h) => h.state === "drift").length} differ, ${pauses.length} paused` : ""}
             </p>
           </div>
@@ -138,7 +138,7 @@ export function AssignmentPage() {
                 <tr key={`${s.hostId}/${s.itemId}`}>
                   <td className="mono">{s.itemId}</td>
                   <td className="small">{s.reason}</td>
-                  <td className="small muted">after {s.attempts} tries, {ago(s.since)}</td>
+                  <td className="small muted">after {s.attempts} tries, <Ago at={s.since} /></td>
                 </tr>
               ))}
             </tbody>
@@ -202,7 +202,7 @@ export function AssignmentPage() {
             <tbody>
               {(decisions.data ?? []).map((x) => (
                 <tr key={x.id}>
-                  <td className="small">{ago(x.decidedAt)}</td>
+                  <td className="small"><Ago at={x.decidedAt} /></td>
                   <td className="small">{x.outcome}</td>
                   <td className="small mono">{x.path}</td>
                   <td className="small">{(x.hosts ?? []).filter((h) => h.blocked).map((h) => h.name).join(", ") || "none"}</td>

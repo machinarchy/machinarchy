@@ -9,7 +9,7 @@ import { Spinner } from "../components/Spinner";
 import { compareHosts } from "../status";
 import { SAFE_COMMANDS, shellWord, splitCommand, type StartCommand } from "./command";
 import { RunProgress } from "./RunProgress";
-import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, SubmitBar, useConfirmation, type Submit } from "./shared";
+import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, ReasonField, reasonBody, SubmitBar, useConfirmation, type Submit } from "./shared";
 import { TemplateRun } from "./TemplateRun";
 
 // The CLI's default for a run that is watched, and the most the server takes
@@ -38,6 +38,7 @@ export function RunDrawer({
   const [watch, setWatch] = useState(command?.detach ?? true);
   const [atOnce, setAtOnce] = useState(command?.atOnce ? String(command.atOnce) : "");
   const confirmation = useConfirmation();
+  const [reason, setReason] = useState("");
 
   // A picked host may be outside the environment the list is limited to.
   const everywhere = useQuery({ queryKey: ["hosts", 0], queryFn: () => api.hosts() });
@@ -52,7 +53,11 @@ export function RunDrawer({
   const submit: Submit = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.submitRun(body),
     // The setup guide stops looking after a failed run; this wakes it.
-    onSuccess: () => void queries.invalidateQueries({ queryKey: ["first-run"] }),
+    // The reason belongs to the run that was sent, not to the next one.
+    onSuccess: () => {
+      setReason("");
+      void queries.invalidateQueries({ queryKey: ["first-run"] });
+    },
   });
 
   const choose = (next: "template" | "program") => {
@@ -81,6 +86,7 @@ export function RunDrawer({
     `--timeout ${timeout}s`,
     detach ? "--detach" : "",
     atOnce !== "" && validAtOnce ? `--concurrency ${chosen}` : "",
+    reason.trim() && `--reason ${quote(reason.trim())}`,
     "--",
     ...(argv.length > 0 ? argv.map(quote) : ["PROGRAM"]),
   ]
@@ -95,6 +101,7 @@ export function RunDrawer({
       hostIds: picked.map((h: Host) => h.metadata.id),
       concurrency,
       task: { name: "exec.run", input: { argv, detach }, timeoutSeconds: timeout },
+      ...reasonBody(reason),
       ...confirmation.body,
     });
   };
@@ -208,6 +215,8 @@ export function RunDrawer({
               Add argument
             </button>
           </fieldset>
+
+          <ReasonField value={reason} onChange={setReason} />
 
           <details className="more-options">
             <summary>More options</summary>

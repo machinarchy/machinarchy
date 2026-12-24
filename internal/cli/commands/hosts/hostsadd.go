@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -656,51 +655,6 @@ func followNewHost(command *cobra.Command, f *cli.Factory, w *hostWaiter, host a
 		status, _ := shared.HostReadiness(h)
 		return observed(h) && (settled(h) || status == shared.StatusKeyChange)
 	})
-}
-
-// trustNewHost shows the keys the server saw and trusts them after the check.
-// trusted is false when the person skipped the question or there is nothing to ask.
-func trustNewHost(command *cobra.Command, f *cli.Factory, client api.Client, host *api.Host, plan *hostsAddPlan, o hostsAddOptions) (bool, error) {
-	observed, check, err := keysToConfirm(*host, false)
-	if err != nil {
-		return false, err
-	}
-	name := sanitize.Line(plan.name)
-	later := "machinarchy hosts trust " + plan.name
-	if o.trustFingerprint != "" && !slices.Contains(check, o.trustFingerprint) {
-		return false, clierr.Detailed(clierr.ExitUsage,
-			fmt.Errorf("--trust-fingerprint %s is not a key the server saw on %q", sanitize.Line(o.trustFingerprint), name),
-			"the host is registered and waiting for key approval; the server saw: "+sanitize.Line(strings.Join(check, ", ")), later)
-	}
-	if o.trustFingerprint == "" && !f.Prompter().Interactive {
-		return false, nil
-	}
-	if err := showKeys(command, *host, check, false); err != nil {
-		return false, err
-	}
-	if o.trustFingerprint == "" {
-		if err := shared.PrintMessageTo(command.ErrOrStderr(), f, msg.Get("host.fingerprint_note").With(msg.Vars{"endpoint": sanitize.Line(plan.endpoint)})); err != nil {
-			return false, err
-		}
-		skipped, err := askKeyPrefix(f, *host, check[0], false)
-		if err != nil {
-			// The host stays registered but untrusted: say how to come back.
-			_, _ = fmt.Fprintf(command.ErrOrStderr(), "%s is registered but its key is not trusted yet.\nNext:  %s\n", name, later)
-
-			return false, err
-		}
-		if skipped {
-			return false, nil
-		}
-	}
-	trusted, err := client.TrustHostKeys(command.Context(), host.Metadata.ID, host.Metadata.Generation, observed, false)
-	if err != nil {
-		return false, fmt.Errorf("trust host %q: %w", name, staleHost(err))
-	}
-	*host = *trusted
-	err = shared.PrintMessageTo(command.ErrOrStderr(), f, msg.Get("host.waiting_ready").With(msg.Vars{"host": name}))
-
-	return true, err
 }
 
 // reportNewHost says where the new host stands.

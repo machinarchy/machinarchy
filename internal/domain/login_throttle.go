@@ -100,8 +100,8 @@ type LoginThrottleStore interface {
 	// limits would allow if they all failed; past that, one at a time.
 	AdmitLogin(ctx context.Context, account, network string, policy LoginThrottlePolicy, now time.Time) (time.Time, error)
 	// ReleaseLogin ends an admitted attempt, after its failure was recorded or
-	// its password was right.
-	ReleaseLogin(ctx context.Context, account, network string) error
+	// its password was right. admittedAt is the time AdmitLogin was given.
+	ReleaseLogin(ctx context.Context, account, network string, admittedAt time.Time) error
 	// LoginBlockedUntil returns when the network may try the account again
 	// (zero when it may now).
 	LoginBlockedUntil(ctx context.Context, account, network string, now time.Time) (time.Time, error)

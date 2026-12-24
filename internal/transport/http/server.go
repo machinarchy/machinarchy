@@ -158,7 +158,7 @@ func NewServer(
 
 	s.httpServer = &http.Server{
 		Addr:              "",
-		Handler:           otelhttp.NewHandler(e, "machinarchy.http.server"),
+		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      WriteTimeoutFor(httpCfg.RequestTimeout),
@@ -199,7 +199,10 @@ func (s *Server) registerOperationalRoutes(e *echo.Echo, apiDocs, metrics bool) 
 func (s *Server) useMetricsListener(address string, pprofEnabled bool) {
 	s.metricsAddr = address
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /metrics", s.metricsHandler.ServeHTTP)
+	// Looked up per request: AddMetrics replaces the handler after this.
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		s.metricsHandler.ServeHTTP(w, r)
+	})
 	if pprofEnabled {
 		// pprof.Index serves the named profiles (heap, goroutine, ...).
 		mux.HandleFunc("GET /debug/pprof/", pprof.Index)
@@ -288,7 +291,7 @@ func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessCh
 	e.GET("/healthz/ready", s.readyHandler)
 	e.GET("/metrics", s.metricsEndpoint)
 	s.httpServer = &http.Server{
-		Handler:           otelhttp.NewHandler(e, "machinarchy.http.server"),
+		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -311,6 +314,7 @@ func versionHandler(c echo.Context) error {
 		"version": buildinfo.Version,
 		"apiMin":  buildinfo.APIMin,
 		"apiMax":  buildinfo.APIMax,
+		"ui":      hasUI(),
 	})
 }
 

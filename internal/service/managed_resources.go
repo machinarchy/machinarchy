@@ -444,7 +444,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 		}
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry}, s.rules.now())
+		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
 	if err != nil {
 		return nil, err
 	}

@@ -309,3 +309,20 @@ func TestGetMeReportsRoleAndTokenDetails(t *testing.T) {
 		t.Fatalf("bare token me = %s", bare.Body)
 	}
 }
+
+// The scheme of the Authorization header is case-insensitive, as it is for
+// authentication: a session that signs in this way must also end this way.
+func TestLogoutReadsTheBearerSchemeInAnyCase(t *testing.T) {
+	auth := &fakeAuth{}
+	e := echo.New()
+	RegisterRoutes(e.Group("/api"), NewHandler(auth, false, false, time.Hour))
+	for _, scheme := range []string{"bearer", "BEARER", "Bearer"} {
+		auth.loggedOut = nil
+		request := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+		request.Header.Set("Authorization", scheme+" session.jwt.value")
+		e.ServeHTTP(httptest.NewRecorder(), request)
+		if len(auth.loggedOut) != 1 || auth.loggedOut[0] != "session.jwt.value" {
+			t.Errorf("%s: service got %q", scheme, auth.loggedOut)
+		}
+	}
+}

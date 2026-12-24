@@ -39,10 +39,9 @@ func startSessionServer(t *testing.T, dbPath, operatorToken string, previous ...
 	})
 }
 
-func startSessionServerWith(t *testing.T, dbPath string, mutate func(*bootconfig.Config)) *sessionServer {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	cfg := bootconfig.Config{
+// testConfig is a development server on a SQLite file.
+func testConfig(dbPath string) bootconfig.Config {
+	return bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken: sessionKeyA, SessionTTL: time.Hour,
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
@@ -50,6 +49,12 @@ func startSessionServerWith(t *testing.T, dbPath string, mutate func(*bootconfig
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
 		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-owner-secret-phrase"},
 	}
+}
+
+func startSessionServerWith(t *testing.T, dbPath string, mutate func(*bootconfig.Config)) *sessionServer {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	cfg := testConfig(dbPath)
 	mutate(&cfg)
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

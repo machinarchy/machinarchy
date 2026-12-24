@@ -22,8 +22,10 @@ Control Manager's operations listener is never public.
 | `machinarchy_dispatch_slots_in_use{class}`, `_slot_wait_seconds{class}`, `_refused_total{class}` | Dispatcher slots by work class: `probe`, `plan`, `run`. See [dispatcher classes](#dispatcher-classes). |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution by the dispatcher (the `operationworker` prefix is its old name, kept). |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
+| `machinarchy_approvals_pending`, `_hosts{state}`, `_schedules_suspended`, `_oldest_queued_run_age_seconds`, `_oldest_undelivered_event_age_seconds`, `_backlog_collection_success` | What waits, read from the database: see [what waits](#what-waits). |
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
+| `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 
@@ -35,6 +37,50 @@ of `host_key_events_total{event="changed"}`; any increase of
 `lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`;
 `agent_delivery_oldest_seconds` above 150 (30 s acknowledgement timeout × 5
 sends); any increase of `agent_delivery_undeliverable_total`.
+
+### What waits
+
+Every process, the API too, reads these from the database when scraped (at
+most once in 10 seconds), so the two ages keep growing while no Control
+Manager or dispatcher runs.
+
+| Metric | Meaning |
+|---|---|
+| `machinarchy_approvals_pending` | Runs that wait for an approval. |
+| `machinarchy_hosts{state}` | `healthy`, `checking`, `key_check`, `key_changed`, `unreachable`, `attention`, as the web UI names them. |
+| `machinarchy_schedules_suspended` | Suspended schedules. |
+| `machinarchy_oldest_queued_run_age_seconds` | Wait of the oldest queued run, counted from its approval if it needed one; 0 when none waits. |
+| `machinarchy_oldest_undelivered_event_age_seconds` | Age of the oldest event the Control Manager has not handled; 0 when none waits. Quarantined events are not counted. |
+| `machinarchy_backlog_collection_success` | 0 when the database could not be read; the other metrics of this table are then left out. |
+
+No label holds a name, and the numbers cover all workspaces. With several
+processes (API replicas, several Control Managers) every one reports the same
+totals: combine them with `max`, never `sum`.
+
+Alert rules, ready to copy; set the limits to what is normal for you:
+
+```yaml
+- alert: MachinarchyRunsNotStarting
+  expr: max(machinarchy_oldest_queued_run_age_seconds) > 600
+  for: 5m
+- alert: MachinarchyEventsNotHandled
+  expr: max(machinarchy_oldest_undelivered_event_age_seconds) > 600
+  for: 5m
+- alert: MachinarchyApprovalsWaiting
+  expr: max(machinarchy_approvals_pending) > 0
+  for: 1h
+- alert: MachinarchyHostKeyChanged
+  expr: max(machinarchy_hosts{state="key_changed"}) > 0
+- alert: MachinarchyHostsUnreachable
+  expr: max(machinarchy_hosts{state="unreachable"}) > 0
+  for: 15m
+- alert: MachinarchySchedulesSuspended
+  expr: max(machinarchy_schedules_suspended) > 0
+  for: 15m
+- alert: MachinarchyBacklogUnknown
+  expr: min(machinarchy_backlog_collection_success) == 0
+  for: 5m
+```
 
 ### Dispatcher classes
 
@@ -62,7 +108,7 @@ How often a Host is checked again:
 
 | Host | Next check |
 |---|---|
-| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default one week), plus a fixed share of up to a tenth of that per Host, so checks spread out |
+| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default 10 minutes), plus a fixed share of up to a tenth of that per Host, so checks spread out |
 | `Ready` through its agent | every `controlManager.resyncSeconds`; nothing is sent to the host |
 | Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
 
@@ -73,7 +119,8 @@ For a `Ready` SSH Host, `ProbeOverdue` starts twice
 `controlManager.resyncSeconds` after the check was due, not after the last one.
 
 **Limitations.** `Ready` can be as old as the interval: an idle SSH Host that
-became unreachable, changed its key or lost its credential shows late. A run
+became unreachable, changed its key or lost its credential shows up to about 11
+minutes late with the default. Each check is one login in the log of the server. A run
 still verifies the host key and signs in itself. A rotated secret does not
 trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
 the interval. A Control Manager that crashes between receiving a recheck event
@@ -158,13 +205,14 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 
 | Metric | Labels | Value set |
 |---|---|---|
-| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | The nine standard HTTP methods, any other as `other` (also in the request log and in traces); the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
 | `controlmanager_queue_depth`, `_queue_wait_seconds`, `_queue_dropped_total` | `controller` | Registered controllers (a handful). |
 | `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
 | `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
 | `controlmanager_host_key_events_total` | `event` | 3 events. |
 | `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
 | `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
+| `agent_gateway_grpc_refused_total` | `reason` | The five limits; never the address. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 

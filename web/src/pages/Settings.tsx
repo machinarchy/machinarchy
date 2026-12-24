@@ -4,6 +4,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { useShell } from "../components/Frame";
+import { Icon } from "../components/Icon";
 
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
 // data: nothing here calls an owner-only endpoint (98.2).
@@ -66,7 +67,15 @@ export function SettingsWorkspace() {
               {environments.data.map((e) => (
                 <tr key={e.id}>
                   <td className="host-name">{e.name}</td>
-                  <td>{e.protected ? <Lamp state="attention" label="Protected" /> : <Lamp state="idle" label="Not protected" />}</td>
+                  <td>
+                    {e.protected ? (
+                      <span className="protected">
+                        <Icon name="lock" size={14} /> Protected
+                      </span>
+                    ) : (
+                      <span className="muted">Not protected</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
