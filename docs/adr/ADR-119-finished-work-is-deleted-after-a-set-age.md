@@ -1,6 +1,6 @@
 # ADR-119: Finished work is deleted after a set age
 
-**Status:** Proposed 2026-12-24 (roadmap 109.1). Nothing here is built.
+**Status:** Accepted 2026-12-24 (owner), as proposed. Proposed the same day (roadmap 109.1).
 **Date:** 2026-12-24
 **Decides:** how long finished runs, plans, drift checks, applies, rollouts and workflow runs are kept
 **Amends:** ADR-022 (gives the Operation horizon it left open), ADR-066 (§1.5 and "Alternatives": finished Operations may be deleted), ADR-096 (§1: a check is a row only until its age is reached)
@@ -89,9 +89,9 @@ PostgreSQL reuses the space after autovacuum. SQLite keeps the file at its size 
 - **Partitions by time:** fast to drop, but times are text, and SQLite has none. Only if batches do not keep up.
 - **An interactive "delete old runs":** rejected as in ADR-066 §1.5: retention is a setting, not a button that removes evidence.
 
-## Open questions
+## Owner decisions (2026-12-24)
 
-1. Are 7 days, 1 year and 1 year right?
-2. Is the deletion of quiet checks on by default? Proposed: yes.
-3. Is the deletion of runs and changes on by default too, or only offered? Proposed: on, at 1 year.
-4. Is run output cleared by default? Today it is kept for ever, and it can hold secrets a command printed. ADR-022 proposed 30 days. Proposed: 30 days on new databases only; an existing one keeps its setting and gets an upgrade note.
+1. The ages are 7 days for quiet checks, 1 year for runs and 1 year for changes and findings.
+2. Quiet checks are deleted by default.
+3. Runs and changes are deleted by default too, at 1 year.
+4. Run output is cleared after 30 days on new databases only. An existing database keeps its setting and gets an upgrade note.

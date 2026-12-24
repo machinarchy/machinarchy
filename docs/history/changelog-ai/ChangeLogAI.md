@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — ADR-119 is accepted: finished work is deleted after a set age (109.3b)
+
+- **Docs:** the owner accepted ADR-119 as proposed: quiet drift checks go after 7 days, runs and changes after a year, all by default; run output after 30 days on new databases only. The deletion is not built yet.
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-24 — Proposal: finished work is deleted after a set age (109.1)
 
 - **Docs:** ADR-119 is a draft for the owner: drift checks that found nothing go after 7 days, runs and changes after a year. It names the rule for each table, what is never deleted, and what audit events and schedules show afterwards. Nothing is built.

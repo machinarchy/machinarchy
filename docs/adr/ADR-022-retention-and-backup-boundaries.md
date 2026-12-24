@@ -2,7 +2,7 @@
 
 **Status:** Accepted on recommended defaults when Phase 6 was authorized  
 **Date:** 2026-11-11  
-**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (proposed 2026-12-24): ages for finished Operations
+**Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (2026-12-24): ages for finished Operations
 
 ## Context
 
