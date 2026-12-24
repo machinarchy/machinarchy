@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Install the server: one page and a production compose file
+
+- **Added:** `docs/operator/install.md` and `deployments/production/` (`docker-compose.yml`, `first-start.yml`, `server.env`, `.env.example`): the monolith by exact version with SQLite on a volume, HTTPS from Caddy (pinned by digest), first owner, first commands, backup, restore, update and what to do when it does not start. `docs/production_compose_test.go` keeps the files free of default secrets, unpinned images and names that a shell could replace. Dependabot watches the folder.
+- **Why:** "No server yet?" led to the developer guide, and the only compose file was for development.
+- **Checks:** `go test ./docs/`. The page's commands were followed on macOS with Docker (Compose 5.7.1), a locally built image, ports on `127.0.0.1` and another name for `.env`: sign-in over HTTPS with the CLI, `run -- uptime` on an SSH container, a detached run, a refused command, backup, restore into a new volume (a stored key still opens, the audit trail is intact), a change of version and of address. Security review of the diff in the same session.
+- **Not checked:** a clean Linux machine, a public certificate, the web UI through Caddy, and steps 1 and "Update" with real downloads. **The published image cannot be pulled without signing in yet**, and the page needs the next release: 0.52.0 has neither these files nor `MACHINARCHY_SESSION_SIGNING_KEY_FILE`.
+
 ## 2026-12-24 — Safari can stay signed in to a server on its own computer
 
 - **Changed:** in production the session cookie is `auth_token` without `Secure` when every origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS` is `http://` to `localhost` or a loopback address and no proxy is trusted. Every other production server keeps `__Host-auth_token`. The server logs it at the start. The origin check no longer follows the cookie and stays as strict as before.

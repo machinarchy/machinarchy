@@ -10,8 +10,8 @@ Linux. You need no knowledge of Machinarchy.
 - one machine you can reach over SSH: its address, a login user and a private
   key without a passphrase, or a password.
 
-No server yet? Start one with [Getting started](../developer/getting-started.md),
-then come back here.
+No server yet? [Install the server](../operator/install.md) on a Linux machine with
+Docker, then come back here.
 
 ## 1. Install the CLI
 

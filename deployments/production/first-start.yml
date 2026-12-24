@@ -1,0 +1,14 @@
+# Used once, together with docker-compose.yml, to make the first owner:
+# docs/operator/install.md. The password comes from the shell and is on no
+# disk afterwards, because the next start makes a new container without it.
+services:
+  machinarchy:
+    environment:
+      MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME: admin
+      MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/owner_password
+    secrets:
+      - {source: owner_password, target: owner_password, uid: "65532", gid: "65532", mode: 0400}
+
+secrets:
+  owner_password:
+    environment: INSTALL_OWNER_PASSWORD

@@ -189,7 +189,8 @@ already run one. More: [architecture](docs/developer/architecture.md),
 
 ## Deploy
 
-- **One server:** the monolith with SQLite on a volume.
+- **One server:** the monolith with SQLite on a volume and HTTPS in front:
+  [install the server](docs/operator/install.md).
 - **Highly available:** two or more API replicas and Control Managers on
   PostgreSQL.
 - **Images** are distroless and run without root. `make images` builds them;
@@ -197,7 +198,7 @@ already run one. More: [architecture](docs/developer/architecture.md),
 - **Production mode is the default** and expects HTTPS in front, a list of SSH
   networks it may reach, and backups of the encryption secret.
 
-Start with the [operator guide](docs/operator/README.md), then
+For more, start with the [operator guide](docs/operator/README.md), then
 [deploy](docs/operator/deploy.md), the [runbook](docs/operator/runbook.md) and the
 [security assessment](docs/operator/threat-model.md).
 
