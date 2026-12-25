@@ -4,7 +4,7 @@ import { CopyCommand } from "./CopyCommand";
 // a person who wants to script it, not for the one who decides now.
 export function InTerminal({ commands, label = "In the terminal" }: { commands: string[]; label?: string }) {
   return (
-    <details className="in-terminal">
+    <details className="in-terminal for-terminal">
       <summary>{label}</summary>
       {commands.map((command) => (
         <CopyCommand key={command} command={command} />

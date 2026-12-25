@@ -1,12 +1,15 @@
 // What a run did on each host: the hosts on the left, what the chosen one
-// answered on the right. Hosts that answered the same can be one row, so 50
-// hosts read as "3 hosts, failed" and "47 hosts, done".
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+// answered on the right. On a phone the answer opens under its host. Hosts
+// that answered the same can be one row, so 50 hosts read as "3 hosts, failed"
+// and "47 hosts, done".
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Operation } from "../api";
 import { Explained } from "../components/Explained";
+import { Icon } from "../components/Icon";
 import { Lamp } from "../components/Lamp";
 import type { RunProgress } from "../live";
+import { usePhone } from "../phone";
 import { visible } from "../visible";
 import { FactsTable, factRows } from "./FactsTable";
 import { useCanRun } from "./shared";
@@ -81,6 +84,9 @@ export function RunResults({ operation, progress }: { operation: Operation; prog
   const [params, setParams] = useSearchParams();
   const [choice, setChoice] = useState<boolean>();
   const [opened, setOpened] = useState<string>();
+  const phone = usePhone();
+  const [closed, setClosed] = useState(false);
+  const tapped = useRef<{ id: string; row: HTMLElement; top: number }>(undefined);
   const panel = useRef<HTMLElement>(null);
   const together = choice ?? targets.length >= MANY;
   const rows = useMemo(() => resultRows(targets, output, together), [targets, output, together]);
@@ -88,16 +94,30 @@ export function RunResults({ operation, progress }: { operation: Operation; prog
   // The first host that failed opens, and stays open when more of them fail.
   const failed = rows.find((row) => runFailed(row[0].state));
   if (!opened && failed) setOpened(failed[0].spec.hostId);
-  if (targets.length === 0) return null;
 
   // The address keeps the chosen host, so a link opens on it. Until something
   // fails the first host of the run is open: the page must not jump each time
   // a host is done.
-  const wanted = params.get("host") ?? opened ?? targets[0].spec.hostId;
+  const wanted = params.get("host") ?? opened ?? targets[0]?.spec.hostId;
   const shown = rows.find((row) => row.some((t) => t.spec.hostId === wanted)) ?? rows[0];
-  const pick = (row: Target[]) => {
-    setParams({ host: row[0].spec.hostId }, { replace: true });
-    panel.current?.scrollIntoView?.({ block: "nearest" });
+  const shownId = shown?.[0].spec.hostId;
+  // On a phone the answer above the tapped host goes away: the host stays under the finger.
+  useLayoutEffect(() => {
+    const { id, row, top } = tapped.current ?? {};
+    if (!row || id !== shownId) return;
+    tapped.current = undefined;
+    window.scrollBy(0, row.getBoundingClientRect().top - top!);
+  }, [shownId, closed]);
+  // While a run waits for approval, the card above names its hosts and nothing has an answer.
+  if (targets.length === 0 || (phone && operation.status.state === "PendingApproval")) return null;
+  const pick = (row: Target[], event: MouseEvent<HTMLElement>) => {
+    const id = row[0].spec.hostId;
+    if (phone) {
+      tapped.current = { id, row: event.currentTarget, top: event.currentTarget.getBoundingClientRect().top };
+      setClosed(row === shown && !closed);
+    }
+    setParams({ host: id }, { replace: true });
+    if (!phone) panel.current?.scrollIntoView?.({ block: "nearest" });
   };
   const move = (event: KeyboardEvent<HTMLButtonElement>) => {
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -109,7 +129,8 @@ export function RunResults({ operation, progress }: { operation: Operation; prog
     next.click();
   };
 
-  const answer = <Answer panel={panel} row={shown} operation={operation} progress={progress} canSee={canSee} />;
+  const inList = phone && targets.length > 1;
+  const answer = <Answer panel={panel} row={shown} operation={operation} progress={progress} canSee={canSee} inList={inList} />;
   if (targets.length === 1) return answer;
   return (
     <div className="results">
@@ -125,21 +146,24 @@ export function RunResults({ operation, progress }: { operation: Operation; prog
         <ul>
           {rows.map((row) => {
             const [first] = row;
-            const why = runFailed(first.state) && ((canSee && firstLine(output[first.spec.hostId])) || first.result?.explanation?.summary);
+            const open = row === shown && !(phone && closed);
+            const why = !(phone && open) && runFailed(first.state) && ((canSee && firstLine(output[first.spec.hostId])) || first.result?.explanation?.summary);
             return (
               <li key={first.spec.hostId}>
-                <button type="button" className="result-row" aria-current={row === shown ? "true" : undefined} onClick={() => pick(row)} onKeyDown={move}>
+                <button type="button" className="result-row" aria-current={!phone && open ? "true" : undefined} aria-expanded={phone ? open : undefined} onClick={(e) => pick(row, e)} onKeyDown={move}>
                   <strong className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? first.spec.displayName : `${row.length} hosts`}</strong>
                   <Lamp state={targetLook(first.state).lamp} label={ending(first)} />
                   {row.length > 1 && <span className="small muted">{names(row)}</span>}
                   {why && <span className="small muted one-line">{why}</span>}
+                  {phone && <Icon name="chevron" />}
                 </button>
+                {phone && open && answer}
               </li>
             );
           })}
         </ul>
       </section>
-      {answer}
+      {!phone && answer}
     </div>
   );
 }
@@ -165,12 +189,15 @@ function Answer({
   operation,
   progress,
   canSee,
+  inList,
 }: {
   panel: React.RefObject<HTMLElement | null>;
   row: Target[];
   operation: Operation;
   progress: RunProgress;
   canSee: boolean;
+  /** Under its host, whose row already says the name and how it ended. */
+  inList: boolean;
 }) {
   const [target] = row;
   const { hostId, displayName } = target.spec;
@@ -183,14 +210,18 @@ function Answer({
     // Keyed, so what was looked for in one host is not still looked for in the next.
     <TargetOutput key={hostId} host={name} stdout={stdout} stderr={text.stderr} partial={text.truncated} live={target.state === "Running"} />
   );
+  const reason = !target.result?.explanation && target.result?.errorClass;
   const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : !printed && silence(operation, target, progress.finished);
   return (
     <section ref={panel} className="card target answer" aria-label={name}>
-      <header>
-        <h2 className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? <Link to={`/hosts/${hostId}`}>{displayName}</Link> : printed ? `${name}, the same output` : name}</h2>
-        <Lamp state={targetLook(target.state).lamp} label={ending(target)} />
-        {target.result?.errorClass && !target.result.explanation && <span className="small muted">{target.result.errorClass}</span>}
-      </header>
+      {!inList && (
+        <header>
+          <h2 className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? <Link to={`/hosts/${hostId}`}>{displayName}</Link> : printed ? `${name}, the same output` : name}</h2>
+          <Lamp state={targetLook(target.state).lamp} label={ending(target)} />
+          {reason && <span className="small muted">{reason}</span>}
+        </header>
+      )}
+      {inList && reason && <p className="small muted">{reason}</p>}
       {row.length > 1 && (
         <details className="in-terminal same">
           <summary>Which {row.length} hosts</summary>
@@ -218,6 +249,11 @@ function Answer({
       )}
       {text?.truncated && <p className="small muted">Part of the output was not kept.</p>}
       {why && <p className="small muted">{why}</p>}
+      {inList && row.length === 1 && (
+        <p className="small">
+          <Link to={`/hosts/${hostId}`}>Open {displayName}</Link>
+        </p>
+      )}
     </section>
   );
 }

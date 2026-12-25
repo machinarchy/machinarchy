@@ -258,7 +258,7 @@ export function RunDrawer({
           <p className="small muted">Exactly what will run</p>
           <CommandPreview argv={argv} />
 
-          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={picked} hostCount={picked.length} cli={cli} onCancel={onClose} />
+          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={picked} hostCount={picked.length} argv={argv} cli={cli} onCancel={onClose} />
         </form>
       )}
     </Dialog>

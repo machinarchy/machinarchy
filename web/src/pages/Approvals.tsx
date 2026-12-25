@@ -126,7 +126,7 @@ export function Approvals() {
             <p className="approval-label small">Run · your request</p>
             <p>
               <span className="mono">{runTitle(run)}</span>{" "}
-              <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
+              <Link to={`/runs/${run.id}`} className="small mono nowrap" title={run.id}>
                 {shortRun(run.id)}
               </Link>{" "}
               <span className="small muted">
@@ -174,7 +174,7 @@ export function Approvals() {
           <p className="approval-label small">Run · waiting for you</p>
           <p>
             <span className="mono">{runTitle(run)}</span>{" "}
-            <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
+            <Link to={`/runs/${run.id}`} className="small mono nowrap" title={run.id}>
               {shortRun(run.id)}
             </Link>{" "}
             <span className="small muted">

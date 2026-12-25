@@ -11,6 +11,7 @@ import { BrowserRouter } from "react-router";
 import "../../docs/brand/tokens.css";
 import { ApiError } from "./api";
 import { App } from "./App";
+import { Broken } from "./components/Broken";
 import "./styles.css";
 
 // A session that ends while the page is open leads back to sign-in.
@@ -33,7 +34,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
       <BrowserRouter>
-        <App />
+        <Broken>
+          <App />
+        </Broken>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -247,6 +247,9 @@ func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, ind
 	if limits := limitsLine(r); limits != "" {
 		_, _ = fmt.Fprintf(out, "  Limits    %s\n", limits)
 	}
+	if caution := CautionForRun(r.Run, r.Do); caution != nil {
+		_, _ = fmt.Fprintf(out, "  Careful   %s\n            %s\n", caution.On(names), caution.Then)
+	}
 }
 
 // hostsLine says how many hosts of what the run reaches.

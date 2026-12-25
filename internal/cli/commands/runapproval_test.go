@@ -118,6 +118,17 @@ func TestHeldCapabilityRunShowsItsInputToTheApprover(t *testing.T) {
 	}
 }
 
+func TestHeldRunTellsTheApproverWhatCannotBeUndone(t *testing.T) {
+	fake := approvalFake()
+	if held := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--do", "service.control", "service=ssh.service", "action=stop"); held.code != clierr.ExitApprovalPending {
+		t.Fatalf("exit = %d, want %d:\n%s", held.code, clierr.ExitApprovalPending, held.stderr)
+	}
+	got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve", "--yes")
+	if got.code != 0 || !strings.Contains(got.stderr, "Careful: This can cut the connection to ") {
+		t.Fatalf("exit %d:\n%s", got.code, got.stderr)
+	}
+}
+
 func TestHeldRunWarnsWhenTheWorkspaceHasOneOwner(t *testing.T) {
 	const note = "this workspace has one owner"
 	one := []api.Member{{ID: 1, Username: "ann", Role: "owner"}, {ID: 2, Username: "bob", Role: "operator"}}

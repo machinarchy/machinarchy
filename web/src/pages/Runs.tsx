@@ -7,10 +7,12 @@ import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { usePhone } from "../phone";
 import { Voice } from "../quiet";
 import { hostCounts, runActive, runAsker, runHosts, runLook, runTitle, shortRun } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 import { AddHostButton } from "./AddHost";
 import { Took } from "../components/Took";
 
@@ -44,6 +46,7 @@ function useRunList(filter: RunFilter, enabled = true) {
 
 export function Runs() {
   const { openRun, hosts, hostsLoaded, me } = useShell();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const view = Object.hasOwn(views, params.get("view") ?? "") ? params.get("view")! : "all";
   const host = params.get("host") ?? "";
@@ -70,6 +73,33 @@ export function Runs() {
     return `${loaded}${all.query.hasNextPage ? "+" : ""}`;
   };
   const filtered = narrowed || view !== "all";
+  const filters = (
+    <div className="chips run-filters">
+      <label className="small muted">
+        Host{" "}
+        <select className="field" value={host} onChange={(e) => set("host", e.target.value)}>
+          <option value="">Any host</option>
+          {hosts.map((h) => (
+            <option key={h.metadata.id} value={h.metadata.id}>
+              {visible(h.metadata.name)}
+            </option>
+          ))}
+          {host && !hosts.some((h) => h.metadata.id === host) && <option value={host}>A host not in this list</option>}
+        </select>
+      </label>
+      <label className="small muted">
+        From <input type="date" className="field" value={from} max={to || undefined} onChange={(e) => set("from", e.target.value)} />
+      </label>
+      <label className="small muted">
+        To <input type="date" className="field" value={to} min={from || undefined} onChange={(e) => set("to", e.target.value)} />
+      </label>
+      {filtered && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="page">
@@ -79,7 +109,7 @@ export function Runs() {
           <p className="small muted">Every command Machinarchy ran or will run, newest first.</p>
           {query.isPending && <Spinner size="sm" label="Loading runs…" />}
         </div>
-        <button type="button" className="btn" onClick={() => openRun([])}>
+        <button type="button" className="btn wide-only" onClick={() => openRun([])}>
           Run on hosts
         </button>
       </header>
@@ -98,31 +128,14 @@ export function Runs() {
               </button>
             ))}
           </div>
-          <div className="chips run-filters">
-            <label className="small muted">
-              Host{" "}
-              <select className="field" value={host} onChange={(e) => set("host", e.target.value)}>
-                <option value="">Any host</option>
-                {hosts.map((h) => (
-                  <option key={h.metadata.id} value={h.metadata.id}>
-                    {visible(h.metadata.name)}
-                  </option>
-                ))}
-                {host && !hosts.some((h) => h.metadata.id === host) && <option value={host}>A host not in this list</option>}
-              </select>
-            </label>
-            <label className="small muted">
-              From <input type="date" className="field" value={from} max={to || undefined} onChange={(e) => set("from", e.target.value)} />
-            </label>
-            <label className="small muted">
-              To <input type="date" className="field" value={to} min={from || undefined} onChange={(e) => set("to", e.target.value)} />
-            </label>
-            {filtered && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>
-                Clear filters
-              </button>
-            )}
-          </div>
+          {phone ? (
+            <details className="more-options" open={narrowed || undefined}>
+              <summary>Host and days</summary>
+              {filters}
+            </details>
+          ) : (
+            filters
+          )}
         </>
       )}
       {query.error && <Failure title="Couldn't load runs" error={query.error} onRetry={() => void query.refetch()} />}
@@ -150,7 +163,7 @@ export function Runs() {
       )}
       {query.data && shown.length === 0 && filtered && <p className="muted">No run matches these filters.</p>}
       {shown.length > 0 && (
-        <table className="card table runs-table" aria-label="Runs">
+        <Table label="Runs" brief>
           <thead>
             <tr className="label">
               <th>Run</th>
@@ -186,14 +199,14 @@ export function Runs() {
                   </td>
                   <td className="small">{runAsker(run, me.id)}</td>
                   <td className="small muted"><Ago at={run.createdAt} /></td>
-                  <td className="small muted">
+                  <td className="small muted wide-only">
                     <Took startedAt={run.startedAt} finishedAt={run.finishedAt} state={run.state} />
                   </td>
                 </tr>
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
       {query.hasNextPage && (
         <div className="chips">

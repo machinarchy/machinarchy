@@ -8,6 +8,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 import { useWho } from "../people";
 
 type Filter = "all" | "applied" | "not";
@@ -87,7 +88,7 @@ function PlanPageOf({
         </EmptyState>
       )}
       {items.length > 0 && (
-        <table className="card table" aria-label="Plans">
+        <Table label="Plans" brief>
           <thead>
             <tr className="label">
               <th>Plan for</th>
@@ -102,7 +103,7 @@ function PlanPageOf({
               <Row key={p.id} plan={p} assignment={names.get(p.assignmentId)} />
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {last && page.data?.nextCursor && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOlder(page.data!.nextCursor!)}>
@@ -130,7 +131,9 @@ function Row({ plan: p, assignment }: { plan: ConfigPlanSummary; assignment?: st
       <td>{p.applied ? <Lamp state="ok" label="Applied" /> : <Lamp state="idle" label="Not applied" />}</td>
       <td className="small">{who(p.createdBy, true)}</td>
       <td className="small"><Ago at={p.createdAt} /></td>
-      <td className="small">{p.hosts}</td>
+      <td className="small">
+        {p.hosts} {p.hosts === 1 ? "host" : "hosts"}
+      </td>
     </tr>
   );
 }

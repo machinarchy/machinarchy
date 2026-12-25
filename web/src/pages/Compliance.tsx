@@ -10,6 +10,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { unknownWords } from "../reasons";
 import { type LampState } from "../status";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 
 const look = (result: string): { lamp: LampState; label: string } =>
   result === "pass" ? { lamp: "ok", label: "Pass" } : result === "fail" ? { lamp: "attention", label: "Fail" } : { lamp: "idle", label: "Unknown" };
@@ -96,7 +97,7 @@ function Report({ pack }: { pack: string }) {
             </div>
           )}
           {(r.environments ?? []).length > 0 && (
-            <table className="card table" aria-label="Environments">
+            <Table label="Environments">
               <thead>
                 <tr className="label">
                   <th>Environment</th>
@@ -121,7 +122,7 @@ function Report({ pack }: { pack: string }) {
                   )),
                 )}
               </tbody>
-            </table>
+            </Table>
           )}
           {(r.hosts ?? []).length === 0 && <p className="muted">No host is in this report.</p>}
           {rows.length > 0 && (
@@ -134,7 +135,7 @@ function Report({ pack }: { pack: string }) {
             </div>
           )}
           {rows.length > 0 && (
-            <table className="card table" aria-label="Hosts">
+            <Table label="Hosts">
               <thead>
                 <tr className="label">
                   <th>Host</th>
@@ -160,7 +161,7 @@ function Report({ pack }: { pack: string }) {
                     );
                   })}
               </tbody>
-            </table>
+            </Table>
           )}
           <p className="small muted">A pass means the drift check found the items as set; it does not prove more than each check says.</p>
           {r.nextCursor && (

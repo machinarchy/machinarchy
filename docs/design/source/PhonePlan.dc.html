@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A plan on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: 11px; font-weight: 500; line-height: 16px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .table { border-collapse: separate; border-spacing: 0px; width: 100%; position: relative; overflow: hidden; }
+.app .table th { text-align: left; padding: var(--space-2) var(--space-4); }
+.app .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
+.app .table tr.needs { box-shadow: none; }
+.app .table tr.needs td:first-child { box-shadow: inset 3px 0 0 var(--attention); }
+.app .host-name { color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; }
+.app .nowrap { white-space: nowrap; }
+.app .host-name:hover { text-decoration: underline; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .applies { margin-top: var(--space-2); align-items: flex-start; gap: var(--space-3); flex-direction: column; display: flex; }
+.app .already { padding: var(--space-3) var(--space-4); }
+.app .already summary { cursor: pointer; font-size: 14px; }
+.app .already ul { padding: var(--space-3) 0 0; gap: var(--space-2); flex-direction: column; list-style: none; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .page { padding: var(--space-4); }
+.app p { text-wrap: pretty; }
+.app .table { display: block; overflow-x: auto; }
+.app .table th, .app .table td { padding-inline: var(--space-3); }
+.app .fits { overflow: hidden; }
+.app .fits thead { display: none; }
+.app .fits tbody { display: block; }
+.app .fits tbody tr { padding: var(--space-3) var(--space-4); display: block; position: relative; }
+.app .fits tr + tr { border-top: 1px solid var(--line); }
+.app .fits tr.needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .fits tr td, .app .fits tr.needs td:first-child { box-shadow: none; overflow-wrap: anywhere; border: 0px; padding: 3px 0px 0px; display: flow-root; }
+.app .fits tr td { font-size: 14px; line-height: 20px; }
+.app .fits tr td.small { font-size: 13px; }
+.app .fits tr td:first-child { padding: 0px; font-weight: 500; }
+.app .fits tr td:first-child { font-size: 15px; line-height: 22px; }
+.app .fits td[data-column]:not(:first-child, .end) { padding-left: 108px; }
+.app .fits td[data-column]:not(:first-child, .end)::before { content: attr(data-column); float: left; width: 96px; font-family: var(--font-sans); color: var(--ink-muted); margin-left: -108px; font-size: 13px; line-height: 20px; }
+.app .applies > .chips { align-self: stretch; }
+.app .applies > .chips > .mx-btn { flex: 1 1 0%; }
+.app .copy-line { padding-block: var(--space-2); }
+.app .copy-line .mx-btn { height: 44px; margin-block: calc(-1 * var(--space-2)); }
+.app .mx-btn { height: 44px; }
+.app .mx-btn-sm { height: 36px; }
+.app .mx-btn-sm, .app summary { position: relative; }
+.app .mx-btn-sm::after { content: ""; position: absolute; inset: -4px 0px; }
+.app :is(.crumbs a, .page > :is(a, p:first-child > a), :is(.approval, .answer) > p > a, summary)::after { content: ""; position: absolute; inset: -12px 0px; }
+.app .for-terminal { display: none; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .chip-type + .mono { margin-left: var(--space-1); }
+.app .chip-type { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); text-transform: uppercase; padding: 1px 6px; font-size: 11px; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; width: 390px; min-height: 869px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="PhoneBar" inbox="2" hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
+<main class="app">
+<div class="page">
+<p class="small muted"><a href="PlansApplies.dc.html">Plans and applies</a> / <span class="mono" title="3e5b346b-474e-48ef-875f-499b14e95aeb">3e5b346b</span></p>
+<header class="page-head">
+<div>
+<h1 class="title">Plan for web-nginx</h1>
+<p class="small muted">Revision 1 · planned <time class="ago" datetime="2026-12-25T20:29:53.173758Z" title="Dec 25, 2026, 10:29:53 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 10:29:53 PM GMT+2</span></time> by olena</p></div></header>
+<p>3 of 3 hosts would change: 6 items.</p>
+<table class="card table fits" aria-label="What would change">
+<thead>
+<tr class="label">
+<th>Item</th>
+<th>Now → after</th>
+<th>Hosts</th></tr></thead>
+<tbody>
+<tr class="needs">
+<td data-column="Item"><span class="chip-type mono">package</span> <span class="mono">nginx-package</span></td>
+<td class="small mono" data-column="Now → after">
+<div>state: absent → present</div></td>
+<td class="small" data-column="Hosts"><span class="mono"><span class="nowrap">web-03</span></span></td></tr>
+<tr class="needs">
+<td data-column="Item"><span class="chip-type mono">file</span> <span class="mono">site</span></td>
+<td class="small mono" data-column="Now → after">
+<div>content: different</div>
+<div>mode: 0600 → 0644</div></td>
+<td class="small" data-column="Hosts"><span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-02</span>, <span class="nowrap">web-03</span></span></td></tr>
+<tr class="needs">
+<td data-column="Item"><span class="chip-type mono">service</span> <span class="mono">nginx</span></td>
+<td class="small mono" data-column="Now → after">
+<div>state: stopped → running</div></td>
+<td class="small" data-column="Hosts"><span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-03</span></span></td></tr></tbody></table>
+<p class="small muted">What is in a file on a host is not shown, because it can be a secret.</p>
+<details class="card already">
+<summary>3 items are already right</summary>
+<ul class="small">
+<li><span class="host-name">web-01</span> <span class="muted">package nginx-package</span></li>
+<li><span class="host-name">web-02</span> <span class="muted">package nginx-package, service nginx</span></li></ul></details>
+<section aria-label="Applies" class="applies">
+<h2 class="heading">Apply it</h2>
+<p class="small muted">Nothing has changed yet. Applying does what the list above says, and nothing else.</p>
+<div class="chips"><button type="button" class="mx-btn mx-btn-primary">Apply…</button></div>
+<p class="small muted">It is refused if a host has changed since the plan was made.</p>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy assignments apply 3e5b346b-474e-48ef-875f-499b14e95aeb</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details></section></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":869}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

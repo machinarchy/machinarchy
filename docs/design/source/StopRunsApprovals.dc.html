@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New runs are stopped: Approvals</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono, .app pre { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn:disabled { opacity: 0.55; cursor: default; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .count { border-radius: var(--radius-pill); text-align: center; background: var(--surface-raised); min-width: 18px; color: var(--ink-muted); border: 1px solid var(--line); padding: 0px 6px; font-size: 12px; font-weight: 600; line-height: 18px; display: inline-block; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .chip { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); cursor: pointer; background: 0px 0px; align-items: center; gap: 6px; height: 28px; padding: 0px 10px; font-size: 13px; display: inline-flex; }
+.app .chip.on { background: var(--select-soft); border-color: var(--select); }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .approval-label { color: var(--attention); margin: 0px; font-weight: 600; }
+.app .note { padding: var(--space-3) var(--space-4); }
+.app .needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .nowrap { white-space: nowrap; }
+.app .ink { color: var(--ink); }
+.app strong.ink { font-weight: 600; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .command { gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); flex-wrap: wrap; font-size: 12px; line-height: 20px; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .approval { gap: var(--space-3); flex-direction: column; display: flex; }
+.app .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; margin: 0px; font-size: 12px; line-height: 18px; display: block; overflow: auto; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .approval .mono { overflow-wrap: anywhere; }
+.app .environment { white-space: nowrap; }
+.app .environment > svg { vertical-align: -1px; margin-right: 3px; display: inline; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .stopped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--attention-soft); box-shadow: inset 3px 0 0 var(--attention); }
+.app .stopped p { margin: 0px; flex: 1 1 260px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" inbox="2" stopped="true" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="approvals" stopped="true" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<section class="stopped" role="status" aria-label="New runs are stopped"><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span></span>
+<p><strong>New runs are stopped.</strong> <span class="small">maria, 12 min ago: “The new nginx config breaks the shop”</span></p><button type="button" class="mx-btn">Allow new runs…</button></section>
+<header class="page-head">
+<div>
+<h1 class="title">Approvals</h1>
+<p class="small muted">Runs, rollouts, workflow steps and enforcement that need a second person. 2 are waiting. Nothing runs until someone says yes.</p></div>
+<p class="small muted">You can't approve your own requests.</p></header>
+<div class="chips"><button type="button" class="chip on" aria-pressed="true">Waiting for you <span class="count">2</span></button><button type="button" class="chip" aria-pressed="false">Your requests <span class="count">0</span></button></div>
+<section class="card needs note approval" aria-label="Run 8ae52ed3-cd61-4de3-b38a-3ea642b9b6e7">
+<p class="approval-label small">Run · waiting for you</p>
+<p><span class="mono">systemctl restart postgresql</span> <a class="small mono nowrap" title="8ae52ed3-cd61-4de3-b38a-3ea642b9b6e7" href="Live.dc.html">r-8ae52ed3</a> <span class="small muted">· asked <time class="ago" datetime="2026-12-25T21:05:17.509036014Z" title="Dec 25, 2026, 11:05:17 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 11:05:17 PM GMT+2</span></time></span></p>
+<p class="small muted">Asked by olena · <strong class="ink">1 host<span> in <span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span></span></strong>: <span class="mono"><span class="nowrap">db-primary</span></span></p><pre class="command" aria-label="What would run">systemctl restart postgresql</pre>
+<p class="small muted">Up to 60 s on each host · keeps running after the connection closes</p>
+<div class="chips decide"><button type="button" class="mx-btn mx-btn-primary" disabled="{{ true }}">Approve run</button><button type="button" class="mx-btn">Reject</button><span class="small muted" title="12/26/2026, 12:05:17 AM">New runs are stopped, so only Reject works.</span></div>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-8ae52ed3 --approve</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-8ae52ed3 --reject</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details>
+<p class="small"><a href="Live.dc.html">View details</a></p></section>
+<section class="card needs note approval" aria-label="Run 321c6746-34d8-4470-80db-2771698f32af">
+<p class="approval-label small">Run · waiting for you</p>
+<p><span class="mono">systemctl restart nginx</span> <a class="small mono nowrap" title="321c6746-34d8-4470-80db-2771698f32af" href="Live.dc.html">r-321c6746</a> <span class="small muted">· asked <time class="ago" datetime="2026-12-25T21:05:13.215339116Z" title="Dec 25, 2026, 11:05:13 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 11:05:13 PM GMT+2</span></time></span></p>
+<p class="small muted">Asked by olena · <strong class="ink">3 hosts<span> in <span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span></span></strong>: <span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-02</span>, <span class="nowrap">web-03</span></span></p>
+<p>Reason: New certificate</p><pre class="command" aria-label="What would run">systemctl restart nginx</pre>
+<p class="small muted">Up to 60 s on each host · keeps running after the connection closes</p>
+<div class="chips decide"><button type="button" class="mx-btn mx-btn-primary" disabled="{{ true }}">Approve run</button><button type="button" class="mx-btn">Reject</button><span class="small muted" title="12/26/2026, 12:05:13 AM">New runs are stopped, so only Reject works.</span></div>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-321c6746 --approve</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-321c6746 --reject</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details>
+<p class="small"><a href="Live.dc.html">View details</a></p></section></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 import { useWho } from "../people";
 
 type Filter = "all" | "running" | "needs" | "finished";
@@ -72,7 +73,7 @@ function Chunk({ cursor, filter, first, last, onOlder }: { cursor: string; filte
         </EmptyState>
       )}
       {items.length > 0 && (
-        <table className="card table" aria-label="Rollouts">
+        <Table label="Rollouts">
           <thead>
             <tr className="label">
               <th>Rollout</th>
@@ -104,7 +105,7 @@ function Chunk({ cursor, filter, first, last, onOlder }: { cursor: string; filte
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
       {last && page.data?.nextCursor && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOlder(page.data!.nextCursor!)}>

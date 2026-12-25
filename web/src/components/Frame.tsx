@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
 import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
+import { usePhone } from "../phone";
 import { useQuiet } from "../quiet";
 import { forgetHosts } from "../recent";
 import type { StartCommand } from "../run/command";
@@ -15,14 +16,17 @@ import { scheduleProblem } from "../schedules";
 import { hostState } from "../status";
 import { pageTitle } from "../title";
 import { Bell } from "./Bell";
+import { Broken } from "./Broken";
 import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon } from "./Icon";
 import { Palette } from "./Palette";
+import { ReportProblem } from "./ReportProblem";
 import { Segmented } from "./Segmented";
 import { Sidebar } from "./Sidebar";
 import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
+import { WhatsNew } from "./WhatsNew";
 
 const themes = [
   { value: "system", label: "System" },
@@ -65,19 +69,6 @@ export function useShell(): Shell {
   return shell;
 }
 
-// Up to 720 px wide, as in styles.css.
-const narrow = () => window.matchMedia?.("(max-width: 720px)");
-function usePhone() {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = narrow();
-      media?.addEventListener("change", changed);
-      return () => media?.removeEventListener("change", changed);
-    },
-    () => !!narrow()?.matches,
-  );
-}
-
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
   const { pathname, search } = useLocation();
@@ -90,6 +81,8 @@ export function Frame({ me }: { me: Me }) {
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
+  const [news, setNews] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [ownTitle, setOwnTitle] = useState<string>();
   const [quiet, setQuiet] = useQuiet();
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -200,6 +193,11 @@ export function Frame({ me }: { me: Me }) {
   const closed = !phone && collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
 
+  const leaveMenu = (then: () => void) => {
+    setMenu(null);
+    setDrawer(false);
+    then();
+  };
   // Under the round button, and on a phone under the account row of the menu.
   const accountPanel = (
     <div className="menu account-menu" role="region" aria-label="Your account">
@@ -232,6 +230,14 @@ export function Frame({ me }: { me: Me }) {
           <Icon name="words" size={18} />
           <span>The words used here</span>
         </Link>
+        <button type="button" className="mx-menu-item" onClick={() => leaveMenu(() => setNews(true))}>
+          <Icon name="news" size={18} />
+          <span>What's new</span>
+        </button>
+        <button type="button" className="mx-menu-item" onClick={() => leaveMenu(() => setReporting(true))}>
+          <Icon name="report" size={18} />
+          <span>Report a problem</span>
+        </button>
         <Link to="/account/password" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="lock" size={18} />
           <span>Change password</span>
@@ -345,11 +351,15 @@ export function Frame({ me }: { me: Me }) {
         <div className="body">
           {!phone && sidebar}
           <main>
-            <Outlet />
+            <WhatsNew asked={news} onClose={() => setNews(false)} />
+            <Broken path={pathname}>
+              <Outlet />
+            </Broken>
           </main>
         </div>
         {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} templateId={run.templateId} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
+        {reporting && <ReportProblem onClose={() => setReporting(false)} />}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {phone && drawer && (
           <Dialog label="Menu" className="phone-menu" onClose={() => setDrawer(false)}>

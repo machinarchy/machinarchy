@@ -4,6 +4,7 @@ import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
+import { Table } from "../components/Table";
 
 export function Groups() {
   const groups = useQuery({ queryKey: ["host-groups"], queryFn: api.hostGroups });
@@ -36,7 +37,7 @@ export function Groups() {
         </EmptyState>
       )}
       {(groups.data ?? []).length > 0 && (
-        <table className="card table" aria-label="Groups">
+        <Table label="Groups">
           <thead>
             <tr className="label">
               <th>Name</th>
@@ -55,7 +56,7 @@ export function Groups() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       <h2 className="heading">What depends on what</h2>
       <p className="small muted">A plan warns you when it touches a host that others depend on.</p>
@@ -63,7 +64,7 @@ export function Groups() {
       {relationships.error && <Failure title="Couldn't load relationships" error={relationships.error} onRetry={() => void relationships.refetch()} />}
       {relationships.data && relationships.data.length === 0 && <p className="small muted">Nothing is written down yet.</p>}
       {(relationships.data ?? []).length > 0 && (
-        <table className="card table" aria-label="Relationships">
+        <Table label="Relationships">
           <thead>
             <tr className="label">
               <th>Host</th>
@@ -78,7 +79,7 @@ export function Groups() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );

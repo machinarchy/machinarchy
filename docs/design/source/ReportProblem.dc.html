@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report a problem</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: 11px; font-weight: 500; line-height: 16px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--select); }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .grow { flex-grow: 1; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app a.mx-btn { text-decoration: none; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .icon-button { border: 1px solid var(--line-strong); border-radius: var(--radius-md); cursor: pointer; background: 0px 0px; flex: 0 0 auto; justify-content: center; align-items: center; width: 32px; height: 32px; display: inline-flex; position: relative; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.app .tag { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 5px; font-size: 10px; }
+.app .count { border-radius: var(--radius-pill); text-align: center; background: var(--surface-raised); min-width: 18px; color: var(--ink-muted); border: 1px solid var(--line); padding: 0px 6px; font-size: 12px; font-weight: 600; line-height: 18px; display: inline-block; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .filter { background: var(--surface); width: 260px; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .chip { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); cursor: pointer; background: 0px 0px; align-items: center; gap: 6px; height: 28px; padding: 0px 10px; font-size: 13px; display: inline-flex; }
+.app .chip.on { background: var(--select-soft); border-color: var(--select); }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .table { border-collapse: separate; border-spacing: 0px; width: 100%; position: relative; overflow: hidden; }
+.app .table th { text-align: left; padding: var(--space-2) var(--space-4); }
+.app .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
+.app .table .pick { width: 48px; }
+.app .host-name { color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; }
+.app .table .host-name { white-space: nowrap; }
+.app .host-name:hover { text-decoration: underline; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-ok .eye { background: var(--ok); }
+.app .scrim { z-index: 10; position: fixed; inset: 0px; }
+.app .scrim::before { content: ""; background: var(--ground); opacity: 0.65; position: absolute; inset: 0px; }
+.app .modal { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); width: min(600px, 100% - 32px); max-height: 84vh; box-shadow: var(--shadow-raised); padding: var(--space-6); gap: var(--space-4); flex-direction: column; display: flex; position: absolute; top: 8vh; left: 50%; overflow: auto; transform: translate(-50%); }
+.app .modal > * { flex: 0 0 auto; }
+.app .modal-head { justify-content: space-between; align-items: flex-start; gap: var(--space-3); display: flex; }
+.app .environment { white-space: nowrap; }
+.app .environment > svg { vertical-align: -1px; margin-right: 3px; display: inline; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .scrim { position: absolute; }
+.app .modal { top: 72px; max-height: none; }
+.app .drawer { bottom: auto; min-height: 100%; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="hosts" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Hosts</h1>
+<p class="small muted">8 hosts · checked <time class="ago" datetime="2026-12-25T18:13:30.904869876Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></p></div>
+<div class="chips"><input class="field filter" aria-label="Filter hosts" placeholder="Filter: web, role=web" value=""><button type="button" class="mx-btn">Add host</button></div></header>
+<div class="chips"><button type="button" class="chip on" aria-pressed="true">All <span class="count">8</span></button><button type="button" class="chip" aria-pressed="false">Needs you <span class="count">0</span></button><button type="button" class="chip" aria-pressed="false">Unreachable <span class="count">0</span></button><button type="button" class="chip" aria-pressed="false">Working <span class="count">0</span></button><button type="button" class="chip" aria-pressed="false">Agent <span class="count">0</span></button><button type="button" class="chip" aria-pressed="false">SSH <span class="count">8</span></button><span class="grow"></span><span class="small muted">Needs you first, then by name</span></div>
+<table class="card table hosts-table" aria-label="Hosts">
+<thead>
+<tr class="label">
+<th class="pick"><input aria-label="Select all 8" type="checkbox"></th>
+<th>Host</th>
+<th>Via</th>
+<th>State</th>
+<th>Last seen</th></tr></thead>
+<tbody>
+<tr class="">
+<td class="pick"><input aria-label="Select build-01" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">build-01</a>
+<div class="small muted"><span class="environment">staging</span> · role=ci</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.895616875Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select db-primary" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">db-primary</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=db</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.902709013Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select edge-kharkiv-02" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">edge-kharkiv-02</a>
+<div class="small muted"><span class="environment">edge</span> · site=kharkiv</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.893622626Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select web-01" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">web-01</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=web</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.904025428Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select web-02" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">web-02</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=web</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.901927609Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select web-03" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">web-03</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=web</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.904869876Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select worker-01" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">worker-01</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=worker</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.903643266Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr>
+<tr class="">
+<td class="pick"><input aria-label="Select worker-02" type="checkbox"></td>
+<td><a class="host-name mono" href="HostDetail.dc.html">worker-02</a>
+<div class="small muted"><span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span> · role=worker</div></td>
+<td><span class="tag">SSH</span></td>
+<td><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span></td>
+<td class="small muted"><time class="ago" datetime="2026-12-25T18:13:30.902670348Z" title="Dec 25, 2026, 8:13:30 PM GMT+2">2 min ago<span class="sr">, Dec 25, 2026, 8:13:30 PM GMT+2</span></time></td></tr></tbody></table></div>
+</main>
+</div>
+<div class="app">
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Report a problem">
+<header class="modal-head">
+<h2 class="heading">Report a problem</h2><button type="button" class="icon-button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<p>The form is on GitHub, where you need an account. It opens in a new tab. Only the version of this server is filled in: <code>v0.58.0</code>.</p>
+<p>Everybody can read what you write there. Leave out the names and addresses of your hosts, passwords and keys.</p>
+<div class="chips"><a class="mx-btn mx-btn-primary" href="https://github.com/machinarchy/machinarchy/issues/new?template=bug_report.yml&amp;control-plane-version=v0.58.0" target="_blank" rel="noreferrer">Open the form</a><button type="button" class="mx-btn mx-btn-ghost">Cancel</button></div>
+<p class="small muted">Could somebody use it to get in, or to see what they should not? <a href="https://github.com/machinarchy/machinarchy/security/advisories/new" target="_blank" rel="noreferrer">Report it privately</a> instead.</p></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

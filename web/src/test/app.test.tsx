@@ -365,6 +365,10 @@ test("the account menu works by keyboard: arrows change the theme, Esc gives the
   await userEvent.tab();
   expect(screen.getByRole("link", { name: "The words used here" })).toHaveFocus();
   await userEvent.tab();
+  expect(screen.getByRole("button", { name: "What's new" })).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: "Report a problem" })).toHaveFocus();
+  await userEvent.tab();
   expect(screen.getByRole("link", { name: "Change password" })).toHaveFocus();
   await userEvent.tab();
   expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();

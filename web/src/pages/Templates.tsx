@@ -3,6 +3,7 @@ import { api } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { Table } from "../components/Table";
 import { useShell } from "../components/Frame";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { useCanRun } from "../run/shared";
@@ -36,7 +37,7 @@ export function Templates() {
         </EmptyState>
       )}
       {templates.length > 0 && (
-        <table className="card table" aria-label="Templates">
+        <Table label="Templates">
           <thead>
             <tr className="label">
               <th>Name</th>
@@ -61,7 +62,7 @@ export function Templates() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );

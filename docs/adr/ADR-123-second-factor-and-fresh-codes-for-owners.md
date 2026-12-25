@@ -5,6 +5,7 @@
 **Decides:** phase M5 of the [product vision](../product/product-vision.md); the fresh sign-in that ADR-116 and ADR-118 left to this ADR; how a server with one owner gets past an approval
 **Amends:** ADR-041 (step-up is a fresh code, for the actions of §5 only; no second person for unrestricted execution), ADR-066 (§3: the only owner may confirm a held change), ADR-122 (§1: the only owner may confirm the change of an account they set up)
 **Builds on:** ADR 0003, ADR-060, ADR-115, ADR-116, ADR-118
+**Amended by:** [ADR-127](ADR-127-one-switch-stops-new-runs.md) (2026-12-25, proposed): §5, allowing new runs again needs a fresh code too
 
 ## Context
 

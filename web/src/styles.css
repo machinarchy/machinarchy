@@ -271,6 +271,12 @@ strong.ink { font-weight: 600; }
 /* What the server needs before the run stays in view, above the buttons. */
 .drawer-foot .confirm { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--space-2); }
 .drawer-foot-copy { margin-right: auto; }
+.drawer-foot-says { flex: 1 0 100%; }
+/* Always there, so that what appears in it is read out; empty it takes no room. */
+.drawer-foot-says:empty { margin-bottom: calc(-1 * var(--space-2)); }
+/* What to know before a command runs. */
+.caution { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--attention-soft); box-shadow: inset 3px 0 0 var(--attention); color: var(--ink); }
+.caution > strong:first-child { color: var(--attention-text); }
 .argument { display: flex; gap: var(--space-2); align-items: center; align-self: stretch; }
 .command { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); font-size: 12px; line-height: 20px; }
 .command span { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -435,6 +441,12 @@ strong.ink { font-weight: 600; }
 .password-form > .btn { align-self: flex-start; }
 
 .splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); }
+/* What changed, above the page it is read on. */
+.news { margin: var(--space-6) var(--space-8) calc(-1 * var(--space-2)); padding: var(--space-3) var(--space-4) var(--space-4); max-width: 720px; }
+.news header { display: flex; justify-content: space-between; align-items: center; }
+.news h2 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.news ul { margin: 0 0 var(--space-3); padding-left: 18px; font-size: 14px; line-height: 21px; }
+.news:focus { outline: none; }
 .failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 720px; padding: var(--space-4) var(--space-6); box-shadow: inset 3px 0 0 var(--danger); }
 .server-down { width: min(560px, 100%); }
 .server-down ol { margin: 0; padding-left: var(--space-6); }
@@ -463,6 +475,9 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 .env-scrim { display: none; }
 @media (max-width: 720px) {
   .page { padding: var(--space-4); }
+  p { text-wrap: pretty; }
+  /* The top bar has the same button. */
+  .wide-only { display: none; }
   /* A phone: the top bar is one row, search is its icon, and the menu opens from
      its button. Every target is 44 px high. */
   .topbar { padding: 0 var(--space-2); }
@@ -489,16 +504,66 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .env-pill > .env-name { overflow: hidden; text-overflow: ellipsis; }
   .env-pill > svg { flex: none; }
   .table { display: block; overflow-x: auto; }
-  .run-title { max-width: 170px; }
   .table th, .table td { padding-inline: var(--space-3); }
+  /* No room for columns: each row is a block, its first cell the title and every
+     other cell a line with the name of its column, from Table.tsx. */
+  .fits { overflow: hidden; }
+  .fits thead { display: none; }
+  .fits tbody { display: block; }
+  .fits tbody tr { position: relative; display: block; padding: var(--space-3) var(--space-4); }
+  .fits tr + tr { border-top: 1px solid var(--line); }
+  .fits tr.needs { box-shadow: inset 3px 0 0 var(--attention); }
+  .fits tr td, .fits tr.needs td:first-child { display: flow-root; padding: 3px 0 0; border: 0; box-shadow: none; overflow-wrap: anywhere; }
+  .fits tr td { font-size: 14px; line-height: 20px; }
+  .fits tr td.small { font-size: 13px; }
+  .fits tr td:first-child { padding: 0; font-weight: 500; }
+  .fits tr td:first-child, .fits td:first-child > a, .fits .run-title { font-size: 15px; line-height: 22px; }
+  .fits td > .lamp { vertical-align: top; line-height: 20px; }
+  /* Where the title is a link, the whole row is. */
+  .fits td:first-child > a::after { content: ""; position: absolute; inset: 0; }
+  .fits td:not(:first-child) :is(a, button, summary) { position: relative; z-index: 1; }
+  .fits tr td:empty { display: none; }
+  .fits td[data-column]:not(:first-child, .end) { padding-left: 108px; }
+  .fits td[data-column]:not(:first-child, .end)::before { content: attr(data-column); float: left; width: 96px; margin-left: -108px; font-family: var(--font-sans); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+  .fits td.end { padding-top: var(--space-2); text-align: left; }
+  /* A long list: the title, then the state and the rest in one quiet line. */
+  .brief tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+  .brief tr td[data-column]:not(:first-child, .end) { padding: 0; }
+  .brief tr td[data-column]:not(:first-child, .end)::before { content: none; }
+  .brief tr td:first-child { flex: 1 0 100%; }
+  .brief tr td:nth-child(n + 3) { color: var(--ink-muted); }
+  .brief tr td:nth-child(2) { display: flex; }
+  .brief tr td:not(:first-child):has(+ td:not(:empty, .wide-only))::after { content: "·"; margin-left: 6px; color: var(--ink-muted); }
+  .brief td > div, .brief .run-id, .brief td.wide-only { display: none; }
+  .brief .run-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: none; white-space: normal; }
   .hosts-table :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
   .hosts-table .pick { width: 40px; }
-  /* What a run is, how it ended and when; the rest is on its page. */
-  .runs-table .run-title { max-width: 140px; }
   .page-head.welcome { flex-wrap: nowrap; }
-  .results { grid-template-columns: 1fr; }
-  .results-list { position: static; max-height: 46vh; }
+  /* A run: the answer opens under its host. */
+  .results { grid-template-columns: minmax(0, 1fr); overflow-anchor: none; }
+  .results-list { position: static; max-height: none; overflow: clip; }
+  .results-list > header { position: static; }
+  .result-row { position: relative; min-height: 56px; padding-right: 44px; }
+  .result-row > svg { position: absolute; top: 14px; right: 14px; color: var(--ink-muted); }
+  .result-row[aria-expanded="true"] { background: var(--surface-raised); }
+  .result-row[aria-expanded="true"] > svg { transform: rotate(180deg); }
+  .results-list .answer { border-width: 1px 0 0; border-radius: 0; }
+  .results-list .answer > .explained { padding-top: var(--space-3); }
   .answer pre { max-height: 60vh; }
+  /* While a run waits, the card with the decision says it all. */
+  .result-bar:has(+ .approval) { display: none; }
+  .results-list .answer > :first-child { border-top: 0; }
+  .decide .btn { flex: 1; height: 48px; }
+  .decide > .small { flex: 1 0 100%; text-align: center; }
+  /* On the page of one run the decision stays under the thumb while it is read.
+     Not in the list, where the buttons could cover what they are about, and not
+     when there is a warning: that comes before the buttons. */
+  .single:not(:has(> .caution)) > .decide { position: sticky; bottom: 0; z-index: 1; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--surface); box-shadow: inset 3px 0 0 var(--attention); }
+  .page-head .actions { width: 100%; }
+  .page-head > .chips:has(> .filter) { width: 100%; flex-wrap: nowrap; }
+  .page-head .filter { flex: 1; width: auto; min-width: 0; }
+  .applies > .chips { align-self: stretch; }
+  .page-head .actions .btn-primary, .applies > .chips > .btn { flex: 1; }
   .answer .facts > div { grid-template-columns: 96px 1fr; }
   .words > header, .words dl > div { padding-inline: var(--space-4); }
   .words dl > div { grid-template-columns: 1fr; }
@@ -508,7 +573,6 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .guide > li { padding-inline: var(--space-4); }
   .guide > li > div:nth-child(2) { flex-basis: calc(100% - 44px); }
   .guide > li > .chips { margin-left: 44px; }
-  .runs-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(6)) { display: none; }
   /* The first step has to be in view, so what the product does is four short lines here. */
   .how { gap: 0; padding: var(--space-2) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
   .how > li { display: grid; grid-template-columns: 28px 1fr; gap: 0 var(--space-1); padding: var(--space-2) 0; border: 0; background: none; }
@@ -516,7 +580,25 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .fix { flex-wrap: wrap; }
   .fix > .grow { flex-basis: 100%; order: -1; }
   .fix .lamp { flex: none; }
-  .copy-line .btn { height: 44px; }
+  .copy-line { padding-block: var(--space-2); }
+  .copy-line .btn { height: 44px; margin-block: calc(-1 * var(--space-2)); }
+  .news { margin: var(--space-4) var(--space-4) 0; }
+  /* Everything can be tapped: it is 44 px high, or the room around it counts too. */
+  .btn { height: 44px; }
+  .btn-sm { height: 36px; }
+  .btn-sm, .chip, .crumbs a, .page > :is(a, p:first-child > a), :is(.approval, .answer) > p > a, summary { position: relative; }
+  .btn-sm::after { content: ""; position: absolute; inset: -4px 0; }
+  .chip::after { content: ""; position: absolute; inset: -8px 0; }
+  :is(.crumbs a, .page > :is(a, p:first-child > a), :is(.approval, .answer) > p > a, summary)::after { content: ""; position: absolute; inset: -12px 0; }
+  :is(.news, .failure) .btn { height: 44px; }
+  /* An iPhone zooms into a field with smaller letters. */
+  .field { height: 44px; font-size: 16px; }
+  textarea.field { height: auto; }
+  .run-filters label { flex: 1 1 140px; }
+  .run-filters label:first-child { flex-basis: 100%; }
+  .run-filters label > .field { width: 100%; height: 44px; }
+  :is(.news, .modal-head, .drawer-head, .key-row) .icon-button { width: 44px; height: 44px; }
+  .drawer-foot .btn-primary { flex: 1; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 
   /* The menu: a dialog beside the page, which does not scroll meanwhile. */
@@ -549,6 +631,10 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .palette-item { min-height: 52px; }
   .palette-foot { display: none; }
 }
+/* Nobody types a command on a phone. */
+@media (max-width: 720px) and (pointer: coarse) {
+  .for-terminal, .drawer-foot-copy { display: none; }
+}
 @keyframes phone-menu-in { from { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -578,6 +664,7 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 .config-pick { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); text-decoration: none; }
 .config-pick.on { background: var(--select-soft); border-color: var(--select); }
 .config-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.chip-type + .mono { margin-left: var(--space-1); }
 .chip-type { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 6px; font-size: 11px; text-transform: uppercase; }
 .revision-list { list-style: none; margin: 0; padding: 0; }
 .stage { padding: var(--space-3) var(--space-4); }

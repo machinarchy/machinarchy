@@ -96,6 +96,9 @@ func showPending(f *cli.Factory, op *api.Operation) {
 		names[i] = target.Spec.DisplayName
 	}
 	shared.WriteLine(out, fmt.Sprintf("Hosts (%d): %s", len(names), compressNames(names)))
+	if caution := shared.CautionForRun(run, capability); caution != nil {
+		shared.WriteLine(out, "Careful: "+sanitize.Line(caution.On(names))+" "+caution.Then)
+	}
 	if op.Status.Approval != nil {
 		shared.WriteLine(out, "Cancelled automatically at "+op.Status.Approval.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")+" if nobody decides.")
 	}
