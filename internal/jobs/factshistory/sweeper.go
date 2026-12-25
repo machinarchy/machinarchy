@@ -30,6 +30,7 @@ type Sweeper struct {
 	every     time.Duration
 	pruned    prometheus.Counter
 	failures  prometheus.Counter
+	panics    *telemetry.JobPanics
 }
 
 // New builds a Sweeper. retention must be positive; registerer and logger may be nil.
@@ -44,18 +45,26 @@ func New(history resource.HostFactsHistoryRepository, retention time.Duration, r
 		pruned: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "facts_history_pruned_total",
 			Help: "Host fact history entries removed by retention."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "facts_history_prune_failures_total",
-			Help: "Host fact history sweeps that failed."})}
+			Help: "Host fact history sweeps that failed."}),
+		panics: telemetry.NewJobPanics(registerer, logger, "facts-history")}
 	telemetry.MustRegister(registerer, s.pruned, s.failures)
 	return s, nil
 }
 
 // Once runs one sweep, repeating while full batches come back.
 func (s *Sweeper) Once(ctx context.Context) error {
+	err := s.panics.Catch(ctx, s.sweep)
+	if err != nil {
+		s.failures.Inc()
+	}
+	return err
+}
+
+func (s *Sweeper) sweep(ctx context.Context) error {
 	cutoff := s.now().Add(-s.retention)
 	for {
 		n, err := s.history.PruneHostFactsHistory(ctx, cutoff, batch)
 		if err != nil {
-			s.failures.Inc()
 			return err
 		}
 		s.pruned.Add(float64(n))

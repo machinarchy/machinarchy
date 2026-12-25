@@ -76,6 +76,7 @@ type Sweeper struct {
 
 	deleted  *prometheus.CounterVec
 	failures prometheus.Counter
+	panics   *telemetry.JobPanics
 }
 
 // New builds a Sweeper. leases is nil when one process owns the database;
@@ -96,7 +97,8 @@ func New(deleter resource.WorkDeleter, leases resource.LeaseStore, ages Ages, re
 		deleted: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Name: "work_deleted_total",
 			Help: "Finished work deleted by retention, by what it was (run, plan, check, workflow_run)."}, []string{"what"}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "work_retention_failures_total",
-			Help: "Work retention passes that failed and will be repeated."})}
+			Help: "Work retention passes that failed and will be repeated."}),
+		panics: telemetry.NewJobPanics(registerer, logger, "work-retention")}
 	telemetry.MustRegister(registerer, s.deleted, s.failures)
 	return s, nil
 }
@@ -115,7 +117,9 @@ func (s *Sweeper) Start(ctx context.Context) error {
 
 // Once runs one pass. With several servers a lease lets one of them work at a
 // time; the others do nothing.
-func (s *Sweeper) Once(ctx context.Context) error {
+func (s *Sweeper) Once(ctx context.Context) error { return s.panics.Catch(ctx, s.pass) }
+
+func (s *Sweeper) pass(ctx context.Context) error {
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: AuditSource})
 	renew := func() error { return nil }
 	if s.leases != nil {
@@ -153,8 +157,11 @@ func (s *Sweeper) Once(ctx context.Context) error {
 		if step.age <= 0 {
 			continue
 		}
-		// A kind that fails does not keep the others from their turn.
-		if err := s.sweep(ctx, step.kind, started.Add(-step.age), started.Add(s.times.pass), renew, &total); err != nil {
+		// A kind that fails or panics does not keep the others from their turn.
+		err := s.panics.Catch(ctx, func(ctx context.Context) error {
+			return s.sweep(ctx, step.kind, started.Add(-step.age), started.Add(s.times.pass), renew, &total)
+		})
+		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("delete old %s: %w", step.kind, err))
 		}
 		if ctx.Err() != nil {

@@ -27,11 +27,12 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
+| `machinarchy_job_panics_total{job}` | Passes of a background job that ended with a panic, which is a bug. The job runs again at its next interval; the log has the stack. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
-for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total` or `agent_gateway_grpc_panics_total`; a rate of
+for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`, `agent_gateway_grpc_panics_total` or `job_panics_total`; a rate of
 `agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
@@ -216,6 +217,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_grpc_refused_total` | `reason` | The five limits; never the address. |
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
+| `job_panics_total` | `job` | `agent-delivery`, `audit-anchor`, `facts-history`, `output-retention`, `session-prune`, `work-retention`. |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
