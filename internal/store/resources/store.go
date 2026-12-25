@@ -55,6 +55,16 @@ const HostKeysQuery = operations.HostKeysQuery
 const (
 	UnsweptOperationsQuery     = operations.UnsweptOperationsQuery
 	ConfigPlanByOperationQuery = configs.ConfigPlanByOperationQuery
+
+	ActiveConfigRolloutKeysQuery = configs.ActiveConfigRolloutKeysQuery
+	ActiveWorkflowRunKeysQuery   = configs.ActiveWorkflowRunKeysQuery
+)
+
+// The queries of the lists, for the same test.
+var (
+	ConfigPlanListQuery    = configs.ConfigPlanListQuery
+	ConfigRolloutListQuery = configs.ConfigRolloutListQuery
+	WorkflowRunListQuery   = configs.WorkflowRunListQuery
 )
 
 // OldWorkQueries find the finished work of each kind, oldest first.

@@ -318,25 +318,21 @@ func (s *ConfigDriftService) localConvergence(ctx context.Context, assignment *r
 	if err != nil || len(catalogs) == 0 {
 		return views, err
 	}
-	runs, err := s.catalogs.ListConfigLocalRuns(ctx, assignment.WorkspaceID, assignment.ID)
+	runs, err := s.catalogs.ListLatestConfigLocalRuns(ctx, assignment.WorkspaceID, assignment.ID)
 	if err != nil {
 		return nil, err
+	}
+	latest := make(map[resource.ID]*resource.ConfigLocalRun, len(runs))
+	for i := range runs {
+		latest[runs[i].HostID] = &runs[i]
 	}
 	for i := range catalogs {
 		c := &catalogs[i]
 		view := ConfigLocalHostView{HostID: c.HostID, Delivery: string(c.Delivery), NotConverging: c.NotConvergingLocally(),
 			ResultCode: c.ResultCode, ExpiresAt: c.ExpiresAt}
-		// Runs come newest first.
-		for _, run := range runs {
-			if run.HostID != c.HostID {
-				continue
-			}
-			view.DroppedResults += run.DroppedResults
-			if view.LastRunAt != nil {
-				continue
-			}
-			at := run.CompletedAt
-			view.LastRunAt, view.LastRunStatus, view.CatalogSuspended = &at, run.Status, run.CatalogSuspended
+		if run := latest[c.HostID]; run != nil {
+			view.DroppedResults, view.CatalogSuspended = run.DroppedResults, run.CatalogSuspended
+			view.LastRunAt, view.LastRunStatus = &run.CompletedAt, run.Status
 			for _, item := range run.Items {
 				switch configv1.Status(item.Status) { //nolint:exhaustive // only problem and change items are listed
 				case configv1.StatusChanged:
