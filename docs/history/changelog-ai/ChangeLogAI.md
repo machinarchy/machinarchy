@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — `login` shows the role that `whoami` shows (114.2)
+
+- **Fixed (CLI):** a password sign-in always said "Role: not reported by this server". It now asks the server, as `whoami` does; only a server that does not say keeps that text. With a saved device token, the line about the token names the role, because later commands use the token.
+- **Affects:** `internal/cli/commands/account/login.go`.
+- **Checks:** a new test compares both commands; passed with `go test ./internal/cli/commands`, `golangci-lint` on `internal/cli`.
+
 ## 2026-12-25 — Home and `hosts show` print short run IDs (114.2)
 
 - **Changed (CLI):** a run is `r-1a2b3c4d` there, as in `machinarchy run`, and can be pasted into `machinarchy run ID`. `-o json` and `-o yaml` keep the whole ID.

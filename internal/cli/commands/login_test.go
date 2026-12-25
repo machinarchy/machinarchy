@@ -14,6 +14,22 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
+// login shows the role that whoami shows (114.2).
+func TestLoginShowsTheRoleOfWhoami(t *testing.T) {
+	server := newAuthServer(t, false)
+	server.role = "reader"
+	path := configPath(t)
+
+	got := runAuth(t, authRun{stdin: testPassword + "\n", config: path},
+		"login", server.URL, "--name", "lab", "--email", testEmail, "--password-stdin", "--no-stay-signed-in")
+	if got.code != 0 || !strings.Contains(got.stdout, "The session lasts") || !strings.Contains(got.stdout, "Role: reader.") {
+		t.Fatalf("login = %+v", got)
+	}
+	if who := runAuth(t, authRun{config: path}, "whoami"); !strings.Contains(who.stdout, "Role:           reader") {
+		t.Fatalf("whoami = %+v", who)
+	}
+}
+
 func TestLoginWithPasswordFromStdin(t *testing.T) {
 	server := newAuthServer(t, false)
 	path := configPath(t)
