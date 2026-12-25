@@ -30,6 +30,7 @@ type Sweeper struct {
 	every    time.Duration
 	pruned   prometheus.Counter
 	failures prometheus.Counter
+	panics   *telemetry.JobPanics
 }
 
 // New builds a Sweeper. registerer and logger may be nil.
@@ -44,13 +45,22 @@ func New(sessions domain.SessionPruner, registerer prometheus.Registerer, logger
 		pruned: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "sessions_pruned_total",
 			Help: "Ended login sessions deleted by the periodic prune."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "session_prune_failures_total",
-			Help: "Session prunes that failed."})}
+			Help: "Session prunes that failed."}),
+		panics: telemetry.NewJobPanics(registerer, logger, "session-prune")}
 	telemetry.MustRegister(registerer, s.pruned, s.failures)
 	return s, nil
 }
 
 // Once runs one sweep, repeating while full batches come back.
 func (s *Sweeper) Once(ctx context.Context) error {
+	err := s.panics.Catch(ctx, s.sweep)
+	if err != nil {
+		s.failures.Inc()
+	}
+	return err
+}
+
+func (s *Sweeper) sweep(ctx context.Context) error {
 	cutoff := s.now().Add(-domain.SessionHistory)
 	for {
 		n, err := s.sessions.PruneSessions(ctx, cutoff, batch)
@@ -59,7 +69,6 @@ func (s *Sweeper) Once(ctx context.Context) error {
 			s.logger.Info("ended sessions pruned", "sessions", n)
 		}
 		if err != nil {
-			s.failures.Inc()
 			return err
 		}
 		if n < batch {

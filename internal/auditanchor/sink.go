@@ -18,6 +18,10 @@ type Sink interface {
 	Write(ctx context.Context, record Record) error
 }
 
+// ErrRefused marks a refusal that sending the same record again cannot change:
+// a wrong address, token or format. Somebody has to repair it.
+var ErrRefused = errors.New("refused by the anchor endpoint")
+
 // FileSink appends one JSON line per record. The operator protects the path
 // (append-only mount, `chattr +a`, a shipper to WORM storage).
 type FileSink struct{ Path string }
@@ -79,6 +83,9 @@ func (s *HTTPSink) Write(ctx context.Context, record Record) error {
 	}
 	defer func() { _ = response.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096)) //nolint:errcheck // draining only
+	if code := response.StatusCode; code >= 400 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests {
+		return fmt.Errorf("%w with status %d", ErrRefused, code)
+	}
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		return fmt.Errorf("anchor endpoint answered %d", response.StatusCode)
 	}

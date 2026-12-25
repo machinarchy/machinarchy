@@ -15,8 +15,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 const (
@@ -52,6 +55,7 @@ type Engine struct {
 	cfg     Config
 	replica string
 	logger  *slog.Logger
+	panics  *telemetry.JobPanics
 	serving atomic.Bool
 	healthy atomic.Bool
 
@@ -82,9 +86,13 @@ func New(cfg Config) (*Engine, error) {
 	}
 	e := &Engine{cfg: cfg, replica: hex.EncodeToString(raw), logger: cfg.Logger.With("component", "agent-delivery"),
 		agents: map[string]*agent{}}
+	e.panics = telemetry.NewJobPanics(nil, e.logger, "agent-delivery")
 	cfg.Rows.OnAgentCommandQueued(e.wake)
 	return e, nil
 }
+
+// RegisterMetrics exports what the engine counts.
+func (e *Engine) RegisterMetrics(registerer prometheus.Registerer) { e.panics.Register(registerer) }
 
 // Name implements delivery.Delivery.
 func (e *Engine) Name() string { return delivery.Database }
@@ -101,7 +109,7 @@ func (e *Engine) Serve(ctx context.Context) error {
 	defer wg.Wait()
 	if e.cfg.Listen != nil {
 		wg.Add(1)
-		go func() { defer wg.Done(); e.cfg.Listen(ctx, e.wake) }()
+		go func() { defer wg.Done(); e.listen(ctx) }()
 	}
 	ticker := time.NewTicker(e.cfg.Backstop)
 	defer ticker.Stop()
@@ -115,8 +123,37 @@ func (e *Engine) Serve(ctx context.Context) error {
 	}
 }
 
-// poll wakes every connected agent that has a queued command.
+// listen runs Listen until ctx ends. After a panic in it, it starts again one
+// poll interval later; the polls find what is queued meanwhile.
+func (e *Engine) listen(ctx context.Context) {
+	for {
+		err := e.panics.Catch(ctx, func(ctx context.Context) error {
+			e.cfg.Listen(ctx, e.wake)
+			return nil
+		})
+		if err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(e.cfg.Backstop):
+		}
+	}
+}
+
+// poll runs one pass over the rows. After a failure or a panic the engine is
+// not ready until a later pass works.
 func (e *Engine) poll(ctx context.Context) {
+	err := e.panics.Catch(ctx, e.wakeQueued)
+	if err != nil && !errors.Is(err, telemetry.ErrPanicked) && ctx.Err() == nil {
+		e.logger.Warn("poll agent commands failed", "error", err)
+	}
+	e.healthy.Store(err == nil)
+}
+
+// wakeQueued wakes every connected agent that has a queued command.
+func (e *Engine) wakeQueued(ctx context.Context) error {
 	now := time.Now()
 	e.mu.Lock()
 	ids := make([]string, 0, len(e.agents))
@@ -128,23 +165,18 @@ func (e *Engine) poll(ctx context.Context) {
 		ids = append(ids, id)
 	}
 	e.mu.Unlock()
-	healthy := true
 	for len(ids) > 0 {
 		n := min(len(ids), batch)
 		queued, err := e.cfg.Rows.AgentsWithQueuedCommands(ctx, ids[:n], now.UTC())
 		if err != nil {
-			if ctx.Err() == nil {
-				e.logger.Warn("poll agent commands failed", "error", err)
-			}
-			healthy = false
-			break
+			return err
 		}
 		for _, id := range queued {
 			e.wake(id)
 		}
 		ids = ids[n:]
 	}
-	e.healthy.Store(healthy)
+	return nil
 }
 
 // connected returns the agent's entry, creating it and marking it seen.

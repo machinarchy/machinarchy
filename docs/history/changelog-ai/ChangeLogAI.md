@@ -2,6 +2,24 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An audit anchor that is refused waits longer before the next try (147.19)
+
+- **Changed (server):** when the anchor endpoint answers 4xx (a wrong address, token or format), the next try is 5 minutes later, the longest pause, instead of after 30 seconds and slowly less often. 408, 429, 5xx and an endpoint that does not answer are tried again as before. The pause is for all workspaces, as the backoff always was. The log says when the next try is.
+- **Metric (added):** `machinarchy_audit_anchor_refused_total`; these attempts still count in `_audit_anchor_failures_total` too.
+- **Decided, not changed:** a repeated anchor keeps getting a new key. ADR-063 calls copies harmless, and a new test shows it: when an answer is lost, the sink holds two records for one head, and `audit verify --anchors` accepts both and what follows. The docs said to drop copies by `anchorHash`, which does not find these; corrected.
+- **Affects:** `internal/auditanchor/sink.go`, `internal/jobs/auditanchor/job.go`, `docs/operator/observability.md`.
+- **Checks:** the pause and metric tests failed first; the test of copies passed before too. Passed: `go test -race` on both anchor packages (3 times), the anchor check of the CLI, the architecture and docs tests, `golangci-lint` on both anchor packages, `make test-postgres`. Not run: `make test-ha`, e2e.
+
+## 2026-12-25 — A panic in a background job does not end the server (145.14)
+
+- **Fixed (server):** a panic in the audit anchor, the clean-up of run output, finished work, fact history or sessions, or in the delivery of agent commands from the database ended the whole process. Now it is logged with its stack and counted, and the job runs again at its next interval, as after any other failure. The listener for new agent commands starts again after one poll interval; the delivery is not ready until a poll works.
+- **Nothing stays held:** each pass has a context of its own that ends with it, so a transaction or a result set left open by a panic gives its locks and connection back (SQLite has only one). The lease of the clean-up of finished work is released.
+- **One bad row stops less:** a workspace whose anchor panics leaves the other workspaces theirs, and a kind of finished work the other kinds. The anchor lag keeps growing.
+- **Metric (added):** `machinarchy_job_panics_total{job}`. The log has the type of a panic, never its value, which can quote a row or a secret; the runtime's own errors are shown in full.
+- **Known, not changed:** some loops can still end the process with a panic: the registration and queue gauges of the agent gateway (`watch` in `internal/agentgateway/delivery.go`), and the event dispatch, clean-up and repeated scan of the Control Manager.
+- **Affects:** `internal/platform/telemetry/panics.go`, `internal/jobs/`, `internal/delivery/database/`, `internal/bootstrap/agents.go`, `internal/testutil/jobtest/`, `docs/operator/observability.md`.
+- **Checks:** the new tests ended the test process first. Passed: `go test -race` on the jobs, delivery, telemetry, bootstrap, agent gateway, gRPC and architecture tests, the new tests 15 times with race, `go test ./docs/...`, `golangci-lint` on `internal/`. Not run: `make test-postgres`, `make test-ha`, e2e.
+
 ## 2026-12-25 — The unused password-reset methods are gone
 
 - **Removed (145.17):** `SaveUserResetToken` and `UpdateUserPassword` of the user store. Nothing called them, and the first would have stored a token as given. Changing a password works as before: it has its own code. The columns `reset_token` and `reset_token_expires` stay (no migration).

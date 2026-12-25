@@ -36,6 +36,8 @@ type Anchorer struct {
 
 	anchors  prometheus.Counter
 	failures prometheus.Counter
+	refused  prometheus.Counter
+	panics   *telemetry.JobPanics
 	mu       sync.Mutex
 	lag      float64
 	// failingSince is when the passes began to fail without a clean one since;
@@ -55,8 +57,11 @@ func New(store auditanchor.Store, sink auditanchor.Sink, interval time.Duration,
 		anchors: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "audit_anchors_total",
 			Help: "Audit anchors acknowledged by the sink."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "audit_anchor_failures_total",
-			Help: "Audit anchor attempts that failed (sink or database)."})}
-	telemetry.MustRegister(registerer, a.anchors, a.failures, prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Help: "Audit anchor attempts that failed (sink or database)."}),
+		refused: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "audit_anchor_refused_total",
+			Help: "Failed audit anchor attempts that the sink refused for good (4xx except 408 and 429)."}),
+		panics: telemetry.NewJobPanics(registerer, logger, "audit-anchor")}
+	telemetry.MustRegister(registerer, a.anchors, a.failures, a.refused, prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Namespace: "machinarchy", Name: "audit_anchor_lag_seconds",
 		Help: "Age of the oldest audit head the sink has not acknowledged (0 when all are anchored)."}, func() float64 {
 		a.mu.Lock()
@@ -79,8 +84,11 @@ func (a *Anchorer) Start(ctx context.Context) error {
 		case <-timer.C:
 		}
 		if err := a.Once(ctx); err != nil && ctx.Err() == nil {
-			a.logger.Error("audit anchor failed", "error", err)
 			delay = min(max(delay*2, poll), maxBackoff)
+			if errors.Is(err, auditanchor.ErrRefused) {
+				delay = maxBackoff
+			}
+			a.logger.Error("audit anchor failed", "error", err, "retry_in", delay)
 			continue
 		}
 		delay = poll
@@ -110,48 +118,64 @@ func (a *Anchorer) Once(ctx context.Context) error {
 }
 
 func (a *Anchorer) pass(ctx context.Context, now time.Time) (lag time.Duration, first error) {
-	heads, err := a.store.AuditHeads(ctx)
+	var heads []auditanchor.Head
+	err := a.panics.Catch(ctx, func(ctx context.Context) (err error) {
+		heads, err = a.store.AuditHeads(ctx)
+		return err
+	})
 	if err != nil {
 		a.failures.Inc()
 		return 0, fmt.Errorf("read audit heads: %w", err)
 	}
 	for _, head := range heads {
-		last, err := a.store.LastAnchor(ctx, head.WorkspaceID)
+		// A workspace that fails or panics does not keep the others from their
+		// anchors.
+		err := a.panics.Catch(ctx, func(ctx context.Context) error {
+			behind, err := a.anchor(ctx, head, now)
+			lag = max(lag, behind)
+			return err
+		})
 		if err != nil {
 			a.failures.Inc()
-			first = errors.Join(first, err)
-			continue
-		}
-		if last != nil && last.EventID == head.EventID && last.Hash == head.Hash {
-			continue
-		}
-		since := time.Duration(0)
-		prev := ""
-		switch {
-		case last != nil:
-			since, prev = now.Sub(last.AnchoredAt), last.AnchorHash
-		case !head.FirstEventAt.IsZero():
-			since = max(0, now.Sub(head.FirstEventAt))
-		}
-		if last != nil && since < a.interval && last.CheckpointHash == head.CheckpointHash {
-			continue // changed, but inside the interval; the lag gauge stays 0 until it is overdue
-		}
-		record := auditanchor.NewRecord(head.WorkspaceID, head.EventID, head.Hash, head.Events, head.CheckpointHash, prev, now)
-		if err := a.sink.Write(ctx, record); err != nil {
-			a.failures.Inc()
+			if errors.Is(err, auditanchor.ErrRefused) {
+				a.refused.Inc()
+			}
 			first = errors.Join(first, fmt.Errorf("workspace %d: %w", head.WorkspaceID, err))
-			lag = max(lag, since)
-			continue
 		}
-		if err := a.store.SaveAnchor(ctx, record, now); err != nil {
-			a.failures.Inc()
-			first = errors.Join(first, err)
-			lag = max(lag, since)
-			continue
-		}
-		a.anchors.Inc()
 	}
 	return lag, first
+}
+
+// anchor writes one workspace's head when it is due. When that fails, behind is
+// the age of what the sink has not acknowledged.
+func (a *Anchorer) anchor(ctx context.Context, head auditanchor.Head, now time.Time) (behind time.Duration, err error) {
+	last, err := a.store.LastAnchor(ctx, head.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if last != nil && last.EventID == head.EventID && last.Hash == head.Hash {
+		return 0, nil
+	}
+	since := time.Duration(0)
+	prev := ""
+	switch {
+	case last != nil:
+		since, prev = now.Sub(last.AnchoredAt), last.AnchorHash
+	case !head.FirstEventAt.IsZero():
+		since = max(0, now.Sub(head.FirstEventAt))
+	}
+	if last != nil && since < a.interval && last.CheckpointHash == head.CheckpointHash {
+		return 0, nil // changed, but inside the interval; the lag gauge stays 0 until it is overdue
+	}
+	record := auditanchor.NewRecord(head.WorkspaceID, head.EventID, head.Hash, head.Events, head.CheckpointHash, prev, now)
+	if err := a.sink.Write(ctx, record); err != nil {
+		return since, err
+	}
+	if err := a.store.SaveAnchor(ctx, record, now); err != nil {
+		return since, err
+	}
+	a.anchors.Inc()
+	return 0, nil
 }
 
 // Guard refuses audit prunes while anchors are stale (MACHINARCHY_AUDIT_ANCHOR_REQUIRED).
