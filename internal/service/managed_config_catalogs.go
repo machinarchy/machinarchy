@@ -275,7 +275,15 @@ func (s *ConfigCatalogService) keepCatalog(ctx context.Context, catalog *resourc
 		_, err := s.catalogs.RecordConfigCatalogResult(ctx, catalog.AgentID, catalog.OperationID, false, resource.CatalogUnanswered)
 		return true, err
 	}
-	command, err := catalogCommand(resource.AgentCommandCatalogInstall, catalog.AgentID, catalog.Envelope, now, installExpiry(now, catalog.ExpiresAt))
+	signed, err := s.catalogs.GetConfigCatalog(ctx, catalog.WorkspaceID, catalog.AssignmentID, catalog.HostID)
+	if errors.Is(err, resource.ErrConfigCatalogNotFound) {
+		return true, nil // the assignment is gone, and its catalogs with it
+	}
+	if err != nil {
+		return true, err
+	}
+	// A revision another replica signed meanwhile is a conflict below.
+	command, err := catalogCommand(resource.AgentCommandCatalogInstall, catalog.AgentID, signed.Envelope, now, installExpiry(now, catalog.ExpiresAt))
 	if err != nil {
 		return true, err
 	}
@@ -303,7 +311,7 @@ func (s *ConfigCatalogService) issueCatalog(ctx context.Context, assignment *res
 	window := min(time.Duration(assignment.LocalWindowSeconds)*time.Second, resource.MaxLocalWindow)
 	interval := min(time.Duration(assignment.LocalIntervalSeconds)*time.Second, resource.MaxLocalInterval)
 	intervalSeconds := int(interval / time.Second)
-	previous, err := s.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, hostID)
+	previous, err := s.catalogs.GetConfigCatalogState(ctx, assignment.WorkspaceID, assignment.ID, hostID)
 	switch {
 	case errors.Is(err, resource.ErrConfigCatalogNotFound):
 		previous = nil

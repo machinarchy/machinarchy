@@ -101,7 +101,11 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 		if err != nil || len(list) != 2 {
 			t.Fatalf("catalogs = %d, %v", len(list), err)
 		}
-		catalog := openCatalog(t, key, &list[0])
+		signed, err := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		catalog := openCatalog(t, key, signed)
 		if catalog.Revision != 1 || catalog.AgentID != "agent-1" || catalog.AssignmentID != string(assignment.ID) || catalog.HostID != string(list[0].HostID) ||
 			catalog.Interval() != 15*time.Minute || !catalog.ExpiresAt.Equal(now.Add(time.Hour)) || !catalog.IssuedAt.Equal(now) {
 			t.Fatalf("catalog = %+v", catalog)

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Looking at local runs reads only what it shows (145.34)
+
+- **Changed (server):** the drift view of an assignment, which the web UI and the CLI show, reads the newest local run of each host and the number of dropped results. It read all runs of all hosts (up to 20 each) with all their items. The list of catalogs no longer reads the signed catalogs; one is read only when it is sent again. The view is the same.
+- **Measured:** 500 hosts with 20 runs each, on a busy computer, one look, before and after. With 10 items: 43 MB and 0.22 to 0.42 s, now 2 MB and 0.15 to 0.38 s on SQLite; 44 MB and 0.6 to 1.0 s, now 2 MB and about 0.1 s on PostgreSQL 16. With 100 items: 311 MB and 1.5 to 5.3 s, now 13 MB and about 0.28 s on SQLite; 312 MB and 4.5 to 7.2 s, now 13 MB and 0.13 to 0.31 s on PostgreSQL.
+- **Known limit:** the database still visits every kept run to find the newest, and the drift view of one host still reads the runs of all hosts of its assignments.
+- **Affects:** `internal/store/resources/configs/config_catalogs.go`, `internal/service/managed_config_drift_view.go`, `managed_config_catalogs.go`, `internal/domain/resource/config_catalog.go`.
+- **Checks:** a new test counts the signed catalogs read and failed first (3 read, none sent). Another compares the newest runs with all runs read in order, with runs that ended at the same moment. Passed: the tests of service, domain, agent gateway and dispatch on SQLite and PostgreSQL 16, `./internal`, `./docs`, `make test-postgres`, `golangci-lint` on store, service and domain. Not run: e2e, `make test-ha`, the race detector.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.

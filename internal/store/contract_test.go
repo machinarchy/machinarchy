@@ -216,6 +216,7 @@ var contractTests = []struct {
 	{"host recheck request", testHostRecheck},
 	{"host label selectors", testHostLabelSelectors},
 	{"host resync keyset uses an index", testHostKeysPlan},
+	{"latest local runs", testLatestConfigLocalRuns},
 	{"a long history is not read whole", testHistoryPlans},
 	{"output sweep looks at a run once", testOutputSweepLooksOnce},
 	{"old outbox events go in small batches", testOutboxPruneBatches},
