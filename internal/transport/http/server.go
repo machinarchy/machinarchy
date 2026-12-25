@@ -72,7 +72,8 @@ type Server struct {
 	alive          atomic.Bool
 
 	// metricsServer serves /metrics on its own listener when configured
-	// (AUDIT S-17); /metrics is then absent from the API listener.
+	// (AUDIT S-17). The API listener serves them in development without it, and
+	// in production only when asked.
 	metricsServer *http.Server
 	metricsAddr   string
 	metricsBound  string // actual address once bound, for logs and tests
@@ -141,9 +142,12 @@ func NewServer(
 		}, dependencies...),
 	}
 	s.alive.Store(true)
-	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.MetricsListenAddr == "")
-	if cfg.MetricsListenAddr != "" {
-		s.useMetricsListener(cfg.MetricsListenAddr, cfg.PprofEnabled)
+	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.ServeMetricsOnAPI())
+	if address := cfg.MetricsAddr(); address != "" {
+		s.useMetricsListener(address, cfg.PprofEnabled)
+	} else if !cfg.ServeMetricsOnAPI() {
+		slog.Warn("/metrics is not served: it needs no sign-in, so in production it is not on the API port; set an address for it (for example :9090), or api to serve it on the API port anyway",
+			"setting", "MACHINARCHY_METRICS_LISTEN_ADDR")
 	}
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
@@ -185,8 +189,8 @@ func NewServer(
 }
 
 // registerOperationalRoutes adds the unauthenticated routes of the API
-// listener: health always, metrics unless they have their own listener, and
-// the OpenAPI spec and reference only when API docs are enabled (AUDIT S-17).
+// listener: health always, metrics when the settings put them there, and the
+// OpenAPI spec and reference only when API docs are enabled (AUDIT S-17).
 func (s *Server) registerOperationalRoutes(e *echo.Echo, apiDocs, metrics bool) {
 	e.GET("/healthz", s.liveHandler)
 	e.GET("/healthz/live", s.liveHandler)

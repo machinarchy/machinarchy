@@ -23,7 +23,7 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 | Alert | What it means | Do this first |
 |---|---|---|
-| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR`, firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
+| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR` (without it a production server does not serve `/metrics` and logs a warning at the start), firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
 | `MachinarchyNotReady` | A process answers "not ready" for 5 minutes. | [Readiness is failing](#readiness-is-failing) |
 | `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx; a database that is away counts too (503). | [The API answers 500](#the-api-answers-500) |
 | `MachinarchyReadsSlow` | A list or page takes over 250 ms (p95) for 10 minutes. | [The API is slow](#the-api-is-slow) |

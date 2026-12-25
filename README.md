@@ -249,7 +249,7 @@ files. [`.env.example`](.env.example) lists everything.
 | `MACHINARCHY_ENVIRONMENT` | `production` (default: secure cookies, explicit CORS, verified DB TLS, TLS to a configured broker) or `development`. |
 | `MACHINARCHY_DATABASE_ENGINE`, `_PATH`, `_URL` | `sqlite` (default, `./data/machinarchy.db`) or `postgres`. |
 | `MACHINARCHY_LISTEN_ADDR` | Default `:8080`. |
-| `MACHINARCHY_METRICS_LISTEN_ADDR` | Optional separate listener for `/metrics` (recommended in production). |
+| `MACHINARCHY_METRICS_LISTEN_ADDR` | Address for `/metrics`, for example `:9090`. In production `/metrics` is not served without it. |
 | `MACHINARCHY_API_DOCS_ENABLED` | `/openapi.json` and `/scalar`; on in development, off in production by default. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | Total graceful-shutdown budget, default 25s. |
 | `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |

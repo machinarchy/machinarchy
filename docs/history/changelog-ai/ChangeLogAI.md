@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — In production the API port no longer serves `/metrics` (145.25)
+
+- **Changed (server, breaking for some):** `/metrics` needs no sign-in, and without `MACHINARCHY_METRICS_LISTEN_ADDR` everybody who reached the API could read it. The API and the monolith now do not serve it in production without that setting, and the start logs a warning that names it.
+- **Added:** the value `api` keeps `/metrics` on the API port. Profiling still needs an address of its own.
+- **Unchanged:** development without the setting; servers set up with `machinarchy server init`, which have a metrics port already.
+- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, planned). The docs say so.
+- **Affects:** `internal/platform/bootconfig/`, `internal/transport/http/server.go`, settings, observability, deploy, threat model, runbook, upgrade notes, README and `.env.example`.
+- **Checks:** new tests ask for `/metrics` in six setups with several paths and methods, and failed first. Passed: `go test -race` of bootstrap, bootconfig and transport; `./internal`, `./docs`; a security review; `make lint`. Not run: e2e.
+
 ## 2026-12-25 — A panic in a background loop no longer stops the server, and no log quotes its value (145.40)
 
 - **Fixed (server):** a panic in the agent gateway's watch loop, or in the engine's loops for events, for old events and for the regular scan of all objects, ended the whole process. It is now logged with its stack, counted, and the loop goes on at its next interval. One bad event is given back with a growing delay and those behind it are handled. A panic in the first scan still stops the start with an error.

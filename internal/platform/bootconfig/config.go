@@ -37,7 +37,7 @@ func (e Environment) Validate() error {
 // Config holds the overall application configuration, including server settings, database configuration, and other operational parameters.
 type Config struct {
 	ListenAddr        string
-	MetricsListenAddr string // when set, /metrics is served only here, not on ListenAddr
+	MetricsListenAddr string // address of the metrics listener, MetricsOnAPIPort or empty; read it through MetricsAddr and ServeMetricsOnAPI
 	APIDocsEnabled    bool   // serve /openapi.json and /scalar
 	PprofEnabled      bool   // serve /debug/pprof/ on MetricsListenAddr only (MACHINARCHY_PPROF_ENABLED)
 	Environment       Environment
@@ -173,8 +173,8 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 
 	// Operational endpoints on the public listener (AUDIT S-17). The API
 	// reference loads a third-party script and the spec maps every route, so
-	// both are off in production unless enabled. Metrics can move to their own
-	// listener so the API port exposes nothing unauthenticated but health.
+	// both are off in production unless enabled. In production the API port
+	// serves no metrics either, unless MACHINARCHY_METRICS_LISTEN_ADDR says so.
 	apiDocsDefault := "false"
 	if cfg.Environment == Development {
 		apiDocsDefault = "true"
@@ -185,8 +185,8 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 	cfg.APIDocsEnabled = apiDocsEnabled
 	cfg.MetricsListenAddr = get("MACHINARCHY_METRICS_LISTEN_ADDR", "")
-	if cfg.MetricsListenAddr != "" {
-		if err := validateMetricsListenAddr(cfg.MetricsListenAddr, cfg.ListenAddr); err != nil {
+	if address := cfg.MetricsAddr(); address != "" {
+		if err := validateMetricsListenAddr(address, cfg.ListenAddr); err != nil {
 			return Config{}, err
 		}
 	}
@@ -194,8 +194,8 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED must be true or false")
 	}
-	if pprofEnabled && cfg.MetricsListenAddr == "" {
-		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED requires MACHINARCHY_METRICS_LISTEN_ADDR: profiling is never served on the API listener")
+	if pprofEnabled && cfg.MetricsAddr() == "" {
+		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED requires MACHINARCHY_METRICS_LISTEN_ADDR with an address of its own: profiling is never served on the API listener")
 	}
 	cfg.PprofEnabled = pprofEnabled
 
