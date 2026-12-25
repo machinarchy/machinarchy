@@ -21,7 +21,7 @@ import (
 func testLoginThrottleAtOnce(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	const password = "correct-horse-battery"
-	// The bursts use a slower hash than the default, so that every attempt
+	// The bursts use a slow hash, so that every attempt
 	// arrives while the first ones are still being checked.
 	hashAt := func(cost int) string {
 		t.Helper()

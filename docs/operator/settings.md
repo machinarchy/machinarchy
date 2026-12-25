@@ -211,7 +211,11 @@ account's owner does not:
   signing in, window after window, for as long as they keep guessing. Someone
   behind the owner's own network address shares the owner's counts.
 - **Unknown accounts** count exactly like real ones, and cost the same bcrypt
-  time, so neither the timing nor the throttle reveals which usernames exist.
+  time, as do locked accounts and those with an older hash, so neither the
+  timing nor the throttle reveals which usernames exist.
+- **Password hashes** use bcrypt with cost 12. One sign-in, right or wrong,
+  takes about 0.2 s of one CPU, and 0.5 s on half a CPU. An account from before
+  cost 12 gets a new hash at its next sign-in, which takes that time once more.
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
   login. These attempts have their own delay, which failed logins from any
   network do not set; the account limit holds for them too.

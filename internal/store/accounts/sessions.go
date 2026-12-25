@@ -187,6 +187,19 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int, reason strin
 	return revoked, nil
 }
 
+// RenewPasswordHash implements domain.UserStore. The old hash is part of the
+// condition, so a password changed since the sign-in began is never undone.
+func (s *Store) RenewPasswordHash(ctx context.Context, userID int, oldHash, newHash string) error {
+	if userID <= 0 || oldHash == "" || newHash == "" {
+		return fmt.Errorf("%w: user and password hashes are required", domain.ErrInvalidInput)
+	}
+	if _, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`),
+		newHash, userID, oldHash); err != nil {
+		return fmt.Errorf("renew password hash: %w", err)
+	}
+	return nil
+}
+
 // ChangePassword implements domain.SessionStore.
 func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash string, revokeTokens bool, now time.Time) (domain.PasswordChange, error) {
 	var none domain.PasswordChange

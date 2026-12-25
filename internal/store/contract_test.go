@@ -237,6 +237,7 @@ var contractTests = []struct {
 	{"a deleted plan is not applied", testApplyOfADeletedPlan},
 	{"old work is found by an index", testWorkRetentionPlans},
 	{"audit records intents and outcomes", testAuditScope},
+	{"a password hash is renewed", testRenewPasswordHash},
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
 	{"member removal", testMemberRemoval},

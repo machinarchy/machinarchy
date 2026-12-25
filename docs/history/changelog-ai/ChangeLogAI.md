@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Password hashes are harder to guess (145.18)
+
+- **Changed (server):** new passwords are hashed with bcrypt cost 12, not 10. An account with an older hash gets a new one at its next sign-in; its sessions stay, and a password changed at the same moment is not undone. If the new hash cannot be stored, the sign-in still works and a warning is logged.
+- **Fixed (server):** a refused password always costs the work of one comparison at cost 12: for an unknown name, an older hash, and a locked account, which was refused at once before and could be told apart by the time.
+- **Measured** on one CPU of a container (Intel i7-9750H, 2.6 GHz), median of 15 comparisons: cost 10 61 ms, cost 11 114 ms, cost 12 221 ms; on half a CPU 110, 220 and 528 ms. Other work ran on the machine at the time.
+- **Affects:** `internal/service/` (sign-up, sign-in, password change, first owner, invitations), `internal/store/accounts/`, settings, upgrade notes, ADR-115.
+- **Checks:** counted work and time of a refusal are equal for an unknown name, a locked account and hashes of cost 4 to 12; without the extra work both tests fail. `make test-postgres` for `./internal/store/...` with race on both engines, pass; `./internal/service` and `./internal/bootstrap` with race, pass; golangci-lint, 0 issues; documentation tests, pass. Security review by reading: no finding. Not run: a real small server, e2e, HA.
+
 ## 2026-12-25 — Agents and tokens are listed in pages, and ended tokens go away (147.8)
 
 - **Added (API, CLI):** `GET /api/v1/agents`, `/api/v1/agents/enrollment-tokens` and `/api/v1/tokens` answer 100 at a time and take `?cursor=` and `?limit=`; before, they had no limit. The CLI reads every page. An agent in the list names its host (`hostId`).

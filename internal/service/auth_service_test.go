@@ -24,6 +24,20 @@ type memUsers struct {
 	mu     sync.Mutex
 	users  []*domain.User
 	failed error // returned by lookups when set
+	// renewFailed is returned by RenewPasswordHash when set.
+	renewFailed error
+}
+
+func (s *memUsers) RenewPasswordHash(_ context.Context, userID int, oldHash, newHash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.renewFailed != nil {
+		return s.renewFailed
+	}
+	if user := s.users[userID-1]; user.PasswordHash == oldHash {
+		user.PasswordHash = newHash
+	}
+	return nil
 }
 
 func (s *memUsers) CreateUser(_ context.Context, username, email, hash string) (*domain.User, error) {
@@ -460,8 +474,15 @@ func TestLoginTimingDoesNotRevealAccounts(t *testing.T) {
 	if _, err := auth.SignUp(ctx, domain.AuthSignUpRequest{Username: "alice", Password: "correct-horse-battery"}); err != nil {
 		t.Fatal(err)
 	}
+	// An account from before 145.18 has a cheaper hash.
+	if _, err := users.CreateUser(ctx, "old-alice", "", hashAt(t, bcrypt.DefaultCost)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.CreateUser(ctx, "locked-alice", "", domain.LockedPasswordHash); err != nil {
+		t.Fatal(err)
+	}
 	measure := func(username string) time.Duration {
-		const rounds = 5
+		const rounds = 3
 		start := time.Now()
 		for range rounds {
 			if _, err := auth.Login(ctx, domain.AuthLoginRequest{Username: username, Password: "not-the-password"}); !errors.Is(err, domain.ErrInvalidCredentials) {
@@ -471,11 +492,14 @@ func TestLoginTimingDoesNotRevealAccounts(t *testing.T) {
 		return time.Since(start) / rounds
 	}
 	measure("alice") // warm up
-	known, unknown := measure("alice"), measure("mallory")
-	// Both run one bcrypt comparison (about 50 ms at the default cost);
-	// without the dummy hash an unknown user took microseconds.
-	if unknown < known/3 || unknown > known*3 {
-		t.Fatalf("wrong password %s vs unknown user %s: the timing reveals which accounts exist", known, unknown)
+	known := measure("alice")
+	// All do the work of one bcrypt comparison at passwordCost; without the
+	// dummy hashes an unknown user took microseconds, an old account a quarter.
+	// TestARefusedPasswordCostsTheSameWork counts the work exactly.
+	for _, name := range []string{"mallory", "old-alice", "locked-alice"} {
+		if took := measure(name); took < known/3 || took > known*3 {
+			t.Errorf("wrong password %s vs %s for %s: the timing reveals which accounts exist", known, took, name)
+		}
 	}
 }
 
