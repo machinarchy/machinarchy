@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, type Capacity } from "../api";
+import { api, ApiError } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
@@ -13,11 +13,9 @@ import { Spinner } from "../components/Spinner";
 import { EnvironmentName } from "../components/Where";
 import { rememberHost } from "../recent";
 import { quote } from "../run/shared";
+import { gib, used } from "../size";
 import { conditionText, explain, hostProblem, hostState, keyPending, via } from "../status";
 import { Ago } from "../components/Ago";
-
-const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
-const used = (c?: Capacity) => (c && c.totalBytes ? `${Math.round((1 - c.availableBytes / c.totalBytes) * 100)}% of ${gib(c.totalBytes)}` : undefined);
 
 export function HostDetail() {
   const { id = "" } = useParams();

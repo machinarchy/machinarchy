@@ -24,7 +24,7 @@ export function RunTargets({ operation, output }: { operation: Operation; output
             </header>
             {target.result?.explanation && <Explained explanation={target.result.explanation} />}
             {(text?.stdout || text?.stderr) && (
-              <TargetOutput host={target.spec.displayName} stdout={text.stdout} stderr={text.stderr} partial={text.truncated} />
+              <TargetOutput host={target.spec.displayName} stdout={text.stdout} stderr={text.stderr} partial={text.truncated} live={target.state === "Running"} />
             )}
             {text?.truncated && <p className="small muted">Part of the output was not kept.</p>}
             {target.outputExpired && <p className="small muted">The output is no longer kept.</p>}

@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The page of a run: hosts beside their output, what failed first (owner)
+
+A run on 50 hosts was 50 cards below each other. Now the page answers "what went wrong, and where?" without scrolling.
+
+- **Changed (web):** the hosts of a run are on the left and one output is on the right. The page opens on the first host that failed, with its cause and next step (119.2), and stays on it when more of them fail. The address keeps the chosen host, and the arrow keys go through the list. With one host there is no list.
+- **Added (web):** hosts with the same state, exit code, reason and output are one row ("47 hosts, Done"), what failed first; the row opens to its hosts (134.1). On from 9 hosts; **Group same results** turns it on and off.
+- **Added (web):** the details of a host (`system.facts`) are a table, with the JSON folded away. **The exact command** shows each argument and the limits of the run. While a host prints, the newest lines stay in view until somebody scrolls up, also in the Run window.
+- **Changed (web):** **Retry failed hosts** is beside **Run again**. The "What failed" banner with **Jump to error** is gone, because the page opens there. Errors are wrapped. A host without output says why. A run that waits for approval says "asked", not "started". "Retry of" and "Retried by" show short IDs.
+- **Changed (design):** a new export, version `1798216923-5d4b`, 168 screens: the six screens of a run's page are drawn from the app, and four are new.
+- **Not changed:** the API, permissions, and the Run window's list of hosts. A reader still sees no output; for a reader equal results are compared without it.
+- **Affects:** `web/src/run/RunResults.tsx`, `web/src/run/FactsTable.tsx`, `web/src/pages/RunPage.tsx`, `web/src/run/`, `web/src/styles.css`, `docs/user/web-ui.md`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** 384 web tests passed, 19 of them new (395 together with 114), and the type check. Looked at on a running server in both themes at 1280 px and at 390 px: failed, live, waiting, cancelled, a reader, one host, 50 hosts, long output. The live run and the 50 hosts had made-up answers. Not run: end-to-end tests; no Go code changed.
+
 ## 2026-12-25 — The web UI is easier for somebody new (owner)
 
 Every page was opened as a new person sees it, on a practice server with 13 hosts and on an empty one, in both themes and on a phone.

@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-25, design version `1798212443-175b`, 164 screens. New are 25: the first visit half way, in the light theme and on a phone, adding a host step by step with a key that is there or a new one, the words used here, seven pages with nothing there yet, and nine for two-factor sign-in (104.3b, 104.6, 104.7). The first visit, adding a host and the empty pages are drawn from the running app now. Commands are the ones today's CLI knows, and Rivet has one face and ten poses. The export before was `1798038828-c2e7` of 2026-12-23.
+- **Exported:** 2026-12-25, design version `1798216923-5d4b`, 168 screens. New are four: a run on 50 hosts, a run that is still going, the details of a host as a table, and a run on a phone. The page of a run (`Live`, `LiveLight`, `RunWaiting`, `RunRejected`, `RetryFailed`, `RunRetry`) is drawn from the running app now. The export before was `1798212443-175b` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -29,7 +29,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 - **A dashed chip with a CLI command** (`ConfigRevisions`, `AssignmentRO`, `PlansApplies`, `ApplyResult`, `RolloutsList`, `WorkflowsList`, `Templates`, `SchedulesRO`) stands where the app had no button when the screen was drawn. Where the app has a button now (configurations, assignments and plans: 99.4 to 99.6), keep the button.
 - `Rollout`, `Compliance`, `Workflows`, `Groups` and `HostDetail` show some buttons that the app does not have. Use them for layout and words; build a button only when a step in the plan says so.
-- **Drawn from the app.** Since 2026-12-25 the screens of the first visit (`FirstRun` and the ones beside it, `Words`), of adding a host, `NotFound` and the empty pages (`RunsEmpty` and the others) are taken from the running app, so they match it. To change one, change the app, then draw it again.
+- **Drawn from the app.** Since 2026-12-25 the screens of the first visit (`FirstRun` and the ones beside it, `Words`), of adding a host, `NotFound`, the empty pages (`RunsEmpty` and the others) and the page of a run (`Live` and the nine beside it, `RunRetry` included) are taken from the running app, so they match it. To change one, change the app, then draw it again.
 - **Add a host has two forms.** The page (`AddHostSteps` and the five beside it) is for the first host and for the agent (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`, `AddHostNewKey`) is for more SSH hosts: the Hosts page's "Add host" opens it. In both, a key that is there is picked and a new one is made in the same place.
 - **Two-factor sign-in** (ADR-123): `FactorSetup`, `FactorCodes`, `SignInCode`, `SignInCodeWrong`, `SignInRecovery` and `PhoneSignInCode` are for 104.6; `FactorConfirm` and `FactorNeeded` for 104.7; `OnlyOwner` for 104.3b. The picture to scan, the key and the codes are samples. `Account` and `Members` show where the state is seen.
 - **The frame of every screen is partly ahead of the app.** The app has the one menu and the one-row top bar without tabs (126.3, ADR-113: `SidebarNew` with its four small pictures, `TopBar`), and the environment menu (126.4: `EnvMenu`, without "Add an environment" until 127.4). The search window before anything is typed (126.5) and the phone form (126.6) are built too.
@@ -152,16 +152,20 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 |---|---|---|---|
 | Runs | [Runs.png](screens/Runs.png) | [Runs.dc.html](source/Runs.dc.html) | 1280×1040 |
 | Runs, nothing yet | [RunsEmpty.png](screens/RunsEmpty.png) | [RunsEmpty.dc.html](source/RunsEmpty.dc.html) | 1280×1040 |
-| A run, one host failed | [Live.png](screens/Live.png) | [Live.dc.html](source/Live.dc.html) | 1280×1040 |
-| A run, Day shift | [LiveLight.png](screens/LiveLight.png) | [LiveLight.dc.html](source/LiveLight.dc.html) | 1280×1040 |
-| Waiting for approval | [RunWaiting.png](screens/RunWaiting.png) | [RunWaiting.dc.html](source/RunWaiting.dc.html) | 1280×1040 |
-| Rejected or expired | [RunRejected.png](screens/RunRejected.png) | [RunRejected.dc.html](source/RunRejected.dc.html) | 1280×1040 |
-| Retry failed hosts | [RetryFailed.png](screens/RetryFailed.png) | [RetryFailed.dc.html](source/RetryFailed.dc.html) | 1280×1040 |
-| A retry, and output limits | [RunRetry.png](screens/RunRetry.png) | [RunRetry.dc.html](source/RunRetry.dc.html) | 1280×1040 |
 | Approvals, every kind | [ApprovalsAll.png](screens/ApprovalsAll.png) | [ApprovalsAll.dc.html](source/ApprovalsAll.dc.html) | 1280×1780 |
 | Approvals, Day shift | [Approvals.png](screens/Approvals.png) | [Approvals.dc.html](source/Approvals.dc.html) | 1280×1040 |
 | Approvals, nothing waiting | [ApprovalsEmpty.png](screens/ApprovalsEmpty.png) | [ApprovalsEmpty.dc.html](source/ApprovalsEmpty.dc.html) | 1280×1040 |
 | Approve on a phone | [PhoneApprove.png](screens/PhoneApprove.png) | [PhoneApprove.dc.html](source/PhoneApprove.dc.html) | 390×844 |
+| One host failed: it opens on it | [Live.png](screens/Live.png) | [Live.dc.html](source/Live.dc.html) | 1280×1040 |
+| 50 hosts: the same results are one row | [LiveMany.png](screens/LiveMany.png) | [LiveMany.dc.html](source/LiveMany.dc.html) | 1280×1040 |
+| Still running | [LiveGoing.png](screens/LiveGoing.png) | [LiveGoing.dc.html](source/LiveGoing.dc.html) | 1280×1040 |
+| The details of a host | [LiveFacts.png](screens/LiveFacts.png) | [LiveFacts.dc.html](source/LiveFacts.dc.html) | 1280×1040 |
+| One host failed, Day shift | [LiveLight.png](screens/LiveLight.png) | [LiveLight.dc.html](source/LiveLight.dc.html) | 1280×1040 |
+| On a phone | [PhoneRunPage.png](screens/PhoneRunPage.png) | [PhoneRunPage.dc.html](source/PhoneRunPage.dc.html) | 390×998 |
+| Waiting for approval | [RunWaiting.png](screens/RunWaiting.png) | [RunWaiting.dc.html](source/RunWaiting.dc.html) | 1280×1040 |
+| Rejected, or nobody decided | [RunRejected.png](screens/RunRejected.png) | [RunRejected.dc.html](source/RunRejected.dc.html) | 1280×1040 |
+| Retry failed hosts | [RetryFailed.png](screens/RetryFailed.png) | [RetryFailed.dc.html](source/RetryFailed.dc.html) | 1280×1040 |
+| A retry, and output that was cut | [RunRetry.png](screens/RunRetry.png) | [RunRetry.dc.html](source/RunRetry.dc.html) | 1280×1040 |
 
 ### Automation
 

@@ -37,6 +37,9 @@ const look = (states: Record<string, StateLook>, state: string): StateLook => st
 export const targetLook = (state: string) => look(targetStates, state);
 export const runLook = (state: string) => look(runStates, state);
 
+/** One host did not get to a good end. */
+export const runFailed = (state: string) => ["Failed", "TimedOut", "Interrupted", "Lost"].includes(state);
+
 /** The run has not ended yet. */
 export const runActive = (state: string) => ["PendingApproval", "Queued", "Running", "CancelRequested"].includes(state);
 

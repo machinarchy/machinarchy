@@ -280,6 +280,35 @@ strong.ink { font-weight: 600; }
 .crumbs { margin: 0; }
 .crumbs a { color: var(--ink-muted); }
 .page-head .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+/* A run: the hosts on the left, what the chosen one answered on the right. */
+.results { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.results-list { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow: auto; }
+.results-list > header { position: sticky; top: 0; z-index: 1; background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); }
+.results-list h2, .answer h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.results-list ul { list-style: none; margin: 0; padding: 0; }
+.result-row { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px var(--space-3); border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.result-row:hover { background: var(--surface-raised); }
+.result-row:focus-visible { outline-offset: -2px; }
+.result-row[aria-current="true"] { background: var(--select-soft); box-shadow: inset 3px 0 0 var(--select); }
+.result-row strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.one-line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer { scroll-margin-top: 72px; }
+.answer h2 a { color: var(--ink); text-decoration: none; }
+.answer h2 a:hover { text-decoration: underline; }
+.answer h2.mono { font-weight: 500; }
+.answer pre { max-height: max(280px, calc(100vh - 300px)); }
+/* The errors below a long output are in view too. */
+.answer pre:not(:last-child) { max-height: 220px; }
+/* Errors are sentences, output is often a table: only the first are wrapped. */
+.answer pre.stderr { white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer .facts { border-top: 1px solid var(--line); grid-template-columns: 1fr; gap: 0; padding: var(--space-1) 0; }
+.answer .facts > div { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-3); padding: 6px var(--space-3); }
+.answer .facts dd { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.same { border-top: 1px solid var(--line); }
+.same > summary { padding: var(--space-2) var(--space-3); }
+.same > p { padding: 0 var(--space-3) var(--space-3); }
+.same > p span { display: inline-block; max-width: 100%; margin-right: 1ch; overflow-wrap: anywhere; }
+.what-ran .command { margin: var(--space-2) 0 var(--space-1); }
 .result-bar { display: flex; gap: 2px; height: 4px; }
 .result-bar .seg { flex: 1; border-radius: 2px; background: var(--line-strong); }
 .result-bar .seg.ok { background: var(--ok); }
@@ -467,6 +496,10 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   /* What a run is, how it ended and when; the rest is on its page. */
   .runs-table .run-title { max-width: 140px; }
   .page-head.welcome { flex-wrap: nowrap; }
+  .results { grid-template-columns: 1fr; }
+  .results-list { position: static; max-height: 46vh; }
+  .answer pre { max-height: 60vh; }
+  .answer .facts > div { grid-template-columns: 96px 1fr; }
   .words > header, .words dl > div { padding-inline: var(--space-4); }
   .words dl > div { grid-template-columns: 1fr; }
   .words dt:not(:has(svg)) { padding-left: 0; }
@@ -520,7 +553,7 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-.retry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.retry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .fingerprint { display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; font-size: 13px; }
 .fingerprint mark { background: var(--select-soft); color: var(--ink); font-weight: 600; }
 .first-success { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
