@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — `machinarchy completion install` (114.3)
+
+- **Added (CLI):** turns Tab on for bash, zsh and fish, as specified (D18): it finds the shell, shows the one file it will write and asks. It never changes a startup file; for zsh it prints the lines that are missing. Before, `completion install` printed help and ended with exit code 0. `login` and `--help` now name it.
+- **Changed (CLI):** an unknown word after `completion` is an error (exit code 2).
+- **Differs from the specification, which is updated:** for zsh only a folder inside the home folder is used, because a person can own Homebrew's shared folder as well. The `fpath` is read from the exported `FPATH` only: ADR-120 allows the CLI to start `git` and `docker` and nothing else. Without it the file goes to `~/.zsh/completions` and the lines are printed.
+- **Affects:** `internal/cli/completioninstall*.go` (new), `internal/cli/root.go`, `help.go`, `msg/msg.go`, `docs/user/`, `docs/reference/cli-spec/02-commands.md`.
+- **Checks:** C-08 and C-09 are tests now; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`, `go vet` for Windows. Tried by hand in a temporary home folder: install and Tab in zsh; the file only for bash. Not run: fish, and bash with its package.
+
 ## 2026-12-25 — Home shows the real role and a held run (114.2)
 
 - **Fixed (CLI):** `machinarchy` alone called everyone who signed in with a password "(owner)". It now shows the role the server reports, also in `-o json`, whose fields are unchanged; an older server that reports none gets no role instead of a guess.

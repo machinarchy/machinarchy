@@ -386,7 +386,7 @@ func TestLoginShowsTheCompletionHintOnce(t *testing.T) {
 	args := []string{"login", server.URL, "--name", "lab", "--email", testEmail, "--no-stay-signed-in"}
 
 	first := runAuth(t, authRun{terminal: true, config: path, secrets: []string{testPassword}}, args...)
-	if first.code != 0 || !strings.Contains(first.stderr, "machinarchy completion --help") {
+	if first.code != 0 || !strings.Contains(first.stderr, "machinarchy completion install") {
 		t.Fatalf("first login = %+v", first)
 	}
 	if strings.Contains(first.stdout, "completion") {

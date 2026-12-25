@@ -93,31 +93,17 @@ To check who built the file as well, see [Install the CLI](../../README.md#insta
 ## 2. Turn on Tab
 
 With Tab you type a few letters and the CLI finishes the command, host name or
-tag. Set it up once for your shell.
-
-**zsh** (the default on a Mac):
+tag. Set it up once for zsh, bash or fish:
 
 ```sh
-cat >> ~/.zshrc <<'EOF'
-autoload -Uz compinit && compinit
-source <(machinarchy completion zsh)
-EOF
+machinarchy completion install
 ```
 
-If you use Oh My Zsh, leave out the `autoload` line: it does that for you.
-
-**bash** (needs the `bash-completion` package):
-
-```sh
-echo 'source <(machinarchy completion bash)' >> ~/.bashrc
-```
-
-**fish**:
-
-```sh
-mkdir -p ~/.config/fish/completions
-machinarchy completion fish > ~/.config/fish/completions/machinarchy.fish
-```
+It finds your shell, shows the one file it will write and asks. It never changes
+`~/.zshrc` or another startup file. For zsh it
+prints two lines to add there yourself, if they are not there yet. bash also needs the
+package `bash-completion`, version 2; the bash that comes with macOS is too old
+for it.
 
 **PowerShell**:
 

@@ -39,7 +39,7 @@ func TestHelpLayout(t *testing.T) {
 	root := execute(t, nil, "", "--help")
 	last := -1
 	for _, title := range []string{"Get started:", "Everyday:", "Account:", "Advanced:", "Flags:",
-		"Run 'machinarchy COMMAND --help' for details.", "Tab completion: machinarchy completion --help", "Examples:"} {
+		"Run 'machinarchy COMMAND --help' for details.", "Tab completion: machinarchy completion install", "Examples:"} {
 		at := strings.Index(root.stdout, title)
 		if at <= last {
 			t.Fatalf("%q is missing or out of order in the root help:\n%s", title, root.stdout)

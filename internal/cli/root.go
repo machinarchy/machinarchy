@@ -197,12 +197,23 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 		}
 	}
 
-	normalizeGroupCommands(root)
-	root.SetUsageTemplate(usageTemplate)
 	if root.HasSubCommands() && groupIDs["advanced"] {
 		root.SetHelpCommandGroupID("advanced")
 		root.SetCompletionCommandGroupID("advanced")
 	}
+	// Cobra adds its completion command when a command runs; it is added here
+	// so that install belongs to it and an unknown shell is an error.
+	root.InitDefaultCompletionCmd()
+	for _, child := range root.Commands() {
+		if child.Name() == "completion" {
+			child.AddCommand(newCompletionInstallCommand(factory))
+			child.Short = "Turn on Tab, or print the completion script of a shell"
+			child.Long = "Tab finishes commands, flags, host names, tags and more. `install` sets it up for bash, zsh and fish;\n" +
+				"the other commands print the script of one shell."
+		}
+	}
+	normalizeGroupCommands(root)
+	root.SetUsageTemplate(usageTemplate)
 
 	return root, factory
 }
