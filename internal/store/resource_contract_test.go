@@ -1146,10 +1146,20 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 			found = &listed[i]
 		}
 	}
-	if found == nil || found.HostID != first || found.Launch.PID != 4242 || found.Live.Polls != 3 ||
-		string(found.Live.Stdout.Head) != "hello\nworld" || found.AccessProfileRevision != profileRevision.Revision {
+	if found == nil || found.HostID != first || found.Launch.PID != 4242 || found.Unreadable || found.Live.Polls != 0 || found.AccessProfileRevision != profileRevision.Revision {
 		t.Fatalf("listed detached target = %+v", found)
 	}
+	progress, err := detached.GetTargetLive(ctx, workspaceID, op.ID, first)
+	if err != nil || progress.Polls != 3 || string(progress.Stdout.Head) != "hello\nworld" {
+		t.Fatalf("progress = %+v, %v", progress, err)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID+1, op.ID, first); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("progress read from another workspace = %v", err)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID, op.ID, second); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("progress of a target that is not running = %v", err)
+	}
+	testUnreadableDetached(t, f, detached, workspaceID, op.ID, first, handle, live)
 	var stored string
 	if err := f.stores.DB.QueryRowContext(ctx, f.pick(`SELECT live FROM operation_targets WHERE host_id = ?`, `SELECT live FROM operation_targets WHERE host_id = $1`), string(first)).Scan(&stored); err != nil {
 		t.Fatal(err)
@@ -1191,6 +1201,52 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 	}
 	if err := detached.UpdateTargetLive(ctx, workspaceID, op.ID, first, live); !errors.Is(err, resource.ErrOperationFinished) {
 		t.Fatalf("progress for a terminal target = %v", err)
+	}
+}
+
+// testUnreadableDetached spoils the stored progress and then the handle of a
+// running target, and puts both back.
+func testUnreadableDetached(t *testing.T, f *fixture, detached resource.DetachedTargetRepository, workspaceID domain.WorkspaceID, opID, hostID resource.ID,
+	handle resource.LaunchHandle, live resource.LiveOutput) {
+	t.Helper()
+	ctx := context.Background()
+	spoil := func(column, value string) {
+		t.Helper()
+		if _, err := f.stores.DB.ExecContext(ctx, f.pick(`UPDATE operation_targets SET `+column+` = ? WHERE operation_id = ? AND host_id = ?`,
+			`UPDATE operation_targets SET `+column+` = $1 WHERE operation_id = $2 AND host_id = $3`), value, string(opID), string(hostID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() resource.DetachedTarget {
+		t.Helper()
+		targets, err := detached.ListDetachedTargets(ctx, 100)
+		if err != nil {
+			t.Fatalf("one unreadable target stops the list: %v", err)
+		}
+		for _, target := range targets {
+			if target.OperationID == opID && target.HostID == hostID {
+				return target
+			}
+		}
+		t.Fatal("the unreadable target is not listed")
+		return resource.DetachedTarget{}
+	}
+	spoil("live", "spoiled-content")
+	if target := listed(); target.Unreadable || !target.Launch.Deadline.Equal(handle.Deadline) {
+		t.Fatalf("a listing opens no progress: %+v", target)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID, opID, hostID); !errors.Is(err, resource.ErrTargetUnreadable) || strings.Contains(err.Error(), "spoiled") {
+		t.Fatalf("unreadable progress = %v", err)
+	}
+	spoil("launch", `{"pid": "spoiled-content"}`)
+	if target := listed(); !target.Unreadable || target.Launch.LaunchedAt.IsZero() || target.Launch.Deadline.Sub(target.Launch.LaunchedAt) != resource.MaxDetachedTimeoutSeconds*time.Second {
+		t.Fatalf("target with an unreadable handle = %+v", target)
+	}
+	if err := detached.RecordTargetLaunch(ctx, workspaceID, opID, hostID, handle); err != nil {
+		t.Fatal(err)
+	}
+	if err := detached.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
 	}
 }
 

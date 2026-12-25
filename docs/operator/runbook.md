@@ -86,6 +86,7 @@ before running the command again.
 |---|---|
 | `supervisor_lost` | The host rebooted, the OOM killer took the supervisor, or someone stopped its unit (`machinarchy-OPERATION-HOST`) |
 | `unreachable` / `unreachable_during_cancel` | The controller could not reach the host past the deadline plus 5 minutes, or for 5 minutes after a cancel. Check `polls_total{outcome="unreachable"}` and the host's `Ready` condition. A Host whose spec changed during the run (endpoint, trusted keys) also ends here |
+| `outcome_unknown` | What the controller stored of the run could not be decrypted or decoded, so it ended at its deadline plus 5 minutes. The log says `detached run cannot be read` with the run and the host, and `polls_total{outcome="unreadable"}` counts it. Check that no encryption key was removed too early |
 | `state_missing` | The target's directory under the state root was removed |
 
 For a detached target that failed to start:

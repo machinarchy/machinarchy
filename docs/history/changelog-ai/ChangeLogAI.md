@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — One detached run that cannot be read does not stop the others (145.10)
+
+- **Fixed:** when the stored progress or launch handle of one detached run could not be decrypted or decoded, no detached run on the server was polled any more. Now only that run waits. It ends as Lost with `outcome_unknown` at its deadline plus 5 minutes, like a run whose host cannot be reached, and its Operation can finish. The unreadable value is replaced at that moment, not before, and only if a new one can be stored. The time limit is stored in the handle, so a run whose handle is unreadable ends 24 hours after its Operation started, the longest a run may take.
+- **Changed:** the kept output of a detached run is opened only when the run is due. It was opened for every running target each second.
+- **Shown:** the log names the run and the host, never the content; `polls_total{outcome="unreadable"}` counts each try.
+- **Known, not changed:** until such a run ends, reading its Operation still fails, so it cannot be cancelled.
+- **Affects:** `internal/store/resources/operations/operation_detached.go`, `internal/dispatch/ssh/poller.go`, `poller_progress.go` (new), `internal/domain/resource/`, `internal/dispatch/core/metrics.go`, `docs/operator/observability.md`, `docs/operator/runbook.md`.
+- **Checks:** the new end-to-end test failed first for both values. Passed: `go test -race` on `internal/dispatch/...` and `internal/domain/resource`, a test with 500 running targets of which 3 are due, `make test-postgres`, `golangci-lint` on the changed packages, `go test ./docs/... ./internal`. Not run: e2e, `make test-ha`.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.

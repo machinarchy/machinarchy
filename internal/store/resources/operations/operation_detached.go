@@ -114,7 +114,7 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 		return nil, fmt.Errorf("%w: limit must be 1..10000", resource.ErrInvalidResource)
 	}
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT o.workspace_id, t.operation_id, t.host_id, t.host_generation,
-		t.access_profile_id, t.access_profile_revision, o.state, t.launch, t.live
+		t.access_profile_id, t.access_profile_revision, o.state, o.created_at, o.started_at, t.launch
 		FROM operation_targets t JOIN operations o ON o.id = t.operation_id
 		WHERE t.state = ? AND t.launch <> '' AND t.dispatch_lease_ns <= ? AND o.state IN (?, ?)
 		ORDER BY t.operation_id, t.host_id LIMIT ?`),
@@ -126,19 +126,16 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 	var targets []resource.DetachedTarget
 	for rows.Next() {
 		var target resource.DetachedTarget
-		var operationID, hostID, profileID, state, launchText, liveText string
+		var operationID, hostID, profileID, state, created, launchText string
+		var started sql.NullString
 		if err := rows.Scan(&target.WorkspaceID, &operationID, &hostID, &target.HostGeneration, &profileID,
-			&target.AccessProfileRevision, &state, &launchText, &liveText); err != nil {
+			&target.AccessProfileRevision, &state, &created, &started, &launchText); err != nil {
 			return nil, fmt.Errorf("scan detached Operation target: %w", err)
 		}
-		launch, live, err := s.decodeDetached(ctx, target.WorkspaceID, operationID, hostID, launchText, liveText)
-		if err != nil {
-			return nil, err
-		}
 		target.OperationID, target.HostID, target.AccessProfileID = resource.ID(operationID), resource.ID(hostID), resource.ID(profileID)
-		target.OperationState, target.Launch = resource.OperationState(state), *launch
-		if live != nil {
-			target.Live = *live
+		target.OperationState = resource.OperationState(state)
+		if json.Unmarshal([]byte(launchText), &target.Launch) != nil || target.Launch.LaunchedAt.IsZero() || target.Launch.Deadline.IsZero() {
+			target.Unreadable, target.Launch = true, lostLaunch(created, started)
 		}
 		targets = append(targets, target)
 	}
@@ -146,6 +143,54 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 		return nil, fmt.Errorf("iterate detached Operation targets: %w", err)
 	}
 	return targets, nil
+}
+
+// lostLaunch stands in for a handle that cannot be read. Its deadline is the
+// longest a detached run may take, counted from the start of its Operation.
+func lostLaunch(created string, started sql.NullString) resource.LaunchHandle {
+	from := created
+	if started.Valid {
+		from = started.String
+	}
+	at, err := sqldialect.ParseTime(from)
+	if err != nil {
+		at = time.Unix(0, 0).UTC() // nothing says when it began: it is over
+	}
+	return resource.LaunchHandle{LaunchedAt: at, Deadline: at.Add(resource.MaxDetachedTimeoutSeconds * time.Second)}
+}
+
+// GetTargetLive implements resource.DetachedTargetRepository.
+func (s *Store) GetTargetLive(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID) (resource.LiveOutput, error) {
+	var none resource.LiveOutput
+	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil {
+		return none, fmt.Errorf("%w: workspace, Operation and host are required", resource.ErrInvalidResource)
+	}
+	var liveText string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.live FROM operation_targets t JOIN operations o ON o.id = t.operation_id
+		WHERE o.workspace_id = ? AND t.operation_id = ? AND t.host_id = ? AND t.state = ? AND o.state IN (?, ?)`),
+		workspaceID, string(operationID), string(hostID), string(resource.TargetRunning),
+		string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&liveText)
+	if errors.Is(err, sql.ErrNoRows) {
+		return none, resource.ErrOperationFinished
+	}
+	if err != nil {
+		return none, fmt.Errorf("read Operation target progress: %w", err)
+	}
+	if liveText == "" {
+		return none, nil
+	}
+	plain, err := s.cipher.Open(ctx, liveText, dataAAD(columnLive, workspaceID, string(operationID), string(hostID)))
+	if ctx.Err() != nil {
+		return none, ctx.Err()
+	}
+	if err != nil {
+		return none, fmt.Errorf("%w: %w", resource.ErrTargetUnreadable, err)
+	}
+	var live resource.LiveOutput
+	if json.Unmarshal(plain, &live) != nil {
+		return none, resource.ErrTargetUnreadable // the decoding error can quote the output
+	}
+	return live, nil
 }
 
 // finishedUnlessUpdated maps a write that matched no row to

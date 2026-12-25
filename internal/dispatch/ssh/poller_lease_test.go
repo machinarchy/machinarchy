@@ -91,7 +91,8 @@ func TestSlowPollKeepsItsHost(t *testing.T) {
 			stop() // the poll ends here
 		}}
 		sink := &core.Sink{Owner: "one", Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: core.NewMetrics(nil)}
-		p := &poller{a: &Adapter{deps: Dependencies{Hosts: hosts, Profiles: noProfiles{}, Leases: leases}, sink: sink}, now: time.Now}
+		p := &poller{a: &Adapter{deps: Dependencies{Hosts: hosts, Profiles: noProfiles{}, Leases: leases}, sink: sink,
+			detached: &countedProgress{opened: map[resource.ID]int{}}}, now: time.Now}
 		p.pollHost(ctx, host, []resource.DetachedTarget{{OperationID: "op", HostID: "host"}})
 		if takenOver {
 			t.Fatal("another poller took the host during the poll")

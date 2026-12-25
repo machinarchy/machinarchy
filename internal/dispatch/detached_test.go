@@ -82,6 +82,7 @@ type detachedEnv struct {
 	connector *hostaccess.SSHConnector
 	poll      dispatch.PollConfig
 	metrics   prometheus.Registerer
+	logger    *slog.Logger // nil discards
 	stop      func()
 	worker    *dispatch.Dispatcher
 }
@@ -229,10 +230,14 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	if e.stores.Engine() == store.EnginePostgres {
 		leases = e.stores.ResourceLeases // as in production: several workers coordinate
 	}
+	logger := e.logger
+	if logger == nil {
+		logger = testLogger()
+	}
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
 		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
-		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker, Executor: client}, 4)
+		Logger:          logger, Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker, Executor: client}, 4)
 	if err != nil {
 		e.t.Fatal(err)
 	}

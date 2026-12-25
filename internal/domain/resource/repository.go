@@ -122,8 +122,14 @@ type DetachedTargetRepository interface {
 	// UpdateTargetLive stores a Running target's progress.
 	UpdateTargetLive(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID ID, live LiveOutput) error
 	// ListDetachedTargets returns Running targets with a launch handle of
-	// active Operations whose launcher released or lost its lease.
+	// active Operations whose launcher released or lost its lease. It opens
+	// no output: Live is empty. A target whose handle cannot be read is
+	// listed as Unreadable, with the latest deadline it can have.
 	ListDetachedTargets(ctx context.Context, limit int) ([]DetachedTarget, error)
+	// GetTargetLive returns a Running target's progress, empty before the
+	// first. ErrTargetUnreadable if the stored value cannot be opened,
+	// ErrOperationFinished if the target no longer runs.
+	GetTargetLive(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID ID) (LiveOutput, error)
 }
 
 // OperationTargetReader reads one target of an Operation and the
