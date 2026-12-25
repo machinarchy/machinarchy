@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-125 is proposed: how the agent protocol gets a second version
+
+- **Proposed (147.13), not decided and not built:** the server names the protocol versions it speaks in a signed answer, and the agent picks one. Both speak the newest version and the one before it, the older one for at least 6 months. An agent that is too old gets a signed refusal that agents released today can already read, instead of "invalid request".
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-125 (new), an "Amended by" line in ADR-068, the ADR index. Nothing changed in the agent repository.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — ADR-124 is proposed: which process may open SSH credentials
 
 - **Proposed (145.3), not decided and not built:** where the API and the Control Manager run apart, host checks move to the Control Manager, and credentials are sealed with a public key whose private half only the Control Manager has. The ADR compares this with moving only the checks and with leaving it, and says for each what somebody who controls the API process can still read. The monolith gains nothing.
