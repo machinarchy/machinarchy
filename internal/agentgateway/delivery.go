@@ -253,28 +253,31 @@ func (g *Gateway) watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-heartbeat.C:
-			g.pauses.forget(time.Now())
-			if err := g.register(ctx); err != nil && ctx.Err() == nil {
+			err := g.panics.Catch(ctx, func(ctx context.Context) error {
+				g.pauses.forget(time.Now())
+				return g.register(ctx)
+			})
+			if err != nil && ctx.Err() == nil {
 				g.logger.Error("refresh the agent delivery registration", "error", err)
 			}
 		case <-stats.C:
-			g.observeQueue(ctx)
+			if err := g.panics.Catch(ctx, g.observeQueue); err != nil && ctx.Err() == nil {
+				g.logger.Warn("read the agent command queue", "error", err)
+			}
 		}
 	}
 }
 
-func (g *Gateway) observeQueue(ctx context.Context) {
+func (g *Gateway) observeQueue(ctx context.Context) error {
 	commands, acks, err := g.cfg.Commands.AgentQueueStats(ctx, time.Now().UTC())
 	if err != nil {
-		if ctx.Err() == nil {
-			g.logger.Warn("read the agent command queue", "error", err)
-		}
-		return
+		return err
 	}
 	for kind, stats := range map[string]resource.AgentQueueStats{"command": commands, "ack": acks} {
 		g.metrics.delivery.queued.WithLabelValues(g.metrics.delivery.engine, kind).Set(float64(stats.Queued))
 		g.metrics.delivery.oldest.WithLabelValues(g.metrics.delivery.engine, kind).Set(stats.Oldest.Seconds())
 	}
+	return nil
 }
 
 // ReadinessName names the gateway's readiness check.

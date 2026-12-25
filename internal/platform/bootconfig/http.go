@@ -202,15 +202,33 @@ func validateListenAddr(address string) error {
 	return nil
 }
 
+// MetricsOnAPIPort is the value of MACHINARCHY_METRICS_LISTEN_ADDR that keeps
+// /metrics on the API port, where everybody who reaches the API can read it.
+const MetricsOnAPIPort = "api"
+
+// MetricsAddr is the address of the separate metrics listener; "" for none.
+func (c Config) MetricsAddr() string {
+	if c.MetricsListenAddr == MetricsOnAPIPort {
+		return ""
+	}
+	return c.MetricsListenAddr
+}
+
+// ServeMetricsOnAPI reports whether the API port serves /metrics: when the
+// setting asks for it, and in development also when it is not set.
+func (c Config) ServeMetricsOnAPI() bool {
+	return c.MetricsListenAddr == MetricsOnAPIPort || (c.MetricsListenAddr == "" && c.Environment == Development)
+}
+
 func validateMetricsListenAddr(address, apiAddress string) error {
 	_, rawPort, err := net.SplitHostPort(address)
 	port, convErr := strconv.Atoi(rawPort)
 	if err != nil || convErr != nil || port < 1 || port > 65535 {
-		return errors.New("MACHINARCHY_METRICS_LISTEN_ADDR must be host:port with a port in 1-65535 (e.g. :9090)")
+		return errors.New("MACHINARCHY_METRICS_LISTEN_ADDR must be host:port with a port in 1-65535 (e.g. :9090), or api for the API port")
 	}
 	// apiAddress was validated before this is called.
 	if _, apiPort, err := net.SplitHostPort(apiAddress); err == nil && rawPort == apiPort {
-		return errors.New("MACHINARCHY_METRICS_LISTEN_ADDR must use a different port from MACHINARCHY_LISTEN_ADDR")
+		return errors.New("MACHINARCHY_METRICS_LISTEN_ADDR must use a different port from MACHINARCHY_LISTEN_ADDR; to serve /metrics on the API port, set it to api")
 	}
 	return nil
 }

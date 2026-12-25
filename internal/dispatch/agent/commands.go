@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime/debug"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -100,10 +99,11 @@ func (a *Adapter) RunSweep(ctx context.Context) {
 // sweepTick is one pass. A panic in it (the store) is logged and the next
 // tick tries again, rather than ending the process.
 func (a *Adapter) sweepTick(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx) // a panic may leave a transaction open
+	defer cancel()
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			a.sink.Metrics.Panics.Inc()
-			a.sink.Logger.Error("agent command sweep panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+			a.sink.Panic("agent command sweep panicked", recovered)
 		}
 	}()
 	a.settleCommands(ctx)

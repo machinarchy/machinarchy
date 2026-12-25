@@ -31,6 +31,44 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`.
 - **Checks:** passed: `make test-alerts`, and it fails on a copy of the rules with one limit changed; actionlint; `go test ./docs/...`. Not run: `zizmor` (not installed, so `make lint-workflows` stops), the job on GitHub.
 
+## 2026-12-25 — In production the API port no longer serves `/metrics` (145.25)
+
+- **Changed (server, breaking for some):** `/metrics` needs no sign-in, and without `MACHINARCHY_METRICS_LISTEN_ADDR` everybody who reached the API could read it. The API and the monolith now do not serve it in production without that setting, and the start logs a warning that names it.
+- **Added:** the value `api` keeps `/metrics` on the API port. Profiling still needs an address of its own.
+- **Unchanged:** development without the setting; servers set up with `machinarchy server init`, which have a metrics port already.
+- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, planned). The docs say so.
+- **Affects:** `internal/platform/bootconfig/`, `internal/transport/http/server.go`, settings, observability, deploy, threat model, runbook, upgrade notes, README and `.env.example`.
+- **Checks:** new tests ask for `/metrics` in six setups with several paths and methods, and failed first. Passed: `go test -race` of bootstrap, bootconfig and transport; `./internal`, `./docs`; a security review; `make lint`. Not run: e2e.
+
+## 2026-12-25 — A panic in a background loop no longer stops the server, and no log quotes its value (145.40)
+
+- **Fixed (server):** a panic in the agent gateway's watch loop, or in the engine's loops for events, for old events and for the regular scan of all objects, ended the whole process. It is now logged with its stack, counted, and the loop goes on at its next interval. One bad event is given back with a growing delay and those behind it are handled. A panic in the first scan still stops the start with an error.
+- **Fixed (server):** a scan that panics gives its lease back. A controller step that panics while it waits for its turn or takes its lease no longer ends the process.
+- **Fixed (log):** the value of a panic can quote a row or a secret. The engine, the agent command relay, the dispatchers and the Host probe logged it in full. All now log only its type, except for errors of the Go runtime itself. The handlers of HTTP and gRPC did so already.
+- **Added:** `machinarchy_job_panics_total` has the jobs `agent-gateway`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `reconcile` and `resync`.
+- **Known limits:** these goroutines still have no guard: the list of detached targets in the poller, the renewal of leases, the watch for cancelled runs, the agent signing keys, the watch of the runtime configuration.
+- **Affects:** `internal/controlmanager/`, `internal/agentgateway/`, `internal/delivery/brokered/`, `internal/dispatch/`, `internal/platform/telemetry/panics.go`, `docs/operator/observability.md`. `Engine.dispatchBatch` is split and leaves the list of functions that are too complex.
+- **Checks:** the engine's new tests failed first; those of the gateway, the relay and the dispatchers were written with the fix and not run against the old code. Passed: `go test -race` of controlmanager, agentgateway, delivery, dispatch and telemetry; `make test-ha HA_ENGINES=database`; a security review of what is logged; `make lint`. Not run: `make test-ha` with NATS and RabbitMQ, e2e.
+
+## 2026-12-25 — An unreachable database is 503 and a time limit 504, not 500 (147.6)
+
+- **Changed (API):** a database that cannot be reached answers 503 with code `database_unavailable` and `Retry-After: 5`; a request that reaches the time limit of the server or of the database answers 504 with code `timeout`. Both were 500 `internal`. The answer never quotes the database.
+- **Unchanged on purpose:** when the connection breaks while a request changes something, the answer stays 500, because the change may have been stored and the CLI and the web UI take 503 as "nothing happened".
+- **Changed (log):** a client that left is counted as 499 and is no longer logged as an error.
+- **Changed (CLI, web UI):** both explain the new codes, and say after them that a run may exist.
+- **Alerts:** the rules we ship count `5..` and need no change. An alert on exactly 500 does; the upgrade notes say so.
+- **Known limit:** the CLI commands that start runs do not yet look up the run after a `database_unavailable`.
+- **Affects:** `internal/transport/http/httperr/`, the sign-in middleware, the connector in `internal/store/postgres/postgres.go`, `internal/domain/errors.go`, `internal/cli/api/errors.go`, `web/src/run/shared.tsx`, ADR-034, `docs/api/README.md`, runbook, upgrade notes.
+- **Checks:** new tests stop the database of a running server on both engines and failed first. Passed: `go test -race` of bootstrap, transport, domain, platform, cli/api and store/postgres; all store tests on PostgreSQL 16 in two halves, after `make test-postgres` as one run reached Go's limit of 10 minutes on a busy computer; the web tests and `tsc`; `make test-alerts`; `make api-docs` changed nothing; `make lint`. Not run: e2e.
+
+## 2026-12-25 — A lease that was released and taken again no longer lets the first owner write (145.9)
+
+- **Fixed (server, PostgreSQL):** giving a lease back deletes its row, so its token starts again at 1. If replica A lost its lease, B took and released it and C then took it, C had the token of A, and A could still store its late result over the newer one. The fence now compares the owner as well as the token, and refuses a fence without an owner.
+- **No migration:** the owner was stored already. SQLite has no such leases and is unchanged.
+- **Known limit:** an owner that lost its lease and later took the same one again counts as its owner, also for a late write of its first time.
+- **Affects:** `VerifyLeaseFence` in `internal/store/resources/core/lease.go`, `LeaseFence` and `Lease.Fence` in `internal/domain/resource/coordination.go`, the engine and the Host probe, ADR-048 in the index.
+- **Checks:** a new store test takes the lease with A, B and C and failed first. Passed: `go test -race` of controlmanager, dispatch, domain, the store on SQLite and `./internal`; `make test-postgres` on PostgreSQL 16, whose first run reached Go's limit of 10 minutes on a busy computer; `make test-ha` with the database, NATS and RabbitMQ; `make lint`. Not run: e2e.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.

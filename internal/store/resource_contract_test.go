@@ -38,6 +38,7 @@ func TestManagedResourceContract(t *testing.T) {
 			t.Run("outbox retry and crash recovery", func(t *testing.T) { testOutboxRecovery(t, newFixture(t, engine)) })
 			t.Run("outbox refuses an event with an out-of-range schema version", func(t *testing.T) { testOutboxSchemaVersionRange(t, newFixture(t, engine)) })
 			t.Run("resource lease fencing", func(t *testing.T) { testResourceLease(t, newFixture(t, engine)) })
+			t.Run("stale lease holder after a release", func(t *testing.T) { testLeaseFenceAfterRelease(t, newFixture(t, engine)) })
 		})
 	}
 }
@@ -200,7 +201,7 @@ func testResourceHost(t *testing.T, f *fixture) {
 		if err != nil || !ok {
 			t.Fatalf("acquire observation lease = %v, %v", ok, err)
 		}
-		observeCtx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
+		observeCtx = resource.WithLeaseFence(ctx, lease.Fence())
 	}
 	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
 		WorkspaceID:        host.Metadata.WorkspaceID,
@@ -561,6 +562,65 @@ func testResourceLease(t *testing.T, f *fixture) {
 	}
 	if err := f.stores.ResourceLeases.ReleaseResourceLease(ctx, second); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testLeaseFenceAfterRelease: a release deletes the row, so the next lease
+// starts at the first token again. A holder that expired before has that token
+// too and must still be refused, also when nobody holds the lease.
+func testLeaseFenceAfterRelease(t *testing.T, f *fixture) {
+	if f.engine != "postgres" {
+		return // SQLite has no leases
+	}
+	ctx := context.Background()
+	host := newManagedHost(t, f, "stale-holder")
+	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	ws, id := host.Metadata.WorkspaceID, host.Metadata.ID
+	acquire := func(owner string, now time.Time) resource.Lease {
+		t.Helper()
+		lease, ok, err := f.stores.ResourceLeases.AcquireResourceLease(ctx, resource.Lease{Kind: "host", WorkspaceID: ws, ID: string(id), Owner: owner}, now, time.Minute)
+		if err != nil || !ok {
+			t.Fatalf("%s acquires = %v, %v", owner, ok, err)
+		}
+		return lease
+	}
+	observe := func(lease resource.Lease) error {
+		return f.stores.ResourceHosts.ObserveHost(resource.WithLeaseFence(ctx, lease.Fence()), resource.ObserveHostCommand{
+			WorkspaceID: ws, ID: id, ExpectedGeneration: 1, Phase: resource.HostPending, Now: time.Now()})
+	}
+	release := func(lease resource.Lease) {
+		t.Helper()
+		if err := f.stores.ResourceLeases.ReleaseResourceLease(ctx, lease); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := acquire("manager-a", time.Now().Add(-2*time.Minute)) // expired a minute ago
+	b := acquire("manager-b", time.Now())
+	if err := observe(a); !errors.Is(err, resource.ErrLeaseRequired) {
+		t.Fatalf("A writes while B holds the lease = %v", err)
+	}
+	release(b)
+	if err := observe(a); !errors.Is(err, resource.ErrLeaseRequired) {
+		t.Fatalf("A writes after B released = %v", err)
+	}
+	c := acquire("manager-c", time.Now())
+	if c.Token != a.Token {
+		t.Fatalf("tokens of A and C = %d and %d; the case needs them equal", a.Token, c.Token)
+	}
+	if err := observe(a); !errors.Is(err, resource.ErrLeaseRequired) {
+		t.Fatalf("A writes while C holds the lease = %v", err)
+	}
+	release(a) // must not take the lease from C
+	nobody := c.Fence()
+	nobody.Owner = ""
+	if err := f.stores.ResourceHosts.ObserveHost(resource.WithLeaseFence(ctx, nobody), resource.ObserveHostCommand{
+		WorkspaceID: ws, ID: id, ExpectedGeneration: 1, Phase: resource.HostPending, Now: time.Now()}); !errors.Is(err, resource.ErrLeaseRequired) {
+		t.Fatalf("a fence without an owner writes = %v", err)
+	}
+	if err := observe(c); err != nil {
+		t.Fatalf("C writes = %v", err)
 	}
 }
 
@@ -998,7 +1058,7 @@ func testHostKeyTrust(t *testing.T, f *fixture) {
 		if err != nil || !ok {
 			t.Fatalf("acquire observation lease = %v, %v", ok, err)
 		}
-		observeCtx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
+		observeCtx = resource.WithLeaseFence(ctx, lease.Fence())
 	}
 	const fpA, fpB = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
 	seen := time.Now().UTC().Truncate(time.Microsecond)

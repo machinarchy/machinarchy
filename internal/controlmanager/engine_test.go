@@ -526,6 +526,7 @@ func TestControllerPanicIsLoggedWithItsCause(t *testing.T) {
 	engine := newTestEngine(t, &fakeHostKeys{keys: []resource.HostKey{{WorkspaceID: 1, ID: id}}}, &fakeOutbox{}, 1)
 	logs := &lockedBuffer{}
 	engine.deps.Logger = slog.New(slog.NewTextHandler(logs, nil))
+	engine.panics = newEnginePanics(nil, engine.deps.Logger)
 	var calls atomic.Int32
 	replaceHostController(engine, controllerFunc{name: "panicky", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) {
 		calls.Add(1)
@@ -546,7 +547,9 @@ func TestControllerPanicIsLoggedWithItsCause(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	cancel()
 	<-done
-	if out := logs.String(); !strings.Contains(out, "the unique panic value") || !strings.Contains(out, "goroutine") {
-		t.Fatalf("log lacks the panic value or stack:\n%s", out)
+	// The value can quote a row or a secret, so the log has its type only.
+	if out := logs.String(); strings.Contains(out, "the unique panic value") || !strings.Contains(out, "panic=string") ||
+		!strings.Contains(out, "goroutine") || !strings.Contains(out, string(id)) {
+		t.Fatalf("log = %s, want the type of the value, the stack and the resource, not the value", out)
 	}
 }

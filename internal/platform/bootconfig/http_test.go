@@ -26,6 +26,9 @@ func TestLoadOperationalEndpoints(t *testing.T) {
 		{name: "pprof without a metrics listener", env: map[string]string{"MACHINARCHY_PPROF_ENABLED": "true"}, wantErr: "requires MACHINARCHY_METRICS_LISTEN_ADDR"},
 		{name: "bad pprof flag", env: map[string]string{"MACHINARCHY_PPROF_ENABLED": "maybe"}, wantErr: "MACHINARCHY_PPROF_ENABLED"},
 		{name: "metrics on the API port", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": ":8080"}, wantErr: "different port"},
+		{name: "metrics kept on the API port", env: map[string]string{"MACHINARCHY_ENVIRONMENT": "production", "MACHINARCHY_METRICS_LISTEN_ADDR": "api"}, wantMetrics: "api"},
+		{name: "pprof with the metrics on the API port", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "api", "MACHINARCHY_PPROF_ENABLED": "true"}, wantErr: "requires MACHINARCHY_METRICS_LISTEN_ADDR"},
+		{name: "metrics on another word", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "API"}, wantErr: "MACHINARCHY_METRICS_LISTEN_ADDR"},
 		{name: "metrics address without port", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "localhost"}, wantErr: "MACHINARCHY_METRICS_LISTEN_ADDR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

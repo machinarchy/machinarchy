@@ -9,13 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"sync"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -39,6 +40,7 @@ type Config struct {
 type Engine struct {
 	cfg    Config
 	logger *slog.Logger
+	panics *telemetry.JobPanics
 	wake   chan struct{}
 }
 
@@ -53,6 +55,7 @@ func New(cfg Config) (*Engine, error) {
 		cfg.Logger = slog.Default()
 	}
 	e := &Engine{cfg: cfg, logger: cfg.Logger.With("component", "agent-delivery"), wake: make(chan struct{}, 1)}
+	e.panics = telemetry.NewJobPanics(nil, e.logger, "agent-delivery")
 	cfg.Rows.OnAgentCommandQueued(func(string) {
 		select {
 		case e.wake <- struct{}{}:
@@ -61,6 +64,9 @@ func New(cfg Config) (*Engine, error) {
 	})
 	return e, nil
 }
+
+// RegisterMetrics exports what the engine counts.
+func (e *Engine) RegisterMetrics(registerer prometheus.Registerer) { e.panics.Register(registerer) }
 
 // Name implements delivery.Delivery.
 func (e *Engine) Name() string { return e.cfg.Name }
@@ -118,21 +124,19 @@ func (e *Engine) relay(ctx context.Context) {
 // tick is one pass of the relay. A panic in it is logged and the next tick
 // tries again, rather than ending the process.
 func (e *Engine) tick(ctx context.Context) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			e.logger.Error("agent command relay panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
-		}
-	}()
+	if err := e.panics.Catch(ctx, e.publishDue); err != nil && ctx.Err() == nil {
+		e.logger.Warn("agent command relay failed", "error", err)
+	}
+}
+
+func (e *Engine) publishDue(ctx context.Context) error {
 	if !e.cfg.Broker.Ready() {
-		return
+		return nil
 	}
 	now := time.Now().UTC()
 	due, err := e.cfg.Rows.ListDueAgentCommands(ctx, now, relayBatch)
 	if err != nil {
-		if ctx.Err() == nil {
-			e.logger.Warn("list agent commands failed", "error", err)
-		}
-		return
+		return fmt.Errorf("list agent commands: %w", err)
 	}
 	failed := map[string]bool{} // agents whose later rows must wait
 	for _, c := range due {
@@ -153,6 +157,7 @@ func (e *Engine) tick(ctx context.Context) {
 			e.logger.Warn("record agent command publish failed", "command_id", c.CommandID, "error", err)
 		}
 	}
+	return nil
 }
 
 func (e *Engine) publish(ctx context.Context, c resource.AgentCommand) error {

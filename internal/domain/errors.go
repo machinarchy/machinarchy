@@ -20,8 +20,14 @@ var (
 	ErrServiceBusy       = errors.New("service is at capacity")
 	// ErrBusy is a change that kept colliding with other changes of the same
 	// things. Nothing of it was stored.
-	ErrBusy             = errors.New("other changes of the same things were made at this moment; nothing was changed, try again")
-	ErrTargetNotAllowed = errors.New("target address is not permitted by the network policy")
+	ErrBusy = errors.New("other changes of the same things were made at this moment; nothing was changed, try again")
+	// ErrDatabaseUnavailable is a connection to the database that could not be
+	// opened. The error it is wrapped with names the server: for the log only.
+	ErrDatabaseUnavailable = errors.New("the database cannot be reached")
+	// ErrDatabaseConnectionLost is an open connection that broke. Whether the
+	// last statement, such as a commit, took effect is not known.
+	ErrDatabaseConnectionLost = errors.New("the connection to the database broke")
+	ErrTargetNotAllowed       = errors.New("target address is not permitted by the network policy")
 	// ErrAuditAnchorStale refuses an audit prune while the external anchor is
 	// behind (MACHINARCHY_AUDIT_ANCHOR_REQUIRED, ADR-063).
 	ErrAuditAnchorStale = errors.New("the audit anchor is behind: wait for the sink to acknowledge the newest events, then retry")

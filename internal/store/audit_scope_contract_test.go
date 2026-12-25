@@ -61,7 +61,7 @@ func testAuditScope(t *testing.T, f *fixture) {
 		if err != nil || !ok {
 			t.Fatalf("acquire observation lease = %v, %v", ok, err)
 		}
-		observeCtx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
+		observeCtx = resource.WithLeaseFence(ctx, lease.Fence())
 	}
 	// A reconcile's status update: not audited.
 	ready := []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "SSHVerified", ObservedGeneration: 1, LastTransitionTime: now}}

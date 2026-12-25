@@ -23,9 +23,9 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 | Alert | What it means | Do this first |
 |---|---|---|
-| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR`, firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
+| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR` (without it a production server does not serve `/metrics` and logs a warning at the start), firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
 | `MachinarchyNotReady` | A process answers "not ready" for 5 minutes. | [Readiness is failing](#readiness-is-failing) |
-| `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx. | [The API answers 500](#the-api-answers-500) |
+| `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx; a database that is away counts too (503). | [The API answers 500](#the-api-answers-500) |
 | `MachinarchyReadsSlow` | A list or page takes over 250 ms (p95) for 10 minutes. | [The API is slow](#the-api-is-slow) |
 | `MachinarchyRunsNotStarting` | A run has waited over 10 minutes. | [Operations stay Queued](#operations-stay-queued) |
 | `MachinarchyEventsNotHandled` | No Control Manager handles changes. | Is one running and ready? Then as in [Operations stay Queued](#operations-stay-queued). |
@@ -92,8 +92,18 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 ## The API answers 500
 
-`machinarchy_http_requests_total{status="500"}` rises. Find the request in the
-API log by its `request_id` field; the entry with level `ERROR` has the cause.
+`machinarchy_http_requests_total{status=~"5.."}` rises. The status says where to
+look, and the `code` in the answer says it too:
+
+| Status and code | Meaning | Do this |
+|---|---|---|
+| 503 `database_unavailable` | The server runs and cannot reach its database. The answer has `Retry-After`. | Look at the database and the network to it; [Readiness is failing](#readiness-is-failing) has the steps. The server connects again by itself. |
+| 504 `timeout` | The request reached `MACHINARCHY_HTTP_REQUEST_TIMEOUT`, or one statement the limit in the database. | [The API is slow](#the-api-is-slow) |
+| 500 `internal` | Something unexpected. Also a change during which the connection to the database broke: it may have been stored, so look before you repeat it. | Read on. |
+
+Find the request in the API log by its `request_id` field; the entry with level
+`ERROR` has the cause. Status 499 (`client_closed_request`) is no error: the
+client left before the answer, and the log says so at level `INFO`.
 `http request panicked` is a bug: only that request failed, and the log has
 the stack under `stack`. File it with the log.
 

@@ -41,7 +41,11 @@ func (e *Engine) pruneLoop(ctx context.Context, times pruneTimes) {
 			return
 		}
 		delay = times.every
-		deleted, err := e.pruneOutbox(ctx, times.pause)
+		var deleted int64
+		err := e.panics.prune.Catch(ctx, func(ctx context.Context) (err error) {
+			deleted, err = e.pruneOutbox(ctx, times.pause)
+			return err
+		})
 		if deleted > 0 {
 			e.deps.Logger.Info("old outbox events deleted", "events", deleted)
 		}

@@ -8,13 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"sync"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // Checker checks one Host over the network and changes nothing on it.
@@ -53,7 +54,9 @@ type Dependencies struct {
 	// prober is told to stop (default 5 seconds).
 	DrainTimeout time.Duration
 	Metrics      *slots.Metrics
-	Logger       *slog.Logger
+	// Registerer receives the panics counter; nil leaves it unexported.
+	Registerer prometheus.Registerer
+	Logger     *slog.Logger
 }
 
 // again is whether a running Host was asked for meanwhile, and how.
@@ -72,10 +75,11 @@ type queued struct {
 
 // Prober implements resource.Prober.
 type Prober struct {
-	deps  Dependencies
-	sink  resource.ProbeSink
-	owner string
-	now   func() time.Time // dates the Host lease
+	deps   Dependencies
+	panics *telemetry.JobPanics
+	sink   resource.ProbeSink
+	owner  string
+	now    func() time.Time // dates the Host lease
 
 	mu sync.Mutex
 	// urgent and routine are the waiting Hosts in arrival order; a key that
@@ -117,7 +121,7 @@ func New(deps Dependencies) (*Prober, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate prober identity: %w", err)
 	}
-	return &Prober{deps: deps, owner: string(id), now: time.Now, waiting: map[resource.HostKey]queued{},
+	return &Prober{deps: deps, panics: telemetry.NewJobPanics(deps.Registerer, deps.Logger, "host-probe"), owner: string(id), now: time.Now, waiting: map[resource.HostKey]queued{},
 		running: map[resource.HostKey]again{}, signal: make(chan struct{}, 1)}, nil
 }
 
@@ -256,7 +260,7 @@ func (p *Prober) run(ctx context.Context, key resource.HostKey) {
 	defer p.done(key)
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			p.deps.Logger.Error("Host probe panicked", "host_id", key.ID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+			p.panics.Report(recovered, "host_id", key.ID)
 		}
 	}()
 	checkCtx, cancel := context.WithTimeout(ctx, p.deps.Timeout)
@@ -313,8 +317,7 @@ func (p *Prober) store(ctx context.Context, host *resource.Host, observation res
 					p.deps.Logger.Warn("release Host probe lease failed", "host_id", host.Metadata.ID, "error", err)
 				}
 			}()
-			return p.sink.ProbeFinished(resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind,
-				WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token}), host, observation)
+			return p.sink.ProbeFinished(resource.WithLeaseFence(ctx, lease.Fence()), host, observation)
 		}
 		select {
 		case <-ctx.Done():
