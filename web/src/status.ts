@@ -90,6 +90,16 @@ export function hostHelp(host: Host): string | undefined {
 export const conditionText = (c: { reason: string; message?: string }): string =>
   c.message && c.reason !== "HostKeyPendingApproval" ? `${c.reason}: ${c.message}` : c.reason;
 
+/** "in 55 min", for a time still to come; nothing once it has passed. */
+export function until(at: string, now = Date.now()): string {
+  const minutes = Math.round((Date.parse(at) - now) / 60_000);
+  if (!(minutes >= 0)) return "";
+  if (minutes < 1) return "in less than a minute";
+  if (minutes < 60) return `in ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `in ${hours} h` : `in ${Math.round(hours / 24)} days`;
+}
+
 /** The host waits for a person to compare its first key. */
 export const keyPending = (host: Host) =>
   host.status.conditions?.some((c) => c.type === "Ready" && c.status !== "True" && c.reason === "HostKeyPendingApproval") ?? false;

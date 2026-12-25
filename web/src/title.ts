@@ -17,11 +17,12 @@ const pages: Record<string, string> = {
   settings: "Settings",
   start: "Setup guide",
   templates: "Templates",
+  words: "The words used here",
   workflows: "Workflows",
 };
 
 /** "(2) Hosts · Machinarchy". `own` is what the open page says about itself. */
 export function pageTitle(pathname: string, waiting: number, own?: string): string {
-  const page = own ?? pages[pathname.split("/")[1] ?? ""];
+  const page = own ?? (pathname === "/hosts/new" ? "Add a host" : pages[pathname.split("/")[1] ?? ""]);
   return `${waiting > 0 ? `(${waiting}) ` : ""}${page ? `${page} · ` : ""}Machinarchy`;
 }

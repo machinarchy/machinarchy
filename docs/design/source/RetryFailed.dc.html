@@ -13,108 +13,167 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,select,button{font:inherit}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.muted{color:var(--ink-muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
-.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
-.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
-.mono{font-family:var(--font-mono)}
-.needs{box-shadow:inset 3px 0 0 var(--attention)}
-.picked{box-shadow:inset 3px 0 0 var(--select)}
-.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
-
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono, .app pre { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn:disabled { opacity: 0.55; cursor: default; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .icon-button { border: 1px solid var(--line-strong); border-radius: var(--radius-md); cursor: pointer; background: 0px 0px; flex: 0 0 auto; justify-content: center; align-items: center; width: 32px; height: 32px; display: inline-flex; position: relative; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .ink { color: var(--ink); }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-danger .eye { background: var(--danger); }
+.app .lamp-idle .eye { background: var(--steel); }
+.app .lamp-done .eye { background: var(--done); }
+.app .scrim { z-index: 10; position: fixed; inset: 0px; }
+.app .scrim::before { content: ""; background: var(--ground); opacity: 0.65; position: absolute; inset: 0px; }
+.app .drawer { background: var(--surface-raised); border: 1px solid var(--line); box-shadow: var(--shadow-raised); position: absolute; }
+.app .drawer { flex-direction: column; width: min(560px, 100%); display: flex; top: 0px; bottom: 0px; right: 0px; }
+.app .drawer-head { padding: var(--space-4) var(--space-6) 0; justify-content: space-between; align-items: center; display: flex; }
+.app .drawer-body { padding: var(--space-4) var(--space-6) var(--space-6); gap: var(--space-4); flex-direction: column; display: flex; overflow: auto; }
+.app .drawer-body > * { flex: 0 0 auto; }
+.app .drawer-foot { bottom: calc(-1 * var(--space-6)); margin: var(--space-2) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-6); justify-content: flex-end; align-items: center; gap: var(--space-2); background: var(--surface-raised); border-top: 1px solid var(--line); flex-wrap: wrap; display: flex; position: sticky; }
+.app .drawer-foot .confirm { gap: var(--space-2); flex-direction: column; flex: 1 0 100%; display: flex; }
+.app .command { gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); flex-wrap: wrap; font-size: 12px; line-height: 20px; display: flex; }
+.app .command span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .command .arg { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .page-head .actions { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .results { gap: var(--space-4); grid-template-columns: 250px minmax(0px, 1fr); align-items: start; display: grid; }
+.app .results-list { max-height: calc(-88px + 100vh); position: sticky; top: 72px; overflow: auto; }
+.app .results-list > header { z-index: 1; background: var(--surface); justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); display: flex; position: sticky; top: 0px; }
+.app .results-list h2, .app .answer h2 { margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .results-list ul { margin: 0px; padding: 0px; list-style: none; }
+.app .result-row { width: 100%; padding: 10px var(--space-3); border-right: 0px; border-bottom: 0px; border-left: 0px; border-image: none; border-top: 1px solid var(--line); color: var(--ink); text-align: left; cursor: pointer; background: 0px 0px; flex-direction: column; align-items: flex-start; gap: 2px; display: flex; }
+.app .result-row:hover { background: var(--surface-raised); }
+.app .result-row:focus-visible { outline-offset: -2px; }
+.app .result-row[aria-current="true"] { background: var(--select-soft); box-shadow: inset 3px 0 0 var(--select); }
+.app .result-row strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
+.app .one-line { text-overflow: ellipsis; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.app .answer { scroll-margin-top: 72px; }
+.app .answer h2 a { color: var(--ink); text-decoration: none; }
+.app .answer h2 a:hover { text-decoration: underline; }
+.app .answer h2.mono { font-weight: 500; }
+.app .answer pre { max-height: max(280px, -300px + 100vh); }
+.app .answer pre.stderr { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .what-ran .command { margin: var(--space-2) 0 var(--space-1); }
+.app .result-bar { gap: 2px; height: 4px; display: flex; }
+.app .result-bar .seg { background: var(--line-strong); border-radius: 2px; flex: 1 1 0%; }
+.app .result-bar .seg.ok { background: var(--ok); }
+.app .result-bar .seg.bad { background: var(--danger); }
+.app .target { overflow: hidden; }
+.app .target pre:focus-visible { outline-offset: -2px; }
+.app .target header { gap: var(--space-3); padding: var(--space-2) var(--space-3); flex-wrap: wrap; align-items: center; display: flex; }
+.app .target pre { max-height: 280px; padding: var(--space-3); border-top: 1px solid var(--line); background: var(--ground); white-space: pre; margin: 0px; font-size: 12px; line-height: 18px; overflow: auto; }
+.app .target pre.stderr { color: var(--danger); }
+.app .output-tools { align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-top: 1px solid var(--line); flex-wrap: wrap; display: flex; }
+.app .explained { gap: var(--space-1); display: grid; }
+.app .explained p { margin: 0px; }
+.app .target > .explained { padding: 0 var(--space-3) var(--space-3); }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .retry { align-items: center; gap: var(--space-3); flex-wrap: wrap; display: flex; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .environment { white-space: nowrap; }
+.app .environment > svg { vertical-align: -1px; margin-right: 3px; display: inline; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .scrim { position: absolute; }
+.app .modal { top: 72px; max-height: none; }
+.app .drawer { bottom: auto; min-height: 100%; }
 </style>
 </helmet>
-<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden; height: 1040px">
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
 <dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="runs" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="runs" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
-<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-
-<header style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4)">
-<div style="flex-grow: 1; min-width: 0">
-<div class="small muted"><a href="Runs.dc.html">Runs</a> / <span class="mono">r-4k2p9x1a</span></div>
-<h1 class="title" style="margin: 4px 0 0">Restart nginx on role=web</h1>
-<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Finished · 2 of 3 ok"></x-import><span class="small muted">asked by token claude-oncall · approved by maxim · 41 s</span></div>
-</div>
-<div style="display: flex; gap: var(--space-2); align-items: center"><button type="button" class="mx-btn mx-btn-link mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy CLI</button><button type="button" class="mx-btn">Run again</button><button type="button" class="mx-btn mx-btn-primary">Retry web-03</button></div>
-</header>
-<div aria-hidden="true" style="display: flex; height: 6px; border-radius: 999px; overflow: hidden; gap: 2px"><div style="flex: 2; background: var(--ok)"></div><div style="flex: 1; background: var(--danger)"></div></div>
-
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 3px 0 0 var(--danger)">
-<div style="flex: 1 1 300px"><b class="mono">web-03</b> failed: nginx doesn't know <span class="mono">keepalive_timout</span> (line 12 of web.conf). The other hosts are fine and still serving.</div>
-<button type="button" class="mx-btn mx-btn-link mx-btn-sm">Jump to error</button>
-</div>
-
-<div style="display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start">
-<section class="card" aria-label="Hosts in this run" style="flex: 0 0 200px; overflow: hidden">
-<div style="display: flex; align-items: center; padding: 8px var(--space-3)"><span style="font-size: 13px; font-weight: 600; flex-grow: 1">3 hosts</span><button type="button" class="chip" style="height: 24px; font-size: 12px">Failed only</button></div>
-<div class="" style="display: flex; flex-direction: column; gap: 2px; padding: 10px var(--space-3); border-top: 1px solid var(--line); "><span class="mono" style="font-size: 13px; font-weight: 500">web-01</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done · 1.4 s"></x-import></div><div class="" style="display: flex; flex-direction: column; gap: 2px; padding: 10px var(--space-3); border-top: 1px solid var(--line); "><span class="mono" style="font-size: 13px; font-weight: 500">web-02</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done · 1.6 s"></x-import></div><div class="picked" style="display: flex; flex-direction: column; gap: 2px; padding: 10px var(--space-3); border-top: 1px solid var(--line); background: var(--surface-raised)"><span class="mono" style="font-size: 13px; font-weight: 500">web-03</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Failed · exit 1"></x-import></div></section>
-
-<section class="card" aria-label="Output of web-03" style="flex: 1 1 380px; min-width: 0; overflow: hidden">
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 8px var(--space-3); border-bottom: 1px solid var(--line)"><span class="mono" style="font-size: 13px; font-weight: 600">web-03</span><span class="small muted">over SSH · started 01:17:02</span><span style="flex-grow: 1"></span><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy output</button></div>
-<div class="code" style="padding: var(--space-2) 0; background: var(--ground)"><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); "><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">1</span><span style="; overflow-wrap: anywhere">Stopping nginx.service…</span></div><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); "><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">2</span><span style="; overflow-wrap: anywhere">Starting nginx.service…</span></div><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); background: var(--danger-soft); box-shadow: inset 3px 0 0 var(--danger)"><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">3</span><span style="; overflow-wrap: anywhere">Job for nginx.service failed because the control process exited with error code.</span></div><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); background: var(--danger-soft); box-shadow: inset 3px 0 0 var(--danger)"><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">4</span><span style="; overflow-wrap: anywhere">nginx: [emerg] unknown directive "keepalive_timout" in /etc/nginx/conf.d/web.conf:12</span></div><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); "><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">5</span><span style="; overflow-wrap: anywhere">nginx: configuration file /etc/nginx/nginx.conf test failed</span></div><div style="display: flex; gap: var(--space-3); padding: 1px var(--space-3); "><span class="muted" style="width: 18px; text-align: right; flex: none; user-select: none">6</span><span style="color: var(--ink-muted); overflow-wrap: anywhere">exit code 1 · 2.1 s</span></div></div>
-</section>
-
-<aside class="card" style="flex: 0 1 240px; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
-<h2 style="margin: 0; font-size: 14px; font-weight: 600">What ran</h2>
-<code class="code" style="padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">exec /usr/bin/systemctl <span style="color: var(--accent-text)">restart nginx.service</span></code>
-<div class="small muted">shell off · one host at a time · stop after first failure</div>
-<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: var(--space-3)">
-<div class="small"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="done" label="Approved by maxim"></x-import><div class="muted" style="margin-left: 24px">01:16</div></div>
-<div class="small"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="web-01, web-02 done"></x-import><div class="muted" style="margin-left: 24px">01:17</div></div>
-<div class="small"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="web-03 failed"></x-import><div class="muted" style="margin-left: 24px">01:17</div></div>
-</div>
-<a href="Audit.dc.html" class="small">Open in the audit log</a>
-</aside>
-</div>
-<span class="small muted">Sample output</span>
-
-
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Runs.dc.html">Runs</a> / <span class="mono" title="348006cd-363f-49dd-bd85-8285f1a81135">r-348006cd</span></nav>
+<h1 class="title">Run systemctl restart nginx</h1>
+<header class="page-head">
+<div><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span>
+<p class="small muted">1 done · 1 failed · 1 timed out · 1 cancelled · 1 lost · started <time class="ago" datetime="2026-12-25T11:40:00.866914652Z" title="Dec 25, 2026, 1:40:00 PM GMT+2">5 h ago<span class="sr">, Dec 25, 2026, 1:40:00 PM GMT+2</span></time> · took 1 s</p>
+<p class="small muted">Asked by <span class="ink">olena</span> · approved by <span class="ink">you</span> <time class="ago" datetime="2026-12-25T11:40:22.836566695Z" title="Dec 25, 2026, 1:40:22 PM GMT+2">4 h ago<span class="sr">, Dec 25, 2026, 1:40:22 PM GMT+2</span></time> · 5 hosts<span> in <span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span></span></p></div>
+<div class="actions"><button type="button" class="mx-btn mx-btn-ghost">Copy CLI</button><button type="button" class="mx-btn">Run again</button>
+<div class="retry"><button type="button" class="mx-btn mx-btn-primary">Retry failed hosts</button></div></div></header>
+<details class="in-terminal what-ran">
+<summary>The exact command</summary>
+<div class="command" aria-label="Command"><span class="exec">systemctl</span><span class="arg">restart</span><span class="arg">nginx</span></div>
+<p class="small muted">No shell, up to 60 s on each host · 3 hosts at a time</p></details>
+<div class="result-bar" role="img" aria-label="1 of 5 hosts done, 3 failed"><span class="seg ok"></span><span class="seg bad"></span><span class="seg bad"></span><span class="seg bad"></span><span class="seg"></span></div>
+<div class="results">
+<section class="card results-list" aria-label="Hosts in this run">
+<header>
+<h2>5 hosts</h2></header>
+<ul>
+<li><button type="button" class="result-row" aria-current="true"><strong class="mono">web-02</strong><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Failed · exit 1</span><span class="small muted one-line">Job for nginx.service failed because the control process exited with error code.</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">web-03</strong><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Timed out</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">worker-01</strong><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Lost</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">web-01</strong><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">worker-02</strong><span class="lamp lamp-idle"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Cancelled</span></button></li></ul></section>
+<section class="card target answer" aria-label="web-02">
+<header>
+<h2 class="mono"><a href="HostDetail.dc.html">web-02</a></h2><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Failed · exit 1</span></header>
+<div class="explained small">
+<p>The command ended with an error. <span class="muted">It returned exit code 1.</span></p>
+<p><strong>Did it run?</strong> yes</p>
+<p><strong>Next:</strong> Read what it printed, fix the cause, then retry the failed hosts.</p></div>
+<div>
+<div class="output-tools"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Copy the output of web-02">Copy</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Find in the output of web-02" aria-expanded="false">Find</button><span class="small muted"></span></div><pre class="stderr" aria-label="Errors from web-02">Job for nginx.service failed because the control process exited with error code.
+See "systemctl status nginx.service" and "journalctl -xeu nginx.service" for details.
+</pre></div></section></div></div>
 </main>
 </div>
-<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(4, 6, 10, .62)"></div>
-<div role="dialog" aria-modal="true" aria-labelledby="rt-title" style="position: absolute; top: 120px; left: 50%; transform: translateX(-50%); width: 580px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-raised)">
-<div style="display: flex; align-items: flex-start; gap: var(--space-3); padding: 20px 20px 12px">
-<div style="flex-grow: 1"><h2 id="rt-title" style="margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600">Retry failed hosts</h2>
-<p class="small muted" style="margin: 6px 0 0">A new run of the same command. This run is not changed.</p></div>
-<span aria-label="Close" class="muted" style="font-size: 20px; line-height: 1">×</span></div>
-<div style="padding: 0 20px 16px; display: flex; flex-direction: column; gap: var(--space-4)">
-<code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">exec /usr/bin/systemctl <span style="color: var(--accent-text)">restart nginx.service</span> <span class="muted">· shell off · one host at a time</span></code>
-<section class="card" style="background: var(--ground); overflow: hidden">
-<div style="padding: 8px var(--space-3); font-size: 13px; font-weight: 600">Hosts to retry <span class="mx-count">2</span></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)">
-<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; background: var(--select); border-color: var(--select); color: #12110f">✓</span>
-<span class="mono" style="font-size: 13px; width: 80px">web-03</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Failed · exit 1"></x-import><span class="small muted" style="margin-left: auto; text-align: right"></span></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)">
-<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; background: var(--select); border-color: var(--select); color: #12110f">✓</span>
-<span class="mono" style="font-size: 13px; width: 80px">web-07</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Timed out after 30 s"></x-import><span class="small muted" style="margin-left: auto; text-align: right"></span></div>
-</section>
-<section class="card" style="background: var(--ground); overflow: hidden">
-<div style="padding: 8px var(--space-3); font-size: 13px; font-weight: 600">Not included</div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)">
-<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; border-color: var(--line-strong); color: transparent">✓</span>
-<span class="mono" style="font-size: 13px; width: 80px">web-05</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Cancelled"></x-import><span class="small muted" style="margin-left: auto; text-align: right">You stopped it before it ran.</span></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)">
-<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; border-color: var(--line-strong); color: transparent">✓</span>
-<span class="mono" style="font-size: 13px; width: 80px">web-11</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Unknown"></x-import><span class="small muted" style="margin-left: auto; text-align: right">It may have run: check the host first.</span></div>
-</section>
-<p class="small muted" style="margin: 0">In production this asks a second person first, like the first run did.</p>
-</div>
-<div style="display: flex; align-items: center; gap: var(--space-2); padding: 16px 20px; border-top: 1px solid var(--line)">
-<button type="button" class="mx-btn mx-btn-link mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy CLI command</button><span style="flex-grow: 1"></span><button type="button" class="mx-btn mx-btn-ghost">Cancel</button><a href="RunRetry.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Retry on 2 hosts</a>
-</div>
+<div class="app">
+<div class="scrim">
+<div class="drawer" role="dialog" aria-modal="true" aria-label="Retry failed hosts">
+<header class="drawer-head">
+<h2 class="heading">Retry failed hosts</h2><button type="button" class="icon-button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<form class="drawer-body">
+<p>A new run of the same command. This run is not changed.</p>
+<div class="command" aria-label="Command"><span class="exec">systemctl</span><span class="arg">restart</span><span class="arg">nginx</span></div>
+<p class="mono" aria-label="Hosts to retry">web-02, web-03</p>
+<p class="small muted">Not retried, outcome unknown (the command may already have run there): <span class="mono">worker-01</span></p>
+<p class="small muted">Not retried, cancelled (the command may have run there before the cancel): <span class="mono">worker-02</span></p>
+<div class="copy-command"><span class="small muted">In the terminal:</span><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run 348006cd-363f-49dd-bd85-8285f1a81135 --retry-failed</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<footer class="drawer-foot">
+<div class="confirm">
+<p class="small"><strong>production</strong> is a protected environment.</p><label>Type the protected environment's name to confirm<input class="field mono" value=""></label></div><button type="submit" class="mx-btn mx-btn-primary" disabled="{{ true }}">Run on 2 hosts</button></footer></form></div></div>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

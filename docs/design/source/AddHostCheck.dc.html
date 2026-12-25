@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a host (its key is new)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .chip { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); cursor: pointer; background: 0px 0px; align-items: center; gap: 6px; height: 28px; padding: 0px 10px; font-size: 13px; display: inline-flex; }
+.app .chip.on { background: var(--select-soft); border-color: var(--select); }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .note { padding: var(--space-3) var(--space-4); }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .section { padding: var(--space-4) var(--space-6) var(--space-6); gap: var(--space-3); flex-direction: column; display: flex; }
+.app .section h3 { margin: var(--space-1) 0 0; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .connection { align-items: flex-start; gap: var(--space-2); flex-direction: column; display: flex; }
+.app .connection h3 { margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .connection .mx-btn { margin-block: var(--space-1); }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app a.mx-btn { text-decoration: none; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" fresh="{{ true }}" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="fresh" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Add a host</h1>
+<p class="small muted">Machinarchy connects to it. Nothing is installed and nothing changes on the machine.</p></div><a class="mx-btn mx-btn-ghost" href="Main.dc.html">Back to hosts</a></header>
+<div class="chips" role="group" aria-label="How Machinarchy reaches it"><button type="button" class="chip on" aria-pressed="true">Over SSH</button><button type="button" class="chip" aria-pressed="false">With an agent</button></div>
+<section class="card section" aria-label="Test the connection">
+<p><span class="mono">web-01</span> is added.</p>
+<section class="card note connection" aria-label="Connection test">
+<h3>Test connection</h3>
+<p><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Its host key needs your check</span></p>
+<p class="small muted">The host answered for the first time and waits for you. Compare the key with the one on the machine, then trust it.</p><button type="button" class="mx-btn mx-btn-primary">Check the key</button>
+<details class="in-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts trust web-01</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details></section>
+<div class="chips"><button type="button" class="mx-btn">Test again</button><a class="mx-btn" href="HostDetail.dc.html">Open the host</a><button type="button" class="mx-btn mx-btn-ghost">Done</button></div></section></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

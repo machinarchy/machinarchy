@@ -9,7 +9,7 @@ import { Dialog } from "./Dialog";
 import { Lamp } from "./Lamp";
 
 // Only pages that exist: the sidebar hides the rest until their stage.
-const pages = [
+const pages: { name: string; to: string; text?: string }[] = [
   { name: "Hosts", to: "/hosts" },
   { name: "Runs", to: "/runs" },
   { name: "Approvals", to: "/approvals" },
@@ -26,6 +26,8 @@ const pages = [
   { name: "Settings", to: "/settings" },
   { name: "Settings: Server", to: "/settings/server" },
   { name: "Change password", to: "/account/password" },
+  { name: "Setup guide", to: "/start", text: "Setup guide help start" },
+  { name: "The words used here", to: "/words", text: "The words used here help glossary" },
 ];
 
 type Found = { name: string; to: string; kind: "Recent" | "Host" | "Run" | "Page"; host?: Host; id?: string; state?: string; text?: string };

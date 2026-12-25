@@ -34,7 +34,7 @@ input,select,button{font:inherit}
 <p style="margin: 0 0 var(--space-4)">The page loaded, but the server didn't answer. Your hosts are not affected: nothing runs while this page waits.</p>
 <div class="label muted" style="margin-bottom: 6px">What to check</div>
 <ol class="small" style="margin: 0 0 20px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px">
-<li>The server is running: <span class="mono">machinarchy serve</span>, or your service manager.</li>
+<li>The server is running. In the folder it was set up in, <span class="mono">docker compose ps</span> says so, and <span class="mono">docker compose logs machinarchy</span> says why it stopped.</li>
 <li>This address is the server's: <span class="mono">https://machinarchy.example.com</span></li>
 <li>A proxy in between passes <span class="mono">/api</span> through.</li>
 </ol>

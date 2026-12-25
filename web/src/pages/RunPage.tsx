@@ -6,13 +6,15 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
+import { useWhere, Where } from "../components/Where";
 import { useRunEvents } from "../live";
+import { useWho } from "../people";
 import { Approval, useDecision } from "../run/Approval";
-import { RetryFailed } from "../run/RetryFailed";
-import { RunTargets } from "../run/RunTargets";
+import { NotRetried, RetryFailed } from "../run/RetryFailed";
+import { RunResults } from "../run/RunResults";
 import type { StartCommand } from "../run/command";
-import { useCanRun } from "../run/shared";
-import { hostCounts, runActive, runCancellable, runLook, runTitle as listedTitle, shortRun, shortRunPrefix, targetLook, taskName } from "../run/states";
+import { CommandPreview, useCanRun } from "../run/shared";
+import { hostCounts, runActive, runCancellable, runFailed, runLook, runTitle as listedTitle, shortRun, shortRunPrefix, taskName } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
 import { Took } from "../components/Took";
@@ -111,8 +113,6 @@ function runTitle(operation?: Operation): string | undefined {
   return task && task !== "exec.run" ? taskName(task) : undefined;
 }
 
-const bad = new Set(["Failed", "TimedOut", "Interrupted", "Lost"]);
-
 /** The same command and limits again; only a program can be repeated here. */
 function again(operation: Operation): StartCommand | undefined {
   const task = operation.spec?.task;
@@ -130,38 +130,32 @@ function again(operation: Operation): StartCommand | undefined {
 function ResultBar({ targets }: { targets: Operation["status"]["targets"] }) {
   if (targets.length === 0) return null;
   const done = targets.filter((t) => t.state === "Succeeded").length;
-  const failed = targets.filter((t) => bad.has(t.state)).length;
+  const failed = targets.filter((t) => runFailed(t.state)).length;
   return (
     <div className="result-bar" role="img" aria-label={`${done} of ${targets.length} hosts done, ${failed} failed`}>
       {targets.map((t) => (
-        <span key={t.spec.hostId} className={t.state === "Succeeded" ? "seg ok" : bad.has(t.state) ? "seg bad" : "seg"} />
+        <span key={t.spec.hostId} className={t.state === "Succeeded" ? "seg ok" : runFailed(t.state) ? "seg bad" : "seg"} />
       ))}
     </div>
   );
 }
 
-function FailureBanner({ targets }: { targets: Operation["status"]["targets"] }) {
-  const failed = targets.filter((t) => bad.has(t.state));
-  if (failed.length === 0) return null;
-  const first = failed[0];
-  const detail = [targetLook(first.state).label.toLowerCase(), first.result?.exitCode !== undefined && `exit ${first.result.exitCode}`, first.result?.errorClass]
-    .filter(Boolean)
-    .join(", ");
-  const jump = () => {
-    const section = document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(first.spec.displayName)}"]`);
-    section?.scrollIntoView({ block: "center" });
-    section?.querySelector<HTMLElement>("pre")?.focus();
-  };
+/** The command argument by argument, and the limits it ran with. */
+function WhatRan({ operation }: { operation: Operation }) {
+  const task = operation.spec?.task;
+  if (!task?.input?.argv?.length) return null;
+  const { concurrency = 0 } = operation.spec ?? {};
+  const limits = [
+    `up to ${task.timeoutSeconds} s on each host`,
+    concurrency > 0 && concurrency < operation.status.targets.length && `${concurrency} ${concurrency === 1 ? "host" : "hosts"} at a time`,
+    task.input.detach && "keeps running after the connection closes",
+  ].filter(Boolean);
   return (
-    <section className="banner" aria-label="What failed">
-      <p>
-        <span className="mono">{first.spec.displayName}</span> {detail}.
-        {failed.length > 1 && ` ${failed.length - 1} more ${failed.length === 2 ? "host" : "hosts"} did not finish either.`}
-      </p>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={jump}>
-        Jump to error
-      </button>
-    </section>
+    <details className="in-terminal what-ran">
+      <summary>The exact command</summary>
+      <CommandPreview argv={task.input.argv} />
+      <p className="small muted">No shell, {limits.join(" · ")}</p>
+    </details>
   );
 }
 
@@ -198,9 +192,13 @@ function Follow({ initial }: { initial: Operation }) {
     return () => setOwnTitle(undefined);
   }, [ownTitle, setOwnTitle]);
   const repeat = again(operation);
-  const held = operation.status.approval?.decision;
+  const approval = operation.status.approval;
+  const held = approval?.decision;
+  const who = useWho();
+  const where = useWhere(operation.status.targets.map((t) => t.spec.hostId));
   const neverStarted =
     held === "rejected" ? "Rejected: nothing ran." : held === "expired" ? "Nobody decided in time: nothing ran." : "";
+  const startedYet = !neverStarted && operation.status.state !== "PendingApproval";
   const counts: Record<string, number> = {};
   for (const target of operation.status.targets) counts[target.state] = (counts[target.state] ?? 0) + 1;
 
@@ -211,7 +209,7 @@ function Follow({ initial }: { initial: Operation }) {
           <Lamp state={state.lamp} label={state.label} />
           <p className="small muted">
             {hostCounts(counts)}
-            {operation.createdAt && <> · started <Ago at={operation.createdAt} /></>}
+            {operation.createdAt && <> · {startedYet ? "started" : "asked"} <Ago at={operation.createdAt} /></>}
             {operation.startedAt && (operation.finishedAt || runActive(operation.status.state)) && (
               <>
                 {" · "}
@@ -219,6 +217,25 @@ function Follow({ initial }: { initial: Operation }) {
               </>
             )}
           </p>
+          {/* Who asked and who said yes: what the product is for. */}
+          {operation.createdBy && operation.status.state !== "PendingApproval" && (
+            <p className="small muted">
+              Asked by <span className="ink">{operation.scheduleId ? "a schedule" : who(operation.createdBy)}</span>
+              {(held === "approved" || held === "rejected") && approval?.decidedByUserId && (
+                <>
+                  {" · "}
+                  {held} by <span className="ink">{who({ userId: approval.decidedByUserId })}</span> <Ago at={approval.decidedAt} />
+                </>
+              )}
+              {where.length > 0 && (
+                <>
+                  {" · "}
+                  {operation.status.targets.length} {operation.status.targets.length === 1 ? "host" : "hosts"}
+                  <Where environments={where} />
+                </>
+              )}
+            </p>
+          )}
           {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
           {operation.spec?.template && (
             <p className="small muted">
@@ -228,8 +245,8 @@ function Follow({ initial }: { initial: Operation }) {
           {retryOf && (
             <p className="small muted">
               Retry of{" "}
-              <Link to={`/runs/${retryOf}`} className="mono">
-                {retryOf}
+              <Link to={`/runs/${retryOf}`} className="mono" title={retryOf}>
+                {shortRun(retryOf)}
               </Link>
             </p>
           )}
@@ -239,8 +256,8 @@ function Follow({ initial }: { initial: Operation }) {
               {retries.data.map((r, i) => (
                 <Fragment key={r.id}>
                   {i > 0 && ", "}
-                  <Link to={`/runs/${r.id}`} className="mono">
-                    {r.id}
+                  <Link to={`/runs/${r.id}`} className="mono" title={r.id}>
+                    {shortRun(r.id)}
                   </Link>
                 </Fragment>
               ))}
@@ -248,7 +265,7 @@ function Follow({ initial }: { initial: Operation }) {
           )}
         </div>
         <div className="actions">
-          <CopyCli command={`machinarchy run ${operation.id}`} />
+          <CopyCli command={`machinarchy run ${shortRun(operation.id)}`} />
           {canRun && !runActive(operation.status.state) && repeat && operation.status.targets.length > 0 && (
             <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId), repeat)}>
               Run again
@@ -259,10 +276,12 @@ function Follow({ initial }: { initial: Operation }) {
               Cancel run
             </button>
           )}
+          {!neverStarted && <RetryFailed operation={operation} />}
         </div>
       </header>
+      {/* While it waits, the card below shows it. */}
+      {operation.status.state !== "PendingApproval" && <WhatRan operation={operation} />}
       <ResultBar targets={operation.status.targets} />
-      {!runActive(operation.status.state) && <FailureBanner targets={operation.status.targets} />}
       {/* While it waits, the card below says it. */}
       {decision.error && operation.status.state !== "PendingApproval" && (
         <p className="alert" role="alert">
@@ -276,7 +295,6 @@ function Follow({ initial }: { initial: Operation }) {
         </section>
       )}
       {neverStarted && <p className="small muted">{neverStarted}</p>}
-      {!canRun && <p className="small muted">Output is shown to operators and owners.</p>}
       {progress.lost && (
         <p className="alert" role="alert">
           Live updates are paused; trying again. You can also run <code>machinarchy run {operation.id}</code>.
@@ -287,8 +305,8 @@ function Follow({ initial }: { initial: Operation }) {
           {cancel.error.message}
         </p>
       )}
-      {!neverStarted && <RetryFailed operation={operation} />}
-      <RunTargets operation={operation} output={progress.output} />
+      {!neverStarted && <NotRetried operation={operation} />}
+      <RunResults operation={operation} progress={progress} />
     </>
   );
 }

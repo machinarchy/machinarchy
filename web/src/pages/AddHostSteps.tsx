@@ -1,7 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api, type GeneratedProfile } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -9,13 +7,13 @@ import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
 import { hostState } from "../status";
-import { ConnectionTest, HostForm, NewKeyProfile, useAddedHost } from "./AddHost";
+import { ConnectionTest, HostForm, useAddedHost, useKeys } from "./AddHost";
 
-// The page of numbered steps for the first host (ADR-108 §5, ADR-102): over SSH
-// (with a new key when there is no access profile yet) or with an agent. The
+// The page for the first host (ADR-108 §5, ADR-102): over SSH, with a summary of
+// what will happen beside the fields, or with an agent, in numbered steps. The
 // short dialog on the Hosts page stays for more SSH hosts.
 export function AddHostSteps() {
-  const { me } = useShell();
+  const { me, hosts } = useShell();
   const [params, setParams] = useSearchParams();
   const how = params.get("how") === "agent" ? "agent" : "ssh";
   const owner = me.role === "owner";
@@ -24,8 +22,12 @@ export function AddHostSteps() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="title">Add your first host</h1>
-          <p className="small muted">Nothing is installed or changed on a machine until you run a command yourself.</p>
+          <h1 className="title">{hosts.length > 0 ? "Add a host" : "Add your first host"}</h1>
+          <p className="small muted">
+            {how === "ssh"
+              ? "Machinarchy connects to it. Nothing is installed and nothing changes on the machine."
+              : "For a machine Machinarchy cannot reach: a small program on it calls Machinarchy instead."}
+          </p>
         </div>
         <Link to="/hosts" className="btn btn-ghost">
           Back to hosts
@@ -50,7 +52,7 @@ export function AddHostSteps() {
               With an agent
             </button>
           </div>
-          {how === "ssh" ? <SSHSteps /> : <AgentSteps />}
+          {how === "ssh" ? <SSHHost /> : <AgentSteps />}
         </>
       )}
     </div>
@@ -69,36 +71,21 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
   );
 }
 
-function SSHSteps() {
-  const profiles = useQuery({ queryKey: ["access-profiles"], queryFn: api.accessProfiles });
-  // Kept here so a refetch of the profiles cannot hide the new key before it is copied.
-  const [made, setMade] = useState<GeneratedProfile | null>(null);
+function SSHHost() {
+  const keys = useKeys();
+  const { query } = keys;
   const { added, check, onAdded } = useAddedHost();
   const navigate = useNavigate();
-  const keyStep = made !== null || profiles.data?.length === 0;
-  const signedIn = !profiles.isPending && !profiles.error && !keyStep;
-
-  return (
-    <ol className="card steps" aria-label="Steps">
-      <Step n={1} title="Choose how to sign in" done={signedIn}>
-        {profiles.isPending && <Spinner size="sm" label="Loading access profiles…" />}
-        {profiles.error && <Failure title="Couldn't load access profiles" error={profiles.error} onRetry={() => void profiles.refetch()} />}
-        {keyStep && <NewKeyProfile made={made} onMade={setMade} onContinue={() => void profiles.refetch().then(() => setMade(null))} />}
-        {signedIn && <p className="small muted">An access profile exists. Pick it in the next step.</p>}
-      </Step>
-      <Step n={2} title="Name the machine" done={added !== null}>
-        {signedIn && !added && <HostForm profiles={profiles.data ?? []} onAdded={onAdded} submit="Add the host" />}
-        {added && (
-          <p className="small">
-            <span className="mono">{added.metadata.name}</span> is added.
-          </p>
-        )}
-      </Step>
-      <Step n={3} title="Test the connection">
-        {added && <ConnectionTest host={added} check={check} onClose={() => navigate("/hosts")} />}
-      </Step>
-    </ol>
-  );
+  if (added) {
+    return (
+      <section className="card section" aria-label="Test the connection">
+        <ConnectionTest host={added} check={check} onClose={() => navigate("/hosts")} />
+      </section>
+    );
+  }
+  if (query.isPending) return <Spinner size="sm" label="Loading your keys…" />;
+  if (query.error && !query.data) return <Failure title="Couldn't load the keys" error={query.error} onRetry={() => void query.refetch()} />;
+  return <HostForm keys={keys} onAdded={onAdded} page />;
 }
 
 function AgentSteps() {

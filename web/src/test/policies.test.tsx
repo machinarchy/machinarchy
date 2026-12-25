@@ -83,7 +83,7 @@ test("a policy shows its rules as text, its revisions and the CLI line", async (
   expect(await screen.findByRole("heading", { name: /no-root-ssh/ })).toBeInTheDocument();
   expect(await screen.findByLabelText("Rules")).toHaveTextContent("<b>r1</b>");
   expect(document.querySelector("main b")).toBeNull();
-  expect(screen.getByText("machinarchy policies show no-root-ssh")).toBeInTheDocument();
+  expect(screen.getByText("machinarchy policies create NAME --file FILE")).toBeInTheDocument();
   await userEvent.click(await screen.findByRole("button", { name: /r1/ }));
   expect(await screen.findByRole("heading", { name: /r1/ })).toBeInTheDocument();
 });
@@ -96,7 +96,7 @@ test("an unknown policy says so", async () => {
 test("an assignment lists what the policies decided", async () => {
   mount("/assignments/base");
   const table = within(await screen.findByRole("table", { name: "Decisions" }));
-  expect(table.getByText("blocked")).toBeInTheDocument();
+  expect(table.getByText("Stopped")).toBeInTheDocument();
   expect(table.getByText("db-primary")).toBeInTheDocument();
   expect(table.getByText(/no-root-ssh r2: r1 \(sshd\)/)).toBeInTheDocument();
   expect(screen.getByText("machinarchy assignments decisions base")).toBeInTheDocument();
@@ -110,6 +110,8 @@ test("the compliance report shows results, says when it is incomplete, and reads
   expect(screen.getByRole("status")).toHaveTextContent("one drift check is stale");
   expect(screen.getByText("machinarchy compliance report debian-base")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Show more hosts" }));
+  // Only what fails is shown at first.
+  await userEvent.click(await screen.findByRole("button", { name: /^All/ }));
   expect(await within(await screen.findByRole("table", { name: "Hosts" })).findByText("web-01")).toBeInTheDocument();
 });
 

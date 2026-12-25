@@ -104,6 +104,13 @@ export function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: ()
             Sign in
           </button>
           <p className="small muted">No account yet? Ask an owner of this server to invite you.</p>
+          <details className="in-terminal">
+            <summary>Is this a new server?</summary>
+            <p className="small muted">
+              The first account is <code>admin</code>, unless the setup named another. Its password was set as <code>MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD</code>, mostly in the file{" "}
+              <code>.env</code> on the server.
+            </p>
+          </details>
           <p className="small muted sign-in-script">
             Signing in from a script? Use an API token with the CLI: <code>machinarchy login</code>
           </p>

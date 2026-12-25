@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A run on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .mono, .app pre { font-family: var(--font-mono); }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .ink { color: var(--ink); }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-danger .eye { background: var(--danger); }
+.app .lamp-done .eye { background: var(--done); }
+.app .command { gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); flex-wrap: wrap; font-size: 12px; line-height: 20px; display: flex; }
+.app .command span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .command .arg { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .page-head .actions { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .results { gap: var(--space-4); grid-template-columns: 250px minmax(0px, 1fr); align-items: start; display: grid; }
+.app .results-list { max-height: calc(-88px + 100vh); position: sticky; top: 72px; overflow: auto; }
+.app .results-list > header { z-index: 1; background: var(--surface); justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); display: flex; position: sticky; top: 0px; }
+.app .results-list h2, .app .answer h2 { margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .results-list ul { margin: 0px; padding: 0px; list-style: none; }
+.app .result-row { width: 100%; padding: 10px var(--space-3); border-right: 0px; border-bottom: 0px; border-left: 0px; border-image: none; border-top: 1px solid var(--line); color: var(--ink); text-align: left; cursor: pointer; background: 0px 0px; flex-direction: column; align-items: flex-start; gap: 2px; display: flex; }
+.app .result-row:hover { background: var(--surface-raised); }
+.app .result-row:focus-visible { outline-offset: -2px; }
+.app .result-row[aria-current="true"] { background: var(--select-soft); box-shadow: inset 3px 0 0 var(--select); }
+.app .result-row strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
+.app .one-line { text-overflow: ellipsis; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.app .answer { scroll-margin-top: 72px; }
+.app .answer h2 a { color: var(--ink); text-decoration: none; }
+.app .answer h2 a:hover { text-decoration: underline; }
+.app .answer h2.mono { font-weight: 500; }
+.app .answer pre { max-height: max(280px, -300px + 100vh); }
+.app .answer pre.stderr { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .what-ran .command { margin: var(--space-2) 0 var(--space-1); }
+.app .result-bar { gap: 2px; height: 4px; display: flex; }
+.app .result-bar .seg { background: var(--line-strong); border-radius: 2px; flex: 1 1 0%; }
+.app .result-bar .seg.ok { background: var(--ok); }
+.app .result-bar .seg.bad { background: var(--danger); }
+.app .target { overflow: hidden; }
+.app .target pre:focus-visible { outline-offset: -2px; }
+.app .target header { gap: var(--space-3); padding: var(--space-2) var(--space-3); flex-wrap: wrap; align-items: center; display: flex; }
+.app .target pre { max-height: 280px; padding: var(--space-3); border-top: 1px solid var(--line); background: var(--ground); white-space: pre; margin: 0px; font-size: 12px; line-height: 18px; overflow: auto; }
+.app .target pre.stderr { color: var(--danger); }
+.app .output-tools { align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-top: 1px solid var(--line); flex-wrap: wrap; display: flex; }
+.app .explained { gap: var(--space-1); display: grid; }
+.app .explained p { margin: 0px; }
+.app .target > .explained { padding: 0 var(--space-3) var(--space-3); }
+.app .page { padding: var(--space-4); }
+.app .results { grid-template-columns: 1fr; }
+.app .results-list { max-height: 46vh; position: static; }
+.app .answer pre { max-height: 60vh; }
+.app .retry { align-items: center; gap: var(--space-3); flex-wrap: wrap; display: flex; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .environment { white-space: nowrap; }
+.app .environment > svg { vertical-align: -1px; margin-right: 3px; display: inline; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; width: 390px; min-height: 998px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="PhoneBar" active="runs" inbox="2" hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
+<main class="app">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Runs.dc.html">Runs</a> / <span class="mono" title="348006cd-363f-49dd-bd85-8285f1a81135">r-348006cd</span></nav>
+<h1 class="title">Run systemctl restart nginx</h1>
+<header class="page-head">
+<div><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span>
+<p class="small muted">2 done · 1 failed · started <time class="ago" datetime="2026-12-25T11:40:00.866914652Z" title="Dec 25, 2026, 1:40:00 PM GMT+2">5 h ago<span class="sr">, Dec 25, 2026, 1:40:00 PM GMT+2</span></time> · took 1 s</p>
+<p class="small muted">Asked by <span class="ink">olena</span> · approved by <span class="ink">you</span> <time class="ago" datetime="2026-12-25T11:40:22.836566695Z" title="Dec 25, 2026, 1:40:22 PM GMT+2">4 h ago<span class="sr">, Dec 25, 2026, 1:40:22 PM GMT+2</span></time> · 3 hosts<span> in <span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span></span></p></div>
+<div class="actions"><button type="button" class="mx-btn mx-btn-ghost">Copy CLI</button><button type="button" class="mx-btn">Run again</button>
+<div class="retry"><button type="button" class="mx-btn mx-btn-primary">Retry failed hosts</button></div></div></header>
+<details class="in-terminal what-ran">
+<summary>The exact command</summary>
+<div class="command" aria-label="Command"><span class="exec">systemctl</span><span class="arg">restart</span><span class="arg">nginx</span></div>
+<p class="small muted">No shell, up to 60 s on each host</p></details>
+<div class="result-bar" role="img" aria-label="2 of 3 hosts done, 1 failed"><span class="seg ok"></span><span class="seg bad"></span><span class="seg ok"></span></div>
+<div class="results">
+<section class="card results-list" aria-label="Hosts in this run">
+<header>
+<h2>3 hosts</h2></header>
+<ul>
+<li><button type="button" class="result-row" aria-current="true"><strong class="mono">web-02</strong><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Failed · exit 1</span><span class="small muted one-line">Job for nginx.service failed because the control process exited with error code.</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">web-01</strong><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">web-03</strong><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span></button></li></ul></section>
+<section class="card target answer" aria-label="web-02">
+<header>
+<h2 class="mono"><a href="HostDetail.dc.html">web-02</a></h2><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Failed · exit 1</span></header>
+<div class="explained small">
+<p>The command ended with an error. <span class="muted">It returned exit code 1.</span></p>
+<p><strong>Did it run?</strong> yes</p>
+<p><strong>Next:</strong> Read what it printed, fix the cause, then retry the failed hosts.</p></div>
+<div>
+<div class="output-tools"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Copy the output of web-02">Copy</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Find in the output of web-02" aria-expanded="false">Find</button><span class="small muted"></span></div><pre class="stderr" aria-label="Errors from web-02">Job for nginx.service failed because the control process exited with error code.
+See "systemctl status nginx.service" and "journalctl -xeu nginx.service" for details.
+</pre></div></section></div></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":998}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

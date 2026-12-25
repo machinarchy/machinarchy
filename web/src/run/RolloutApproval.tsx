@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@
 import { api, type Rollout } from "../api";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
 import { Refusal } from "./Refusal";
@@ -124,11 +125,7 @@ export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decis
           (starter ? "You started or resumed this, so another owner must decide it. " : "An owner who didn't start this can approve or reject it. ")}
         {stage === 1 ? "Rejecting ends the rollout; nothing was sent." : "Rejecting ends the rollout; the canary hosts stay changed."}
       </p>
-      <p className="cli mono">
-        {command("approve")}
-        <br />
-        {command("reject")}
-      </p>
+      <InTerminal commands={[command("approve"), command("reject")]} />
     </>
   );
 }

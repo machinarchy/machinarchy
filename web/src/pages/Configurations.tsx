@@ -3,8 +3,10 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, type ConfigAssignment, type Configuration } from "../api";
 import { shouldBe, quote, shortCommit } from "../config/format";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { InTerminal } from "../components/InTerminal";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ConfigForm, WRITERS_NOTE, useCanWriteConfigurations } from "./ConfigForm";
 import { Ago } from "../components/Ago";
@@ -33,8 +35,7 @@ export function Configurations() {
           {!canWrite && <span className="small muted">{WRITERS_NOTE}</span>}
         </div>
       </header>
-      <p className="small muted">The command next to each action does the same in the CLI.</p>
-      <p className="cli mono">machinarchy configs create NAME --file FILE</p>
+      <CopyCommand label="In the terminal:" command="machinarchy configs create NAME --file FILE" />
       {creating && <ConfigForm onClose={() => setCreating(false)} />}
       {list.error && <Failure title="Couldn't load configurations" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
@@ -97,7 +98,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
         {configuration.name} <span className="small muted mono">r{number}</span>
         {revision.data?.source && <span className="small muted mono"> · from Git {shortCommit(revision.data.source.commit)}</span>}
       </h2>
-      <p className="cli mono">machinarchy configs show {quote(configuration.name)}</p>
+      <InTerminal commands={[`machinarchy configs show ${quote(configuration.name)}`, `machinarchy configs revisions ${quote(configuration.name)}`]} />
       <div className="chips">
         <button type="button" className="btn" disabled={!canWrite || !revision.data} onClick={() => setPublishing(true)}>
           New revision
@@ -144,7 +145,6 @@ function Detail({ configuration }: { configuration: Configuration }) {
       {tab === "revisions" && (
         <>
           <p className="small muted">A revision never changes; hosts get a new one only through a plan.</p>
-          <p className="cli mono">machinarchy configs revisions {quote(configuration.name)}</p>
           {revisions.error && <Failure title="Couldn't load revisions" error={revisions.error} onRetry={() => void revisions.refetch()} />}
           <ul className="card revision-list" aria-label="Revisions">
             {[...(revisions.data ?? [])]
