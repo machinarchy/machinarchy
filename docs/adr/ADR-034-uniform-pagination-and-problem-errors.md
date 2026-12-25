@@ -2,6 +2,7 @@
 
 **Status:** Accepted; amended 2026-11-25 (Phase 21) to the implemented design
 **Date:** 2026-11-11
+**Amended by:** [ADR-126](ADR-126-one-form-for-all-api-routes.md) (proposed 2026-12-25, not in force): one name for the expected revision, and one form for every new route
 
 ## Context
 

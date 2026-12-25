@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-126 is proposed: one form for all API routes
+
+- **Proposed (147.17), not decided and not built:** one form for lists, cursors, expected revisions, deletions and refusals, for new routes from now on and kept by a test. Old routes change together in one release shortly before 1.0. A route that goes away is announced at least 90 days before, also with the headers `Deprecation` and `Sunset`.
+- **Counted today** in the API description: of 34 lists 17 have a cursor in the answer and 11 are bare arrays; the expected revision has five names.
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-126 (new), "Amended by" lines in ADR-032, ADR-034 and ADR-101, the ADR index.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — ADR-125 is proposed: how the agent protocol gets a second version
 
 - **Proposed (147.13), not decided and not built:** the server names the protocol versions it speaks in a signed answer, and the agent picks one. Both speak the newest version and the one before it, the older one for at least 6 months. An agent that is too old gets a signed refusal that agents released today can already read, instead of "invalid request".
