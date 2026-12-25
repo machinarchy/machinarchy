@@ -288,6 +288,9 @@ only and chain to each other.
   with backoff, up to 5 minutes, and show in the metrics above. After a refusal
   that will not change by itself (4xx except 408 and 429) the next try is 5
   minutes later, for all workspaces.
+- `events` in a record is the count of the last anchor plus the events since,
+  less what was pruned; the server does not count the whole trail again. If an
+  `audit export` holds fewer, events were removed without a prune.
 - `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` makes an owner's `audit prune`
   answer 409 while the newest anchor is older than twice the interval and the
   head is not yet anchored.

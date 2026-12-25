@@ -492,7 +492,6 @@ var complexFunctions = []string{
 	"internal/service/managed_workflow_status.go:workflowRunView",
 	"internal/service/managed_workflow_step.go:WorkflowStepService.advanceWorkflowRun",
 	"internal/service/managed_workflow_step.go:WorkflowStepService.recordWorkflowResults",
-	"internal/store/accounts/audit_prune.go:Store.PruneAudit",
 	"internal/store/migrator.go:Migrator.Up",
 	"internal/store/resources/configs/config_plans.go:Store.CreateConfigPlan",
 	"internal/store/resources/configs/config_rollouts.go:Store.CommitConfigRollout",

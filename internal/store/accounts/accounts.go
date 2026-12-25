@@ -24,6 +24,8 @@ type Store struct {
 	db      *sql.DB
 	dialect sqldialect.Dialect
 	logger  *slog.Logger
+
+	tokenUses tokenUses
 }
 
 var (

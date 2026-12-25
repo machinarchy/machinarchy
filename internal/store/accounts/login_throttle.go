@@ -172,7 +172,10 @@ func (s *Store) LoginBlockedUntil(ctx context.Context, account, network string, 
 }
 
 // RecordLoginFailure implements domain.LoginThrottleStore. Each count is one
-// atomic upsert, so concurrent failures are never lost.
+// atomic upsert, so concurrent failures are never lost. It writes only its own
+// rows, always the account, its audit chain, the network on the account, then
+// the network, so that failures at once wait for each other without deadlock.
+// Old rows are deleted by a job (PruneLoginFailures).
 func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFailure, policy domain.LoginThrottlePolicy, now time.Time) (int, error) {
 	if failure.Account == "" {
 		return 0, fmt.Errorf("%w: a login failure needs an account", domain.ErrInvalidInput)
@@ -213,11 +216,6 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 				return 0, err
 			}
 		}
-	}
-	// Forget long-finished entries.
-	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE window_started_at_ns < ? AND blocked_until_ns < ?`),
-		now.Add(-2*policy.Window).UnixNano(), now.UnixNano()); err != nil {
-		return 0, fmt.Errorf("prune login failures: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit login failure: %w", err)

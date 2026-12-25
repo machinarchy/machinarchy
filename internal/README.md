@@ -40,7 +40,7 @@ Where things live under `internal/`. For how the processes fit together, see [th
 | [`auditanchor/`](auditanchor/) | Audit anchor records, sinks and store port (the periodic job is `jobs/auditanchor/`) | change audit anchoring |
 | [`jobs/factshistory/`](jobs/factshistory/) | Prunes old Host fact history | change how long facts are kept |
 | [`jobs/outputretention/`](jobs/outputretention/) | Clears stored output of old finished runs | change how long run output is kept |
-| [`jobs/sessionprune/`](jobs/sessionprune/) | Deletes login sessions of all users that ended over 7 days ago | change how long ended sessions are kept |
+| [`jobs/sessionprune/`](jobs/sessionprune/) | Deletes login sessions of all users that ended over 7 days ago, failed sign-ins that no longer count, and audit events that an owner's prune left behind | change how long ended sessions are kept |
 
 ## Process wiring and operations
 
