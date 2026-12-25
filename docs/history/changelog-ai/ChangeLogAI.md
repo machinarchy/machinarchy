@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A test keeps new API routes in one form (147.22)
+
+- **Added (test only, no route changes):** a test reads the API description and fails for a route that differs from ADR-126 §1: lists and paging, the expected revision, deletions, 422, and the answers 201 and 202. The 62 routes that differ today are in a list in the test, each with what differs. It fails too when an entry is no longer needed.
+- **Limit:** the description does not show everything. The test cannot see a 201 for work that goes on, what a too large `limit` does, or the error code of a 409.
+- **Affects:** `internal/transport/http/v1/spec_form_test.go` (new).
+- **Checks:** 18 wrong routes, added one at a time to the real description in memory, are each found, and three right ones pass. By hand: a wrong route written into `swagger.json` made the test fail; taken out again. Passed: `go test -race` on the package, `go test ./docs/... ./internal`, `golangci-lint` on the package.
+
 ## 2026-12-25 — The code size checks pass again
 
 - **Changed (no behaviour):** the calls for secrets moved from `client.go` to `secrets.go` in the API client, because the pages of 147.7 took the file over 600 lines. The rate limiter needs no complexity exception since 147.11, so its entry is gone.
