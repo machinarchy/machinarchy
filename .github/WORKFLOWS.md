@@ -117,10 +117,7 @@ beside `machinarchy/`.
     raise it by hand.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, after those checks and `ha`: Release Please (see "Releases"),
-    then one scanned, signed
-    and tagged image per server process. An image that fails does not stop the
-    other two.
+  - On `main`, after those checks and `ha`: `release.yml` (see "Releases").
 - Go caches: `checks`, `test` and `security` each keep the module and build
   caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`
   saves them (for `test`, the `rest` shard does); pull
@@ -128,23 +125,28 @@ beside `machinarchy/`.
   `test`'s), falling back to the
   newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
   clean, for example if the module cache has grown too large.
-- `release.yml` is reusable and runs after the CI checks pass, in three jobs:
+- `release.yml` is reusable and runs after the CI checks pass, in these jobs:
   - `prepare`: finds the merged release pull request labelled
     `autorelease: pending`. It stops the run if that pull request's merge commit
     is not the commit the run tested. Otherwise, when this commit is a release,
     it builds, checksums and attests the six CLI binaries.
+  - `images` (only when this commit is a release): builds, scans and signs one
+    image per server process through `template-docker.yml`. One that fails does
+    not stop the other two, but it stops the release.
+  - `tag-images`: when all three are signed, adds the version tags and `latest`.
   - `release`: Release Please opens or updates the release pull request, or
     creates the tag and the GitHub Release. It creates them only when `prepare`
-    found the release on this commit, so a release pull request merged while an
+    found the release on this commit and the images are tagged, so a release pull request merged while an
     earlier run is still going is left to its own run.
   - `publish-assets`: edits the release notes and uploads the binaries.
 
   `dry_run: true` skips Release Please and all release mutations.
-- `template-docker.yml` always builds unless `[docker skip]` is present in the
-  commit message or PR title. With `docker_push: false`, it does not push, scan,
+- `template-docker.yml` always builds unless `[docker skip]` is in the title of
+  the pull request; a commit message cannot skip it. No pull request job calls it
+  today. With `docker_push: false`, it does not push, scan,
   sign or tag. With `docker_push: true`, it pushes by digest without a tag, scans
-  that digest, signs it with Cosign keyless signing, and only then adds the tags.
-  An image with a finding stays untagged in the registry.
+  that digest, signs it with Cosign keyless signing, and only then adds the tag
+  `sha-<commit>`. An image with a finding stays untagged in the registry.
 
 ## The weekly security run
 
@@ -188,11 +190,14 @@ version; Release Please writes it.
 ## A release that failed
 
 Merging a release pull request can end without a release. The pull request then
-keeps its label `autorelease: pending`.
+keeps its label `autorelease: pending`. The tag and the GitHub Release come last:
+an image that cannot be built, scanned or signed leaves neither, and no `latest`.
+If only the job `release` fails, the images already have their tags, `latest`
+too; re-run it soon.
 
 - **The failure was not in the code** (a flaky test, a registry outage): use
   "Re-run failed jobs" on the run of the release commit.
-- **The code is broken**: merge the fix. The run of the fix then stops in
+- **The code is broken**, or a scan found something that needs a change: merge the fix. The run of the fix then stops in
   `prepare`, because Release Please would tag the broken commit. Replace the
   label of the broken release pull request with `autorelease: tagged` and re-run
   the failed job. That version is never published; Release Please proposes the

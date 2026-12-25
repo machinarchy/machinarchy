@@ -841,39 +841,15 @@ jobs:
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read
-      # For the release binaries' provenance attestation (release.yml).
+      # The most a job of release.yml may ask for; each asks for less. id-token
+      # and attestations: provenance of the binaries, signature of the images.
       id-token: write
       attestations: write
+      # The images: push and tag them, report what the scan found.
+      packages: write
+      security-events: write
     secrets:
       # Releases act as a GitHub App: GitHub signs its commits, and its events
       # can trigger other workflows, unlike GITHUB_TOKEN's.
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-
-  docker-production-delivery:
-    name: Publish, scan, and sign ${{ matrix.command }} image
-    needs: orchestrate-release
-    if: >-
-      ${{
-        !cancelled() &&
-        needs.orchestrate-release.result == 'success' &&
-        needs.orchestrate-release.outputs.new_release_published == 'true'
-      }}
-    strategy:
-      # One image with a finding must not stop the other two.
-      fail-fast: false
-      matrix:
-        command: [api, controlmanager, monolith]
-    uses: ./.github/workflows/template-docker.yml
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-    with:
-      image_name: machinarchy-${{ matrix.command }}
-      machinarchy_command: ${{ matrix.command }}
-      version: ${{ needs.orchestrate-release.outputs.new_release_version }}
-      registry: ghcr.io
-      organization: ${{ github.repository_owner }}
-      docker_push: true

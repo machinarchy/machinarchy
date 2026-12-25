@@ -49,6 +49,7 @@ jobs:
       attestations: write
     outputs:
       release_tag: ${{ steps.pending.outputs.release_tag || '' }}
+      release_version: ${{ steps.pending.outputs.release_version || '' }}
     steps:
       - name: Create a read-only release App token
         id: read_token
@@ -102,6 +103,7 @@ jobs:
               exit 1
             }
             echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
+            echo "release_version=$version" >> "$GITHUB_OUTPUT"
             echo "::notice::This commit releases v$version."
           fi
 
@@ -168,9 +170,102 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The images come before the release: one that cannot be built, scanned or
+  # signed stops the run while nothing is public.
+  images:
+    name: Publish, scan, and sign ${{ matrix.command }} image
+    needs: prepare
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.prepare.result == 'success' &&
+        needs.prepare.outputs.release_tag != ''
+      }}
+    strategy:
+      # One image with a finding must not hide what the other two have.
+      fail-fast: false
+      matrix:
+        # tag-images names the same three.
+        command: [api, controlmanager, monolith]
+    uses: ./.github/workflows/template-docker.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+    with:
+      image_name: machinarchy-${{ matrix.command }}
+      machinarchy_command: ${{ matrix.command }}
+      version: ${{ needs.prepare.outputs.release_version }}
+      registry: ghcr.io
+      organization: ${{ github.repository_owner }}
+      docker_push: true
+
+  # Version tags and latest move only when all three images are signed.
+  tag-images:
+    name: Tag the signed images
+    needs: [prepare, images]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.prepare.outputs.release_tag != '' &&
+        needs.images.result == 'success'
+      }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # template-docker.yml tags an image sha-<commit> once it is signed, and only
+      # then. Tagging a digest copies nothing and keeps the digest.
+      - name: Tag the images of this commit
+        env:
+          REGISTRY: ghcr.io
+          RELEASE_VERSION: ${{ needs.prepare.outputs.release_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tags=("$RELEASE_VERSION")
+          # A pre-release moves no other tag.
+          [[ "$RELEASE_VERSION" == *-* ]] || tags+=("${RELEASE_VERSION%.*}" latest "$GITHUB_REF_NAME")
+
+          # Find all three before the first tag moves.
+          images=()
+          for command in api controlmanager monolith; do
+            image="$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/machinarchy-$command"
+            digest="$(docker buildx imagetools inspect "$image:sha-${GITHUB_SHA::7}" --format '{{.Manifest.Digest}}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || {
+              echo "::error::$image has no signed image for $GITHUB_SHA."
+              exit 1
+            }
+            images+=("$image@$digest")
+          done
+
+          for image in "${images[@]}"; do
+            args=()
+            for tag in "${tags[@]}"; do args+=(--tag "${image%@*}:$tag"); done
+            docker buildx imagetools create "${args[@]}" "$image"
+            echo "- \`$image\`: ${tags[*]}" >> "$GITHUB_STEP_SUMMARY"
+          done
+
   release:
     name: Evaluate and create release with Release Please
-    needs: prepare
+    needs: [prepare, tag-images]
+    # A commit that releases nothing has no images and only updates the release
+    # pull request. One that does needs all of them.
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.prepare.result == 'success' &&
+        (needs.prepare.outputs.release_tag == '' || needs.tag-images.result == 'success')
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Write operations use the release App's token. Keep the automatically

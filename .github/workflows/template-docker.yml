@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       version:
-        description: "Image tag, such as 1.2.3 or v1.2.3"
+        description: "Version built into the image, such as 1.2.3"
         required: true
         type: string
       registry:
@@ -104,7 +104,7 @@ jobs:
             exit 1
           }
           [[ "$VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || {
-            echo "::error::Invalid Docker tag: $VERSION"
+            echo "::error::Invalid version: $VERSION"
             exit 1
           }
           [[ -n "$PLATFORMS" && "$PLATFORMS" =~ ^[a-zA-Z0-9_./,-]+$ ]] || {
@@ -130,11 +130,12 @@ jobs:
     name: Docker build${{ inputs.docker_push && ' and push' || '' }}
     needs: pre-flight
     # !cancelled() && here and below: a skipped job further up must not skip these.
+    # Only the title of a pull request can skip the build. A commit message
+    # cannot: it would leave a release without images.
     if: >-
       ${{
         !cancelled() &&
         needs.pre-flight.result == 'success' &&
-        !contains(github.event.head_commit.message || '', '[docker skip]') &&
         !contains(github.event.pull_request.title || '', '[docker skip]')
       }}
     runs-on: ubuntu-24.04
@@ -186,15 +187,12 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ needs.pre-flight.outputs.image_ref }}
-          tags: |
-            type=raw,value=${{ inputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ !contains(inputs.version, '-') }}
-            type=raw,value=latest,enable=${{ inputs.docker_push && !contains(inputs.version, '-') }}
-            type=ref,event=branch
-            type=sha,prefix=sha-
+          flavor: latest=false
+          tags: type=sha,prefix=sha-
+          labels: org.opencontainers.image.version=${{ inputs.version }}
 
-      # docker_push=true pushes by digest, without any tag: the tags are added
-      # by sign-image, after the scan and the signature. docker_push=false only
+      # docker_push=true pushes by digest, without any tag: sign-image adds the
+      # tag, after the scan and the signature. docker_push=false only
       # builds.
       - name: Build Docker image
         id: build
@@ -313,8 +311,9 @@ jobs:
           }
           cosign sign --yes "${IMAGE_REF}@${IMAGE_DIGEST}"
 
-      # Last: a version tag or latest only ever points to a scanned and signed
-      # image. Tagging a digest copies nothing and keeps the digest.
+      # Last: the tag sha-<commit> says that this image is scanned and signed.
+      # The caller adds version tags and latest (release.yml, tag-images).
+      # Tagging a digest copies nothing and keeps the digest.
       - name: Tag the scanned and signed image
         shell: bash
         env:
@@ -337,9 +336,10 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           {
-            echo "### Machinarchy container published"
+            echo "### Machinarchy container scanned and signed"
             echo
-            echo "- Image: \`${IMAGE_REF}:${RELEASE_VERSION}\`"
+            echo "- Image: \`${IMAGE_REF}\`"
+            echo "- Version: \`${RELEASE_VERSION}\`"
             echo "- Digest: \`${IMAGE_DIGEST}\`"
             echo "- Platforms: \`linux/amd64\`, \`linux/arm64\`"
             echo "- SBOM: generated"
