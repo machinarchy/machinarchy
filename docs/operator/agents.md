@@ -218,7 +218,9 @@ stored. Put it on the host as `MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE`
 (`0600`). The agent uses it once; retries of the same registration need no
 new token. `GET /api/v1/agents/enrollment-tokens` lists tokens with their
 state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
-revokes an unused one. Issuing and revoking are audited, and an agent's
+revokes an unused one, also one whose secret was lost (`machinarchy hosts
+agent-tokens revoke ID`). A token is deleted 90 days after it expired, whether
+it was used or not. Issuing and revoking are audited, and an agent's
 `agent.registered` event names the token it used.
 A known key that enrols again
 is audited as `agent.re_enrolled`, with the new and the previous host name, the

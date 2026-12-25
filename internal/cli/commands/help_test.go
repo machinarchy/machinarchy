@@ -67,6 +67,7 @@ func TestRemovedFormsNameTheReplacement(t *testing.T) {
 	for args, want := range map[string]string{
 		"get hosts":                          "machinarchy hosts",
 		"get agent-tokens":                   "machinarchy hosts agent-tokens",
+		"delete agent-token enr-1":           "machinarchy hosts agent-tokens revoke ID",
 		"logs operation 1":                   "machinarchy run ID --follow",
 		"trust host web-01":                  "machinarchy hosts trust NAME",
 		"config set-credentials x --token t": "machinarchy login URL --with-token",

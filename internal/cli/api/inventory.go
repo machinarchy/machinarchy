@@ -68,10 +68,14 @@ func (c *HTTPClient) GetAccessProfile(ctx context.Context, id string) (*AccessPr
 	return &profile, nil
 }
 
-// ListAgents returns the response as the server sent it (shape: swagger
-// agents.agentList); callers decode only the fields they need.
+// ListAgents returns every agent as the server sent it, as one page (shape:
+// swagger agents.agentList); callers decode only the fields they need.
 func (c *HTTPClient) ListAgents(ctx context.Context) (json.RawMessage, error) {
-	return c.raw(ctx, http.MethodGet, "/api/v1/agents", nil)
+	agents, err := everyPage(bodyPages[json.RawMessage](ctx, c, "/api/v1/agents"))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(Page[json.RawMessage]{Items: agents})
 }
 
 func (c *HTTPClient) RevokeAgent(ctx context.Context, id string) error {

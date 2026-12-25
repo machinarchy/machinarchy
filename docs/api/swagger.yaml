@@ -13,6 +13,8 @@ definitions:
         items:
           $ref: '#/definitions/agents.agentView'
         type: array
+      nextCursor:
+        type: string
     type: object
   agents.agentView:
     properties:
@@ -33,6 +35,9 @@ definitions:
         description: Connected is true while the agent holds an unexpired, unrevoked
           lease.
         type: boolean
+      hostId:
+        description: HostID is the managed host the agent is bound to.
+        type: string
       hostname:
         type: string
       id:
@@ -133,6 +138,8 @@ definitions:
         items:
           $ref: '#/definitions/agents.tokenView'
         type: array
+      nextCursor:
+        type: string
     type: object
   agents.tokenView:
     properties:
@@ -5186,6 +5193,16 @@ paths:
       - Authentication
   /api/v1/agents:
     get:
+      description: Oldest first, a page at a time, revoked agents too.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -5193,6 +5210,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/agents.agentList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:
@@ -5286,7 +5307,17 @@ paths:
       - Agents
   /api/v1/agents/enrollment-tokens:
     get:
-      description: Owner only. Secrets are never returned.
+      description: Owner only. Newest first, a page at a time. Secrets are never returned.
+        A token is deleted 90 days after it expired.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -5294,6 +5325,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/agents.tokenList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:
@@ -5370,6 +5405,8 @@ paths:
       - Agents
   /api/v1/agents/enrollment-tokens/{id}:
     delete:
+      description: Owner only. Needs the ID, not the secret, so it also ends a token
+        whose secret was lost.
       parameters:
       - description: Token ID
         in: path
@@ -13403,16 +13440,35 @@ paths:
   /api/v1/tokens:
     get:
       description: Requires a human workspace owner session. Returns metadata for
-        tokens created by the current user; plaintext secrets are never returned.
+        tokens created by the current user, newest first; plaintext secrets are never
+        returned. When there are more, the header X-Next-Cursor holds the cursor of
+        the next page. A token is deleted 90 days after it expired or was revoked.
+      parameters:
+      - description: X-Next-Cursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Next-Cursor:
+              description: Cursor of the next page; absent on the last
+              type: string
           schema:
             items:
               $ref: '#/definitions/domain.APIToken'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:

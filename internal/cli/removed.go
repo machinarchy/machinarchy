@@ -33,7 +33,7 @@ var removedForms = []removedForm{
 	{words: []string{"delete", "host"}, use: "machinarchy hosts remove NAME"},
 	{words: []string{"delete", "profile"}, use: "machinarchy access remove NAME"},
 	{words: []string{"delete", "token"}, use: "machinarchy tokens revoke NAME"},
-	{words: []string{"delete", "agent-token"}, use: "machinarchy hosts revoke-agent"},
+	{words: []string{"delete", "agent-token"}, use: "machinarchy hosts agent-tokens revoke ID"},
 	{words: []string{"label", "host"}, use: "machinarchy hosts tag NAME KEY=VALUE"},
 	{words: []string{"trust", "host"}, use: "machinarchy hosts trust NAME"},
 	{words: []string{"cancel", "operation"}, use: "machinarchy run ID --cancel"},

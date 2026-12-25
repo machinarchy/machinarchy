@@ -276,6 +276,9 @@ func init() {
 		Primary: "Host {host} removed from the inventory.",
 		Why:     "Only the inventory entry is gone. Not done: an installed agent was not uninstalled or revoked, the access entry and its credentials were kept, and the machine was not touched.",
 		Next:    "machinarchy access"})
+	register(Message{ID: "host.agent_token_revoked", Kind: KindSuccess,
+		Primary: "Agent enrolment token {id} revoked.",
+		Next:    "machinarchy hosts agent-tokens"})
 	register(Message{ID: "host.agent_revoked", Kind: KindSuccess,
 		Primary: "Agent {agent} of host {host} revoked.",
 		Why:     "It can no longer serve commands. Not done: the host is still in the inventory, the agent software is still on the machine, and the machine was not touched.",

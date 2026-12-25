@@ -125,7 +125,7 @@ func testAPITokenUseIsWrittenOnceAMinute(t *testing.T, f *fixture) {
 	}
 	shownAge := func() time.Duration {
 		t.Helper()
-		tokens, err := f.stores.Access.ListAPITokens(ctx, token.UserID, token.WorkspaceID)
+		tokens, _, err := f.stores.Access.ListAPITokens(ctx, token.UserID, token.WorkspaceID, "", 0)
 		if err != nil || len(tokens) != 1 || tokens[0].LastUsedAt == nil {
 			t.Fatalf("tokens = %+v, %v; want one that was used", tokens, err)
 		}

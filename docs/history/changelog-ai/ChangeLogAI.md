@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Agents and tokens are listed in pages, and ended tokens go away (147.8)
+
+- **Added (API, CLI):** `GET /api/v1/agents`, `/api/v1/agents/enrollment-tokens` and `/api/v1/tokens` answer 100 at a time and take `?cursor=` and `?limit=`; before, they had no limit. The CLI reads every page. An agent in the list names its host (`hostId`).
+- **Added (jobs):** the hourly clean-up deletes API tokens 90 days after they expired or were revoked, and enrolment tokens 90 days after they expired, used ones too. A token that still works is never deleted, and the audit trail keeps its events.
+- **Added (CLI):** `hosts agent-tokens revoke ID` ends an enrolment token whose secret was lost. The API could do it, the CLI could not.
+- **Changed (CLI):** `hosts revoke-agent NAME` asks the server which agent serves the host, because the used token it looked at before may be deleted now. With an older server it still looks at the tokens.
+- **Changed (server):** a schedule and `GET /api/v1/me` read the one API token they need, not all of the user's.
+- **Affects:** `internal/store/agents/`, `internal/store/accounts/`, `internal/jobs/sessionprune/`, the agent and token routes, `internal/cli/`, API description, ADR-119, user, operator and upgrade documentation.
+- **Checks:** `make test-postgres` for `./internal/store/...` with race on both engines, pass, with negative tests for wrong cursors, limits and cutoffs, and for the tokens of others; a changed delete condition makes the new test fail. Tests of the service, jobs, transport, agent gateway, bootstrap, domain and CLI, pass; race on the token and agent routes, `sessionprune`, `service` and `cli/api`, pass; golangci-lint, 0 issues; documentation tests, pass. Security review by reading: no finding. Not run: `make api-compat`, e2e, HA.
+
 ## 2026-12-25 — Rows are locked before they are checked (145.35)
 
 - **Fixed (server, PostgreSQL):** two enforcement pauses created at once could pass the limit of 20 per assignment, and one ended twice at once was recorded twice. Two changes of one member's environment role at once named the wrong earlier role in the audit trail. A local-enforcement catalog could be stored just after its assignment had changed. Each now locks the assignment or the membership before it reads. SQLite was not affected: it has one writer.

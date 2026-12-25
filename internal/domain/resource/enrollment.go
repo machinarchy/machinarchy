@@ -57,10 +57,19 @@ var ErrEnrollmentTokenNotFound = errors.New("enrollment token not found")
 // AgentStore.RegisterAgent, in the same transaction as the registration.
 type EnrollmentTokenStore interface {
 	CreateEnrollmentToken(ctx context.Context, token EnrollmentToken) error
-	ListEnrollmentTokens(ctx context.Context) ([]EnrollmentToken, error)
+	// ListEnrollmentTokens returns one page of the tokens, newest first, and
+	// the cursor of the next one, "" on the last.
+	ListEnrollmentTokens(ctx context.Context, cursor string, limit int) ([]EnrollmentToken, string, error)
 	// RevokeEnrollmentToken revokes an unused token; a used or unknown one
 	// gives ErrEnrollmentTokenNotFound.
 	RevokeEnrollmentToken(ctx context.Context, id string, actorID int, now time.Time) error
+}
+
+// EnrollmentTokenPruner removes enrolment tokens that ended long ago.
+type EnrollmentTokenPruner interface {
+	// PruneEnrollmentTokens deletes up to limit tokens that expired before
+	// cutoff, used and revoked ones with them, and returns how many.
+	PruneEnrollmentTokens(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 
 // Enrolment token lifetimes.

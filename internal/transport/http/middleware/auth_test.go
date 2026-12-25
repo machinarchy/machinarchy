@@ -26,8 +26,11 @@ func (s *accessStoreStub) ResolveAPIToken(_ context.Context, hash string) (*doma
 	s.gotHash = hash
 	return &s.principal, nil
 }
-func (*accessStoreStub) ListAPITokens(context.Context, int, domain.WorkspaceID) ([]domain.APIToken, error) {
-	return nil, nil
+func (*accessStoreStub) ListAPITokens(context.Context, int, domain.WorkspaceID, string, int) ([]domain.APIToken, string, error) {
+	return nil, "", nil
+}
+func (*accessStoreStub) GetAPIToken(context.Context, int, int, domain.WorkspaceID) (*domain.APIToken, error) {
+	return nil, domain.ErrAPITokenNotFound
 }
 func (*accessStoreStub) CreateAPIToken(context.Context, *domain.APIToken) error { return nil }
 func (*accessStoreStub) RevokeAPIToken(context.Context, int, int, domain.WorkspaceID) error {

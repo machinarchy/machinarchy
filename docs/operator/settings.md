@@ -246,7 +246,8 @@ token past its signed expiry or signed with a dropped key,
 line per reason and client network per 15 minutes. Both tables are per process
 and bounded to 4096 entries; once the log table is full, new networks are only
 counted. Requests with no token at all are not recorded. A removed member's API
-tokens are deleted, so they report `api_token_unknown`.
+tokens are deleted, so they report `api_token_unknown`, and so does an API token
+that expired or was revoked more than 90 days ago: the hourly clean-up deletes it.
 
 **Cross-origin requests.** A `POST`, `PUT`, `PATCH` or `DELETE` under
 `/api/v1` that is authenticated by the session cookie must come from the API's

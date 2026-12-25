@@ -126,7 +126,9 @@ func (s *store) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseC
 	return nil
 }
 
-func (s *store) ListAgents(context.Context) ([]resource.Agent, error) { return nil, nil }
+func (s *store) ListAgents(context.Context, string, int) ([]resource.Agent, string, error) {
+	return nil, "", nil
+}
 
 func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	s.mu.Lock()

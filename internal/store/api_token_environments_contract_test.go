@@ -82,7 +82,7 @@ func testAPITokenEnvironments(t *testing.T, f *fixture) {
 		last.Details["environments"] != "tok-staging=operator,tok-production=reader" {
 		t.Errorf("audit event = %+v", last)
 	}
-	listed, err := access.ListAPITokens(ctx, owner.ID, ws)
+	listed, _, err := access.ListAPITokens(ctx, owner.ID, ws, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

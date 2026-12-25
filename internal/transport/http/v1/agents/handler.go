@@ -16,13 +16,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
 	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
+	"github.com/machinarchy/machinarchy/internal/transport/http/listpage"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
 // Lister reads enrolled agents and manages enrolment tokens (the store,
 // available in every process).
 type Lister interface {
-	ListAgents(ctx context.Context) ([]resource.Agent, error)
+	ListAgents(ctx context.Context, cursor string, limit int) ([]resource.Agent, string, error)
 	resource.EnrollmentTokenStore
 }
 
@@ -92,7 +93,8 @@ type createTokenResponse struct {
 }
 
 type tokenList struct {
-	Items []tokenView `json:"items"`
+	Items      []tokenView `json:"items"`
+	NextCursor string      `json:"nextCursor,omitempty"`
 }
 
 // createToken godoc
@@ -144,18 +146,25 @@ func (h *Handler) CreateToken(c echo.Context) error {
 
 // listTokens godoc
 // @Summary List agent enrolment tokens
-// @Description Owner only. Secrets are never returned.
+// @Description Owner only. Newest first, a page at a time. Secrets are never returned. A token is deleted 90 days after it expired.
 // @Tags Agents
 // @Produce json
 // @Security BearerAuth
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size (default 100, maximum 500)"
 // @Success 200 {object} tokenList
+// @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
 // @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents/enrollment-tokens [get]
 func (h *Handler) ListTokens(c echo.Context) error {
-	tokens, err := h.lister.ListEnrollmentTokens(c.Request().Context())
+	limit, err := listpage.Limit(c.QueryParam("limit"))
+	if err != nil {
+		return httperr.BadRequest(c, err.Error())
+	}
+	tokens, next, err := h.lister.ListEnrollmentTokens(c.Request().Context(), c.QueryParam("cursor"), limit)
 	if err != nil {
 		return respondError(c, err)
 	}
@@ -163,11 +172,12 @@ func (h *Handler) ListTokens(c echo.Context) error {
 	for _, token := range tokens {
 		views = append(views, viewToken(token))
 	}
-	return c.JSON(http.StatusOK, tokenList{Items: views})
+	return c.JSON(http.StatusOK, tokenList{Items: views, NextCursor: next})
 }
 
 // revokeToken godoc
 // @Summary Revoke an unused agent enrolment token
+// @Description Owner only. Needs the ID, not the secret, so it also ends a token whose secret was lost.
 // @Tags Agents
 // @Security BearerAuth
 // @Param id path string true "Token ID"
@@ -195,11 +205,13 @@ func (h *Handler) RevokeToken(c echo.Context) error {
 // agentView is an enrolled agent as listed. It names its fields (like
 // tokenView) so key material and lease ids can never be added by accident.
 type agentView struct {
-	ID             string     `json:"id"`
-	Hostname       string     `json:"hostname"`
-	AgentVersion   string     `json:"agentVersion"`
-	OS             string     `json:"os"`
-	Architecture   string     `json:"architecture"`
+	ID           string `json:"id"`
+	Hostname     string `json:"hostname"`
+	AgentVersion string `json:"agentVersion"`
+	OS           string `json:"os"`
+	Architecture string `json:"architecture"`
+	// HostID is the managed host the agent is bound to.
+	HostID         string     `json:"hostId,omitempty"`
 	Capabilities   []string   `json:"capabilities"`
 	LeaseExpiresAt time.Time  `json:"leaseExpiresAt"`
 	RegisteredAt   time.Time  `json:"registeredAt"`
@@ -214,22 +226,31 @@ type agentView struct {
 
 // agentList is the response of GET /api/v1/agents.
 type agentList struct {
-	Items []agentView `json:"items"`
+	Items      []agentView `json:"items"`
+	NextCursor string      `json:"nextCursor,omitempty"`
 }
 
 // list godoc
 // @Summary List enrolled agents
+// @Description Oldest first, a page at a time, revoked agents too.
 // @Tags Agents
 // @Produce json
 // @Security BearerAuth
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size (default 100, maximum 500)"
 // @Success 200 {object} agentList
+// @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
 // @Header 429 {integer} Retry-After "Seconds to wait before the next request"
 // @Router /api/v1/agents [get]
 func (h *Handler) List(c echo.Context) error {
-	agents, err := h.lister.ListAgents(c.Request().Context())
+	limit, err := listpage.Limit(c.QueryParam("limit"))
+	if err != nil {
+		return httperr.BadRequest(c, err.Error())
+	}
+	agents, next, err := h.lister.ListAgents(c.Request().Context(), c.QueryParam("cursor"), limit)
 	if err != nil {
 		return httperr.FromError(c, err)
 	}
@@ -237,11 +258,11 @@ func (h *Handler) List(c echo.Context) error {
 	items := make([]agentView, len(agents))
 	for i, agent := range agents {
 		items[i] = agentView{ID: agent.ID, Hostname: agent.Hostname, AgentVersion: agent.AgentVersion, OS: agent.OS,
-			Architecture: agent.Architecture, Capabilities: agent.Capabilities, LeaseExpiresAt: agent.LeaseExpiresAt,
+			Architecture: agent.Architecture, HostID: agent.BoundHostID, Capabilities: agent.Capabilities, LeaseExpiresAt: agent.LeaseExpiresAt,
 			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
 			ClientCertificate: agent.ClientCert}
 	}
-	return c.JSON(http.StatusOK, agentList{Items: items})
+	return c.JSON(http.StatusOK, agentList{Items: items, NextCursor: next})
 }
 
 // controllerKey godoc

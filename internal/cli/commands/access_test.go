@@ -2,6 +2,7 @@ package commands_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,5 +72,39 @@ func TestGetAgentTokensShowsWhoUsedThem(t *testing.T) {
 	got := execute(t, nil, "", "--config", config, "hosts", "agent-tokens")
 	if got.code != 0 || !strings.Contains(got.stdout, "used by agent-9") || strings.Contains(got.stdout, "mae_secret") {
 		t.Fatalf("result %+v", got)
+	}
+}
+
+// A token whose secret was lost is ended by its ID, and only when that is typed.
+func TestHostsAgentTokensRevoke(t *testing.T) {
+	var revoked []string
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := strings.CutPrefix(r.URL.Path, "/api/v1/agents/enrollment-tokens/"); ok && r.Method == http.MethodDelete {
+			if id == "used" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":"no unused enrolment token with this ID","code":"not_found"}`))
+				return
+			}
+			revoked = append(revoked, id)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	config := writeConfig(t, server.URL, "owner-session")
+	for _, args := range [][]string{{"enr-1", "--yes"}, {"enr-1", "--confirm", "enr-2"}} {
+		got := execute(t, nil, "", append([]string{"--config", config, "--no-input", "hosts", "agent-tokens", "revoke"}, args...)...)
+		if got.code == 0 || len(revoked) != 0 {
+			t.Errorf("%v revoked %v: %+v", args, revoked, got)
+		}
+	}
+	got := execute(t, nil, "", "--config", config, "--no-input", "hosts", "agent-tokens", "revoke", "enr-1", "--confirm", "enr-1")
+	if got.code != 0 || !slices.Equal(revoked, []string{"enr-1"}) || !strings.Contains(got.stdout, "enr-1 revoked") {
+		t.Errorf("revoke = %+v, %v", got, revoked)
+	}
+	got = execute(t, nil, "", "--config", config, "--no-input", "hosts", "agent-tokens", "revoke", "used", "--confirm", "used")
+	if got.code == 0 || !strings.Contains(got.stderr, "no unused enrolment token") {
+		t.Errorf("revoke of a used token = %+v", got)
 	}
 }

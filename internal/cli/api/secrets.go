@@ -12,26 +12,55 @@ import (
 // ListSecrets returns every secret, page by page. A server without pages
 // answers once and names no next one.
 func (c *HTTPClient) ListSecrets(ctx context.Context) (json.RawMessage, error) {
-	all, cursor := []json.RawMessage{}, ""
+	all, err := everyPage(headerPages[json.RawMessage](ctx, c, "/api/v1/secrets"))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(all)
+}
+
+// everyPage collects a list page by page. A server without pages answers once
+// and names no next one.
+func everyPage[T any](fetch func(query string) ([]T, string, error)) ([]T, error) {
+	all, cursor := []T{}, ""
 	for {
 		query := url.Values{"limit": {"200"}}
 		if cursor != "" {
 			query.Set("cursor", cursor)
 		}
-		var page []json.RawMessage
-		headers, err := c.exchange(ctx, http.MethodGet, "/api/v1/secrets?"+query.Encode(), nil, nil, &page)
+		page, next, err := fetch(query.Encode())
 		if err != nil {
 			return nil, err
 		}
 		all = append(all, page...)
-		next := headers.Get("X-Next-Cursor")
 		if next == "" {
-			return json.Marshal(all)
+			return all, nil
 		}
 		if next == cursor {
-			return nil, errors.New("the server repeats a page of the secrets list")
+			return nil, errors.New("the server repeats a page of the list")
 		}
 		cursor = next
+	}
+}
+
+// headerPages reads a list that is a plain array; the cursor is in a header.
+func headerPages[T any](ctx context.Context, c *HTTPClient, path string) func(string) ([]T, string, error) {
+	return func(query string) ([]T, string, error) {
+		var page []T
+		headers, err := c.exchange(ctx, http.MethodGet, path+"?"+query, nil, nil, &page)
+		if err != nil {
+			return nil, "", err
+		}
+		return page, headers.Get("X-Next-Cursor"), nil
+	}
+}
+
+// bodyPages reads a list of the form {"items": [...], "nextCursor": "..."}.
+func bodyPages[T any](ctx context.Context, c *HTTPClient, path string) func(string) ([]T, string, error) {
+	return func(query string) ([]T, string, error) {
+		var page Page[T]
+		err := c.get(ctx, path+"?"+query, &page)
+		return page.Items, page.NextCursor, err
 	}
 }
 func (c *HTTPClient) CreateSecret(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {

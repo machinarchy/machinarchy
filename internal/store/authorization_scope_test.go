@@ -136,9 +136,9 @@ func TestSQLiteWorkspaceAuthorizationAndAPITokens(t *testing.T) {
 		WHERE user_id = ? AND workspace_id = ?`, string(domain.RoleOwner), ownerA.ID, ownerA.WorkspaceID); err != nil {
 		t.Fatalf("restore owner membership: %v", err)
 	}
-	listed, err := tokenService.List(ctx, domain.Principal{
+	listed, _, err := tokenService.List(ctx, domain.Principal{
 		UserID: ownerA.ID, WorkspaceID: ownerA.WorkspaceID, Role: domain.RoleOwner,
-	})
+	}, "", 0)
 	if err != nil || len(listed) != 2 || listed[0].TokenHash != "" || listed[1].TokenHash != "" {
 		t.Fatalf("listed token metadata = %#v err=%v; want hash excluded", listed, err)
 	}
