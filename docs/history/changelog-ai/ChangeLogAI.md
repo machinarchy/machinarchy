@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — A test of `configs validate` passes on Windows too
+
+- **Fixed (test):** it looked for the words Unix uses for a missing file, so the CI job "CLI on Windows" failed. It now looks for the file the CLI could not open. The CLI itself is unchanged.
+- **Checks:** `TestConfigsCommands` and the docs tests pass on macOS; Windows is left to CI.
+
 ## 2026-12-26 — The open phases and the careful note work together
 
 - **Fixed (tests):** the new test of the careful note names its environment, as the rule of 114.1 asks when all matches are outside `default`.

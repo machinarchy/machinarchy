@@ -176,7 +176,7 @@ func TestConfigsCommands(t *testing.T) {
 			writes: []string{"Bearer sess POST configurations/validate {"}},
 		{name: "validate names the line", args: []string{"configs", "validate", documentFile(t, "items:\n  - id: a\n    spec:\n      path: relative\n")}, code: 2,
 			want: "see line 4", writes: []string{"Bearer pat POST configurations/validate {"}},
-		{name: "validate without a file", args: []string{"configs", "validate", "/does/not/exist"}, code: 2, want: "no such file"},
+		{name: "validate without a file", args: []string{"configs", "validate", "/does/not/exist"}, code: 2, want: "open /does/not/exist"},
 		{name: "diff", args: []string{"configs", "diff", "motd"}, want: "2 lines added, 5 lines removed."},
 		{name: "diff names the lines", args: []string{"configs", "diff", "motd", "1", "2"}, want: "-        contentFrom:"},
 		{name: "diff the other way", args: []string{"configs", "diff", "motd", "2", "1"}, want: "+        contentFrom:"},
