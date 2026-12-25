@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The database is not closed under a hanging worker (145.13)
+
+- **Fixed (server):** when a Control Manager worker ignored its cancellation at a stop, the engine logged it but reported a clean stop, so the process closed the database under that worker. The engine now returns `ErrWorkersRunning`, also when another component failed first, and the process skips closing the database and exits with code 1. A normal stop is unchanged.
+- **Fixed (server):** after a failed startup scan the engine waited for such a worker without a limit, so the process hung instead of ending. It now waits 2 seconds.
+- **Affects:** `internal/controlmanager/engine.go`, `internal/bootstrap/`, runbook.
+- **Checks:** the new tests failed before the fix. `internal/controlmanager` and `internal/bootstrap` passed with the race detector, as did golangci-lint on both and `go test ./docs/...`. The whole suite and PostgreSQL were not run for this change.
+
 ## 2026-12-25 — The upgrade test starts from the last release too (145.23)
 
 - **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).

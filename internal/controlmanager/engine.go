@@ -33,6 +33,9 @@ import (
 var (
 	ErrDuplicateController = errors.New("a controller is already registered for this resource kind")
 	ErrNoControllers       = errors.New("at least one controller must be registered before startup")
+	// ErrWorkersRunning is Start's answer when a worker ignored its
+	// cancellation. It may still use the database, so do not close it.
+	ErrWorkersRunning = errors.New("control manager workers did not stop after cancellation")
 )
 
 type ReconcileResult struct{ RequeueAfter time.Duration }
@@ -235,7 +238,8 @@ func (e *Engine) CheckReadiness(ctx context.Context) error {
 
 // Start owns the bounded dispatcher, scanner, and worker lifecycles until ctx
 // is canceled. Shutdown stops admissions first and drains queued/current work
-// up to ShutdownTimeout, then cancels remaining reconcile contexts.
+// up to ShutdownTimeout, then cancels remaining reconcile contexts. A worker
+// that ignores this is reported with ErrWorkersRunning.
 func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // work drains after ctx is cancelled
 	if e == nil || ctx == nil {
 		return errors.New("control manager and context are required")
@@ -299,8 +303,9 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 			stopAdmission()
 			e.shutdownQueues()
 			cancelWork()
-			workers.Wait()
-			background.Wait()
+			if !e.stoppedInTime(waited(&workers, &background)) {
+				err = errors.Join(err, ErrWorkersRunning)
+			}
 			e.releaseResyncLeases() //nolint:contextcheck // leases are released after ctx is cancelled
 			return err
 		}
@@ -313,8 +318,7 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 	e.shutdownQueues()
 	background.Wait()
 
-	finished := make(chan struct{})
-	go func() { workers.Wait(); close(finished) }()
+	finished := waited(&workers)
 	drain := e.cfg.ShutdownTimeout
 	if deadline, ok := ctx.Deadline(); ok {
 		if remaining := time.Until(deadline); remaining > 0 && remaining < drain {
@@ -323,20 +327,42 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 	}
 	timer := time.NewTimer(drain)
 	defer timer.Stop()
+	var stopErr error
 	select {
 	case <-finished:
 	case <-timer.C:
 		e.deps.Logger.Warn("Control Manager drain deadline reached; canceling active reconciliations")
 		cancelWork()
-		select {
-		case <-finished:
-		case <-time.After(2 * time.Second):
-			e.deps.Logger.Error("Control Manager workers did not stop after cancellation")
+		if !e.stoppedInTime(finished) {
+			stopErr = ErrWorkersRunning
 		}
 	}
 	cancelWork()
 	e.releaseResyncLeases() //nolint:contextcheck // leases are released after ctx is cancelled
-	return nil
+	return stopErr
+}
+
+// waited is closed when every group is done.
+func waited(groups ...*sync.WaitGroup) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, group := range groups {
+			group.Wait()
+		}
+	}()
+	return done
+}
+
+// stoppedInTime gives cancelled work a short time to end.
+func (e *Engine) stoppedInTime(finished <-chan struct{}) bool {
+	select {
+	case <-finished:
+		return true
+	case <-time.After(2 * time.Second):
+		e.deps.Logger.Error("Control Manager workers did not stop after cancellation")
+		return false
+	}
 }
 
 func (e *Engine) shutdownQueues() {

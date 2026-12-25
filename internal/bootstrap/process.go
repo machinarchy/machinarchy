@@ -172,6 +172,8 @@ func (workers combinedWorkers) Start(ctx context.Context) error {
 			if err != nil && firstErr == nil {
 				firstErr = err
 				cancel()
+			} else if stillRunning(err) {
+				firstErr = errors.Join(firstErr, err)
 			}
 		case <-done:
 			cancel()
@@ -352,6 +354,9 @@ func unexpectedComponentStop(name string, err error) error {
 	if errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("%s stopped unexpectedly", name)
 	}
+	if stillRunning(err) {
+		err = fmt.Errorf("%w: %w", errComponentsStillRunning, err)
+	}
 	return fmt.Errorf("%s stopped unexpectedly: %w", name, err)
 }
 
@@ -370,6 +375,9 @@ func waitForServer(ctx context.Context, errorsCh <-chan error) error {
 func waitForWorker(ctx context.Context, errorsCh <-chan error) error {
 	select {
 	case err := <-errorsCh:
+		if stillRunning(err) {
+			return fmt.Errorf("%w: %w", errComponentsStillRunning, err)
+		}
 		if err != nil {
 			return fmt.Errorf("stop background worker: %w", err)
 		}
