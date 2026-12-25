@@ -23,7 +23,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution by the dispatcher (the `operationworker` prefix is its old name, kept). |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_approvals_pending`, `_hosts{state}`, `_schedules_suspended`, `_oldest_queued_run_age_seconds`, `_oldest_undelivered_event_age_seconds`, `_backlog_collection_success` | What waits, read from the database: see [what waits](#what-waits). |
-| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
+| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_refused_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed, and of the failed those the sink refused for good (check its address and token); age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
@@ -252,11 +252,15 @@ only and chain to each other.
   `MACHINARCHY_AUDIT_ANCHOR_URL` (https; plain http only in development) with
   an optional bearer token (`_TOKEN_FILE`, 0600, or `_TOKEN`) and an
   `Idempotency-Key` of the record's `anchorHash`. A 2xx answer acknowledges it;
-  redirects are not followed. Delivery is at least once: dedupe on `anchorHash`.
+  redirects are not followed. Delivery is at least once. When an answer is lost,
+  the next record for the same head has a later time and so another
+  `anchorHash`; keep both, `audit verify --anchors` accepts them.
 - A workspace is anchored when its head changed, at most once per
   `MACHINARCHY_AUDIT_ANCHOR_INTERVAL` (default `5m`, minimum `10s`), and at once
   after a prune. Audited work is never blocked by the sink; failures are retried
-  with backoff and show in the metrics below.
+  with backoff, up to 5 minutes, and show in the metrics above. After a refusal
+  that will not change by itself (4xx except 408 and 429) the next try is 5
+  minutes later, for all workspaces.
 - `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` makes an owner's `audit prune`
   answer 409 while the newest anchor is older than twice the interval and the
   head is not yet anchored.

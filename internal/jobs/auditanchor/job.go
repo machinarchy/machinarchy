@@ -36,6 +36,7 @@ type Anchorer struct {
 
 	anchors  prometheus.Counter
 	failures prometheus.Counter
+	refused  prometheus.Counter
 	panics   *telemetry.JobPanics
 	mu       sync.Mutex
 	lag      float64
@@ -57,8 +58,10 @@ func New(store auditanchor.Store, sink auditanchor.Sink, interval time.Duration,
 			Help: "Audit anchors acknowledged by the sink."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "audit_anchor_failures_total",
 			Help: "Audit anchor attempts that failed (sink or database)."}),
+		refused: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "audit_anchor_refused_total",
+			Help: "Failed audit anchor attempts that the sink refused for good (4xx except 408 and 429)."}),
 		panics: telemetry.NewJobPanics(registerer, logger, "audit-anchor")}
-	telemetry.MustRegister(registerer, a.anchors, a.failures, prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+	telemetry.MustRegister(registerer, a.anchors, a.failures, a.refused, prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Namespace: "machinarchy", Name: "audit_anchor_lag_seconds",
 		Help: "Age of the oldest audit head the sink has not acknowledged (0 when all are anchored)."}, func() float64 {
 		a.mu.Lock()
@@ -81,8 +84,11 @@ func (a *Anchorer) Start(ctx context.Context) error {
 		case <-timer.C:
 		}
 		if err := a.Once(ctx); err != nil && ctx.Err() == nil {
-			a.logger.Error("audit anchor failed", "error", err)
 			delay = min(max(delay*2, poll), maxBackoff)
+			if errors.Is(err, auditanchor.ErrRefused) {
+				delay = maxBackoff
+			}
+			a.logger.Error("audit anchor failed", "error", err, "retry_in", delay)
 			continue
 		}
 		delay = poll
@@ -131,6 +137,9 @@ func (a *Anchorer) pass(ctx context.Context, now time.Time) (lag time.Duration, 
 		})
 		if err != nil {
 			a.failures.Inc()
+			if errors.Is(err, auditanchor.ErrRefused) {
+				a.refused.Inc()
+			}
 			first = errors.Join(first, fmt.Errorf("workspace %d: %w", head.WorkspaceID, err))
 		}
 	}
