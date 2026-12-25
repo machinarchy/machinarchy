@@ -88,6 +88,14 @@ export interface AccessProfile {
   description?: string;
 }
 
+/** One access profile as an owner reads it. The key itself is never in it. */
+export interface AccessProfileDetail extends AccessProfile {
+  spec?: { connectorKind: string; username?: string; authenticationMethod?: string; enabled?: boolean };
+  /** Only for a key the server made: it never saw the public half of another one. */
+  publicKey?: string;
+  fingerprint?: string;
+}
+
 /** A profile the server made a key for: only the public half exists here (ADR-108). */
 export interface GeneratedProfile {
   id: string;
@@ -204,6 +212,7 @@ export interface ConfigChange {
 /** What a plan observed, per Host and item. */
 export interface ConfigPlan {
   id: string;
+  assignmentId?: string;
   state: string;
   configurationId: string;
   revision: number;
@@ -215,6 +224,9 @@ export interface ConfigPlan {
   hosts: {
     hostId: string;
     name: string;
+    /** "failed" for a host that could not be checked; errorClass says why. */
+    state?: string;
+    errorClass?: string;
     items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
   }[];
 }
@@ -223,10 +235,21 @@ export interface ConfigPlan {
 export interface ConfigApply {
   planId: string;
   rolloutId?: string;
+  /** "pending", "complete" or "expired" (the results were cleared after their time). */
   state: string;
   createdAt?: string;
   createdBy?: { userId?: number; apiTokenId?: number };
-  hosts: { hostId: string; name: string; operationId: string; state: string; errorClass?: string }[] | null;
+  /** Per host "pending", "applied" (it answered; an item may still have failed) or "failed". */
+  hosts:
+    | {
+        hostId: string;
+        name: string;
+        operationId: string;
+        state: string;
+        errorClass?: string;
+        items?: { id: string; type: string; status: string; error?: { class?: string; message?: string } }[] | null;
+      }[]
+    | null;
 }
 
 /** Where an apply Operation comes from. */
@@ -244,7 +267,9 @@ export interface Operation {
   /** When the work started, after any approval and queue. */
   startedAt?: string;
   finishedAt?: string;
-  createdBy?: { userId?: number };
+  createdBy?: { userId?: number; apiTokenId?: number };
+  /** Set on a run a schedule started. */
+  scheduleId?: string;
   spec?: {
     template?: { id: string; name: string; revision: number };
     /** The input is left out for a reader. */
@@ -257,7 +282,7 @@ export interface Operation {
   };
   status: {
     state: string;
-    approval?: { expiresAt: string; decision?: string };
+    approval?: { expiresAt: string; decision?: string; decidedByUserId?: number; decidedAt?: string };
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
@@ -719,6 +744,7 @@ export const api = {
     list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
   accessProfiles: () => list<AccessProfile>("/api/v1/managed/access-profiles"),
+  accessProfile: (id: string) => request<AccessProfileDetail>(`/api/v1/managed/access-profiles/${encodeURIComponent(id)}`),
   createKeyProfile: (body: NewKeyProfile) =>
     request<GeneratedProfile>("/api/v1/managed/access-profiles", { method: "POST", body: JSON.stringify(body) }),
   createHost: (body: NewHost) => request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
@@ -749,7 +775,7 @@ export const api = {
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
-  members: () => request<{ id: number; username: string; role: string }[]>("/api/v1/members"),
+  members: () => request<{ id: number; username: string; role: string; createdAt?: string }[]>("/api/v1/members"),
   decideRun: (id: string, decision: "approve" | "reject") =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),

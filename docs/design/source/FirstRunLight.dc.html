@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome, Day shift</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .grow { flex-grow: 1; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn:disabled { opacity: 0.55; cursor: default; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .guide { margin: 0px; padding: 0px; list-style: none; }
+.app .guide > li { gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); flex-wrap: wrap; align-items: flex-start; display: flex; }
+.app .guide > li > div:nth-child(2) { flex: 1 1 280px; min-width: 0px; }
+.app .guide > li > .chips, .app .guide > li > .small { align-items: center; min-height: 36px; display: flex; }
+.app .guide > .now { box-shadow: inset 3px 0 0 var(--select); }
+.app .guide-mark { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); width: 28px; height: 28px; color: var(--ink-muted); flex: 0 0 auto; place-content: center; font-size: 13px; font-weight: 600; display: grid; }
+.app .guide > .now > .guide-mark { background: var(--select); border-color: var(--select); color: var(--ground); }
+.app .guide-more { align-items: flex-start; gap: var(--space-2); margin-top: var(--space-3); flex-direction: column; display: flex; }
+.app .guide > .later .guide-more { display: none; }
+.app .guide-bar { gap: 4px; width: 120px; margin-left: auto; display: flex; }
+.app .guide-bar > span { border-radius: var(--radius-pill); background: var(--line-strong); flex: 1 1 0%; height: 4px; }
+.app .how { gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 0px; padding: 0px; list-style: none; display: grid; }
+.app .how > li { gap: var(--space-1); padding: var(--space-3) var(--space-4); flex-direction: column; display: flex; }
+.app .how > li > svg { color: var(--ink-muted); margin-bottom: var(--space-1); }
+.app .how strong { font-size: 14px; }
+.app .guide-head { gap: var(--space-3); padding: var(--space-4) var(--space-6); flex-wrap: wrap; justify-content: space-between; align-items: center; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .rivet { overflow: visible; }
+.app .rivet-shine { fill: var(--ink); opacity: 0.8; }
+[data-theme="light"] .app .rivet-shine { fill: var(--surface); opacity: 1; }
+.app .rivet-eyes { transform-box: fill-box; transform-origin: 50% center; animation: 6s ease-in-out 0s infinite normal none running blink; }
+.app .rivet-tip { animation: 3s ease-in-out 0s infinite normal none running pulse; }
+.app .page-head.welcome { align-items: center; }
+.app a.mx-btn { text-decoration: none; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div data-theme="light" style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" fresh="{{ true }}" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="fresh" page="none" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head welcome">
+<div>
+<h1 class="title">Welcome to Machinarchy</h1>
+<p class="small muted">Changes to your servers that ask first. A few short steps and you have done it once.</p></div><x-import component-from-global-scope="Machinarchy.Rivet" pose="wave" size="88"></x-import></header>
+<ol class="how" aria-label="How it works">
+<li class="card"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.6 4h8.8L21 12l-4.6 8H7.6L3 12z"></path><path d="M10 8.6l5.6 3.4L10 15.4z" fill="currentColor" stroke="none"></path></svg><strong>1. You ask</strong><span class="small muted">For a command or a change, here or in the terminal.</span></li>
+<li class="card"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg><strong>2. You see it first</strong><span class="small muted">The exact command and every host, before it starts.</span></li>
+<li class="card"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3.5M5 4h15l-2.6 5L20 14H5M9 9.1l1.9 1.9 3.3-3.6"></path></svg><strong>3. Someone says yes</strong><span class="small muted">Where your rules ask for it. Nobody approves their own request.</span></li>
+<li class="card"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><strong>4. It runs</strong><span class="small muted">And it is written down: who asked, who said yes, what each host answered.</span></li></ol>
+<section class="card" aria-label="Start here">
+<div class="guide-head">
+<h2 class="heading">Start here</h2><span class="small muted">0 of 4 done</span><span class="guide-bar" aria-hidden="true"><span></span><span></span><span></span><span></span></span><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Skip the guide</button></div>
+<ol class="guide">
+<li class="now" aria-current="step"><span class="guide-mark" aria-hidden="true">1</span>
+<div><strong>Add your first host</strong>
+<p class="small muted">A name, an address and a key. Nothing is installed and nothing changes on the machine.</p></div>
+<div class="chips"><button type="button" class="mx-btn mx-btn-primary">Add host</button></div></li>
+<li class="later"><span class="guide-mark" aria-hidden="true">2</span>
+<div><strong>Check its key</strong>
+<p class="small muted">The first time a host answers, compare its key once, so no other machine can pretend to be it.</p></div><span class="small muted">After step 1</span></li>
+<li class="later"><span class="guide-mark" aria-hidden="true">3</span>
+<div><strong>Run a read-only check</strong>
+<p class="small muted"><span class="mono">uptime</span> says how long the machine has been on and how busy it is. You see it before it runs.</p></div>
+<div class="chips"><button type="button" class="mx-btn" disabled="{{ true }}">Run uptime</button></div></li>
+<li class="later"><span class="guide-mark" aria-hidden="true">4</span>
+<div><strong>Invite someone who can say yes</strong>
+<p class="small muted">Approving needs a second owner. Do it today: people added on a server's first day can approve each other's changes at once. Later each new one waits 7 days.</p>
+<div class="guide-more">
+<div class="copy-command"><span class="small muted">Give them an account:</span><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members add NAME --role operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="small muted">When they have signed in, make them an owner:</span><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members role NAME owner</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<p class="small muted">Nothing waits for a yes until you say what should. <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/operator/execution.md#run-approval" target="_blank" rel="noreferrer">Choose what needs one</a></p></div></div><span class="small muted">After step 3</span></li></ol></section>
+<div class="chips">
+<div class="copy-command"><span class="small muted">Prefer the terminal? It asks for the same things:</span><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts add</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><span class="grow"></span><a class="small" href="Words.dc.html">What do the words here mean?</a></div></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

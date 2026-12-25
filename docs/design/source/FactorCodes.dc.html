@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two-factor sign-in: recovery codes</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}body{background:var(--ground)}
+* { color-scheme: dark; }
+[data-theme="light"] * { color-scheme: light; }
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,button{font:inherit}
+.muted{color:var(--ink-muted)}.mono{font-family:var(--font-mono)}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:18px;font-weight:500}
+.f input{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:15px;font-weight:400}
+.f .muted{font-weight:400}
+.f input.six{font-family:var(--font-mono);font-size:20px;letter-spacing:.28em;width:190px}
+.st{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:20px 24px;border-top:1px solid var(--line)}
+.st:first-child{border-top:0}
+.no{width:28px;height:28px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.st h2{margin:0;font-size:16px;line-height:28px;font-weight:600}
+.key{font-family:var(--font-mono);font-size:14px;line-height:24px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;margin:0;padding:20px 24px;list-style:none;font-family:var(--font-mono);font-size:16px;line-height:26px}
+.codes li{display:flex;gap:14px}.codes span{color:var(--ink-muted);width:22px;text-align:right}
+.bad{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:14px;line-height:20px}
+.bad svg{flex:none;color:var(--danger);margin-top:2px}
+</style></helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="none" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: 20px">
+<p class="small muted" style="margin: 0"><a href="Account.dc.html">Your account</a> / Two-factor sign-in</p>
+<header><h1 class="title" style="margin: 0">Keep these codes</h1>
+<p class="small muted" style="margin: 4px 0 0">Two-factor sign-in is on. These are for the day your phone is gone: each code signs you in once.</p></header>
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section class="card" aria-label="Recovery codes" style="flex: 999 1 520px; min-width: 0">
+<ol class="codes"><li><span aria-hidden="true">1</span>7KQM-2RWX-5HTD-4VZB</li><li><span aria-hidden="true">2</span>3NPA-6YJC-2QEL-7MSU</li><li><span aria-hidden="true">3</span>WD4T-X5RK-3GBH-2FZQ</li><li><span aria-hidden="true">4</span>6LCE-7VNP-4KSY-5TJA</li><li><span aria-hidden="true">5</span>2HMR-3UZD-6WXF-7QBG</li><li><span aria-hidden="true">6</span>5TYK-4AEN-2PJL-3CVS</li><li><span aria-hidden="true">7</span>RX7B-6QHF-5DMU-4WZK</li><li><span aria-hidden="true">8</span>4GSV-2LTC-7RNA-6EYP</li><li><span aria-hidden="true">9</span>JZ3D-5KWQ-4XHB-2MUF</li><li><span aria-hidden="true">10</span>7PEA-3FSN-6CGT-5RLY</li></ol>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line)"><button type="button" class="mx-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg>Copy all</button><button type="button" class="mx-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>Save as a file</button><button type="button" class="mx-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z"></path></svg>Print</button></div>
+<div style="display: flex; flex-direction: column; gap: 14px; align-items: flex-start; padding: 20px 24px; border-top: 1px solid var(--line)"><p class="small" style="margin: 0"><b>They are shown only now.</b> Anyone who has one and your password can sign in, so keep them away from this computer: in your password manager, or on paper.</p>
+<x-import component-from-global-scope="Machinarchy.Checkbox" label="I have put them somewhere safe" checked="{{ok}}" onChange="{{flip}}"></x-import>
+<a href="{{to}}" class="mx-btn mx-btn-primary" aria-disabled="{{no}}" style="{{look}}">Done</a></div>
+</section>
+<aside class="card" style="flex: 1 1 280px; max-width: 360px; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<x-import component-from-global-scope="Machinarchy.Rivet" pose="key" size="96"></x-import>
+<p class="small muted" style="margin: 0">Lost them later? Make 10 new ones under <a href="Account.dc.html">Your account</a>. The old ones stop at once.</p></aside>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  state = { ok: true };
+  renderVals() { const ok = this.state.ok; return { ok, flip: () => this.setState({ ok: !ok }), no: ok ? 'false' : 'true', to: ok ? 'Account.dc.html' : '#', look: 'text-decoration: none;' + (ok ? '' : ' opacity: .55;') }; }
+}
+</script>
+</body>
+</html>

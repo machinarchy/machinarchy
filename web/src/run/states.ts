@@ -77,6 +77,8 @@ export function runHosts(run: OperationSummary): string {
 /** Who asked for a listed run. Only an owner is told the names of others. */
 export function runAsker(run: OperationSummary, me: number): string {
   if (run.scheduleId) return "A schedule";
+  // No person and no token: the server's own work, such as a drift check.
+  if (run.createdBy && !run.createdBy.userId && !run.createdBy.apiTokenId && !run.createdByName) return "Machinarchy";
   const who = run.createdBy?.userId === me ? "You" : visible(run.createdByName || "Another member");
   return run.createdBy?.apiTokenId ? `${who}, with an API token` : who;
 }

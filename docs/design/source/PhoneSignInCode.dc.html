@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in on a phone: the code</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}body{background:var(--ground)}
+* { color-scheme: dark; }
+[data-theme="light"] * { color-scheme: light; }
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,button{font:inherit}
+.muted{color:var(--ink-muted)}.mono{font-family:var(--font-mono)}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:18px;font-weight:500}
+.f input{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:15px;font-weight:400}
+.f .muted{font-weight:400}
+.f input.six{font-family:var(--font-mono);font-size:20px;letter-spacing:.28em;width:190px}
+.st{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:20px 24px;border-top:1px solid var(--line)}
+.st:first-child{border-top:0}
+.no{width:28px;height:28px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.st h2{margin:0;font-size:16px;line-height:28px;font-weight:600}
+.key{font-family:var(--font-mono);font-size:14px;line-height:24px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;margin:0;padding:20px 24px;list-style:none;font-family:var(--font-mono);font-size:16px;line-height:26px}
+.codes li{display:flex;gap:14px}.codes span{color:var(--ink-muted);width:22px;text-align:right}
+.bad{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:14px;line-height:20px}
+.bad svg{flex:none;color:var(--danger);margin-top:2px}
+</style></helmet>
+<div style="width: 390px; min-height: 844px; box-sizing: border-box; padding: 24px 20px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: center; gap: 8px; height: 44px"><img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 32px; height: 32px"><span style="font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.04em">MACHINARCHY</span></div>
+<form style="display: flex; flex-direction: column; gap: 18px; margin-top: 40px">
+<div><h1 class="title" style="margin: 0">One more step</h1><p style="margin: 6px 0 0; font-size: 15px; line-height: 22px" class="muted">Your authenticator app shows 6 digits for machinarchy.example.com.</p></div>
+<label class="f" style="font-size: 14px">Code<input class="six" style="width: 100%; height: 60px; font-size: 30px; text-align: center" value="482913" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+<a href="PhoneHosts.dc.html" class="mx-btn mx-btn-primary" style="justify-content: center; height: 48px; font-size: 16px; text-decoration: none">Sign in</a>
+<a href="SignInRecovery.dc.html" style="height: 44px; display: flex; align-items: center; font-size: 15px">Use a recovery code</a>
+</form></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

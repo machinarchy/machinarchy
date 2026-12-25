@@ -1,27 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { whoIs } from "../config/format";
-import { failedRun } from "../schedules";
+import { useWho } from "../people";
+import { cronWords, failedRun } from "../schedules";
+import { until } from "../status";
 import { Ago } from "../components/Ago";
 
 export function Schedules() {
   const list = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
   const schedules = list.data ?? [];
+  const who = useWho();
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1 className="title">Schedules</h1>
-          <p className="small muted">Runs started on a timetable, as the person who last changed or enabled them.</p>
+          <p className="small muted">Runs that start by themselves at a set time, with the rights of the person who last changed them.</p>
         </div>
       </header>
-      <p className="small muted">This page reads schedules; creating, enabling and disabling are done in the CLI.</p>
-      <p className="cli mono">machinarchy schedules</p>
+      {schedules.length > 0 && <CopyCommand label="New schedule:" command="machinarchy schedules create NAME --cron '0 6 * * *' --on TAG -- PROGRAM" />}
       {list.error && <Failure title="Couldn't load schedules" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
         <Skeleton>
@@ -31,8 +33,9 @@ export function Schedules() {
         </Skeleton>
       )}
       {list.data && schedules.length === 0 && (
-        <EmptyState title="No schedules yet">
-          <p>A schedule starts a task on a timetable. Create one in the CLI.</p>
+        <EmptyState title="No schedules yet" pose="clock">
+          <p>A schedule runs a command by itself, for example a look at the disks every morning at 6.</p>
+          <CopyCommand command="machinarchy schedules create morning-disks --cron '0 6 * * *' --on role=web --max-targets 20 -- df -h" />
         </EmptyState>
       )}
       {schedules.length > 0 && (
@@ -53,7 +56,18 @@ export function Schedules() {
               return (
                 <tr key={s.id}>
                   <td className="host-name">{s.name}</td>
-                  <td className="small mono">{timetable ? `${timetable.cron}${timetable.timeZone ? ` ${timetable.timeZone}` : ""}` : ""}</td>
+                  <td className="small">
+                    {timetable && cronWords(timetable.cron) && (
+                      <div className="nowrap">
+                        {cronWords(timetable.cron)} {timetable.timeZone}
+                      </div>
+                    )}
+                    {timetable && (
+                      <div className="mono muted nowrap">
+                        {timetable.cron} {!cronWords(timetable.cron) && timetable.timeZone}
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {s.status?.suspendedReason ? (
                       <Lamp state="attention" label={`Suspended: ${s.status.suspendedReason}`} />
@@ -63,7 +77,14 @@ export function Schedules() {
                       <Lamp state="idle" label="Disabled" />
                     )}
                   </td>
-                  <td className="small">{s.enabled && s.status?.nextFireAt ? new Date(s.status.nextFireAt).toLocaleString() : ""}</td>
+                  <td className="small">
+                    {s.enabled && s.status?.nextFireAt && (
+                      <>
+                        <div>{until(s.status.nextFireAt) || "now"}</div>
+                        <div className="muted nowrap">{new Date(s.status.nextFireAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</div>
+                      </>
+                    )}
+                  </td>
                   <td className="small">
                     {s.status?.lastFiring && (
                       <>
@@ -85,7 +106,7 @@ export function Schedules() {
                       </div>
                     )}
                   </td>
-                  <td className="small">{whoIs(s.runsAs)}</td>
+                  <td className="small">{who(s.runsAs, true)}</td>
                 </tr>
               );
             })}

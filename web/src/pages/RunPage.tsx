@@ -6,7 +6,9 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
+import { useWhere, Where } from "../components/Where";
 import { useRunEvents } from "../live";
+import { useWho } from "../people";
 import { Approval, useDecision } from "../run/Approval";
 import { RetryFailed } from "../run/RetryFailed";
 import { RunTargets } from "../run/RunTargets";
@@ -137,7 +139,10 @@ function Follow({ initial }: { initial: Operation }) {
     return () => setOwnTitle(undefined);
   }, [ownTitle, setOwnTitle]);
   const repeat = again(operation);
-  const held = operation.status.approval?.decision;
+  const approval = operation.status.approval;
+  const held = approval?.decision;
+  const who = useWho();
+  const where = useWhere(operation.status.targets.map((t) => t.spec.hostId));
   const neverStarted =
     held === "rejected" ? "Rejected: nothing ran." : held === "expired" ? "Nobody decided in time: nothing ran." : "";
   const counts: Record<string, number> = {};
@@ -158,6 +163,25 @@ function Follow({ initial }: { initial: Operation }) {
               </>
             )}
           </p>
+          {/* Who asked and who said yes: what the product is for. */}
+          {operation.createdBy && operation.status.state !== "PendingApproval" && (
+            <p className="small muted">
+              Asked by <span className="ink">{operation.scheduleId ? "a schedule" : who(operation.createdBy)}</span>
+              {(held === "approved" || held === "rejected") && approval?.decidedByUserId && (
+                <>
+                  {" · "}
+                  {held} by <span className="ink">{who({ userId: approval.decidedByUserId })}</span> <Ago at={approval.decidedAt} />
+                </>
+              )}
+              {where.length > 0 && (
+                <>
+                  {" · "}
+                  {operation.status.targets.length} {operation.status.targets.length === 1 ? "host" : "hosts"}
+                  <Where environments={where} />
+                </>
+              )}
+            </p>
+          )}
           {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
           {operation.spec?.template && (
             <p className="small muted">
@@ -187,7 +211,7 @@ function Follow({ initial }: { initial: Operation }) {
           )}
         </div>
         <div className="actions">
-          <CopyCli command={`machinarchy run ${operation.id}`} />
+          <CopyCli command={`machinarchy run ${shortRun(operation.id)}`} />
           {canRun && !runActive(operation.status.state) && repeat && operation.status.targets.length > 0 && (
             <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId), repeat)}>
               Run again

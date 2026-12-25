@@ -4,11 +4,13 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { targetsText } from "./Assignments";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, PauseForm, useCanWriteAssignments } from "./AssignmentForm";
 import { Ago } from "../components/Ago";
+import { pathWords, reasonWords } from "../reasons";
 
 type Filter = "all" | "differs" | "paused";
 
@@ -54,7 +56,7 @@ export function AssignmentPage() {
               {a.name} r{a.revision}
             </h1>
             <p className="small muted">
-              {a.mode === "enforce" ? "Enforce" : "Detect"} mode · {targetsText(a.targets)}
+              {a.mode === "enforce" ? "Corrects hosts by itself" : "Only reports what differs"} · {targetsText(a.targets)}
               {d?.checkedAt && <> · last check <Ago at={d.checkedAt} /></>}
               {d ? ` · ${hosts.filter((h) => h.state === "compliant").length} match, ${hosts.filter((h) => h.state === "drift").length} differ, ${pauses.length} paused` : ""}
             </p>
@@ -79,10 +81,11 @@ export function AssignmentPage() {
         </p>
       )}
       <p className="small muted">A plan only looks at the hosts and changes none. Applying it is a separate step on the plan.</p>
-      <p className="cli mono">machinarchy assignments plan {q}</p>
+      <InTerminal
+        commands={[`machinarchy assignments plan ${q}`, `machinarchy assignments update ${q} --mode ${a?.mode === "enforce" ? "detect" : "enforce"}`, `machinarchy assignments decisions ${q}`]}
+      />
       {form === "edit" && a && <AssignmentForm existing={a} onClose={() => setForm(null)} />}
       {form === "pause" && <PauseForm assignment={name} hosts={hosts} onClose={() => setForm(null)} />}
-      <p className="cli mono">machinarchy assignments update {q} --mode {a?.mode === "enforce" ? "detect" : "enforce"}</p>
       {drift.error && <Failure title="Couldn't load the drift" error={drift.error} onRetry={() => void drift.refetch()} />}
       {d?.message && <p className="small muted">{d.message}</p>}
       {d && (
@@ -113,7 +116,7 @@ export function AssignmentPage() {
                   <td className="host-name">{h.name}</td>
                   <td>
                     <Lamp state={look.lamp} label={look.label} />
-                    {h.errorClass && <div className="small muted">{h.errorClass}</div>}
+                    {h.errorClass && <div className="small muted">{reasonWords(h.errorClass)}</div>}
                   </td>
                   <td>
                     {(h.driftedItems ?? []).map((item) => (
@@ -167,7 +170,7 @@ export function AssignmentPage() {
             <tbody>
               {pauses.map((p) => (
                 <tr key={p.id}>
-                  <td className="small">{p.kind === "suppression" ? "suppression" : "window"}</td>
+                  <td className="small">{p.kind === "suppression" ? "Paused by hand" : "Maintenance window"}</td>
                   <td className="small">{p.hostId ? (hosts.find((h) => h.hostId === p.hostId)?.name ?? p.hostId) : "all"}</td>
                   <td className="small">{new Date(p.endsAt).toLocaleString()}</td>
                   <td className="small">{p.reason}</td>
@@ -185,7 +188,6 @@ export function AssignmentPage() {
       </section>
       <section aria-label="Policy decisions">
         <h2 className="label">Policy decisions</h2>
-        <p className="cli mono">machinarchy assignments decisions {q}</p>
         {decisions.error && <Failure title="Couldn't load decisions" error={decisions.error} onRetry={() => void decisions.refetch()} />}
         {decisions.data && decisions.data.length === 0 && <p className="small muted">No policy has allowed or blocked a change to this assignment.</p>}
         {(decisions.data ?? []).length > 0 && (
@@ -194,7 +196,7 @@ export function AssignmentPage() {
               <tr className="label">
                 <th>When</th>
                 <th>Outcome</th>
-                <th>Path</th>
+                <th>For</th>
                 <th>Blocked hosts</th>
                 <th>Rules</th>
               </tr>
@@ -203,8 +205,8 @@ export function AssignmentPage() {
               {(decisions.data ?? []).map((x) => (
                 <tr key={x.id}>
                   <td className="small"><Ago at={x.decidedAt} /></td>
-                  <td className="small">{x.outcome}</td>
-                  <td className="small mono">{x.path}</td>
+                  <td className="small">{x.outcome === "allowed" ? "Allowed" : x.outcome === "blocked" ? "Stopped" : x.outcome}</td>
+                  <td className="small">{pathWords(x.path)}</td>
                   <td className="small">{(x.hosts ?? []).filter((h) => h.blocked).map((h) => h.name).join(", ") || "none"}</td>
                   <td className="small">
                     {(x.violations ?? []).map((v) => `${v.name} r${v.revision}: ${v.ruleId}${v.itemId ? ` (${v.itemId})` : ""}`).join("; ") || "no rule broken"}
