@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A lease that was released and taken again no longer lets the first owner write (145.9)
+
+- **Fixed (server, PostgreSQL):** giving a lease back deletes its row, so its token starts again at 1. If replica A lost its lease, B took and released it and C then took it, C had the token of A, and A could still store its late result over the newer one. The fence now compares the owner as well as the token, and refuses a fence without an owner.
+- **No migration:** the owner was stored already. SQLite has no such leases and is unchanged.
+- **Known limit:** an owner that lost its lease and later took the same one again counts as its owner, also for a late write of its first time.
+- **Affects:** `VerifyLeaseFence` in `internal/store/resources/core/lease.go`, `LeaseFence` and `Lease.Fence` in `internal/domain/resource/coordination.go`, the engine and the Host probe, ADR-048 in the index.
+- **Checks:** a new store test takes the lease with A, B and C and failed first. Passed: `go test -race` of controlmanager, dispatch, domain, the store on SQLite and `./internal`; `make test-postgres` on PostgreSQL 16, whose first run reached Go's limit of 10 minutes on a busy computer; `make test-ha` with the database, NATS and RabbitMQ; `make lint`. Not run: e2e.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.

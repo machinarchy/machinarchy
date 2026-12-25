@@ -566,7 +566,7 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 			_ = r.queue.AddAfter(key, time.Second)
 			return result, nil
 		}
-		ctx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
+		ctx = resource.WithLeaseFence(ctx, lease.Fence())
 		held, kept := e.keepResourceLease(ctx, lease, sent)
 		ctx = held
 		defer func() { //nolint:contextcheck // the lease is released after ctx is cancelled

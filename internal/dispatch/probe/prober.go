@@ -313,8 +313,7 @@ func (p *Prober) store(ctx context.Context, host *resource.Host, observation res
 					p.deps.Logger.Warn("release Host probe lease failed", "host_id", host.Metadata.ID, "error", err)
 				}
 			}()
-			return p.sink.ProbeFinished(resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind,
-				WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token}), host, observation)
+			return p.sink.ProbeFinished(resource.WithLeaseFence(ctx, lease.Fence()), host, observation)
 		}
 		select {
 		case <-ctx.Done():

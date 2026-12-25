@@ -164,3 +164,40 @@ func TestStopBoundsTheDrain(t *testing.T) {
 		t.Fatalf("waiting = %v, stored = %d", p.waiting, sink.stored.Load())
 	}
 }
+
+type grantedLeases struct{}
+
+func (grantedLeases) AcquireResourceLease(_ context.Context, lease resource.Lease, _ time.Time, _ time.Duration) (resource.Lease, bool, error) {
+	lease.Token = 1
+	return lease, true, nil
+}
+
+func (grantedLeases) RenewResourceLease(_ context.Context, lease resource.Lease, _ time.Time, _ time.Duration) (resource.Lease, bool, error) {
+	return lease, true, nil
+}
+
+func (grantedLeases) ReleaseResourceLease(context.Context, resource.Lease) error { return nil }
+
+type fenceSink struct{ fence resource.LeaseFence }
+
+func (s *fenceSink) ProbeFinished(ctx context.Context, _ *resource.Host, _ resource.HostObservation) error {
+	s.fence, _ = resource.LeaseFenceFromContext(ctx)
+	return nil
+}
+
+// A result is written under the prober's own lease: the fence names its owner.
+func TestStoreFenceNamesItsOwner(t *testing.T) {
+	p, err := New(Dependencies{Hosts: noHosts{}, Checker: noChecker{}, Leases: grantedLeases{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &fenceSink{}
+	p.SetSink(sink)
+	host := &resource.Host{Metadata: resource.HostMetadata{WorkspaceID: 1, ID: "h"}}
+	if err := p.store(context.Background(), host, resource.HostObservation{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := (resource.LeaseFence{Kind: "host", WorkspaceID: 1, ID: "h", Owner: p.owner, Token: 1}); sink.fence != want {
+		t.Fatalf("fence = %+v, want %+v", sink.fence, want)
+	}
+}
