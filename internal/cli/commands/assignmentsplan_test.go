@@ -77,7 +77,7 @@ func TestAssignmentsPlan(t *testing.T) {
 		absent            []string
 	}{
 		{name: "waits and shows drift", created: pendingPlan, runState: "Running", reads: []string{pendingPlan, observedPlan}, args: request,
-			want: []string{"Plan p1 requested", "web-01  observed", "a (file)  drifted", "mode: 0600 -> 0644", "details were cut", "1 compliant, 1 drifted", "Hash sha256:cc"}},
+			want: []string{"Plan p1 requested", "web-01  observed", "a (file)  drifted", "mode: 0600 -> 0644", "details were cut", "1 to change · 1 already right, on 2 hosts.\nPlan p1: complete", "Hash sha256:cc"}},
 		{name: "shows what requires a drifted item", reads: []string{planJSON("complete", "", planHostJSON("web-01", "observed", "",
 			`{"id":"a","type":"file","status":"drifted","dependents":["b","c`+hostile+`"]}`))}, args: read,
 			want: []string{"required by: b, c"}},
@@ -88,7 +88,7 @@ func TestAssignmentsPlan(t *testing.T) {
 		{name: "conflict", reads: []string{planJSON("complete", "", okHost, conflictHost)}, args: read, code: 7,
 			want: []string{"a (file)  conflict", "also in assignment base, item b"}},
 		{name: "some hosts failed outranks conflict", reads: []string{planJSON("complete", "", conflictHost, failedHost)}, args: read, code: 8,
-			want: []string{"web-03  failed: task_not_allowed_on_host", "machinarchy assignments allow-list a1"}},
+			want: []string{"0 to change · 0 already right · 1 not checked, on 2 hosts. No result from 1 host.", "web-03  failed: task_not_allowed_on_host", "machinarchy assignments allow-list a1"}},
 		{name: "an item outside the host's list names the command", reads: []string{planJSON("complete", "", okHost, planHostJSON("web-02", "observed", "",
 			`{"id":"a","type":"file","status":"failed","error":{"class":"not_allowed"}}`))}, args: read, code: 8,
 			want: []string{"machinarchy assignments allow-list a1"}},

@@ -2,6 +2,38 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A plan starts with one line that sums it up (139.4)
+
+- **Added:** the plan page and `machinarchy assignments plan` start with the same line, for example "3 to change · 12 already right · 1 failed · 2 not checked, on 5 hosts. No result from 1 host." It counts items. Only an item that was observed as compliant counts as right; a conflict, a skipped item and an unknown outcome are "not checked". A host without a result has no items to count, so it is named at the end.
+- **Changed (CLI):** this line replaces the "Hosts: N. Items: ..." line at the end of a plan, also in what `assignments apply` shows before it asks. `-o json|yaml`, `-q` and the exit codes are unchanged.
+- **Tests:** `internal/cli/commands/shared/testdata/plan-summaries.json` holds the cases; the Go and the web tests both read it.
+- **Affects:** `internal/cli/commands/`, `web/src/components/PlanSummary.tsx`, `web/src/pages/PlanPage.tsx`, `docs/user/commands.md`, `docs/developer/design-parity.md`.
+- **Checks:** all Go tests of `internal/cli` and `docs`, all web tests, the web build and golangci-lint on `internal/cli` passed. Tried with the CLI on a scratch server, and in the browser in both themes at 1280 and 390 px; the browser plan with mixed results was a changed response, not real hosts.
+
+## 2026-12-25 — A file can be checked without storing it (139.3)
+
+- **Added (API):** `POST /api/v1/managed/configurations/validate` and `POST /api/v1/managed/run-templates/validate`. They run the code that create runs and give the same refusals to the same callers (`inventory:write` and `runs:execute`; an owner session for secret references). They store nothing, write no audit event and contact no host. A configuration or template named `validate` can still be read and deleted.
+- **Added (CLI):** `machinarchy configs validate FILE` and `templates validate FILE`. A refusal names the lines of the file where they can be found. Exit code 0 is valid, 2 is not; any other code means that the file was not checked, also with a server that predates this.
+- **Affects:** `internal/service/`, `internal/transport/http/v1/managedresource/`, `internal/bootstrap/authz_matrix_test.go`, `internal/cli/`, API description, `docs/user/`.
+- **Checks:** the Go tests of `internal/service` and `internal/bootstrap` (SQLite and PostgreSQL), `internal/transport/http`, `internal/domain`, `internal/cli` and `docs`, golangci-lint on the changed packages and `make api-compat` passed. Tried with the CLI on a scratch server. Security review of the change: no finding. The whole Go suite (SQLite), run after 139.4, found the handler file over the size limit of 600 lines; the new handler now has its own file, `configurations_validate.go`. The race detector was not run.
+
+## 2026-12-25 — Two revisions can be compared (139.2)
+
+- **Added (CLI):** `machinarchy configs diff NAME [FROM [TO]]` and `templates diff NAME [FROM [TO]]` show which lines changed, as a unified diff of YAML; by default the last two revisions. `-o json` has `same` and `changes`.
+- **Added (web UI):** "What changed" under a configuration's Revisions, and "Compare revisions" on Templates for those who may run. Each line has a sign and a word for screen readers, not only a colour. Both say "No difference" when there is none.
+- **Unchanged:** the API and who may read what. The comparison is made from what the server returns for each revision, so a secret stays a reference, and a person who may not read a revision gets the server's refusal.
+- **Known limit:** when the parts that differ are very long (about 2,000 lines on each side), they are shown as removed and added as a whole.
+- **Affects:** `internal/cli/commands/`, `web/src/`, `docs/user/`, `docs/developer/design-parity.md`.
+- **Checks:** all Go tests of `internal/cli` and `docs`, all web tests, the web build and golangci-lint on `internal/cli` passed. Tried with the CLI and the browser on a scratch server, both themes at 1280 and 390 px. The rest of the Go suite was not run: no server code changed.
+
+## 2026-12-25 — A template can name the values a parameter takes (139.1)
+
+- **Added:** a run template parameter takes `allowed`, a list of up to 100 values. The server refuses any other value when a run starts, with a message that names the parameter and not the value. It refuses a list that is empty, repeats a value, or holds a value that does not fit the type, and a default outside the list. The web UI shows a list to pick from; the CLI names the values when one is missing or wrong.
+- **Unchanged:** revisions without a list. A list is no permission: whoever may run programs can run the same command without the template, and the docs say so.
+- **Compatibility:** an older server refuses a template with `allowed` and stores nothing; the CLI then says to upgrade. An older **replica** that serves beside a new one ignores a stored list, so upgrade every replica first (upgrade note).
+- **Affects:** `internal/domain/resource/run_template.go`, `internal/cli/`, `web/src/run/ParamField.tsx`, API description, `docs/user/`, upgrade notes, ADR-106's row.
+- **Checks:** failing tests first, then the Go tests of the changed packages and `docs`, all web tests, the web build, golangci-lint on the changed packages and `make api-compat` passed. Tried with the CLI and the browser on a scratch server, both themes at 1280 and 390 px. Security review of the change: no finding. The whole Go suite, the race detector and the PostgreSQL tests were not run for this step; what is stored goes through the same sealed JSON as before. The first commit imported `net/http` in a CLI command, which `TestCLIStaysAnAPIClient` forbids; the next commit takes it out.
+
 ## 2026-12-25 — Password hashes are harder to guess (145.18)
 
 - **Changed (server):** new passwords are hashed with bcrypt cost 12, not 10. An account with an older hash gets a new one at its next sign-in; its sessions stay, and a password changed at the same moment is not undone. If the new hash cannot be stored, the sign-in still works and a warning is logged.

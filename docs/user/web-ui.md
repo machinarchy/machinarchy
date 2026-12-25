@@ -338,7 +338,9 @@ shows the command to copy.
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and
   the Git commit and reviewers when the publisher gave them), the canonical
-  document, and the assignments that use it. A revision never changes.
+  document, and the assignments that use it. A revision never changes. Under
+  **Revisions**, "What changed" shows which lines differ between two of them:
+  `-` is only in the first, `+` only in the second, or "No difference".
 - **Assignments** lists each assignment with its revision, mode, hosts and the
   state of its latest drift check. Open one to see each host (matches, differs,
   could not check), click an item that differs to see what it should be and what
@@ -359,7 +361,8 @@ shows the command to copy.
 - **Workflows** lists each workflow; pick one to read the stages of its latest
   version, what each step does (a reader sees no arguments) and its recent runs.
 - **Templates** lists each template with its latest revision. **Run…** opens the
-  Run panel on it.
+  Run panel on it. Owners and operators can also compare two revisions of a
+  template there.
 - **Schedules** and **Groups** are read-only lists: a schedule's timetable, in
   words where that is exact and always as cron, its next and last firing (a link to
   its run) and who it runs as; groups with the tags they pick by and included
@@ -427,7 +430,8 @@ Hosts. Owners and operators create them with `machinarchy templates` (see
 [commands](commands.md)). The panel opens on **Template** when there is at
 least one.
 
-Choose a template, fill in its parameters and press **Run on N hosts**. With no
+Choose a template, fill in its parameters and press **Run on N hosts**. Where the
+template names the values a parameter may have, pick one from the list. With no
 Host chosen, the run goes to the template's default Hosts, which the panel
 lists; if they change before you press the button, the run is refused and the
 list is read again. Add a Host to choose your own instead. The run records the

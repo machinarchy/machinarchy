@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
@@ -73,6 +74,22 @@ func TemplateValues(pairs []string) (map[string]string, error) {
 	return values, nil
 }
 
+// maxValuesNamed keeps the message readable; `templates show` has them all.
+const maxValuesNamed = 20
+
+func allowedValues(allowed []string) string {
+	named := make([]string, 0, maxValuesNamed)
+	for _, value := range allowed[:min(len(allowed), maxValuesNamed)] {
+		named = append(named, sanitize.Line(value))
+	}
+	text := strings.Join(named, ", ")
+	if more := len(allowed) - len(named); more > 0 {
+		text += fmt.Sprintf(" and %d more (machinarchy templates show)", more)
+	}
+
+	return text
+}
+
 // TemplateArgv is the command a revision runs with values, to show before the
 // run. The server builds and checks its own.
 func TemplateArgv(spec api.RunTemplateSpec, values map[string]string) ([]string, error) {
@@ -88,8 +105,14 @@ func TemplateArgv(spec api.RunTemplateSpec, values map[string]string) ([]string,
 				used++
 			} else if value = arg.Param.Default; value == "" {
 				name := sanitize.Line(arg.Param.Name)
+				if arg.Param.Allowed != nil {
+					return nil, clierr.Usagef("the template needs --param %s=VALUE, one of: %s", name, allowedValues(arg.Param.Allowed))
+				}
 
 				return nil, clierr.Usagef("the template needs --param %s=VALUE", name)
+			}
+			if arg.Param.Allowed != nil && !slices.Contains(arg.Param.Allowed, value) {
+				return nil, clierr.Usagef("--param %s takes one of: %s", sanitize.Line(arg.Param.Name), allowedValues(arg.Param.Allowed))
 			}
 			argv = append(argv, value)
 		}

@@ -5,6 +5,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lines, Skeleton } from "../components/Skeleton";
+import { TemplateChanges } from "./TemplateChanges";
 import { useCanRun } from "../run/shared";
 
 export function Templates() {
@@ -63,6 +64,7 @@ export function Templates() {
           </tbody>
         </table>
       )}
+      <TemplateChanges templates={templates} />
     </div>
   );
 }

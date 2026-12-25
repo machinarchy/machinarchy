@@ -410,10 +410,20 @@ It shows the template and asks (`--yes` skips the question). The time limit, hos
 
 Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
 
+A `param` can list the only values it takes, up to 100. The web UI then shows a list to pick from, and the CLI names the values when one is missing or wrong:
+
+```yaml
+  - param: {name: stage, type: word, allowed: [test, live], default: test}
+```
+
+Each value, and the default, must fit the type, and the default must be in the list. Values are compared exactly, with upper and lower case. The server refuses any other value, whoever sends it. **This is no permission:** it keeps a person from a mistake in this template, and whoever may run programs can still run the same command with another value without the template. To limit what may run at all, use the [execution policy](../operator/settings.md#execution-policy). Revisions without a list work as before. A server that predates lists refuses the file and stores nothing.
+
 | Command | Does | Needs |
 |---|---|---|
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |
 | `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
+| `templates validate FILE` | Checks a file as `create` does and stores nothing; exit codes as for [`configs validate`](#configurations-and-assignments). It does not say whether the program may run | `runs:execute` |
+| `templates diff NAME [FROM [TO]]` | Which lines changed between two revisions, by default the last two | `runs:execute` |
 | `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
 | `templates create NAME --from-run ID` | Saves the program of a run as a template (asks first; `--with-hosts`, `--yes`); nothing runs | `runs:execute` |
 | `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
@@ -421,7 +431,7 @@ Each entry of `args` is exactly one argument: a fixed `value` or a `param` of ty
 
 Without `--on` or `--group`, `run --template` uses the template's default target as saved, in every environment; if you have chosen an environment, it refuses until you give `--on` or `--env any`. `run ID --retry-failed` repeats the stored command as an ordinary run that does not name the template.
 
-The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
+The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish), `.../{id}/revisions/{number}` and `.../validate` (check a `spec`, store nothing). `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
 
 ## Schedules
 
@@ -455,11 +465,14 @@ A configuration is a named list of immutable revisions of a desired state docume
 
 ```sh
 machinarchy configs                                        # NAME REVISION CREATED (-q: names)
+machinarchy configs validate motd.yaml                     # check a file; stores nothing
 machinarchy configs create motd --file motd.yaml           # YAML or JSON; --file - reads standard input
 machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
 machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
 machinarchy configs revisions motd
 machinarchy configs show motd --revision 1                 # default the latest; also sha256:DIGEST
+machinarchy configs diff motd                              # which lines the latest revision changed
+machinarchy configs diff motd 2 5                          # between two revisions
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
@@ -482,6 +495,10 @@ machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "ke
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
+
+**Checking a file.** `configs validate FILE` sends the file to the server, which checks it as `configs create` does and answers with the same refusals, with the lines of the file where they can be found. Nothing is stored and no host is contacted, so it cannot say whether a host would accept the change; a plan does. It needs the same rights as `create`, and a file with secret references the owner's login session. For CI: exit code 0 means that `create` would accept the file, 2 that it would not; any other code means that nothing was checked, for example 3 for missing rights, 4 for a server that cannot be reached and 6 for one that predates the command. The name is not part of the file and is not checked. The API is `POST /api/v1/managed/configurations/validate` with `{"document"}`.
+
+**What changed.** `configs diff NAME [FROM [TO]]` compares the documents of two revisions as YAML, line by line, also inside the content of a file: `-` is only in the first, `+` only in the second. Without `TO` it takes the latest, without `FROM` the one before it. When they hold the same it says "No difference". It shows only what `configs show` shows of each: a secret is a reference, never its value, and who published or reviewed a revision is not compared. The exit code is 0 either way; a script reads `same` and `changes` from `-o json`.
 
 **By digest.** Every revision has the SHA-256 of its document, shown by `configs show` and `configs revisions`. Where `configs show` and `assignments create` or `update` take `--revision N`, they also take `--revision sha256:` and all 64 characters ([ADR-094](../adr/ADR-094-review-and-promotion.md)). The same document has the same digest on every installation. It names the newest revision of that configuration with the document; an assignment pins that revision's number, so publishing the document again moves nothing. The API takes the same text as `revision` of a config assignment and in `GET /api/v1/managed/configurations/{id}/revisions/sha256:…`, and refuses with 409 a stored document that no longer has its digest. The server must be at least as new as this feature.
 
@@ -526,7 +543,7 @@ config.apply file /etc/motd
 
 ### Planning an assignment
 
-`machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`. `machinarchy assignments plans [NAME]` lists plans, newest first, with how many items and hosts each covers and whether it was applied (`inventory:read`, `operations:read`); the API is `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; counts only, no hosts, items or changes). The applies of a plan, older ones included, are in its provenance (`machinarchy trace plan PLAN-ID`).
+`machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. The first line sums the plan up, the same as in the web UI: `3 to change · 12 already right · 1 failed · 2 not checked, on 5 hosts. No result from 1 host.` It counts items. An item that conflicts with another assignment, was skipped, or has an unknown outcome is "not checked"; a host that could not be checked has no items to count, so it is named at the end. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`. `machinarchy assignments plans [NAME]` lists plans, newest first, with how many items and hosts each covers and whether it was applied (`inventory:read`, `operations:read`); the API is `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; counts only, no hosts, items or changes). The applies of a plan, older ones included, are in its provenance (`machinarchy trace plan PLAN-ID`).
 
 ### Plan impact
 

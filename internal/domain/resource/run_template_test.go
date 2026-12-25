@@ -1,7 +1,9 @@
 package resource
 
 import (
+	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +80,64 @@ func TestNewRunTemplateRefusesBadSpecs(t *testing.T) {
 	template, first, err := NewRunTemplate(1, "restart", templateSpec(), 1, time.Now())
 	if err != nil || template.LatestRevision != 1 || first.Spec.TimeoutSeconds != DefaultTaskTimeoutSeconds {
 		t.Fatalf("NewRunTemplate = %+v, %+v, %v", template, first, err)
+	}
+}
+
+func TestRunTemplateAllowedValues(t *testing.T) {
+	spec := func(p RunTemplateParam) RunTemplateSpec {
+		return RunTemplateSpec{Program: "deploy", Args: []RunTemplateArg{{Param: &p}}}
+	}
+	long := strings.Repeat("a", 4097)
+	many := make([]string, MaxRunTemplateAllowedValues+1)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+	}
+	for name, param := range map[string]RunTemplateParam{
+		"empty list":              {Name: "env", Type: "word", Allowed: []string{}},
+		"value not of the type":   {Name: "env", Type: "int", Allowed: []string{"1", "secret-value"}},
+		"option":                  {Name: "env", Type: "any", Allowed: []string{"--secret-value"}},
+		"empty value":             {Name: "env", Type: "any", Allowed: []string{""}},
+		"control character":       {Name: "env", Type: "any", Allowed: []string{"secret-value\nb"}},
+		"too long":                {Name: "env", Type: "any", Allowed: []string{long}},
+		"twice":                   {Name: "env", Type: "word", Allowed: []string{"secret-value", "secret-value"}},
+		"too many":                {Name: "env", Type: "int", Allowed: many},
+		"default not in list":     {Name: "env", Type: "word", Allowed: []string{"test"}, Default: "secret-value"},
+		"default in other case":   {Name: "env", Type: "word", Allowed: []string{"test"}, Default: "Test"},
+		"default not of the type": {Name: "env", Type: "int", Allowed: []string{"1"}, Default: "x"},
+	} {
+		_, _, err := NewRunTemplate(1, "deploy", spec(param), 1, time.Now())
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+		} else if strings.Contains(err.Error(), "secret-value") || !strings.Contains(err.Error(), "env") {
+			t.Errorf("%s: the message must name the parameter and no value: %v", name, err)
+		}
+	}
+
+	limited := spec(RunTemplateParam{Name: "env", Type: "word", Allowed: []string{"test", "live"}, Default: "test"})
+	if _, _, err := NewRunTemplate(1, "deploy", limited, 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for value, ok := range map[string]bool{"test": true, "live": true, "Live": false, "liv": false, "live2": false, "other": false, "": false} {
+		argv, err := limited.Argv(map[string]string{"env": value})
+		if (err == nil) != ok {
+			t.Errorf("Argv(%q) = %v, %v", value, argv, err)
+		}
+	}
+	if argv, err := limited.Argv(nil); err != nil || !slices.Equal(argv, []string{"deploy", "test"}) {
+		t.Errorf("default = %v, %v", argv, err)
+	}
+
+	// A revision from before the field takes any value of its type, and is
+	// written as it was.
+	var old RunTemplateSpec
+	stored := `{"program":"deploy","args":[{"param":{"name":"env","type":"word"}}],"timeoutSeconds":60}`
+	if err := json.Unmarshal([]byte(stored), &old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Argv(map[string]string{"env": "anything"}); err != nil {
+		t.Errorf("old revision: %v", err)
+	}
+	if again, err := json.Marshal(old); err != nil || string(again) != stored {
+		t.Errorf("old revision is written as %s, %v", again, err)
 	}
 }

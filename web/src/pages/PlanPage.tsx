@@ -8,6 +8,7 @@ import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
+import { PlanSummary } from "../components/PlanSummary";
 import { Spinner } from "../components/Spinner";
 import { reasonNext, reasonWords } from "../reasons";
 import { useCanRun } from "../run/shared";
@@ -59,11 +60,7 @@ export function PlanPage() {
               </p>
             </div>
           </header>
-          <p>
-            {changing > 0
-              ? `${touched.length} of ${hosts.length} ${hosts.length === 1 ? "host" : "hosts"} would change: ${changing} ${changing === 1 ? "item" : "items"}.`
-              : unseen.length === 0 && items.length > 0 && "Nothing to change: every host already looks as written down."}
-          </p>
+          <PlanSummary plan={p} />
           {reasons.map((reason) => {
             const count = unseen.filter((h) => h.errorClass === reason).length;
             return (

@@ -5123,6 +5123,87 @@
                 }
             }
         },
+        "/api/v1/managed/configurations/validate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Check a configuration document",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configurationCheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigurationCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/configurations/{id}": {
             "get": {
                 "security": [
@@ -8311,6 +8392,87 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/run-templates/validate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks a spec as creating a template does and answers with the same refusals. Nothing is stored or run, and the execution setting and allow list are not looked at. Needs runs:execute, as create does.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Check a run template",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.runTemplateCheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.RunTemplateCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -14146,6 +14308,14 @@
                 }
             }
         },
+        "managedresource.configurationCheckRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.configurationRequest": {
             "type": "object",
             "properties": {
@@ -14437,6 +14607,14 @@
                 },
                 "to": {
                     "$ref": "#/definitions/service.HostRelationshipEndSpec"
+                }
+            }
+        },
+        "managedresource.runTemplateCheckRequest": {
+            "type": "object",
+            "properties": {
+                "spec": {
+                    "$ref": "#/definitions/resource.RunTemplateSpec"
                 }
             }
         },
@@ -17096,6 +17274,13 @@
         "resource.RunTemplateParam": {
             "type": "object",
             "properties": {
+                "allowed": {
+                    "description": "Allowed lists the only values a run may give, compared exactly. Without\nit any value of the type is taken. It limits this template, not a person:\nwhoever may run programs can run the same command without the template.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "default": {
                     "type": "string"
                 },
@@ -19292,6 +19477,22 @@
                 }
             }
         },
+        "service.ConfigurationCheck": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "integer"
+                },
+                "secretReferences": {
+                    "description": "SecretReferences counts the items whose content is a secret.",
+                    "type": "integer"
+                },
+                "sha256": {
+                    "description": "SHA256 is the digest its revision would have.",
+                    "type": "string"
+                }
+            }
+        },
         "service.ExplainApply": {
             "type": "object",
             "properties": {
@@ -19626,6 +19827,18 @@
                 },
                 "service": {
                     "type": "string"
+                }
+            }
+        },
+        "service.RunTemplateCheck": {
+            "type": "object",
+            "properties": {
+                "parameters": {
+                    "description": "Parameters are the names a run may give a value for, in argument order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
