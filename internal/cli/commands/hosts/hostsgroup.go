@@ -444,11 +444,14 @@ func newHostsRemoveCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// What happens comes before the first question, which is about the env.
+			name := sanitize.Line(host.Metadata.Name)
+			shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("%s  Remove host %s (%s) from the inventory. The machine itself is not touched.",
+				shared.ContextLine(f, env), name, shared.ValueOrDash(sanitize.Line(host.Spec.AccessTarget.Endpoint))))
 			if err := shared.ConfirmProtectedEnv(f, env, protected); err != nil {
 				return err
 			}
-			name := sanitize.Line(host.Metadata.Name)
-			if err := f.ConfirmTyped(fmt.Sprintf("Remove host %q from the inventory? The machine itself is not touched.", name), host.Metadata.Name); err != nil {
+			if err := f.ConfirmTyped(fmt.Sprintf("Remove host %q?", name), host.Metadata.Name); err != nil {
 				return err
 			}
 			if err := client.DeleteHost(command.Context(), host.Metadata.ID, host.Metadata.Revision); err != nil {

@@ -85,3 +85,16 @@ func TestEnvsAddProtectedIsHeldByANewServer(t *testing.T) {
 		t.Fatalf("envs add --protected = %+v", got)
 	}
 }
+
+// The first question is about the environment, so what is removed is said
+// before it.
+func TestHostsRemoveSaysWhatItRemovesFirst(t *testing.T) {
+	server := protectedServer(t)
+	got := runAuth(t, authRun{config: writeConfig(t, server.URL, "tok"), terminal: true, stdin: "production\nno\n"}, "hosts", "remove", "web-01")
+	what := strings.Index(got.stderr, "[test · production]  Remove host web-01 (-) from the inventory. The machine itself is not touched.")
+	env := strings.Index(got.stderr, `"production" is a protected env`)
+	name := strings.Index(got.stderr, `Type "web-01" to confirm`)
+	if got.code == 0 || what != 0 || env < what || name < env || server.countOf(http.MethodDelete, "/api/v1/managed/hosts/h1") != 0 {
+		t.Fatalf("remove = %+v", got)
+	}
+}

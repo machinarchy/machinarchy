@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — `hosts remove` says what it removes before it asks (114.2)
+
+- **Changed (CLI):** the first line names the server, the environment, the host and its address, and says that the machine is not touched. Before, a host in a protected environment was asked for the environment's name first, with nothing said about the host.
+- **Affects:** `internal/cli/commands/hosts/hostsgroup.go`, `shared/runexec.go`.
+- **Checks:** a new test failed first, then passed with `go test ./internal/cli/commands`.
+
 ## 2026-12-25 — One rule for environments in `hosts`, `run` and home (114.1)
 
 - **Changed (CLI):** with no environment chosen, `run` finds host names in any environment. Tags, patterns, groups and `all` run in `default` when every match is there; on a terminal they use the one other environment that has the matches, or ask which one; a script is refused with exit code 2 and the command with `--env`. `--yes` never picks an environment. This is the owner's decision of 2026-12-22 and replaces F9. Protected environments and the hash that binds a run to the hosts shown work as before.

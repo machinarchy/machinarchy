@@ -72,6 +72,17 @@ func (s scope) Line() string {
 	return "[" + sanitize.Line(server) + " · " + sanitize.Line(env) + "]"
 }
 
+// ContextLine is the server and env that start the first line of a command
+// that changes something.
+func ContextLine(f *cli.Factory, env string) string {
+	server, err := f.ResolveTarget()
+	if err != nil {
+		return "[" + sanitize.Line(env) + "]"
+	}
+
+	return scope{target: server, Env: env}.Line()
+}
+
 // envIndex is what the CLI knows about the server's envs.
 type EnvIndex struct {
 	ByID map[int]string
