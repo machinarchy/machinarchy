@@ -17,14 +17,20 @@ import (
 type preparingExecutor struct {
 	answeringExecutor
 	prepareErr error
-	got        []executor.PrepareRequest
-	profiles   []resource.ID
+	// away is how many calls the database keeps from reaching the Host.
+	away     int
+	got      []executor.PrepareRequest
+	profiles []resource.ID
 }
 
 func (p *preparingExecutor) Prepare(_ context.Context, host *resource.Host, profile *resource.AccessProfileRevision, _ string,
 	request executor.PrepareRequest) (executor.PrepareResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.away > 0 {
+		p.away--
+		return executor.PrepareResult{}, errDatabaseAway
+	}
 	p.got = append(p.got, request)
 	p.profiles = append(p.profiles, host.Spec.AccessProfileID, profile.ProfileID)
 	written := executor.PrepareResult{Version: "v0.4.0", KeyFingerprint: "SHA256:key"}
@@ -42,26 +48,30 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 	for name, tc := range map[string]struct {
 		remove bool
 		err    error
+		away   int
 		state  resource.TargetState
 		class  resource.ErrorClass
 		record resource.RootExecutorState
 	}{
-		"install":  {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
-		"remove":   {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
-		"no sudo":  {err: executor.ErrSudoUnavailable, state: failed, class: "sudo_unavailable"},
-		"systemd":  {err: executor.ErrNoSystemd, state: failed, class: "systemd_unavailable"},
-		"checksum": {err: executor.ErrChecksumMismatch, state: failed, class: "executor_checksum_mismatch"},
-		"login":    {err: executor.ErrLoginUnknown, state: failed, class: "login_user_unknown"},
-		"bad name": {err: domain.ErrInvalidInput, state: failed, class: "login_user_unsupported"},
-		"agent":    {err: executor.ErrAgentInstalled, state: failed, class: "agent_installed"},
-		"step":     {err: executor.ErrPrepareFailed, state: failed, class: "prepare_failed"},
-		"auth":     {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
-		"unknown":  {err: fmt.Errorf("%w: %w", executor.ErrPrepareUnknown, hostaccess.ErrConnection), state: resource.TargetInterrupted, class: "outcome_unknown"},
+		"install":       {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"remove":        {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		"no sudo":       {err: executor.ErrSudoUnavailable, state: failed, class: "sudo_unavailable"},
+		"systemd":       {err: executor.ErrNoSystemd, state: failed, class: "systemd_unavailable"},
+		"checksum":      {err: executor.ErrChecksumMismatch, state: failed, class: "executor_checksum_mismatch"},
+		"login":         {err: executor.ErrLoginUnknown, state: failed, class: "login_user_unknown"},
+		"bad name":      {err: domain.ErrInvalidInput, state: failed, class: "login_user_unsupported"},
+		"agent":         {err: executor.ErrAgentInstalled, state: failed, class: "agent_installed"},
+		"step":          {err: executor.ErrPrepareFailed, state: failed, class: "prepare_failed"},
+		"auth":          {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
+		"database away": {away: 2, state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		// The change was on its way when the database went: it is not sent again.
+		"database away later": {err: fmt.Errorf("%w: %w", executor.ErrPrepareUnknown, errDatabaseAway), state: resource.TargetInterrupted, class: "outcome_unknown"},
+		"unknown":             {err: fmt.Errorf("%w: %w", executor.ErrPrepareUnknown, hostaccess.ErrConnection), state: resource.TargetInterrupted, class: "outcome_unknown"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newCapabilityEnv(t)
-			fake := &preparingExecutor{prepareErr: tc.err}
+			fake := &preparingExecutor{prepareErr: tc.err, away: tc.away}
 			e.executor = fake
 			newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
 				profile, revision, err := resource.NewAccessProfile(1, name, "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,

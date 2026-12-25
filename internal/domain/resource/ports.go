@@ -38,6 +38,7 @@ type HostStore interface {
 // Operation persistence.
 type ApplicationOperationStore interface {
 	OperationRepository
+	OperationViewReader
 	OperationApprovalRepository
 	OperationExportRecorder
 	IdempotencyRepository

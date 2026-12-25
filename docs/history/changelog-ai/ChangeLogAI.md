@@ -2,6 +2,43 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A short database outage does not fail a starting run (145.39)
+
+- **Fixed:** when the database was away for a moment while a run started, such as during a PostgreSQL restart, its hosts failed for good. A target that has not started now waits up to one minute for the database and then starts. This covers commands (attached and detached, also the next attempt of a run marked with retry), facts over SSH and privileged tasks.
+- **Cause of each error class:** `host_snapshot_stale` and `access_profile_unavailable`: any error of the reads of the host and its access entry. `launch_access_unavailable`, and `access_profile_unavailable` at the connection: the credential lookup reported "connection refused" as "access denied". `connection_failed` and `launch_connection_failed`: neither SSH nor a host key; the executor on the host was fine, but its record could not be saved.
+- **Never twice:** only errors of the database itself are tried again, and only while the command has not been sent. A connection that broke during or after sending is never tried again. The check of the executor on the host can run again; it starts no command.
+- **Still at once:** a deleted or disabled access entry, a changed host and a refused credential. A cancel, the run's deadline, a lost lease and a stopping worker end the wait, and nothing is sent.
+- **Security:** a credential that cannot be checked is refused as before; the refusal only says that asking again may work. Every new try checks everything again. A host whose executor file was changed is still reported as `executor_checksum_mismatch` when the record cannot be saved (before: `connection_failed`).
+- **Known limits:** an outage longer than a minute ends with the same error classes as before. A configuration task that carries secret values does not wait: when their lookup, or the credential lookup after it, meets the outage, the target fails as before. Database errors that are not an outage, such as an unreadable row, also take the minute.
+- **Affects:** `internal/domain/resource/no_answer.go` (new), `internal/dispatch/core/answer.go` (new), `internal/dispatch/ssh/`, `internal/dispatch/dispatcher.go`, `internal/secrets/`, `internal/hostaccess/`, `docs/operator/runbook.md`.
+- **Checks:** the new tests failed first on the old code, with every one of these classes. The HA scenario "restart PostgreSQL" run alone: before, 5 of 10 targets failed in one run on this branch (29 of 40 in four runs on `main`); after, five runs passed with no failed target. Passed: `make test-ha HA_ENGINES=database`, `go test -race` on dispatch, Control Manager, `internal/secrets`, `internal/hostaccess` and `internal/domain/resource`, `go test ./internal ./docs/... ./internal/bootstrap/...`, `golangci-lint`. The diff was read for security. Not run: the HA suite with NATS, store tests on PostgreSQL (no store code changed), e2e.
+
+## 2026-12-25 — Following a run costs little (145.1)
+
+- **Changed:** all who follow one run on a server share one read a second, and that read opens only the output that changed. Before, every open page read the whole run each second, opened the output of every host and got all of it again after each reconnect.
+- **Measured** (SQLite, 100 hosts with full output, one of them running, 5 viewers, 25 seconds with one reconnect; server and clients together): 215 MB sent before, 33 MB now; 23.1 s of CPU before, 2.4 s now; 20.4 GB allocated before, 0.6 GB now. Repeat it with `MACHINARCHY_MEASURE_EVENTS=1 go test ./internal/transport/http/v1/managedresource -run TestMeasureFollowing -v`. Not measured on PostgreSQL.
+- **API (changed):** in `GET /api/v1/managed/operations/{id}/events` the `operation` event has no output text any more, only its sizes; the text comes in the `output` events, as before. An `output` event has an id, and a reconnect with `Last-Event-ID` gets only what changed since. An id that does not fit the run counts for nothing. `GET /operations/{id}` is as it was.
+- **Rights:** each viewer's rights are checked at every read, as before. When a viewer may no longer read the output, the stream now ends, and the reconnect shows what is left; before, it went on with empty output. A token limited to environments gets `output` events when it may read the output there, as the output endpoint allows.
+- **Known limits:** the last read of a run, with its output, stays in memory for 10 seconds after the last viewer left, for at most 50 runs. A change can show up to a second later than before. A stream that was refused (429, or a proxy's 502) is opened anew by the page and gets all output once more.
+- **Affects:** `internal/store/resources/operations/operation_read.go` (new, `GetOperation` moved there), `internal/service/operation_follow.go` (new), `internal/transport/http/v1/managedresource/events.go`, `events_output.go` (new), `docs/api/`, comments in `web/src/live.ts`.
+- **Checks:** the new stream tests failed first on the old code. Passed: `go test -race` on service, domain and the HTTP package, the tests of dispatch and Control Manager, all store tests on SQLite and PostgreSQL 16 (in parts), all 325 web tests, `golangci-lint`, `go test ./docs/... ./internal ./cmd/...`. In a browser: a run on 30 hosts over two reconnects got 40, 11 and 7 output events, and nothing was missing at the end. The diff was read for security. Not run: e2e, `make test-ha`.
+
+## 2026-12-25 — The store never renames a host (145.38)
+
+- **Fixed (inside the server):** an update of a host's labels or environment also wrote its name, so a name that is taken would have ended in a server error. Nothing could trigger it: both callers pass the name the host has, and no request holds a name. Host names stay fixed, so the name is out of the update, and a caller who passes another name gets `ErrInvalidResource` (422).
+- **Left:** `UpdateHostMetadataCommand` still has the `Name`, now only checked. Removing it changes `internal/service/managed_resources.go`, which other work is changing at the moment.
+- **Affects:** `internal/domain/resource/host.go`, `commands.go`, `internal/store/resources/hosts/hosts.go` and tests that renamed a host.
+- **Checks:** the new contract test failed first with the unique constraint. Passed: the store tests on SQLite and PostgreSQL 16 (`scripts/db/test-postgres.sh`, all store packages), domain tests, the host tests of service, HTTP and CLI, `golangci-lint` on domain and store, `go test ./docs/... ./internal`. Not run: e2e.
+
+## 2026-12-25 — One detached run that cannot be read does not stop the others (145.10)
+
+- **Fixed:** when the stored progress or launch handle of one detached run could not be decrypted or decoded, no detached run on the server was polled any more. Now only that run waits. It ends as Lost with `outcome_unknown` at its deadline plus 5 minutes, like a run whose host cannot be reached, and its Operation can finish. The unreadable value is replaced at that moment, not before, and only if a new one can be stored. The time limit is stored in the handle, so a run whose handle is unreadable ends 24 hours after its Operation started, the longest a run may take.
+- **Changed:** the kept output of a detached run is opened only when the run is due. It was opened for every running target each second.
+- **Shown:** the log names the run and the host, never the content; `polls_total{outcome="unreadable"}` counts each try.
+- **Known, not changed:** until such a run ends, reading its Operation still fails, so it cannot be cancelled.
+- **Affects:** `internal/store/resources/operations/operation_detached.go`, `internal/dispatch/ssh/poller.go`, `poller_progress.go` (new), `internal/domain/resource/`, `internal/dispatch/core/metrics.go`, `docs/operator/observability.md`, `docs/operator/runbook.md`.
+- **Checks:** the new end-to-end test failed first for both values. Passed: `go test -race` on `internal/dispatch/...` and `internal/domain/resource`, a test with 500 running targets of which 3 are due, `make test-postgres`, `golangci-lint` on the changed packages, `go test ./docs/... ./internal`. Not run: e2e, `make test-ha`.
+
 ## 2026-12-25 — The code size checks pass again
 
 - **Changed (no behaviour):** the calls for secrets moved from `client.go` to `secrets.go` in the API client, because the pages of 147.7 took the file over 600 lines. The rate limiter needs no complexity exception since 147.11, so its entry is gone.

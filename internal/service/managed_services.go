@@ -133,6 +133,7 @@ type OperationService struct {
 	builder      *operationBuilder
 	applyService *ConfigApplyService
 	operations   resource.ApplicationOperationStore
+	followed     followedRuns
 }
 
 // ScheduleService manages schedules and fires them.

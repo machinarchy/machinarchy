@@ -37,11 +37,15 @@ func (password) Resolve(context.Context, secrets.ResolutionRequest) ([]byte, err
 type records struct {
 	mu   sync.Mutex
 	last *resource.HostExecutor
+	err  error
 }
 
 func (r *records) SaveHostExecutor(_ context.Context, record resource.HostExecutor) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.err != nil {
+		return false, r.err
+	}
 	changed := r.last == nil || r.last.State != record.State || r.last.Version != record.Version
 	r.last = &record
 	return changed, record.Validate()
@@ -206,6 +210,28 @@ func TestEnsureInstallsOnceAndReplacesATamperedFile(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, build) {
 		t.Fatalf("file was not replaced: %v", err)
+	}
+}
+
+// A record the database did not take can be tried again; a changed file on the
+// Host is reported all the same, since the next check would not see it.
+func TestEnsureWhileTheDatabaseIsAway(t *testing.T) {
+	e := newEnv(t, "Linux/x86_64")
+	build := fakeBuild("1.0.0", "")
+	installer := e.installer("1.0.0", build, nil)
+	e.records.err = errors.New("connection refused")
+	if _, err := e.ensure(installer); !errors.Is(err, resource.ErrNoAnswer) {
+		t.Fatalf("Ensure = %v, want one to repeat", err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir(), installedName("1.0.0", build)), []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ensure(installer); !errors.Is(err, executor.ErrChecksumMismatch) || errors.Is(err, resource.ErrNoAnswer) {
+		t.Fatalf("tampered Ensure = %v, want a final mismatch", err)
+	}
+	e.records.err = nil
+	if _, err := e.ensure(installer); err != nil {
+		t.Fatalf("Ensure after the outage = %v", err)
 	}
 }
 

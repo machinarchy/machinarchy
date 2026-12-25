@@ -106,8 +106,12 @@ type programConnector interface {
 
 func (e *env) start(connector programConnector) (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
+	hosts := resource.HostRepository(e.stores.ResourceHosts)
+	if e.outage != nil {
+		hosts = outageHosts{hosts, e.outage}
+	}
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector, Executor: executortest.Scripted{Program: connector},
+		Hosts: hosts, Profiles: e.stores.ResourceProfiles, Connector: connector, Executor: executortest.Scripted{Program: connector},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ func TestManagedResourceContract(t *testing.T) {
 	for _, engine := range availableEngines(t) {
 		t.Run(engine, func(t *testing.T) {
 			t.Run("host revision and status", func(t *testing.T) { testResourceHost(t, newFixture(t, engine)) })
+			t.Run("host name stays", func(t *testing.T) { testHostNameStays(t, newFixture(t, engine)) })
 			t.Run("host-key observations and trust", func(t *testing.T) { testHostKeyTrust(t, newFixture(t, engine)) })
 			t.Run("Access Profile revision isolation and outbox", func(t *testing.T) { testAccessProfile(t, newFixture(t, engine)) })
 			t.Run("Access Profile audit trail", func(t *testing.T) { testAccessProfileAudit(t, newFixture(t, engine)) })
@@ -127,6 +129,32 @@ func newManagedHost(t *testing.T, f *fixture, name string) *resource.Host {
 	return id
 }
 
+// testHostNameStays: a Host keeps its name, so an update can never meet a name
+// that is taken.
+func testHostNameStays(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	host := newManagedHost(t, f, "name-stays")
+	taken, err := resource.NewHost(host.Metadata.WorkspaceID, 0, "name-taken", nil, resource.HostSpec{}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []*resource.Host{host, taken} {
+		if err := f.stores.ResourceHosts.CreateHost(ctx, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"name-taken", "name-free", ""} {
+		if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{WorkspaceID: host.Metadata.WorkspaceID,
+			ID: host.Metadata.ID, ExpectedRevision: 1, Name: name, Now: time.Now()}); !errors.Is(err, resource.ErrInvalidResource) {
+			t.Errorf("update to the name %q = %v, want ErrInvalidResource", name, err)
+		}
+	}
+	got, err := f.stores.ResourceHosts.GetHost(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
+	if err != nil || got.Metadata.Name != "name-stays" || got.Metadata.Revision != 1 {
+		t.Fatalf("Host after refused updates = %+v, %v", got, err)
+	}
+}
+
 func testResourceHost(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	host := newManagedHost(t, f, "managed-edge")
@@ -141,9 +169,9 @@ func testResourceHost(t *testing.T, f *fixture) {
 		WorkspaceID:      host.Metadata.WorkspaceID,
 		ID:               host.Metadata.ID,
 		ExpectedRevision: 1,
-		Name:             "managed-edge-renamed",
+		Name:             got.Metadata.Name,
 		EnvironmentID:    0,
-		Labels:           got.Metadata.Labels,
+		Labels:           map[string]string{"tier": "changed"},
 		Now:              time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -191,7 +219,7 @@ func testResourceHost(t *testing.T, f *fixture) {
 		WorkspaceID:      host.Metadata.WorkspaceID,
 		ID:               host.Metadata.ID,
 		ExpectedRevision: 3,
-		Name:             "stale",
+		Name:             got.Metadata.Name,
 		EnvironmentID:    0,
 		Now:              time.Now(),
 	}); !errors.Is(err, resource.ErrConflict) {
@@ -203,20 +231,20 @@ func testResourceHost(t *testing.T, f *fixture) {
 	}
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
-	for _, name := range []string{"concurrent-a", "concurrent-b"} {
+	for _, tier := range []string{"concurrent-a", "concurrent-b"} {
 		wg.Add(1)
-		go func(nextName string) {
+		go func(tier string) {
 			defer wg.Done()
 			results <- f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
 				WorkspaceID:      host.Metadata.WorkspaceID,
 				ID:               host.Metadata.ID,
 				ExpectedRevision: 4,
-				Name:             nextName,
+				Name:             got.Metadata.Name,
 				EnvironmentID:    0,
-				Labels:           got.Metadata.Labels,
+				Labels:           map[string]string{"tier": tier},
 				Now:              time.Now(),
 			})
-		}(name)
+		}(tier)
 	}
 	wg.Wait()
 	close(results)
@@ -1146,10 +1174,21 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 			found = &listed[i]
 		}
 	}
-	if found == nil || found.HostID != first || found.Launch.PID != 4242 || found.Live.Polls != 3 ||
-		string(found.Live.Stdout.Head) != "hello\nworld" || found.AccessProfileRevision != profileRevision.Revision {
+	if found == nil || found.HostID != first || found.Launch.PID != 4242 || found.Unreadable || found.Live.Polls != 0 || found.AccessProfileRevision != profileRevision.Revision {
 		t.Fatalf("listed detached target = %+v", found)
 	}
+	progress, err := detached.GetTargetLive(ctx, workspaceID, op.ID, first)
+	if err != nil || progress.Polls != 3 || string(progress.Stdout.Head) != "hello\nworld" {
+		t.Fatalf("progress = %+v, %v", progress, err)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID+1, op.ID, first); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("progress read from another workspace = %v", err)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID, op.ID, second); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("progress of a target that is not running = %v", err)
+	}
+	testUnreadableDetached(t, f, detached, workspaceID, op.ID, first, handle, live)
+	testRefreshOperation(t, f, workspaceID, op.ID, first, handle, live)
 	var stored string
 	if err := f.stores.DB.QueryRowContext(ctx, f.pick(`SELECT live FROM operation_targets WHERE host_id = ?`, `SELECT live FROM operation_targets WHERE host_id = $1`), string(first)).Scan(&stored); err != nil {
 		t.Fatal(err)
@@ -1192,6 +1231,117 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 	if err := detached.UpdateTargetLive(ctx, workspaceID, op.ID, first, live); !errors.Is(err, resource.ErrOperationFinished) {
 		t.Fatalf("progress for a terminal target = %v", err)
 	}
+}
+
+// testUnreadableDetached spoils the stored progress and then the handle of a
+// running target, and puts both back.
+func testUnreadableDetached(t *testing.T, f *fixture, detached resource.DetachedTargetRepository, workspaceID domain.WorkspaceID, opID, hostID resource.ID,
+	handle resource.LaunchHandle, live resource.LiveOutput) {
+	t.Helper()
+	ctx := context.Background()
+	spoil := func(column, value string) {
+		t.Helper()
+		if _, err := f.stores.DB.ExecContext(ctx, f.pick(`UPDATE operation_targets SET `+column+` = ? WHERE operation_id = ? AND host_id = ?`,
+			`UPDATE operation_targets SET `+column+` = $1 WHERE operation_id = $2 AND host_id = $3`), value, string(opID), string(hostID)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() resource.DetachedTarget {
+		t.Helper()
+		targets, err := detached.ListDetachedTargets(ctx, 100)
+		if err != nil {
+			t.Fatalf("one unreadable target stops the list: %v", err)
+		}
+		for _, target := range targets {
+			if target.OperationID == opID && target.HostID == hostID {
+				return target
+			}
+		}
+		t.Fatal("the unreadable target is not listed")
+		return resource.DetachedTarget{}
+	}
+	spoil("live", "spoiled-content")
+	if target := listed(); target.Unreadable || !target.Launch.Deadline.Equal(handle.Deadline) {
+		t.Fatalf("a listing opens no progress: %+v", target)
+	}
+	if _, err := detached.GetTargetLive(ctx, workspaceID, opID, hostID); !errors.Is(err, resource.ErrTargetUnreadable) || strings.Contains(err.Error(), "spoiled") {
+		t.Fatalf("unreadable progress = %v", err)
+	}
+	spoil("launch", `{"pid": "spoiled-content"}`)
+	if target := listed(); !target.Unreadable || target.Launch.LaunchedAt.IsZero() || target.Launch.Deadline.Sub(target.Launch.LaunchedAt) != resource.MaxDetachedTimeoutSeconds*time.Second {
+		t.Fatalf("target with an unreadable handle = %+v", target)
+	}
+	if err := detached.RecordTargetLaunch(ctx, workspaceID, opID, hostID, handle); err != nil {
+		t.Fatal(err)
+	}
+	if err := detached.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testRefreshOperation: a refresh opens the output only of targets that
+// changed, and always gives what GetOperation gives.
+func testRefreshOperation(t *testing.T, f *fixture, workspaceID domain.WorkspaceID, opID, hostID resource.ID, handle resource.LaunchHandle, live resource.LiveOutput) {
+	t.Helper()
+	ctx := context.Background()
+	refresh := func(previous *resource.OperationView) *resource.OperationView {
+		t.Helper()
+		view, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, previous)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := f.stores.Operations.GetOperation(ctx, workspaceID, opID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(view.Operation, want) || len(view.Versions) != len(want.Status.Targets) {
+			t.Fatalf("refreshed Operation = %+v\nwant %+v", view.Operation, want)
+		}
+		return view
+	}
+	view := refresh(nil)
+	if again := refresh(view); !reflect.DeepEqual(again.Versions, view.Versions) {
+		t.Fatalf("versions moved without a change: %q, then %q", view.Versions, again.Versions)
+	}
+	// The same progress stored again counts as a change: only its owner knows.
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	live.Stdout.Apply(live.Stdout.Next, live.Stdout.Next+5, []byte("\nmore"))
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	next := refresh(view)
+	if reflect.DeepEqual(next.Versions, view.Versions) {
+		t.Fatal("new progress left the versions as they were")
+	}
+	// The stored value cannot be opened any more, but its end is unchanged: a
+	// refresh that opened it would fail.
+	spoil := f.pick(`UPDATE operation_targets SET live = 'x' || substr(live, 2) WHERE operation_id = ? AND host_id = ?`,
+		`UPDATE operation_targets SET live = 'x' || substr(live, 2) WHERE operation_id = $1 AND host_id = $2`)
+	if _, err := f.stores.DB.ExecContext(ctx, spoil, string(opID), string(hostID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, next); err != nil {
+		t.Fatalf("a refresh opened output that did not change: %v", err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, nil); err == nil {
+		t.Fatal("the spoiled output was not opened by a first read")
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID+1, opID, nil); !errors.Is(err, resource.ErrOperationNotFound) {
+		t.Fatalf("refresh from another workspace = %v", err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID+1, opID, next); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("refresh with a view of another workspace = %v", err)
+	}
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	handle.PID++
+	if err := f.stores.Operations.RecordTargetLaunch(ctx, workspaceID, opID, hostID, handle); err != nil {
+		t.Fatal(err)
+	}
+	refresh(next)
 }
 
 // testOperationReadConsistency: GetOperation must never see an Operation row

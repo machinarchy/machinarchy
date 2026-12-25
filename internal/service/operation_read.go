@@ -17,14 +17,21 @@ func (s *OperationService) GetOperation(ctx context.Context, principal domain.Pr
 	if err != nil {
 		return nil, err
 	}
+	shown, _, err := s.shownOperation(ctx, principal, op)
+	return shown, err
+}
+
+// shownOperation is what the principal may see of op, and whether that
+// includes its output.
+func (s *OperationService) shownOperation(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.Operation, bool, error) {
 	execute, err := s.mayShowOutput(ctx, principal, op)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !execute {
-		return redactOperation(op), nil
+		return redactOperation(op), false, nil
 	}
-	return withoutPlanKey(op), nil
+	return withoutPlanKey(op), true, nil
 }
 
 // redactOperation removes the task input and captured output, which can
@@ -32,20 +39,10 @@ func (s *OperationService) GetOperation(ctx context.Context, principal domain.Pr
 // the legacy runs API, which shows output only to callers allowed to execute
 // (AUDIT S-04). State, timing, exit codes and error classes stay visible.
 func redactOperation(op *resource.Operation) *resource.Operation {
-	redacted := *op
+	redacted := op.WithoutOutput()
 	redacted.Spec.Task = op.Spec.Task.Redacted()
 	redacted.Spec.Reason = ""
-	redacted.Status.Targets = make([]resource.OperationTarget, len(op.Status.Targets))
-	for i, target := range op.Status.Targets {
-		if target.Result != nil {
-			result := *target.Result
-			result.Output, result.Stdout, result.Stderr = "", "", ""
-			target.Result = &result
-		}
-		target.Live = nil
-		redacted.Status.Targets[i] = target
-	}
-	return &redacted
+	return redacted
 }
 
 // ExportOperation returns a finished Operation with its stored output as one

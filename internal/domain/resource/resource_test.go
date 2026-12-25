@@ -15,7 +15,10 @@ func TestHostGenerationAndRevision(t *testing.T) {
 	if host.Metadata.Generation != 1 || host.Metadata.Revision != 1 || host.Spec.Presence != PresenceManaged {
 		t.Fatalf("initial Host = generation %d revision %d presence %q", host.Metadata.Generation, host.Metadata.Revision, host.Spec.Presence)
 	}
-	if err := host.UpdateMetadata(1, "edge-primary", 0, map[string]string{"role": "edge"}, now.Add(time.Minute)); err != nil {
+	if err := host.UpdateMetadata(1, "edge-primary", 0, nil, now); !errors.Is(err, ErrInvalidResource) || host.Metadata.Name != "edge-1" {
+		t.Fatalf("a renamed Host = %q, %v", host.Metadata.Name, err)
+	}
+	if err := host.UpdateMetadata(1, "edge-1", 0, map[string]string{"role": "edge"}, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if host.Metadata.Generation != 1 || host.Metadata.Revision != 2 {

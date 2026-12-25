@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import type { Operation, TargetOutput } from "./api";
 
 // Streams are Server-Sent Events. The server ends each one within its request
-// deadline and EventSource reconnects by itself.
+// deadline and EventSource reconnects by itself, with the id of the last event:
+// the server then sends only the output that changed since, so what is shown
+// is kept over a reconnect.
 
 // How long to wait before opening a refused stream again, doubling.
 const RETRY_MIN = 1_000;
@@ -73,6 +75,7 @@ export function useRunEvents(id: string | undefined): RunProgress {
     setProgress(idle);
     if (!id) return;
     const listen = (source: EventSource) => {
+      // Without output: that comes in its own events.
       source.addEventListener("operation", (event) => {
         const operation = JSON.parse((event as MessageEvent<string>).data) as Operation;
         setProgress((p) => ({ ...p, operation, lost: false }));

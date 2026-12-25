@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -243,7 +244,14 @@ type DetachedTarget struct {
 	OperationState        OperationState
 	Launch                LaunchHandle
 	Live                  LiveOutput
+	// Unreadable: what is stored of the target cannot be read, so its Host is
+	// not asked and it ends at its deadline.
+	Unreadable bool
 }
+
+// ErrTargetUnreadable is a stored detached target that cannot be decrypted or
+// decoded. It never carries the content.
+var ErrTargetUnreadable = errors.New("stored detached target cannot be read")
 
 // Result turns a finished detached target's capture into its stored result.
 func (l *LiveOutput) Result(exitCode *int, errorClass ErrorClass) *TargetResult {

@@ -310,7 +310,7 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("output unreadable after the old key was removed")
 	}
-	if _, err := final.Operations.(resource.DetachedTargetRepository).ListDetachedTargets(ctx, 10); err != nil {
+	if _, err := final.Operations.(resource.DetachedTargetRepository).GetTargetLive(ctx, workspaceID, first.ID, hosts[1]); err != nil {
 		t.Fatalf("live progress unreadable after the old key was removed: %v", err)
 	}
 }

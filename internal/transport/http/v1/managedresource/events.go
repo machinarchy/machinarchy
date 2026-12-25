@@ -1,6 +1,7 @@
 package managedresource
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -132,9 +133,10 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 }
 
 // @Summary Follow an operation
-// @Description Server-Sent Events: "operation" (the Operation, as GET returns it) on each change, "output" (a
-// @Description TargetOutput with the whole kept text of one stream; only for callers allowed to run) and "done" once
-// @Description the operation is final. The stream ends within the request deadline; reconnect to go on.
+// @Description Server-Sent Events: "operation" (the Operation, as GET returns it but without output) on each change,
+// @Description "output" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and
+// @Description "done" once the operation is final. The stream ends within the request deadline; reconnect to go on. A
+// @Description reconnect with Last-Event-ID gets only the output that changed since.
 // @Tags Managed
 // @Produce text/event-stream
 // @Security BearerAuth
@@ -155,58 +157,45 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 	if err := pathID(c, &id)(); err != nil {
 		return httperr.Status(c, http.StatusBadRequest, "invalid operation ID")
 	}
-	// Output needs the same authority as the output endpoint.
-	mayReadOutput := principal.Role.Allows(domain.PermissionRunsExecute)
+	lastEventID := c.Request().Header.Get("Last-Event-ID")
 	var last []byte
-	sent := map[string]resource.TargetOutput{}
+	var sent *sentOutput // set while the caller may read the output
 	return h.stream(c, principal, runPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
-		operation, err := h.operations.GetOperation(ctx, principal, id)
+		followed, err := h.operations.FollowOperation(ctx, principal, id)
 		if err != nil {
 			return false, err
+		}
+		if sent != nil && !followed.ShowsOutput {
+			// The browser reconnects and is told what it may still see.
+			return false, domain.ErrPermissionDenied
 		}
 		stream, err := open()
 		if err != nil {
 			return false, err
 		}
-		body, err := json.Marshal(operation.Explained())
+		body, err := json.Marshal(followed.Operation.WithoutOutput().Explained())
 		if err != nil {
 			return false, err
 		}
-		if string(body) != string(last) {
+		if !bytes.Equal(body, last) {
 			if err := stream.send("operation", "", json.RawMessage(body)); err != nil {
 				return false, err
 			}
 			last = body
 		}
-		if mayReadOutput {
-			if err := sendOutput(stream, operation, sent); err != nil {
+		if followed.ShowsOutput {
+			if sent == nil {
+				sent = newSentOutput(lastEventID, len(followed.Operation.Status.Targets))
+			}
+			if err := sent.send(stream, followed); err != nil {
 				return false, err
 			}
 		}
-		if !operationFinal(operation.Status.State) {
+		if !operationFinal(followed.Operation.Status.State) {
 			return false, nil
 		}
 		return true, stream.send("done", "", struct{}{})
 	})
-}
-
-// sendOutput sends each stream of each target whose kept text changed since
-// the one in sent.
-func sendOutput(stream eventStream, operation *resource.Operation, sent map[string]resource.TargetOutput) error {
-	for _, target := range operation.Status.Targets {
-		for _, name := range []resource.OutputStream{resource.StreamStdout, resource.StreamStderr} {
-			output := target.OutputOf(operation.ID, name, 0)
-			key := string(target.Spec.HostID) + "/" + string(name)
-			if output.Text == sent[key].Text && output.Truncated == sent[key].Truncated {
-				continue
-			}
-			if err := stream.send("output", "", output); err != nil {
-				return err
-			}
-			sent[key] = output
-		}
-	}
-	return nil
 }
 
 func operationFinal(state resource.OperationState) bool {

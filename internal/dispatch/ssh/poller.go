@@ -214,11 +214,17 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 		revision uint64
 	}
 	batches := map[batchKey][]resource.DetachedTarget{}
-	for _, target := range targets {
+	finished := map[resource.OperationKey]bool{}
+	for _, target := range p.withProgress(ctx, targets) {
+		if target.Unreadable {
+			if p.waitUnreadable(ctx, target) {
+				finished[resource.OperationKey{WorkspaceID: target.WorkspaceID, ID: target.OperationID}] = true
+			}
+			continue
+		}
 		key := batchKey{target.AccessProfileID, target.AccessProfileRevision}
 		batches[key] = append(batches[key], target)
 	}
-	finished := map[resource.OperationKey]bool{}
 	for key, batch := range batches {
 		for opKey := range p.pollBatch(ctx, host, key.profile, key.revision, batch) {
 			finished[opKey] = true
@@ -537,7 +543,7 @@ func (p *poller) relaunch(ctx context.Context, target resource.DetachedTarget) {
 	for _, spec := range op.Spec.Targets {
 		if spec.HostID == target.HostID {
 			p.a.sink.Metrics.Launches.WithLabelValues("relaunched").Inc()
-			p.a.launchTarget(ctx, key, op, spec, target.Launch.Attempt+1)
+			p.a.launchTarget(ctx, ctx, key, op, spec, target.Launch.Attempt+1)
 			return
 		}
 	}

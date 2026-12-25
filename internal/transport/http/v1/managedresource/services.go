@@ -53,6 +53,7 @@ type operationService interface {
 	ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error)
+	FollowOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*service.FollowedOperation, error)
 	GetOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error)
 	RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)

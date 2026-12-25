@@ -28,9 +28,7 @@ type sshFactsTarget struct {
 
 // CollectFacts collects from one target, sshFactsConcurrency at a time in
 // this process.
-func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
-	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
-	defer release()
+func (a *Adapter) CollectFacts(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
 	// Cancellation requested through another replica only shows in the store.
 	collectCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -71,6 +69,10 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 		return
 	}
 	failed := func(err error) {
+		if state, result, ended := waitEnded(err); ended {
+			finish(state, result)
+			return
+		}
 		if class := executorErrorClass(err); class != "" {
 			fail(class)
 			return
@@ -92,16 +94,14 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 	defer release()
 	ctx = hold(ctx)
 	// The upload has its own bound and is not part of the task's timeout.
-	if err := a.ensureExecutor(ctx, key, target.host, target.revision); err != nil {
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() error { return a.ensureExecutor(ctx, key, target.host, target.revision) })
+	if err != nil {
 		if ctx.Err() == nil {
 			failed(err)
 		}
 		return // cancelled or stopping: the caller records it
 	}
-	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-	callCtx, cancel := context.WithTimeout(ctx, timeout+replyGrace)
-	defer cancel()
-	masker, err := a.masker(callCtx, target.host, target.revision, op.ID)
+	masker, err := a.maskerWhenAnswered(ctx, key, op, target.host, target.revision)
 	if err != nil {
 		if ctx.Err() == nil {
 			failed(err)
@@ -109,14 +109,23 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 		return
 	}
 	defer masker.Wipe()
-	reply, err := a.deps.Executor.Exec(callCtx, target.host, target.revision, string(op.ID), agentv1.ExecRequest{
-		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch,
-		Launch: &agentv1.ExecLaunch{Task: agentv1.CapabilitySystemFacts, Input: json.RawMessage(`{}`), TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
+	var reply agentv1.ExecReply
+	timedOut := false
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() (err error) {
+		callCtx, cancel := context.WithTimeout(ctx, timeout+replyGrace)
+		defer cancel()
+		reply, err = a.deps.Executor.Exec(callCtx, target.host, target.revision, string(op.ID), agentv1.ExecRequest{
+			OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch,
+			Launch: &agentv1.ExecLaunch{Task: agentv1.CapabilitySystemFacts, Input: json.RawMessage(`{}`), TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+		timedOut = errors.Is(callCtx.Err(), context.DeadlineExceeded)
+		return err
+	})
 	if ctx.Err() != nil {
 		return
 	}
 	switch {
-	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+	case err != nil && timedOut:
 		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout})
 		return
 	case err != nil:

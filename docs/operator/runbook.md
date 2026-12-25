@@ -86,6 +86,7 @@ before running the command again.
 |---|---|
 | `supervisor_lost` | The host rebooted, the OOM killer took the supervisor, or someone stopped its unit (`machinarchy-OPERATION-HOST`) |
 | `unreachable` / `unreachable_during_cancel` | The controller could not reach the host past the deadline plus 5 minutes, or for 5 minutes after a cancel. Check `polls_total{outcome="unreachable"}` and the host's `Ready` condition. A Host whose spec changed during the run (endpoint, trusted keys) also ends here |
+| `outcome_unknown` | What the controller stored of the run could not be decrypted or decoded, so it ended at its deadline plus 5 minutes. The log says `detached run cannot be read` with the run and the host, and `polls_total{outcome="unreadable"}` counts it. Check that no encryption key was removed too early |
 | `state_missing` | The target's directory under the state root was removed |
 
 For a detached target that failed to start:
@@ -111,7 +112,7 @@ was started unless stated.
 | `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
 | `executor_no_reply` | (`system.facts`) the session ended without a reply |
 | `facts_collection_failed` | The executor ran but could not collect facts |
-| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved` |
+| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved`. Also when the database was away for more than a minute while the run started: the server log then says `the database did not answer` |
 | `authentication_failed`, `connection_refused`, `host_key_rejected`, `target_not_allowed` | A command run was refused at the connection; these have their own class before and during the launch. Nothing ran |
 | `remote_execution_failed` | A command run lost its session during the launch, with a timeout or other error. The command may or may not have run |
 
