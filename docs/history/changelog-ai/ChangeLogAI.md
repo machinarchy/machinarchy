@@ -2,6 +2,32 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Point-in-time recovery is tried and measured (145.22)
+
+- **Added:** `scripts/db/pitr-exercise.sh` tries it in throwaway containers: PostgreSQL with WAL archiving, a server that writes during the base backup, a mistake, then the loss of the database. It recovers to the moment before the mistake and to the end of the archive, and starts a server on both.
+- **Measured (one run, 1,089 MiB base backup, 139 WAL segments, `archive_timeout` 60 s):** 47 s until the server was ready; at the end of the archive the last 11 s of changes were lost. Both are in the RPO and RTO table.
+- **Added (docs):** how to set up the archive and recover. Without `archive_timeout` a quiet server can lose hours.
+- **Limits:** the archive was on the same disk, the WAL was mostly bulk data, and other tests ran on the machine. The script does not try a stored secret. It is run by hand, not in CI.
+- **Affects:** `scripts/db/pitr-exercise.sh` (new), `docs/operator/maintenance.md`.
+- **Checks:** the exercise passed three times (50, 20 and 1,000 MiB of filler), and left no container or volume. Passed: `shellcheck` on the script, `go test ./docs/... ./internal`. Not run: other PostgreSQL versions than 16, `make test-postgres`, HA, e2e (no product code changed).
+
+## 2026-12-25 — Alert rules and service goals for Prometheus (145.24)
+
+- **Added:** `deployments/prometheus/machinarchy.rules.yml`, 25 alerts and 6 recorded numbers for the service goals. Before, the alerts were partly described and partly YAML in `observability.md`. Each alert links to what to do, and the runbook has a table with a line for each, plus the new parts "The API is slow" and "Audit anchors fail". The docs have examples for the size of the database and the age of the backup, which other tools measure.
+- **Added (checks):** `make test-alerts` runs `promtool` in a pinned container; the tests raise every alert. A Go test fails when a rule reads a metric that the code does not build, an alert has no `promtool` test or no line in the runbook, or a link has no heading.
+- **Changed (docs):** the table of service objectives says how each goal is measured. "Host drift repaired" has no metric. A heading in `maintenance.md` that was glued to the line before it is a heading again.
+- **Not done:** CI does not run `make test-alerts` yet; the workflow files were out of bounds for this change.
+- **Limits:** the Control Manager does not count readiness answers, so its readiness needs `up` or a probe. The Go test reads the source, not a running server.
+- **Affects:** `deployments/prometheus/` (new), `docs/alert_rules_test.go` (new), `mk/checks.mk`, `docs/operator/` (observability, maintenance, runbook).
+- **Checks:** passed: `make test-alerts`, `go test ./docs/... ./internal`, `golangci-lint` on `./docs/`. A wrong metric name and a wrong link each made the Go test fail. By hand: Prometheus 3.8.1 scraped a throwaway monolith (SQLite, agent gateway, anchor file) with the windows cut to 1 minute; all 31 rules evaluated without an error, the goals had values, and the alert for a host that does not answer went pending. No agent was connected, so the metrics of agent messages, commands given up and detached polls were checked in the source only. Not run: `make lint-workflows` (no workflow changed), PostgreSQL, HA, e2e.
+
+## 2026-12-25 — A test keeps new API routes in one form (147.22)
+
+- **Added (test only, no route changes):** a test reads the API description and fails for a route that differs from ADR-126 §1: lists and paging, the expected revision, deletions, 422, and the answers 201 and 202. The 62 routes that differ today are in a list in the test, each with what differs. It fails too when an entry is no longer needed.
+- **Limit:** the description does not show everything. The test cannot see a 201 for work that goes on, what a too large `limit` does, or the error code of a 409.
+- **Affects:** `internal/transport/http/v1/spec_form_test.go` (new).
+- **Checks:** 18 wrong routes, added one at a time to the real description in memory, are each found, and three right ones pass. By hand: a wrong route written into `swagger.json` made the test fail; taken out again. Passed: `go test -race` on the package, `go test ./docs/... ./internal`, `golangci-lint` on the package.
+
 ## 2026-12-25 — A release is public only when its images are scanned and signed (145.21)
 
 - **Changed (release):** `release.yml` now builds, scans and signs the three images before Release Please makes the tag and the GitHub Release; before, they came minutes after it. Their version comes from the release pull request that `prepare` finds, not from the finished release. When all three are signed, the new job `tag-images` adds `X.Y.Z`, `X.Y`, `latest` and `main`. An image that cannot be built, scanned or signed leaves no release and moves no tag; "Re-run failed jobs" repeats the step.

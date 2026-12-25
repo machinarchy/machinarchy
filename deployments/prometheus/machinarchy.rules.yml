@@ -1,0 +1,254 @@
+# Alerts and service goals of Machinarchy for Prometheus.
+# How to load them, and what to change: docs/operator/observability.md#alerts.
+# Every limit is a starting point; set it to what is normal for you.
+# Scrape every process at least every 30 seconds.
+groups:
+  # The service goals (docs/operator/maintenance.md#service-objectives) as
+  # numbers to look at over weeks. The alerts below use them too.
+  - name: machinarchy-goals
+    interval: 1m
+    rules:
+      # 1 while at least one API process answers "ready" and never "not ready".
+      # The container asks for it every 15 seconds; without one, let a probe ask.
+      - record: machinarchy:api_ready:bool
+        expr: |
+          (count(
+            increase(machinarchy_http_requests_total{route="/healthz/ready",status="200"}[2m]) > 0
+            unless on (job, instance)
+            increase(machinarchy_http_requests_total{route="/healthz/ready",status="503"}[2m]) > 0
+          ) > bool 0) or vector(0)
+      - record: machinarchy:api_failed_requests:ratio_rate5m
+        expr: |
+          (sum(rate(machinarchy_http_requests_total{route=~"/api/.*",status=~"5.."}[5m])) or vector(0))
+          / (sum(rate(machinarchy_http_requests_total{route=~"/api/.*"}[5m])) > 0)
+      # Event streams stay open on purpose, so they are no slow reads.
+      - record: machinarchy:api_read_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95, sum by (route, le) (
+            rate(machinarchy_http_request_duration_seconds_bucket{method="GET",route=~"/api/.*",route!~".*/events"}[10m])))
+      - record: machinarchy:queue_wait_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95, sum by (controller, le) (
+            rate(machinarchy_controlmanager_queue_wait_seconds_bucket[10m])))
+      - record: machinarchy:slot_wait_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95, sum by (class, le) (
+            rate(machinarchy_dispatch_slot_wait_seconds_bucket[10m])))
+      # 1 while no run has waited longer than the 5 seconds of the goal.
+      - record: machinarchy:runs_start_in_time:bool
+        expr: max(machinarchy_oldest_queued_run_age_seconds) <= bool 5
+
+  - name: machinarchy-api
+    rules:
+      - alert: MachinarchyNotScraped
+        expr: absent(machinarchy_backlog_collection_success) or absent(machinarchy_http_requests_total)
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Prometheus reads no metrics from any Machinarchy API process.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#alerts
+      - alert: MachinarchyNotReady
+        expr: |
+          sum by (job, instance) (increase(machinarchy_http_requests_total{route="/healthz/ready",status="503"}[2m])) > 0
+          unless on (job, instance)
+          sum by (job, instance) (increase(machinarchy_http_requests_total{route="/healthz/ready",status="200"}[2m])) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} answers that it is not ready."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#readiness-is-failing
+      - alert: MachinarchyRequestsFailing
+        expr: |
+          machinarchy:api_failed_requests:ratio_rate5m > 0.01
+          and sum(increase(machinarchy_http_requests_total{route=~"/api/.*",status=~"5.."}[5m])) > 3
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the API requests fail with a 5xx answer."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#the-api-answers-500
+      - alert: MachinarchyReadsSlow
+        expr: |
+          machinarchy:api_read_seconds:p95_10m > 0.25
+          and on (route) sum by (route) (increase(machinarchy_http_request_duration_seconds_count{method="GET"}[10m])) > 20
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 of GET {{ $labels.route }} is {{ $value | humanizeDuration }}; the goal is 250 ms."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#the-api-is-slow
+
+  - name: machinarchy-work
+    rules:
+      - alert: MachinarchyRunsNotStarting
+        expr: max(machinarchy_oldest_queued_run_age_seconds) > 600
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "A run has waited {{ $value | humanizeDuration }} to start."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#operations-stay-queued
+      - alert: MachinarchyEventsNotHandled
+        expr: max(machinarchy_oldest_undelivered_event_age_seconds) > 600
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "The Control Manager has not handled an event for {{ $value | humanizeDuration }}."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#operations-stay-queued
+      - alert: MachinarchySlotWaitLong
+        expr: machinarchy:slot_wait_seconds:p95_10m{class="probe"} > 30 or machinarchy:slot_wait_seconds:p95_10m{class!="probe"} > 60
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Work of class {{ $labels.class }} waits {{ $value | humanizeDuration }} (p95) for a slot."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/observability.md#dispatcher-classes
+      - alert: MachinarchyQueueWaitLong
+        expr: machinarchy:queue_wait_seconds:p95_10m{controller="schedule"} > 30 or machinarchy:queue_wait_seconds:p95_10m{controller!="schedule"} > 60
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Changes wait {{ $value | humanizeDuration }} (p95) for the {{ $labels.controller }} controller."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/observability.md#controller-queues
+      - alert: MachinarchyQueueDeep
+        expr: machinarchy_controlmanager_queue_depth > 1000
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} keys wait for the {{ $labels.controller }} controller."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/observability.md#controller-queues
+      - alert: MachinarchyApprovalsWaiting
+        expr: max(machinarchy_approvals_pending) > 0
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $value }} runs wait for an approval."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#alerts
+      - alert: MachinarchySchedulesSuspended
+        expr: max(machinarchy_schedules_suspended) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} schedules are suspended."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#alerts
+      - alert: MachinarchyBacklogUnknown
+        expr: min(machinarchy_backlog_collection_success) == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: A process cannot read from the database what waits, so other alerts are blind.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#readiness-is-failing
+      - alert: MachinarchyPanic
+        expr: |
+          increase(machinarchy_operationworker_panics_total[10m]) > 0
+          or increase(machinarchy_job_panics_total[10m]) > 0
+          or increase(machinarchy_agent_gateway_grpc_panics_total[10m]) > 0
+          or (machinarchy_agent_gateway_grpc_panics_total unless machinarchy_agent_gateway_grpc_panics_total offset 10m) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A part of {{ $labels.instance }} panicked, which is a bug."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#alerts
+
+  - name: machinarchy-hosts
+    rules:
+      - alert: MachinarchyHostKeyChanged
+        expr: max(machinarchy_hosts{state="key_changed"}) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value }} hosts show an SSH key that is not trusted."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#hosts-never-become-ready
+      - alert: MachinarchyHostsUnreachable
+        expr: max(machinarchy_hosts{state="unreachable"}) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} hosts cannot be reached."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#hosts-never-become-ready
+      - alert: MachinarchyTargetsLost
+        expr: increase(machinarchy_operationworker_lost_targets_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A command on a host ended Lost; nobody knows how it went.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#a-detached-target-is-lost
+      - alert: MachinarchyPollsUnreachable
+        expr: sum(rate(machinarchy_operationworker_polls_total{outcome="unreachable"}[5m])) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Hosts with running commands do not answer when asked how they go.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#a-detached-target-is-lost
+
+  - name: machinarchy-agents
+    rules:
+      # Every replica reports the same totals, so max and not sum.
+      - alert: MachinarchyAgentCommandsLate
+        expr: max by (engine, kind) (machinarchy_agent_delivery_oldest_seconds) > 150
+        labels: {severity: critical}
+        annotations:
+          summary: "An agent that is connected has not taken a {{ $labels.kind }} for {{ $value | humanizeDuration }}."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#agent-commands-are-not-delivered
+      # The series starts with the first command given up, at 1, which increase()
+      # does not see; the second part does.
+      - alert: MachinarchyAgentCommandGivenUp
+        expr: |
+          increase(machinarchy_agent_delivery_undeliverable_total[10m]) > 0
+          or (machinarchy_agent_delivery_undeliverable_total unless machinarchy_agent_delivery_undeliverable_total offset 10m) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A command was sent to an agent 5 times without an answer and was given up.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#agent-commands-are-not-delivered
+      - alert: MachinarchyAgentMessagesInvalid
+        expr: |
+          sum(rate(machinarchy_agent_gateway_registrations_total{outcome="invalid"}[10m])) > 0
+          or sum(rate(machinarchy_agent_gateway_lease_renewals_total{outcome="invalid"}[10m])) > 0
+          or sum(rate(machinarchy_agent_gateway_results_total{status="invalid"}[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Somebody sends agent messages whose signature or form is wrong.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#agents
+      - alert: MachinarchyAgentRenewalsFailing
+        expr: sum(rate(machinarchy_agent_gateway_lease_renewals_total{outcome="error"}[5m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The server cannot check or store the lease renewals of agents.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#alerts
+
+  - name: machinarchy-audit
+    rules:
+      # Twice the default MACHINARCHY_AUDIT_ANCHOR_INTERVAL of 5 minutes. The
+      # metrics are there only when a sink is set.
+      - alert: MachinarchyAuditAnchorLate
+        expr: max(machinarchy_audit_anchor_lag_seconds) > 600
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "The audit trail has not been anchored for {{ $value | humanizeDuration }}."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#audit-anchors-fail
+      - alert: MachinarchyAuditAnchorFailing
+        expr: increase(machinarchy_audit_anchor_failures_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: An audit anchor could not be written or was refused.
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/runbook.md#audit-anchors-fail
+
+  # A leak is a line that only rises. Tune 1.2 to your normal daily swing. The
+  # last line keeps other programs out, which export the same two metrics.
+  - name: machinarchy-leaks
+    rules:
+      - alert: MachinarchyGoroutinesRising
+        expr: |
+          deriv(go_goroutines[30m]) > 0
+          and min_over_time(go_goroutines[30m]) > 1.2 * min_over_time(go_goroutines[30m] offset 30m)
+          and on (job, instance) machinarchy_backlog_collection_success
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "The goroutines of {{ $labels.instance }} only rise."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/observability.md#leak-alerts-and-the-soak
+      - alert: MachinarchyMemoryRising
+        expr: |
+          deriv(process_resident_memory_bytes[1h]) > 0
+          and min_over_time(process_resident_memory_bytes[1h]) > 1.2 * min_over_time(process_resident_memory_bytes[1h] offset 1h)
+          and on (job, instance) machinarchy_backlog_collection_success
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The memory of {{ $labels.instance }} only rises."
+          runbook_url: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/observability.md#leak-alerts-and-the-soak
