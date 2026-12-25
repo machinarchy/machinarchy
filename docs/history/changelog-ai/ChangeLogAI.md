@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The upgrade note on long lists of secrets names the right release
+
+- **Fixed (docs):** the note of 147.7 said "next after 0.54.0", but 0.55.0 was released without that change. It now says "next after 0.55.0".
+- **Affects:** `docs/operator/upgrade-notes.md`.
+- **Checks:** `go test ./docs/...` passed.
+
 ## 2026-12-25 — ADR-123 to ADR-126 are accepted
 
 - **Decided (owner; 104.2, 145.4, 147.14, 147.18):** all four are accepted as proposed, with every open question answered as recommended. ADR-123: a second factor for owners, a fresh code for the listed dangerous actions, and a server's only owner may confirm a held change, recorded as "confirmed". ADR-124: only the Control Manager can open stored SSH credentials. ADR-125: server and agent each speak a range of protocol versions. ADR-126: one form for new API routes, and 90 days of notice before one goes away.
