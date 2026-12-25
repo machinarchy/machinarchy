@@ -180,6 +180,20 @@ test("a refused run stream says so, is opened again and goes on", async () => {
   expect(screen.getByLabelText("Output from web-01")).toHaveTextContent("up 3 days");
 });
 
+test("a run keeps its output when the stream reconnects and sends none again", async () => {
+  replies["/api/v1/managed/operations/op-1"] = operation("Running", "Running");
+  mount("/runs/op-1");
+  const streams = () => FakeEventSource.at("/operations/op-1/events");
+  await waitFor(() => expect(streams()).toHaveLength(1));
+  streams()[0].emit("output", { hostId: "1", stream: "stdout", text: "up 3 days", truncated: false });
+  // The browser reconnects by itself: the same source opens again.
+  act(() => streams()[0].onopen?.());
+  streams()[0].emit("operation", operation("Succeeded", "Succeeded"));
+  streams()[0].emit("done");
+  expect(streams()).toHaveLength(1);
+  expect(screen.getByLabelText("Output from web-01")).toHaveTextContent("up 3 days");
+});
+
 test("a page that was left does not open its refused run stream again", async () => {
   replies["/api/v1/managed/operations/op-1"] = operation("Running", "Running");
   const page = mount("/runs/op-1");

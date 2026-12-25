@@ -144,6 +144,23 @@ type OperationTarget struct {
 	Attempts int `json:"attempts,omitempty"`
 }
 
+// WithoutOutput returns a copy of the Operation without the captured output of
+// its targets. Sizes, exit codes and error classes stay.
+func (o *Operation) WithoutOutput() *Operation {
+	out := *o
+	out.Status.Targets = append([]OperationTarget(nil), o.Status.Targets...)
+	for i := range out.Status.Targets {
+		target := &out.Status.Targets[i]
+		if target.Result != nil {
+			result := *target.Result
+			result.Output, result.Stdout, result.Stderr = "", "", ""
+			target.Result = &result
+		}
+		target.Live = nil
+	}
+	return &out
+}
+
 // Approval decisions.
 const (
 	ApprovalApproved = "approved"

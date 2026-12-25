@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -1187,6 +1188,7 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 		t.Fatalf("progress of a target that is not running = %v", err)
 	}
 	testUnreadableDetached(t, f, detached, workspaceID, op.ID, first, handle, live)
+	testRefreshOperation(t, f, workspaceID, op.ID, first, handle, live)
 	var stored string
 	if err := f.stores.DB.QueryRowContext(ctx, f.pick(`SELECT live FROM operation_targets WHERE host_id = ?`, `SELECT live FROM operation_targets WHERE host_id = $1`), string(first)).Scan(&stored); err != nil {
 		t.Fatal(err)
@@ -1275,6 +1277,71 @@ func testUnreadableDetached(t *testing.T, f *fixture, detached resource.Detached
 	if err := detached.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// testRefreshOperation: a refresh opens the output only of targets that
+// changed, and always gives what GetOperation gives.
+func testRefreshOperation(t *testing.T, f *fixture, workspaceID domain.WorkspaceID, opID, hostID resource.ID, handle resource.LaunchHandle, live resource.LiveOutput) {
+	t.Helper()
+	ctx := context.Background()
+	refresh := func(previous *resource.OperationView) *resource.OperationView {
+		t.Helper()
+		view, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, previous)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := f.stores.Operations.GetOperation(ctx, workspaceID, opID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(view.Operation, want) || len(view.Versions) != len(want.Status.Targets) {
+			t.Fatalf("refreshed Operation = %+v\nwant %+v", view.Operation, want)
+		}
+		return view
+	}
+	view := refresh(nil)
+	if again := refresh(view); !reflect.DeepEqual(again.Versions, view.Versions) {
+		t.Fatalf("versions moved without a change: %q, then %q", view.Versions, again.Versions)
+	}
+	// The same progress stored again counts as a change: only its owner knows.
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	live.Stdout.Apply(live.Stdout.Next, live.Stdout.Next+5, []byte("\nmore"))
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	next := refresh(view)
+	if reflect.DeepEqual(next.Versions, view.Versions) {
+		t.Fatal("new progress left the versions as they were")
+	}
+	// The stored value cannot be opened any more, but its end is unchanged: a
+	// refresh that opened it would fail.
+	spoil := f.pick(`UPDATE operation_targets SET live = 'x' || substr(live, 2) WHERE operation_id = ? AND host_id = ?`,
+		`UPDATE operation_targets SET live = 'x' || substr(live, 2) WHERE operation_id = $1 AND host_id = $2`)
+	if _, err := f.stores.DB.ExecContext(ctx, spoil, string(opID), string(hostID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, next); err != nil {
+		t.Fatalf("a refresh opened output that did not change: %v", err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID, opID, nil); err == nil {
+		t.Fatal("the spoiled output was not opened by a first read")
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID+1, opID, nil); !errors.Is(err, resource.ErrOperationNotFound) {
+		t.Fatalf("refresh from another workspace = %v", err)
+	}
+	if _, err := f.stores.Operations.RefreshOperation(ctx, workspaceID+1, opID, next); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("refresh with a view of another workspace = %v", err)
+	}
+	if err := f.stores.Operations.UpdateTargetLive(ctx, workspaceID, opID, hostID, live); err != nil {
+		t.Fatal(err)
+	}
+	handle.PID++
+	if err := f.stores.Operations.RecordTargetLaunch(ctx, workspaceID, opID, hostID, handle); err != nil {
+		t.Fatal(err)
+	}
+	refresh(next)
 }
 
 // testOperationReadConsistency: GetOperation must never see an Operation row

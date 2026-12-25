@@ -502,7 +502,6 @@ var complexFunctions = []string{
 	"internal/store/resources/configs/workflow_runs.go:Store.CreateWorkflowRun",
 	"internal/store/resources/hosts/host_relationships.go:Store.CreateHostRelationship",
 	"internal/store/resources/operations/capability.go:Store.StoreAgentResult",
-	"internal/store/resources/operations/operations.go:Store.GetOperation",
 	"internal/store/resources/operations/operations.go:Store.UpdateOperation",
 	"internal/store/resources/operations/operations.go:Store.validateOperationTargets",
 	"internal/store/resources/operations/outbox.go:Store.Claim",

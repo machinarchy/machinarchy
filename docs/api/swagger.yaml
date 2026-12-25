@@ -10139,9 +10139,10 @@ paths:
   /api/v1/managed/operations/{id}/events:
     get:
       description: |-
-        Server-Sent Events: "operation" (the Operation, as GET returns it) on each change, "output" (a
-        TargetOutput with the whole kept text of one stream; only for callers allowed to run) and "done" once
-        the operation is final. The stream ends within the request deadline; reconnect to go on.
+        Server-Sent Events: "operation" (the Operation, as GET returns it but without output) on each change,
+        "output" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and
+        "done" once the operation is final. The stream ends within the request deadline; reconnect to go on. A
+        reconnect with Last-Event-ID gets only the output that changed since.
       parameters:
       - description: Operation ID
         in: path

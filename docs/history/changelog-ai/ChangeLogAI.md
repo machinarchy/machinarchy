@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Following a run costs little (145.1)
+
+- **Changed:** all who follow one run on a server share one read a second, and that read opens only the output that changed. Before, every open page read the whole run each second, opened the output of every host and got all of it again after each reconnect.
+- **Measured** (SQLite, 100 hosts with full output, one of them running, 5 viewers, 25 seconds with one reconnect; server and clients together): 215 MB sent before, 33 MB now; 23.1 s of CPU before, 2.4 s now; 20.4 GB allocated before, 0.6 GB now. Repeat it with `MACHINARCHY_MEASURE_EVENTS=1 go test ./internal/transport/http/v1/managedresource -run TestMeasureFollowing -v`. Not measured on PostgreSQL.
+- **API (changed):** in `GET /api/v1/managed/operations/{id}/events` the `operation` event has no output text any more, only its sizes; the text comes in the `output` events, as before. An `output` event has an id, and a reconnect with `Last-Event-ID` gets only what changed since. An id that does not fit the run counts for nothing. `GET /operations/{id}` is as it was.
+- **Rights:** each viewer's rights are checked at every read, as before. When a viewer may no longer read the output, the stream now ends, and the reconnect shows what is left; before, it went on with empty output. A token limited to environments gets `output` events when it may read the output there, as the output endpoint allows.
+- **Known limits:** the last read of a run, with its output, stays in memory for 10 seconds after the last viewer left, for at most 50 runs. A change can show up to a second later than before. A stream that was refused (429, or a proxy's 502) is opened anew by the page and gets all output once more.
+- **Affects:** `internal/store/resources/operations/operation_read.go` (new, `GetOperation` moved there), `internal/service/operation_follow.go` (new), `internal/transport/http/v1/managedresource/events.go`, `events_output.go` (new), `docs/api/`, comments in `web/src/live.ts`.
+- **Checks:** the new stream tests failed first on the old code. Passed: `go test -race` on service, domain and the HTTP package, the tests of dispatch and Control Manager, all store tests on SQLite and PostgreSQL 16 (in parts), all 325 web tests, `golangci-lint`, `go test ./docs/... ./internal ./cmd/...`. In a browser: a run on 30 hosts over two reconnects got 40, 11 and 7 output events, and nothing was missing at the end. The diff was read for security. Not run: e2e, `make test-ha`.
+
 ## 2026-12-25 — The store never renames a host (145.38)
 
 - **Fixed (inside the server):** an update of a host's labels or environment also wrote its name, so a name that is taken would have ended in a server error. Nothing could trigger it: both callers pass the name the host has, and no request holds a name. Host names stay fixed, so the name is out of the update, and a caller who passes another name gets `ErrInvalidResource` (422).

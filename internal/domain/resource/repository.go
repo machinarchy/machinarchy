@@ -139,6 +139,23 @@ type OperationTargetReader interface {
 	GetOperationTarget(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID ID) (OperationState, OperationTargetSpec, error)
 }
 
+// OperationView is an Operation as it was read for those who follow it.
+// Several share one, so nothing in it is changed.
+type OperationView struct {
+	Operation *Operation
+	// Versions holds a value for each of the Operation's targets that changes
+	// whenever the target or its output does.
+	Versions []string
+}
+
+// OperationViewReader reads an Operation again and again.
+type OperationViewReader interface {
+	// RefreshOperation reads the Operation as GetOperation does, but takes the
+	// targets that did not change since previous from there and does not open
+	// their output. Without previous it reads everything.
+	RefreshOperation(ctx context.Context, workspaceID domain.WorkspaceID, id ID, previous *OperationView) (*OperationView, error)
+}
+
 type OperationKey struct {
 	WorkspaceID domain.WorkspaceID
 	ID          ID
