@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A database that never answers does not hold a new connection
+
+- **Fixed (145.20):** the connect timeout covered only the first ping. A PostgreSQL server that accepted a later connection and never answered held its caller for as long as the caller's context allowed, and the listener for agent commands for ever. `MACHINARCHY_DATABASE_CONNECT_TIMEOUT` (5 s) now ends every attempt to connect, for each address, also of the listener, which then tries again. A `connect_timeout` in the URL is used instead when it is set.
+- **Known limit:** a connection that is already open and goes silent is not covered here.
+- **Affects:** `internal/store/postgres/`, `internal/bootstrap/runtime.go`, `docs/operator/settings.md`.
+- **Checks:** the new tests failed first, against a listener that accepts and never answers. Passed: `go test -race` on `internal/store/postgres`, `internal/bootstrap`, `internal/agentgateway` and `internal/delivery` with PostgreSQL 16; `make test-postgres`; `make test-ha` with all three engines; `golangci-lint` on the store and bootstrap.
+
 ## 2026-12-25 — PostgreSQL with one connection is refused at the start
 
 - **Fixed (145.11):** with `MACHINARCHY_DATABASE_MAX_OPEN_CONNS=1` on PostgreSQL the server waited for itself until the migration time limit (10 minutes), because the migration lock held the only connection. The configuration is now refused at once, and the message names the setting. PostgreSQL needs at least 2; SQLite still needs exactly 1.

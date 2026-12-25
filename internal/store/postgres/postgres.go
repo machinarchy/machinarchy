@@ -21,21 +21,42 @@ type Config struct {
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
-	ConnectTimeout  time.Duration
+	// ConnectTimeout ends every attempt to connect to one address, sign-in
+	// included. A connect_timeout in the URL comes first; zero takes 5 s.
+	ConnectTimeout time.Duration
 	// StatementTimeout, when positive, is set as statement_timeout on every
 	// connection (AUDIT Q-20).
 	StatementTimeout time.Duration
 }
 
-// OpenDB opens a PostgreSQL database connection using the provided configuration.
-func OpenDB(cfg Config) (*sql.DB, error) {
-	dsn := strings.TrimSpace(cfg.PostgresURL)
+const defaultConnectTimeout = 5 * time.Second
+
+// connConfig parses the URL and limits the time to connect. Without a limit a
+// server that accepts a connection and never answers holds whoever waits for
+// it, unless their context has a deadline.
+func (c Config) connConfig() (*pgx.ConnConfig, error) {
+	dsn := strings.TrimSpace(c.PostgresURL)
 	if dsn == "" {
 		return nil, errors.New("PostgreSQL URL is required")
 	}
 	connConfig, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse PostgreSQL URL: %w", err)
+	}
+	if connConfig.ConnectTimeout <= 0 {
+		connConfig.ConnectTimeout = c.ConnectTimeout
+	}
+	if connConfig.ConnectTimeout <= 0 {
+		connConfig.ConnectTimeout = defaultConnectTimeout
+	}
+	return connConfig, nil
+}
+
+// OpenDB opens a PostgreSQL database connection using the provided configuration.
+func OpenDB(cfg Config) (*sql.DB, error) {
+	connConfig, err := cfg.connConfig()
+	if err != nil {
+		return nil, err
 	}
 	if cfg.StatementTimeout > 0 {
 		// A runtime parameter of the startup message: it holds for every
