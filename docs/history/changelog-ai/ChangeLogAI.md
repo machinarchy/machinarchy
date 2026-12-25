@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The upgrade test starts from the last release too (145.23)
+
+- **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).
+- **Added (test):** `TestUpgradeBaselineIsTheLastRelease` compares the numbers with the migrations in the tree and the version in `.github/release-please/manifest.stable.json`, without the network. It fails on a migration that is not counted, and names the values to write; if a release came out since, that is the baseline too. Whoever adds the migration raises them in the same change. A release adds no migration, so it does not turn `main` red.
+- **Known limit:** a release without a later migration does not fail the test, and a change that raises only `newestMigration` after a release passes; the message names both values.
+- **Affects:** `internal/store/upgrade_release_test.go`, `CONTRIBUTING.md`.
+- **Checks:** `make test-postgres` passed (SQLite and PostgreSQL), as did the docs tests and golangci-lint on `internal/store`. The failure text was seen with a real extra migration file, with and without a newer version in the manifest; a newer version alone passed. The whole suite and the race detector were not run for this change.
+
 ## 2026-12-25 — Two tests no longer fail by chance (148.15)
 
 - **Fixed (product):** when the caller's time limit ended an SSH retry, the answer was "deadline exceeded" and the reason of the tries before it was lost, so a server that drops connections or does not speak SSH could be shown as a timeout. The last reason the server gave is now kept. A cancel stays a cancel, and a login that takes too long stays a timeout. This made `TestSSHUnreachableAndMisbehavingHosts/host_that_does_not_speak_SSH` fail: its random pauses could end just before its 5 seconds. The limit is unchanged.
