@@ -72,7 +72,7 @@ type runFake struct {
 }
 
 func newRunFake(hosts ...api.Host) *runFake {
-	client := &fakeClient{hosts: hosts, envs: []api.Environment{{ID: 1, Name: "production"}, {ID: 2, Name: "staging"}}}
+	client := &fakeClient{hosts: hosts, envs: []api.Environment{{ID: 1, Name: "production"}, {ID: 2, Name: "staging"}, {ID: 3, Name: "default"}}}
 
 	return &runFake{fakeClient: client, store: map[string]*api.Operation{}, scripts: map[string][]api.Operation{},
 		polls: map[string]int{}, pollErr: map[int]error{}, outputByHost: map[string]string{}}
@@ -402,6 +402,8 @@ type runCfg struct {
 	ctx      context.Context
 	// protected guards these envs on this computer.
 	protected []string
+	// client replaces the fake as the server.
+	client api.Client
 }
 
 // runCLI runs the CLI against a runFake. Polling is fast.
@@ -425,11 +427,17 @@ func runCLI(t *testing.T, fake *runFake, c runCfg, args ...string) result {
 		ctx = context.Background()
 	}
 
+	builder := fake.builder()
+	if c.client != nil {
+		builder = func(profile.Target) (api.Client, error) { return c.client, nil }
+	}
+
 	var out, errOut bytes.Buffer
 	code := cli.Run(ctx, cli.Options{
 		Streams:       cli.IOStreams{In: strings.NewReader(c.stdin), Out: &out, ErrOut: &errOut},
-		ClientBuilder: fake.builder(),
+		ClientBuilder: builder,
 		Groups:        commands.DefaultGroups(),
+		Home:          commands.Home,
 		IsTerminal:    func(io.Reader) bool { return c.terminal },
 	}, append([]string{"--config", cfg}, args...))
 

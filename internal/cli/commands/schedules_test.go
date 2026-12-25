@@ -137,14 +137,14 @@ func TestScheduleListAndShow(t *testing.T) {
 	server := schedulesServer(t)
 	got := scheduleCLI(t, server, "schedules")
 	if got.code != 0 || strings.Contains(got.stdout, "\x1b") || !strings.Contains(got.stdout, "suspended: access_lost") ||
-		!strings.Contains(got.stdout, "2026-12-04 03:00 UTC") || !strings.Contains(got.stdout, "refused: too_many") {
+		!strings.Contains(got.stdout, local("2026-12-04T03:00:00Z")) || !strings.Contains(got.stdout, "refused: too_many") {
 		t.Fatalf("list = %+v", got)
 	}
 	if got := scheduleCLI(t, server, "schedules", "-q"); got.stdout != "nightly\npinned\n" {
 		t.Fatalf("-q = %+v", got)
 	}
 	got = scheduleCLI(t, server, "schedules", "show", "nightly")
-	for _, want := range []string{"enabled", "Next run     2026-12-04 03:00 UTC", "refused: too_many", "/opt/backup.sh", "tags tier=web (worked out every time, at most 5)", "up to 3 tries", "API token 9"} {
+	for _, want := range []string{"enabled", "Next run     " + local("2026-12-04T03:00:00Z"), "refused: too_many", "/opt/backup.sh", "tags tier=web (worked out every time, at most 5)", "up to 3 tries", "API token 9"} {
 		if got.code != 0 || !strings.Contains(got.stdout, want) || strings.Contains(got.stdout, "\x1b") {
 			t.Fatalf("show lacks %q = %+v", want, got)
 		}
@@ -171,7 +171,7 @@ func TestScheduleCreate(t *testing.T) {
 		sent.HostIDs != nil || sent.ConfirmEnvironment != nil || sent.Task["name"] != "exec.run" || sent.Task["timeoutSeconds"] != 60.0 || sent.Concurrency != 5 || sent.Retry != nil {
 		t.Fatalf("sent %+v", sent)
 	}
-	if !strings.Contains(got.stderr, "at most 5 hosts") || !strings.Contains(got.stderr, "API token") || !strings.Contains(got.stdout, "Next run: 2026-12-04 03:00 UTC") {
+	if !strings.Contains(got.stderr, "at most 5 hosts") || !strings.Contains(got.stderr, "API token") || !strings.Contains(got.stdout, "Next run: "+local("2026-12-04T03:00:00Z")) {
 		t.Fatalf("output = %+v", got)
 	}
 
@@ -372,5 +372,38 @@ func TestScheduleRunNow(t *testing.T) {
 	got = scheduleCLI(t, server, "schedules", "run", "paused")
 	if !strings.Contains(got.stderr, "suspended: access_lost") || !strings.Contains(got.stderr, "stays as it is") {
 		t.Fatalf("suspended = %+v", got)
+	}
+}
+
+// With no environment chosen a stored rule keeps "default" and never picks up
+// the hosts of another environment, on a terminal either: `run` alone does.
+func TestScheduleRuleKeepsDefaultWhenNoEnvIsChosen(t *testing.T) {
+	var server *apiServer
+	server = newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/environments":
+			_, _ = w.Write([]byte(`[{"id":1,"name":"default","description":""},{"id":2,"name":"staging","description":""}]`))
+		case "GET /api/v1/managed/hosts":
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		case "POST /api/v1/managed/operations/preview":
+			server.mu.Lock() // newAPIServer has read the body
+			body := server.requests[len(server.requests)-1].Body
+			server.mu.Unlock()
+			hosts := hostJSON("h1", "web-01", 2, "p", "Active", "True", "Ready", `{"tier":"web"}`)
+			if strings.Contains(string(body), "environment=default") {
+				hosts = ""
+			}
+			_, _ = w.Write([]byte(`{"hosts":[` + hosts + `],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`))
+		case "GET /api/v1/managed/schedules":
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "schedules", "create", "nightly", "--cron", "0 3 * * *",
+		"--on", "tier=web", "--max-targets", "5", "--yes", "--", "uptime")
+	if got.code != clierr.ExitNotFound || len(written(server)) != 0 || !strings.Contains(got.stderr, `no hosts match in environment "default"; they are in: staging 1`) {
+		t.Fatalf("schedule = %+v", got)
 	}
 }

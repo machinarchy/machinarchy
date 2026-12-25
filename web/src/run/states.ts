@@ -81,5 +81,12 @@ export function runAsker(run: OperationSummary, me: number): string {
   return run.createdBy?.apiTokenId ? `${who}, with an API token` : who;
 }
 
+/** What a short run ID starts with: 1a2b3c4d of r-1a2b3c4d, with or without the r-. Nothing for a whole ID. */
+export function shortRunPrefix(id: string): string | undefined {
+  const text = id.toLowerCase();
+  if (/^r-[0-9a-z-]+$/.test(text)) return text.slice(2);
+  return /^[0-9a-f-]{6,35}$/.test(text) ? text : undefined;
+}
+
 /** The short ID the CLI prints and accepts, such as r-4a957762. */
 export const shortRun = (id: string) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(id) ? `r-${id.slice(0, 8)}` : id);

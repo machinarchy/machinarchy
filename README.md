@@ -179,7 +179,7 @@ how to add the folder to your `PATH`. Only the CLI runs on Windows, not the serv
 
 `checksums.txt` lists every published `machinarchy-<os>-<arch>` binary, written only after all six builds succeeded. A local `make checksums` writes the same manifest to `bin/`. Do not install a binary whose checksum does not match. `machinarchy version`
 prints the version, commit, platform and Go version (`-o json` for scripts);
-there is no `--version` flag.
+`machinarchy --version` prints its first line.
 
 **Upgrade:** repeat the same steps with the new release, then run
 `machinarchy version`. Saved servers and credentials stay as they are. If the

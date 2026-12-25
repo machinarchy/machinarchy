@@ -25,8 +25,8 @@ type ScheduleClient interface {
 
 var _ ScheduleClient = (*HTTPClient)(nil)
 
-// ScheduleTimetable says when a schedule fires.
-type ScheduleTimetable struct {
+// LocalTimetable says when a schedule fires.
+type LocalTimetable struct {
 	Cron                    string `json:"cron" yaml:"cron"`
 	TimeZone                string `json:"timeZone,omitempty" yaml:"timeZone,omitempty"`
 	StartingDeadlineSeconds int    `json:"startingDeadlineSeconds,omitempty" yaml:"startingDeadlineSeconds,omitempty"`
@@ -35,8 +35,8 @@ type ScheduleTimetable struct {
 // ScheduleSpec is the definition a caller writes: a task, and hostIds or
 // targets.
 type ScheduleSpec struct {
-	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
-	Timetable   ScheduleTimetable `json:"timetable" yaml:"timetable"`
+	Description string         `json:"description,omitempty" yaml:"description,omitempty"`
+	Timetable   LocalTimetable `json:"timetable" yaml:"timetable"`
 	Work        `yaml:",inline"`
 	HostIDs     []string    `json:"hostIds,omitempty" yaml:"hostIds,omitempty"`
 	Targets     *TargetRule `json:"targets,omitempty" yaml:"targets,omitempty"`

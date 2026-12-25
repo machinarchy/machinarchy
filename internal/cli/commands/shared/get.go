@@ -9,6 +9,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
 // maxListPages bounds how many pages a command follows (500 items each).
@@ -67,6 +69,16 @@ func ResolveEnvironment(ctx context.Context, client api.Client, environmentName 
 	return environmentID, nil
 }
 
+// ScopeEnvironment is ResolveEnvironment for a command that reads hosts, where
+// "any" lifts the limit.
+func ScopeEnvironment(ctx context.Context, client api.Client, environmentName string) (int, error) {
+	if strings.EqualFold(strings.TrimSpace(environmentName), target.AnyEnv) {
+		return 0, nil
+	}
+
+	return ResolveEnvironment(ctx, client, environmentName)
+}
+
 // pickHost finds one host by ID or exact name.
 func PickHost(hosts []api.Host, nameOrID string) (api.Host, error) {
 	var match api.Host
@@ -79,7 +91,7 @@ func PickHost(hosts []api.Host, nameOrID string) (api.Host, error) {
 	}
 	switch count {
 	case 0:
-		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "", "host %q was not found", nameOrID)
+		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "machinarchy hosts", "host %q was not found", nameOrID)
 	case 1:
 		return match, nil
 	default:
@@ -89,7 +101,7 @@ func PickHost(hosts []api.Host, nameOrID string) (api.Host, error) {
 
 // findHost resolves a name or ID to one host, honouring --env.
 func FindHost(ctx context.Context, factory *cli.Factory, client api.Client, nameOrID string) (api.Host, error) {
-	environmentID, err := ResolveEnvironment(ctx, client, factory.Config().Environment())
+	environmentID, err := ScopeEnvironment(ctx, client, factory.Config().Environment())
 	if err != nil {
 		return api.Host{}, err
 	}
@@ -97,5 +109,11 @@ func FindHost(ctx context.Context, factory *cli.Factory, client api.Client, name
 	if err != nil {
 		return api.Host{}, fmt.Errorf("list hosts: %w", err)
 	}
-	return PickHost(hosts, nameOrID)
+	host, err := PickHost(hosts, nameOrID)
+	if code, known := clierr.Classify(err); known && code == clierr.ExitNotFound && environmentID != 0 {
+		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "machinarchy hosts --env "+target.AnyEnv,
+			"host %q was not found in env %s", nameOrID, sanitize.Line(factory.Config().Environment()))
+	}
+
+	return host, err
 }

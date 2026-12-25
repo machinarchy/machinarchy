@@ -31,6 +31,7 @@ func (o *groupFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringArrayVar(&o.includes, "include", nil, "Members: also everything in this group (repeatable)")
 	flags.StringVar(&o.description, "description", "", "What the group is for")
 	shared.RegisterGroupFlagCompletion(command, f, "include")
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
 }
 
 // check refuses empty and malformed values, so an unset shell variable never

@@ -248,6 +248,7 @@ func newSecretCreate(f *cli.Factory) *cobra.Command {
 	c.Flags().BoolVar(&stdin, "value-stdin", false, "Read secret value from stdin")
 	c.Flags().StringVar(&purpose, "purpose", purposeSSHCredential,
 		"What may use it: "+purposeSSHCredential+" (access entries) or "+purposeConfigurationItem+" (configurations)")
+	cli.CompleteFlag(c, "purpose", cli.CompleteFixed(purposeSSHCredential, purposeConfigurationItem))
 	return c
 }
 

@@ -42,6 +42,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringVar(&o.except, "except", "", "Leave these hosts out (names or patterns)")
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
 	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
+	cli.CompleteFlag(command, "mode", cli.CompleteFixed("detect", "enforce"))
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
 	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
@@ -150,6 +151,7 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 		newAssignmentApproveCommand(f), newAssignmentPauseCommand(f), newAssignmentResumeCommand(f), newAssignmentRolloutCommand(f),
 		newAssignmentDecisionsCommand(f), newAssignmentPromoteCommand(f), newAssignmentRollbackCommand(f), newAssignmentAllowListCommand(f))
 	shared.CompleteChildren(command, shared.CompleteAssignmentNames(f), "show", "update", "promote", "rollback", "delete", "plan", "drift", "approve", "pause", "resume", "decisions", "allow-list")
+	shared.CompleteChildren(command, shared.CompletePlanIDs(f), "apply")
 
 	return command
 }
@@ -223,12 +225,12 @@ func newAssignmentShowCommand(f *cli.Factory) *cobra.Command {
 				return printer.Document(a)
 			}
 
-			return showAssignment(command, client, configurations, *a)
+			return showAssignment(command, f, client, configurations, *a)
 		},
 	}
 }
 
-func showAssignment(command *cobra.Command, client api.Client, configurations api.ConfigurationClient, a api.ConfigAssignment) error {
+func showAssignment(command *cobra.Command, f *cli.Factory, client api.Client, configurations api.ConfigurationClient, a api.ConfigAssignment) error {
 	configuration, err := shared.FindConfiguration(command.Context(), configurations, a.ConfigurationID)
 	if err != nil {
 		return err
@@ -259,10 +261,8 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	for i, id := range a.AcceptanceRequired {
 		required[i] = name(id)
 	}
-	editor := fmt.Sprintf("user %d", a.UpdatedBy)
-	if a.UpdatedByTokenID != 0 {
-		editor += fmt.Sprintf(" with API token %d", a.UpdatedByTokenID)
-	}
+	people := shared.NewPeople(command.Context(), f, client)
+	editor := people.Actor(api.PlanActor{UserID: a.UpdatedBy, APITokenID: a.UpdatedByTokenID})
 
 	out := command.OutOrStdout()
 	row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
@@ -281,10 +281,10 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	if len(accepted) > 0 {
 		row("Accepted", shared.Summarize(accepted, 10))
 	}
-	row("Edited", fmt.Sprintf("%s by %s", shared.ScheduleTime(a.UpdatedAt), editor))
+	row("Edited", fmt.Sprintf("%s by %s", shared.LocalTime(a.UpdatedAt), editor))
 	row("Version", fmt.Sprint(a.ResourceVersion))
 	if a.Enforcement != nil {
-		row("Enforce", enforcementText(a.Enforcement))
+		row("Enforce", enforcementText(people, a.Enforcement))
 	}
 	if len(required) > 0 {
 		row("Re-accept", fmt.Sprintf("%s: changed since acceptance. An owner runs: machinarchy assignments update %s --accept",
@@ -565,11 +565,11 @@ func newAssignmentDeleteCommand(f *cli.Factory) *cobra.Command {
 }
 
 // enforcementText says whether an enforce assignment acts.
-func enforcementText(e *api.EnforcementStatus) string {
+func enforcementText(people *shared.People, e *api.EnforcementStatus) string {
 	switch e.State {
 	case "active":
 		if e.ApprovedBy != 0 {
-			return fmt.Sprintf("active, approved by user %d", e.ApprovedBy)
+			return "active, approved by " + people.Name(e.ApprovedBy)
 		}
 		return "active"
 	case "awaiting_approval", "approval_outdated", "held", "paused":
@@ -609,7 +609,7 @@ func newAssignmentApproveCommand(f *cli.Factory) *cobra.Command {
 			}
 			text := "active"
 			if approved.Enforcement != nil {
-				text = enforcementText(approved.Enforcement)
+				text = enforcementText(shared.NewPeople(command.Context(), f, client), approved.Enforcement)
 			}
 			shared.WriteLine(command.OutOrStdout(), "Enforcement of "+sanitize.Line(approved.Name)+": "+text)
 

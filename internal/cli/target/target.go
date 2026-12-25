@@ -56,7 +56,7 @@ func Parse(on, except, env string, groups ...string) (Plan, error) {
 	plan := Plan{}
 	if env = strings.TrimSpace(env); env != "" && !strings.EqualFold(env, AnyEnv) {
 		if !safeEnv(env) {
-			return plan, clierr.Usagef("the env name %q cannot be used to select hosts; use an env with letters, digits, '.', '_' or '-'", env)
+			return plan, unsafeEnv(env)
 		}
 		plan.Env = env
 	}
@@ -176,6 +176,38 @@ func (p Plan) Rule(hosts []string) (api.TargetRule, error) {
 	}
 
 	return rule, nil
+}
+
+// OnlyNames reports whether --on holds host names and no pattern.
+func (p Plan) OnlyNames() bool { return len(p.Names) > 0 && !hasGlob(p.Names) }
+
+// Narrow limits a rule made without an env to env. inEnv holds the names, in
+// lower case, of the hosts of that env.
+func (p Plan) Narrow(rule api.TargetRule, env string, inEnv map[string]bool) (api.TargetRule, error) {
+	if !safeEnv(env) {
+		return rule, unsafeEnv(env)
+	}
+	if len(rule.Include) > 0 {
+		rule.Include = slices.DeleteFunc(slices.Clone(rule.Include), func(name string) bool { return !inEnv[strings.ToLower(name)] })
+
+		return rule, nil
+	}
+	p.Env = env
+	terms := p.Terms
+	if !p.namesEnv() {
+		terms = append([]string{"environment=" + env}, terms...)
+	}
+	rule.All, rule.Selector = false, strings.Join(terms, ",")
+
+	return rule, nil
+}
+
+// CutEnv takes the environment=ENV term that Rule puts first off a selector.
+func CutEnv(selector string) (env, rest string, ok bool) {
+	first, rest, _ := strings.Cut(selector, ",")
+	env, ok = environmentTerm(first)
+
+	return env, rest, ok
 }
 
 // namesEnv reports whether a selector term already says environment=ENV.
@@ -382,6 +414,10 @@ func environmentTerm(term string) (value string, ok bool) {
 	}
 
 	return "", false
+}
+
+func unsafeEnv(env string) error {
+	return clierr.Usagef("the env name %q cannot be used to select hosts; use an env with letters, digits, '.', '_' or '-'", env)
 }
 
 func safeEnv(env string) bool {

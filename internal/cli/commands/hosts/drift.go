@@ -52,7 +52,7 @@ func newHostsDriftCommand(f *cli.Factory) *cobra.Command {
 			for _, entry := range drift.Assignments {
 				checked := "-"
 				if entry.CheckedAt != nil {
-					checked = shared.ScheduleTime(*entry.CheckedAt)
+					checked = shared.LocalTime(*entry.CheckedAt)
 				}
 				rows = append(rows, []string{sanitize.Line(entry.AssignmentName), shared.DriftClass(entry.State), shared.ValueOrDash(sanitize.Line(entry.ErrorClass)),
 					shared.ValueOrDash(sanitize.Line(strings.Join(entry.DriftedItems, ", "))), checked})

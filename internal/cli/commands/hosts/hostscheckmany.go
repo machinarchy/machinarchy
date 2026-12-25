@@ -86,7 +86,7 @@ func checkManyHosts(command *cobra.Command, f *cli.Factory, names []string, sele
 // selectHosts resolves the names, or else lists the hosts with the tags (all
 // hosts for an empty selector). Every name must exist before any is checked.
 func selectHosts(ctx context.Context, f *cli.Factory, client api.Client, names []string, selector string) ([]api.Host, error) {
-	environmentID, err := shared.ResolveEnvironment(ctx, client, f.Config().Environment())
+	environmentID, err := shared.ScopeEnvironment(ctx, client, f.Config().Environment())
 	if err != nil {
 		return nil, err
 	}

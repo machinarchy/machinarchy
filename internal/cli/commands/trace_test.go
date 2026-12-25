@@ -39,9 +39,9 @@ func TestTraceCommands(t *testing.T) {
 
 	for _, args := range [][]string{{"trace", "plan", "p1"}, {"trace", "run", run}} {
 		got := cli(args...)
-		for _, want := range []string{"Revision 2 of configuration c1", "published 2026-12-09 08:00 UTC by user 1",
-			"requested 2026-12-09 09:30 UTC by user 2", "by user 3 with API token 7, rollout ro1", "run " + run + "  Succeeded",
-			"approved 2026-12-09 10:05 UTC by user 4", "web-01", "config_assignment.applied", "by olena"} {
+		for _, want := range []string{"Revision 2 of configuration c1", "published " + local("2026-12-09T08:00:00Z") + " by user 1",
+			"requested " + local("2026-12-09T09:30:00Z") + " by user 2", "by user 3 with API token 7, rollout ro1", "run " + run + "  Succeeded",
+			"approved " + local("2026-12-09T10:05:00Z") + " by user 4", "web-01", "config_assignment.applied", "by olena"} {
 			if got.code != 0 || !strings.Contains(got.stdout, want) {
 				t.Errorf("%v lacks %q: %+v", args, want, got)
 			}

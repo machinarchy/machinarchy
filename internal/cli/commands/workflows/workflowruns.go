@@ -248,7 +248,7 @@ func newWorkflowsRunsCommand(f *cli.Factory) *cobra.Command {
 			rows := make([][]string, len(runs))
 			for i, r := range runs {
 				rows[i] = []string{sanitize.Line(r.ID), fmt.Sprint(r.Version), sanitize.Line(r.State),
-					fmt.Sprint(r.Hosts), fmt.Sprint(r.TotalFailures), shared.ScheduleTime(r.CreatedAt)}
+					fmt.Sprint(r.Hosts), fmt.Sprint(r.TotalFailures), shared.LocalTime(r.CreatedAt)}
 			}
 
 			return printer.Table([]string{"RUN", "VERSION", "STATE", "HOSTS", "FAILED", "STARTED"}, rows)
@@ -364,7 +364,7 @@ func showWorkflowRun(out io.Writer, r *api.WorkflowRun) {
 		shared.WriteLine(out, "Reason: "+sanitize.Line(r.Reason))
 	}
 	shared.WriteLine(out, fmt.Sprintf("Workflow %s, version %d, %d host(s) a batch, pauses at %d failure(s), ends %s",
-		sanitize.Line(r.WorkflowName), r.Version, r.BatchSize, r.FailureThreshold, shared.ScheduleTime(r.ExpiresAt)))
+		sanitize.Line(r.WorkflowName), r.Version, r.BatchSize, r.FailureThreshold, shared.LocalTime(r.ExpiresAt)))
 	shared.WriteLine(out, fmt.Sprintf("Failed hosts: %d (%d since the last resume).", r.TotalFailures, r.Failures))
 	if r.State == workflowPendingApproval {
 		shared.WriteLine(out, "Approve with: "+approveCommand(r))

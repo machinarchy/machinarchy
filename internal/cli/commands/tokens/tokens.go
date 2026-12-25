@@ -184,6 +184,7 @@ func newTokensCreateCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&role, "role", "", "reader or operator")
+	cli.CompleteFlag(command, "role", cli.CompleteFixed("reader", "operator"))
 	command.Flags().StringVar(&expires, "expires", fmt.Sprintf("%dd", defaultTokenDays), "How long the token lasts, for example 90d or 720h (at most 365d)")
 	command.Flags().StringArrayVar(&envs, "env", nil, "Limit the token to this environment, NAME or NAME=operator|reader (repeatable)")
 	command.Flags().StringVar(&file, "out", "", "Write the token to this file (mode 0600; an existing file is never overwritten)")

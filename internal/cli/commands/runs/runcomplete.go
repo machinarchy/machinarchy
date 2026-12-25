@@ -1,9 +1,7 @@
 package runs
 
 import (
-	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,9 +10,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
 )
-
-// completionRuns is how many recent runs are offered as IDs.
-const completionRuns = 20
 
 // registerRunCompletions wires tab completion for `run`: where to run, run
 // IDs, the hosts of a run and the known capabilities. Like the other
@@ -26,112 +21,70 @@ func registerRunCompletions(command *cobra.Command, f *cli.Factory) {
 		"on":     completeTargets(f, true),
 		"except": completeTargets(f, false),
 		"host":   completeRunHost(f),
-		"do":     completeCapabilities,
+		"do":     shared.CompleteCapabilities,
+		"stream": cli.CompleteFixed("stdout", "stderr"),
+		"state":  cli.CompleteFixed(runStates...),
 	} {
-		if err := command.RegisterFlagCompletionFunc(name, complete); err != nil {
-			panic(err.Error()) // the flag is defined by the caller
-		}
-	}
-	if err := command.RegisterFlagCompletionFunc("stream", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-		return []string{"stdout", "stderr"}, cobra.ShellCompDirectiveNoFileComp
-	}); err != nil {
-		panic(err.Error())
+		cli.CompleteFlag(command, name, complete)
 	}
 }
 
-// completeCapabilities offers the capabilities known today, marked as such.
-func completeCapabilities(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-	var out []string
-	for _, name := range shared.KnownCapabilities {
-		if strings.HasPrefix(name, toComplete) {
-			out = append(out, name+"\tknown; the server decides")
-		}
-	}
-
-	return out, cobra.ShellCompDirectiveNoFileComp
-}
+// runStates are the states of a run, as --state takes them.
+var runStates = []string{"PendingApproval", "Queued", "Running", "CancelRequested", "Succeeded", "PartiallySucceeded",
+	"Failed", "Cancelled", "TimedOut", "Interrupted"}
 
 // completeTargets completes the last entry of a comma-separated --on or
-// --except: host names, and for --on also all and key=value tags.
-//
-//nolint:gocognit // predates the limit; split when next reworked
+// --except with what the run can reach: the hosts of the chosen environment, or
+// of every one when none is chosen; for --on also all and key=value tags.
 func completeTargets(f *cli.Factory, tags bool) cobra.CompletionFunc {
 	return func(command *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		prefix, part := "", toComplete
-		if i := strings.LastIndex(toComplete, ","); i >= 0 {
-			prefix, part = toComplete[:i+1], toComplete[i+1:]
-		}
 		ctx, cancel, client := f.CompletionClient(command)
 		defer cancel()
 		if client == nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		hosts, err := shared.ListAllHosts(ctx, client, api.HostQuery{})
+		environment, err := shared.ScopeEnvironment(ctx, client, f.Config().Environment())
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		hosts, err := shared.ListAllHosts(ctx, client, api.HostQuery{EnvironmentID: environment})
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
-		var candidates []string
-		selectorSoFar := strings.Contains(prefix, "=")
-		if !selectorSoFar {
+		done, part := shared.SplitList(toComplete)
+		selector := strings.Contains(done, "=") // tags and names do not mix
+		var choices []cli.Choice
+		if !selector {
 			for _, host := range hosts {
-				candidates = append(candidates, host.Metadata.Name)
+				choices = append(choices, shared.HostChoice(host))
 			}
-			if tags && prefix == "" {
-				candidates = append(candidates, target0All)
-			}
-		}
-		if tags && (prefix == "" || selectorSoFar) {
-			seen := map[string]bool{}
-			for _, host := range hosts {
-				for key, value := range host.Metadata.Labels {
-					if pair := key + "=" + value; !seen[pair] {
-						seen[pair] = true
-						candidates = append(candidates, pair)
-					}
-				}
+			if tags && done == "" {
+				choices = append(choices, cli.Choice{Name: allHosts, About: "every host"})
 			}
 		}
-		sort.Strings(candidates)
+		if tags && (done == "" || selector) {
+			choices = append(choices, shared.TagChoices(hosts)...)
+		}
+		slices.SortStableFunc(choices, func(a, b cli.Choice) int { return strings.Compare(a.Name, b.Name) })
 
-		var out []string
-		for _, name := range cli.CompletionNames(candidates, part) {
-			out = append(out, prefix+name)
-		}
-
-		return out, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
+		return shared.CompleteList(choices, done, part), cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
 	}
 }
 
-// target0All is the --on word for every host.
-const target0All = "all"
+// allHosts is the --on word for every host.
+const allHosts = "all"
 
-// completeRunArgs offers the 20 most recent run IDs, with the result as the
-// description.
+// completeRunArgs offers the most recent runs, with the result beside them.
 func completeRunArgs(f *cli.Factory) cobra.CompletionFunc {
+	recent := shared.CompleteRunIDs(f)
+
 	return func(command *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 || command.Flags().Changed("on") || command.Flags().Changed("group") {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		ctx, cancel, client := f.CompletionClient(command)
-		defer cancel()
-		if client == nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		page, err := client.ListOperations(ctx, api.OperationQuery{Limit: completionRuns})
-		if err != nil {
+		if command.Flags().Changed("on") || command.Flags().Changed("group") {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
-		var out []string
-		for _, item := range page.Items {
-			id := shared.ShortRunID(item.ID)
-			if strings.HasPrefix(id, strings.ToLower(toComplete)) {
-				out = append(out, fmt.Sprintf("%s\t%s", id, item.State))
-			}
-		}
-
-		return out, cobra.ShellCompDirectiveNoFileComp
+		return recent(command, args, toComplete)
 	}
 }
 

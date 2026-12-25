@@ -272,7 +272,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 		"Then delete /etc/machinarchy-agent/enrollment.token%s once the agent has registered.\n"+
 		"An agent release without install.sh is installed as its docs/deployment/systemd.md describes.\n"+
 		"Then: machinarchy hosts show %s\n\n",
-		sanitize.Line(rawName), expires.Format(time.RFC3339), where, paste, installCommand, blobSource, cleanup, shellWord(rawName))
+		sanitize.Line(rawName), shared.LocalTime(expires), where, paste, installCommand, blobSource, cleanup, shellWord(rawName))
 
 	return err
 }

@@ -57,7 +57,7 @@ The old `MACHINARCHY_CLI_*` variables keep working for one release and print a d
 - **stdout is data, stderr is everything else** (prompts, progress, warnings, logs).
 - `table` is the default on a terminal and for lists; `json` and `yaml` use the API's field names and are the stable contract (`09-acceptance-tests.md`, automation).
 - Every text printed from the server or from a remote host passes through the sanitiser (`04-security.md`, T8) before it reaches a terminal. `--raw` on `run ID --host` bypasses it only when stdout is not a terminal.
-- A state-changing command begins with the context line `[SERVER · ENV]` on stderr, for example `[company · production]`. It is also printed when the env is "none".
+- A state-changing command begins with the context line `[SERVER · ENV]` on stderr, for example `[company · production]`. With no env it says `all environments`.
 
 ### 2.3 Errors
 
@@ -85,6 +85,17 @@ Exit codes: `0` ok, `1` unexpected, `2` usage, `3` authentication or permission,
 With `--group` the CLI requires the preview to echo `groups` and a `targetsHash`, which the submit carries; otherwise nothing is sent (an older server ignores `groups`).
 
 A single `--on` value is either all names or all selector terms, never a mix. The active env is added as `environment=ENV` to the selector. `--on environment=production` is allowed; `env=` is not rewritten (D12).
+
+With no env chosen (no `--env`, `MACHINARCHY_ENV` or `envs use`), owner decision of 2026-12-22, which replaces F9:
+
+| `--on`, no env chosen | On a terminal | Without a terminal, or `--no-input` |
+|---|---|---|
+| host names | found in any env | the same |
+| tags, patterns, groups, `all`: every match in `default` | runs there | runs there |
+| the same: every match in one other env | uses it; the preview names it | refused, exit 2, names the `--env` command |
+| the same: matches in several envs | asks which one; "all of them" is a choice, never the default | refused, exit 2, names the `--env` command |
+
+`--yes` never picks an env: on a terminal the one other env is then asked about, and everything else in the table stays. This holds for `run` and `run --template NAME --on`. Schedules, assignments and workflow runs keep `default` when no env is chosen, and a stored rule names it.
 
 ### 2.5 IDs
 
@@ -300,7 +311,7 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 |---|---|
 | Purpose | Tab completion like git: type a prefix, press Tab, pick from the list. |
 | Usage | `completion bash\|zsh\|fish` prints the script to stdout (Cobra generator). `completion install [--shell bash\|zsh\|fish] [--dry-run]` installs it. |
-| `install` behaviour | Detects the shell from `$SHELL` (override with `--shell`). **Shows the exact file it will write and the exact line it would add, then asks `[y/N]`.** bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/machinarchy` (auto-loaded by bash-completion v2). fish: `~/.config/fish/completions/machinarchy.fish` (auto-loaded). zsh: the first user-owned directory already on `$fpath`; if there is none it prints the two lines to add to `~/.zshrc` and **does not edit it**. It never edits a shell rc file and never uses `sudo`. `--dry-run` prints the plan only. Non-interactive: `--yes` accepts the file write (not an rc edit, there are none). |
+| `install` behaviour | Detects the shell from `$SHELL` (override with `--shell`). **Shows the exact file it will write and the exact line it would add, then asks `[y/N]`.** bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/machinarchy` (auto-loaded by bash-completion v2). fish: `${XDG_CONFIG_HOME:-~/.config}/fish/completions/machinarchy.fish` (auto-loaded). zsh: a directory already on `$fpath` (as far as `FPATH` is exported; the CLI does not start zsh to ask, ADR-120) that is in the home directory, is the user's and is writable by nobody else, one named `completions` or `site-functions` before others (a user may also own Homebrew's directory, which is shared; it is not used); if there is none it writes to `~/.zsh/completions`, prints the two lines to add to `~/.zshrc` and **does not edit it**. It never edits a shell rc file and never uses `sudo`. `--dry-run` prints the plan only. Non-interactive: `--yes` accepts the file write (not an rc edit, there are none). |
 | API | none when installing. Completion at the prompt uses the API (section 3.13.1). |
 | Permissions | none |
 | Errors | Unknown shell: lists the three supported. No writable location: prints the script path to create and the content with `completion zsh > FILE`. |
@@ -313,14 +324,17 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | flags | flags of the command, with a one-line description | static |
 | `hosts show\|tag\|move\|trust\|enroll\|revoke-agent\|remove` NAME | host names in the active env, description = readiness | `GET /api/v1/managed/hosts` |
 | `--group`, `--include`, `hosts groups show\|update\|delete` NAME | group names | `GET /api/v1/managed/groups` |
-| `--on`, `--except` | host names; tag keys as `tier=`; after `key=` the values seen in the host list; `environment=` | host list |
+| `--on`, `--except` of `run` | host names the run can reach (the chosen env, or every one), not one that is in the list already, description = readiness (not after a comma: the bash script of Cobra loses the candidates then); tag keys as `tier=`; after `key=` the values seen in the host list; `environment=` | host list |
 | `--env`, `envs use\|remove` | env names | `GET /api/v1/environments` |
 | `--access`, `access show\|remove` | access names | `GET /api/v1/managed/access-profiles` |
-| `switch` | saved servers | local config, no request |
+| `assignments apply`, `trace plan` | the 20 most recent plans, description = assignment and time | `GET /api/v1/managed/config-plans`, `GET /api/v1/managed/config-assignments` |
+| `hosts trust` NAME | only hosts with a key to check | host list |
+| `--tagged` | `key=value` tags | host list |
+| `switch`, `login`, `--server` | saved servers | local config, no request |
 | `tokens revoke` | token names | `GET /api/v1/tokens` (session only) |
-| `run` ID | the 20 most recent run IDs, description = program and result | `GET /api/v1/managed/operations?limit=20` |
+| `run` ID, `trace run` | the 20 most recent run IDs, description = the result in words | `GET /api/v1/managed/operations?limit=20` |
 | `run ID --host` | hosts that are targets of that run | `GET /api/v1/managed/operations/{id}` |
-| `--do` | `runtime.info`, `system.facts`, `service.status`, `service.control`, marked "known; the server decides" | static (no catalog endpoint, C-08) |
+| `--do` | `runtime.info`, `system.facts`, `service.status`, `service.control`, marked "known, the server decides" | static (no catalog endpoint, C-08) |
 | enumerated flags (`--role`, `--output`, `--stream`, `--how`, `--host-key-policy`) | their fixed values | static |
 
 #### 3.13.2 Rules for dynamic completion

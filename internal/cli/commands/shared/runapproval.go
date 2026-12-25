@@ -17,7 +17,7 @@ func PendingApprovalText(op *api.Operation) string {
 	short := ShortRunID(op.ID)
 	text := fmt.Sprintf("Run %s waits for approval and has not started. An owner other than the person who started it decides:  machinarchy run %s --approve  (or --reject).", short, short)
 	if op.Status.Approval != nil {
-		text += " It is cancelled at " + op.Status.Approval.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC") + " if nobody decides."
+		text += " It is cancelled at " + LocalTime(op.Status.Approval.ExpiresAt) + " if nobody decides."
 	}
 
 	return text

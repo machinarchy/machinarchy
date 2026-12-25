@@ -200,7 +200,7 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 		line("Recent runs", "none")
 	default:
 		for _, run := range runs {
-			line("Run", fmt.Sprintf("%s %s", sanitize.Line(run.ID), sanitize.Line(run.State)))
+			line("Run", fmt.Sprintf("%s %s", shared.ShortRunID(run.ID), sanitize.Line(run.State)))
 		}
 	}
 

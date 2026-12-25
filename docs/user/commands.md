@@ -4,7 +4,7 @@ Run `machinarchy --help` or `machinarchy COMMAND --help` for the built-in Cobra 
 
 ## Help and typos
 
-`machinarchy --help` lists the commands in four groups (Get started, Everyday, Account, Advanced) and points at tab completion. Every help screen ends with `Examples:` that parse with the command's own flags. A mistyped command, at any depth, names the closest command and prints the whole corrected command line:
+`machinarchy --help` lists the commands in four groups (Get started, Everyday, Account, Advanced) and points at tab completion. Every help screen ends with `Examples:` that parse with the command's own flags. A mistyped command, at any depth, names the closest command and prints the whole corrected command line; `hosts list` names `hosts`, and `hosts web-01` names `hosts show web-01`:
 
 ```
 $ machinarchy host add web-01
@@ -17,7 +17,7 @@ Nothing is run for you; with nothing close, `Next:` points at `--help`.
 
 ## Home screen (`machinarchy` with no command)
 
-Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. An owner signed in with a password costs one more request: the runs that wait for approval. Those that somebody else started are listed under the last runs, each with the `machinarchy run ID` that shows it. Nothing else is sent, and the saved credential only goes to its own server.
+Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, else in all, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. When no environment is chosen it also reads the names of the environments, for the suggested command. An owner signed in with a password costs one more request: the runs that wait for approval. Those that somebody else started are listed under the last runs, each with the `machinarchy run ID` that shows it. Nothing else is sent, and the saved credential only goes to its own server.
 
 ```text
 machinarchy · company · production                          maxim (owner)
@@ -34,7 +34,7 @@ Last runs  r-4k2p9x1a  ✔ 14 ok            2 min ago  systemctl restart nginx
 
 The next step is the most urgent one: `hosts show NAME` for a changed host key, then `hosts trust NAME`, then `hosts show NAME` for a host that cannot connect, then `hosts add` when there are no hosts, otherwise an example `run --on TAG -- uptime` using a real tag of your hosts (or `--on all`). Not signed in, an expired or refused credential, and an unreachable server each get their own short screen. With `--plain` or a non-UTF-8 terminal the symbols become words (`OK`, `WARN`) and the flavour line is dropped.
 
-`machinarchy -o json` prints the same facts as one document with a `state` of `not_signed_in`, `expired`, `unreachable`, `no_hosts`, `attention` or `ok`, plus `hosts`, `runs` and `next`. The role is shown for a login session (`owner`) or when the saved token has one; the session end comes from the saved credential, not the server. Exit code: 0 when signed in, 3 when not signed in or the credential is expired or refused, 4 when the server cannot be reached. "Last runs" ends each line with what ran, as `machinarchy run` shows it; an older server does not say it.
+`machinarchy -o json` prints the same facts as one document with a `state` of `not_signed_in`, `expired`, `unreachable`, `no_hosts`, `attention` or `ok`, plus `hosts`, `runs` and `next`. The role is the one the server reports, as in `whoami` (an older server says none, and then a saved token's role is shown); a run that waits for approval says so; the session end comes from the saved credential, not the server. Exit code: 0 when signed in, 3 when not signed in or the credential is expired or refused, 4 when the server cannot be reached. "Last runs" ends each line with what ran, as `machinarchy run` shows it; an older server does not say it.
 
 ## Listing hosts: selectors, env filter, output
 
@@ -76,9 +76,21 @@ go run ./cmd/machinarchy hosts show web-01 -o yaml
 
 ## Tab completion
 
-The first interactive `login` on a computer prints one line on stderr pointing at `machinarchy completion --help`; it is remembered in the config (`hints:`) and never printed again, and not with `--plain` or `-q`.
+The first interactive `login` on a computer prints one line on stderr pointing at `machinarchy completion install`; it is remembered in the config (`hints:`) and never printed again, and not with `--plain` or `-q`.
 
-`machinarchy completion bash|zsh|fish|powershell` prints the completion script for your shell (listed under Advanced in `--help`). Completion offers host names (`hosts show|packages|tag|move|trust|enroll|revoke-agent|remove`), access entry names (`access show|remove`, `hosts add --access`) env names (`--env`, `envs use|remove`; `any` for `envs use`) and, for `run`, hosts and `key=value` tags for `--on` and `--except` (the last entry of a comma list), the 20 most recent run IDs, the hosts of a run for `--host`, and the known capabilities for `--do` (marked "known; the server decides") by asking the selected server with your saved credential. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. Names with spaces or control characters are never offered.
+`machinarchy completion install` turns Tab on for bash, zsh or fish. It takes the shell from `$SHELL` (or `--shell`), shows the file and asks; `--yes` answers, and `--dry-run` writes nothing. bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/machinarchy`. fish: `${XDG_CONFIG_HOME:-~/.config}/fish/completions/machinarchy.fish`. zsh: `~/.zsh/completions`, with the two lines to add to `~/.zshrc`; when your shell exports `FPATH`, a folder on it that is in your home folder and that only you can change is used instead, and no line is needed. It never changes a startup file. To undo it, delete the file. Run it again after an upgrade: it replaces an older script.
+
+`machinarchy completion bash|zsh|fish|powershell` prints the script instead (listed under Advanced in `--help`); any other word is an error. Completion offers:
+
+- commands, flags, and the fixed values of a flag: `-o`, `hosts --status`, `run --state`, `--how`, `--mode`, `--role`, `--host-key-policy` and others;
+- host names with their status (`hosts show|tag|move|check|enroll|revoke-agent|remove`, `explain host`); `hosts trust` offers only hosts with a key to check;
+- `key=value` tags for `hosts --tagged` and the other `--tagged`;
+- for `run --on`, hosts and tags the run can reach (those of the chosen environment, or of every one when none is chosen), `all`, and after a comma what is not in the list yet; the hosts for `--except`; the hosts of a run for `--host`; the known capabilities for `--do` (marked "known, the server decides");
+- the 20 most recent runs with their result (`run`, `trace run`) and plans with their assignment and time (`assignments apply`, `trace plan`);
+- saved servers, without asking one (`switch`, `login`, `--server`);
+- the names of access entries, environments, groups, configurations, assignments and schedules.
+
+It asks the selected server with your saved credential. File names are offered only where a file is wanted. Where there is nothing to offer, as for a name you make up, Tab stays silent; that is also so for policies, templates, workflows, members and secrets, and for `--on` outside `run`. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. A name with a space, a control character or one that means something to a shell (`$`, `;`, `*` and so on) is never offered.
 
 ## Setting up a server
 
@@ -313,7 +325,18 @@ machinarchy run r-4k2p9x1a --approve             # owner: let a held run start
 machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancelled
 ```
 
-**Where to run (`--on`, `--except`).** Host names (`web-01,web-02`), a name pattern (`web-*`, expanded by the CLI over the hosts in scope so the preview shows the real hosts), tags (`tier=web` or `tier=web,region in (eu,us)`), or `all`. Names and tags are not mixed in one `--on`. `--except` takes names or patterns. The active env limits the hosts (`environment=ENV` is added to a tag selector; a name outside the env is refused). With no env chosen (`--env`, `MACHINARCHY_ENV` or `envs use`), a run works in the server's `default` env, like the Kubernetes default namespace, and the preview shows `[server · default]`; name another env, or use `--env any` to lift the limit and reach every host. A server without a `default` env keeps the unscoped behaviour. A tag called `env` is just a tag: use `--env` to pick an env, and `--on environment=X` is refused when the active env is not X. One run targets at most 200 hosts; more is refused before the preview (the limit is final; the server refuses a 201st target too).
+**Where to run (`--on`, `--except`).** Host names (`web-01,web-02`), a name pattern (`web-*`, expanded by the CLI over the hosts in scope so the preview shows the real hosts), tags (`tier=web` or `tier=web,region in (eu,us)`), or `all`. Names and tags are not mixed in one `--on`. `--except` takes names or patterns. The active env limits the hosts (`environment=ENV` is added to a tag selector; a name outside the env is refused). With no env chosen (`--env`, `MACHINARCHY_ENV` or `envs use`), see [the table below](#where-a-run-goes-when-no-environment-is-chosen). `--env any` lifts the limit and reaches every host. A tag called `env` is just a tag: use `--env` to pick an env, and `--on environment=X` is refused when the active env is not X. One run targets at most 200 hosts; more is refused before the preview (the limit is final; the server refuses a 201st target too).
+
+<a id="where-a-run-goes-when-no-environment-is-chosen"></a>**Where a run goes when no environment is chosen:**
+
+| `--on` | On a terminal | In a script, or with `--no-input` |
+|---|---|---|
+| Host names | Found in any environment | The same |
+| Tags, a pattern, `--group` or `all`, and every match is in `default` | Runs there | Runs there |
+| The same, and every match is in one other environment | Uses it; the preview names it | Refused with exit code 2; the error gives the command with `--env` |
+| The same, and the matches are in several environments | Asks which one; "all of them" is a choice, never the default | Refused with exit code 2; the error gives the command with `--env` |
+
+`--yes` answers the run, never the environment. A protected environment still needs its name typed, or `--confirm-env`. What is saved or started from a definition (`schedules`, `assignments`, `workflows`) does not follow the table: with no environment chosen it uses `default`, and a stored rule names it. When nothing matches in the environment, the error says where the matching hosts are, if you may see them.
 
 **Groups (`--group`).** `--group NAME` (repeatable, at most 10) runs on the union of those [groups](#host-groups). `--on` may then be left out or hold only tags, which narrow the groups; host names, patterns and `all` are refused. `--except` works as usual, and the active env still narrows the result. The preview lists the groups. If the server does not confirm that it applied them (a server or replica that predates groups), nothing is sent. A submission handled by an older replica selects other hosts and fails with "the set of hosts changed" (exit 7).
 
@@ -408,7 +431,7 @@ machinarchy schedules enable check                         # shows the hosts and
 machinarchy schedules delete check                         # past runs stay
 ```
 
-**What and where.** The flags of `run`: `--on`, `--except`, `--group`, `--do`, `--input-json`, `--timeout`, `--concurrency` (not capped by today's number of hosts), `--detach`, `--retry`, `--retry-backoff` (`update` also has `--no-retry`). Timetable: `--cron` (five fields: numbers, `*`, lists, ranges, `/step`; weekday 0 is Sunday; at most every 5 minutes), `--time-zone` (IANA, default UTC), `--starting-deadline` (1m to 24h, default 5m).
+**What and where.** The flags of `run`: `--on`, `--except`, `--group`, `--do`, `--input-json`, `--timeout`, `--concurrency` (not capped by today's number of hosts), `--detach`, `--retry`, `--retry-backoff` (`update` also has `--no-retry`). Timetable: `--cron` (five fields: numbers, `*`, lists, ranges, `/step`; weekday 0 is Sunday; at most every 5 minutes), `--time-zone` (IANA, default UTC; the times the CLI shows are in the time zone of your computer), `--starting-deadline` (1m to 24h, default 5m).
 
 **Rule or kept hosts.** Tags, groups and `all` are stored as a rule that is worked out every time, and need `--max-targets` (1 to 200): a time that reaches more is refused, never cut short. The active env stays part of the rule. Anyone who can change tags or groups changes what the rule reaches. Host names and patterns are matched once and those hosts are kept; `--pin` does the same for tags, groups and `all`. Kept hosts are not narrowed by an env later.
 
@@ -660,7 +683,7 @@ machinarchy trace run r-4k2p9x1a                                # from a run tha
 machinarchy trace plan 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10     # from a plan
 ```
 
-`trace` shows the configuration revision and who published it, who requested the plan, every apply of it (not only the latest) with its runs, hosts and approval decisions, and the audit events that name them. People are shown by user ID; audit events also carry the username. `-o json|yaml` prints the whole record. The API is `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`.
+`trace` shows the configuration revision and who published it, who requested the plan, every apply of it (not only the latest) with its runs, hosts and approval decisions, and the audit events that name them. People are shown by name to an owner with a login session, and as `user N` to everyone else, who still see their own name. `-o json|yaml` prints the whole record. The API is `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`.
 
 It needs `inventory:read` and `operations:read`; audit events are listed only for an owner's login session. An apply by enforce mode is recorded under the assignment's last editor. Up to 200 runs are listed. Applied plans can still be traced after their assignment or configuration is deleted. Anything deleted before the upgrade that added this cannot: only the audit trail has it.
 
@@ -828,7 +851,7 @@ go run ./cmd/machinarchy version --remote
 
 `--remote` also prints the server's release and API range (`server`, `api`; JSON/YAML `server.version`, `apiMin`, `apiMax`). It reads the public `GET /api/v1/version`, sends no credential, and needs a saved server or `--server`. Plain `version` still makes no network call.
 
-Prints the CLI version, commit, build time, Go version, and platform. It needs no config file or server, so it works on a fresh or damaged installation. On a terminal it starts with the logotype (also on the home screen when not signed in and on the first `login`); `--plain`, pipes and `-o json` never show it. The server's version is not available from the API.
+Prints the CLI version, commit, build time, Go version, and platform. `machinarchy --version` prints the first line only. It needs no config file or server, so it works on a fresh or damaged installation. On a terminal it starts with the logotype (also on the home screen when not signed in and on the first `login`); `--plain`, pipes and `-o json` never show it. The server's version is not available from the API.
 
 ## `config`
 

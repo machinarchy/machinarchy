@@ -69,6 +69,89 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `VerifyLeaseFence` in `internal/store/resources/core/lease.go`, `LeaseFence` and `Lease.Fence` in `internal/domain/resource/coordination.go`, the engine and the Host probe, ADR-048 in the index.
 - **Checks:** a new store test takes the lease with A, B and C and failed first. Passed: `go test -race` of controlmanager, dispatch, domain, the store on SQLite and `./internal`; `make test-postgres` on PostgreSQL 16, whose first run reached Go's limit of 10 minutes on a busy computer; `make test-ha` with the database, NATS and RabbitMQ; `make lint`. Not run: e2e.
 
+## 2026-12-25 — A short run ID opens the run in the web UI (114.6)
+
+- **Fixed (web):** `/runs/r-1a2b3c4d`, the ID as the CLI prints it, opens the run. It is looked up among the 500 newest runs the person may see, as in the CLI. When it fits several, the page lists them; when it fits none, or a run out of sight, it says that there is no run with this ID.
+- **Fixed (web):** the tab that is not chosen in the Run window can be read in the dark theme.
+- **Affects:** `web/src/pages/RunPage.tsx`, `web/src/run/states.ts`, `web/src/api.ts`, `web/src/styles.css`, `docs/developer/design-parity.md`.
+- **Checks:** the new tests failed before the fix. Passed: `tsc --noEmit`, all web tests, `go test ./docs/...`. Seen in a browser against a local server: dark at 1280 px, light at 390 px. Not looked at: dark at 390 px, light at 1280 px, and the list of several runs (tests only).
+
+## 2026-12-25 — Tab offers real choices (114.4)
+
+- **Added (CLI):** Tab offers the fixed values of `-o`, `hosts --status`, `run --state`, `--how`, `--mode`, `--role`, `--host-key-policy` and similar; tags for `--tagged`; saved servers for `switch`, `login` and `--server`; recent plans with assignment and time; recent runs for `trace run`; the status beside a host and the result in words beside a run.
+- **Changed (CLI):** `hosts trust` offers only hosts with a key to check, and `run --on` only what the run can reach and is not in the list yet (one request more when an environment is chosen). Nothing falls back to the names of files any more, except where a file is wanted.
+- **Security:** a name or description from a server is offered only when it holds letters, digits and `. _ - : / = @ , + ~ %` (rule 4 of the specification, not enforced before; T16).
+- **Known limits:** policies, templates, workflows, members, secrets, `tokens revoke`, `hosts packages|drift|prepare` and `--on` outside `run` offer nothing, because each would cost a request that this step does not allow. After a comma in `--on` there is no description: with one, Cobra's script for bash finds no candidate.
+- **Affects:** `internal/cli/completion.go`, `internal/cli/commands/shared/completion.go`, `runs/runcomplete.go`, one line in many commands, `docs/user/commands.md`, `docs/reference/cli-spec/02-commands.md`.
+- **Checks:** a test walks every command and flag; others count the requests and offer hostile text. Passed: `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`. Tried by hand in zsh and bash 5 (with git's completion library, not the package `bash-completion`) against a local server. Not run: fish, PowerShell.
+
+## 2026-12-25 — `machinarchy completion install` (114.3)
+
+- **Added (CLI):** turns Tab on for bash, zsh and fish, as specified (D18): it finds the shell, shows the one file it will write and asks. It never changes a startup file; for zsh it prints the lines that are missing. Before, `completion install` printed help and ended with exit code 0. `login` and `--help` now name it.
+- **Changed (CLI):** an unknown word after `completion` is an error (exit code 2).
+- **Differs from the specification, which is updated:** for zsh only a folder inside the home folder is used, because a person can own Homebrew's shared folder as well. The `fpath` is read from the exported `FPATH` only: ADR-120 allows the CLI to start `git` and `docker` and nothing else. Without it the file goes to `~/.zsh/completions` and the lines are printed.
+- **Affects:** `internal/cli/completioninstall*.go` (new), `internal/cli/root.go`, `help.go`, `msg/msg.go`, `docs/user/`, `docs/reference/cli-spec/02-commands.md`.
+- **Checks:** C-08 and C-09 are tests now; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`, `go vet` for Windows. Tried by hand in a temporary home folder: install and Tab in zsh; the file only for bash. Not run: fish, and bash with its package.
+
+## 2026-12-25 — Home shows the real role and a held run (114.2)
+
+- **Fixed (CLI):** `machinarchy` alone called everyone who signed in with a password "(owner)". It now shows the role the server reports, also in `-o json`, whose fields are unchanged; an older server that reports none gets no role instead of a guess.
+- **Fixed (CLI):** a run that waits for approval was "1 running" on the home screen and in `machinarchy run`. Both now say "waits for approval".
+- **Affects:** `internal/cli/commands/home/home.go`, `internal/cli/commands/shared/runshow.go`.
+- **Checks:** a new test failed first; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — An unknown host or word gets a next step (114.2)
+
+- **Changed (CLI):** a command that does not find a host points at `machinarchy hosts`, or at `machinarchy hosts --env any` when an environment is chosen, and then names it. `hosts list` names `machinarchy hosts`, and `hosts web-01` names `machinarchy hosts show web-01`; the same holds for every command that lists and has `show`. The exit codes are unchanged.
+- **Affects:** `internal/cli/suggest.go`, `internal/cli/commands/shared/get.go`.
+- **Checks:** new tests; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — `machinarchy --version` works (114.2)
+
+- **Added (CLI):** the flag the specification documents. It prints the first line of `machinarchy version`, needs no configuration, and stays off the other commands. `README.md` said there is no such flag.
+- **Affects:** `internal/cli/root.go`, `README.md`, `docs/user/commands.md`.
+- **Checks:** new tests, also with a damaged configuration file; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — `login` shows the role that `whoami` shows (114.2)
+
+- **Fixed (CLI):** a password sign-in always said "Role: not reported by this server". It now asks the server, as `whoami` does; only a server that does not say keeps that text. With a saved device token, the line about the token names the role, because later commands use the token.
+- **Affects:** `internal/cli/commands/account/login.go`.
+- **Checks:** a new test compares both commands; passed with `go test ./internal/cli/commands`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — Home and `hosts show` print short run IDs (114.2)
+
+- **Changed (CLI):** a run is `r-1a2b3c4d` there, as in `machinarchy run`, and can be pasted into `machinarchy run ID`. `-o json` and `-o yaml` keep the whole ID.
+- **Affects:** `internal/cli/commands/home/home.go`, `internal/cli/commands/hosts/hostsshow.go`.
+- **Checks:** the tests used short IDs as the server's answer, which hid it; they now use whole IDs. Passed: `go test ./internal/cli/commands`.
+
+## 2026-12-25 — The CLI names people instead of `user 1` (114.2)
+
+- **Changed (CLI):** schedules, assignments, rollouts, `trace`, `explain`, configurations, policies, templates and workflows show the username. The names come from the member list, which needs an owner's login session; anyone else sees `user N`, and their own name. It costs one request, two for who may not list members, and only when a person is shown. `-o json` and `-o yaml` keep the number and ask nothing more.
+- **Affects:** `internal/cli/commands/shared/people.go` (new), `internal/cli/factory.go` (`OwnerClient`) and the commands above.
+- **Checks:** new tests for an owner, for who may not list members, and for JSON; passed with `go test ./internal/cli/commands ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — The CLI shows every time in local time (114.2)
+
+- **Changed (CLI):** schedules, assignments, plans, applies, rollouts, workflows, policies, configurations, templates, `trace`, `explain`, reports and the end of an approval showed UTC, hosts and tokens local time, and agent tokens the server's format. All are now local, as `2026-12-25 14:05`. `-o json` and `-o yaml` are unchanged. The timetable of a schedule keeps its own time zone.
+- **Affects:** `LocalTime` in `internal/cli/commands/shared/schedules.go` (was `ScheduleTime`) and its callers.
+- **Checks:** a new test in a time zone two hours from UTC failed first; it also refuses a new UTC time in the commands. Passed: `go test ./internal/cli/commands`, `golangci-lint` on `internal/cli`.
+
+## 2026-12-25 — `hosts remove` says what it removes before it asks (114.2)
+
+- **Changed (CLI):** the first line names the server, the environment, the host and its address, and says that the machine is not touched. Before, a host in a protected environment was asked for the environment's name first, with nothing said about the host.
+- **Affects:** `internal/cli/commands/hosts/hostsgroup.go`, `shared/runexec.go`.
+- **Checks:** a new test failed first, then passed with `go test ./internal/cli/commands`.
+
+## 2026-12-25 — One rule for environments in `hosts`, `run` and home (114.1)
+
+- **Changed (CLI):** with no environment chosen, `run` finds host names in any environment. Tags, patterns, groups and `all` run in `default` when every match is there; on a terminal they use the one other environment that has the matches, or ask which one; a script is refused with exit code 2 and the command with `--env`. `--yes` never picks an environment. This is the owner's decision of 2026-12-22 and replaces F9. Protected environments and the hash that binds a run to the hosts shown work as before.
+- **Changed (CLI):** home suggests a run that works as printed, with `--env` where it is needed, and reads the names of the environments for it when none is chosen (one request more, at the same time as the others). Home and the preview say `all environments`, not `none`.
+- **Changed (CLI):** "no hosts match" names the environment that was searched and where the matches are, from what the server shows this caller.
+- **Fixed (CLI):** `hosts`, `hosts show` and `hosts check --all` accept `--env any`, which was "not found".
+- **Not changed:** schedules, assignments and workflow runs keep `default` when no environment is chosen; a stored rule names it.
+- **Affects:** `internal/cli/commands/shared/runtargets.go` (new), `runexec.go`, `schedules.go`, `get.go`, `runs/`, `home/home.go`, `internal/cli/target`, `internal/cli/ui/prompt.go` (a choice without a default), the CLI specification, user docs and upgrade notes.
+- **Checks:** new tests cover every cell of the table, protected environments, groups, a token that sees one environment, a stored rule, and feed home's suggestion back to the CLI. Passed: `go test ./internal/cli/... ./internal ./docs/...`, `golangci-lint` on `internal/cli`. Tried by hand with a local server (SQLite) and hosts in three environments, one protected, in a script and on a terminal. Not run: a real run on a host.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.

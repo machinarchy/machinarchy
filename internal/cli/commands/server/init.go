@@ -76,6 +76,9 @@ func newInitCommand(factory *cli.Factory, pc computer) *cobra.Command {
 	}
 	flags := command.Flags()
 	flags.StringVar(&o.dir, "dir", defaultDir, "Folder for the files of the server")
+	if err := command.MarkFlagDirname("dir"); err != nil {
+		panic(err.Error()) // the flag was defined just above
+	}
 	flags.StringVar(&o.address, "address", "", "Where you open the server: localhost, or its name or IP address for other computers")
 	flags.IntVar(&o.port, "port", defaultPort, "Port on this computer, only with localhost")
 	flags.BoolVar(&o.noStart, "no-start", false, "Write the files and do not start the server")

@@ -23,7 +23,7 @@ func TestRunRetryFlags(t *testing.T) {
 		{[]string{"--retry", "3"}, &api.RetrySpec{MaxAttempts: 3, BackoffSeconds: 5}},
 		{[]string{"--retry", "2", "--retry-backoff", "2m"}, &api.RetrySpec{MaxAttempts: 2, BackoffSeconds: 120}},
 	} {
-		fake := newRunFake(fleet("web", 3, 1)...)
+		fake := newRunFake(fleet("web", 3, 3)...)
 		got := submit(fake, test.flags...)
 		if got.code != 0 || fake.submitCount() != 1 || strings.Contains(got.stderr, "ignored --retry") {
 			t.Fatalf("%v = %+v", test.flags, got)
@@ -34,7 +34,7 @@ func TestRunRetryFlags(t *testing.T) {
 		}
 	}
 
-	old := newRunFake(fleet("web", 3, 1)...)
+	old := newRunFake(fleet("web", 3, 3)...)
 	old.ignoreRetry = true
 	if got := submit(old, "--retry", "3"); got.code != 0 || !strings.Contains(got.stderr, "the server ignored --retry") {
 		t.Fatalf("older server = %+v", got)
@@ -45,12 +45,12 @@ func TestRunRetryFlags(t *testing.T) {
 		{"--retry", "2", "--retry-backoff", "6m"}, {"--retry", "2", "--retry-backoff", "0s"},
 		{"--retry", "2", "--detach"}, {"--retry", "2", "--timeout", "1h"},
 	} {
-		fake := newRunFake(fleet("web", 3, 1)...)
+		fake := newRunFake(fleet("web", 3, 3)...)
 		if got := submit(fake, bad...); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
 			t.Errorf("%v = %+v", bad, got)
 		}
 	}
-	capability := newRunFake(fleet("web", 3, 1)...)
+	capability := newRunFake(fleet("web", 3, 3)...)
 	if got := runCLI(t, capability, runCfg{}, "run", "--on", "tier=web", "--yes", "--do", "runtime.info", "--retry", "2"); got.code != clierr.ExitUsage || capability.submitCount() != 0 {
 		t.Errorf("capability retry = %+v", got)
 	}

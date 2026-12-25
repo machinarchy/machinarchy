@@ -434,6 +434,18 @@ func (f *Factory) ResolveTarget() (profile.Target, error) {
 // of what it can send.
 func (f *Factory) RequireOwner() { f.needsOwner = true }
 
+// OwnerClient is a client with the saved login session of the server in use,
+// for a detail that only an owner may read. It is an error when there is none;
+// the command goes on without the detail.
+func (f *Factory) OwnerClient() (api.Client, error) {
+	target, err := f.config.Resolve(f.creds, profile.NeedOwner, f.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	return f.ClientFor(target)
+}
+
 // ClientFor constructs the API client for an explicit target, such as the
 // credential a login has just received and not yet saved.
 func (f *Factory) ClientFor(target profile.Target) (api.Client, error) {

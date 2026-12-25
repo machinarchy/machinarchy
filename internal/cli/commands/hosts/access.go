@@ -38,7 +38,7 @@ func newHostsAgentTokensCommand(f *cli.Factory) *cobra.Command {
 				case time.Now().After(t.ExpiresAt):
 					state = "expired"
 				}
-				rows = append(rows, []string{t.ID, shared.OrDash(t.HostID), shared.OrDash(t.Hostname), t.ExpiresAt.Format(time.RFC3339), state})
+				rows = append(rows, []string{t.ID, shared.OrDash(t.HostID), shared.OrDash(t.Hostname), shared.LocalTime(t.ExpiresAt), state})
 			}
 			return shared.PrintList(command, f, tokens, ids, []string{"ID", "HOST", "HOSTNAME", "EXPIRES", "STATE"}, rows)
 		},

@@ -26,7 +26,7 @@ Global flags:
 {{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableSubCommands}}
 
 Run '{{.CommandPath}} COMMAND --help' for details.{{end}}{{if not .HasParent}}
-Tab completion: {{.CommandPath}} completion --help{{end}}{{if .HasExample}}
+Tab completion: {{.CommandPath}} completion install{{end}}{{if .HasExample}}
 
 Examples:
 {{.Example}}{{end}}

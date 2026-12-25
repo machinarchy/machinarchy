@@ -60,6 +60,8 @@ type authServer struct {
 	// oldPasswordRoute answers a password change as a server without
 	// revokeTokens did.
 	oldPasswordRoute bool
+	// role is what /me reports; empty answers as an older server.
+	role string
 }
 
 type fakeInvite struct {
@@ -298,7 +300,7 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 	case r.URL.Path == "/api/v1/me/password" && r.Method == http.MethodPost:
 		s.changePassword(kind, body, reply)
 	case r.URL.Path == "/api/v1/me":
-		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q}`, testEmail))
+		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q,"role":%q}`, testEmail, s.role))
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodGet:
 		expires := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
 		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}]}`, time.Now().UTC().Format(time.RFC3339), expires))

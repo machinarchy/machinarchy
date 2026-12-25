@@ -37,7 +37,7 @@ func mixedScript(hosts []api.Host) []api.Operation {
 // O-06, O-08, O-27: a run where some hosts fail is grouped, ends with exit 8,
 // and says that a timed out or unknown host may still have run the command.
 func TestRunPartialFailure(t *testing.T) {
-	fake := newRunFake(fleet("web", 14, 1)...)
+	fake := newRunFake(fleet("web", 14, 3)...)
 	fake.script = mixedScript
 
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "systemctl", "is-active", "nginx")
@@ -59,7 +59,7 @@ func TestRunPartialFailure(t *testing.T) {
 		}
 	}
 	// The preview and the progress go to stderr, the result to stdout.
-	for _, want := range []string{"[test · none]", "Run on 14 hosts", "Command   systemctl is-active nginx", "60 s per host, 5 at a time", "Run r-9a8b7c6d"} {
+	for _, want := range []string{"[test · default]", "Run on 14 hosts", "Command   systemctl is-active nginx", "60 s per host, 5 at a time", "Run r-9a8b7c6d"} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, got.stderr)
 		}
@@ -70,7 +70,7 @@ func TestRunPartialFailure(t *testing.T) {
 
 	// The run is bound to the previewed hosts.
 	sent := fake.submits[0]
-	if sent.ExpectTargetsHash == "" || sent.Targets.Selector != "tier=web" || strings.Join(sent.Program().Argv, " ") != "systemctl is-active nginx" ||
+	if sent.ExpectTargetsHash == "" || sent.Targets.Selector != "environment=default,tier=web" || strings.Join(sent.Program().Argv, " ") != "systemctl is-active nginx" ||
 		sent.Program().Detach || sent.Program().Concurrency != 5 || sent.Program().TimeoutSeconds != 60 {
 		t.Fatalf("submitted %+v run %+v", sent, sent.Program())
 	}
@@ -79,14 +79,14 @@ func TestRunPartialFailure(t *testing.T) {
 // O-07, O-06: every host succeeds (0) or fails (9); a clean run is one line per
 // group, and -o json is the aggregator's stable document.
 func TestRunAllSucceedAndAllFail(t *testing.T) {
-	fake := newRunFake(fleet("web", 14, 1)...)
+	fake := newRunFake(fleet("web", 14, 3)...)
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
 	if got.code != 0 || !strings.Contains(got.stdout, "14 of 14 hosts succeeded") || !strings.Contains(got.stdout, "web-[01-14]") ||
 		!strings.Contains(got.stdout, "machinarchy run r-9a8b7c6d --host web-01") {
 		t.Fatalf("all ok = %+v", got)
 	}
 
-	failing := newRunFake(fleet("web", 4, 1)...)
+	failing := newRunFake(fleet("web", 4, 3)...)
 	failing.script = func(hosts []api.Host) []api.Operation {
 		var done []api.OperationTarget
 		for _, host := range hosts {
@@ -126,11 +126,11 @@ func TestRunTargetsAndEnv(t *testing.T) {
 		t.Fatalf("conflicting env = %+v", got)
 	}
 
-	tagged := fleet("web", 2, 1)
+	tagged := fleet("web", 2, 3)
 	tagged[0].Metadata.Labels["env"] = "production"
 	fake = newRunFake(tagged...)
 	if got := runCLI(t, fake, runCfg{}, "run", "--on", "env=production", "--yes", "--", "uptime"); fake.submitCount() != 1 ||
-		fake.submits[0].Targets.Selector != "env=production" {
+		fake.submits[0].Targets.Selector != "environment=default,env=production" {
 		t.Fatalf("env= must stay a tag: %+v %+v", got, fake.submits)
 	}
 
@@ -159,40 +159,9 @@ func TestRunTargetsAndEnv(t *testing.T) {
 	}
 }
 
-// F9: with no env chosen, a run works in the server's "default" env instead of
-// silently in no env; --env any is the explicit way to leave it.
-func TestRunUsesDefaultEnvWhenNoneChosen(t *testing.T) {
-	hosts := append(fleet("web", 2, 3), fleet("stg", 2, 2)...)
-	newFake := func() *runFake {
-		fake := newRunFake(hosts...)
-		fake.envs = append(fake.envs, api.Environment{ID: 3, Name: "default"})
-
-		return fake
-	}
-
-	fake := newFake()
-	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
-	if got.code != 0 || fake.submits[0].Targets.Selector != "environment=default,tier=web" ||
-		!strings.Contains(got.stderr, "[test · default]") || strings.Contains(got.stderr, "no env") {
-		t.Fatalf("default env = %+v, submitted %+v", got, fake.submits)
-	}
-
-	// Hosts of another env are out of reach until the env is named.
-	fake = newFake()
-	if got := runCLI(t, fake, runCfg{}, "run", "--on", "stg-01", "--yes", "--", "uptime"); got.code != clierr.ExitNotFound || fake.submitCount() != 0 {
-		t.Fatalf("host outside default = %+v", got)
-	}
-
-	fake = newFake()
-	got = runCLI(t, fake, runCfg{}, "run", "--env", "any", "--on", "tier=stg", "--yes", "--", "uptime")
-	if got.code != 0 || fake.submits[0].Targets.Selector != "tier=stg" || !strings.Contains(got.stderr, "[test · none]") {
-		t.Fatalf("--env any = %+v, submitted %+v", got, fake.submits)
-	}
-}
-
 // O-22: more than 200 hosts is refused before anything is asked or sent.
 func TestRunRefusesMoreThan200Hosts(t *testing.T) {
-	fake := newRunFake(fleet("app", 201, 1)...)
+	fake := newRunFake(fleet("app", 201, 3)...)
 	got := runCLI(t, fake, runCfg{terminal: true, stdin: "y\n"}, "run", "--on", "all", "--", "uptime")
 	if got.code != clierr.ExitUsage || fake.submitCount() != 0 || !strings.Contains(got.stderr, "201 hosts") || !strings.Contains(got.stderr, "at most 200") ||
 		strings.Contains(got.stderr, "[y/N]") {
@@ -202,7 +171,7 @@ func TestRunRefusesMoreThan200Hosts(t *testing.T) {
 
 // O-21: the hosts changed between preview and submit: nothing ran.
 func TestRunTargetsChanged(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.changed = true
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
 	if got.code != clierr.ExitConflict || !strings.Contains(got.stderr, "set of hosts changed while you were deciding. Nothing ran") {
@@ -214,7 +183,7 @@ func TestRunTargetsChanged(t *testing.T) {
 // says so, points at `machinarchy run` and never sends it again.
 func TestRunInterruptedDuringSubmit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.onSubmit = cancel
 
 	got := runCLI(t, fake, runCfg{ctx: ctx}, "run", "--on", "tier=web", "--yes", "--", "uptime")
@@ -230,7 +199,7 @@ func TestRunInterruptedDuringSubmit(t *testing.T) {
 
 // O-17: the connection drops while the run is being sent. Exactly one POST.
 func TestRunConnectionLostDuringSubmit(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.submitErr = errors.New("unexpected EOF")
 
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
@@ -270,7 +239,7 @@ func running(hosts []api.Host) []api.Operation {
 // and never send a cancel.
 func TestRunCtrlCWhileFollowing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	fake := newRunFake(fleet("web", 4, 1)...)
+	fake := newRunFake(fleet("web", 4, 3)...)
 	fake.script = running
 	fake.onPoll = func(n int) {
 		if n == 3 {
@@ -296,7 +265,7 @@ func TestRunCtrlCWhileFollowing(t *testing.T) {
 
 	// The same for `run ID --follow` on an existing run.
 	ctx, cancel = context.WithCancel(context.Background())
-	again := newRunFake(fleet("web", 4, 1)...)
+	again := newRunFake(fleet("web", 4, 3)...)
 	id := runID("11112222", 1)
 	op := operation(id, "Running", running(again.hosts)[0].Status.Targets...)
 	again.scripts[id] = []api.Operation{op}
@@ -315,7 +284,7 @@ func TestRunCtrlCWhileFollowing(t *testing.T) {
 // O-18: the connection drops while following. A poll that fails twice is
 // retried silently; one that keeps failing ends with the resume line, exit 4.
 func TestRunLostStreamWhileFollowing(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.pollErr[1] = errors.New("connection reset by peer")
 	fake.pollErr[2] = errors.New("connection reset by peer")
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
@@ -323,7 +292,7 @@ func TestRunLostStreamWhileFollowing(t *testing.T) {
 		t.Fatalf("a brief outage must be survived: %+v", got)
 	}
 
-	fake = newRunFake(fleet("web", 3, 1)...)
+	fake = newRunFake(fleet("web", 3, 3)...)
 	fake.script = running
 	for n := 1; n <= 20; n++ {
 		fake.pollErr[n] = errors.New("connection reset by peer")
@@ -341,7 +310,7 @@ func TestRunLostStreamWhileFollowing(t *testing.T) {
 
 // --wait-timeout stops watching, exits 5 and says the run keeps going.
 func TestRunWaitTimeout(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.script = running
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--wait-timeout", "30ms", "--", "sleep", "60")
 	if got.code != clierr.ExitWaitTimeout || !strings.Contains(got.stderr, "Still running") || !strings.Contains(got.stderr, "machinarchy run r-9a8b7c6d --follow") ||
@@ -359,7 +328,7 @@ func TestRunDetachedAndLong(t *testing.T) {
 		"in seconds":   {"--timeout", "7200"},
 		"detach again": {"--detach", "--concurrency", "3"},
 	} {
-		fake := newRunFake(fleet("web", 3, 1)...)
+		fake := newRunFake(fleet("web", 3, 3)...)
 		got := runCLI(t, fake, runCfg{}, append(append([]string{"run", "--on", "tier=web", "--yes"}, args...), "--", "backup.sh")...)
 		if got.code != 0 || !strings.Contains(got.stdout, "machinarchy run r-9a8b7c6d --follow") || fake.pollCount(runID("9a8b7c6d", 1)) != 0 {
 			t.Errorf("%s: %+v (polls %d)", name, got, fake.pollCount(runID("9a8b7c6d", 1)))
@@ -371,7 +340,7 @@ func TestRunDetachedAndLong(t *testing.T) {
 		}
 	}
 
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--timeout", "20m", "--", "backup.sh")
 	if !strings.Contains(got.stdout, "This run is long, so it runs detached") || fake.submits[0].Concurrency != 3 || fake.submits[0].Task.TimeoutSeconds != 1200 {
 		t.Fatalf("long run = %+v %+v", got, fake.submits[0].Program())
@@ -381,7 +350,7 @@ func TestRunDetachedAndLong(t *testing.T) {
 		{"--timeout", "0s"}, {"--timeout", "25h"}, {"--timeout", "soon"}, {"--concurrency", "0"}, {"--concurrency", "201"},
 		{"--detach", "--wait-timeout", "1m"}, {"--timeout", "20m", "--wait-timeout", "1m"}, {"--groups", "0"}, {"--groups", "2", "--no-groups"},
 	} {
-		fake := newRunFake(fleet("web", 3, 1)...)
+		fake := newRunFake(fleet("web", 3, 3)...)
 		if got := runCLI(t, fake, runCfg{}, append(append([]string{"run", "--on", "tier=web", "--yes"}, args...), "--", "uptime")...); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
 			t.Errorf("%v = %+v, want a usage error and no submit", args, got)
 		}
@@ -390,13 +359,13 @@ func TestRunDetachedAndLong(t *testing.T) {
 
 // Quiet prints only the run ID; --dry-run sends nothing.
 func TestRunQuietAndDryRun(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "-q", "--", "uptime")
 	if got.code != 0 || strings.TrimSpace(got.stdout) != runID("9a8b7c6d", 1) {
 		t.Fatalf("quiet = %+v", got)
 	}
 
-	fake = newRunFake(fleet("web", 3, 1)...)
+	fake = newRunFake(fleet("web", 3, 3)...)
 	got = runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--dry-run", "--", "uptime")
 	if got.code != 0 || fake.submitCount() != 0 || !strings.Contains(got.stderr, "Run on 3 hosts") || !strings.Contains(got.stderr, "Dry run") {
 		t.Fatalf("dry run = %+v", got)
@@ -405,7 +374,7 @@ func TestRunQuietAndDryRun(t *testing.T) {
 
 // Without --yes and without a terminal nothing runs; with --no-input it says so.
 func TestRunNeedsAnAnswer(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	if got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--", "uptime"); got.code != clierr.ExitUsage || fake.submitCount() != 0 ||
 		!strings.Contains(got.stderr, "--yes") || !strings.Contains(got.stderr, "Run on 3 hosts") {
 		t.Fatalf("no answer = %+v", got)
@@ -426,24 +395,24 @@ func TestRunBlastRadiusConfirmation(t *testing.T) {
 
 	// S-22: no terminal, protected, no --confirm-env: refused, nothing sent.
 	fake := newFake()
-	got := runCLI(t, fake, cfg, "run", "--on", "tier=web", "--yes", "--", "systemctl", "restart", "nginx")
+	got := runCLI(t, fake, cfg, "run", "--env", "production", "--on", "tier=web", "--yes", "--", "systemctl", "restart", "nginx")
 	if got.code != clierr.ExitUsage || fake.submitCount() != 0 || !strings.Contains(got.stderr, "--confirm-env production") ||
-		!strings.Contains(got.stderr, "Hosts     3 in \"production\" (protected)") {
+		!strings.Contains(got.stderr, "Hosts     3 of 3 in \"production\" (protected)") {
 		t.Fatalf("S-22 = %+v", got)
 	}
 	// S-23.
 	fake = newFake()
-	if got := runCLI(t, fake, cfg, "run", "--on", "tier=web", "--yes", "--confirm-env", "production", "--", "systemctl", "restart", "nginx"); got.code != 0 || fake.submitCount() != 1 {
+	if got := runCLI(t, fake, cfg, "run", "--env", "production", "--on", "tier=web", "--yes", "--confirm-env", "production", "--", "systemctl", "restart", "nginx"); got.code != 0 || fake.submitCount() != 1 {
 		t.Fatalf("S-23 = %+v", got)
 	}
 	// S-24.
 	fake = newFake()
-	if got := runCLI(t, fake, cfg, "run", "--on", "tier=web", "--yes", "--confirm-env", "staging", "--", "uptime"); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
+	if got := runCLI(t, fake, cfg, "run", "--env", "production", "--on", "tier=web", "--yes", "--confirm-env", "staging", "--", "uptime"); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
 		t.Fatalf("S-24 = %+v", got)
 	}
 	// --confirm-env alone is not --yes.
 	fake = newFake()
-	if got := runCLI(t, fake, cfg, "run", "--on", "tier=web", "--confirm-env", "production", "--", "uptime"); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
+	if got := runCLI(t, fake, cfg, "run", "--env", "production", "--on", "tier=web", "--confirm-env", "production", "--", "uptime"); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
 		t.Fatalf("--confirm-env without --yes = %+v", got)
 	}
 	// S-25: interactive, the wrong name is typed: not confirmed, nothing sent.
@@ -462,25 +431,25 @@ func TestRunBlastRadiusConfirmation(t *testing.T) {
 	// --yes does not answer the typed question.
 	terminal.stdin = "\n"
 	fake = newFake()
-	if got := runCLI(t, fake, terminal, "run", "--on", "tier=web", "--yes", "--", "uptime"); got.code == 0 || fake.submitCount() != 0 {
+	if got := runCLI(t, fake, terminal, "run", "--env", "production", "--on", "tier=web", "--yes", "--", "uptime"); got.code == 0 || fake.submitCount() != 0 {
 		t.Fatalf("--yes answered the typed question: %+v", got)
 	}
 	// An unprotected env is not asked for its name.
 	fake = newFake()
-	if got := runCLI(t, fake, cfg, "run", "--on", "tier=stg", "--yes", "--", "uptime"); got.code != 0 || fake.submitCount() != 1 {
+	if got := runCLI(t, fake, cfg, "run", "--env", "staging", "--on", "tier=stg", "--yes", "--", "uptime"); got.code != 0 || fake.submitCount() != 1 {
 		t.Fatalf("unprotected env = %+v", got)
 	}
 
 	// S-26: --on all outside any env asks for the number of hosts.
 	everything := runCfg{terminal: true, stdin: "4\n"}
 	fake = newFake()
-	if got := runCLI(t, fake, everything, "run", "--on", "all", "--", "uptime"); got.code != clierr.ExitFailure || fake.submitCount() != 0 ||
+	if got := runCLI(t, fake, everything, "run", "--env", "any", "--on", "all", "--", "uptime"); got.code != clierr.ExitFailure || fake.submitCount() != 0 ||
 		!strings.Contains(got.stderr, "All 5 hosts on this server") || !strings.Contains(got.stderr, `Type "5"`) {
 		t.Fatalf("S-26 wrong count = %+v", got)
 	}
 	everything.stdin = "5\n"
 	fake = newFake()
-	if got := runCLI(t, fake, everything, "run", "--on", "all", "--", "uptime"); got.code != 0 || fake.submitCount() != 1 {
+	if got := runCLI(t, fake, everything, "run", "--env", "any", "--on", "all", "--", "uptime"); got.code != 0 || fake.submitCount() != 1 {
 		t.Fatalf("S-26 right count = %+v", got)
 	}
 }

@@ -66,10 +66,21 @@ func (s scope) Line() string {
 	}
 	env := s.Env
 	if env == "" {
-		env = "none"
+		env = AllEnvironments
 	}
 
 	return "[" + sanitize.Line(server) + " · " + sanitize.Line(env) + "]"
+}
+
+// ContextLine is the server and env that start the first line of a command
+// that changes something.
+func ContextLine(f *cli.Factory, env string) string {
+	server, err := f.ResolveTarget()
+	if err != nil {
+		return "[" + sanitize.Line(env) + "]"
+	}
+
+	return scope{target: server, Env: env}.Line()
 }
 
 // envIndex is what the CLI knows about the server's envs.
@@ -104,11 +115,12 @@ func (e EnvIndex) Guarded(f *cli.Factory, name string) bool {
 // nameOf is the env name of an env ID, "" for none.
 func (e EnvIndex) nameOf(id int) string { return e.ByID[id] }
 
-// defaultEnvName is the env every workspace has and runs use when none is chosen.
-const defaultEnvName = "default"
+// DefaultEnvName is the env every workspace has and runs use when none is chosen.
+const DefaultEnvName = "default"
 
 // activeEnv resolves --env (or the saved default) to the env's name; with
-// nothing chosen it is "default"; "any" or a server without one gives "" (no
+// nothing chosen it is "default", which stored rules keep and a run looks at
+// again in ResolveRunTargets; "any" or a server without one gives "" (no
 // scope).
 func activeEnv(ctx context.Context, f *cli.Factory, client api.Client, index EnvIndex) (name string, id int, err error) {
 	text := strings.TrimSpace(f.Config().Environment())
@@ -120,7 +132,7 @@ func activeEnv(ctx context.Context, f *cli.Factory, client api.Client, index Env
 		// Kubernetes default namespace) rather than silently in no env (F9).
 		// A server without one (older) keeps the unscoped behavior.
 		for id, envName := range index.ByID {
-			if strings.EqualFold(envName, defaultEnvName) {
+			if strings.EqualFold(envName, DefaultEnvName) {
 				return envName, id, nil
 			}
 		}
@@ -153,6 +165,19 @@ func ProtectedEnvsOf(f *cli.Factory, index EnvIndex, hosts []api.Host) []string 
 // previewRule asks the controller which hosts a rule selects and refuses what
 // cannot run: unknown names, no hosts, and more than the controller allows.
 func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
+	set, err := previewKnown(ctx, client, rule)
+	if err != nil {
+		return nil, err
+	}
+	if len(set.Hosts) == 0 {
+		return nil, noHostsMatch(ctx, client, rule)
+	}
+
+	return set, CheckTargetCount(len(set.Hosts))
+}
+
+// previewKnown is PreviewRule for any number of hosts, also none.
+func previewKnown(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
 	set, err := client.PreviewTargets(ctx, rule)
 	if err != nil {
 		return nil, fmt.Errorf("preview the hosts: %w", err)
@@ -172,7 +197,7 @@ func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*
 		return nil, clierr.Newf(clierr.ExitNotFound, "machinarchy hosts", "no such host: %s", Summarize(unknown, 10))
 	}
 
-	return set, CheckTargetCount(len(set.Hosts))
+	return set, nil
 }
 
 // checkTargetCount refuses a run on no hosts or on more than the controller
