@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 10 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-124](ADR-124-only-the-control-manager-opens-ssh-credentials.md) (proposed 2026-12-25, not in force): the Control Manager gets a key the API does not have
 
 ## Context
 

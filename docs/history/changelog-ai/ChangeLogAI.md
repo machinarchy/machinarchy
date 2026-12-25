@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-124 is proposed: which process may open SSH credentials
+
+- **Proposed (145.3), not decided and not built:** where the API and the Control Manager run apart, host checks move to the Control Manager, and credentials are sealed with a public key whose private half only the Control Manager has. The ADR compares this with moving only the checks and with leaving it, and says for each what somebody who controls the API process can still read. The monolith gains nothing.
+- **Fixed (docs):** `docs/developer/architecture.md` said that the API does no SSH work. It does for an on-demand host check, as the threat model already said.
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-124 (new), "Amended by" lines in ADR-026, ADR-038 and ADR-039, the ADR index, the architecture page.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — ADR-123 is proposed: a second factor for owners and fresh codes
 
 - **Proposed (104.1), not decided and not built:** time-based codes for owners with recovery codes; a fresh code in the request before execution or the SSH network rules are widened, somebody becomes an owner, or another owner's second factor is removed; the only owner of a server may confirm their own held change, and that of an operator they just added, recorded as "confirmed" and not as "approved".
