@@ -439,6 +439,22 @@ func TestHowLongTwoAccountsCountAsOnePerson(t *testing.T) {
 		})
 	})
 
+	t.Run("a new activation link for an old account", func(t *testing.T) {
+		t.Parallel()
+		onEngines(t, func(t *testing.T, f *managedFixture) {
+			p := newPeople(t, f)
+			anna, carl := p.old("anna"), p.old("carl")
+			ben := p.add(carl, "ben")
+			p.granted(time.Now().Add(-8 * day))
+			if err := f.stores.Invitations.ReissueMemberLink(context.Background(), ben.WorkspaceID, ben.UserID, anna.UserID,
+				strings.Repeat("a", 64), time.Now().Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			refused(t, "whoever issued the link", heldRun(t, f, ben).approve(anna))
+			allowed(t, "whoever added the account 8 days ago", heldRun(t, f, ben).approve(carl))
+		})
+	})
+
 	t.Run("an old owner is lowered and raised again", func(t *testing.T) {
 		t.Parallel()
 		onEngines(t, func(t *testing.T, f *managedFixture) {

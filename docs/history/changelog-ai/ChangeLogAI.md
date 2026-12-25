@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A new activation link starts the 7-day wait too
+
+- **Fixed (ADR-122 §1, owner's decision):** an owner who gives out a new activation link for a member who has not activated yet is recorded as having set up the account. Without this they could activate an account that somebody else added over a week ago, ask with it and approve as themselves at once. This closes the known gap of the entry below.
+- **Affects:** `internal/store/accounts/member_add.go`, ADR-122, `docs/operator/` (execution, threat model). No new migration.
+- **Checks:** the new store and service tests failed first on SQLite and PostgreSQL. Passed: `go test -race` on store, service and domain (SQLite); the member and grant store tests and the approval wait tests on PostgreSQL 16; docs tests, `./internal`, `golangci-lint` on the changed packages; the diff was read for security. Not run again: the other tests on PostgreSQL, e2e.
+
 ## 2026-12-25 — One person cannot approve their own change with a second account (148.7)
 
 - **Added (ADR-122):** accounts that one person added, invited or raised in the last 7 days count as one person for an approval. The server follows this back from the requester and from the approver; if both trails share an account, the approval is refused with 403 `permission_denied`. The message says who set up which account, and from when this owner may approve.

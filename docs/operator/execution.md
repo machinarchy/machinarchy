@@ -36,8 +36,8 @@ deleted. The controller's own fact refresh is never held.
 
 **Accounts one person set up count as one person for 7 days** (ADR-122), so that
 nobody approves their own change with a second account. An account is set up by
-whoever adds it, invites it (counted from the day the invitation is accepted) or
-raises its workspace role. The server follows this back from the person who asked
+whoever adds it, invites it (counted from the day the invitation is accepted),
+gives out a new activation link for it or raises its workspace role. The server follows this back from the person who asked
 and from the owner who approves, over the last 7 days. If both lead to the same
 account, the approval is refused with 403. The message says who set up which
 account, and from when this owner may approve:

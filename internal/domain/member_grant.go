@@ -6,7 +6,7 @@ import (
 )
 
 // MemberGrant says that GrantedBy set up the account UserID: added it, invited
-// it or raised its workspace role, the last time at GrantedAt (ADR-122).
+// it, gave out a new activation link or raised its workspace role, the last time at GrantedAt (ADR-122).
 type MemberGrant struct {
 	UserID int
 	// Username is the name the account has now; a removed account may have been renamed.

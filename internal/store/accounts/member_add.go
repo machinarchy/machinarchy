@@ -86,7 +86,7 @@ func (s *Store) insertAddToken(ctx context.Context, tx *sql.Tx, workspaceID doma
 // activated yet, so the old token stops working. It returns ErrUserNotFound
 // when the user is not a member of the workspace and ErrMemberActive when the
 // account already has a password: a link must never be a way to take over a
-// working account.
+// working account. createdBy is recorded as the member's granter.
 func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID domain.WorkspaceID, userID, createdBy int, tokenHash string, expires time.Time) error {
 	if tokenHash == "" {
 		return fmt.Errorf("%w: token is required", domain.ErrInvalidInput)
@@ -114,6 +114,10 @@ func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID domain.Worksp
 	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM member_onboarding WHERE workspace_id = ? AND kind = ? AND lower(username) = lower(?)`),
 		workspaceID, kindAdd, username); err != nil {
 		return fmt.Errorf("drop old activation token: %w", err)
+	}
+	// Whoever holds the new link can activate the account (ADR-122).
+	if err := s.recordGrant(ctx, tx, workspaceID, userID, createdBy, now); err != nil {
+		return err
 	}
 	if err := s.insertAddToken(ctx, tx, workspaceID, username, email, domain.Role(role), createdBy, tokenHash, now, expires); err != nil {
 		return err

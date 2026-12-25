@@ -21,13 +21,13 @@
 
 - A membership stores its role and when it began, but not who gave it. The audit trail has that, but it can be pruned and its details are text for people, so it is not a base for a permission.
 - `workspaces.created_at` is a constant from the first migration, so it does not say when a server was set up. Account rows are never deleted, so the oldest one does.
-- An owner cannot set another person's password, so an older account cannot be taken over that way.
+- An owner cannot set another person's password, so an older account cannot be taken over that way. The exception is an account that was never activated: an owner can give out a new activation link for it, and use the link themselves (found while building 148.7).
 
 ## Decision
 
 ### 1. One rule for all four places
 
-A **grant** is written when an account is added or invited and when its workspace role is raised. It holds the account, who did it and when. An invited account gets it when the invitation is accepted, not when it is sent.
+A **grant** is written when an account is added or invited when its workspace role is raised, and when an owner gives out a new activation link for an account that is not activated yet. It holds the account, who did it and when. An invited account gets it when the invitation is accepted, not when it is sent.
 
 For each of the two accounts, follow the grants of the last 7 days back: who added or raised it, who added or raised that person, and so on. If both trails, each starting with the account itself, share an account, the two count as one person and the approval is refused. This refuses all four rows of the table.
 
@@ -78,3 +78,4 @@ Accounts that exist at the upgrade have no grants and do not wait. The rule star
 None. Answered on 2026-12-25:
 
 1. Is the wider rule in §1 right, with the cost for a server with one owner? **Yes.** Without it, "one person cannot be both" is not true.
+2. Does a new activation link count as setting up the account? **Yes** (added to §1). Otherwise an owner could take over an account that somebody else added over a week ago and that was never activated, and approve with no wait.

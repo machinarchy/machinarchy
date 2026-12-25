@@ -236,6 +236,7 @@ var contractTests = []struct {
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
 	{"member removal", testMemberRemoval},
 	{"who set up an account", testMemberGrants},
+	{"a new activation link is a grant", testMemberGrantReissuedLink},
 	{"a refused role change gives no grant", testMemberGrantLastOwner},
 	{"member environment roles", testMemberEnvironmentRoles},
 	{"API token environments", testAPITokenEnvironments},

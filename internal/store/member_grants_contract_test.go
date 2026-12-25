@@ -202,3 +202,50 @@ func testMemberGrantLastOwner(t *testing.T, f *fixture) {
 		t.Fatalf("grants = %v, want none", got)
 	}
 }
+
+// Whoever gives out a new activation link can activate the account themselves,
+// so it counts like adding it. A refused or rolled back link does not.
+func testMemberGrantReissuedLink(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	ws := domain.DefaultWorkspaceID
+	inv := f.stores.Invitations
+	anna, carl := f.member(t, "anna", domain.RoleOwner), f.member(t, "carl", domain.RoleOwner)
+	ben, err := inv.AddMember(ctx, newMember(ws, "ben", "", carl.ID, strings.Repeat("1", 64), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reissue := func(id int) error {
+		return inv.ReissueMemberLink(ctx, ws, id, anna.ID, strings.Repeat("2", 64), time.Now().Add(time.Hour))
+	}
+	want := func(step string, grants ...string) {
+		t.Helper()
+		if got := grantsOf(t, f); fmt.Sprint(got) != fmt.Sprint(grants) {
+			t.Fatalf("%s: grants = %v, want %v", step, got, grants)
+		}
+	}
+
+	if err := reissue(carl.ID); !errors.Is(err, domain.ErrMemberActive) {
+		t.Fatalf("a link for an active account = %v, want ErrMemberActive", err)
+	}
+	want("refused", "ben<-carl")
+	if _, err := f.stores.DB.ExecContext(ctx, `ALTER TABLE audit_events RENAME TO audit_events_away`); err != nil {
+		t.Fatal(err)
+	}
+	failed := reissue(ben.ID)
+	if _, err := f.stores.DB.ExecContext(ctx, `ALTER TABLE audit_events_away RENAME TO audit_events`); err != nil {
+		t.Fatal(err)
+	}
+	if failed == nil {
+		t.Fatal("a link without its audit event was issued")
+	}
+	want("rolled back", "ben<-carl")
+
+	before := time.Now().UTC()
+	if err := reissue(ben.ID); err != nil {
+		t.Fatal(err)
+	}
+	want("reissued", "ben<-anna", "ben<-carl")
+	if since, err := f.stores.MemberGrants.ListMemberGrants(ctx, ws, before); err != nil || len(since) != 1 || since[0].GrantedBy != anna.ID {
+		t.Fatalf("grants since the new link = %+v, %v; want anna's", since, err)
+	}
+}
