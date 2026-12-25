@@ -247,7 +247,8 @@ main { flex: 1; min-width: 0; }
 .drawer { top: 0; right: 0; bottom: 0; width: min(560px, 100%); display: flex; flex-direction: column; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: var(--space-4) var(--space-6) 0; }
 .drawer-tabs { margin: var(--space-4) var(--space-6) 0; padding: 2px; align-self: flex-start; display: inline-flex; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-2, 6px); }
-.drawer-tabs .tab { height: 28px; border: 0; border-radius: 4px; }
+.drawer-tabs .tab { height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.drawer-tabs .tab:hover { color: var(--ink); }
 .drawer-tabs .tab.active { background: var(--surface-raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
 .template-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
 .template-card { padding: var(--space-3); text-align: left; font: inherit; font-weight: 500; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A short run ID opens the run in the web UI (114.6)
+
+- **Fixed (web):** `/runs/r-1a2b3c4d`, the ID as the CLI prints it, opens the run. It is looked up among the 500 newest runs the person may see, as in the CLI. When it fits several, the page lists them; when it fits none, or a run out of sight, it says that there is no run with this ID.
+- **Fixed (web):** the tab that is not chosen in the Run window can be read in the dark theme.
+- **Affects:** `web/src/pages/RunPage.tsx`, `web/src/run/states.ts`, `web/src/api.ts`, `web/src/styles.css`, `docs/developer/design-parity.md`.
+- **Checks:** the new tests failed before the fix. Passed: `tsc --noEmit`, all web tests, `go test ./docs/...`. Seen in a browser against a local server: dark at 1280 px, light at 390 px. Not looked at: dark at 390 px, light at 1280 px, and the list of several runs (tests only).
+
 ## 2026-12-25 — Tab offers real choices (114.4)
 
 - **Added (CLI):** Tab offers the fixed values of `-o`, `hosts --status`, `run --state`, `--how`, `--mode`, `--role`, `--host-key-policy` and similar; tags for `--tagged`; saved servers for `switch`, `login` and `--server`; recent plans with assignment and time; recent runs for `trace run`; the status beside a host and the result in words beside a run.
