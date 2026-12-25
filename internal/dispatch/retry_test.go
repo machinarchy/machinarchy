@@ -51,7 +51,7 @@ func (c *countingConnector) Execute(ctx context.Context, host *resource.Host, _ 
 	failures := map[string]error{
 		"refused": hostaccess.ErrRefused, "capacity": hostaccess.ErrCapacity, "connection": hostaccess.ErrConnection,
 		"sshtimeout": hostaccess.ErrTimeout, "hostkey": hostaccess.ErrHostKey, "auth": hostaccess.ErrAuth,
-		"denied": domain.ErrTargetNotAllowed, "unavailable": hostaccess.ErrUnavailable, "unknown": errors.New("something else"),
+		"dnsname": hostaccess.ErrNameUnknown, "denied": domain.ErrTargetNotAllowed, "unavailable": hostaccess.ErrUnavailable, "unknown": errors.New("something else"),
 	}
 	if err := failures[kind]; err != nil {
 		return executortest.Result{}, fmt.Errorf("execute: %w", err)
@@ -128,7 +128,7 @@ func byName(op *resource.Operation) map[string]resource.OperationTarget {
 	return targets
 }
 
-var everyFailure = []string{"refused-1", "capacity-1", "connection-1", "sshtimeout-1", "exit-1", "hang-1",
+var everyFailure = []string{"refused-1", "dnsname-1", "capacity-1", "connection-1", "sshtimeout-1", "exit-1", "hang-1",
 	"hostkey-1", "auth-1", "denied-1", "unavailable-1", "unknown-1", "ok-1"}
 
 func TestUnmarkedRunsExecuteOnce(t *testing.T) {
@@ -153,12 +153,15 @@ func TestMarkedRunsRetryOnlyTransientFailures(t *testing.T) {
 	defer stop()
 	done := e.await(op.ID, resource.OperationPartiallySucceeded)
 	targets := byName(done)
-	want := map[string]int{"refused-1": 2, "capacity-1": 2, "connection-1": 2, "sshtimeout-1": 2, "exit-1": 2, "hang-1": 2, "flaky-1": 2,
+	want := map[string]int{"refused-1": 2, "dnsname-1": 2, "capacity-1": 2, "connection-1": 2, "sshtimeout-1": 2, "exit-1": 2, "hang-1": 2, "flaky-1": 2,
 		"hostkey-1": 1, "auth-1": 1, "denied-1": 1, "unavailable-1": 1, "unknown-1": 1, "ok-1": 1}
 	for name, n := range want {
 		if got := connector.count(name); got != n || targets[name].Attempts != n {
 			t.Errorf("%s ran %d times, attempts %d, want %d", name, got, targets[name].Attempts, n)
 		}
+	}
+	if name := targets["dnsname-1"]; name.State != resource.TargetFailed || name.Result.ErrorClass != resource.ErrorClassHostNameNotResolved {
+		t.Errorf("unknown name = %s %+v", name.State, name.Result)
 	}
 	if flaky := targets["flaky-1"]; flaky.State != resource.TargetSucceeded || flaky.Result.Stdout != "second" {
 		t.Errorf("flaky = %s %+v", flaky.State, flaky.Result)

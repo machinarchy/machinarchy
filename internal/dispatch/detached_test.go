@@ -780,25 +780,37 @@ func TestDetachedHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	}
 }
 
-// A detached launch on a dead server fails the target and asks for a check.
+// A detached launch that never connected fails the target at once, says that
+// nothing was sent, and asks for a check.
 func TestDetachedConnectionFailureQueuesAHostRecheck(t *testing.T) {
 	t.Parallel()
-	e := newDetachedEnv(t)
-	recorder := &recheckRecorder{}
-	e.rechecker = recorder
-	e.wrap = faults(func(_ func(), request agentv1.ExecRequest) error {
-		if request.Action == agentv1.ExecActionLaunch {
-			return hostaccess.ErrRefused
-		}
-		return nil
-	})
-	e.start(nil)
-	host := e.hosts(1)[0]
-	e.waitTerminal(e.submit([]*resource.Host{host}, 600, 1, "true"), 90*time.Second)
-	recorder.mu.Lock()
-	defer recorder.mu.Unlock()
-	if want := string(host.Metadata.ID) + " connection-failed"; !slices.Contains(recorder.calls, want) {
-		t.Fatalf("rechecks = %v, want %q", recorder.calls, want)
+	for class, failure := range map[resource.ErrorClass]error{
+		resource.ErrorClassLaunchConnectionRefused: hostaccess.ErrRefused,
+		resource.ErrorClassHostNameNotResolved:     hostaccess.ErrNameUnknown,
+	} {
+		t.Run(string(class), func(t *testing.T) {
+			t.Parallel()
+			e := newDetachedEnv(t)
+			recorder := &recheckRecorder{}
+			e.rechecker = recorder
+			e.wrap = faults(func(_ func(), request agentv1.ExecRequest) error {
+				if request.Action == agentv1.ExecActionLaunch {
+					return failure
+				}
+				return nil
+			})
+			e.start(nil)
+			host := e.hosts(1)[0]
+			op := e.waitTerminal(e.submit([]*resource.Host{host}, 600, 1, "true"), 90*time.Second)
+			if target := op.Status.Targets[0]; target.State != resource.TargetFailed || target.Result.ErrorClass != class {
+				t.Fatalf("target = %s %+v", target.State, target.Result)
+			}
+			recorder.mu.Lock()
+			defer recorder.mu.Unlock()
+			if want := string(host.Metadata.ID) + " connection-failed"; !slices.Contains(recorder.calls, want) {
+				t.Fatalf("rechecks = %v, want %q", recorder.calls, want)
+			}
+		})
 	}
 }
 

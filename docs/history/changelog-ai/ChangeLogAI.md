@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A run names a host name that DNS does not know (107.1b)
+
+- **Added:** the error class `host_name_not_resolved`, for command runs (attached and detached), facts, privileged tasks and `hosts prepare`. It was `connection_failed`, or `launch_connection_failed` on a detached run. The text is the one of the Host reason `HostNameNotResolved`; `connection_failed` no longer mentions DNS.
+- **Fixed:** `--retry` tries such a host again. When the name disappears after the first connection of a run, a detached launch and a privileged task now say that nothing was sent; before, the outcome was unknown.
+- **Decision:** a detached run uses the same name, without a `launch_` twin, so scripts match one name.
+- **Known limit:** only "no such name" counts. A DNS server that fails or does not answer is still `connection_failed` or `connection_timed_out`.
+- **Test:** one table holds every error of reaching a host with the answer of all five switches (class, not sent, not launched, retried, recheck). It fails when `host_access.go` gets an error that the table does not have.
+- **Affects:** `internal/dispatch/ssh/`, `internal/domain/resource/`, `internal/cli/group/render.go`, `docs/api/swagger.*`, the runbook, the upgrade notes.
+- **Checks:** `internal/dispatch/...` and `internal/hostaccess/...` passed with the race detector; `internal/domain/...`, `internal/cli/...`, `internal/transport/...` and `docs` passed; `make api-docs`, `make api-compat` (no change that breaks clients of 0.56.0) and golangci-lint on the changed packages passed. The whole suite and PostgreSQL were not run; no query changed.
+
 ## 2026-12-25 — The upgrade test starts from the last release too (145.23)
 
 - **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).

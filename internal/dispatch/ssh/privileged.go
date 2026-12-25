@@ -207,7 +207,7 @@ func (a *Adapter) sendPrivileged(ctx context.Context, key resource.OperationKey,
 // the request.
 func refusedBeforeSending(err error) bool {
 	return errors.Is(err, resource.ErrSSHHostKey) || errors.Is(err, resource.ErrSSHAuth) || errors.Is(err, resource.ErrSSHRefused) ||
-		errors.Is(err, resource.ErrHostAccessUnavailable) || errors.Is(err, resource.ErrHostAccessCapacity) ||
+		errors.Is(err, resource.ErrSSHNameNotResolved) || errors.Is(err, resource.ErrHostAccessUnavailable) || errors.Is(err, resource.ErrHostAccessCapacity) ||
 		errors.Is(err, domain.ErrTargetNotAllowed) || errors.Is(err, domain.ErrInvalidInput)
 }
 

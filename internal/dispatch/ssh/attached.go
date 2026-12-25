@@ -282,7 +282,7 @@ func transientFailure(err error) bool {
 		return false
 	}
 	return errors.Is(err, resource.ErrSSHRefused) || errors.Is(err, resource.ErrHostAccessCapacity) ||
-		errors.Is(err, resource.ErrSSHConnection) || errors.Is(err, resource.ErrSSHTimeout)
+		errors.Is(err, resource.ErrSSHConnection) || errors.Is(err, resource.ErrSSHTimeout) || errors.Is(err, resource.ErrSSHNameNotResolved)
 }
 
 // neverRetried reports a refusal that repeating cannot change, or must not.

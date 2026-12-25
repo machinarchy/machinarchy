@@ -2014,6 +2014,7 @@ definitions:
     - connection_refused
     - connection_failed
     - connection_timed_out
+    - host_name_not_resolved
     - remote_execution_failed
     - executor_unavailable
     - executor_checksum_mismatch
@@ -2081,6 +2082,7 @@ definitions:
     - ErrorClassConnectionRefused
     - ErrorClassConnectionFailed
     - ErrorClassConnectionTimedOut
+    - ErrorClassHostNameNotResolved
     - ErrorClassRemoteExecutionFailed
     - ErrorClassExecutorUnavailable
     - ErrorClassExecutorChecksumMismatch
