@@ -107,7 +107,7 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
 
 test("the run drawer limits how many hosts run at once, also for a detached run", async () => {
   await open();
-  const boxes = screen.getAllByRole("checkbox", { name: /^Select / });
+  const boxes = screen.getAllByRole("checkbox", { name: /^Select (?!all)/ });
   await userEvent.click(boxes[0]);
   await userEvent.click(boxes[1]);
   await userEvent.click(screen.getByRole("button", { name: "Run on 2 hosts" }));
@@ -303,7 +303,7 @@ test("a host or list that fails to load is a plain error with Retry", async () =
   expect(rivet()).toBeNull();
   serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
   detail.unmount();
 
   serve({ [HOSTS]: 500 });
@@ -363,6 +363,8 @@ test("the account menu works by keyboard: arrows change the theme, Esc gives the
   await userEvent.tab();
   expect(screen.getByRole("link", { name: "Setup guide" })).toHaveFocus();
   await userEvent.tab();
+  expect(screen.getByRole("link", { name: "The words used here" })).toHaveFocus();
+  await userEvent.tab();
   expect(screen.getByRole("link", { name: "Change password" })).toHaveFocus();
   await userEvent.tab();
   expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
@@ -399,7 +401,7 @@ test("a host's page shows its way in, labels, fact tiles and Check now", async (
     return base(path, init);
   });
   mount("/hosts/1");
-  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
   expect(screen.getByText("SSH")).toBeInTheDocument();
   expect(within(screen.getByRole("list", { name: "Labels" })).getByText("role=web")).toBeInTheDocument();
   expect(screen.getByText("16 cores · amd64")).toBeInTheDocument();

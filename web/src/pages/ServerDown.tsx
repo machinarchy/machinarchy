@@ -17,7 +17,8 @@ export function ServerDown({ error, onRetry }: { error: Error; onRetry: () => vo
         <h2 className="label">What to check</h2>
         <ol className="small">
           <li>
-            The server is running: <code>machinarchy serve</code>, or your service manager.
+            The server is running. In the folder it was set up in, <code>docker compose ps</code> says so, and{" "}
+            <code>docker compose logs machinarchy</code> says why it stopped.
           </li>
           <li>
             This address is the server's: <code>{window.location.origin}</code>

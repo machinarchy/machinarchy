@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ComplianceReport } from "../api";
 import { quote } from "../config/format";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
+import { unknownWords } from "../reasons";
 import { type LampState } from "../status";
 import { Ago } from "../components/Ago";
 
@@ -23,10 +25,9 @@ export function Compliance() {
       <header className="page-head">
         <div>
           <h1 className="title">Compliance</h1>
-          <p className="small muted">What the drift checks say about a baseline's checks. Read when you open it; no host is contacted.</p>
+          <p className="small muted">Do your hosts keep a list of known good settings? Built from the last checks; no host is contacted.</p>
         </div>
       </header>
-      <p className="small muted">This page reads the report; assigning a baseline is done in the CLI.</p>
       {packs.error && <Failure title="Couldn't load baselines" error={packs.error} onRetry={() => void packs.refetch()} />}
       {packs.isPending && (
         <Skeleton>
@@ -36,7 +37,7 @@ export function Compliance() {
         </Skeleton>
       )}
       {packs.data && items.length === 0 && (
-        <EmptyState title="No baselines">
+        <EmptyState title="No baselines" pose="look">
           <p>This server has no built-in baseline packs.</p>
         </EmptyState>
       )}
@@ -49,8 +50,8 @@ export function Compliance() {
               </button>
             ))}
           </div>
-          <p className="cli mono">machinarchy compliance report {quote(pack.name)}</p>
-          <p className="small muted">{pack.title}</p>
+          <p>{pack.title}</p>
+          <CopyCommand label="In the terminal:" command={`machinarchy compliance report ${quote(pack.name)}`} />
           {(pack.warnings ?? []).map((w) => (
             <p key={w} className="small muted">{w}</p>
           ))}
@@ -61,12 +62,21 @@ export function Compliance() {
   );
 }
 
+const order = ["fail", "unknown", "pass"];
+
 function Report({ pack }: { pack: string }) {
+  const [picked, setPicked] = useState<string>();
   const [cursors, setCursors] = useState<string[]>([""]);
   const report = useQuery({ queryKey: ["compliance-report", pack, cursors], queryFn: () => walk(pack, cursors) });
   const r = report.data;
+  const rows = (r?.hosts ?? [])
+    .flatMap((h) => h.checks.map((c) => ({ h, c })))
+    .sort((a, b) => order.indexOf(a.c.result) - order.indexOf(b.c.result));
+  const count = (result: string) => rows.filter(({ c }) => c.result === result).length;
+  // What needs somebody first; the many that pass are one press away.
+  const filter = picked ?? (count("fail") > 0 ? "fail" : "all");
   return (
-    <section aria-label="Report">
+    <section aria-label="Report" className="report">
       {report.error && <Failure title="Couldn't load the report" error={report.error} onRetry={() => void report.refetch()} />}
       {report.isPending && (
         <Skeleton>
@@ -79,6 +89,12 @@ function Report({ pack }: { pack: string }) {
         <>
           <p className="small muted">Computed <Ago at={r.generatedAt} /></p>
           {r.incomplete && <p className="small" role="status">This report is incomplete: {(r.incompleteReasons ?? []).join("; ") || "some results are missing"}.</p>}
+          {(r.environments ?? []).length > 0 && (r.environments ?? []).every((e) => e.checks.every((c) => c.pass + c.fail === 0)) && (
+            <div className="card note">
+              <p>No host has an answer yet, because nothing checks this list. Save it as a file, publish it as a configuration and assign it to hosts.</p>
+              <CopyCommand command={`machinarchy compliance packs show ${quote(pack)} > ${pack}.yaml`} />
+            </div>
+          )}
           {(r.environments ?? []).length > 0 && (
             <table className="card table" aria-label="Environments">
               <thead>
@@ -108,7 +124,16 @@ function Report({ pack }: { pack: string }) {
             </table>
           )}
           {(r.hosts ?? []).length === 0 && <p className="muted">No host is in this report.</p>}
-          {(r.hosts ?? []).length > 0 && (
+          {rows.length > 0 && (
+            <div className="chips" role="group" aria-label="Show">
+              {["all", ...order].map((f) => (
+                <button key={f} type="button" className={f === filter ? "chip on" : "chip"} aria-pressed={f === filter} onClick={() => setPicked(f)}>
+                  {f === "all" ? "All" : look(f).label} <span className="count">{f === "all" ? rows.length : count(f)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {rows.length > 0 && (
             <table className="card table" aria-label="Hosts">
               <thead>
                 <tr className="label">
@@ -119,21 +144,21 @@ function Report({ pack }: { pack: string }) {
                 </tr>
               </thead>
               <tbody>
-                {(r.hosts ?? []).flatMap((h) =>
-                  h.checks.map((c) => {
+                {rows
+                  .filter(({ c }) => filter === "all" || c.result === filter)
+                  .map(({ h, c }) => {
                     const l = look(c.result);
                     return (
-                      <tr key={`${h.hostId}-${c.checkId}`} title={c.doesNotProve}>
+                      <tr key={`${h.hostId}-${c.checkId}`} className={c.result === "fail" ? "needs" : undefined} title={c.doesNotProve && `This does not prove ${c.doesNotProve}.`}>
                         <td className="host-name">{h.name}</td>
                         <td className="small">{c.title}</td>
                         <td>
                           <Lamp state={l.lamp} label={l.label} />
                         </td>
-                        <td className="small">{c.reason ?? ""}</td>
+                        <td className="small">{c.reason ? unknownWords(c.reason) : ""}</td>
                       </tr>
                     );
-                  }),
-                )}
+                  })}
               </tbody>
             </table>
           )}

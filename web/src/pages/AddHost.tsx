@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Fragment, useCallback, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, type AccessProfile, type GeneratedProfile, type Host, type HostCheck, type NewHost } from "../api";
+import { api, type GeneratedProfile, type Host, type HostCheck, type NewHost } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
 import { explain, type LampState } from "../status";
+import { KeyPicker, NewKey } from "./KeyPicker";
 
 // The server lets only an owner bind an access profile to a host, and a host
 // without one cannot be reached (the CLI's `hosts add` is owner only too).
@@ -69,27 +71,68 @@ export function useAddedHost() {
   return { added, check, onAdded };
 }
 
-// HostForm asks for a name, an address, how to sign in and labels, and adds the
-// host with the body the CLI's `hosts add` sends.
+// useKeys reads the access profiles and keeps which one is picked, also while a
+// new one is made beside the form.
+export function useKeys() {
+  const query = useQuery({ queryKey: ["access-profiles"], queryFn: api.accessProfiles });
+  const [picked, setPicked] = useState("");
+  const [creating, setCreating] = useState(false);
+  // Kept here so a refetch of the profiles cannot hide the new key before it is copied.
+  const [made, setMade] = useState<GeneratedProfile | null>(null);
+  const { refetch } = query;
+  const refresh = useCallback(() => void refetch(), [refetch]);
+  const done = useCallback(
+    (id?: string) =>
+      void refetch().then(() => {
+        if (id) setPicked(id);
+        setMade(null);
+        setCreating(false);
+      }),
+    [refetch],
+  );
+  const profiles = query.data ?? [];
+  return {
+    query,
+    profiles,
+    profile: profiles.find((p) => p.id === picked) ?? profiles[0],
+    pick: setPicked,
+    creating: creating || made !== null || query.data?.length === 0,
+    newKey: (
+      <NewKey
+        made={made}
+        known={profiles}
+        onMade={setMade}
+        onDone={done}
+        onRefresh={refresh}
+        onBack={profiles.length > 0 ? () => setCreating(false) : undefined}
+      />
+    ),
+    startNew: () => setCreating(true),
+    refresh,
+  };
+}
+
+// HostForm asks for a name, an address, a key and labels, and adds the host with
+// the body the CLI's `hosts add` sends.
 export function HostForm({
-  profiles,
+  keys,
   onAdded,
   onCancel,
-  submit = "Add and test connection",
+  page = false,
 }: {
-  profiles: AccessProfile[];
+  keys: ReturnType<typeof useKeys>;
   onAdded: (host: Host) => void;
   onCancel?: () => void;
-  submit?: string;
+  /** On a page of its own the summary stands beside the fields; in the window there is no room for it. */
+  page?: boolean;
 }) {
   const { environment } = useShell();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
-  const [picked, setPicked] = useState("");
   const [labelsText, setLabels] = useState("");
   const create = useMutation({ mutationFn: (body: NewHost) => api.createHost(body), onSuccess: onAdded });
 
-  const profile = profiles.find((p) => p.id === picked) ?? profiles[0];
+  const { profile } = keys;
   const labels = parseLabels(labelsText);
   const badName = /\s/.test(name.trim());
   const ready = name.trim() !== "" && !badName && address.trim() !== "" && labels !== null && profile !== undefined;
@@ -117,8 +160,18 @@ export function HostForm({
     });
   };
 
-  return (
-    <form className="modal-form" onSubmit={send}>
+  const needed = [
+    name.trim() === "" && "a name",
+    address.trim() === "" && "an address",
+    (keys.creating || !profile) && "a key",
+  ].filter((part): part is string => !!part);
+  const problem = create.error && (
+    <p className="alert" role="alert">
+      {create.error.message}
+    </p>
+  );
+  const machine = (
+    <div className="two">
       <label>
         Name
         <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} />
@@ -129,55 +182,115 @@ export function HostForm({
         <input className="field mono" value={address} onChange={(e) => setAddress(e.target.value)} />
         <span className="muted">IP or DNS name. Port 22 unless you add :port.</span>
       </label>
-      <label>
-        Sign in with
-        <select className="field mono" value={profile?.id ?? ""} onChange={(e) => setPicked(e.target.value)}>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <span className="muted">An access profile your team set up.</span>
-      </label>
-      <label>
-        Labels
-        <input className="field mono" placeholder="role=web" value={labelsText} onChange={(e) => setLabels(e.target.value)} />
-        <span className="muted">{labels ? "Optional." : "Write each label as key=value."}</span>
-      </label>
-      {environment && <p className="small muted">It is added to the {environment.name} environment.</p>}
-      {create.error && (
-        <p className="alert" role="alert">
-          {create.error.message}
-        </p>
-      )}
-      <CopyCommand command={cli} />
-      <div className="chips">
-        <button type="submit" className="btn btn-primary" disabled={!ready || create.isPending}>
-          {submit}
-        </button>
-        {onCancel && (
-          <button type="button" className="btn btn-ghost" onClick={onCancel}>
-            Cancel
+    </div>
+  );
+  const key = <KeyPicker profiles={keys.profiles} value={profile} onChange={keys.pick} onNew={keys.startNew} onRefresh={keys.refresh} />;
+  const labelsInput = (
+    <input className="field mono" aria-label="Labels" placeholder="role=web" value={labelsText} onChange={(e) => setLabels(e.target.value)} />
+  );
+  const labelsHelp = labels ? "Optional. Groups, templates and schedules pick hosts by them." : "Write each label as key=value.";
+
+  if (page) {
+    const rows: [string, string | undefined][] = [
+      ["Name", name.trim()],
+      ["Address", address.trim() && endpoint(address)],
+      ["Key", keys.creating ? undefined : profile?.name],
+      ["Labels", labelsText.trim() || "none"],
+      ["Environment", environment?.name],
+    ];
+    return (
+      <div className="with-summary">
+        <div className="sections">
+          <section className="card section" aria-label="The machine">
+            <h2>The machine</h2>
+            {machine}
+          </section>
+          <section className="card section" aria-label="The key">
+            <h2>The key</h2>
+            <p className="small muted">How Machinarchy signs in. The same key can serve many hosts.</p>
+            {keys.creating ? keys.newKey : key}
+          </section>
+          <section className="card section" aria-label="Labels">
+            <h2>Labels</h2>
+            <p className="small muted">{labelsHelp}</p>
+            {labelsInput}
+          </section>
+        </div>
+        <form className="card section summary" aria-label="Summary" onSubmit={send}>
+          <h2>Summary</h2>
+          <dl className="facts">
+            {rows.map(
+              ([term, value]) =>
+                (value !== undefined || term !== "Environment") && (
+                  <Fragment key={term}>
+                    <dt className="small muted">{term}</dt>
+                    <dd className={value ? "mono small" : "small muted"}>{value || "not yet"}</dd>
+                  </Fragment>
+                ),
+            )}
+          </dl>
+          <h3>What happens then</h3>
+          <ol className="small muted">
+            <li>Machinarchy connects once. It runs nothing and installs nothing.</li>
+            <li>You compare the machine's own key, so no other machine can pretend to be it.</li>
+            <li>The host is ready for its first check.</li>
+          </ol>
+          {problem}
+          <button type="submit" className="btn btn-primary" disabled={!ready || keys.creating || create.isPending}>
+            Add the host
           </button>
-        )}
+          {needed.length > 0 && <p className="small muted">Still needed: {needed.join(", ")}.</p>}
+          <InTerminal commands={[cli]} />
+        </form>
       </div>
-    </form>
+    );
+  }
+
+  return (
+    <>
+      {/* Hidden, not removed: what was typed is there again after a new key. */}
+      <form className="modal-form" hidden={keys.creating} onSubmit={send}>
+        {machine}
+        {key}
+        <label>
+          Labels
+          {labelsInput}
+          <span className="muted">{labelsHelp}</span>
+        </label>
+        {environment && <p className="small muted">It is added to the {environment.name} environment.</p>}
+        {problem}
+        <CopyCommand label="In the terminal:" command={cli} />
+        <div className="chips">
+          <button type="submit" className="btn btn-primary" disabled={!ready || create.isPending}>
+            Add and test connection
+          </button>
+          {onCancel && (
+            <button type="button" className="btn btn-ghost" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+      {keys.creating && keys.newKey}
+    </>
   );
 }
 
 export function AddHost({ onClose }: { onClose: () => void }) {
-  const profiles = useQuery({ queryKey: ["access-profiles"], queryFn: api.accessProfiles });
-  // Kept here so a refetch of the profiles cannot hide the new key before it is copied.
-  const [made, setMade] = useState<GeneratedProfile | null>(null);
+  const keys = useKeys();
   const { added, check, onAdded } = useAddedHost();
+  const { query } = keys;
 
   return (
     <Dialog label="Add a host" className="modal" onClose={onClose}>
       <header className="modal-head">
         <div>
-          <h2 className="heading">Add a host</h2>
-          <p className="small muted">Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine.</p>
+          <h2 className="heading">{!added && keys.creating ? "New key" : "Add a host"}</h2>
+          <p className="small muted">
+            {!added && keys.creating
+              ? "Machinarchy signs in to the machine with it. The same key can serve many hosts."
+              : "Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine."}
+          </p>
         </div>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
@@ -186,14 +299,12 @@ export function AddHost({ onClose }: { onClose: () => void }) {
 
       {added ? (
         <ConnectionTest host={added} check={check} onClose={onClose} />
-      ) : profiles.isPending ? (
-        <Spinner size="sm" label="Loading access profiles…" />
-      ) : made || profiles.data?.length === 0 ? (
-        <NewKeyProfile made={made} onMade={setMade} onContinue={() => void profiles.refetch().then(() => setMade(null))} />
-      ) : profiles.error ? (
-        <Failure title="Couldn't load access profiles" error={profiles.error} onRetry={() => void profiles.refetch()} />
+      ) : query.isPending ? (
+        <Spinner size="sm" label="Loading your keys…" />
+      ) : query.error && !query.data ? (
+        <Failure title="Couldn't load the keys" error={query.error} onRetry={() => void query.refetch()} />
       ) : (
-        <HostForm profiles={profiles.data ?? []} onAdded={onAdded} onCancel={onClose} />
+        <HostForm keys={keys} onAdded={onAdded} onCancel={onClose} />
       )}
     </Dialog>
   );
@@ -232,8 +343,8 @@ export function ConnectionTest({
       <p>
         <span className="mono">{name}</span> is added.
       </p>
-      <section className="card note" aria-label="Connection test" aria-live="polite">
-        <h3 className="small">Test connection</h3>
+      <section className="card note connection" aria-label="Connection test" aria-live="polite">
+        <h3>Test connection</h3>
         {check.isPending && <Spinner size="sm" label="Connecting…" />}
         {check.error && <Failure title="Couldn't test the connection" error={check.error} onRetry={() => check.mutate(id)} />}
         {!check.isPending && answer && check.data && (
@@ -247,7 +358,7 @@ export function ConnectionTest({
                 {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary"
                     onClick={() => {
                       onClose();
                       openTrust(id);
@@ -256,7 +367,7 @@ export function ConnectionTest({
                     Check the key
                   </button>
                 )}
-                <CopyCommand command={`machinarchy hosts trust ${quote(name)}`} />
+                <InTerminal commands={[`machinarchy hosts trust ${quote(name)}`]} />
               </>
             )}
           </>
@@ -274,90 +385,5 @@ export function ConnectionTest({
         </button>
       </div>
     </>
-  );
-}
-
-// installCommand is the one command ADR-108 §2 shows, as the CLI prints it.
-export function installCommand(publicKey: string): string {
-  return `umask 077 && mkdir -p ~/.ssh && echo ${quote(publicKey)} >> ~/.ssh/authorized_keys`;
-}
-
-// NewKeyProfile makes an access profile whose key the server generates. The
-// private key stays in the server's secret store; only the public key comes
-// back (ADR-108). Owners only, as the CLI's `access add`.
-export function NewKeyProfile({
-  made,
-  onMade,
-  onContinue,
-}: {
-  made: GeneratedProfile | null;
-  onMade: (profile: GeneratedProfile) => void;
-  onContinue: () => void;
-}) {
-  const owner = useShell().me.role === "owner";
-  const [user, setUser] = useState("");
-  const name = `${user.trim()}-key`;
-  const create = useMutation({
-    mutationFn: () =>
-      api.createKeyProfile({
-        name,
-        spec: { connectorKind: "ssh", enabled: true, username: user.trim(), authenticationMethod: "private-key", hostKeyPolicy: "approve" },
-        generateKey: true,
-      }),
-    onSuccess: onMade,
-  });
-  const badUser = /\s/.test(user.trim());
-  const ready = user.trim() !== "" && !badUser;
-  const cli = `machinarchy access add ${user.trim() ? quote(name) : "USER-key"} --how ssh-key --user ${quote(user.trim() || "USER")} --generate-key`;
-
-  if (made) {
-    return (
-      <>
-        <p>
-          <span className="mono">{made.name}</span> is made. Install its public key on the machine, signed in as{" "}
-          <span className="mono">{user.trim()}</span>:
-        </p>
-        <CopyCommand command={installCommand(made.publicKey)} />
-        <p className="small muted">
-          Fingerprint <span className="mono">{made.fingerprint}</span>. Machinarchy keeps the private key and never shows it.
-        </p>
-        <div className="chips">
-          <button type="button" className="btn btn-primary" onClick={onContinue}>
-            Continue to add the host
-          </button>
-        </div>
-      </>
-    );
-  }
-  if (!owner) return <p>There is no access profile yet. An owner can make one.</p>;
-  return (
-    <form
-      className="modal-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (ready && !create.isPending) create.mutate();
-      }}
-    >
-      <p>There is no access profile yet. It says how Machinarchy signs in. Machinarchy can make the key for you.</p>
-      <label>
-        User name on the machine
-        <input className="field mono" data-autofocus value={user} onChange={(e) => setUser(e.target.value)} />
-        <span className="muted">{badUser ? "A user name has no spaces." : "The account Machinarchy signs in as."}</span>
-      </label>
-      {create.error && (
-        <p className="alert" role="alert">
-          {create.error.message}
-        </p>
-      )}
-      <CopyCommand command={cli} />
-      <div className="chips">
-        <button type="submit" className="btn btn-primary" disabled={!ready || create.isPending}>
-          Generate key
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onContinue}>
-          Check again
-        </button>
-      </div>
-    </form>
   );
 }

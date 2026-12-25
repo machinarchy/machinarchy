@@ -29,6 +29,7 @@ import { Runs } from "./pages/Runs";
 import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
 import { StartHere } from "./pages/StartHere";
+import { Words } from "./pages/Words";
 import { usePreference } from "./prefs";
 import { QuietContext, Voice } from "./quiet";
 
@@ -89,6 +90,7 @@ function Session() {
       <Route element={<Frame me={me.data} />}>
         <Route index element={<Navigate to="/hosts" replace />} />
         <Route path="start" element={<StartHere />} />
+        <Route path="words" element={<Words />} />
         <Route path="hosts" element={<Hosts />} />
         <Route path="hosts/new" element={<AddHostSteps />} />
         <Route path="hosts/:id" element={<HostDetail />} />

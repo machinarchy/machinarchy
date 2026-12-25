@@ -4,6 +4,7 @@ import { useMutation, useQueries, useQuery, useQueryClient, type UseMutationResu
 import { api, type ConfigPlan, type ConfigurationRevision, type WorkflowRun, type WorkflowStep } from "../api";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
 import { Refusal } from "./Refusal";
@@ -146,13 +147,7 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
           (starter ? "You started or resumed this, so another owner must decide it. " : "An owner who didn't start this can approve or reject it. ")}
         Rejecting ends the run; what it already changed stays.
       </p>
-      <p className="cli mono">
-        machinarchy workflows approve {run.id}
-        {waitingStep && ` --step ${quote(waitingStep)}`}
-        <br />
-        machinarchy workflows reject {run.id}
-        {waitingStep && ` --step ${quote(waitingStep)}`}
-      </p>
+      <InTerminal commands={["approve", "reject"].map((verb) => `machinarchy workflows ${verb} ${run.id}${waitingStep ? ` --step ${quote(waitingStep)}` : ""}`)} />
     </>
   );
 }

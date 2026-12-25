@@ -176,7 +176,7 @@ test("with no access profile an owner generates a key and gets only the public h
   expect(dialog.getByText(/machinarchy access add/)).toHaveTextContent(
     "machinarchy access add deploy-key --how ssh-key --user deploy --generate-key",
   );
-  await user.click(dialog.getByRole("button", { name: "Generate key" }));
+  await user.click(dialog.getByRole("button", { name: "Create key" }));
   expect(await dialog.findByText(`umask 077 && mkdir -p ~/.ssh && echo '${PUBLIC_KEY}' >> ~/.ssh/authorized_keys`)).toBeInTheDocument();
   expect(dialog.getByText("SHA256:abc")).toBeInTheDocument();
   // The same body the CLI sends: no credential, generateKey set.
@@ -197,7 +197,7 @@ test("a key the server refuses to make shows its error beside the form", async (
   serve({ profiles: [], keyError: "an access profile named deploy-key already exists" });
   const { user, dialog } = await openForm();
   await user.type(await dialog.findByLabelText(/^User name/), "deploy");
-  await user.click(dialog.getByRole("button", { name: "Generate key" }));
+  await user.click(dialog.getByRole("button", { name: "Create key" }));
   expect(await dialog.findByRole("alert")).toHaveTextContent("already exists");
 });
 
@@ -205,7 +205,7 @@ test("a user name with a space cannot be sent", async () => {
   const writes = serve({ profiles: [] });
   const { user, dialog } = await openForm();
   await user.type(await dialog.findByLabelText(/^User name/), "de ploy");
-  expect(dialog.getByRole("button", { name: "Generate key" })).toBeDisabled();
+  expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
   expect(writes).toEqual([]);
 });
 
@@ -261,22 +261,27 @@ test("the Hosts page lists who needs you with a fix, says how each is reached an
   expect(within(screen.getByRole("table", { name: "Hosts" })).getByText("db-primary")).toBeInTheDocument();
 });
 
-// The first host gets the page of steps; more hosts use the short dialog.
-test("with no hosts, Add host opens the steps page and an owner makes a key, adds the host and tests it", async () => {
+// The first host gets a page of its own; more hosts use the short dialog.
+test("with no hosts, Add host opens the page and an owner makes a key, adds the host and tests it", async () => {
   const writes = serve({ existing: false, profiles: [] });
   const user = userEvent.setup();
   mount();
   await user.click(await screen.findByRole("button", { name: "Skip the guide" }));
   await user.click((await screen.findAllByRole("button", { name: "Add host" }))[0]);
-  const steps = within(await screen.findByRole("list", { name: "Steps" }));
-  await user.type(steps.getByLabelText(/^User name/), "deploy");
-  await user.click(steps.getByRole("button", { name: "Generate key" }));
-  expect(await steps.findByText(/authorized_keys/)).toBeInTheDocument();
-  await user.click(steps.getByRole("button", { name: "Continue to add the host" }));
-  await user.type(await steps.findByLabelText(/^Name/), "web-01");
-  await user.type(steps.getByLabelText(/^Address/), "10.0.1.1");
-  await user.click(steps.getByRole("button", { name: "Add the host" }));
-  expect(await steps.findByText("Signed in. The host is ready.")).toBeInTheDocument();
+  const summary = within(await screen.findByRole("form", { name: "Summary" }));
+  expect(summary.getByText("Still needed: a name, an address, a key.")).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/^Name/), "web-01");
+  await user.type(screen.getByLabelText(/^Address/), "10.0.1.1");
+  const key = within(screen.getByRole("region", { name: "The key" }));
+  await user.type(key.getByLabelText(/^User name/), "deploy");
+  await user.click(key.getByRole("button", { name: "Create key" }));
+  expect(await key.findByText(/authorized_keys/)).toBeInTheDocument();
+  expect(summary.getByRole("button", { name: "Add the host" })).toBeDisabled();
+  await user.click(key.getByRole("button", { name: "Continue to add the host" }));
+  expect(await summary.findByText("deploy-key")).toBeInTheDocument();
+  expect(summary.getByText("10.0.1.1:22")).toBeInTheDocument();
+  await user.click(summary.getByRole("button", { name: "Add the host" }));
+  expect(await screen.findByText("Signed in. The host is ready.")).toBeInTheDocument();
   expect(writes.map((w) => w.path)).toEqual([
     "/api/v1/managed/access-profiles",
     "/api/v1/managed/hosts",
@@ -296,9 +301,9 @@ test("the agent path shows the CLI command and sends nothing", async () => {
   expect(writes).toEqual([]);
 });
 
-test("a reader on the steps page is told an owner can add hosts", async () => {
+test("a reader on the page is told an owner can add hosts", async () => {
   serve({ role: "reader", existing: false });
   mount("/hosts/new");
   expect(await screen.findByText("An owner can add hosts.")).toBeInTheDocument();
-  expect(screen.queryByRole("list", { name: "Steps" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "Summary" })).toBeNull();
 });

@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ConfigPlanSummary } from "../api";
-import { whoIs } from "../config/format";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Ago } from "../components/Ago";
+import { useWho } from "../people";
 
 type Filter = "all" | "applied" | "not";
 
@@ -17,6 +18,9 @@ export function Plans() {
   const [filter, setFilter] = useState<Filter>("all");
   const assignments = useQuery({ queryKey: ["assignments"], queryFn: api.assignments });
   const names = new Map((assignments.data ?? []).map((a) => [a.id, a.name]));
+  // Nothing to filter yet. The first page of the list reads the same answer.
+  const start = useQuery({ queryKey: ["config-plans", ""], queryFn: () => api.configPlans("") });
+  const nothing = start.data !== undefined && (start.data.items ?? []).length === 0;
   return (
     <div className="page">
       <header className="page-head">
@@ -25,15 +29,16 @@ export function Plans() {
           <p className="small muted">A plan says what would change; an apply is a plan that ran. Newest first.</p>
         </div>
       </header>
-      <p className="small muted">This page reads plans; making one and applying it are done in the CLI.</p>
-      <p className="cli mono">machinarchy assignments plan NAME</p>
-      <div className="chips">
-        {(["all", "applied", "not"] as Filter[]).map((f) => (
-          <button key={f} type="button" className={f === filter ? "chip on" : "chip"} aria-pressed={f === filter} onClick={() => setFilter(f)}>
-            {f === "all" ? "All" : f === "applied" ? "Applied" : "Not applied"}
-          </button>
-        ))}
-      </div>
+      <CopyCommand label="New plan:" command="machinarchy assignments plan NAME" />
+      {!nothing && (
+        <div className="chips">
+          {(["all", "applied", "not"] as Filter[]).map((f) => (
+            <button key={f} type="button" className={f === filter ? "chip on" : "chip"} aria-pressed={f === filter} onClick={() => setFilter(f)}>
+              {f === "all" ? "All" : f === "applied" ? "Applied" : "Not applied"}
+            </button>
+          ))}
+        </div>
+      )}
       {cursors.map((cursor, i) => (
         <PlanPageOf
           key={cursor}
@@ -77,16 +82,15 @@ function PlanPageOf({
         </Skeleton>
       )}
       {first && page.data && (page.data.items ?? []).length === 0 && (
-        <EmptyState title="No plans yet">
-          <p>A plan observes the hosts of an assignment and says what an apply would change. Make one in the CLI.</p>
+        <EmptyState title="No plans yet" pose="look">
+          <p>A plan looks at the hosts and says what would change, before anything does. Open an assignment and press Make a plan.</p>
         </EmptyState>
       )}
       {items.length > 0 && (
         <table className="card table" aria-label="Plans">
           <thead>
             <tr className="label">
-              <th>ID</th>
-              <th>What</th>
+              <th>Plan for</th>
               <th>State</th>
               <th>Who</th>
               <th>When</th>
@@ -110,18 +114,21 @@ function PlanPageOf({
 }
 
 function Row({ plan: p, assignment }: { plan: ConfigPlanSummary; assignment?: string }) {
+  const who = useWho();
   return (
     <tr>
       <td>
-        <Link className="host-name mono" to={`/plans/${encodeURIComponent(p.id)}`}>
-          {p.id}
+        <Link className="run-link" to={`/plans/${encodeURIComponent(p.id)}`}>
+          <span className="run-title">
+            {assignment ?? p.assignmentId} r{p.revision}
+          </span>{" "}
+          <span className="run-id small mono muted" title={p.id}>
+            {p.id.slice(0, 8)}
+          </span>
         </Link>
       </td>
-      <td className="small">
-        {assignment ?? p.assignmentId} r{p.revision}
-      </td>
       <td>{p.applied ? <Lamp state="ok" label="Applied" /> : <Lamp state="idle" label="Not applied" />}</td>
-      <td className="small">{whoIs(p.createdBy)}</td>
+      <td className="small">{who(p.createdBy, true)}</td>
       <td className="small"><Ago at={p.createdAt} /></td>
       <td className="small">{p.hosts}</td>
     </tr>

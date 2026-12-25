@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The words used here</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app dl, .app dd { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .words > header { padding: var(--space-4) var(--space-6); }
+.app .words dl > div { gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-6); border-top: 1px solid var(--line); grid-template-columns: 170px 1fr; display: grid; }
+.app .words dt { align-items: center; gap: var(--space-2); align-self: start; font-weight: 600; display: flex; }
+.app .words dt a { color: var(--ink); }
+.app .words dt svg { color: var(--ink-muted); flex: 0 0 auto; }
+.app .words dt:not(:has(svg)) { padding-left: calc(18px + var(--space-2)); }
+.app a.mx-btn { text-decoration: none; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1369px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="production" inbox="0" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="none" height="1313" hint-size="248px,1313px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">The words used here</h1>
+<p class="small muted">Start with the first five. The others can wait until you need them.</p></div><a class="mx-btn" href="FirstRun.dc.html">Open the setup guide</a></header>
+<section class="card words" aria-label="Run a command">
+<header>
+<h2 class="heading">Run a command</h2>
+<p class="small muted">You ask, you see it first, someone says yes, it runs.</p></header>
+<dl>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h15l3 3v9H6l-3-3z"></path><path d="M7.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z" fill="currentColor" stroke="none"></path></svg><a href="Main.dc.html">Host</a></dt>
+<dd>One Linux machine Machinarchy can reach, over SSH or through an agent on it. <span class="small muted">For example: web-01.</span></dd></div>
+<div>
+<dt>Environment</dt>
+<dd>A place hosts live in. A protected one has a lock and asks for its name before anything runs there. <span class="small muted">For example: production.</span></dd></div>
+<div>
+<dt>Label</dt>
+<dd>A word on a host, so that you can pick many at once. <span class="small muted">For example: role=web.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.6 4h8.8L21 12l-4.6 8H7.6L3 12z"></path><path d="M10 8.6l5.6 3.4L10 15.4z" fill="currentColor" stroke="none"></path></svg><a href="Runs.dc.html">Run</a></dt>
+<dd>One command on one or many hosts, with who asked, who said yes and what each host answered. <span class="small muted">For example: systemctl restart nginx on 3 hosts.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3.5M5 4h15l-2.6 5L20 14H5M9 9.1l1.9 1.9 3.3-3.6"></path></svg><a href="ApprovalsAll.dc.html">Approval</a></dt>
+<dd>The yes of a second owner, for the runs your rules name. Nobody approves their own. <span class="small muted">For example: olena asks, maria says yes.</span></dd></div></dl></section>
+<section class="card words" aria-label="Do it again without typing">
+<header>
+<h2 class="heading">Do it again without typing</h2>
+<p class="small muted">For what your team does every week.</p></header>
+<dl>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg><a href="Templates.dc.html">Template</a></dt>
+<dd>A saved command, with the parts a person may fill in. <span class="small muted">For example: restart one service.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.4 7.5h5.2M8.3 9.8l2.2 4.4M15.7 9.8l-2.2 4.4M4.0 7.5a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0zM14.600000000000001 7.5a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0zM9.3 16.8a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z"></path></svg><a href="Groups.dc.html">Group</a></dt>
+<dd>A name for hosts you often pick together. New hosts with the label join by themselves. <span class="small muted">For example: web: everything with role=web.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.6V12l3 2.2"></path></svg><a href="SchedulesRO.dc.html">Schedule</a></dt>
+<dd>A run that starts by itself at a set time. <span class="small muted">For example: look at the disks every morning at 6.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h4l3 3v4"></path></svg><a href="WorkflowsList.dc.html">Workflow</a></dt>
+<dd>Several steps in order, a few hosts at a time. <span class="small muted">For example: take out, restart, check, put back.</span></dd></div></dl></section>
+<section class="card words" aria-label="Keep machines the way they should be">
+<header>
+<h2 class="heading">Keep machines the way they should be</h2>
+<p class="small muted">You write down how a host should look; Machinarchy tells you when it differs.</p></header>
+<dl>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM9.2 13h5.6M9.2 17h3.6"></path><path d="M8.700000000000001 8.4a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z" fill="currentColor" stroke="none"></path></svg><a href="Configs.dc.html">Configuration</a></dt>
+<dd>What a host should have: files, packages, services. Each change is a new revision. <span class="small muted">For example: nginx is installed and running.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v7.4M8.9 7.6L12 10.6l3.1-3M3 14h15l3 3v4H3z"></path><path d="M7.3999999999999995 17.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM11.8 17.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z" fill="currentColor" stroke="none"></path></svg><a href="Assignments.dc.html">Assignment</a></dt>
+<dd>Which hosts a configuration is for. <span class="small muted">For example: nginx-web on role=web.</span></dd></div>
+<div>
+<dt>Drift</dt>
+<dd>A host that no longer looks as written down. <span class="small muted">For example: somebody edited web.conf by hand.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM9.2 10h5.6M12 7.2v5.6M9.2 17h5.6"></path></svg><a href="PlansApplies.dc.html">Plan</a></dt>
+<dd>What would change on each host. It looks and changes nothing. <span class="small muted">For example: 2 files on 3 hosts.</span></dd></div>
+<div>
+<dt>Apply</dt>
+<dd>Doing what a plan says, after a yes where one is needed. <span class="small muted">For example: the 2 files are written.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3"></path></svg><a href="RolloutsList.dc.html">Rollout</a></dt>
+<dd>An apply in batches: a few hosts first, the rest when they are fine. <span class="small muted">For example: 1 host, then 10 at a time.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v7l-8 8-8-8V6z"></path></svg><a href="Policies.dc.html">Policy</a></dt>
+<dd>A rule for configurations. It reports, or it stops the change. <span class="small muted">For example: nothing touches /etc/ssh.</span></dd></div>
+<div>
+<dt><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v7l-8 8-8-8V6zM8.7 11.4l2.4 2.4 4.3-4.8"></path></svg><a href="Compliance.dc.html">Compliance</a></dt>
+<dd>Whether hosts keep a ready-made list of good settings. <span class="small muted">For example: no telnet server.</span></dd></div></dl></section></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1369}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

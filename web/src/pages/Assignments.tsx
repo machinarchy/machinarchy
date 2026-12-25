@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ConfigAssignment, type TargetRule } from "../api";
 import { driftLook } from "../config/format";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
@@ -10,10 +11,19 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, useCanWriteAssignments } from "./AssignmentForm";
 import { Ago } from "../components/Ago";
 
+// A selector as people read it: "production, tagged role=web". The environment
+// is a tag with a reserved name.
+function selectorWords(selector: string): string {
+  const tags = selector.split(",").map((part) => part.trim());
+  const inEnvironment = tags.filter((tag) => /^environment=/.test(tag)).map((tag) => tag.slice("environment=".length));
+  const others = tags.filter((tag) => !/^environment=/.test(tag));
+  return [inEnvironment.join(", "), others.length > 0 && `tagged ${others.join(", ")}`].filter(Boolean).join(", ");
+}
+
 // The rule in words, as far as it fits a row.
 export function targetsText(t: TargetRule): string {
   if (t.all) return "all hosts";
-  const parts = [t.selector && `selector ${t.selector}`, t.groups?.length && `groups ${t.groups.join(", ")}`, t.include?.length && `${t.include.length} named`].filter(Boolean);
+  const parts = [t.selector && selectorWords(t.selector), t.groups?.length && `groups ${t.groups.join(", ")}`, t.include?.length && `${t.include.length} named`].filter(Boolean);
   return parts.length ? parts.join(" · ") : "no hosts";
 }
 
@@ -27,7 +37,7 @@ export function Assignments() {
       <header className="page-head">
         <div>
           <h1 className="title">Assignments</h1>
-          <p className="small muted">Which configuration revision applies to which hosts, and whether they still match it.</p>
+          <p className="small muted">Which configuration is for which hosts, and whether they still match it. Nothing changes on a host until a plan is applied.</p>
         </div>
         <div className="chips">
           <button type="button" className="btn btn-primary" disabled={!canWrite} onClick={() => setCreating(true)}>
@@ -36,9 +46,8 @@ export function Assignments() {
           {!canWrite && <span className="small muted">{ASSIGNMENT_WRITERS_NOTE}</span>}
         </div>
       </header>
-      <p className="small muted">The command next to each action does the same in the CLI. Nothing changes on a host until a plan is applied.</p>
       {creating && <AssignmentForm onClose={() => setCreating(false)} />}
-      <p className="cli mono">machinarchy assignments create NAME --configuration NAME --on TARGET --max-targets N</p>
+      <CopyCommand label="In the terminal:" command="machinarchy assignments create NAME --configuration NAME --on TAG --max-targets N" />
       {list.error && <Failure title="Couldn't load assignments" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
         <Skeleton>
@@ -49,7 +58,12 @@ export function Assignments() {
       )}
       {list.data && assignments.length === 0 && (
         <EmptyState title="No assignments yet">
-          <p>An assignment ties a configuration revision to hosts. Create one with the button above or in the CLI.</p>
+          <p>An assignment says which hosts a configuration is for. Write the configuration first, then assign it.</p>
+          <div className="chips">
+            <Link className="btn" to="/configurations">
+              Go to Configurations
+            </Link>
+          </div>
         </EmptyState>
       )}
       {assignments.length > 0 && (
@@ -58,7 +72,7 @@ export function Assignments() {
             <tr className="label">
               <th>Assignment</th>
               <th>Revision</th>
-              <th>Mode</th>
+              <th>When a host differs</th>
               <th>Hosts</th>
               <th>State</th>
             </tr>
@@ -85,7 +99,7 @@ function Row({ assignment: a }: { assignment: ConfigAssignment }) {
         </Link>
       </td>
       <td className="small mono">r{a.revision}</td>
-      <td className="small">{a.mode ?? "detect"}</td>
+      <td className="small">{a.mode === "enforce" ? "Corrects it by itself" : "Only reports it"}</td>
       <td className="small">{targetsText(a.targets)}</td>
       <td>
         {look && <Lamp state={look.lamp} label={look.label} />}

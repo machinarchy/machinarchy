@@ -28,11 +28,11 @@ interface Props {
   onClose: () => void;
 }
 
-export function TemplateRun({ templates, ...props }: Props & { templates: RunTemplate[] }) {
+export function TemplateRun({ templates, first, ...props }: Props & { templates: RunTemplate[]; first?: string }) {
   const canRun = useCanRun();
   // The revision is pinned when chosen: one published later changes nothing here.
   const pin = (t: RunTemplate) => ({ id: t.id, name: t.name, revision: t.latestRevision, description: t.description });
-  const [chosen, setChosen] = useState(() => pin(templates[0]));
+  const [chosen, setChosen] = useState(() => pin(templates.find((t) => t.id === first) ?? templates[0]));
   // Only those who may run may read what a template runs.
   const revision = useQuery({
     queryKey: ["run-template", chosen.id, chosen.revision],
@@ -66,7 +66,7 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
         </div>
       </div>
       <p className="small muted">
-        {chosen.description} Revision {chosen.revision}.
+        {chosen.description && `${chosen.description} · `}Revision {chosen.revision}
       </p>
     </>
   );
