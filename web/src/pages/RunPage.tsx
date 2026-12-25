@@ -202,7 +202,8 @@ function Follow({ initial }: { initial: Operation }) {
       </header>
       <ResultBar targets={operation.status.targets} />
       {!runActive(operation.status.state) && <FailureBanner targets={operation.status.targets} />}
-      {decision.error && (
+      {/* While it waits, the card below says it. */}
+      {decision.error && operation.status.state !== "PendingApproval" && (
         <p className="alert" role="alert">
           {decision.error.message}
         </p>

@@ -6,6 +6,7 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
+import { Refusal } from "./Refusal";
 
 type Vars = { id: string; decision: "approve" | "reject"; stage: number };
 export type RolloutDecision = UseMutationResult<Rollout, Error, Vars>;
@@ -109,6 +110,7 @@ export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decis
           />
         </>
       )}
+      <Refusal id={rollout.id} decision={decision} />
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
           {rollout.twoStages && stage === 1 ? "Approve canary" : "Approve rollout"}

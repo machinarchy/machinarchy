@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 func failing(name string, err error) cli.CommandBuilder {
@@ -52,6 +54,34 @@ func TestAPIErrorsShowWhyAndNext(t *testing.T) {
 	}
 	if got.code != clierr.ExitAuth {
 		t.Fatalf("exit = %d", got.code)
+	}
+}
+
+// An owner who must wait is told whom to ask and when, not to change the
+// credential (ADR-122).
+func TestOnePersonRefusalHints(t *testing.T) {
+	none := filepath.Join(t.TempDir(), "absent.yaml")
+	message := (&domain.OnePersonError{
+		Grants: []domain.MemberGrant{{GrantedByName: "anna", Username: "ben", GrantedAt: time.Date(2026, 12, 24, 9, 15, 0, 0, time.UTC)}},
+		From:   time.Date(2026, 12, 31, 9, 15, 0, 0, time.UTC),
+	}).Error()
+	for _, action := range []string{"approve run r-1", "approve rollout", "approve workflow run", "approve enforcement"} {
+		apiErr := &api.Error{Status: 403, Message: message, Fields: map[string]string{"code": "permission_denied"}}
+		options := testOptions(failing("approve", fmt.Errorf("%s: %w", action, apiErr)))
+		got := runWithEnv(t, nil, options, "--config", none, "approve")
+		for _, want := range []string{
+			"Error: " + action + ": API returned HTTP 403: " + message + "\n",
+			"anna set up ben on 2026-12-24", "you can from 2026-12-31 09:15 UTC",
+			"Why:   Accounts that one person set up in the last 7 days count as one person for an approval.\n",
+			"Next:  Ask another owner to approve it, or approve it yourself from the time above. Rejecting does not wait.\n",
+		} {
+			if !strings.Contains(got.stderr, want) {
+				t.Errorf("stderr is missing %q:\n%s", want, got.stderr)
+			}
+		}
+		if strings.Contains(got.stderr, "API tokens") || got.code != clierr.ExitAuth {
+			t.Errorf("exit = %d:\n%s", got.code, got.stderr)
+		}
 	}
 }
 

@@ -30,9 +30,9 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if op.Status.State != "PendingApproval" {
 		return clierr.Newf(clierr.ExitConflict, "machinarchy run "+short, "run %s is not waiting for approval (it is %s)", short, strings.ToLower(sanitize.Line(op.Status.State)))
 	}
-	verb, prompt := "Approved", "Approve it? The run starts as shown."
+	action, verb, prompt := "approve", "Approved", "Approve it? The run starts as shown."
 	if o.Reject {
-		verb, prompt = "Rejected", "Reject it? Nothing runs."
+		action, verb, prompt = "reject", "Rejected", "Reject it? Nothing runs."
 	}
 	if !f.Config().Quiet() {
 		showPending(f, op)
@@ -51,7 +51,7 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 		decided, err = client.ApproveOperation(ctx, id)
 	}
 	if err != nil {
-		return fmt.Errorf("%s run %s: %w", strings.ToLower(strings.TrimSuffix(verb, "ed")), short, err)
+		return fmt.Errorf("%s run %s: %w", action, short, err)
 	}
 	if f.Config().Quiet() {
 		shared.WriteLine(command.OutOrStdout(), decided.ID)

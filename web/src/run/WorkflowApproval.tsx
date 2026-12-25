@@ -6,6 +6,7 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
+import { Refusal } from "./Refusal";
 import { quote } from "./shared";
 
 type Vars = { id: string; decision: "approve" | "reject"; stepId: string };
@@ -131,6 +132,7 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
           ))}
         </>
       )}
+      <Refusal id={run.id} decision={decision} />
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
           Approve step

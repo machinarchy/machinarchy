@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A refused approval says why, next to the button (148.8)
+
+- **Web UI:** a refused decision is shown on the card it belongs to, above the buttons, for runs and applies, rollouts, workflow runs and enforcement, and on a run's page. It was one line at the top of the page. The text is the server's own, so an owner who must wait (ADR-122) reads who set up which account and from when it works; **Reject** stays usable. When the item has left the list, the page says it as before.
+- **CLI:** for this refusal, "Why" and "Next" name the 7 days and another owner; they sent the reader to API tokens and runtime configuration. A server message is now cut after 1000 characters, not 500, so the day at its end is kept. `run --approve` said "approv run" in its error.
+- **No change to the server.** An older server's answer is shown as it is.
+- **Docs:** web UI guide; the product vision says M1 is done and M2 was released in 0.54.0.
+- **Affects:** `web/src/run/`, `web/src/pages/Approvals.tsx`, `web/src/pages/RunPage.tsx`, `internal/cli/api/errors.go`, `internal/cli/commands/runs/runapproval.go`.
+- **Checks:** the new web and CLI tests failed first. Passed: all 330 web tests with two workers (a run with the default number, while an HA suite used the computer, had 9 time-outs in other files), `tsc`, `go test -race` on `internal/cli`, `go test ./internal`, docs tests, `go vet` and `golangci-lint` on `internal/cli`. In a browser against a real server, an owner who must wait tried a run, a workflow run and enforcement: dark at 1280 px, light at 390 px, no sideways scroll; rejecting the refused run worked. The CLI was tried the same way for a run and a workflow run. A rollout was checked by tests only. Not run: e2e, HA, PostgreSQL (no server change), an older server.
+
 ## 2026-12-25 — A new activation link starts the 7-day wait too
 
 - **Fixed (ADR-122 §1, owner's decision):** an owner who gives out a new activation link for a member who has not activated yet is recorded as having set up the account. Without this they could activate an account that somebody else added over a week ago, ask with it and approve as themselves at once. This closes the known gap of the entry below.
