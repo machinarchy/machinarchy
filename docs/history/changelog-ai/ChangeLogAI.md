@@ -2,6 +2,26 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A release is public only when its images are scanned and signed (145.21)
+
+- **Changed (release):** `release.yml` now builds, scans and signs the three images before Release Please makes the tag and the GitHub Release; before, they came minutes after it. Their version comes from the release pull request that `prepare` finds, not from the finished release. When all three are signed, the new job `tag-images` adds `X.Y.Z`, `X.Y`, `latest` and `main`. An image that cannot be built, scanned or signed leaves no release and moves no tag; "Re-run failed jobs" repeats the step.
+- **Changed:** a commit message with `[docker skip]` no longer leaves the images out of a release. In the title of a pull request it still skips the build in `template-docker.yml`, which no pull request job calls today.
+- **Changed:** `template-docker.yml` adds only the tag `sha-<commit>`, after the signature; `tag-images` finds the signed images by it. The label `org.opencontainers.image.version` holds the full version (`0.56.0`, it was `0.56`).
+- **Permissions:** the call of `release.yml` in `ci.yml` may now also write packages and security events; each job still asks only for what it needs. The job `docker-production-delivery` is gone.
+- **Known limits:** if only the Release Please job fails after the images are tagged, `latest` already points to the new version until it is run again. The notes and binaries are still uploaded about half a minute after the release is public.
+- **Affects:** `.github/workflows/ci.yml`, `release.yml`, `template-docker.yml`, `.github/WORKFLOWS.md`.
+- **Checks:** passed: actionlint; the tagging script taken from the workflow with a stand-in for `docker` (all images there, run twice, one missing, a bad digest, a pre-release); `prepare` with a stand-in for `gh`; the conditions of the release jobs for a failure in each of them; `go test ./docs/...`. **Not run:** `zizmor` (not installed, so `make lint-workflows` stops), tagging against a registry, a real release, a real failed scan.
+
+## 2026-12-25 — A pull request is stopped by a broken takeover and by falling test coverage (145.7)
+
+- **CI:** `ha` now runs on pull requests too, as one job with delivery from the database: a Control Manager is killed during a detached SSH run and during a burst of agent commands (`make test-ha-short`). All scenarios on all three engines still run after the merge. `coverage` runs on pull requests and fails below `COVERAGE_FLOOR` (46; CI measured 46.8 % on 0c7fcc8a). Both gate `ci-gate`; a pull request of documents or web UI files only skips both.
+- **CI:** the PostgreSQL and RabbitMQ service images are pinned by the digests the last run on `main` pulled. Dependabot does not read them; they are raised by hand.
+- **Fixed (test):** the scenario killed the Control Manager as soon as every target was `Running`, which is before the launch is recorded. On a busy computer four of six targets then ended `Interrupted/dispatch_lost`, as designed for a launch whose outcome is unknown. The test now waits until every host confirmed the launch.
+- **Time:** 3 to 5 minutes beside the race tests and `real-hosts`, which take longer, so a pull request should not end later.
+- **Known limit:** the HA harness still starts `postgres:16-alpine` and the RabbitMQ image by tag.
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`, `test/ha/`, `CONTRIBUTING.md`.
+- **Checks:** passed: `make test-ha-short` with the pinned agent (failed once before the test was fixed), the coverage step taken from the workflow with a total above and below the floor and with an empty profile, actionlint, `go vet` and `golangci-lint` on `test/ha`, `go test ./docs/...`. **Not run:** `zizmor` (not installed, so `make lint-workflows` stops), the NATS and RabbitMQ scenarios, the jobs on GitHub, a pull request that fails on purpose.
+
 ## 2026-12-25 — A refused approval says why, next to the button (148.8)
 
 - **Web UI:** a refused decision is shown on the card it belongs to, above the buttons, for runs and applies, rollouts, workflow runs and enforcement, and on a run's page. It was one line at the top of the page. The text is the server's own, so an owner who must wait (ADR-122) reads who set up which account and from when it works; **Reject** stays usable. When the item has left the list, the page says it as before.

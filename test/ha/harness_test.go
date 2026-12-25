@@ -467,8 +467,9 @@ type operation struct {
 				Output     string `json:"output"`
 			} `json:"result"`
 			Launch *struct {
-				Attempt int `json:"attempt"`
-				PID     int `json:"pid"`
+				Mode    string `json:"mode"` // empty until the host confirmed it
+				Attempt int    `json:"attempt"`
+				PID     int    `json:"pid"`
 			} `json:"launch"`
 		} `json:"targets"`
 	} `json:"status"`
