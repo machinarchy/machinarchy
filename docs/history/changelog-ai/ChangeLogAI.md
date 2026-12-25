@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The upgrade notes name the changed event of a run
+
+- **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.
+- **Affects:** `docs/operator/upgrade-notes.md`.
+- **Checks:** `go test ./docs/...` passed.
+
 ## 2026-12-25 — Lists of plans, rollouts, workflow runs and audit events walk an index (145.29)
 
 - **Changed (server):** these lists, the search for rollouts and workflow runs still at work, and the audit events of one target or one plan no longer read the whole history. A page starts at its cursor. The same rows come back in the same order.
