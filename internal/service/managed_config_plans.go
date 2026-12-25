@@ -218,6 +218,7 @@ func targetKeys(parsed *resource.ParsedConfiguration) (map[[2]string]string, err
 // planConflicts finds, per Host, the items another assignment matching it also
 // manages. A rule that cannot be resolved fails the plan: it is never taken as
 // matching nothing. A rule matching more than its maxTargets still conflicts.
+// The document of another assignment is read once, not for each plan.
 //
 //nolint:gocognit // predates the limit; split when next reworked
 func (s *ConfigPlanService) planConflicts(ctx context.Context, planned *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
@@ -237,11 +238,7 @@ func (s *ConfigPlanService) planConflicts(ctx context.Context, planned *resource
 			if other.ID == planned.ID {
 				continue
 			}
-			otherParsed, err := s.reader.parsedRevision(ctx, planned.WorkspaceID, other)
-			if err != nil {
-				return nil, err
-			}
-			theirs, err := targetKeys(otherParsed)
+			theirs, err := s.reader.assignedKeys(ctx, planned.WorkspaceID, other)
 			if err != nil {
 				return nil, err
 			}

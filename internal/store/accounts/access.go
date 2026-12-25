@@ -40,13 +40,15 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	}
 	var principal domain.Principal
 	var tokenRole, memberRole string
-	var scoped bool
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role, t.environment_scoped
+	var scoped, useDue bool
+	now := time.Now()
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role, t.environment_scoped,
+			(t.last_used_at IS NULL OR t.last_used_at < ?)
 		FROM api_tokens AS t
 		JOIN users AS u ON u.id = t.user_id
 		JOIN workspace_memberships AS m ON m.user_id = t.user_id AND m.workspace_id = t.workspace_id
-		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), tokenHash, sqldialect.Time(time.Now())).
-		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole, &scoped)
+		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), sqldialect.Time(now.Add(-apiTokenTouchInterval)), tokenHash, sqldialect.Time(now)).
+		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole, &scoped, &useDue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrAPITokenNotFound
 	}
@@ -64,24 +66,10 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 		}
 		principal.TokenEnvironments = scope
 	}
-	s.touchAPIToken(ctx, principal.APITokenID)
-	return &principal, nil
-}
-
-// apiTokenTouchInterval is the most often a token's last-used time is written.
-const apiTokenTouchInterval = time.Minute
-
-// touchAPIToken records that a token was just used, at most once per interval
-// (the comparison is in the database, so it holds across processes). A failure
-// is logged and ignored: the request is already authenticated.
-func (s *Store) touchAPIToken(ctx context.Context, id int) {
-	now := time.Now()
-	_, err := s.db.ExecContext(ctx, s.bind(`UPDATE api_tokens SET last_used_at = ?
-		WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)`),
-		sqldialect.Time(now), id, sqldialect.Time(now.Add(-apiTokenTouchInterval)))
-	if err != nil && s.logger != nil {
-		s.logger.Warn("record API token use", "token_id", id, "error", err)
+	if useDue {
+		s.touchAPIToken(ctx, principal.APITokenID, now)
 	}
+	return &principal, nil
 }
 
 // ListAPITokens lists a user's tokens in a workspace, newest first.
@@ -325,12 +313,15 @@ func scanAuditEvent(row interface{ Scan(...any) error }) (domain.StoredAuditEven
 	return stored, nil
 }
 
-// ListAuditEvents lists a workspace's events newest first.
-func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
-	filter, err := domain.NormalizeAuditFilter(filter)
-	if err != nil {
-		return nil, err
-	}
+// auditPlanExpr is the plan an event's details name, or NULL, written exactly as
+// in idx_audit_events_plan, so that a search reads the index and not the details.
+var auditPlanExpr = map[sqldialect.Dialect]string{
+	sqldialect.SQLite:     `json_extract(details, '$.plan_id')`,
+	sqldialect.PostgreSQL: `substring(details from '"plan_id":"([^"]*)"')`,
+}
+
+// AuditListQuery is the query of ListAuditEvents for a normalized filter.
+func AuditListQuery(dialect sqldialect.Dialect, workspaceID domain.WorkspaceID, filter domain.AuditFilter) (string, []any) {
 	query := `SELECT ` + auditColumns + ` FROM audit_events WHERE workspace_id = ?`
 	args := []any{workspaceID}
 	if filter.Action != "" {
@@ -346,16 +337,23 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.Workspac
 		args = append(args, filter.TargetID)
 	}
 	if filter.PlanID != "" {
-		// details is the JSON object this store wrote, so the pair is verbatim.
-		query += ` AND details LIKE ?`
-		args = append(args, `%"plan_id":"`+filter.PlanID+`"%`)
+		query += ` AND ` + auditPlanExpr[dialect] + ` = ?`
+		args = append(args, filter.PlanID)
 	}
 	if filter.BeforeID > 0 {
 		query += ` AND id < ?`
 		args = append(args, filter.BeforeID)
 	}
-	query += ` ORDER BY id DESC LIMIT ?`
-	args = append(args, filter.Limit)
+	return query + ` ORDER BY id DESC LIMIT ?`, append(args, filter.Limit)
+}
+
+// ListAuditEvents lists a workspace's events newest first.
+func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
+	filter, err := domain.NormalizeAuditFilter(filter)
+	if err != nil {
+		return nil, err
+	}
+	query, args := AuditListQuery(s.dialect, workspaceID, filter)
 	rows, err := s.db.QueryContext(ctx, s.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list audit events: %w", err)
@@ -372,53 +370,12 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.Workspac
 	return events, rows.Err()
 }
 
-// VerifyAuditChain walks a workspace's chain in pages of 1000.
+// VerifyAuditChain checks a workspace's whole chain in pages, without a lock.
 func (s *Store) VerifyAuditChain(ctx context.Context, workspaceID domain.WorkspaceID) (*domain.AuditVerification, error) {
-	checkpoint, err := s.latestAuditCheckpoint(ctx, s.db, workspaceID)
+	walk, err := s.walkAudit(ctx, workspaceID, 0)
 	if err != nil {
 		return nil, err
 	}
-	verifier := domain.NewAuditChainVerifier()
-	var after int64
-	if checkpoint != nil {
-		verifier = domain.NewAuditChainVerifierFrom(checkpoint.LastHash)
-		after = checkpoint.LastEventID
-	}
-	for {
-		done, err := s.verifyPage(ctx, s.db, workspaceID, &after, verifier)
-		if err != nil {
-			return nil, err
-		}
-		if done {
-			result := verifier.Result()
-			result.Checkpoint = checkpoint
-			return &result, nil
-		}
-	}
-}
-
-func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID domain.WorkspaceID, after *int64, verifier *domain.AuditChainVerifier) (bool, error) {
-	const pageSize = 1000
-	rows, err := q.QueryContext(ctx, s.bind(`SELECT `+auditColumns+` FROM audit_events
-		WHERE workspace_id = ? AND id > ? ORDER BY id LIMIT ?`), workspaceID, *after, pageSize)
-	if err != nil {
-		return false, fmt.Errorf("read audit events for verification: %w", err)
-	}
-	defer func() { sqldialect.CloseRows(rows, s.logger, "verify audit chain") }()
-	count := 0
-	for rows.Next() {
-		stored, err := scanAuditEvent(rows)
-		if err != nil {
-			return false, err
-		}
-		count++
-		*after = stored.ID
-		if !verifier.Add(stored) {
-			return true, nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("iterate audit events: %w", err)
-	}
-	return count < pageSize, nil
+	walk.result.Checkpoint = walk.checkpoint
+	return &walk.result, nil
 }

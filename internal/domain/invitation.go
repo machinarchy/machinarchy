@@ -37,6 +37,9 @@ var (
 	ErrMailNotConfigured = errors.New("email delivery is not configured")
 	// ErrMailFailed is returned when the invitation email could not be sent.
 	ErrMailFailed = errors.New("invitation email could not be sent")
+	// ErrMailUnconfirmed is returned when the mail server took the whole
+	// invitation email but its answer was lost. The invitation stays valid.
+	ErrMailUnconfirmed = errors.New("invitation email may have been sent")
 )
 
 // Invitation is a pending invitation. It never carries the token.
@@ -77,7 +80,8 @@ type InvitationStore interface {
 	AddMember(ctx context.Context, member NewMember) (*User, error)
 	// ReissueMemberLink replaces the activation token of a member who is still
 	// locked. It returns ErrUserNotFound for a non-member and ErrMemberActive
-	// when the account already has a password.
+	// when the account already has a password. createdBy is recorded as the
+	// member's granter (ADR-122).
 	ReissueMemberLink(ctx context.Context, workspaceID WorkspaceID, userID, createdBy int, tokenHash string, expiresAt time.Time) error
 	// CheckInvitation returns ErrInvitationInvalid for an unknown, expired or
 	// used invitation or activation token. It changes nothing: only

@@ -2,6 +2,7 @@
 
 **Status:** Accepted on the confirmed constraints and recommended defaults when Phase 7 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-124](ADR-124-only-the-control-manager-opens-ssh-credentials.md) (2026-12-25, not built yet): the data keys of some secrets are wrapped with a public key
 
 ## Context
 

@@ -563,7 +563,58 @@ test("a refused rollout decision is shown", async () => {
   mount();
   await waitFor(async () => expect(await rolloutButton("Approve rollout")).toBeEnabled());
   await userEvent.click(await rolloutButton("Approve rollout"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("ro-1: it waits for approval of stage 2, not 1");
+  expect(await (await rolloutCard()).findByRole("alert")).toHaveTextContent("it waits for approval of stage 2, not 1");
+});
+
+// The server's own words, which hold the reason and the day (ADR-122).
+const ONE_PERSON =
+  "you and the person who asked count as one person for now: maria set up ben on 2026-12-24. Another owner can approve this; you can from 2026-12-31 09:15 UTC";
+
+test.each([
+  ["run", "Approve run", `${RUN}/approve`, `${RUN}/reject`, () => {}, card],
+  ["rollout", "Approve rollout", `${RO}/approve`, `${RO}/reject`, () => rolling(), rolloutCard],
+  ["workflow run", "Approve step", `${WF_RUN}/approve`, `${WF_RUN}/reject`, () => workflow(), workflowCard],
+  ["enforcement", "Approve enforcement", "/api/v1/managed/config-assignments/a-1/approval", "", () => enforcement(assignment()), enforcementCard],
+])("a refused approval of a %s says why on its card, and Reject still works", async (_kind, approve, approval, rejection, arrange, find) => {
+  arrange();
+  replies[`POST ${approval}`] = { error: ONE_PERSON, code: "permission_denied" };
+  statuses[`POST ${approval}`] = 403;
+  mount();
+  const name = { name: approve };
+  await waitFor(async () => expect((await find()).getByRole("button", name)).toBeEnabled());
+  await userEvent.click((await find()).getByRole("button", name));
+  expect(await (await find()).findByRole("alert")).toHaveTextContent(ONE_PERSON);
+  // Said once, and not as a role that is too low.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.queryByText(/permission/i)).toBeNull();
+  if (!rejection) return;
+  await waitFor(async () => expect((await find()).getByRole("button", { name: "Reject" })).toBeEnabled());
+  await userEvent.click((await find()).getByRole("button", { name: "Reject" }));
+  expect(posted).toContain(rejection);
+  await waitFor(() => expect(screen.queryByText(ONE_PERSON)).toBeNull());
+});
+
+test("a refusal is said on the card it belongs to, not on another", async () => {
+  const row = (id: string) => ({ id, task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), targets: {} });
+  replies[LIST] = { items: [row("op-1"), row("op-2")] };
+  replies["/api/v1/managed/operations/op-2"] = { ...held(exec), id: "op-2" };
+  replies[`POST ${RUN}/approve`] = { error: ONE_PERSON };
+  statuses[`POST ${RUN}/approve`] = 403;
+  mount();
+  await userEvent.click(await button("Approve run"));
+  expect(await (await card()).findByRole("alert")).toHaveTextContent(ONE_PERSON);
+  expect(within(screen.getByRole("region", { name: "Run op-2" })).queryByRole("alert")).toBeNull();
+});
+
+test("the page of a held run says why its approval was refused, once", async () => {
+  replies[`POST ${RUN}/approve`] = { error: ONE_PERSON };
+  statuses[`POST ${RUN}/approve`] = 403;
+  vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
+  mount("/runs/op-1");
+  await userEvent.click(await screen.findByRole("button", { name: "Approve run" }));
+  expect(await within(screen.getByRole("region", { name: "Approval" })).findByText(ONE_PERSON)).toBeInTheDocument();
+  expect(screen.getAllByText(ONE_PERSON)).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
 });
 
 test("the owner who started a held run is told when no other owner can decide it", async () => {

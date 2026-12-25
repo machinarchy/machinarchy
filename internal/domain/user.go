@@ -54,13 +54,13 @@ type UserStore interface {
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByIdentifier(ctx context.Context, identifier string) (*User, error)
 	CreateUser(ctx context.Context, username, email, passwordHash string) (*User, error)
-	SaveUserResetToken(ctx context.Context, username, token string, expiresAt time.Time) error
-	UpdateUserPassword(ctx context.Context, userID int, newPasswordHash string) error
 	// UpdateWorkspaceMemberRole changes an existing membership's role. It returns
 	// ErrUserNotFound when the user is not a member of the workspace and
 	// ErrLastOwner, without changing anything, when it would remove the
-	// workspace's only owner. The check is atomic with the update.
-	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID WorkspaceID, userID int, role Role) error
+	// workspace's only owner. The check is atomic with the update. changedBy is
+	// the account that makes the change; when the role goes up it is recorded as
+	// the member's granter (ADR-122). 0 is nobody, for the server itself.
+	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID WorkspaceID, userID int, role Role, changedBy int) error
 	// RemoveWorkspaceMember deletes a membership; the member's API tokens go with
 	// it. It returns ErrUserNotFound when the user is not a member and
 	// ErrLastOwner, without changing anything, when it would remove the

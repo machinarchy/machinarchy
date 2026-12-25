@@ -118,7 +118,10 @@ func (s *invitationService) Invite(ctx context.Context, principal domain.Princip
 	}
 	if err := s.mailer.SendInvitation(ctx, email, domain.InvitationMail{
 		ServerURL: s.serverURL, Token: token, Role: request.Role, InvitedBy: principal.Username, ExpiresAt: invitation.ExpiresAt,
-	}); err != nil {
+	}); errors.Is(err, domain.ErrMailUnconfirmed) {
+		slog.Warn("invitation email may have been sent; the invitation stays", "invitation_id", invitation.ID, "error", err)
+		return nil, domain.ErrMailUnconfirmed
+	} else if err != nil {
 		// An invitation nobody received must not stay valid.
 		if revokeErr := s.store.RevokeInvitation(context.WithoutCancel(ctx), principal.WorkspaceID, invitation.ID); revokeErr != nil {
 			slog.Error("revoke undelivered invitation", "invitation_id", invitation.ID, "error", revokeErr)

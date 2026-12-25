@@ -24,6 +24,8 @@ type answeringExecutor struct {
 	lines    [][]byte
 	reply    agentv1.ExecReply
 	err      error
+	// away is how many requests the database keeps from being sent.
+	away int
 }
 
 func (*answeringExecutor) Ensure(context.Context, *resource.Host, *resource.AccessProfileRevision, string) (bool, error) {
@@ -34,6 +36,10 @@ func (a *answeringExecutor) Exec(_ context.Context, _ *resource.Host, _ *resourc
 	request agentv1.ExecRequest) (agentv1.ExecReply, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.away > 0 {
+		a.away--
+		return agentv1.ExecReply{}, errDatabaseAway
+	}
 	a.requests = append(a.requests, request)
 	return a.reply, a.err
 }
@@ -93,27 +99,29 @@ func TestPrivilegedTaskOverSSH(t *testing.T) {
 		class  resource.ErrorClass
 		record resource.RootExecutorState
 		sends  int
+		away   int
 	}
 	failed := resource.TargetFailed
 	for name, tc := range map[string]outcome{
-		"success":     {reply: exited(&zero), state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
-		"missing":     {reply: refused(agentv1.CodePrivilegedExecutorMissing), state: failed, class: "privileged_executor_missing", record: resource.RootExecutorMissing},
-		"denied":      {reply: refused(agentv1.CodePrivilegedExecutorDenied), state: failed, class: "privileged_executor_denied", record: resource.RootExecutorDenied},
-		"not allowed": {reply: refused(agentv1.CodeTaskNotAllowed), state: failed, class: "task_not_allowed_on_host", record: resource.RootExecutorPresent},
-		"forged":      {reply: refused("bad_signature"), state: failed, class: "bad_signature"},
-		"replayed":    {reply: refused("replayed"), state: failed, class: "replayed"},
-		"expired":     {reply: refused("expired"), state: failed, class: "expired"},
-		"exit status": {reply: exited(&one), state: failed, class: "execution_failed"},
-		"no reply":    {err: executor.ErrNoReply, state: resource.TargetInterrupted, class: "outcome_unknown"},
-		"lost link":   {err: hostaccess.ErrConnection, state: resource.TargetInterrupted, class: "outcome_unknown"},
-		"auth":        {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
-		"input":       {input: `{"path":"/etc/shadow"}`, state: failed, class: "invalid_input", sends: -1},
+		"success":       {reply: exited(&zero), state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"database away": {away: 2, reply: exited(&zero), state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"missing":       {reply: refused(agentv1.CodePrivilegedExecutorMissing), state: failed, class: "privileged_executor_missing", record: resource.RootExecutorMissing},
+		"denied":        {reply: refused(agentv1.CodePrivilegedExecutorDenied), state: failed, class: "privileged_executor_denied", record: resource.RootExecutorDenied},
+		"not allowed":   {reply: refused(agentv1.CodeTaskNotAllowed), state: failed, class: "task_not_allowed_on_host", record: resource.RootExecutorPresent},
+		"forged":        {reply: refused("bad_signature"), state: failed, class: "bad_signature"},
+		"replayed":      {reply: refused("replayed"), state: failed, class: "replayed"},
+		"expired":       {reply: refused("expired"), state: failed, class: "expired"},
+		"exit status":   {reply: exited(&one), state: failed, class: "execution_failed"},
+		"no reply":      {err: executor.ErrNoReply, state: resource.TargetInterrupted, class: "outcome_unknown"},
+		"lost link":     {err: hostaccess.ErrConnection, state: resource.TargetInterrupted, class: "outcome_unknown"},
+		"auth":          {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
+		"input":         {input: `{"path":"/etc/shadow"}`, state: failed, class: "invalid_input", sends: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newCapabilityEnv(t)
-			fake := &answeringExecutor{reply: tc.reply, err: tc.err}
-			e.executor = fake
+			fake := &answeringExecutor{reply: tc.reply, err: tc.err, away: tc.away}
+			e.executor, e.outage = fake, &outage{query: "host", left: tc.away}
 			profile, revision, err := resource.NewAccessProfile(1, "ssh", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
 				Username: "deploy", Authentication: resource.AuthenticationPassword, Enabled: true,
 				Credential: resource.SecretReference{ID: "secret-1", Version: 1}}, 1, time.Now())

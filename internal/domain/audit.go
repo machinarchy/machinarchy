@@ -369,13 +369,22 @@ type AuditPruneRequest struct {
 // range the server would remove, so nothing was removed.
 var ErrAuditArchiveMismatch = errors.New("the archive does not match the events to remove")
 
+// PrunedAuditRemover deletes what a prune left behind.
+type PrunedAuditRemover interface {
+	// RemovePrunedAuditEvents deletes up to limit events that a prune already
+	// removed from the chain, in any workspace, and returns how many. It decides
+	// nothing: events above their workspace's checkpoint stay.
+	RemovePrunedAuditEvents(ctx context.Context, limit int) (int, error)
+}
+
 // AuditStore reads audit events. Writing happens inside the stores' own
 // transactions so an event can never exist without its change, or the reverse.
 type AuditStore interface {
 	ListAuditEvents(ctx context.Context, workspaceID WorkspaceID, filter AuditFilter) ([]AuditEvent, error)
 	VerifyAuditChain(ctx context.Context, workspaceID WorkspaceID) (*AuditVerification, error)
 	// PruneAudit removes the events below req.BeforeID behind a checkpoint and
-	// records audit.pruned, all in one transaction. now bounds the age check.
+	// records audit.pruned with it. It then deletes them in parts; what a stop
+	// leaves is for PrunedAuditRemover. now bounds the age check.
 	PruneAudit(ctx context.Context, workspaceID WorkspaceID, req AuditPruneRequest, now time.Time) (*AuditCheckpoint, error)
 }
 
@@ -443,7 +452,6 @@ func NormalizeAuditFilter(filter AuditFilter) (AuditFilter, error) {
 	if len(filter.Action) > 64 {
 		return filter, fmt.Errorf("%w: action filter is too long", ErrInvalidInput)
 	}
-	// Stores match it with LIKE, so it may hold no wildcard or quote.
 	if filter.PlanID != "" && !auditPlanID.MatchString(filter.PlanID) {
 		return filter, fmt.Errorf("%w: invalid plan ID filter", ErrInvalidInput)
 	}

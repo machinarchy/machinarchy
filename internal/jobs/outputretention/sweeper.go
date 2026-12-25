@@ -31,6 +31,7 @@ type Sweeper struct {
 	every     time.Duration
 	swept     prometheus.Counter
 	failures  prometheus.Counter
+	panics    *telemetry.JobPanics
 }
 
 // New builds a Sweeper. retention must be positive; registerer and logger may be nil.
@@ -45,13 +46,22 @@ func New(expirer resource.OutputExpirer, retention time.Duration, registerer pro
 		swept: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "run_output_swept_total",
 			Help: "Run targets whose stored output was cleared by retention."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "run_output_sweep_failures_total",
-			Help: "Run output retention sweeps that failed."})}
+			Help: "Run output retention sweeps that failed."}),
+		panics: telemetry.NewJobPanics(registerer, logger, "output-retention")}
 	telemetry.MustRegister(registerer, s.swept, s.failures)
 	return s, nil
 }
 
 // Once runs one sweep, repeating while full batches come back.
 func (s *Sweeper) Once(ctx context.Context) error {
+	err := s.panics.Catch(ctx, s.sweep)
+	if err != nil {
+		s.failures.Inc()
+	}
+	return err
+}
+
+func (s *Sweeper) sweep(ctx context.Context) error {
 	cutoff := s.now().Add(-s.retention)
 	for {
 		result, err := s.expirer.ExpireOperationOutput(ctx, cutoff, batch)
@@ -60,7 +70,6 @@ func (s *Sweeper) Once(ctx context.Context) error {
 			s.logger.Info("run output expired", "operations", result.Operations, "targets", result.Targets)
 		}
 		if err != nil {
-			s.failures.Inc()
 			return err
 		}
 		if result.Examined < batch {

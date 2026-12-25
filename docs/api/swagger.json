@@ -7778,7 +7778,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Server-Sent Events: \"operation\" (the Operation, as GET returns it) on each change, \"output\" (a\nTargetOutput with the whole kept text of one stream; only for callers allowed to run) and \"done\" once\nthe operation is final. The stream ends within the request deadline; reconnect to go on.",
+                "description": "Server-Sent Events: \"operation\" (the Operation, as GET returns it but without output) on each change,\n\"output\" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and\n\"done\" once the operation is final. The stream ends within the request deadline; reconnect to go on. A\nreconnect with Last-Event-ID gets only the output that changed since.",
                 "produces": [
                     "text/event-stream"
                 ],
@@ -10701,7 +10701,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501.",
+                "description": "Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501. After a 502 with the code mail_unconfirmed the mail may have been sent and the invitation stays valid; after any other error there is no invitation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11835,7 +11835,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Workspace owner, human session only.",
+                "description": "Workspace owner, human session only. By name, retired secrets too. When there are more, the header X-Next-Cursor holds the cursor of the next page.",
                 "produces": [
                     "application/json"
                 ],
@@ -11843,6 +11843,20 @@
                     "Secrets"
                 ],
                 "summary": "List secret metadata (never values)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "X-Next-Cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11851,6 +11865,18 @@
                             "items": {
                                 "$ref": "#/definitions/secrets.Metadata"
                             }
+                        },
+                        "headers": {
+                            "X-Next-Cursor": {
+                                "type": "string",
+                                "description": "Cursor of the next page; absent on the last"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {

@@ -255,8 +255,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	metrics := prometheus.NewRegistry()
 	var listenAgentCommands func(context.Context, func(string))
 	if stores.Engine() == store.EnginePostgres {
+		listener := postgres.Config{PostgresURL: cfg.Database.URL, ConnectTimeout: cfg.Database.ConnectTimeout}
 		listenAgentCommands = func(ctx context.Context, wake func(string)) {
-			postgres.Listen(ctx, cfg.Database.URL, resources.AgentCommandChannel, wake, componentLogger("agent-delivery"))
+			listener.Listen(ctx, resources.AgentCommandChannel, wake, componentLogger("agent-delivery"))
 		}
 	}
 	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, agentSecrets, metrics, listenAgentCommands)
@@ -538,6 +539,7 @@ func (r *Runtime) managedResourceDeps() service.ManagedResourceDeps {
 		// Schedules, rollouts, workflow runs and enforce applies act for an actor
 		// rebuilt from storage.
 		Identities:    r.stores.Access,
+		MemberGrants:  r.stores.MemberGrants,
 		MemberRoles:   r.stores.Users,
 		AgentBindings: r.stores.Agents,
 	}

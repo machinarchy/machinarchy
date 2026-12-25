@@ -31,9 +31,12 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 		return nil, nil, fmt.Errorf("agent gateway signing key: %w", err)
 	}
 	publicKeys := keys.PublicKeys()
-	engine, err := newDelivery(cfg, stores.Operations, listen)
+	engine, err := newDelivery(cfg, stores.Operations, registry, listen)
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure agent command delivery: %w", err)
+	}
+	if counting, ok := engine.(interface{ RegisterMetrics(prometheus.Registerer) }); ok {
+		counting.RegisterMetrics(registry)
 	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
 		Delivery: engine, Commands: stores.Operations, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,

@@ -38,3 +38,8 @@
 - `verify` proves integrity only for the retained range plus its link to the checkpoint. It does not prove the pruned range was complete unless the archive is checked.
 - A new table and a trigger change need forward-only migrations for SQLite and PostgreSQL with contract tests on both (ADR-020), and negative tests: prune without archive, mismatched head, below-minimum cutoff, API token, other workspace, tampered checkpoint, and prune racing an append.
 - Implementation is the next step after approval and is L3 (security-sensitive, schema, API).
+
+## Implementation notes
+
+- **2026-12-25:** the prune no longer holds the audit lock while it reads and deletes, because audited work had to wait for all of it. It checks the range first, without a lock; the triggers keep the events as they were. One short transaction under the lock then writes the checkpoint and `audit.pruned`, and refuses if another prune ended meanwhile. The events are deleted after that, 1,000 at a time. This differs from item 4, where the checkpoint and the deletion were one transaction.
+- `verify` starts from the checkpoint, so it holds at every moment in between. If the deletion stops, the prune still counts as done, and the hourly clean-up of the Control Manager deletes the rest. It decides nothing itself: it deletes only events that a checkpoint covers, so nothing is pruned without an owner (item 2). Until then lists and exports still show those events, and the count of such an export does not match a new prune, which is refused.

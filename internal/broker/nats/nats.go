@@ -13,6 +13,7 @@ import (
 
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/broker"
@@ -30,6 +31,8 @@ type Config struct {
 	Options        []natsgo.Option
 	ConnectTimeout time.Duration
 	Logger         *slog.Logger
+	// Registerer receives the counter of given up messages; nil registers nothing.
+	Registerer prometheus.Registerer
 }
 
 // Broker is the NATS adapter.
@@ -38,6 +41,7 @@ type Broker struct {
 	logger    *slog.Logger
 	js        jetstream.JetStream
 	connected atomic.Bool
+	givenUp   prometheus.Counter
 }
 
 var _ broker.Broker = (*Broker)(nil)
@@ -53,7 +57,15 @@ func New(cfg Config) (*Broker, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway")}, nil
+	givenUp := prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_delivery",
+		Name: "broker_given_up_total", Help: "Commands the broker stopped offering after its maximum number of deliveries.",
+		ConstLabels: prometheus.Labels{"engine": "nats"}})
+	if cfg.Registerer != nil {
+		if err := cfg.Registerer.Register(givenUp); err != nil {
+			return nil, fmt.Errorf("register NATS metrics: %w", err)
+		}
+	}
+	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), givenUp: givenUp}, nil
 }
 
 // Ready reports whether the connection is up and the stream provisioned.
@@ -159,7 +171,17 @@ func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (
 			defer cancel()
 			return msg.DoubleAck(ctx)
 		}
-		return broker.Delivery{Payload: msg.Data(), Ack: settle(ack, "ack"), Nack: settle(msg.Nak, "nack")}, true, nil
+		// The relay does not publish the command again, so without this one it
+		// ends as expired.
+		nack := func() error {
+			if meta, err := msg.Metadata(); err == nil && meta.NumDelivered >= maxDeliver {
+				b.givenUp.Inc()
+				b.logger.Warn("NATS gave up on an agent command", "agent_id", agentID,
+					"command_id", msg.Headers().Get(jetstream.MsgIDHeader), "deliveries", meta.NumDelivered)
+			}
+			return msg.Nak()
+		}
+		return broker.Delivery{Payload: msg.Data(), Ack: settle(ack, "ack"), Nack: settle(nack, "nack")}, true, nil
 	}
 	return broker.Delivery{}, false, batch.Error()
 }

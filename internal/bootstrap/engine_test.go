@@ -83,8 +83,10 @@ func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adm
 		SessionSigningKey: prefix + "-operator-token-0123456789abcdef",
 		EncryptionSecret:  prefix + "-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:   10 * time.Second,
-		Database:          engineDatabase(t, engine),
-		BootstrapAdmin:    bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
+		// The authorization matrix sends hundreds of requests as one user.
+		HTTP:           bootconfig.HTTPConfig{RateLimitRPS: 100000, RateLimitBurst: 100000},
+		Database:       engineDatabase(t, engine),
+		BootstrapAdmin: bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

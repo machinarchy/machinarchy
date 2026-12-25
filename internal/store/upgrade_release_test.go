@@ -57,6 +57,13 @@ func TestUpgradeFromThePreviousRelease(t *testing.T) {
 			if err != nil || user.Email != "upgraded@example.test" || string(user.Role) != "owner" {
 				t.Fatalf("user after the upgrade = %+v, %v", user, err)
 			}
+			// Nobody is known to have set up the accounts from before (ADR-122 §6).
+			if grants, err := f.stores.MemberGrants.ListMemberGrants(ctx, 1, time.Time{}); err != nil || len(grants) != 0 {
+				t.Fatalf("member grants after the upgrade = %+v, %v; want none", grants, err)
+			}
+			if first, err := f.stores.MemberGrants.FirstAccountCreatedAt(ctx); err != nil || first.Format(time.RFC3339) != created {
+				t.Fatalf("first account after the upgrade = %s, %v; want %s", first, err, created)
+			}
 			host, err := f.stores.ResourceHosts.GetHost(ctx, 1, "0194a000-0000-7000-8000-000000000001")
 			if err != nil || host.Metadata.Name != "before-upgrade" {
 				t.Fatalf("host after the upgrade = %+v, %v", host, err)

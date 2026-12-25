@@ -3,6 +3,7 @@ package secrets
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -29,6 +30,16 @@ func NewProfileAuthorizer(reader ProfileBindingReader, workload WorkloadID) (*Pr
 	return &ProfileAuthorizer{reader: reader, workload: workload}, nil
 }
 
+// unauthorized is the refusal for a binding that could not be read (err) or does
+// not match (nil). A database that did not answer still refuses, but marks the
+// refusal as one that may pass.
+func unauthorized(err error) error {
+	if errors.Is(resource.NoAnswer(err), resource.ErrNoAnswer) {
+		return fmt.Errorf("%w: %w", ErrUnauthorized, resource.ErrNoAnswer)
+	}
+	return ErrUnauthorized
+}
+
 func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req ResolutionRequest) error {
 	if a == nil || ctx == nil || req.WorkloadID != a.workload || req.WorkspaceID <= 0 || req.Purpose != PurposeSSHCredential {
 		return ErrUnauthorized
@@ -43,15 +54,15 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 	}
 	profile, err := a.reader.GetAccessProfile(ctx, req.WorkspaceID, profileID)
 	if err != nil || profile.DeletedAt != nil {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	revision, err := a.reader.GetAccessProfileRevision(ctx, req.WorkspaceID, profileID, req.AccessProfileRevision)
 	if err != nil || !revision.Spec.Enabled || revision.Spec.Credential.ID != req.Ref.ID || revision.Spec.Credential.Version != req.Ref.Version {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	host, err := a.reader.GetHost(ctx, req.WorkspaceID, hostID)
 	if err != nil || host.Spec.Presence != resource.PresenceManaged {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	if host.Spec.AccessProfileID != profileID {
 		return a.authorizeElevation(ctx, req, profile, host)
@@ -69,7 +80,7 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 	}
 	currentRevision, err := a.reader.GetAccessProfileRevision(ctx, req.WorkspaceID, profileID, profile.CurrentRevision)
 	if err != nil || !currentRevision.Spec.Enabled {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	matches := func(target resource.OperationTargetSpec) bool {
 		return target.HostID == hostID && target.HostGeneration == host.Metadata.Generation &&
@@ -80,13 +91,13 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 	if targets, ok := a.reader.(resource.OperationTargetReader); ok {
 		state, target, err := targets.GetOperationTarget(ctx, req.WorkspaceID, operationID, hostID)
 		if err != nil || (&resource.Operation{Status: resource.OperationStatus{State: state}}).IsTerminal() || !matches(target) {
-			return ErrUnauthorized
+			return unauthorized(err)
 		}
 		return nil
 	}
 	operation, err := a.reader.GetOperation(ctx, req.WorkspaceID, operationID)
 	if err != nil || operation.IsTerminal() {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	for _, target := range operation.Spec.Targets {
 		if matches(target) {
@@ -109,11 +120,11 @@ func (a *ProfileAuthorizer) authorizeElevation(ctx context.Context, req Resoluti
 	}
 	current, err := a.reader.GetAccessProfileRevision(ctx, req.WorkspaceID, profile.ID, profile.CurrentRevision)
 	if err != nil || !current.Spec.Enabled {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	operation, err := a.reader.GetOperation(ctx, req.WorkspaceID, operationID)
 	if err != nil || operation.IsTerminal() || !operation.ApprovedBySecondPerson() {
-		return ErrUnauthorized
+		return unauthorized(err)
 	}
 	input, err := operation.Spec.Task.PrepareInput()
 	if err != nil || input.Profile != profile.ID {

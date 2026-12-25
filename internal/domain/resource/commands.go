@@ -21,6 +21,7 @@ type UpdateHostSpecCommand struct {
 }
 
 // UpdateHostMetadataCommand is the argument of HostRepository.UpdateHostMetadata.
+// Name must be the Host's own: a Host cannot be renamed.
 type UpdateHostMetadataCommand struct {
 	WorkspaceID      domain.WorkspaceID
 	ID               ID

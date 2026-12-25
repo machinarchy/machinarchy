@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -40,10 +41,23 @@ func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 	return &c, nil
 }
 
+// catalogStateColumns is catalogColumns without the signed catalog, which can
+// be large.
+var catalogStateColumns = strings.Replace(catalogColumns, ",envelope,", ",'',", 1)
+
 // GetConfigCatalog implements resource.ConfigCatalogRepository.
 func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
-	// #nosec G202 -- catalogColumns is a constant.
-	c, err := scanCatalog(s.db.QueryRowContext(ctx, s.bind(`SELECT `+catalogColumns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? AND host_id=?`),
+	return s.configCatalog(ctx, catalogColumns, workspaceID, assignmentID, hostID)
+}
+
+// GetConfigCatalogState implements resource.ConfigCatalogRepository.
+func (s *Store) GetConfigCatalogState(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
+	return s.configCatalog(ctx, catalogStateColumns, workspaceID, assignmentID, hostID)
+}
+
+func (s *Store) configCatalog(ctx context.Context, columns string, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
+	// #nosec G202 -- columns is one of the two constant lists above.
+	c, err := scanCatalog(s.db.QueryRowContext(ctx, s.bind(`SELECT `+columns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? AND host_id=?`),
 		workspaceID, string(assignmentID), string(hostID)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrConfigCatalogNotFound
@@ -56,8 +70,8 @@ func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID domain.Workspa
 
 // ListConfigCatalogs implements resource.ConfigCatalogRepository.
 func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigCatalog, error) {
-	// #nosec G202 -- catalogColumns is a constant.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+catalogColumns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? ORDER BY host_id`),
+	// #nosec G202 -- catalogStateColumns is a constant.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+catalogStateColumns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? ORDER BY host_id`),
 		workspaceID, string(assignmentID))
 	if err != nil {
 		return nil, fmt.Errorf("list config catalogs: %w", err)
@@ -276,11 +290,19 @@ func (s *Store) RecordConfigLocalRun(ctx context.Context, run *resource.ConfigLo
 	return stored, nil
 }
 
-// ListConfigLocalRuns implements resource.ConfigCatalogRepository.
-func (s *Store) ListConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigLocalRun, error) {
-	// #nosec G202 -- localRunColumns is a constant.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+localRunColumns+` FROM config_local_runs
-		WHERE workspace_id=? AND assignment_id=? ORDER BY host_id, completed_at DESC, operation_id DESC`), workspaceID, string(assignmentID))
+// LatestConfigLocalRunsQuery picks the newest run of each Host by the small
+// columns first and reads the items of those runs only.
+const LatestConfigLocalRunsQuery = `SELECT r.agent_id,r.operation_id,r.workspace_id,r.assignment_id,r.host_id,r.catalog_revision,r.status,r.code,
+		r.items,k.dropped,r.catalog_suspended,r.completed_at,r.received_at
+		FROM (SELECT agent_id,operation_id,CAST(SUM(dropped_results) OVER (PARTITION BY host_id) AS BIGINT) AS dropped,
+			ROW_NUMBER() OVER (PARTITION BY host_id ORDER BY completed_at DESC, operation_id DESC) AS place
+			FROM config_local_runs WHERE workspace_id=? AND assignment_id=?) k
+		JOIN config_local_runs r ON r.agent_id=k.agent_id AND r.operation_id=k.operation_id
+		WHERE k.place=1 ORDER BY r.host_id`
+
+// ListLatestConfigLocalRuns implements resource.ConfigCatalogRepository.
+func (s *Store) ListLatestConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigLocalRun, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(LatestConfigLocalRunsQuery), workspaceID, string(assignmentID))
 	if err != nil {
 		return nil, fmt.Errorf("list config local runs: %w", err)
 	}

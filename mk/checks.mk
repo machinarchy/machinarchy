@@ -2,8 +2,8 @@
 # Code quality, tests, coverage and security checks.
 # ============================================================================
 
-.PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
-.PHONY: test test-short test-race test-postgres test-ha test-soak test-ssh-reliability coverage coverage-html bench smoke fuzz
+.PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks test-alerts
+.PHONY: test test-short test-race test-postgres test-ha test-ha-short test-soak test-ssh-reliability coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
 .PHONY: verify verify-full ci build-cli-cross lint-workflows api-compat test-api-compat
 
@@ -67,6 +67,14 @@ test-hooks: ## Test the Git and Claude Code hooks and the scripts in scripts/dev
 test-api-compat: ## Test the API compatibility check (needs jq)
 	OASDIFF_VERSION=$(OASDIFF_VERSION) bash scripts/api/test-check-compat.sh
 
+# Pinned; raise by hand.
+PROMETHEUS_IMAGE ?= prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
+PROMTOOL = docker run --rm --network none -v "$(CURDIR)/deployments/prometheus:/rules:ro" --entrypoint promtool $(PROMETHEUS_IMAGE)
+
+test-alerts: ## Check and test the Prometheus rules with promtool (needs Docker)
+	$(PROMTOOL) check rules /rules/machinarchy.rules.yml
+	$(PROMTOOL) test rules /rules/machinarchy.rules_test.yml
+
 test: ## Run all Go tests
 	$(GO) test -count=1 ./...
 
@@ -94,6 +102,9 @@ test-ha: ## Run the multi-replica HA scenarios on HA_ENGINES (needs Docker and .
 		*) echo "Unknown HA engine '$$engine' (database, nats or rabbitmq)" >&2; exit 1 ;; \
 		esac; \
 	done
+
+test-ha-short: ## Run the HA scenario of a pull request: kill a Control Manager during a run (needs Docker and ../machinarchy-agent; 3 to 5 minutes)
+	MACHINARCHY_HA=1 $(GO) test -short -v -count=1 -timeout 15m ./test/ha/
 
 # Owner-run before releases that touch leases, dispatch, the gateway or brokers.
 # SOAK is the duration (at least 10m); not part of CI.

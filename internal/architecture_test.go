@@ -492,7 +492,6 @@ var complexFunctions = []string{
 	"internal/service/managed_workflow_status.go:workflowRunView",
 	"internal/service/managed_workflow_step.go:WorkflowStepService.advanceWorkflowRun",
 	"internal/service/managed_workflow_step.go:WorkflowStepService.recordWorkflowResults",
-	"internal/store/accounts/audit_prune.go:Store.PruneAudit",
 	"internal/store/migrator.go:Migrator.Up",
 	"internal/store/resources/configs/config_plans.go:Store.CreateConfigPlan",
 	"internal/store/resources/configs/config_rollouts.go:Store.CommitConfigRollout",
@@ -502,14 +501,12 @@ var complexFunctions = []string{
 	"internal/store/resources/configs/workflow_runs.go:Store.CreateWorkflowRun",
 	"internal/store/resources/hosts/host_relationships.go:Store.CreateHostRelationship",
 	"internal/store/resources/operations/capability.go:Store.StoreAgentResult",
-	"internal/store/resources/operations/operations.go:Store.GetOperation",
 	"internal/store/resources/operations/operations.go:Store.UpdateOperation",
 	"internal/store/resources/operations/operations.go:Store.validateOperationTargets",
 	"internal/store/resources/operations/outbox.go:Store.Claim",
 	"internal/store/resources/operations/rewrap.go:Store.RewrapOperationData",
 	"internal/testutil/sshtest/server.go:Server.session",
 	"internal/transport/grpc/server.go:Server.commands",
-	"internal/transport/http/middleware/ratelimit.go:RateLimiter.Middleware",
 }
 
 var nolintDirective = regexp.MustCompile(`^//\s*nolint\b(?::\s*([\w, -]+))?`)

@@ -201,7 +201,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOwner); err != nil {
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOwner, 0); err != nil {
 			t.Fatal(err)
 		}
 		second := domain.Principal{UserID: user.ID, WorkspaceID: user.WorkspaceID, Role: domain.RoleOwner}
@@ -211,7 +211,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 		if status := enforceStatus(t, f, current); status.State != resource.EnforcementActive {
 			t.Fatalf("status after the second approval = %+v", status)
 		}
-		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOperator); err != nil {
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOperator, 0); err != nil {
 			t.Fatal(err)
 		}
 		if status := enforceStatus(t, f, current); status.State != resource.EnforcementApprovalOutdated {

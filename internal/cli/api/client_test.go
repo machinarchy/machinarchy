@@ -118,7 +118,7 @@ func TestEveryRequestCarriesAuthenticationAndStandardHeaders(t *testing.T) {
 		switch {
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
-		case r.URL.Path == "/api/v1/environments":
+		case r.URL.Path == "/api/v1/environments", r.URL.Path == "/api/v1/secrets":
 			_, _ = w.Write([]byte("[]"))
 		default:
 			_, _ = w.Write([]byte("{}"))
@@ -1022,5 +1022,17 @@ func TestApprovalDecisionsArePostsToTheRunsApprovalPaths(t *testing.T) {
 	if len(requests) != 2 || requests[0].Method != http.MethodPost || requests[0].RequestURI != "/api/v1/managed/operations/o1/approve" ||
 		requests[1].Method != http.MethodPost || requests[1].RequestURI != "/api/v1/managed/operations/o1/reject" {
 		t.Fatalf("requests = %+v", requests)
+	}
+}
+
+// The day from which an owner may approve stands at the end of the longest
+// message (ADR-122), so it must not be cut off.
+func TestLongRefusalKeepsItsEnd(t *testing.T) {
+	name := strings.Repeat("n", 64)
+	link := name + " set up " + name + " on 2026-12-24, "
+	body := `{"error":"you and the person who asked count as one person for now: ` + strings.Repeat(link, 4) + `you can from 2026-12-31 09:15 UTC"}`
+	got := newError(&http.Response{StatusCode: http.StatusForbidden}, http.MethodPost, "/", []byte(body))
+	if !strings.HasSuffix(got.Message, "you can from 2026-12-31 09:15 UTC") {
+		t.Fatalf("message ends with %q", got.Message[len(got.Message)-40:])
 	}
 }

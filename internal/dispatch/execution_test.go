@@ -58,6 +58,8 @@ type env struct {
 	policy  domain.ExecutionPolicy
 	// rechecker, when set, receives the worker's Host recheck requests.
 	rechecker dispatch.HostRechecker
+	// outage, when set, stands in front of the Host reads.
+	outage *outage
 }
 
 func newEnv(t *testing.T) *env {

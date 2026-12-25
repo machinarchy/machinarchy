@@ -1,0 +1,423 @@
+# Tests of machinarchy.rules.yml; run them with `make test-alerts`.
+#
+# "healthy" is a busy server that raises nothing. Every other test adds one
+# problem to a quiet server and expects that alert, and no other.
+rule_files:
+  - machinarchy.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: healthy
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_http_requests_total{method="GET",route="/api/v1/managed/hosts",status="200",job="m",instance="a"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_requests_total{method="GET",route="/api/v1/managed/hosts",status="500",job="m",instance="a"}', values: '0 0 1x298'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts",job="m",instance="a",le="0.1"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts",job="m",instance="a",le="+Inf"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_count{method="GET",route="/api/v1/managed/hosts",job="m",instance="a"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts/events",job="m",instance="a",le="0.1"}', values: '0+0x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts/events",job="m",instance="a",le="10"}', values: '0+0x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts/events",job="m",instance="a",le="+Inf"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_count{method="GET",route="/api/v1/managed/hosts/events",job="m",instance="a"}', values: '0+60x300'}
+      - {series: 'machinarchy_oldest_queued_run_age_seconds{job="m",instance="a"}', values: '2x300'}
+      - {series: 'machinarchy_oldest_undelivered_event_age_seconds{job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_approvals_pending{job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_schedules_suspended{job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_hosts{state="healthy",job="m",instance="a"}', values: '40x300'}
+      - {series: 'machinarchy_hosts{state="key_changed",job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_hosts{state="unreachable",job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_controlmanager_queue_depth{controller="host",job="m",instance="a"}', values: '40x300'}
+      - {series: 'machinarchy_operationworker_panics_total{job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_operationworker_lost_targets_total{job="m",instance="a"}', values: '3x300'}
+      - {series: 'machinarchy_audit_anchor_lag_seconds{job="m",instance="a"}', values: '200x300'}
+      - {series: 'machinarchy_audit_anchor_failures_total{job="m",instance="a"}', values: '2x300'}
+      - {series: 'machinarchy_agent_delivery_oldest_seconds{engine="database",kind="command",job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_agent_delivery_undeliverable_total{engine="database",kind="command",job="m",instance="a"}', values: '1x300'}
+      - {series: 'go_goroutines{job="m",instance="a"}', values: '70x300'}
+      - {series: 'process_resident_memory_bytes{job="m",instance="a"}', values: '4e7x300'}
+      - {series: 'go_goroutines{job="other",instance="b"}', values: '10+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 200m
+        exp_samples: []
+      - expr: machinarchy:api_ready:bool
+        eval_time: 200m
+        exp_samples: [{labels: 'machinarchy:api_ready:bool', value: 1}]
+      - expr: machinarchy:runs_start_in_time:bool
+        eval_time: 200m
+        exp_samples: [{labels: 'machinarchy:runs_start_in_time:bool', value: 1}]
+      - expr: machinarchy:api_failed_requests:ratio_rate5m
+        eval_time: 200m
+        exp_samples: [{labels: 'machinarchy:api_failed_requests:ratio_rate5m', value: 0}]
+
+  - name: MachinarchyNotScraped
+    interval: 1m
+    input_series:
+      - {series: 'up{job="m",instance="a"}', values: '0x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples: [{labels: '{alertname="MachinarchyNotScraped"}', value: 1}]
+      - expr: machinarchy:api_ready:bool
+        eval_time: 10m
+        exp_samples: [{labels: 'machinarchy:api_ready:bool', value: 0}]
+
+  - name: MachinarchyNotReady
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{method="GET",route="/healthz/ready",status="503",job="m",instance="a"}', values: '0+4x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples: [{labels: '{alertname="MachinarchyNotReady"}', value: 1}]
+      - expr: machinarchy:api_ready:bool
+        eval_time: 10m
+        exp_samples: [{labels: 'machinarchy:api_ready:bool', value: 0}]
+
+  - name: MachinarchyRequestsFailing
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_http_requests_total{method="GET",route="/api/v1/managed/hosts",status="200",job="m",instance="a"}', values: '0+30x300'}
+      - {series: 'machinarchy_http_requests_total{method="POST",route="/api/v1/managed/operations",status="503",job="m",instance="a"}', values: '0+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 15m
+        exp_samples: [{labels: '{alertname="MachinarchyRequestsFailing"}', value: 1}]
+      - expr: machinarchy:api_failed_requests:ratio_rate5m
+        eval_time: 15m
+        exp_samples: [{labels: 'machinarchy:api_failed_requests:ratio_rate5m', value: 0.25}]
+
+  - name: MachinarchyReadsSlow
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts",job="m",instance="a",le="0.25"}', values: '0+0x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts",job="m",instance="a",le="0.5"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_bucket{method="GET",route="/api/v1/managed/hosts",job="m",instance="a",le="+Inf"}', values: '0+60x300'}
+      - {series: 'machinarchy_http_request_duration_seconds_count{method="GET",route="/api/v1/managed/hosts",job="m",instance="a"}', values: '0+60x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MachinarchyReadsSlow"}', value: 1}]
+
+  - name: MachinarchyRunsNotStarting
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_oldest_queued_run_age_seconds{job="m",instance="a"}', values: '0+60x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="MachinarchyRunsNotStarting"}', value: 1}]
+      - expr: machinarchy:runs_start_in_time:bool
+        eval_time: 20m
+        exp_samples: [{labels: 'machinarchy:runs_start_in_time:bool', value: 0}]
+
+  - name: MachinarchyEventsNotHandled
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_oldest_undelivered_event_age_seconds{job="m",instance="a"}', values: '0+60x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="MachinarchyEventsNotHandled"}', value: 1}]
+
+  - name: MachinarchySlotWaitLong
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="probe",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="probe",job="m",instance="a",le="60"}', values: '0+10x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="probe",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="60"}', values: '0+10x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MachinarchySlotWaitLong"}', value: 1}]
+
+  - name: MachinarchySlotWaitLong
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="60"}', values: '0+0x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="300"}', values: '0+10x300'}
+      - {series: 'machinarchy_dispatch_slot_wait_seconds_bucket{class="run",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MachinarchySlotWaitLong"}', value: 1}]
+
+  - name: MachinarchyQueueWaitLong
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="schedule",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="schedule",job="m",instance="a",le="60"}', values: '0+10x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="schedule",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="60"}', values: '0+10x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MachinarchyQueueWaitLong"}', value: 1}]
+
+  - name: MachinarchyQueueWaitLong
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="30"}', values: '0+0x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="60"}', values: '0+0x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="300"}', values: '0+10x300'}
+      - {series: 'machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host",job="m",instance="a",le="+Inf"}', values: '0+10x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="MachinarchyQueueWaitLong"}', value: 1}]
+
+  - name: MachinarchyQueueDeep
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_controlmanager_queue_depth{controller="host",job="m",instance="a"}', values: '1024x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 15m
+        exp_samples: [{labels: '{alertname="MachinarchyQueueDeep"}', value: 1}]
+
+  - name: MachinarchyApprovalsWaiting
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_approvals_pending{job="m",instance="a"}', values: '1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 70m
+        exp_samples: [{labels: '{alertname="MachinarchyApprovalsWaiting"}', value: 1}]
+
+  - name: MachinarchySchedulesSuspended
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_schedules_suspended{job="m",instance="a"}', values: '1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="MachinarchySchedulesSuspended"}', value: 1}]
+
+  - name: MachinarchyBacklogUnknown
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '0x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples: [{labels: '{alertname="MachinarchyBacklogUnknown"}', value: 1}]
+
+  - name: MachinarchyPanic
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_job_panics_total{exported_job="session-prune",job="m",instance="a"}', values: '0x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyPanic"}', value: 1}]
+
+  - name: MachinarchyPanic
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_operationworker_panics_total{job="m",instance="a"}', values: '0x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyPanic"}', value: 1}]
+
+  - name: MachinarchyPanic
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_gateway_grpc_panics_total{method="Connect",job="m",instance="a"}', values: '_x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyPanic"}', value: 1}]
+
+  - name: MachinarchyHostKeyChanged
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_hosts{state="key_changed",job="m",instance="a"}', values: '1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples: [{labels: '{alertname="MachinarchyHostKeyChanged"}', value: 1}]
+
+  - name: MachinarchyHostsUnreachable
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_hosts{state="unreachable",job="m",instance="a"}', values: '2x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="MachinarchyHostsUnreachable"}', value: 1}]
+
+  - name: MachinarchyTargetsLost
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_operationworker_lost_targets_total{job="m",instance="a"}', values: '0x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyTargetsLost"}', value: 1}]
+
+  - name: MachinarchyPollsUnreachable
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_operationworker_polls_total{outcome="unreachable",job="m",instance="a"}', values: '0+1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyPollsUnreachable"}', value: 1}]
+
+  - name: MachinarchyAgentCommandsLate
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_delivery_oldest_seconds{engine="database",kind="command",job="m",instance="a"}', values: '0+60x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentCommandsLate"}', value: 1}]
+
+  - name: MachinarchyAgentCommandGivenUp
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_delivery_undeliverable_total{engine="database",kind="command",job="m",instance="a"}', values: '_x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentCommandGivenUp"}', value: 1}]
+
+  - name: MachinarchyAgentMessagesInvalid
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_gateway_registrations_total{outcome="invalid",job="m",instance="a"}', values: '0+1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentMessagesInvalid"}', value: 1}]
+
+  - name: MachinarchyAgentMessagesInvalid
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_gateway_lease_renewals_total{outcome="invalid",job="m",instance="a"}', values: '0+1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentMessagesInvalid"}', value: 1}]
+
+  - name: MachinarchyAgentMessagesInvalid
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_gateway_results_total{status="invalid",job="m",instance="a"}', values: '0+1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentMessagesInvalid"}', value: 1}]
+
+  - name: MachinarchyAgentRenewalsFailing
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_agent_gateway_lease_renewals_total{outcome="error",job="m",instance="a"}', values: '0+1x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAgentRenewalsFailing"}', value: 1}]
+
+  - name: MachinarchyAuditAnchorLate
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_audit_anchor_lag_seconds{job="m",instance="a"}', values: '0+60x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{labels: '{alertname="MachinarchyAuditAnchorLate"}', value: 1}]
+
+  - name: MachinarchyAuditAnchorFailing
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'machinarchy_audit_anchor_failures_total{job="m",instance="a"}', values: '0x20 1x280'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="MachinarchyAuditAnchorFailing"}', value: 1}]
+
+  - name: MachinarchyGoroutinesRising
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'go_goroutines{job="m",instance="a"}', values: '70+2x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 95m
+        exp_samples: [{labels: '{alertname="MachinarchyGoroutinesRising"}', value: 1}]
+
+  - name: MachinarchyMemoryRising
+    interval: 1m
+    input_series:
+      - {series: 'machinarchy_backlog_collection_success{job="m",instance="a"}', values: '1x300'}
+      - {series: 'machinarchy_http_requests_total{job="m",instance="a",method="GET",route="/healthz/ready",status="200"}', values: '0+4x300'}
+      - {series: 'process_resident_memory_bytes{job="m",instance="a"}', values: '4e7+4e5x300'}
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 190m
+        exp_samples: [{labels: '{alertname="MachinarchyMemoryRising"}', value: 1}]

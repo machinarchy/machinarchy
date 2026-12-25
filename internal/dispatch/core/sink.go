@@ -278,11 +278,8 @@ func (s *Sink) Report(ctx context.Context, key resource.OperationKey, hostID res
 // storeTarget is one try of Report, limited in time when the lease is known.
 func (s *Sink) storeTarget(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int, state resource.TargetState,
 	result *resource.TargetResult) error {
-	if limit := leasekeep.TryTimeout(s.LeaseTTL); limit > 0 {
-		var done context.CancelFunc
-		ctx, done = context.WithTimeout(ctx, limit)
-		defer done()
-	}
+	ctx, done := s.tryContext(ctx)
+	defer done()
 	if attempt == 0 {
 		return s.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
 			WorkspaceID: key.WorkspaceID,

@@ -60,3 +60,20 @@ func TestCORSPreflightAllowsTheIdempotencyKeyHeader(t *testing.T) {
 		t.Errorf("allow-headers = %q; browsers would block Idempotency-Key", allowed)
 	}
 }
+
+// A browser hides response headers from a page on another origin unless they
+// are exposed.
+func TestCORSExposesTheHeadersAClientNeeds(t *testing.T) {
+	e := echo.New()
+	e.Use(middleware.CORS([]string{"https://console.example.test"}))
+	e.GET("/", func(c echo.Context) error { return c.NoContent(http.StatusTooManyRequests) })
+	for origin, want := range map[string]string{"https://console.example.test": "Retry-After,X-Request-Id,X-Next-Cursor", "https://evil.example.test": ""} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set(echo.HeaderOrigin, origin)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if got := rec.Header().Get(echo.HeaderAccessControlExposeHeaders); got != want {
+			t.Errorf("exposed to %s = %q, want %q", origin, got, want)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/broker"
@@ -19,6 +20,7 @@ type relayBroker struct {
 	mu        sync.Mutex
 	panics    int
 	refuse    string // agent whose publishes fail
+	blocked   string // agent whose publishes are never answered
 	published []string
 	payloads  []string
 	next      broker.Delivery
@@ -27,7 +29,11 @@ type relayBroker struct {
 
 func (b *relayBroker) Ready() bool { return true }
 
-func (b *relayBroker) Publish(_ context.Context, agentID, msgID string, payload []byte) error {
+func (b *relayBroker) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
+	if agentID == b.blocked {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.panics > 0 {
@@ -116,6 +122,24 @@ func TestRelayRetriesAFailedPublishAndKeepsOrder(t *testing.T) {
 	if !slices.Equal(b.published, []string{"cmd-b1", "cmd-a1", "cmd-a2"}) {
 		t.Fatalf("published after recovery %v", b.published)
 	}
+}
+
+// A broker that does not answer costs one time limit, and the row is tried
+// again later than now, not later than the start of the pass.
+func TestRelayDoesNotWaitForeverForTheBroker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, r := &relayBroker{blocked: "a"}, rows()
+		// Ends only when the relay sets no limit of its own.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		newEngine(t, b, r).tick(ctx)
+		if ctx.Err() != nil {
+			t.Fatal("the relay waited until the end of the process")
+		}
+		if !slices.Equal(b.published, []string{"cmd-b1"}) || !slices.Equal(r.retried, []string{"cmd-a1"}) {
+			t.Fatalf("published %v, retried %v", b.published, r.retried)
+		}
+	})
 }
 
 func TestRelaySurvivesAPanic(t *testing.T) {

@@ -42,7 +42,7 @@ func NewMetrics(registerer prometheus.Registerer) *Metrics {
 	m.RunningTargets = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "machinarchy", Subsystem: "operationworker",
 		Name: "running_targets", Help: "Detached targets running on hosts, as last listed by the poller."})
 	m.Polls = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "operationworker",
-		Name: "polls_total", Help: "Detached status polls, one per host session: ok or unreachable."}, []string{"outcome"})
+		Name: "polls_total", Help: "Detached status polls: ok or unreachable, one per host session, or unreadable, one per target whose stored state cannot be read."}, []string{"outcome"})
 	m.Lost = prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "operationworker",
 		Name: "lost_targets_total", Help: "Detached targets that ended Lost (outcome unknown)."})
 	m.PollDuration = prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: "machinarchy", Subsystem: "operationworker",

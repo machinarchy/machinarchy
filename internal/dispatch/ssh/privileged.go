@@ -19,9 +19,7 @@ import (
 // policy does not apply. It is sent once and never retried.
 
 // RunPrivileged runs one committed privileged target.
-func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
-	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
-	defer release()
+func (a *Adapter) RunPrivileged(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
 	callCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go a.sink.WatchCancellation(callCtx, key, cancel)
@@ -85,19 +83,20 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		if ctx.Err() != nil {
 			return "", nil, false
 		}
+		if state, result, stopped := waitEnded(err); stopped {
+			return state, result, false
+		}
 		if class := executorErrorClass(err); class != "" {
 			return ended(resource.TargetFailed, class)
 		}
 		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	}
-	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() error { return a.ensureExecutor(ctx, key, host, revision) })
+	if err != nil {
 		return notSent(err)
 	}
-	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-	callCtx, cancel := context.WithTimeout(ctx, timeout+replyGrace)
-	defer cancel()
-	masker, err := a.masker(callCtx, host, revision, op.ID)
+	masker, err := a.maskerWhenAnswered(ctx, key, op, host, revision)
 	if err != nil {
 		return notSent(err)
 	}
@@ -108,7 +107,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	bound := &core.TaskSecrets{Input: input}
 	if definition.ConfigItems {
 		var class resource.ErrorClass
-		if bound, class = a.bindSecrets(callCtx, d, host, revision); class != "" {
+		if bound, class = a.bindSecrets(ctx, d, host, revision); class != "" {
 			if ctx.Err() != nil {
 				return "", nil, false
 			}
@@ -118,28 +117,18 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	defer bound.Wipe()
 	values := resource.NewValuesMasker(bound.Values)
 	defer values.Wipe()
-	sent = true
-	reply, err := a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
-		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
-		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: bound.Input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}}, bound.Line)
+	reply, timedOut, err := a.sendPrivileged(ctx, key, d, host, revision, bound)
+	// ErrNoAnswer and an ended wait say that the request did not leave.
+	state, result, stopped := waitEnded(err)
+	sent = !stopped && !errors.Is(err, resource.ErrNoAnswer)
 	if ctx.Err() != nil {
-		return "", nil, true
+		return "", nil, sent
 	}
 	switch {
-	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return ended(resource.TargetTimedOut, resource.ErrorClassTimeout)
-	case err != nil && executorErrorClass(err) != "":
-		return ended(resource.TargetFailed, executorErrorClass(err))
-	case err != nil && refusedBeforeSending(err):
-		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
-		return ended(resource.TargetFailed, connectionErrorClass(err))
+	case stopped:
+		return state, result, false
 	case err != nil:
-		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
-		// An error about a reply could quote it.
-		if !errors.Is(err, resource.ErrExecutorNoReply) && bound.Line == nil {
-			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
-		}
-		return ended(resource.TargetInterrupted, resource.ErrorClassOutcomeUnknown)
+		return ended(a.privilegedFailure(ctx, key, hostID, err, timedOut, bound.Line != nil))
 	case reply.Refusal != nil:
 		code := []byte(reply.Refusal.Code)
 		values.Mask(code)
@@ -168,6 +157,50 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		return ended(state, class)
 	}
 	return state, &resource.TargetResult{Output: string(output), ErrorClass: class}, sent
+}
+
+// privilegedFailure is the outcome of a request that got no reply. secret says
+// that it carried secret values.
+func (a *Adapter) privilegedFailure(ctx context.Context, key resource.OperationKey, hostID resource.ID, err error, timedOut, secret bool) (
+	resource.TargetState, resource.ErrorClass) {
+	if timedOut {
+		return resource.TargetTimedOut, resource.ErrorClassTimeout
+	}
+	if class := executorErrorClass(err); class != "" {
+		return resource.TargetFailed, class
+	}
+	a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
+	if refusedBeforeSending(err) {
+		return resource.TargetFailed, connectionErrorClass(err)
+	}
+	// An error about a reply could quote it.
+	if !errors.Is(err, resource.ErrExecutorNoReply) && !secret {
+		a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
+	}
+	return resource.TargetInterrupted, resource.ErrorClassOutcomeUnknown
+}
+
+// sendPrivileged sends the request once. timedOut says its time limit passed.
+func (a *Adapter) sendPrivileged(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host,
+	revision *resource.AccessProfileRevision, bound *core.TaskSecrets) (reply agentv1.ExecReply, timedOut bool, err error) {
+	op := d.Operation
+	send := func() (err error) {
+		callCtx, cancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second+replyGrace)
+		defer cancel()
+		reply, err = a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+			OperationID: string(op.ID), TargetID: string(host.Metadata.ID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
+			Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: bound.Input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}}, bound.Line)
+		timedOut = errors.Is(callCtx.Err(), context.DeadlineExceeded)
+		return err
+	}
+	if bound.Line != nil {
+		// Secret values are not held while the database is away: whether this
+		// Host may still have them would not be known when it is back.
+		err = send()
+		return reply, timedOut, err
+	}
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, send)
+	return reply, timedOut, err
 }
 
 // refusedBeforeSending reports a connection failure that cannot have carried

@@ -297,7 +297,7 @@ func TestSecretWithDamagedStoredTimeIsAnError(t *testing.T) {
 	if _, err = f.repo.GetSecret(ctx, 1, meta.ID); err == nil {
 		t.Error("GetSecret read a damaged time")
 	}
-	if _, err = f.repo.ListSecrets(ctx, 1, 10); err == nil {
+	if _, _, err = f.repo.ListSecrets(ctx, 1, "", 10); err == nil {
 		t.Error("ListSecrets read a damaged time")
 	}
 	if _, err = f.repo.GetSecretVersion(ctx, ref); err == nil {

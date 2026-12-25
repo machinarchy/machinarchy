@@ -171,11 +171,11 @@ func (w *hostWork) operations(t *testing.T) []*resource.Operation {
 	return operations
 }
 
-// rename changes one Host.
-func (w *hostWork) rename(i int) error {
+// change writes one Host.
+func (w *hostWork) change(i int) error {
 	host := w.hosts[i].Metadata
 	return w.f.stores.ResourceHosts.UpdateHostMetadata(context.Background(), resource.UpdateHostMetadataCommand{WorkspaceID: w.ws, ID: host.ID,
-		ExpectedRevision: host.Revision, Name: host.Name + "-renamed", Now: time.Now()})
+		ExpectedRevision: host.Revision, Name: host.Name, Labels: map[string]string{"changed": "yes"}, Now: time.Now()})
 }
 
 func (w *hostWork) deleteHost(i int) error {
@@ -211,7 +211,7 @@ func besideHostChange(prepare func(*testing.T, *hostWork, []*resource.Operation)
 		w := newHostWork(t, f)
 		operations := w.operations(t)
 		write, actions := prepare(t, w, operations)
-		written, changed := f.collide(t, w.ws, func() error { return write(context.Background()) }, func() error { return w.rename(1) })
+		written, changed := f.collide(t, w.ws, func() error { return write(context.Background()) }, func() error { return w.change(1) })
 		if written != nil || changed != nil {
 			t.Fatalf("write = %v, change of its Host = %v", written, changed)
 		}

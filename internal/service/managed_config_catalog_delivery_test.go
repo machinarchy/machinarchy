@@ -328,10 +328,31 @@ func localRun(t *testing.T, f *managedFixture, catalog resource.ConfigCatalog, o
 	}
 }
 
+// localRuns reads the kept runs of the assignment, newest first.
 func localRuns(t *testing.T, f *managedFixture, assignment *resource.ConfigAssignment) []resource.ConfigLocalRun {
 	t.Helper()
-	runs, err := f.service.ConfigCatalogService.catalogs.ListConfigLocalRuns(context.Background(), assignment.WorkspaceID, assignment.ID)
+	// The assignment ID is one the store made, so it needs no binding.
+	rows, err := f.stores.DB.QueryContext(context.Background(), `SELECT operation_id,host_id,catalog_suspended,items FROM config_local_runs
+		WHERE assignment_id='`+string(assignment.ID)+`' ORDER BY completed_at DESC, operation_id DESC`)
 	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var runs []resource.ConfigLocalRun
+	for rows.Next() {
+		var run resource.ConfigLocalRun
+		var suspended int
+		var items []byte
+		if err := rows.Scan(&run.OperationID, &run.HostID, &suspended, &items); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(items, &run.Items); err != nil {
+			t.Fatal(err)
+		}
+		run.CatalogSuspended = suspended != 0
+		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	return runs
@@ -424,7 +445,11 @@ func TestExpiredCatalogIsNeverSent(t *testing.T) {
 		assignment := localAssignment(t, f, nil)
 		now := time.Now().UTC().Truncate(time.Second)
 		syncAt(t, f, assignment, now)
-		first := catalogsOf(t, f, assignment)[0]
+		first, err := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(context.Background(), assignment.WorkspaceID, assignment.ID,
+			catalogsOf(t, f, assignment)[0].HostID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		reconnect := first.ExpiresAt.Add(time.Hour)
 		if stale := queued(t, f, reconnect); len(stale) != 0 {
 			t.Fatalf("expired commands are still due: %+v", stale)
@@ -438,7 +463,7 @@ func TestExpiredCatalogIsNeverSent(t *testing.T) {
 		if sent.Revision != 2 || sent.ValidateAt("agent-1", string(first.HostID), reconnect) != nil {
 			t.Fatalf("sent = %+v", sent)
 		}
-		expired := openCatalog(t, key, &first)
+		expired := openCatalog(t, key, first)
 		if err := expired.ValidateAt("agent-1", string(first.HostID), reconnect); err == nil {
 			t.Fatal("the first catalog is still valid")
 		}
@@ -462,4 +487,58 @@ func TestExpiredCatalogNeedsNoRemoval(t *testing.T) {
 	if got := queued(t, f, later.Add(time.Second)); len(got) != 0 {
 		t.Fatalf("commands = %+v", got)
 	}
+}
+
+// signedReads counts the signed catalogs read from the store.
+type signedReads struct {
+	resource.ConfigCatalogRepository
+	n int
+}
+
+func (r *signedReads) GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
+	c, err := r.ConfigCatalogRepository.GetConfigCatalog(ctx, workspaceID, assignmentID, hostID)
+	if c != nil && len(c.Envelope) > 0 {
+		r.n++
+	}
+	return c, err
+}
+
+func (r *signedReads) ListConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigCatalog, error) {
+	list, err := r.ConfigCatalogRepository.ListConfigCatalogs(ctx, workspaceID, assignmentID)
+	for i := range list {
+		if len(list[i].Envelope) > 0 {
+			r.n++
+		}
+	}
+	return list, err
+}
+
+// A signed catalog is large, so it is read only to be sent again (145.34).
+func TestSignedCatalogIsReadOnlyToSendIt(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		key := catalogFixture(t, f, 1)
+		assignment := localAssignment(t, f, nil)
+		reads := &signedReads{ConfigCatalogRepository: f.service.ConfigCatalogService.catalogs}
+		setDependency(t, f.service, "catalogs", reads)
+		now := time.Now().UTC().Truncate(time.Second)
+		syncAt(t, f, assignment, now)
+		syncAt(t, f, assignment, now.Add(time.Minute))
+		if _, err := f.service.GetConfigAssignmentDrift(context.Background(), f.operator, string(assignment.ID)); err != nil {
+			t.Fatal(err)
+		}
+		if reads.n != 0 {
+			t.Fatalf("read %d signed catalogs without sending one", reads.n)
+		}
+		// The install never reached the agent: the same catalog is sent again.
+		again := now.Add(6 * time.Minute)
+		syncAt(t, f, assignment, again)
+		commands := queued(t, f, again)
+		if len(commands) != 1 || reads.n != 1 {
+			t.Fatalf("sent %d, read %d signed catalogs", len(commands), reads.n)
+		}
+		if sent := openCatalog(t, key, &resource.ConfigCatalog{Envelope: commands[0].Input}); sent.Revision != 1 || !sent.IssuedAt.Equal(now) {
+			t.Fatalf("sent = %+v", sent)
+		}
+	})
 }

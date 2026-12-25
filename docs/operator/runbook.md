@@ -17,6 +17,38 @@ grep '"request_id":"THE-ID"' api.log
 Without an ID the failure did not come with one: the server did not answer, or
 something in front of it answered instead.
 
+## Alerts
+
+The alerts of the [Prometheus rules](observability.md#alerts), and where to go on.
+
+| Alert | What it means | Do this first |
+|---|---|---|
+| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR`, firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
+| `MachinarchyNotReady` | A process answers "not ready" for 5 minutes. | [Readiness is failing](#readiness-is-failing) |
+| `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx. | [The API answers 500](#the-api-answers-500) |
+| `MachinarchyReadsSlow` | A list or page takes over 250 ms (p95) for 10 minutes. | [The API is slow](#the-api-is-slow) |
+| `MachinarchyRunsNotStarting` | A run has waited over 10 minutes. | [Operations stay Queued](#operations-stay-queued) |
+| `MachinarchyEventsNotHandled` | No Control Manager handles changes. | Is one running and ready? Then as in [Operations stay Queued](#operations-stay-queued). |
+| `MachinarchySlotWaitLong` | All slots of a kind of work are busy. | [Dispatcher classes](observability.md#dispatcher-classes) names the setting. |
+| `MachinarchyQueueWaitLong` | A controller is slower than the changes. | [Controller queues](observability.md#controller-queues) names the setting. |
+| `MachinarchyQueueDeep` | Over 1000 changes wait for a controller. | [Controller queues](observability.md#controller-queues). Normal for minutes after a start with a large fleet. |
+| `MachinarchyApprovalsWaiting` | A run has waited an hour for an approval. | Ask somebody who may approve to look at the run. |
+| `MachinarchySchedulesSuspended` | A schedule does not run any more. | Open the schedule: it says why it was suspended. Fix that, then enable it. |
+| `MachinarchyBacklogUnknown` | A process cannot count in the database what waits. The alerts on runs, events, approvals and hosts are blind. | [Readiness is failing](#readiness-is-failing), part "database". |
+| `MachinarchyPanic` | A bug. The one call, run or pass failed; the process goes on. | Look for `panicked` in the log. File it with the stack. |
+| `MachinarchyHostKeyChanged` | A host shows an SSH key that is not trusted. | [Hosts never become Ready](#hosts-never-become-ready), part `HostKeyChanged`. Somebody may be in the middle. |
+| `MachinarchyHostsUnreachable` | Hosts have not answered for 15 minutes. | [Hosts never become Ready](#hosts-never-become-ready) |
+| `MachinarchyTargetsLost` | Nobody knows how a command on a host ended. | [A detached target is Lost](#a-detached-target-is-lost). Check the host before running it again. |
+| `MachinarchyPollsUnreachable` | Hosts with running commands have not answered for 15 minutes. | The network to these hosts; later their targets end [Lost](#a-detached-target-is-lost). |
+| `MachinarchyAgentCommandsLate` | A connected agent has not taken its commands for 150 seconds. | [Agent commands are not delivered](#agent-commands-are-not-delivered) |
+| `MachinarchyAgentCommandGivenUp` | A command was sent 5 times without an answer. | [Agent commands are not delivered](#agent-commands-are-not-delivered) |
+| `MachinarchyAgentMessagesInvalid` | Messages with a wrong signature or form: an agent set up wrongly, or a forgery. | [Agents](#agents) |
+| `MachinarchyAgentRenewalsFailing` | The database does not answer when agents renew. They try again; after the lease they count as gone. | [Readiness is failing](#readiness-is-failing), part "database". |
+| `MachinarchyAuditAnchorLate` | The newest audit events are not in the outside storage. | [Audit anchors fail](#audit-anchors-fail) |
+| `MachinarchyAuditAnchorFailing` | Writing an anchor failed. | [Audit anchors fail](#audit-anchors-fail) |
+| `MachinarchyGoroutinesRising` | A leak, perhaps. | [Take a dump and a profile](observability.md#leak-alerts-and-the-soak) before a restart. |
+| `MachinarchyMemoryRising` | A leak, perhaps. | [Take a dump and a profile](observability.md#leak-alerts-and-the-soak) before a restart. |
+
 ## The process exits at startup
 
 | Log message contains | Cause | Fix |
@@ -65,6 +97,18 @@ API log by its `request_id` field; the entry with level `ERROR` has the cause.
 `http request panicked` is a bug: only that request failed, and the log has
 the stack under `stack`. File it with the log.
 
+## The API is slow
+
+`machinarchy:api_read_seconds:p95_10m` names the route.
+
+1. One route only: a long list. Ask for smaller pages (`limit`).
+2. Every route: the database. `machinarchy_db_connection_waits_total` rising
+   means that requests wait for a connection
+   (`MACHINARCHY_DATABASE_MAX_OPEN_CONNS`); otherwise look at the load and the
+   slow queries of PostgreSQL, or at the disk under the SQLite file.
+3. Compare with the CPU of the process. When it is busy, take a
+   [profile](observability.md#profiling).
+
 ## Operations end Interrupted
 
 - Reason `worker_stopped`: the process stopped while a command ran. The
@@ -86,6 +130,7 @@ before running the command again.
 |---|---|
 | `supervisor_lost` | The host rebooted, the OOM killer took the supervisor, or someone stopped its unit (`machinarchy-OPERATION-HOST`) |
 | `unreachable` / `unreachable_during_cancel` | The controller could not reach the host past the deadline plus 5 minutes, or for 5 minutes after a cancel. Check `polls_total{outcome="unreachable"}` and the host's `Ready` condition. A Host whose spec changed during the run (endpoint, trusted keys) also ends here |
+| `outcome_unknown` | What the controller stored of the run could not be decrypted or decoded, so it ended at its deadline plus 5 minutes. The log says `detached run cannot be read` with the run and the host, and `polls_total{outcome="unreadable"}` counts it. Check that no encryption key was removed too early |
 | `state_missing` | The target's directory under the state root was removed |
 
 For a detached target that failed to start:
@@ -111,7 +156,7 @@ was started unless stated.
 | `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
 | `executor_no_reply` | (`system.facts`) the session ended without a reply |
 | `facts_collection_failed` | The executor ran but could not collect facts |
-| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved` |
+| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved`. Also when the database was away for more than a minute while the run started: the server log then says `the database did not answer` |
 | `authentication_failed`, `connection_refused`, `host_key_rejected`, `target_not_allowed` | A command run was refused at the connection; these have their own class before and during the launch. Nothing ran |
 | `remote_execution_failed` | A command run lost its session during the launch, with a timeout or other error. The command may or may not have run |
 
@@ -456,4 +501,18 @@ Follow [backup and restore](maintenance.md#backup-and-restore). Quick symptoms:
 means a stored event was changed or removed: preserve the database for
 investigation and compare with the last recorded `headHash`.
 
-To shrink the trail, an owner runs `machinarchy audit export --output FILE`, keeps the file, then `machinarchy audit prune --before-id N --archive FILE --confirm N` (ADR-061). Nothing is pruned automatically, events younger than 30 days are never removed, and the server cannot restore pruned events. `verify` after a prune reports the checkpoint it started from; record that hash with the archive. After restoring a database backup, an archive made after the backup is the only record of events pruned since.
+To shrink the trail, an owner runs `machinarchy audit export --output FILE`, keeps the file, then `machinarchy audit prune --before-id N --archive FILE --confirm N` (ADR-061). Nothing is pruned automatically, events younger than 30 days are never removed, and the server cannot restore pruned events. `verify` after a prune reports the checkpoint it started from; record that hash with the archive. The server goes on working during a prune. If it stops while it deletes, the prune still counts and the chain verifies; the Control Manager deletes the rest within an hour. Until then an export still holds those events, so make the archive for a next prune after that. After restoring a database backup, an archive made after the backup is the only record of events pruned since.
+
+### Audit anchors fail
+
+`machinarchy_audit_anchor_failures_total` counts every failed try,
+`_audit_anchor_refused_total` those that the sink refused for good. Audited work
+goes on, but with `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` no `audit prune`.
+
+- **Refused** (4xx): check the address, the token and what the sink accepts. The
+  next try is 5 minutes later.
+- **Failed otherwise**: the sink does not answer or answers 5xx, the file cannot
+  be written, or the database did not answer. The log has the `error`.
+- Nothing is lost: the next anchor covers all events until then. Afterwards, run
+  `machinarchy audit verify --anchors FILE`
+  ([audit anchors](observability.md#audit-anchors)).

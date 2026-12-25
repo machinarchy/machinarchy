@@ -165,13 +165,28 @@ func (s *Store) GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, i
 	}
 	return m, nil
 }
-func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, limit int) ([]domainsecrets.Metadata, error) {
-	if limit < 1 || limit > 200 {
-		limit = 100
+
+// ListSecrets implements secrets.Repository.
+func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, after string, limit int) ([]domainsecrets.Metadata, string, error) {
+	if limit < 1 || limit > domainsecrets.MaxListLimit {
+		return nil, "", domainsecrets.ErrInvalid
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata WHERE workspace_id=? ORDER BY name LIMIT ?`), workspaceID, limit)
+	query, args := `SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata WHERE workspace_id=?`, []any{workspaceID}
+	if after != "" {
+		// An unknown cursor would otherwise look like the end of the list.
+		var name string
+		err := s.db.QueryRowContext(ctx, s.bind(`SELECT name FROM secret_metadata WHERE id=? AND workspace_id=?`), after, workspaceID).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, "", domainsecrets.ErrInvalid
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("read secret cursor: %w", err)
+		}
+		query, args = query+` AND name>?`, append(args, name)
+	}
+	rows, err := s.db.QueryContext(ctx, s.bind(query+` ORDER BY name LIMIT ?`), append(args, limit+1)...)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { sqldialect.CloseRows(rows, s.logger, "query list secrets") }()
 	out := []domainsecrets.Metadata{}
@@ -180,14 +195,20 @@ func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID,
 		var created, updated string
 		var retired sql.NullString
 		if err = rows.Scan(&m.ID, &m.Name, &m.Description, &m.Purpose, &m.CurrentVersion, &created, &updated, &retired); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if err = metadataTimes(&m, created, updated, retired); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, "", err
+	}
+	if len(out) > limit {
+		return out[:limit], out[limit-1].ID, nil
+	}
+	return out, "", nil
 }
 func (s *Store) GetSecretVersion(ctx context.Context, ref domainsecrets.Ref) (domainsecrets.StoredVersion, error) {
 	var v domainsecrets.StoredVersion

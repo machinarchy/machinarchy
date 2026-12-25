@@ -165,6 +165,13 @@ func ValidRole(role Role) bool {
 	return role == RoleOwner || role == RoleOperator || role == RoleReader
 }
 
+// RoleRaised reports whether a change from one workspace role to another gives
+// more rights: reader, then operator, then owner.
+func RoleRaised(from, to Role) bool {
+	rank := map[Role]int{RoleReader: 1, RoleOperator: 2, RoleOwner: 3}
+	return rank[to] > rank[from]
+}
+
 // EffectiveRole returns the less privileged of a credential role and current
 // membership role so a token cannot outlive a membership downgrade.
 func EffectiveRole(credential, membership Role) Role {

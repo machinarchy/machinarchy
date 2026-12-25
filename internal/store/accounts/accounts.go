@@ -24,6 +24,8 @@ type Store struct {
 	db      *sql.DB
 	dialect sqldialect.Dialect
 	logger  *slog.Logger
+
+	tokenUses tokenUses
 }
 
 var (
@@ -158,7 +160,8 @@ func (s *Store) createUser(ctx context.Context, username, email, passwordHash st
 
 // UpdateWorkspaceMemberRole changes a member's role. Demoting the last owner
 // fails with domain.ErrLastOwner; the check and the update are one statement.
-func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
+// Raising a role records changedBy as the granter (ADR-122).
+func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role, changedBy int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin member role transaction: %w", err)
@@ -191,6 +194,11 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 	}
 	if err := sqldialect.RowsAffected(result, domain.ErrLastOwner); err != nil {
 		return err
+	}
+	if domain.RoleRaised(domain.Role(previous), role) {
+		if err := s.recordGrant(ctx, tx, workspaceID, userID, changedBy, time.Now()); err != nil {
+			return err
+		}
 	}
 	if previous != string(role) {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{
@@ -311,24 +319,4 @@ func (s *Store) CountWorkspaceOwners(ctx context.Context, workspaceID domain.Wor
 		return 0, fmt.Errorf("count workspace owners: %w", err)
 	}
 	return count, nil
-}
-
-// SaveUserResetToken stores a password reset token.
-func (s *Store) SaveUserResetToken(ctx context.Context, username, token string, expiresAt time.Time) error {
-	result, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE lower(username) = lower(?)`),
-		token, sqldialect.Time(expiresAt), strings.TrimSpace(username))
-	if err != nil {
-		return fmt.Errorf("save password reset token: %w", err)
-	}
-	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
-}
-
-// UpdateUserPassword replaces a password hash and clears any reset token.
-func (s *Store) UpdateUserPassword(ctx context.Context, userID int, passwordHash string) error {
-	result, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?`),
-		passwordHash, userID)
-	if err != nil {
-		return fmt.Errorf("update password for user %d: %w", userID, err)
-	}
-	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
 }

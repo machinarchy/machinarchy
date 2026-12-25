@@ -10139,9 +10139,10 @@ paths:
   /api/v1/managed/operations/{id}/events:
     get:
       description: |-
-        Server-Sent Events: "operation" (the Operation, as GET returns it) on each change, "output" (a
-        TargetOutput with the whole kept text of one stream; only for callers allowed to run) and "done" once
-        the operation is final. The stream ends within the request deadline; reconnect to go on.
+        Server-Sent Events: "operation" (the Operation, as GET returns it but without output) on each change,
+        "output" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and
+        "done" once the operation is final. The stream ends within the request deadline; reconnect to go on. A
+        reconnect with Last-Event-ID gets only the output that changed since.
       parameters:
       - description: Operation ID
         in: path
@@ -12428,7 +12429,9 @@ paths:
         that expires after 8 hours. The role must be operator or reader. The answer
         is the same when the address already has an account (nothing is sent), so
         it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*);
-        without them it answers 501.
+        without them it answers 501. After a 502 with the code mail_unconfirmed the
+        mail may have been sent and the invitation stays valid; after any other error
+        there is no invitation.
       parameters:
       - description: Invitation
         in: body
@@ -12891,16 +12894,35 @@ paths:
       - Runtime configuration
   /api/v1/secrets:
     get:
-      description: Workspace owner, human session only.
+      description: Workspace owner, human session only. By name, retired secrets too.
+        When there are more, the header X-Next-Cursor holds the cursor of the next
+        page.
+      parameters:
+      - description: X-Next-Cursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 200)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Next-Cursor:
+              description: Cursor of the next page; absent on the last
+              type: string
           schema:
             items:
               $ref: '#/definitions/secrets.Metadata'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:

@@ -401,10 +401,14 @@ func TestCancelDuringDispatch(t *testing.T) {
 	op := e.submit(2, nil)
 	dispatcher := &fakeDispatcher{id: "a"}
 	controller := e.controller(dispatcher)
+	// The controller's clock stands still until the lease is to end, so a slow
+	// machine cannot end it earlier.
+	now := time.Now()
+	controller.SetClock(func() time.Time { return now })
 	e.step(controller, op)
 	running := e.load(op)
 	expected := running.Revision
-	if err := running.RequestCancel(time.Now()); err != nil {
+	if err := running.RequestCancel(now); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.stores.Operations.UpdateOperation(context.Background(), running, expected); err != nil {
@@ -414,7 +418,7 @@ func TestCancelDuringDispatch(t *testing.T) {
 	if got := e.load(op); got.Status.State != resource.OperationCancelRequested || dispatcher.cancels == 0 || dispatcher.count() != 1 {
 		t.Fatalf("operation = %s, cancels = %d, dispatches = %d", got.Status.State, dispatcher.cancels, dispatcher.count())
 	}
-	time.Sleep(2 * dispatchTTL) // the dispatcher never confirms
+	now = now.Add(2 * dispatchTTL) // the dispatcher never confirms
 	e.step(controller, op)
 	if got := e.load(op); got.Status.State != resource.OperationCancelled || dispatcher.count() != 1 {
 		t.Fatalf("operation = %s after %d dispatches", got.Status.State, dispatcher.count())

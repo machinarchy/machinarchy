@@ -84,7 +84,7 @@ func TestServerRefusalOfADecisionIsReported(t *testing.T) {
 	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
 	fake.decideErr = &api.Error{Status: 403, Message: "the person who started a run cannot decide its approval"}
 	got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve", "--yes")
-	if got.code != clierr.ExitAuth || !strings.Contains(got.stderr, "cannot decide its approval") {
+	if got.code != clierr.ExitAuth || !strings.Contains(got.stderr, "Error: approve run r-9a8b7c6d: ") || !strings.Contains(got.stderr, "cannot decide its approval") {
 		t.Fatalf("exit %d\n%s", got.code, got.stderr)
 	}
 }

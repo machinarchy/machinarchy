@@ -209,7 +209,9 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID domain.Workspace
 	return run, nil
 }
 
-func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
+// WorkflowRunListQuery is the query of ListWorkflowRuns; it walks
+// workflow_runs_workflow.
+func WorkflowRunListQuery(workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) (string, []any) {
 	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,
 		r.actor_user_id,r.actor_token_id,r.created_at,r.updated_at,
 		(SELECT COUNT(*) FROM workflow_run_hosts h WHERE h.run_id=r.id)
@@ -219,7 +221,12 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.Workspa
 		query += ` AND (r.created_at,r.id) < (SELECT created_at,id FROM workflow_runs WHERE workspace_id=? AND id=?)`
 		arguments = append(arguments, workspaceID, string(after))
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(query+` ORDER BY r.created_at DESC,r.id DESC LIMIT ?`), append(arguments, limit)...)
+	return query + ` ORDER BY r.created_at DESC,r.id DESC LIMIT ?`, append(arguments, limit)
+}
+
+func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
+	query, arguments := WorkflowRunListQuery(workspaceID, workflowID, after, limit)
+	rows, err := s.db.QueryContext(ctx, s.bind(query), arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("list workflow runs: %w", err)
 	}
@@ -330,12 +337,16 @@ func (s *Store) readWorkflowRunResults(ctx context.Context, tx *sql.Tx, run *res
 	return rows.Err()
 }
 
+// ActiveWorkflowRunKeysQuery finds the runs that are not final and those with a
+// step still running, as ActiveConfigRolloutKeysQuery does for rollouts.
+const ActiveWorkflowRunKeysQuery = `SELECT r.workspace_id,r.id FROM workflow_runs r
+		WHERE (r.workspace_id,r.id)>(?,?) AND r.id IN (
+			SELECT id FROM workflow_runs WHERE state NOT IN ('completed','aborted')
+			UNION ALL SELECT run_id FROM workflow_run_results WHERE state='running')
+		ORDER BY r.workspace_id,r.id LIMIT ?`
+
 func (s *Store) ListActiveWorkflowRunKeys(ctx context.Context, after resource.WorkflowRunKey, limit int) ([]resource.WorkflowRunKey, error) {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.workspace_id,r.id FROM workflow_runs r
-		WHERE (r.workspace_id>? OR (r.workspace_id=? AND r.id>?))
-		AND (r.state NOT IN (?,?) OR EXISTS(SELECT 1 FROM workflow_run_results x WHERE x.run_id=r.id AND x.state=?))
-		ORDER BY r.workspace_id,r.id LIMIT ?`), after.WorkspaceID, after.WorkspaceID, string(after.ID),
-		string(resource.WorkflowRunCompleted), string(resource.WorkflowRunAborted), string(resource.WorkflowStepRunning), limit)
+	rows, err := s.db.QueryContext(ctx, s.bind(ActiveWorkflowRunKeysQuery), after.WorkspaceID, string(after.ID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list active workflow runs: %w", err)
 	}

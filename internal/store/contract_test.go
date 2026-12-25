@@ -170,7 +170,7 @@ func (f *fixture) member(t *testing.T, name string, role domain.Role) *domain.Us
 		t.Fatalf("create %s: %v", name, err)
 	}
 	if role != domain.RoleReader {
-		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role); err != nil {
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role, 0); err != nil {
 			t.Fatalf("set %s to %s: %v", name, role, err)
 		}
 	}
@@ -197,10 +197,13 @@ var contractTests = []struct {
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
 	{"login attempt never released", testLoginThrottleStaleAttempt},
+	{"failed logins at once are all counted", testLoginFailuresAtOnceAreAllCounted},
+	{"old failed logins are pruned by the job", testLoginFailurePrune},
 	{"password change audits every revoked token", testPasswordChangeAuditsEveryRevokedToken},
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},
 	{"secret name reuse", testSecretNameReuse},
+	{"secret list pages", testSecretListPages},
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},
@@ -216,7 +219,9 @@ var contractTests = []struct {
 	{"host recheck request", testHostRecheck},
 	{"host label selectors", testHostLabelSelectors},
 	{"host resync keyset uses an index", testHostKeysPlan},
+	{"latest local runs", testLatestConfigLocalRuns},
 	{"a long history is not read whole", testHistoryPlans},
+	{"lists walk an index", testListPlans},
 	{"output sweep looks at a run once", testOutputSweepLooksOnce},
 	{"old outbox events go in small batches", testOutboxPruneBatches},
 	{"what drift checks found", testConfigFindings},
@@ -235,6 +240,9 @@ var contractTests = []struct {
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
 	{"member removal", testMemberRemoval},
+	{"who set up an account", testMemberGrants},
+	{"a new activation link is a grant", testMemberGrantReissuedLink},
+	{"a refused role change gives no grant", testMemberGrantLastOwner},
 	{"member environment roles", testMemberEnvironmentRoles},
 	{"API token environments", testAPITokenEnvironments},
 	{"invitations", testInvitations},
@@ -255,6 +263,10 @@ var contractTests = []struct {
 	{"audit prune refuses a broken chain", testAuditPruneRefusesABrokenChain},
 	{"audit detects a tampered checkpoint", testAuditDetectsATamperedCheckpoint},
 	{"audit prune racing appends keeps one chain", testAuditPruneRacesAppends},
+	{"audited work goes on during a prune", testAuditPruneLetsWorkGoOn},
+	{"a stopped audit prune is finished by the job", testAuditPruneStopped},
+	{"audit prunes and checks at once", testAuditPrunesAtOnce},
+	{"audit heads count on from the last anchor", testAuditHeadsReadOnlyWhatIsNew},
 	{"configuration and secret changes join the audit chain", testManagementAudit},
 	{"a refused audit event undoes the configuration or secret change", testManagementAuditFailureRollsBack},
 	{"environments", testEnvironments},
@@ -263,6 +275,7 @@ var contractTests = []struct {
 	{"only an owner's change unprotects an environment", testEnvironmentUnprotect},
 	{"a change of an environment waits for a protection", testEnvironmentProtectRacesChange},
 	{"API tokens", testAPITokens},
+	{"API token use is written once a minute", testAPITokenUseIsWrittenOnceAMinute},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
@@ -372,27 +385,27 @@ func testMemberRoles(t *testing.T, f *fixture) {
 	}
 
 	// Unknown member, and a member of a different workspace.
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, 9999, domain.RoleReader); !errors.Is(err, domain.ErrUserNotFound) {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, 9999, domain.RoleReader, 0); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Errorf("unknown user error = %v, want ErrUserNotFound", err)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, 4242, alice.ID, domain.RoleReader); !errors.Is(err, domain.ErrUserNotFound) {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, 4242, alice.ID, domain.RoleReader, 0); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Errorf("wrong workspace error = %v, want ErrUserNotFound (no cross-workspace changes)", err)
 	}
 
 	// The last owner cannot be demoted; a second owner makes it legal.
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOperator); !errors.Is(err, domain.ErrLastOwner) {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOperator, 0); !errors.Is(err, domain.ErrLastOwner) {
 		t.Fatalf("demote last owner error = %v, want ErrLastOwner", err)
 	}
 	if got := f.roleOf(t, "alice"); got != domain.RoleOwner {
 		t.Fatalf("alice role = %s after a refused demotion, want owner", got)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOwner); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOwner, 0); err != nil {
 		t.Errorf("owner -> owner on the last owner: %v", err)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, bob.ID, domain.RoleOwner); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, bob.ID, domain.RoleOwner, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOperator); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, alice.ID, domain.RoleOperator, 0); err != nil {
 		t.Fatalf("demote with two owners: %v", err)
 	}
 	if owners, err := f.stores.Users.CountWorkspaceOwners(ctx, domain.DefaultWorkspaceID); err != nil || owners != 1 {
@@ -411,7 +424,7 @@ func testConcurrentDemotion(t *testing.T, f *fixture) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, id, domain.RoleReader)
+			errs[i] = f.stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, id, domain.RoleReader, 0)
 		}()
 	}
 	wg.Wait()
@@ -581,7 +594,7 @@ func testAPITokens(t *testing.T, f *fixture) {
 	}
 
 	// A token never exceeds the member's current role.
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, 1, bob.ID, domain.RoleReader); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, 1, bob.ID, domain.RoleReader, 0); err != nil {
 		t.Fatal(err)
 	}
 	if principal, err := f.stores.Access.ResolveAPIToken(ctx, active.TokenHash); err != nil || principal.Role != domain.RoleReader {
@@ -686,20 +699,20 @@ func testAuditTrail(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleOwner); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleOwner, 0); err != nil {
 		t.Fatal(err)
 	}
 	// Neither a no-op change nor a refused one is an event.
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleOwner); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleOwner, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleReader); !errors.Is(err, domain.ErrLastOwner) {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, alice.ID, domain.RoleReader, 0); !errors.Is(err, domain.ErrLastOwner) {
 		t.Fatalf("demoting the last owner error = %v, want ErrLastOwner", err)
 	}
 
 	// Operations that fail must leave no event behind.
 	before := len(auditEvents(t, f, 1))
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, 9999, domain.RoleReader); !errors.Is(err, domain.ErrUserNotFound) {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(actx, 1, 9999, domain.RoleReader, 0); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Fatalf("unknown member error = %v", err)
 	}
 	if err := f.stores.Access.RevokeAPIToken(actx, 9999, bob.ID, 1); !errors.Is(err, domain.ErrAPITokenNotFound) {

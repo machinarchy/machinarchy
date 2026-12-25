@@ -6,6 +6,7 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Spinner } from "../components/Spinner";
 import { visible } from "./Approval";
+import { Refusal } from "./Refusal";
 
 type Vars = { id: string; version: number };
 export type EnforcementDecision = UseMutationResult<ConfigAssignment, Error, Vars>;
@@ -83,6 +84,7 @@ export function EnforcementApproval({ assignment, decision }: { assignment: Conf
           ))}
         </>
       )}
+      <Refusal id={assignment.id} decision={decision} />
       <div className="chips">
         <button
           type="button"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -171,6 +172,20 @@ func TestInviteRevokesWhenDeliveryFails(t *testing.T) {
 	}
 	if len(store.revoked) != 1 {
 		t.Fatalf("an undelivered invitation must be revoked, revoked = %v", store.revoked)
+	}
+}
+
+// A mail that may have arrived holds a token that must keep working.
+func TestInviteStaysWhenTheMailMayHaveBeenSent(t *testing.T) {
+	t.Parallel()
+	store := &invFakeStore{}
+	svc := newInvSvc(t, store, &invFakeUsers{}, &invFakeMailer{err: fmt.Errorf("%w: read tcp secret-host:25: EOF", domain.ErrMailUnconfirmed)})
+	_, err := svc.Invite(context.Background(), invOwner, domain.InvitationRequest{Email: "a@example.test", Role: domain.RoleReader})
+	if !errors.Is(err, domain.ErrMailUnconfirmed) || strings.Contains(err.Error(), "secret-host") {
+		t.Fatalf("error = %v, want a generic ErrMailUnconfirmed", err)
+	}
+	if len(store.created) != 1 || len(store.revoked) != 0 {
+		t.Fatalf("created %d, revoked %v; want one invitation that stays", len(store.created), store.revoked)
 	}
 }
 

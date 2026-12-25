@@ -120,6 +120,11 @@ func (d DatabaseConfig) loadTuning(get func(string, ...string) string) (Database
 // Validate checks the pool rules and the engine's target. Production
 // requires verified TLS to PostgreSQL.
 func (d DatabaseConfig) Validate(environment Environment) error {
+	// Checked first: with one connection the default number of idle ones is
+	// too high as well, and that message would name the wrong setting.
+	if d.Engine == Postgres && d.MaxOpenConns < 2 {
+		return errors.New("MACHINARCHY_DATABASE_MAX_OPEN_CONNS must be at least 2 for postgres: the migrations at the start hold one connection and use another")
+	}
 	// Business rule constraint evaluation
 	if d.MaxIdleConns > d.MaxOpenConns {
 		return errors.New("MACHINARCHY_DATABASE_MAX_IDLE_CONNS must not exceed MACHINARCHY_DATABASE_MAX_OPEN_CONNS")

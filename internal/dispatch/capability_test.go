@@ -138,6 +138,8 @@ func (noSSH) Execute(context.Context, *resource.Host, *resource.AccessProfileRev
 }
 
 type capabilityEnv struct {
+	// outage, when set, stands in front of the Host reads.
+	outage   *outage
 	t        *testing.T
 	ctx      context.Context
 	stores   *store.Stores
@@ -241,7 +243,7 @@ func (e *capabilityEnv) start() {
 		bindings = storeBindings{e}
 	}
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(), Executor: e.sshExecutor(),
+		Hosts: e.hostStore(), Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(), Executor: e.sshExecutor(),
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Agents: e.agents, AgentBindings: bindings, CapabilityResultGrace: e.grace,
 		ItemSecrets: e.itemSecrets, AgentSecrets: e.agentSecrets}, 2)
@@ -251,6 +253,13 @@ func (e *capabilityEnv) start() {
 	e.worker = stack.Worker
 	e.stop = stack.Stop
 	e.t.Cleanup(e.stop)
+}
+
+func (e *capabilityEnv) hostStore() resource.HostRepository {
+	if e.outage != nil {
+		return outageHosts{e.stores.ResourceHosts, e.outage}
+	}
+	return e.stores.ResourceHosts
 }
 
 func (e *capabilityEnv) sshConnector() hostaccess.HostConnector {

@@ -111,6 +111,11 @@ type ConfigLocalItem struct {
 type ConfigCatalogRepository interface {
 	// GetConfigCatalog returns ErrConfigCatalogNotFound when none was issued.
 	GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID ID) (*ConfigCatalog, error)
+	// GetConfigCatalogState is GetConfigCatalog without the Envelope, which can
+	// be large and is needed only to send the catalog.
+	GetConfigCatalogState(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID ID) (*ConfigCatalog, error)
+	// ListConfigCatalogs returns the catalogs of an assignment by Host, without
+	// their Envelope.
 	ListConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigCatalog, error)
 	// SaveConfigCatalog stores the catalog; ErrConflict when a catalog of an
 	// equal or higher revision is stored (another replica issued it first).
@@ -129,7 +134,8 @@ type ConfigCatalogRepository interface {
 	// before, the agent holds no such catalog at that revision or a later one,
 	// or the Host is no longer bound to it.
 	RecordConfigLocalRun(ctx context.Context, run *ConfigLocalRun) (bool, error)
-	// ListConfigLocalRuns returns the kept runs of an assignment, by Host,
-	// newest first.
-	ListConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigLocalRun, error)
+	// ListLatestConfigLocalRuns returns the newest kept run of each Host of an
+	// assignment, by Host. Its DroppedResults is the sum over all kept runs of
+	// the Host.
+	ListLatestConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigLocalRun, error)
 }

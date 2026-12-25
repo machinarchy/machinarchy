@@ -49,14 +49,17 @@ func (g *Gateway) Secrets(ctx context.Context, data []byte, cert ClientCert, all
 
 func (g *Gateway) secretValues(ctx context.Context, data []byte, cert ClientCert, allow func(string) bool) ([]byte, error) {
 	var request agentv1.SecretsRequest
-	if err := agentv1.OpenFromAgent(agentv1.KindSecretsRequest, data, agentv1.MaxControlMessageBytes, g.keyFor(ctx), &request); err != nil {
-		return nil, ErrNotAuthorized
+	if _, err := g.openSigned(ctx, agentv1.KindSecretsRequest, data, agentv1.MaxControlMessageBytes, &request, false); err != nil {
+		return nil, err
 	}
 	if !withinClockSkew(request.SentAt) {
 		return nil, ErrNotAuthorized
 	}
 	agent, err := g.liveAgent(ctx, request.AgentID)
-	if err != nil || agent.LeaseID != request.LeaseID {
+	if err != nil {
+		return nil, err
+	}
+	if agent.LeaseID != request.LeaseID {
 		return nil, ErrNotAuthorized
 	}
 	// Required whatever the gateway is configured to accept elsewhere.

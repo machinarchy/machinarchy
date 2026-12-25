@@ -22,6 +22,7 @@ type ManagedResourceService struct {
 	*actorDirectory
 	*configReader
 	*policyGate
+	*approverRule
 	*HostService
 	*AccessProfileService
 	*HostGroupService
@@ -90,6 +91,7 @@ type configReader struct {
 	configurations resource.ConfigurationRepository
 	operations     resource.ApplicationOperationStore
 	profiles       resource.AccessProfileRepository
+	itemKeys       *revisionKeyCache
 }
 
 // policyGate applies Config Policies to what is about to run.
@@ -128,11 +130,13 @@ type HostGroupService struct {
 
 // OperationService submits, reads and decides Operations.
 type OperationService struct {
+	approvers    *approverRule
 	scope        *inventoryScope
 	targets      *targetResolver
 	builder      *operationBuilder
 	applyService *ConfigApplyService
 	operations   resource.ApplicationOperationStore
+	followed     followedRuns
 }
 
 // ScheduleService manages schedules and fires them.
@@ -197,6 +201,7 @@ type ConfigApplyService struct {
 
 // ConfigRolloutService starts, controls and steps batched rollouts (ADR-085).
 type ConfigRolloutService struct {
+	approvers      *approverRule
 	rules          *runRules
 	targets        *targetResolver
 	scope          *inventoryScope
@@ -232,6 +237,7 @@ type ConfigDriftService struct {
 
 // ConfigEnforcementService decides, approves and pauses enforce mode.
 type ConfigEnforcementService struct {
+	approvers         *approverRule
 	rules             *runRules
 	targets           *targetResolver
 	actors            *actorDirectory
@@ -301,6 +307,7 @@ type RunTemplateService struct {
 
 // WorkflowRunService starts, controls and shows workflow runs.
 type WorkflowRunService struct {
+	approvers       *approverRule
 	rules           *runRules
 	targets         *targetResolver
 	scope           *inventoryScope
@@ -337,13 +344,15 @@ type WorkflowStepService struct {
 // compose builds every service from deps and connects them.
 func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s := &ManagedResourceService{
-		runRules:                 &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
-		targetResolver:           &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
-		inventoryScope:           &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
-		operationBuilder:         &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
-		actorDirectory:           &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
-		configReader:             &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles},
+		runRules:         &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
+		targetResolver:   &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
+		inventoryScope:   &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
+		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
+		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
+			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
 		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
+		approverRule:             &approverRule{memberGrants: deps.MemberGrants},
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
@@ -365,6 +374,10 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		WorkflowStepService:      &WorkflowStepService{configurations: deps.Hosts, identities: deps.Identities, operations: deps.Operations, pauses: deps.Hosts, workflowRuns: deps.Operations, workflows: deps.Operations},
 	}
 	s.operationBuilder.rules = s.runRules
+	s.OperationService.approvers = s.approverRule
+	s.ConfigRolloutService.approvers = s.approverRule
+	s.WorkflowRunService.approvers = s.approverRule
+	s.ConfigEnforcementService.approvers = s.approverRule
 	s.operationBuilder.scope = s.inventoryScope
 	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader

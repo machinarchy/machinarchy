@@ -226,7 +226,7 @@ func TestConfigRolloutFailsClosed(t *testing.T) {
 	}
 	demote := func(t *testing.T, f *managedFixture, who domain.Principal) {
 		t.Helper()
-		if err := f.stores.Users.UpdateWorkspaceMemberRole(context.Background(), who.WorkspaceID, who.UserID, domain.RoleReader); err != nil {
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(context.Background(), who.WorkspaceID, who.UserID, domain.RoleReader, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

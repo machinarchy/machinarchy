@@ -88,7 +88,7 @@ type AcceptResponse struct {
 
 // Invite emails an invitation.
 // @Summary Invite a person by email
-// @Description Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501.
+// @Description Requires a human workspace owner session. Emails a single-use token that expires after 8 hours. The role must be operator or reader. The answer is the same when the address already has an account (nothing is sent), so it does not reveal registered addresses. Needs mail settings (MACHINARCHY_SMTP_*); without them it answers 501. After a 502 with the code mail_unconfirmed the mail may have been sent and the invitation stays valid; after any other error there is no invitation.
 // @Tags Members
 // @Accept json
 // @Produce json
@@ -294,6 +294,8 @@ var invitationErrorMappings = []httperr.Mapping{
 	httperr.Map(domain.ErrUserAlreadyExists, http.StatusConflict, "username or email is already registered"),
 	httperr.Map(domain.ErrMailNotConfigured, http.StatusNotImplemented, "email delivery is not configured on this server"),
 	httperr.Map(domain.ErrMailFailed, http.StatusBadGateway, "the invitation email could not be sent"),
+	{Target: domain.ErrMailUnconfirmed, Status: http.StatusBadGateway, Code: "mail_unconfirmed",
+		Message: "the mail server did not confirm the invitation email: it may have been sent, and the invitation stays valid. Invite the address again to replace it, or revoke it"},
 }
 
 func respondInvitationError(c echo.Context, err error) error {
