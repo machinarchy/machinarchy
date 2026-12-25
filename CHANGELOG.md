@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.0](https://github.com/machinarchy/machinarchy/compare/v0.56.0...v0.57.0) (2026-12-25)
+
+
+### Features
+
+* **web:** make the first visit, keys and configuration pages easier to understand ([#239](https://github.com/machinarchy/machinarchy/issues/239)) ([a095ca2](https://github.com/machinarchy/machinarchy/commit/a095ca2e39bda056d624078768d80171614498c1))
+
 ## [0.56.0](https://github.com/machinarchy/machinarchy/compare/v0.55.0...v0.56.0) (2026-12-25)
 
 
