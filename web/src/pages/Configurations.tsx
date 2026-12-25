@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, type ConfigAssignment, type Configuration } from "../api";
 import { shouldBe, quote, shortCommit } from "../config/format";
+import { CompareRevisions } from "../components/CompareRevisions";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
@@ -162,6 +163,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
                 </li>
               ))}
           </ul>
+          <CompareRevisions latest={configuration.latestRevision} queryKey={["configuration", configuration.id]} read={async (n) => (await api.configurationRevision(configuration.id, n)).document} />
         </>
       )}
       {tab === "document" && revision.data && (

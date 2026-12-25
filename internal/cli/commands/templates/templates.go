@@ -34,7 +34,7 @@ func NewTemplatesCommand(f *cli.Factory) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error { return listTemplates(command, f) },
 	}
-	command.AddCommand(newShowCommand(f), newCreateCommand(f), newPublishCommand(f), newDeleteCommand(f))
+	command.AddCommand(newShowCommand(f), newCreateCommand(f), newPublishCommand(f), newDeleteCommand(f), newDiffCommand(f))
 
 	return command
 }

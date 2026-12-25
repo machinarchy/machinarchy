@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Two revisions can be compared (139.2)
+
+- **Added (CLI):** `machinarchy configs diff NAME [FROM [TO]]` and `templates diff NAME [FROM [TO]]` show which lines changed, as a unified diff of YAML; by default the last two revisions. `-o json` has `same` and `changes`.
+- **Added (web UI):** "What changed" under a configuration's Revisions, and "Compare revisions" on Templates for those who may run. Each line has a sign and a word for screen readers, not only a colour. Both say "No difference" when there is none.
+- **Unchanged:** the API and who may read what. The comparison is made from what the server returns for each revision, so a secret stays a reference, and a person who may not read a revision gets the server's refusal.
+- **Known limit:** when the parts that differ are very long (about 2,000 lines on each side), they are shown as removed and added as a whole.
+- **Affects:** `internal/cli/commands/`, `web/src/`, `docs/user/`, `docs/developer/design-parity.md`.
+- **Checks:** all Go tests of `internal/cli` and `docs`, all web tests, the web build and golangci-lint on `internal/cli` passed. Tried with the CLI and the browser on a scratch server, both themes at 1280 and 390 px. The rest of the Go suite was not run: no server code changed.
+
 ## 2026-12-25 — A template can name the values a parameter takes (139.1)
 
 - **Added:** a run template parameter takes `allowed`, a list of up to 100 values. The server refuses any other value when a run starts, with a message that names the parameter and not the value. It refuses a list that is empty, repeats a value, or holds a value that does not fit the type, and a default outside the list. The web UI shows a list to pick from; the CLI names the values when one is missing or wrong.

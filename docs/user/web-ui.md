@@ -314,7 +314,9 @@ shows the command next to what it describes.
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and
   the Git commit and reviewers when the publisher gave them), the canonical
-  document, and the assignments that use it. A revision never changes.
+  document, and the assignments that use it. A revision never changes. Under
+  **Revisions**, "What changed" shows which lines differ between two of them:
+  `-` is only in the first, `+` only in the second, or "No difference".
 - **Assignments** lists each assignment with its revision, mode, hosts and the
   state of its latest drift check. Open one to see each host (matches, differs,
   could not check), click an item that differs to see what it should be and what
@@ -335,7 +337,8 @@ shows the command next to what it describes.
 - **Templates**, **Schedules** and **Groups** are read-only lists: a template's
   latest revision, a schedule's timetable, next and last firing (a link to its
   run), and who it runs as, and groups with their selector and included groups, plus which host
-  depends on which. Creating, changing, enabling and deleting are done in the
+  depends on which. Owners and operators can also compare two revisions of a
+  template there. Creating, changing, enabling and deleting are done in the
   CLI; each page shows the command.
 
 A reader can see all of it. It needs `inventory:read` and `operations:read`,

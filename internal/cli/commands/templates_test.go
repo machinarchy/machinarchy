@@ -41,6 +41,8 @@ func TestTemplates(t *testing.T) {
 	}{
 		{name: "list", args: []string{"templates"}, want: []string{"restart", "REVISION"}},
 		{name: "show", args: []string{"templates", "show", "restart"}, want: []string{"2 of 2", "program: systemctl"}},
+		{name: "diff", args: []string{"templates", "diff", "restart"}, want: []string{"1 line added, 1 line removed.", "-program: service", "+program: systemctl"}},
+		{name: "diff that may not be read", args: []string{"templates", "diff", "restart", "3", "2"}, code: 3, want: []string{"revision 3"}},
 		{name: "create", args: []string{"templates", "create", "restart", "--file", file},
 			posts: []string{templates + ` "program":"systemctl"`}, want: []string{"Created template restart"}},
 		{name: "a misspelt key is refused", args: []string{"templates", "create", "restart", "--file", misspelt}, code: 2, want: []string{"timeout"}},
@@ -90,6 +92,10 @@ func TestTemplates(t *testing.T) {
 					jsonReply(http.StatusOK, template)(w, r)
 				case "GET " + templates + "/t1/revisions/2":
 					jsonReply(http.StatusOK, revision(tc.targets, tc.allowed))(w, r)
+				case "GET " + templates + "/t1/revisions/1":
+					jsonReply(http.StatusOK, strings.Replace(revision(tc.targets, tc.allowed), "systemctl", "service", 1))(w, r)
+				case "GET " + templates + "/t1/revisions/3":
+					jsonReply(http.StatusForbidden, `{"error":"permission denied","code":"permission_denied"}`)(w, r)
 				case "POST " + templates + "/t1/revisions":
 					jsonReply(http.StatusCreated, `{"templateId":"t1","number":3}`)(w, r)
 				case "DELETE " + templates + "/t1":

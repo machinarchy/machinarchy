@@ -414,6 +414,7 @@ Each value, and the default, must fit the type, and the default must be in the l
 |---|---|---|
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |
 | `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
+| `templates diff NAME [FROM [TO]]` | Which lines changed between two revisions, by default the last two | `runs:execute` |
 | `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
 | `templates create NAME --from-run ID` | Saves the program of a run as a template (asks first; `--with-hosts`, `--yes`); nothing runs | `runs:execute` |
 | `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
@@ -460,6 +461,8 @@ machinarchy configs publish motd --file motd.yaml          # a new revision; ass
 machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
 machinarchy configs revisions motd
 machinarchy configs show motd --revision 1                 # default the latest; also sha256:DIGEST
+machinarchy configs diff motd                              # which lines the latest revision changed
+machinarchy configs diff motd 2 5                          # between two revisions
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
@@ -482,6 +485,8 @@ machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "ke
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
+
+**What changed.** `configs diff NAME [FROM [TO]]` compares the documents of two revisions as YAML, line by line, also inside the content of a file: `-` is only in the first, `+` only in the second. Without `TO` it takes the latest, without `FROM` the one before it. When they hold the same it says "No difference". It shows only what `configs show` shows of each: a secret is a reference, never its value, and who published or reviewed a revision is not compared. The exit code is 0 either way; a script reads `same` and `changes` from `-o json`.
 
 **By digest.** Every revision has the SHA-256 of its document, shown by `configs show` and `configs revisions`. Where `configs show` and `assignments create` or `update` take `--revision N`, they also take `--revision sha256:` and all 64 characters ([ADR-094](../adr/ADR-094-review-and-promotion.md)). The same document has the same digest on every installation. It names the newest revision of that configuration with the document; an assignment pins that revision's number, so publishing the document again moves nothing. The API takes the same text as `revision` of a config assignment and in `GET /api/v1/managed/configurations/{id}/revisions/sha256:…`, and refuses with 409 a stored document that no longer has its digest. The server must be at least as new as this feature.
 

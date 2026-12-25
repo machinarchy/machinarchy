@@ -4,6 +4,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { quote } from "../config/format";
+import { TemplateChanges } from "./TemplateChanges";
 
 export function Templates() {
   const list = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
@@ -53,6 +54,7 @@ export function Templates() {
           </tbody>
         </table>
       )}
+      <TemplateChanges templates={templates} />
     </div>
   );
 }
