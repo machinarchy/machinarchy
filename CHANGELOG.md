@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/machinarchy/machinarchy/compare/v0.54.0...v0.55.0) (2026-12-24)
+
+
+### Features
+
+* Windows CLI, no deadlocks on shared hosts, audit anchor warning ([#235](https://github.com/machinarchy/machinarchy/issues/235)) ([d953f17](https://github.com/machinarchy/machinarchy/commit/d953f1716e1e0b26a8205774774aae0548fb566e))
+
 ## [0.54.0](https://github.com/machinarchy/machinarchy/compare/v0.53.0...v0.54.0) (2026-12-24)
 
 
