@@ -23,7 +23,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution by the dispatcher (the `operationworker` prefix is its old name, kept). |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_approvals_pending`, `_hosts{state}`, `_schedules_suspended`, `_oldest_queued_run_age_seconds`, `_oldest_undelivered_event_age_seconds`, `_backlog_collection_success` | What waits, read from the database: see [what waits](#what-waits). |
-| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_refused_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed, and of the failed those the sink refused for good (check its address and token); age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
+| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_refused_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed, and of the failed those the sink refused for good (check its address and token); age of the oldest audit head the sink has not acknowledged. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `error` those that could not be checked or stored because the database did not answer (the agent is told to try again), `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
@@ -32,14 +32,76 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 | `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` | Commands that NATS stopped offering after 20 deliveries that failed on the server, for example because the command could not be signed. Such a command is not sent again and ends as expired. The log names the command and the agent. A server that stops during the last delivery does not count it. |
 
-Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
-for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`, `agent_gateway_grpc_panics_total` or `job_panics_total`; a rate of
-`agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
-agents); `lease_renewals_total{outcome="error"}` above zero; any increase
-of `host_key_events_total{event="changed"}`; any increase of
-`lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`;
-`agent_delivery_oldest_seconds` above 150 (30 s acknowledgement timeout × 5
-sends); any increase of `agent_delivery_undeliverable_total`.
+### Alerts
+
+[`deployments/prometheus/machinarchy.rules.yml`](../../deployments/prometheus/machinarchy.rules.yml)
+holds alert rules for Prometheus, ready to load. The
+[runbook](runbook.md#alerts) says for each alert what to do.
+
+1. Scrape every process (API replicas, Control Managers, monolith) at least
+   every 30 seconds. Any job name will do.
+2. Put the file beside `prometheus.yml` and name it there:
+
+   ```yaml
+   rule_files:
+     - machinarchy.rules.yml
+   ```
+
+3. Give the severities `critical`, `warning` and `info` a receiver in
+   Alertmanager.
+
+The limits are starting points. Change them in your copy where another number
+is normal for you, for example `MachinarchyHostsUnreachable` when some hosts
+are switched off at night, and `MachinarchyAuditAnchorLate` when
+`MACHINARCHY_AUDIT_ANCHOR_INTERVAL` is not 5 minutes. After a change,
+`promtool check rules machinarchy.rules.yml` says whether Prometheus can read it.
+
+The rules cannot see everything:
+
+- **Readiness** is known when something asks `/healthz/ready`: the image does so
+  every 15 seconds, a load balancer or a probe elsewhere. A process without the
+  API (Control Manager) does not count these answers. Watch it with the `up`
+  metric of Prometheus or a probe; when none runs, `MachinarchyRunsNotStarting`
+  and `MachinarchyEventsNotHandled` fire.
+- **One process of several** that is gone: use `up == 0` for your job.
+- **Agent, dispatcher and audit anchor alerts** read metrics that exist only
+  where that part runs.
+- **The database and the backups** are outside Machinarchy. Rules for them are
+  below.
+
+The same file keeps the [service objectives](maintenance.md#service-objectives)
+as numbers (`machinarchy:...`), so you can look back over weeks.
+
+**Database size and backup age.** Machinarchy knows neither. These examples use
+the [PostgreSQL exporter](https://github.com/prometheus-community/postgres_exporter)
+and the [node exporter](https://github.com/prometheus/node_exporter); other
+tools have other names. Set the size to what your disk holds.
+
+```yaml
+- alert: MachinarchyDatabaseLarge        # PostgreSQL
+  expr: pg_database_size_bytes{datname="machinarchy"} > 50e9
+  for: 1h
+- alert: MachinarchyDiskFillsUp          # SQLite, or the disk of PostgreSQL
+  expr: predict_linear(node_filesystem_avail_bytes{mountpoint="/data"}[1d], 7 * 86400) < 0
+  for: 1h
+- alert: MachinarchyBackupOld            # more than the interval of your backups
+  expr: time() - machinarchy_backup_last_success_timestamp_seconds > 26 * 3600
+- alert: MachinarchyBackupUnknown
+  expr: absent(machinarchy_backup_last_success_timestamp_seconds)
+  for: 1h
+```
+
+The backup script writes that last metric when the backup worked, for the
+textfile collector of the node exporter
+(`--collector.textfile.directory=/var/lib/node_exporter`):
+
+```sh
+f=/var/lib/node_exporter/machinarchy_backup.prom
+echo "machinarchy_backup_last_success_timestamp_seconds $(date +%s)" > "$f.tmp" && mv "$f.tmp" "$f"
+```
+
+With `umask 077` in the script, add `chmod 644 "$f.tmp"` before the `mv`, or the
+exporter cannot read the file.
 
 ### What waits
 
@@ -60,36 +122,12 @@ No label holds a name, and the numbers cover all workspaces. With several
 processes (API replicas, several Control Managers) every one reports the same
 totals: combine them with `max`, never `sum`.
 
-Alert rules, ready to copy; set the limits to what is normal for you:
-
-```yaml
-- alert: MachinarchyRunsNotStarting
-  expr: max(machinarchy_oldest_queued_run_age_seconds) > 600
-  for: 5m
-- alert: MachinarchyEventsNotHandled
-  expr: max(machinarchy_oldest_undelivered_event_age_seconds) > 600
-  for: 5m
-- alert: MachinarchyApprovalsWaiting
-  expr: max(machinarchy_approvals_pending) > 0
-  for: 1h
-- alert: MachinarchyHostKeyChanged
-  expr: max(machinarchy_hosts{state="key_changed"}) > 0
-- alert: MachinarchyHostsUnreachable
-  expr: max(machinarchy_hosts{state="unreachable"}) > 0
-  for: 15m
-- alert: MachinarchySchedulesSuspended
-  expr: max(machinarchy_schedules_suspended) > 0
-  for: 15m
-- alert: MachinarchyBacklogUnknown
-  expr: min(machinarchy_backlog_collection_success) == 0
-  for: 5m
-```
-
 ### Dispatcher classes
 
 Dispatchers do all remote work. Each work class has its own slots, so a full
-class takes none from another (ADR-074 §4). Alert when a class's p95
-`machinarchy_dispatch_slot_wait_seconds` stays above its bound for 10 minutes:
+class takes none from another (ADR-074 §4). `MachinarchySlotWaitLong` fires when
+a class's p95 `machinarchy_dispatch_slot_wait_seconds` stays above its bound for
+10 minutes:
 
 | Class | What holds a slot | Slots (default, range) | p95 wait bound | Setting to change |
 |---|---|---|---|---|
@@ -132,8 +170,9 @@ and finishing the check leaves that Host to its interval.
 ### Controller queues
 
 Each controller has its own bounded queue, workers, rate limit and step
-timeout, so one kind cannot take another's capacity (ADR-074 §2). Alert when a
-controller's p95 queue wait stays above its bound for 10 minutes:
+timeout, so one kind cannot take another's capacity (ADR-074 §2).
+`MachinarchyQueueWaitLong` fires when a controller's p95 queue wait stays above
+its bound for 10 minutes:
 
 | Controller | p95 queue wait bound |
 |---|---|
@@ -141,11 +180,6 @@ controller's p95 queue wait stays above its bound for 10 minutes:
 | `schedule` | 30 s |
 | `facts-refresh`, `packages-refresh` | 60 s |
 
-```promql
-histogram_quantile(0.95, sum by (le) (rate(machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host"}[10m]))) > 60
-```
-
-The same query with another `controller` label and bound covers the others.
 `schedule` and the refreshes have one worker each and fixed settings; the
 table below is about `host`.
 
@@ -167,16 +201,7 @@ under `"error"`.
 
 ### Leak alerts and the soak
 
-Every process exports `go_goroutines` and `process_resident_memory_bytes`. A leak shows as a line that only rises. Example Prometheus rules:
-
-```yaml
-- alert: MachinarchyGoroutinesRising
-  expr: deriv(go_goroutines{job="machinarchy"}[30m]) > 0 and min_over_time(go_goroutines{job="machinarchy"}[30m]) > 1.2 * min_over_time(go_goroutines{job="machinarchy"}[30m] offset 30m)
-  for: 30m
-- alert: MachinarchyMemoryRising
-  expr: deriv(process_resident_memory_bytes{job="machinarchy"}[1h]) > 0 and min_over_time(process_resident_memory_bytes{job="machinarchy"}[1h]) > 1.2 * min_over_time(process_resident_memory_bytes{job="machinarchy"}[1h] offset 1h)
-  for: 1h
-```
+Every process exports `go_goroutines` and `process_resident_memory_bytes`. A leak shows as a line that only rises. `MachinarchyGoroutinesRising` and `MachinarchyMemoryRising` of the [alert rules](#alerts) look for it.
 
 Tune the 1.2 factor to your normal daily swing. Take a goroutine dump and a heap profile (below) when either fires.
 

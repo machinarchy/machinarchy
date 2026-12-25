@@ -145,7 +145,9 @@ These are targets the design supports, not guarantees from the product: the back
 | PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
 | Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
 
-Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. ### Measured backup and restore times
+Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. A rule for the backup age is in [observability](observability.md#alerts).
+
+### Measured backup and restore times
 
 `MACHINARCHY_RESTORE_HOSTS=500 go test -count=1 -timeout 90m -run TestRestoreExercise -v ./internal/store/` runs the restore exercise on a large dataset and logs the timings; set the PostgreSQL variables above for that half.
 
@@ -242,16 +244,18 @@ A backup still holds what was deleted after it was made.
 
 Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL"; for figures that include SSH and an agent (local containers), see "SSH and agent baseline on local containers".
 
-| Objective | Target | Signal |
-|---|---|---|
-| API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
-| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) |
-| Control Manager keeps up | `queue_depth` under 1000 and p95 queue wait under its bound for 10 minutes | `machinarchy_controlmanager_queue_depth`, `_queue_wait_seconds` |
-| Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
-| Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See [high availability](deploy.md#high-availability) |
-| Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
-| Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system |
+With the [Prometheus rules](observability.md#alerts) loaded, the third column is measured all the time. Read a share over 30 days, or as long as your Prometheus keeps its data.
 
+| Objective | Target | How it is measured | Alert |
+|---|---|---|---|
+| API available | Ready 99.5% of the time | `avg_over_time(machinarchy:api_ready:bool[30d])`. Asked once a minute over the last 2 minutes, so an outage under 2 minutes may be missed. It needs something that asks `/healthz/ready`, as the image does | `MachinarchyNotReady`, `MachinarchyNotScraped` |
+| API requests succeed | Under 1% answer 5xx | `machinarchy:api_failed_requests:ratio_rate5m` | `MachinarchyRequestsFailing` |
+| API read latency | p95 under 250 ms for list and show | `machinarchy:api_read_seconds:p95_10m` by `route`, without the event streams (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) | `MachinarchyReadsSlow` |
+| Control Manager keeps up | `queue_depth` under 1000 and p95 queue wait under its bound for 10 minutes | `machinarchy_controlmanager_queue_depth`, `machinarchy:queue_wait_seconds:p95_10m` by `controller` | `MachinarchyQueueDeep`, `MachinarchyQueueWaitLong` |
+| Operations start | A queued run starts within 5 seconds | `avg_over_time(machinarchy:runs_start_in_time:bool[30d])`: the share of time in which no run had waited longer. The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick | `MachinarchyRunsNotStarting`, after 10 minutes, because a run also waits when all slots are busy |
+| Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | No metric shows it. The HA suite checks it; see [high availability](deploy.md#high-availability) | None |
+| Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` | `MachinarchyAuditAnchorLate` |
+| Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system | [Examples](observability.md#alerts) |
 
 ### 100-host baseline on PostgreSQL
 
