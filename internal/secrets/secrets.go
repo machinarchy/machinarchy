@@ -388,22 +388,33 @@ func (s *Service) Resolve(ctx context.Context, request ResolutionRequest) ([]byt
 		return nil, ErrInvalid
 	}
 	if err := s.authorizer.AuthorizeSecretResolution(ctx, request); err != nil {
+		if errors.Is(err, resource.ErrNoAnswer) {
+			return nil, fmt.Errorf("%w: %w", ErrUnauthorized, resource.ErrNoAnswer)
+		}
 		return nil, ErrUnauthorized
 	}
 	ref := request.Ref
 	ref.WorkspaceID = request.WorkspaceID
 	stored, err := s.repo.GetSecretVersion(ctx, ref)
 	if err != nil {
-		return nil, err
+		return nil, unread(err)
 	}
 	meta, err := s.repo.GetSecret(ctx, ref.WorkspaceID, ref.ID)
 	if err != nil {
-		return nil, err
+		return nil, unread(err)
 	}
 	if meta.Purpose != request.Purpose || systemPurpose(meta.Purpose) {
 		return nil, ErrUnauthorized
 	}
 	return s.decrypt(ctx, ref, request.Purpose, stored)
+}
+
+// unread marks an error of the repository that is not an answer.
+func unread(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", resource.ErrNoAnswer, err)
 }
 
 // decrypt unwraps the data key through the provider and opens the value.

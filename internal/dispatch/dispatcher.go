@@ -267,8 +267,9 @@ type taskID struct {
 	task      string
 }
 
-// taskRunner runs one committed target of a task in this process.
-type taskRunner func(*ssh.Adapter, resource.OperationKey, resource.Dispatch, *resource.Host, *resource.AccessProfileRevision)
+// taskRunner runs one committed target of a task in this process. The context is
+// the target's lease.
+type taskRunner func(*ssh.Adapter, context.Context, resource.OperationKey, resource.Dispatch, *resource.Host, *resource.AccessProfileRevision)
 
 // taskRunners lists the tasks, other than programs, that run over a held
 // connection. Agent tasks are not listed: Enqueue sends them to the agent,
@@ -284,33 +285,61 @@ var taskRunners = map[taskID]taskRunner{
 // runTask runs one committed target of a task other than a program: one in
 // taskRunners, or an agent command that Enqueue did not take.
 func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispatch) {
-	// Nothing here is cut off by a stop: the target is already committed.
+	// No report is cut off by a stop: the target is already committed.
 	ctx := context.WithoutCancel(d.sink.Base())
 	op, target, hostID := dispatch.Operation, dispatch.Target, dispatch.Target.HostID
 	fail := func(class resource.ErrorClass) {
 		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
-	current, err := d.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
-	if err != nil {
+	lease, release := d.sink.Lease(key, hostID, func() int { return dispatch.Attempt })
+	defer release()
+	var host *resource.Host
+	var revision *resource.AccessProfileRevision
+	var class resource.ErrorClass
+	cancelled := false
+	err := d.sink.ReadUntilAnswered(ctx, lease, key, op.Spec.Deadline, func(ctx context.Context) error {
+		class = ""
+		current, err := d.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+		if err != nil {
+			return err
+		}
+		if cancelled = current == resource.OperationCancelRequested; cancelled {
+			return nil
+		}
+		class = resource.ErrorClassHostSnapshotStale
+		host, err = d.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
+		if err != nil || host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
+			return err
+		}
+		class = resource.ErrorClassAccessProfileUnavailable
+		revision, err = d.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
+		if err != nil || !revision.Spec.Enabled {
+			return err
+		}
+		class = ""
+		return nil
+	})
+	switch {
+	case cancelled || errors.Is(err, core.ErrCancelledBeforeStart):
+		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
+		return
+	case errors.Is(err, core.ErrDeadlineBeforeStart):
+		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassOperationDeadlineExceeded})
+		return
+	case err != nil && d.sink.Base().Err() != nil:
+		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
+		return
+	case err != nil && lease.Err() != nil:
+		return // the lease is lost: never sent, it ends as dispatch_lost
+	case class != "":
+		fail(class)
+		return
+	case err != nil:
 		d.deps.Logger.Warn("read Operation state failed", "operation_id", key.ID, "error", err)
 		return // never sent: it ends as dispatch_lost
 	}
-	if current == resource.OperationCancelRequested {
-		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
-		return
-	}
-	host, err := d.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
-	if err != nil || host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		fail(resource.ErrorClassHostSnapshotStale)
-		return
-	}
-	revision, err := d.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
-	if err != nil || !revision.Spec.Enabled {
-		fail(resource.ErrorClassAccessProfileUnavailable)
-		return
-	}
 	if run, ok := taskRunners[taskID{revision.Spec.Connector, op.Spec.Task.Name}]; ok {
-		run(d.ssh, key, dispatch, host, revision)
+		run(d.ssh, lease, key, dispatch, host, revision)
 		return
 	}
 	// Every other task is an agent capability (ADR-081), unknown names

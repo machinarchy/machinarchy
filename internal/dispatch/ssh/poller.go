@@ -543,7 +543,7 @@ func (p *poller) relaunch(ctx context.Context, target resource.DetachedTarget) {
 	for _, spec := range op.Spec.Targets {
 		if spec.HostID == target.HostID {
 			p.a.sink.Metrics.Launches.WithLabelValues("relaunched").Inc()
-			p.a.launchTarget(ctx, key, op, spec, target.Launch.Attempt+1)
+			p.a.launchTarget(ctx, ctx, key, op, spec, target.Launch.Attempt+1)
 			return
 		}
 	}

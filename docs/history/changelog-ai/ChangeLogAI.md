@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A short database outage does not fail a starting run (145.39)
+
+- **Fixed:** when the database was away for a moment while a run started, such as during a PostgreSQL restart, its hosts failed for good. A target that has not started now waits up to one minute for the database and then starts. This covers commands (attached and detached, also the next attempt of a run marked with retry), facts over SSH and privileged tasks.
+- **Cause of each error class:** `host_snapshot_stale` and `access_profile_unavailable`: any error of the reads of the host and its access entry. `launch_access_unavailable`, and `access_profile_unavailable` at the connection: the credential lookup reported "connection refused" as "access denied". `connection_failed` and `launch_connection_failed`: neither SSH nor a host key; the executor on the host was fine, but its record could not be saved.
+- **Never twice:** only errors of the database itself are tried again, and only while the command has not been sent. A connection that broke during or after sending is never tried again. The check of the executor on the host can run again; it starts no command.
+- **Still at once:** a deleted or disabled access entry, a changed host and a refused credential. A cancel, the run's deadline, a lost lease and a stopping worker end the wait, and nothing is sent.
+- **Security:** a credential that cannot be checked is refused as before; the refusal only says that asking again may work. Every new try checks everything again. A host whose executor file was changed is still reported as `executor_checksum_mismatch` when the record cannot be saved (before: `connection_failed`).
+- **Known limits:** an outage longer than a minute ends with the same error classes as before. A configuration task that carries secret values does not wait: when their lookup, or the credential lookup after it, meets the outage, the target fails as before. Database errors that are not an outage, such as an unreadable row, also take the minute.
+- **Affects:** `internal/domain/resource/no_answer.go` (new), `internal/dispatch/core/answer.go` (new), `internal/dispatch/ssh/`, `internal/dispatch/dispatcher.go`, `internal/secrets/`, `internal/hostaccess/`, `docs/operator/runbook.md`.
+- **Checks:** the new tests failed first on the old code, with every one of these classes. The HA scenario "restart PostgreSQL" run alone: before, 5 of 10 targets failed in one run on this branch (29 of 40 in four runs on `main`); after, five runs passed with no failed target. Passed: `make test-ha HA_ENGINES=database`, `go test -race` on dispatch, Control Manager, `internal/secrets`, `internal/hostaccess` and `internal/domain/resource`, `go test ./internal ./docs/... ./internal/bootstrap/...`, `golangci-lint`. The diff was read for security. Not run: the HA suite with NATS, store tests on PostgreSQL (no store code changed), e2e.
+
 ## 2026-12-25 — Following a run costs little (145.1)
 
 - **Changed:** all who follow one run on a server share one read a second, and that read opens only the output that changed. Before, every open page read the whole run each second, opened the output of every host and got all of it again after each reconnect.

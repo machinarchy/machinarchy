@@ -28,7 +28,8 @@ const requestLifetime = 5 * time.Minute
 // The checksum is checked before every start. A host that lacks the pinned
 // build gets it first (Ensure); until then the request has not been read, so
 // sending it again starts nothing twice. Errors other than ErrNoReply and
-// connection errors mean the request was not delivered.
+// connection errors mean the request was not delivered, and so does
+// resource.ErrNoAnswer: the database is asked only before a start.
 //
 // The caller sets OperationID, TargetID, Attempt, Action and the action's
 // fields; Exec sets the rest.

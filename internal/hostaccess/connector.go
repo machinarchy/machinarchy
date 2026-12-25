@@ -173,6 +173,10 @@ func (c *SSHConnector) params(ctx context.Context, host *resource.Host, revision
 		Purpose: secrets.PurposeSSHCredential, WorkspaceID: host.Metadata.WorkspaceID, AccessProfileID: string(revision.ProfileID),
 		AccessProfileRevision: revision.Revision, HostID: string(host.Metadata.ID), OperationID: operationID}
 	credential, err := c.resolver.Resolve(ctx, request)
+	if errors.Is(err, resource.ErrNoAnswer) {
+		// Nothing was dialled: the caller may ask again.
+		return sshclient.DialParams{}, func() {}, fmt.Errorf("%w: %w", ErrUnavailable, resource.ErrNoAnswer)
+	}
 	if err != nil {
 		return sshclient.DialParams{}, func() {}, ErrUnavailable
 	}

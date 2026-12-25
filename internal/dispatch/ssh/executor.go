@@ -41,6 +41,17 @@ func (a *Adapter) masker(ctx context.Context, host *resource.Host, revision *res
 	return resource.NewOutputMasker(nil), nil
 }
 
+// maskerWhenAnswered is masker for a target that has not started: it asks again
+// while the database does not answer.
+func (a *Adapter) maskerWhenAnswered(ctx context.Context, key resource.OperationKey, op *resource.Operation, host *resource.Host,
+	revision *resource.AccessProfileRevision) (masker *resource.OutputMasker, err error) {
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() (err error) {
+		masker, err = a.masker(ctx, host, revision, op.ID)
+		return err
+	})
+	return masker, err
+}
+
 var errNoExecutor = errors.New("no executor builds are configured")
 
 // ensureExecutor runs before every task start (ADR-075 §2): a task never

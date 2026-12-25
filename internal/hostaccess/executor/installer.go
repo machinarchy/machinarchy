@@ -59,7 +59,8 @@ func NewInstaller(release *Release, runner Runner, records resource.HostExecutor
 
 // Ensure checks the executor on the host and uploads it when it is missing or
 // wrong. It is called before every start. changed reports that the recorded
-// state of the Host differs from before.
+// state of the Host differs from before. After resource.ErrNoAnswer it can be
+// called again.
 func (i *Installer) Ensure(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (changed bool, err error) {
 	root, err := stateRoot(profile)
 	if err != nil {
@@ -119,8 +120,12 @@ func (i *Installer) Ensure(ctx context.Context, host *resource.Host, profile *re
 	}
 	changed, err = i.records.SaveHostExecutor(ctx, record)
 	switch {
+	case err != nil && mismatch:
+		// Not marked as one to repeat: the build is replaced by now, and
+		// another check would hide that the Host held a changed file.
+		return false, fmt.Errorf("%w; record Host executor: %w", ErrChecksumMismatch, err)
 	case err != nil:
-		return false, fmt.Errorf("record Host executor: %w", err)
+		return false, fmt.Errorf("record Host executor: %w", resource.NoAnswer(err))
 	case record.State != resource.ExecutorInstalled:
 		return changed, fmt.Errorf("%w: %s", ErrUnsupported, record.State)
 	case mismatch:

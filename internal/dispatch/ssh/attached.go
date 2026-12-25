@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync/atomic"
 	"time"
@@ -33,7 +34,11 @@ func (a *Adapter) attachedStopped(ctx context.Context, key resource.OperationKey
 	if ctx.Err() != nil || (op.Spec.Deadline != nil && !time.Now().Before(*op.Spec.Deadline)) {
 		return true
 	}
-	state, err := a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+	var state resource.OperationState
+	err := a.sink.ReadUntilAnswered(ctx, ctx, key, op.Spec.Deadline, func(ctx context.Context) (err error) {
+		state, err = a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+		return err
+	})
 	if err != nil {
 		a.sink.Logger.Warn("read Operation state failed", "operation_id", key.ID, "error", err)
 		return true
@@ -55,8 +60,12 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 	cancelled := func() {
 		finish(resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 	}
-	host, revision, errorClass := a.targetAccess(ctx, key, targetSpec)
+	host, revision, errorClass, err := a.targetAccess(ctx, ctx, key, op, targetSpec)
 	if ctx.Err() != nil {
+		return
+	}
+	if state, result, ended := waitEnded(err); ended {
+		finish(state, result)
 		return
 	}
 	if errorClass != "" {
@@ -109,21 +118,31 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 }
 
 // targetAccess loads what a target needs to connect, as pinned at submit. A
-// non-empty errorClass says why it must not connect.
-func (a *Adapter) targetAccess(ctx context.Context, key resource.OperationKey, targetSpec resource.OperationTargetSpec) (*resource.Host, *resource.AccessProfileRevision, resource.ErrorClass) {
-	host, hostErr := a.deps.Hosts.GetHost(ctx, key.WorkspaceID, targetSpec.HostID)
-	if hostErr != nil || host.Metadata.Generation != targetSpec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		return nil, nil, resource.ErrorClassHostSnapshotStale
-	}
-	profile, profileErr := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
-	if profileErr != nil || profile.DeletedAt != nil {
-		return nil, nil, resource.ErrorClassAccessProfileUnavailable
-	}
-	revision, revisionErr := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, targetSpec.AccessProfileID, targetSpec.AccessProfileRevision)
-	if revisionErr != nil || !revision.Spec.Enabled {
-		return nil, nil, resource.ErrorClassAccessProfileUnavailable
-	}
-	return host, revision, ""
+// non-empty errorClass says why it must not connect; err is what a read failed
+// with. A database that does not answer is asked again until lease ends or
+// UntilAnswered gives up; a Host or entry that is gone or changed is not.
+func (a *Adapter) targetAccess(ctx, lease context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec) (
+	host *resource.Host, revision *resource.AccessProfileRevision, errorClass resource.ErrorClass, err error) {
+	err = a.sink.ReadUntilAnswered(ctx, lease, key, op.Spec.Deadline, func(ctx context.Context) error {
+		var err error
+		errorClass = resource.ErrorClassHostSnapshotStale
+		host, err = a.deps.Hosts.GetHost(ctx, key.WorkspaceID, targetSpec.HostID)
+		if err != nil || host.Metadata.Generation != targetSpec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
+			return err
+		}
+		errorClass = resource.ErrorClassAccessProfileUnavailable
+		profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
+		if err != nil || profile.DeletedAt != nil {
+			return err
+		}
+		revision, err = a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, targetSpec.AccessProfileID, targetSpec.AccessProfileRevision)
+		if err != nil || !revision.Spec.Enabled {
+			return err
+		}
+		errorClass = ""
+		return nil
+	})
+	return host, revision, errorClass, err
 }
 
 // replyGrace is how long after a task's timeout the executor may take to stop
@@ -144,6 +163,9 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	// have carried the program: then only a refusal that cannot have carried it
 	// is named, and anything else stays remote_execution_failed.
 	lost := func(err error, launched bool) (resource.TargetState, *resource.TargetResult, bool) {
+		if state, result, ended := waitEnded(err); ended {
+			return state, result, false
+		}
 		if class := executorErrorClass(err); class != "" {
 			// Only an unfinished upload may go better next time.
 			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
@@ -167,7 +189,8 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	defer release()
 	ctx = hold(ctx)
 	// The upload has its own bound and is not part of the task's timeout.
-	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
+	err = a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() error { return a.ensureExecutor(ctx, key, host, revision) })
+	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil, false
 		}
@@ -178,25 +201,11 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	if current, err := a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
 		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled}, false
 	}
-	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-	// The Operation deadline bounds all attempts of a retried run.
-	if op.Spec.Retry != nil && op.Spec.Deadline != nil {
-		if timeout = min(timeout, time.Until(*op.Spec.Deadline)); timeout <= 0 {
-			return timedOutResult(false)
-		}
-	}
 	input, err := execInput(op.Spec.Task.Argv())
 	if err != nil {
 		return failed(resource.ErrorClassLaunchInvalid, false)
 	}
-	// The executor enforces the timeout; the context is the backstop.
-	commandCtx, commandCancel := context.WithTimeout(ctx, timeout+replyGrace)
-	defer commandCancel()
-	// No deadline: watches cancellation until this attempt returns, even after ctx ends.
-	watchCtx, stopWatching := context.WithCancel(context.Background())
-	defer stopWatching()
-	go a.sink.WatchCancellation(watchCtx, key, commandCancel) //nolint:contextcheck // cancellation is watched while the process shuts down
-	masker, err := a.masker(commandCtx, host, revision, op.ID)
+	masker, err := a.maskerWhenAnswered(ctx, key, op, host, revision)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", nil, false
@@ -204,16 +213,20 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 		return lost(err, false)
 	}
 	defer masker.Wipe()
-	started := time.Now()
-	reply, runErr := a.deps.Executor.Exec(commandCtx, host, revision, string(op.ID), agentv1.ExecRequest{
-		OperationID: string(op.ID), TargetID: string(targetSpec.HostID), Attempt: attempt, Action: agentv1.ExecActionLaunch,
-		Launch: &agentv1.ExecLaunch{Task: agentv1.TaskExecRun, Input: input, TimeoutSeconds: int((timeout + time.Second - 1) / time.Second)}})
-	a.sink.Metrics.Duration.Observe(time.Since(started).Seconds())
+	var reply agentv1.ExecReply
+	var timedOut bool
+	// Exec fails with ErrNoAnswer only before it sent the program.
+	runErr := a.sink.UntilAnswered(ctx, key, op.Spec.Deadline, func() (err error) {
+		reply, timedOut, err = a.execAttached(ctx, key, op, targetSpec, host, revision, input, attempt)
+		return err
+	})
 	if ctx.Err() != nil {
 		return "", nil, false
 	}
 	switch {
-	case runErr != nil && errors.Is(commandCtx.Err(), context.DeadlineExceeded):
+	case errors.Is(runErr, errNoTimeLeft):
+		return timedOutResult(false)
+	case runErr != nil && timedOut:
 		return timedOutResult(!neverRetried(runErr))
 	case runErr != nil:
 		return lost(runErr, true)
@@ -232,6 +245,34 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 		return resource.TargetFailed, stored, true
 	}
 	return resource.TargetSucceeded, stored, false
+}
+
+var errNoTimeLeft = errors.New("the Operation deadline has passed")
+
+// execAttached sends the program once and waits for its end, under a time limit
+// that starts now. timedOut says the limit passed.
+func (a *Adapter) execAttached(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
+	host *resource.Host, revision *resource.AccessProfileRevision, input json.RawMessage, attempt int) (reply agentv1.ExecReply, timedOut bool, err error) {
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
+	// The Operation deadline bounds all attempts of a retried run.
+	if op.Spec.Retry != nil && op.Spec.Deadline != nil {
+		if timeout = min(timeout, time.Until(*op.Spec.Deadline)); timeout <= 0 {
+			return reply, false, errNoTimeLeft
+		}
+	}
+	// The executor enforces the timeout; the context is the backstop.
+	commandCtx, commandCancel := context.WithTimeout(ctx, timeout+replyGrace)
+	defer commandCancel()
+	// No deadline: watches cancellation until this attempt returns, even after ctx ends.
+	watchCtx, stopWatching := context.WithCancel(context.Background())
+	defer stopWatching()
+	go a.sink.WatchCancellation(watchCtx, key, commandCancel) //nolint:contextcheck // cancellation is watched while the process shuts down
+	started := time.Now()
+	reply, err = a.deps.Executor.Exec(commandCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+		OperationID: string(op.ID), TargetID: string(targetSpec.HostID), Attempt: attempt, Action: agentv1.ExecActionLaunch,
+		Launch: &agentv1.ExecLaunch{Task: agentv1.TaskExecRun, Input: input, TimeoutSeconds: int((timeout + time.Second - 1) / time.Second)}})
+	a.sink.Metrics.Duration.Observe(time.Since(started).Seconds())
+	return reply, errors.Is(commandCtx.Err(), context.DeadlineExceeded), err
 }
 
 // transientFailure reports a failure to reach or finish on the host that
@@ -293,19 +334,26 @@ func (a *Adapter) mayRetry(ctx context.Context, key resource.OperationKey, op *r
 	if a.attachedStopped(ctx, key, op) || op.Spec.Task.CheckPolicy(a.deps.ExecutionPolicy()) != nil {
 		return nil, nil, false
 	}
-	host, revision, errorClass := a.targetAccess(ctx, key, targetSpec)
-	if errorClass == "" {
+	host, revision, errorClass, err := a.targetAccess(ctx, ctx, key, op, targetSpec)
+	if err == nil && errorClass == "" {
 		// A profile disabled since the submit has a new current revision; the
 		// pinned one still says enabled.
-		profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
-		if err != nil {
-			errorClass = resource.ErrorClassAccessProfileUnavailable
-		} else if current, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, profile.ID, profile.CurrentRevision); err != nil || !current.Spec.Enabled {
+		enabled := false
+		err = a.sink.ReadUntilAnswered(ctx, ctx, key, op.Spec.Deadline, func(ctx context.Context) error {
+			profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
+			if err != nil {
+				return err
+			}
+			current, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, profile.ID, profile.CurrentRevision)
+			enabled = err == nil && current.Spec.Enabled
+			return err
+		})
+		if !enabled {
 			errorClass = resource.ErrorClassAccessProfileUnavailable
 		}
 	}
-	if errorClass != "" {
-		a.sink.Logger.Info("run not retried", "operation_id", key.ID, "host_id", targetSpec.HostID, "reason", errorClass)
+	if err != nil || errorClass != "" {
+		a.sink.Logger.Info("run not retried", "operation_id", key.ID, "host_id", targetSpec.HostID, "reason", errorClass, "error", err)
 		return nil, nil, false
 	}
 	return host, revision, a.recordAttempt(ctx, key, targetSpec.HostID, attempt)
