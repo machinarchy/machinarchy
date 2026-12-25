@@ -312,23 +312,3 @@ func (s *Store) CountWorkspaceOwners(ctx context.Context, workspaceID domain.Wor
 	}
 	return count, nil
 }
-
-// SaveUserResetToken stores a password reset token.
-func (s *Store) SaveUserResetToken(ctx context.Context, username, token string, expiresAt time.Time) error {
-	result, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE lower(username) = lower(?)`),
-		token, sqldialect.Time(expiresAt), strings.TrimSpace(username))
-	if err != nil {
-		return fmt.Errorf("save password reset token: %w", err)
-	}
-	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
-}
-
-// UpdateUserPassword replaces a password hash and clears any reset token.
-func (s *Store) UpdateUserPassword(ctx context.Context, userID int, passwordHash string) error {
-	result, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?`),
-		passwordHash, userID)
-	if err != nil {
-		return fmt.Errorf("update password for user %d: %w", userID, err)
-	}
-	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
-}

@@ -54,8 +54,6 @@ type UserStore interface {
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByIdentifier(ctx context.Context, identifier string) (*User, error)
 	CreateUser(ctx context.Context, username, email, passwordHash string) (*User, error)
-	SaveUserResetToken(ctx context.Context, username, token string, expiresAt time.Time) error
-	UpdateUserPassword(ctx context.Context, userID int, newPasswordHash string) error
 	// UpdateWorkspaceMemberRole changes an existing membership's role. It returns
 	// ErrUserNotFound when the user is not a member of the workspace and
 	// ErrLastOwner, without changing anything, when it would remove the

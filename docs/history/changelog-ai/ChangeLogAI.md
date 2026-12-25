@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The unused password-reset methods are gone
+
+- **Removed (145.17):** `SaveUserResetToken` and `UpdateUserPassword` of the user store. Nothing called them, and the first would have stored a token as given. Changing a password works as before: it has its own code. The columns `reset_token` and `reset_token_expires` stay (no migration).
+- **Affects:** `internal/domain/user.go`, `internal/store/accounts/accounts.go`.
+- **Checks:** a search of all Go code found no caller. Passed: `go build` and `go vet` on everything, the store tests on SQLite and PostgreSQL 16, `go test -race` on `internal/domain`, `internal/service`, `internal/transport/http` and `docs`, `golangci-lint` on the changed packages. No new test: only unused code was removed.
+
 ## 2026-12-25 — A test of cancelling does not depend on the speed of the machine
 
 - **Fixed (tests, 145.16):** `TestCancelDuringDispatch` failed when the machine needed longer than the dispatcher's lease of 200 ms for its first steps. The controller's clock now stands still and is moved past the lease by the test, without waiting. It still proves that a cancelled Operation ends when its dispatcher never answers. No product code changed.
