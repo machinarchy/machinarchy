@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Three texts are right again (148.12)
+
+- **Added (docs):** an upgrade note that the first start builds indexes (migration 000056) and may need a longer `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`.
+- **Fixed (docs):** a sentence of ADR-122 §1 that had lost a comma, and two entries below that were out of date: migration 000055 is merged with 000056, and a new activation link does write a grant.
+- **Affects:** `docs/operator/upgrade-notes.md`, ADR-122, this file.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — CI tests the Prometheus rules (148.11, finishes 145.24)
 
 - **Changed (CI):** the job `checks` runs `make test-alerts`, so a rule that Prometheus cannot read, or that no longer raises its alert, fails `ci-gate`. A pull request that changes only `deployments/prometheus/` runs it too. `make verify-full` includes it.
@@ -20,7 +27,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed (audit):** the search by plan compares an indexed value and no longer looks through the JSON details of the events. The events and their hash chain are untouched.
 - **Migration 000056 (both engines):** ten new indexes, and `config_plans_assignment` now also holds the time and the ID. Building them reads the tables once at the first start; a large audit table takes longest. Each audit event now writes to one or two more indexes.
 - **Measured:** query plans with 20,000 plans, 10,000 rollouts and workflow runs with 50,000 host rows each, and 100,000 audit events, in two workspaces. SQLite steps before and now: rollouts 215,000 and about 1,000; active rollouts 411,000 and under 1,000; active workflow runs 409,000 and under 1,000; plans 97,000 and under 1,000; events of a target or a plan 350,000 and under 1,000. PostgreSQL 16 pages read: rollouts 417 and 107; active rollouts 835 and 43; active workflow runs 736 and 43; workflow runs 316 and 6; plans of an assignment 214 and 32; events of a target 1,822 and 27, of a plan 1,822 and 12.
-- **Known limits:** migration 000055 is on a branch that is not merged; a database that ran 56 first gets 55 later. A search by plan without a target, which nothing in the server makes, may still read the details on SQLite.
+- **Known limits:** a search by plan without a target, which nothing in the server makes, may still read the details on SQLite.
 - **Affects:** `internal/store/migrations/`, `config_plan_list.go`, `config_rollout_list.go`, `config_rollouts.go`, `workflow_runs.go` in `internal/store/resources/configs/`, `ListAuditEvents` in `internal/store/accounts/access.go`.
 - **Checks:** a new test runs the old queries beside the new ones over every page and looks at each query plan; without the migration all its plan checks fail. Passed: `make test-postgres`, which includes the upgrade tests; the tests of service, controlmanager, domain and bootstrap on SQLite, `./internal`, `./docs`; the service tests of rollouts, workflows, provenance and audit on PostgreSQL 16; `golangci-lint` on store and domain. Not run: e2e, `make test-ha`, the race detector, the migration on a large real database.
 
@@ -134,7 +141,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **One check in all four places:** runs and applies, both stages of a rollout, workflow runs (before the first step and in a step), enforcement. For rollouts and workflow runs, whoever started and whoever last resumed both count. When the grants cannot be read, the approval fails.
 - **Not affected:** rejecting, approvals already given, owners outside the trail, accounts from before the upgrade, and accounts set up within 24 hours after the first account of the server. The 7 days and 24 hours are constants.
 - **Known cost:** with one owner, nobody can approve the changes of an operator added this week.
-- **Known gap, not changed:** a new activation link writes no grant, because ADR-122 does not name it. An owner who issues one for a not yet activated account that somebody else added more than 7 days ago can activate it and use it at once. The threat model says so.
+- **Known gap, closed since:** a new activation link wrote no grant; see the entry "A new activation link starts the 7-day wait too".
 - **Not built yet:** the web UI and the CLI do not show the reason in every place (roadmap 148.8).
 - **Affects:** `internal/domain/one_person.go`, `internal/service/approver_rule.go` and the four approving services, `internal/transport/http/httperr/`, `internal/bootstrap/runtime.go`, `docs/operator/` (execution, threat model, upgrade notes), `docs/user/commands.md`, ADR-122, ADR-066.
 - **Checks:** the new tests failed first: all four ways around the approval were let through in all four places, on SQLite and PostgreSQL. Passed: `go test -race` on every package but `test/e2e` and `test/ha`; all store and service tests on PostgreSQL 16; `test/e2e` with the agent source and the root executor, where a second owner approves over HTTP on a server in its first day; `go vet ./...`; `golangci-lint` on the changed packages; the diff was read for security. A search for every write of an approval found no fifth place. Not run: `make test-ha`, `make vuln`, RabbitMQ and SSH facts in e2e, a look in a browser.
