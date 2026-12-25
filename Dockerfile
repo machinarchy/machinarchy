@@ -13,7 +13,7 @@
 
 # The web UI (ADR-105): Node builds it here and is in no final image.
 # node:24-alpine
-FROM --platform=$BUILDPLATFORM node@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS web
+FROM --platform=$BUILDPLATFORM node@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
