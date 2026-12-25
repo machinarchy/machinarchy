@@ -184,6 +184,16 @@ new build. Breaking changes by release are in [upgrade notes](upgrade-notes.md).
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.
 
+On PostgreSQL a migration waits at most 10 seconds for each lock, because
+requests for the same table queue behind it. If something else holds the table
+longer (an old server that still runs, a backup, an open transaction), the
+start stops with `migration N waited 10s for a lock`. Nothing of that migration
+is kept; the ones before it are. Stop every other server, end the long
+transaction (`SELECT pid, state, xact_start, query FROM pg_stat_activity ORDER
+BY xact_start` shows it), and start again: it goes on with migration N. Waiting
+for another server that is migrating has no such limit, only
+`MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`.
+
 Some future migrations will rewrite tables on SQLite, which cannot change a
 CHECK constraint in place; those take time proportional to the stored output
 (an 834 MB database took 3 minutes on a laptop in a test). Raise the timeout

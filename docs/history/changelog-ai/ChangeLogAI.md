@@ -2,6 +2,37 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The unused password-reset methods are gone
+
+- **Removed (145.17):** `SaveUserResetToken` and `UpdateUserPassword` of the user store. Nothing called them, and the first would have stored a token as given. Changing a password works as before: it has its own code. The columns `reset_token` and `reset_token_expires` stay (no migration).
+- **Affects:** `internal/domain/user.go`, `internal/store/accounts/accounts.go`.
+- **Checks:** a search of all Go code found no caller. Passed: `go build` and `go vet` on everything, the store tests on SQLite and PostgreSQL 16, `go test -race` on `internal/domain`, `internal/service`, `internal/transport/http` and `docs`, `golangci-lint` on the changed packages. No new test: only unused code was removed.
+
+## 2026-12-25 — A test of cancelling does not depend on the speed of the machine
+
+- **Fixed (tests, 145.16):** `TestCancelDuringDispatch` failed when the machine needed longer than the dispatcher's lease of 200 ms for its first steps. The controller's clock now stands still and is moved past the lease by the test, without waiting. It still proves that a cancelled Operation ends when its dispatcher never answers. No product code changed.
+- **Affects:** `internal/controlmanager/operation_controller_test.go`.
+- **Checks:** a pause of 400 ms made the old test fail each time and the new one pass. Passed: 200 runs with the race detector, four at a time, beside 12 processes that kept the CPU busy; `go test -race` on the package; `golangci-lint`.
+
+## 2026-12-25 — A database that never answers does not hold a new connection
+
+- **Fixed (145.20):** the connect timeout covered only the first ping. A PostgreSQL server that accepted a later connection and never answered held its caller for as long as the caller's context allowed, and the listener for agent commands for ever. `MACHINARCHY_DATABASE_CONNECT_TIMEOUT` (5 s) now ends every attempt to connect, for each address, also of the listener, which then tries again. A `connect_timeout` in the URL is used instead when it is set.
+- **Known limit:** a connection that is already open and goes silent is not covered here.
+- **Affects:** `internal/store/postgres/`, `internal/bootstrap/runtime.go`, `docs/operator/settings.md`.
+- **Checks:** the new tests failed first, against a listener that accepts and never answers. Passed: `go test -race` on `internal/store/postgres`, `internal/bootstrap`, `internal/agentgateway` and `internal/delivery` with PostgreSQL 16; `make test-postgres`; `make test-ha` with all three engines; `golangci-lint` on the store and bootstrap.
+
+## 2026-12-25 — PostgreSQL with one connection is refused at the start
+
+- **Fixed (145.11):** with `MACHINARCHY_DATABASE_MAX_OPEN_CONNS=1` on PostgreSQL the server waited for itself until the migration time limit (10 minutes), because the migration lock held the only connection. The configuration is now refused at once, and the message names the setting. PostgreSQL needs at least 2; SQLite still needs exactly 1.
+- **Affects:** `internal/platform/bootconfig/database.go`, `docs/operator/settings.md`.
+- **Checks:** the new test failed first. Passed: `go test -race` on `bootconfig`, `internal/bootstrap`, `cmd` and `docs`, `make test-postgres`, `golangci-lint` on `bootconfig`. Not run: `make test-ha`.
+
+## 2026-12-25 — A PostgreSQL migration gives up on a locked table
+
+- **Fixed (145.6):** a migration waited for a table lock until the migration time limit (10 minutes), and every request for that table queued behind it. Each lock wait of a migration now ends after 10 seconds. The start stops with the number of the migration and what to do; that migration is rolled back whole, and the next start goes on with it. The wait for another server's migrations is as long as before, and SQLite is unchanged. No setting, no migration.
+- **Affects:** `internal/store/migrator.go`, `docs/operator/maintenance.md`.
+- **Checks:** the new test failed first on PostgreSQL 16. Passed: `make test-postgres`, `golangci-lint` on `internal/store`, `go test ./docs/`. Not run: the race detector, `make test-ha`, a large database.
+
 ## 2026-12-25 — The list of secrets is complete, with pages (147.7)
 
 - **Fixed (API):** `GET /secrets` returned the first 100 secrets and did not say that there were more. It now takes `limit` (default 100, maximum 200) and `cursor`; when there are more secrets, the header `X-Next-Cursor` holds the cursor of the next page. The body is the same list as before. A wrong cursor or limit gets 400.
