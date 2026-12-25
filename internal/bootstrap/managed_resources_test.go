@@ -47,7 +47,7 @@ func TestManagedResourceServicesShareTheirDependencies(t *testing.T) {
 	}
 	for name, set := range map[string]bool{
 		"secret reader": deps.Secrets != nil && runtime.secrets != nil, "environments": deps.Environments != nil,
-		"target policy": deps.TargetPolicy != nil, "identities": deps.Identities != nil, "agent bindings": deps.AgentBindings != nil,
+		"target policy": deps.TargetPolicy != nil, "identities": deps.Identities != nil, "member grants": deps.MemberGrants != nil, "agent bindings": deps.AgentBindings != nil,
 	} {
 		if !set {
 			t.Errorf("no shared %s", name)

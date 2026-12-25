@@ -202,8 +202,9 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	var id int
 	var workspaceID domain.WorkspaceID
 	var kind, email, role, expires, addedUsername string
-	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, COALESCE(email, ''), role, expires_at, COALESCE(username, '')
-		FROM member_onboarding WHERE token_hash = ?`), tokenHash).Scan(&id, &workspaceID, &kind, &email, &role, &expires, &addedUsername)
+	var createdBy sql.NullInt64
+	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, COALESCE(email, ''), role, expires_at, COALESCE(username, ''), created_by
+		FROM member_onboarding WHERE token_hash = ?`), tokenHash).Scan(&id, &workspaceID, &kind, &email, &role, &expires, &addedUsername, &createdBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrInvitationInvalid
 	}
@@ -248,6 +249,10 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workspace_memberships (workspace_id, user_id, role, created_at)
 		VALUES (?, ?, ?, ?)`), workspaceID, userID, role, sqldialect.Time(created)); err != nil {
 		return nil, fmt.Errorf("insert workspace membership: %w", err)
+	}
+	// Whoever invited; NULL, an invitation that names nobody, is 0.
+	if err := s.recordGrant(ctx, tx, workspaceID, userID, int(createdBy.Int64), created); err != nil {
+		return nil, err
 	}
 	auditCtx := domain.WithAuditActor(ctx, domain.AuditActor{UserID: userID, Username: username, Source: "invitation"})
 	if err := s.appendAudit(auditCtx, tx, domain.AuditEvent{

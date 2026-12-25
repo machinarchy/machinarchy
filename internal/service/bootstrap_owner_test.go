@@ -17,6 +17,7 @@ type bootstrapFakeUsers struct {
 	hashes     []string
 	promotedID int
 	promoted   domain.Role
+	promotedBy int
 	actors     []domain.AuditActor
 }
 
@@ -35,13 +36,13 @@ func (f *bootstrapFakeUsers) CreateUser(ctx context.Context, username, _ string,
 	return &domain.User{ID: 42, Username: username, WorkspaceID: domain.DefaultWorkspaceID, Role: domain.RoleReader}, nil
 }
 
-func (f *bootstrapFakeUsers) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
+func (f *bootstrapFakeUsers) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role, changedBy int) error {
 	actor, _ := domain.AuditActorFrom(ctx)
 	f.actors = append(f.actors, actor)
 	if workspaceID != domain.DefaultWorkspaceID {
 		return errors.New("unexpected workspace")
 	}
-	f.promotedID, f.promoted = userID, role
+	f.promotedID, f.promoted, f.promotedBy = userID, role, changedBy
 	return nil
 }
 
@@ -57,8 +58,8 @@ func TestBootstrapOwnerCreatesAndPromotesWhenNoOwnerExists(t *testing.T) {
 	if len(users.created) != 1 || users.created[0] != "admin" {
 		t.Errorf("created users = %v, want normalized [admin]", users.created)
 	}
-	if users.promotedID != 42 || users.promoted != domain.RoleOwner {
-		t.Errorf("promotion = user %d role %q, want user 42 owner", users.promotedID, users.promoted)
+	if users.promotedID != 42 || users.promoted != domain.RoleOwner || users.promotedBy != 0 {
+		t.Errorf("promotion = user %d role %q by %d, want user 42 owner by nobody", users.promotedID, users.promoted, users.promotedBy)
 	}
 	if len(users.actors) != 2 {
 		t.Fatalf("recorded %d store calls with an actor, want 2", len(users.actors))

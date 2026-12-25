@@ -77,6 +77,12 @@ The schema starts from one baseline per dialect, followed by numbered migrations
 
 Do not rely on hidden UI controls, unguessable IDs, or disabling signup as the authorization boundary. Repository scoping remains authoritative even when the CLI or UI hides resources.
 
+### Two accounts of one person
+
+A second person's approval means little if one person holds both accounts. An owner can add an account, get its activation link and make it an owner. So for an approval, accounts that one person set up in the last 7 days count as one person (ADR-122, [run approval](execution.md#run-approval)). Who added, invited or raised an account, or gave out a new activation link for it, is stored in the same transaction as the change (`member_grants`), and stays when a member is removed. Runs and applies, rollouts, workflow runs and enforcement ask the same check, and an approval fails when it cannot be read.
+
+Residual risks: the rule makes this way around slow and visible in the member list and the audit trail, not impossible. It does not stop two real people who agree with each other, accounts set up within 24 hours after the first account of the server, an account older than 7 days, or somebody who can write to the database. The author of a configuration revision or run template is not looked at when somebody else starts it.
+
 ## Fleet targeting
 
 Targeting decides which hosts an operation may touch, so it is deliberately conservative. A target rule must name something: an empty selector, a blank selector, or a rule with only an exclude list is rejected, and targeting every host requires an explicit `all=true` that cannot be combined with a selector or include list, so a typo or a missing parameter can never widen a rule to the whole fleet. Exclude entries always win. Include and exclude entries are resolved by host ID or name inside the caller's workspace only, and entries that match nothing are reported rather than ignored. Selectors have no regular expressions (wildcards are matched without backtracking), and their length, requirement count, set size, and value length are capped, so a hostile selector cannot make evaluation expensive. Label keys and values are validated and bounded when written, and the names of built-in selector fields are reserved so a label cannot shadow `environment` or `status`. Previews copy only non-secret host fields and are limited to 500 listed hosts with an exact total. Previews and listings need inventory read permission; label changes need inventory write permission.

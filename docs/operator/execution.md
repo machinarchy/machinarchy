@@ -28,11 +28,34 @@ the person who started the run, even an owner. **A workspace with one owner
 therefore cannot approve its own held runs**: they stay `PendingApproval` until
 the time limit cancels them. When the starting owner is the only owner,
 `machinarchy run` and `machinarchy run ID` print a warning, and the run page
-shows one; add a second owner first (`machinarchy members`). Approving queues the run exactly
+shows one; add a second owner first (`machinarchy members`), a week before you need one (see below). Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
 (`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
 creation event carries `approval: required`). A host with a waiting run cannot be
 deleted. The controller's own fact refresh is never held.
+
+**Accounts one person set up count as one person for 7 days** (ADR-122), so that
+nobody approves their own change with a second account. An account is set up by
+whoever adds it, invites it (counted from the day the invitation is accepted),
+gives out a new activation link for it or raises its workspace role. The server follows this back from the person who asked
+and from the owner who approves, over the last 7 days. If both lead to the same
+account, the approval is refused with 403. The message says who set up which
+account, and from when this owner may approve:
+
+- An owner cannot approve the changes of an operator they added this week, nor the
+  other way round after making that operator an owner.
+- Two people whom the same owner added this week cannot approve for each other.
+- Raising a role starts the 7 days again, for the person who raised it.
+- Removing an account does not shorten the wait.
+
+This holds for runs and applies, both stages of a rollout, workflow runs and the
+[enforcement](observability.md#enforce-mode) of an assignment. For a rollout or a
+workflow run, whoever started it and whoever last resumed it both count. Any owner
+who is not connected this way can approve at once, and rejecting never waits. **With
+one owner, nobody can approve the changes of an operator added this week.** The wait
+is not a setting. Accounts from before the upgrade to this rule do not wait, nor do
+accounts set up within 24 hours after the first account of the server. Approvals
+that were already given stay valid.
 
 Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
 starts holding large `service.control` runs; automation that expects them to

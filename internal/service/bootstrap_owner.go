@@ -72,7 +72,8 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	if atomicOwner {
 		return true, nil
 	}
-	if err := users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, user.ID, domain.RoleOwner); err != nil {
+	// Nobody raised this account, so nobody is recorded as its granter.
+	if err := users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, user.ID, domain.RoleOwner, 0); err != nil {
 		return false, fmt.Errorf("promote bootstrap owner: %w", err)
 	}
 	return true, nil

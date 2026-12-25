@@ -14,7 +14,7 @@ import (
 
 const (
 	maxErrorBodyBytes = 64 << 10
-	maxMessageRunes   = 500
+	maxMessageRunes   = 1000
 	maxErrorFields    = 16
 	maxRetryAfter     = 24 * time.Hour
 )
@@ -115,6 +115,9 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "this token is limited to some environments"):
 		return "A token limited to some environments can only read hosts, environments and runs, and start runs.",
 			"Sign in as yourself, or use a token that is not limited to environments."
+	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "you and the person who asked count as one person"):
+		return "Accounts that one person set up in the last 7 days count as one person for an approval.",
+			"Ask another owner to approve it, or approve it yourself from the time above. Rejecting does not wait."
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."

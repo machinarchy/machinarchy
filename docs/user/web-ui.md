@@ -269,6 +269,13 @@ the buttons disabled. **Approve** stays disabled while the changes are loading,
 and when the plan no longer holds them: reject and plan again. If someone else
 decided first, or the request expired, the page says so.
 
+An owner who set up the account that asked cannot approve its requests for 7
+days, and accounts that one person set up cannot approve for each other
+([accounts one person set up](../operator/execution.md#run-approval)). After
+**Approve** the card shows the server's answer above the buttons: who set up
+which account, and from which day and time (UTC) it works. **Reject** works at
+once, and so does another owner's approval.
+
 ## Read configurations and assignments
 
 The **Configuration** pages read, and an owner or an operator can create a

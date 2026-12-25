@@ -130,7 +130,7 @@ func newFleet(b testing.TB) *fleet {
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOwner); err != nil {
+	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, domain.RoleOwner, 0); err != nil {
 		b.Fatal(err)
 	}
 	owner := domain.Principal{UserID: user.ID, WorkspaceID: user.WorkspaceID, Role: domain.RoleOwner}

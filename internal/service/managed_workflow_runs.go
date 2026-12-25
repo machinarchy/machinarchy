@@ -273,6 +273,9 @@ func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal d
 		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
 		}
+		if err := s.approvers.checkApprover(ctx, r.WorkspaceID, principal.UserID, now, r.CreatedByUserID, r.Actor.UserID); err != nil {
+			return err
+		}
 		if !now.Before(r.ExpiresAt) {
 			return workflowRunRefused("it is older than its lifetime; start a new one")
 		}

@@ -5,6 +5,7 @@ import { api, type ConfigPlan, type ConfigTaskItem, type Operation } from "../ap
 import { useShell } from "../components/Frame";
 import { Failure } from "../components/Failure";
 import { Spinner } from "../components/Spinner";
+import { Refusal } from "./Refusal";
 import { quote } from "./shared";
 import { visible } from "../visible";
 
@@ -57,6 +58,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       ) : (
         task && <Task operation={operation} task={task} />
       )}
+      <Refusal id={operation.id} decision={decision} />
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
           {task?.name === APPLY ? "Approve changes" : "Approve run"}

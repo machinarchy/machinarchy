@@ -51,7 +51,7 @@ func TestSQLiteWorkspaceAuthorizationAndAPITokens(t *testing.T) {
 		ownerA.Role != domain.RoleReader || ownerB.Role != domain.RoleReader {
 		t.Fatalf("new users must join the default workspace as readers: A=%+v B=%+v", ownerA, ownerB)
 	}
-	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, ownerA.WorkspaceID, ownerA.ID, domain.RoleOwner); err != nil {
+	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, ownerA.WorkspaceID, ownerA.ID, domain.RoleOwner, 0); err != nil {
 		t.Fatalf("promote first user to owner: %v", err)
 	}
 	// Tenant isolation is a storage property that must keep working for future
@@ -222,7 +222,7 @@ func TestSQLiteSignupsShareDefaultWorkspaceAndBootstrapOwnerIsIdempotent(t *test
 	if err != nil || owners != 1 {
 		t.Fatalf("owners = %d, err=%v; want exactly 1", owners, err)
 	}
-	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, 9999, domain.RoleOwner); !errors.Is(err, domain.ErrUserNotFound) {
+	if err := stores.Users.UpdateWorkspaceMemberRole(ctx, domain.DefaultWorkspaceID, 9999, domain.RoleOwner, 0); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Fatalf("promoting a non-member error = %v, want ErrUserNotFound", err)
 	}
 }

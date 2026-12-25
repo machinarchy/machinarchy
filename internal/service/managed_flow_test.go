@@ -65,7 +65,7 @@ func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
 			t.Fatal(err)
 		}
 		if role != domain.RoleReader {
-			if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role); err != nil {
+			if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role, 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -78,7 +78,7 @@ func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
 	f.execution.Store(&domain.ExecutionPolicy{})
 	if f.service, err = NewManagedResourceService(ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
 		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return *f.execution.Load() },
-		Secrets: f.secrets, Environments: stores.Environments, Identities: stores.Access}); err != nil {
+		Secrets: f.secrets, Environments: stores.Environments, Identities: stores.Access, MemberGrants: stores.MemberGrants}); err != nil {
 		t.Fatal(err)
 	}
 	return f

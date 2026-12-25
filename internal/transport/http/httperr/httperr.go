@@ -161,6 +161,9 @@ var common = []Mapping{
 	{resource.ErrApprovalExpired, http.StatusConflict, CodeConflict, resource.ErrApprovalExpired.Error()},
 	{resource.ErrSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrSelfApproval.Error()},
 	{resource.ErrEnforceSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrEnforceSelfApproval.Error()},
+	// The text says who set up which account and when the wait ends (ADR-122).
+	// Only an owner gets this far, and owners may list the members.
+	{domain.ErrOnePerson, http.StatusForbidden, CodePermissionDenied, ""},
 	{resource.ErrAlreadyExists, http.StatusConflict, CodeAlreadyExists, resource.ErrAlreadyExists.Error()},
 	// The message says what to do; it holds at most a secret ID of the caller's workspace.
 	{secrets.ErrNameTaken, http.StatusConflict, CodeAlreadyExists, ""},

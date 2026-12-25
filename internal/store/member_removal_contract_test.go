@@ -83,7 +83,7 @@ func testMemberRemoval(t *testing.T, f *fixture) {
 	}
 
 	// With a second owner, an owner may remove themselves.
-	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, ws, carol.ID, domain.RoleOwner); err != nil {
+	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, ws, carol.ID, domain.RoleOwner, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.stores.Users.RemoveWorkspaceMember(ctx, ws, alice.ID); err != nil {

@@ -80,7 +80,8 @@ type InvitationStore interface {
 	AddMember(ctx context.Context, member NewMember) (*User, error)
 	// ReissueMemberLink replaces the activation token of a member who is still
 	// locked. It returns ErrUserNotFound for a non-member and ErrMemberActive
-	// when the account already has a password.
+	// when the account already has a password. createdBy is recorded as the
+	// member's granter (ADR-122).
 	ReissueMemberLink(ctx context.Context, workspaceID WorkspaceID, userID, createdBy int, tokenHash string, expiresAt time.Time) error
 	// CheckInvitation returns ErrInvitationInvalid for an unknown, expired or
 	// used invitation or activation token. It changes nothing: only

@@ -34,12 +34,18 @@ export function Approvals() {
   const showMine = view === "mine";
   const lists = [runs, rollouts, workflows, enforcement];
   const complete = lists.every((q) => q.data) && !workflows.data?.truncated && !enforcement.data?.truncated;
-  const refused = [
-    [decision.variables?.id, decision.error],
-    [workflowDecision.variables?.id, workflowDecision.error],
-    [rolloutDecision.variables?.id, rolloutDecision.error],
-    [enforcementDecision.variables?.id, enforcementDecision.error],
-  ] as const;
+  // A card says why its decision was refused. When the item left the list, or its
+  // card is not shown, the page says it.
+  const refused = (
+    [
+      [decision, runsForYou],
+      [workflowDecision, workflowsForYou],
+      [rolloutDecision, rolloutsForYou],
+      [enforcementDecision, enforcementForYou],
+    ] as const
+  )
+    .map(([{ variables, error }, cards]) => ({ id: variables?.id, error, onCard: !showMine && cards.some((c) => c.id === variables?.id) }))
+    .filter(({ onCard }) => !onCard);
 
   return (
     <div className="page">
@@ -65,10 +71,10 @@ export function Approvals() {
         </p>
       )}
       {refused.map(
-        ([id, error]) =>
+        ({ id, error }) =>
           error && (
             <p key={id} className="alert" role="alert">
-              {id}: {error.message}
+              {id}: {visible(error.message)}
             </p>
           ),
       )}

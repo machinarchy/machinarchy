@@ -2,6 +2,41 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A refused approval says why, next to the button (148.8)
+
+- **Web UI:** a refused decision is shown on the card it belongs to, above the buttons, for runs and applies, rollouts, workflow runs and enforcement, and on a run's page. It was one line at the top of the page. The text is the server's own, so an owner who must wait (ADR-122) reads who set up which account and from when it works; **Reject** stays usable. When the item has left the list, the page says it as before.
+- **CLI:** for this refusal, "Why" and "Next" name the 7 days and another owner; they sent the reader to API tokens and runtime configuration. A server message is now cut after 1000 characters, not 500, so the day at its end is kept. `run --approve` said "approv run" in its error.
+- **No change to the server.** An older server's answer is shown as it is.
+- **Docs:** web UI guide; the product vision says M1 is done and M2 was released in 0.54.0.
+- **Affects:** `web/src/run/`, `web/src/pages/Approvals.tsx`, `web/src/pages/RunPage.tsx`, `internal/cli/api/errors.go`, `internal/cli/commands/runs/runapproval.go`.
+- **Checks:** the new web and CLI tests failed first. Passed: all 330 web tests with two workers (a run with the default number, while an HA suite used the computer, had 9 time-outs in other files), `tsc`, `go test -race` on `internal/cli`, `go test ./internal`, docs tests, `go vet` and `golangci-lint` on `internal/cli`. In a browser against a real server, an owner who must wait tried a run, a workflow run and enforcement: dark at 1280 px, light at 390 px, no sideways scroll; rejecting the refused run worked. The CLI was tried the same way for a run and a workflow run. A rollout was checked by tests only. Not run: e2e, HA, PostgreSQL (no server change), an older server.
+
+## 2026-12-25 — A new activation link starts the 7-day wait too
+
+- **Fixed (ADR-122 §1, owner's decision):** an owner who gives out a new activation link for a member who has not activated yet is recorded as having set up the account. Without this they could activate an account that somebody else added over a week ago, ask with it and approve as themselves at once. This closes the known gap of the entry below.
+- **Affects:** `internal/store/accounts/member_add.go`, ADR-122, `docs/operator/` (execution, threat model). No new migration.
+- **Checks:** the new store and service tests failed first on SQLite and PostgreSQL. Passed: `go test -race` on store, service and domain (SQLite); the member and grant store tests and the approval wait tests on PostgreSQL 16; docs tests, `./internal`, `golangci-lint` on the changed packages; the diff was read for security. Not run again: the other tests on PostgreSQL, e2e.
+
+## 2026-12-25 — One person cannot approve their own change with a second account (148.7)
+
+- **Added (ADR-122):** accounts that one person added, invited or raised in the last 7 days count as one person for an approval. The server follows this back from the requester and from the approver; if both trails share an account, the approval is refused with 403 `permission_denied`. The message says who set up which account, and from when this owner may approve.
+- **One check in all four places:** runs and applies, both stages of a rollout, workflow runs (before the first step and in a step), enforcement. For rollouts and workflow runs, whoever started and whoever last resumed both count. When the grants cannot be read, the approval fails.
+- **Not affected:** rejecting, approvals already given, owners outside the trail, accounts from before the upgrade, and accounts set up within 24 hours after the first account of the server. The 7 days and 24 hours are constants.
+- **Known cost:** with one owner, nobody can approve the changes of an operator added this week.
+- **Known gap, not changed:** a new activation link writes no grant, because ADR-122 does not name it. An owner who issues one for a not yet activated account that somebody else added more than 7 days ago can activate it and use it at once. The threat model says so.
+- **Not built yet:** the web UI and the CLI do not show the reason in every place (roadmap 148.8).
+- **Affects:** `internal/domain/one_person.go`, `internal/service/approver_rule.go` and the four approving services, `internal/transport/http/httperr/`, `internal/bootstrap/runtime.go`, `docs/operator/` (execution, threat model, upgrade notes), `docs/user/commands.md`, ADR-122, ADR-066.
+- **Checks:** the new tests failed first: all four ways around the approval were let through in all four places, on SQLite and PostgreSQL. Passed: `go test -race` on every package but `test/e2e` and `test/ha`; all store and service tests on PostgreSQL 16; `test/e2e` with the agent source and the root executor, where a second owner approves over HTTP on a server in its first day; `go vet ./...`; `golangci-lint` on the changed packages; the diff was read for security. A search for every write of an approval found no fifth place. Not run: `make test-ha`, `make vuln`, RabbitMQ and SSH facts in e2e, a look in a browser.
+
+## 2026-12-25 — The server remembers who set up each account (148.6)
+
+- **Added (ADR-122 §1, §5):** migration 000055, table `member_grants`: who added, invited or raised an account, and when last. A row is written in the transaction of the change: when an owner adds an account, when an invitation is accepted (by whoever sent it), and when a workspace role goes up. No row for a lower or equal role, the first owner, an account that registered itself, or an invitation that names nobody.
+- **Kept on purpose:** the rows stay when a member is removed. Accounts from before the upgrade have none.
+- **Nothing is refused yet:** the store can list the grants of a workspace and say when its oldest account was created; approvals use both from roadmap 148.7 on.
+- **Internal:** `UpdateWorkspaceMemberRole` takes the ID of the account that makes the change; 0 is the server itself.
+- **Affects:** `internal/store/accounts/`, `internal/store/migrations/`, `internal/domain/`, `internal/service/member_service.go`, `bootstrap_owner.go`, ADR-122.
+- **Checks:** the new store test failed first on both engines. Passed: `go test` on store, service, domain, bootstrap, docs and `./internal`; all store tests on PostgreSQL 16, with the upgrade from an older schema; `go vet`, `golangci-lint` on the changed packages; the diff was read for security. Not run: `-race`, e2e.
+
 ## 2026-12-25 — A short database outage does not fail a starting run (145.39)
 
 - **Fixed:** when the database was away for a moment while a run started, such as during a PostgreSQL restart, its hosts failed for good. A target that has not started now waits up to one minute for the database and then starts. This covers commands (attached and detached, also the next attempt of a run marked with retry), facts over SSH and privileged tasks.

@@ -78,7 +78,7 @@ func (s *memberService) SetRole(ctx context.Context, principal domain.Principal,
 
 	previous := target.Role
 	// The store enforces "keep at least one owner" atomically with the update.
-	if err := s.users.UpdateWorkspaceMemberRole(ctx, principal.WorkspaceID, userID, role); err != nil {
+	if err := s.users.UpdateWorkspaceMemberRole(ctx, principal.WorkspaceID, userID, role, principal.UserID); err != nil {
 		return nil, err
 	}
 	target.Role = role
