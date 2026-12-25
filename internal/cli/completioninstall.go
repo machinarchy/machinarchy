@@ -45,9 +45,7 @@ func newCompletionInstallCommand(f *Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&shell, "shell", "", "bash, zsh or fish (default: the shell of $SHELL)")
-	if err := command.RegisterFlagCompletionFunc("shell", cobra.FixedCompletions([]string{"bash", "zsh", "fish"}, cobra.ShellCompDirectiveNoFileComp)); err != nil {
-		panic(err.Error()) // the flag was defined just above
-	}
+	CompleteFlag(command, "shell", CompleteFixed("bash", "zsh", "fish"))
 
 	return command
 }

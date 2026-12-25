@@ -86,6 +86,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 		},
 	}
 
+	command.ValidArgsFunction = cli.CompleteFirst(cli.CompleteServers(factory))
 	flags := command.Flags()
 	flags.BoolVar(&o.withToken, "with-token", false, "Sign in with an API token read from a hidden prompt or from stdin")
 	flags.StringVar(&o.name, "name", "", "Name to save the server under (default: derived from its address)")

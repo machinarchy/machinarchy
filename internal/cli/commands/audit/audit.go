@@ -298,6 +298,9 @@ func newAuditExportCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().String("action", "", "only events with this action (the chain check is skipped)")
 	command.Flags().String("output", "", "write to this new file instead of the terminal")
+	if err := command.MarkFlagFilename("output"); err != nil {
+		panic(err.Error()) // the flag was defined just above
+	}
 	command.Flags().Int("max", auditExportDefaultMax, "stop after this many events")
 
 	return command

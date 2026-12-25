@@ -25,33 +25,43 @@ func completions(t *testing.T, config string, args ...string) []string {
 	return found
 }
 
+// bare drops the descriptions beside the candidates.
+func bare(candidates []string) []string {
+	names := make([]string, len(candidates))
+	for i, candidate := range candidates {
+		names[i], _, _ = strings.Cut(candidate, "\t")
+	}
+
+	return names
+}
+
 func TestCompletionOffersNamesFromTheServer(t *testing.T) {
 	hosts := hostsGroupServer(t)
 	config := writeConfig(t, hosts.URL, "tok")
 
-	for _, command := range []string{"show", "tag", "move", "trust", "check", "enroll", "revoke-agent", "remove"} {
+	for _, command := range []string{"show", "tag", "move", "check", "enroll", "revoke-agent", "remove"} {
 		got := completions(t, config, "hosts", command, "web")
-		if strings.Join(got, ",") != "web-01,web-02" {
+		if strings.Join(bare(got), ",") != "web-01,web-02" {
 			t.Errorf("hosts %s: %v", command, got)
 		}
 	}
 	if got := completions(t, config, "hosts", "show", "web-01", ""); len(got) != 0 {
 		t.Errorf("only the first argument is completed: %v", got)
 	}
-	if got := completions(t, config, "envs", "use", ""); strings.Join(got, ",") != "any,production,staging" {
+	if got := completions(t, config, "envs", "use", ""); strings.Join(bare(got), ",") != "any,production,staging" {
 		t.Errorf("envs use: %v", got)
 	}
-	if got := completions(t, config, "envs", "remove", "st"); strings.Join(got, ",") != "staging" {
+	if got := completions(t, config, "envs", "remove", "st"); strings.Join(bare(got), ",") != "staging" {
 		t.Errorf("envs remove: %v", got)
 	}
-	if got := completions(t, config, "hosts", "--env", "pro"); strings.Join(got, ",") != "production" {
+	if got := completions(t, config, "hosts", "--env", "pro"); strings.Join(bare(got), ",") != "production" {
 		t.Errorf("--env: %v", got)
 	}
 
 	access := accessServer(t)
 	config = writeConfig(t, access.URL, "tok")
 	for _, args := range [][]string{{"access", "show", ""}, {"access", "remove", ""}, {"hosts", "add", "--access", ""}} {
-		if got := completions(t, config, args...); strings.Join(got, ",") != "agents" {
+		if got := completions(t, config, args...); strings.Join(bare(got), ",") != "agents" {
 			t.Errorf("%v: %v", args, got)
 		}
 	}
@@ -80,7 +90,7 @@ func TestCompletionNeverFailsLoudlyOrOffersUnsafeNames(t *testing.T) {
 				`{"metadata":{"id":"3","name":"two words","revision":1},"spec":{},"status":{}}]}`))
 		})
 		got := completions(t, writeConfig(t, server.URL, "tok"), "hosts", "show", "")
-		if strings.Join(got, ",") != "ok-01" {
+		if strings.Join(bare(got), ",") != "ok-01" {
 			t.Errorf("offered %q", got)
 		}
 	})
@@ -91,30 +101,30 @@ func TestCompletionOfRun(t *testing.T) {
 	hosts := hostsGroupServer(t)
 	config := writeConfig(t, hosts.URL, "tok")
 
-	if got := completions(t, config, "run", "--on", "web"); strings.Join(got, ",") != "web-01,web-02" {
+	if got := completions(t, config, "run", "--on", "web"); strings.Join(bare(got), ",") != "web-01,web-02" {
 		t.Errorf("--on web: %v", got)
 	}
-	if got := completions(t, config, "run", "--on", ""); !strings.Contains(strings.Join(got, ","), "all") || !strings.Contains(strings.Join(got, ","), "tier=web") ||
-		!strings.Contains(strings.Join(got, ","), "db-01") {
+	if got := completions(t, config, "run", "--on", ""); !strings.Contains(strings.Join(bare(got), ","), "all") || !strings.Contains(strings.Join(bare(got), ","), "tier=web") ||
+		!strings.Contains(strings.Join(bare(got), ","), "db-01") {
 		t.Errorf("--on '': %v", got)
 	}
-	if got := completions(t, config, "run", "--on", "web-01,web"); strings.Join(got, ",") != "web-01,web-01,web-01,web-02" {
+	if got := completions(t, config, "run", "--on", "web-01,web"); strings.Join(bare(got), ",") != "web-01,web-02" {
 		t.Errorf("--on web-01,web: %v", got)
 	}
-	if got := completions(t, config, "run", "--on", "all", "--except", "db"); strings.Join(got, ",") != "db-01" {
+	if got := completions(t, config, "run", "--on", "all", "--except", "db"); strings.Join(bare(got), ",") != "db-01" {
 		t.Errorf("--except db: %v", got)
 	}
 	if got := completions(t, config, "run", ""); len(got) != 1 || !strings.HasPrefix(got[0], "r-4k2p9x1a\t") {
 		t.Errorf("run ids: %v", got)
 	}
 	if got := completions(t, config, "run", "--on", "web-01", "--do", "service"); len(got) != 2 || !strings.HasPrefix(got[0], "service.status") ||
-		!strings.Contains(got[0], "known; the server decides") {
+		!strings.Contains(got[0], "known, the server decides") {
 		t.Errorf("--do: %v", got)
 	}
-	if got := completions(t, config, "run", "--host", "chg"); strings.Join(got, ",") != "chg-01" {
+	if got := completions(t, config, "run", "--host", "chg"); strings.Join(bare(got), ",") != "chg-01" {
 		t.Errorf("--host without a run: %v", got)
 	}
-	if got := completions(t, config, "run", "--stream", ""); strings.Join(got, ",") != "stdout,stderr" {
+	if got := completions(t, config, "run", "--stream", ""); strings.Join(bare(got), ",") != "stdout,stderr" {
 		t.Errorf("--stream: %v", got)
 	}
 }

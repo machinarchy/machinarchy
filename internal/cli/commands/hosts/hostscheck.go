@@ -79,6 +79,7 @@ func newHostsCheckCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Check the hosts with these tags, for example tier=web")
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
 	command.Flags().BoolVar(&all, "all", false, "Check every host (of the active env, if one is set)")
 
 	return command

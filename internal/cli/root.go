@@ -130,9 +130,9 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 	flags.BoolP("yes", "y", false, "Confirm destructive or sensitive actions without prompting")
 	flags.Bool("plain", false, "Plain output: no colour, symbols or flavour text (MACHINARCHY_PLAIN=1)")
 
-	if err := root.RegisterFlagCompletionFunc("env", CompleteEnvNames(factory, false)); err != nil {
-		panic(err.Error()) // the flag was defined above
-	}
+	CompleteFlag(root, "env", CompleteEnvNames(factory, false))
+	CompleteFlag(root, "server", CompleteServers(factory))
+	CompleteFlag(root, "output", CompleteFixed("table", "json", "yaml", "name"))
 
 	// Answers to confirmations and the dry run belong to commands that do not
 	// exist yet; they are accepted and hidden so scripts can be written ahead.
@@ -213,6 +213,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 		}
 	}
 	normalizeGroupCommands(root)
+	finishCompletion(root)
 	root.SetUsageTemplate(usageTemplate)
 
 	return root, factory

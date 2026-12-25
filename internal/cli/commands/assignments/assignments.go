@@ -42,6 +42,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringVar(&o.except, "except", "", "Leave these hosts out (names or patterns)")
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
 	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
+	cli.CompleteFlag(command, "mode", cli.CompleteFixed("detect", "enforce"))
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
 	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
@@ -150,6 +151,7 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 		newAssignmentApproveCommand(f), newAssignmentPauseCommand(f), newAssignmentResumeCommand(f), newAssignmentRolloutCommand(f),
 		newAssignmentDecisionsCommand(f), newAssignmentPromoteCommand(f), newAssignmentRollbackCommand(f), newAssignmentAllowListCommand(f))
 	shared.CompleteChildren(command, shared.CompleteAssignmentNames(f), "show", "update", "promote", "rollback", "delete", "plan", "drift", "approve", "pause", "resume", "decisions", "allow-list")
+	shared.CompleteChildren(command, shared.CompletePlanIDs(f), "apply")
 
 	return command
 }

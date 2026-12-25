@@ -80,7 +80,17 @@ The first interactive `login` on a computer prints one line on stderr pointing a
 
 `machinarchy completion install` turns Tab on for bash, zsh or fish. It takes the shell from `$SHELL` (or `--shell`), shows the file and asks; `--yes` answers, and `--dry-run` writes nothing. bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/machinarchy`. fish: `${XDG_CONFIG_HOME:-~/.config}/fish/completions/machinarchy.fish`. zsh: `~/.zsh/completions`, with the two lines to add to `~/.zshrc`; when your shell exports `FPATH`, a folder on it that is in your home folder and that only you can change is used instead, and no line is needed. It never changes a startup file. To undo it, delete the file. Run it again after an upgrade: it replaces an older script.
 
-`machinarchy completion bash|zsh|fish|powershell` prints the script instead (listed under Advanced in `--help`); any other word is an error. Completion offers host names (`hosts show|packages|tag|move|trust|enroll|revoke-agent|remove`), access entry names (`access show|remove`, `hosts add --access`) env names (`--env`, `envs use|remove`; `any` for `envs use`) and, for `run`, hosts and `key=value` tags for `--on` and `--except` (the last entry of a comma list), the 20 most recent run IDs, the hosts of a run for `--host`, and the known capabilities for `--do` (marked "known; the server decides") by asking the selected server with your saved credential. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. Names with spaces or control characters are never offered.
+`machinarchy completion bash|zsh|fish|powershell` prints the script instead (listed under Advanced in `--help`); any other word is an error. Completion offers:
+
+- commands, flags, and the fixed values of a flag: `-o`, `hosts --status`, `run --state`, `--how`, `--mode`, `--role`, `--host-key-policy` and others;
+- host names with their status (`hosts show|tag|move|check|enroll|revoke-agent|remove`, `explain host`); `hosts trust` offers only hosts with a key to check;
+- `key=value` tags for `hosts --tagged` and the other `--tagged`;
+- for `run --on`, hosts and tags the run can reach (those of the chosen environment, or of every one when none is chosen), `all`, and after a comma what is not in the list yet; the hosts for `--except`; the hosts of a run for `--host`; the known capabilities for `--do` (marked "known, the server decides");
+- the 20 most recent runs with their result (`run`, `trace run`) and plans with their assignment and time (`assignments apply`, `trace plan`);
+- saved servers, without asking one (`switch`, `login`, `--server`);
+- the names of access entries, environments, groups, configurations, assignments and schedules.
+
+It asks the selected server with your saved credential. File names are offered only where a file is wanted. Where there is nothing to offer, as for a name you make up, Tab stays silent; that is also so for policies, templates, workflows, members and secrets, and for `--on` outside `run`. It never prompts and prints no errors: with no server, no login or a slow server (3 s limit) it offers nothing. A name with a space, a control character or one that means something to a shell (`$`, `;`, `*` and so on) is never offered.
 
 ## Setting up a server
 

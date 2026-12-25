@@ -279,7 +279,11 @@ func newHostsImportCommand(f *cli.Factory) *cobra.Command {
 		},
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
 	}
+	command.ValidArgsFunction = cli.CompleteFirst(func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+		return nil, cobra.ShellCompDirectiveDefault // the names of files
+	})
 	command.Flags().StringVar(&o.format, "format", "", "yaml, csv, ssh-config or ansible (default: from the file name)")
+	cli.CompleteFlag(command, "format", cli.CompleteFixed("yaml", "csv", "ssh-config", "ansible"))
 	command.Flags().StringVar(&o.access, "access", "", "Access entry for every host that names none")
 	command.Flags().BoolVar(&o.skipInvalid, "skip-invalid", false, "Register the hosts that pass the check and skip the others")
 

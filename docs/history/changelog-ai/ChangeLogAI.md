@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Tab offers real choices (114.4)
+
+- **Added (CLI):** Tab offers the fixed values of `-o`, `hosts --status`, `run --state`, `--how`, `--mode`, `--role`, `--host-key-policy` and similar; tags for `--tagged`; saved servers for `switch`, `login` and `--server`; recent plans with assignment and time; recent runs for `trace run`; the status beside a host and the result in words beside a run.
+- **Changed (CLI):** `hosts trust` offers only hosts with a key to check, and `run --on` only what the run can reach and is not in the list yet (one request more when an environment is chosen). Nothing falls back to the names of files any more, except where a file is wanted.
+- **Security:** a name or description from a server is offered only when it holds letters, digits and `. _ - : / = @ , + ~ %` (rule 4 of the specification, not enforced before; T16).
+- **Known limits:** policies, templates, workflows, members, secrets, `tokens revoke`, `hosts packages|drift|prepare` and `--on` outside `run` offer nothing, because each would cost a request that this step does not allow. After a comma in `--on` there is no description: with one, Cobra's script for bash finds no candidate.
+- **Affects:** `internal/cli/completion.go`, `internal/cli/commands/shared/completion.go`, `runs/runcomplete.go`, one line in many commands, `docs/user/commands.md`, `docs/reference/cli-spec/02-commands.md`.
+- **Checks:** a test walks every command and flag; others count the requests and offer hostile text. Passed: `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`. Tried by hand in zsh and bash 5 (with git's completion library, not the package `bash-completion`) against a local server. Not run: fish, PowerShell.
+
 ## 2026-12-25 — `machinarchy completion install` (114.3)
 
 - **Added (CLI):** turns Tab on for bash, zsh and fish, as specified (D18): it finds the shell, shows the one file it will write and asks. It never changes a startup file; for zsh it prints the lines that are missing. Before, `completion install` printed help and ended with exit code 0. `login` and `--help` now name it.

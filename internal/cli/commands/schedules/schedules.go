@@ -45,6 +45,7 @@ func (o *scheduleFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "With tags, groups or all: refuse a run that would reach more hosts than this, 1 to 200")
 	flags.BoolVar(&o.pin, "pin", false, "Keep the hosts shown now instead of working them out every time (host names are always kept)")
 	flags.StringVar(&o.run.Do, "do", "", "Run this agent capability instead of a program; inputs follow as KEY=VALUE")
+	cli.CompleteFlag(command, "do", shared.CompleteCapabilities)
 	flags.StringVar(&o.run.InputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
 	flags.StringVar(&o.run.Timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
 	flags.StringVar(&o.run.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d, %d when watched (default %d, or all hosts when detached)", shared.MaxDetachedConcurrency, shared.MaxConcurrency, shared.DefaultAttachedConcurrency))
@@ -141,26 +142,6 @@ func NewSchedulesCommand(f *cli.Factory) *cobra.Command {
 	shared.CompleteChildren(command, completeScheduleNames(f), "show", "run", "update", "enable", "disable", "delete")
 
 	return command
-}
-
-func completeScheduleNames(f *cli.Factory) cobra.CompletionFunc {
-	return func(command *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		ctx, cancel, client := f.CompletionClient(command)
-		defer cancel()
-		var names []string
-		if schedules, ok := client.(api.ScheduleClient); ok {
-			if all, err := allSchedules(ctx, schedules); err == nil {
-				for _, schedule := range all {
-					names = append(names, schedule.Name)
-				}
-			}
-		}
-
-		return cli.CompletionNames(names, toComplete), cobra.ShellCompDirectiveNoFileComp
-	}
 }
 
 func scheduleState(s api.Schedule) string {

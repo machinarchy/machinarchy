@@ -324,14 +324,17 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | flags | flags of the command, with a one-line description | static |
 | `hosts show\|tag\|move\|trust\|enroll\|revoke-agent\|remove` NAME | host names in the active env, description = readiness | `GET /api/v1/managed/hosts` |
 | `--group`, `--include`, `hosts groups show\|update\|delete` NAME | group names | `GET /api/v1/managed/groups` |
-| `--on`, `--except` | host names; tag keys as `tier=`; after `key=` the values seen in the host list; `environment=` | host list |
+| `--on`, `--except` of `run` | host names the run can reach (the chosen env, or every one), not one that is in the list already, description = readiness (not after a comma: the bash script of Cobra loses the candidates then); tag keys as `tier=`; after `key=` the values seen in the host list; `environment=` | host list |
 | `--env`, `envs use\|remove` | env names | `GET /api/v1/environments` |
 | `--access`, `access show\|remove` | access names | `GET /api/v1/managed/access-profiles` |
-| `switch` | saved servers | local config, no request |
+| `assignments apply`, `trace plan` | the 20 most recent plans, description = assignment and time | `GET /api/v1/managed/config-plans`, `GET /api/v1/managed/config-assignments` |
+| `hosts trust` NAME | only hosts with a key to check | host list |
+| `--tagged` | `key=value` tags | host list |
+| `switch`, `login`, `--server` | saved servers | local config, no request |
 | `tokens revoke` | token names | `GET /api/v1/tokens` (session only) |
-| `run` ID | the 20 most recent run IDs, description = program and result | `GET /api/v1/managed/operations?limit=20` |
+| `run` ID, `trace run` | the 20 most recent run IDs, description = the result in words | `GET /api/v1/managed/operations?limit=20` |
 | `run ID --host` | hosts that are targets of that run | `GET /api/v1/managed/operations/{id}` |
-| `--do` | `runtime.info`, `system.facts`, `service.status`, `service.control`, marked "known; the server decides" | static (no catalog endpoint, C-08) |
+| `--do` | `runtime.info`, `system.facts`, `service.status`, `service.control`, marked "known, the server decides" | static (no catalog endpoint, C-08) |
 | enumerated flags (`--role`, `--output`, `--stream`, `--how`, `--host-key-policy`) | their fixed values | static |
 
 #### 3.13.2 Rules for dynamic completion

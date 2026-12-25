@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/group"
@@ -96,11 +97,10 @@ func tookText(d time.Duration) string {
 	return fmt.Sprintf("%d h %d min", int(d/time.Hour), int(d%time.Hour/time.Minute))
 }
 
-// runResultText is the RESULT column: how many hosts did what.
-func RunResultText(item api.OperationSummary, style ui.Style) string {
-	if item.State == "PendingApproval" {
-		return style.Marker(ui.SymWarn) + " waits for approval" // nothing has started
-	}
+// runHosts counts the hosts of a run by what came of them.
+type runHosts struct{ ok, failed, unknown, cancelled, running, total int }
+
+func hostsOfRun(item api.OperationSummary) runHosts {
 	count := func(states ...string) int {
 		n := 0
 		for _, state := range states {
@@ -109,38 +109,62 @@ func RunResultText(item api.OperationSummary, style ui.Style) string {
 
 		return n
 	}
-	total := 0
+	hosts := runHosts{ok: count(group.StateSucceeded), failed: count(group.StateFailed, group.StateTimedOut),
+		unknown: count(group.StateLost, group.StateInterrupted), cancelled: count(group.StateCancelled),
+		running: count(group.StateRunning, group.StatePending)}
 	for _, n := range item.Targets {
-		total += n
+		hosts.total += n
 	}
-	ok, failed := count(group.StateSucceeded), count(group.StateFailed, group.StateTimedOut)
-	unknown, cancelled := count(group.StateLost, group.StateInterrupted), count(group.StateCancelled)
-	running := count(group.StateRunning, group.StatePending)
 
+	return hosts
+}
+
+// runResultWords says how many hosts did what, or what the run waits for, in
+// plain words.
+func runResultWords(item api.OperationSummary) string {
+	if item.State == "PendingApproval" {
+		return "waits for approval" // nothing has started
+	}
+	hosts := hostsOfRun(item)
 	var parts []string
-	add := func(n int, label string) {
-		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, label))
+	for _, part := range []struct {
+		n     int
+		label string
+	}{{hosts.ok, "ok"}, {hosts.failed, "failed"}, {hosts.unknown, "unknown"}, {hosts.cancelled, "cancelled"}, {hosts.running, "running"}} {
+		if part.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", part.n, part.label))
 		}
 	}
-	add(ok, "ok")
-	add(failed, "failed")
-	add(unknown, "unknown")
-	add(cancelled, "cancelled")
-	add(running, "running")
-	if len(parts) == 0 {
-		return item.State
+	if len(parts) > 0 {
+		return strings.Join(parts, ", ")
+	}
+	// A state is written as PartiallySucceeded.
+	var words strings.Builder
+	for i, r := range sanitize.Line(item.State) {
+		if i > 0 && unicode.IsUpper(r) {
+			words.WriteByte(' ')
+		}
+		words.WriteRune(unicode.ToLower(r))
 	}
 
+	return words.String()
+}
+
+// RunResultText is the RESULT column: a symbol and the words.
+func RunResultText(item api.OperationSummary, style ui.Style) string {
+	hosts := hostsOfRun(item)
 	symbol := ui.SymWarn
 	switch {
-	case running > 0 || !TerminalOperationStates[item.State]:
+	case item.State == "PendingApproval":
+	case hosts.total == 0:
+		return runResultWords(item)
+	case hosts.running > 0 || !TerminalOperationStates[item.State]:
 		symbol = ui.SymRunning
-	case ok == total:
+	case hosts.ok == hosts.total:
 		symbol = ui.SymOK
-	case ok == 0:
+	case hosts.ok == 0:
 		symbol = ui.SymFail
 	}
 
-	return style.Marker(symbol) + " " + strings.Join(parts, ", ")
+	return style.Marker(symbol) + " " + runResultWords(item)
 }

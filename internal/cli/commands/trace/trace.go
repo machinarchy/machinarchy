@@ -30,6 +30,8 @@ func NewTraceCommand(f *cli.Factory) *cobra.Command {
 		RunE:    func(command *cobra.Command, _ []string) error { return command.Help() },
 	}
 	command.AddCommand(newTracePlanCommand(f), newTraceRunCommand(f))
+	shared.CompleteChildren(command, shared.CompletePlanIDs(f), "plan")
+	shared.CompleteChildren(command, shared.CompleteRunIDs(f), "run")
 
 	return command
 }

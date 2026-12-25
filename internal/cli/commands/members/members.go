@@ -103,14 +103,29 @@ func findMember(members []api.Member, who string) (api.Member, error) {
 	return api.Member{}, clierr.Detailed(clierr.ExitNotFound, fmt.Errorf("there is no member %q", sanitize.Line(who)), "", "machinarchy members")
 }
 
+// completeRole completes the role after the first arguments, which are not
+// offered: only an owner's session may list the members.
+func completeRole(after int, roles ...string) cobra.CompletionFunc {
+	complete := cli.CompleteFixed(roles...)
+
+	return func(command *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) != after {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+
+		return complete(command, args, toComplete)
+	}
+}
+
 func newMembersRoleCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "role USER reader|operator|owner",
 		Short: "Change a member's role",
 		Long: "Changes what a member may do: reader (look), operator (look and run) or owner (manage people, tokens and access).\n" +
 			"USER is a username or an ID. The last owner cannot be demoted.",
-		Example: "  machinarchy members role alice operator",
-		Args:    cobra.ExactArgs(2),
+		Example:           "  machinarchy members role alice operator",
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: completeRole(1, "reader", "operator", "owner"),
 		RunE: func(command *cobra.Command, args []string) error {
 			role := strings.ToLower(strings.TrimSpace(args[1]))
 			if role != "reader" && role != "operator" && role != "owner" {
@@ -145,8 +160,9 @@ func newMembersEnvironmentRoleCommand(f *cli.Factory) *cobra.Command {
 		Long: "Adds a role for one environment on top of the workspace role: the higher of the two applies there, so it can\n" +
 			"raise what a member may do (a reader can be an operator in staging) but never lowers it. 'none' removes it.\n" +
 			"Owners hold every role everywhere and take none. USER is a username or an ID; ENVIRONMENT is its name.",
-		Example: "  machinarchy members env alice staging operator\n  machinarchy members env alice staging none",
-		Args:    cobra.ExactArgs(3),
+		Example:           "  machinarchy members env alice staging operator\n  machinarchy members env alice staging none",
+		Args:              cobra.ExactArgs(3),
+		ValidArgsFunction: completeRole(2, "operator", "reader", "none"),
 		RunE: func(command *cobra.Command, args []string) error {
 			role := strings.ToLower(strings.TrimSpace(args[2]))
 			if role != "reader" && role != "operator" && role != "none" {
@@ -266,6 +282,7 @@ func newMembersInviteCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&role, "role", "reader", "Role to give: reader or operator")
+	cli.CompleteFlag(command, "role", cli.CompleteFixed("reader", "operator"))
 
 	return command
 }
@@ -354,6 +371,7 @@ func newMembersAddCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&role, "role", "reader", "Role to give: reader or operator")
+	cli.CompleteFlag(command, "role", cli.CompleteFixed("reader", "operator"))
 	command.Flags().StringVar(&email, "email", "", "Email address to record for the account (nothing is sent)")
 
 	return command

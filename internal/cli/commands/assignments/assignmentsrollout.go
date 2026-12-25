@@ -64,6 +64,7 @@ func newRolloutListCommand(f *cli.Factory) *cobra.Command {
 		RunE: func(command *cobra.Command, _ []string) error { return listRollouts(command, f, state) },
 	}
 	command.Flags().StringVar(&state, "state", "", "only this state: pending_approval, running, paused, completed or aborted")
+	cli.CompleteFlag(command, "state", cli.CompleteFixed(rolloutPendingApproval, "running", rolloutPaused, "completed", "aborted"))
 
 	return command
 }
@@ -139,6 +140,7 @@ func newRolloutDecisionCommand(f *cli.Factory, action, short, long string) *cobr
 	stage := new(int)
 	command := newStagedRolloutCommand(f, action, short, long, stage)
 	command.Flags().IntVar(stage, "stage", 1, "approval stage: 1, or 2 for the hosts after the canary")
+	cli.CompleteFlag(command, "stage", cli.CompleteFixed("1", "2"))
 
 	return command
 }
