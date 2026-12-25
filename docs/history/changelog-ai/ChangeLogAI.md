@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Every failed sign-in is counted, also when two come at once (145.26)
+
+- **Fixed (server):** each failed sign-in also deleted the old entries of all accounts. On PostgreSQL two failures from one network could so end in a deadlock, and the one that lost was logged but not counted. A failed sign-in now writes only its own rows, always in the same order.
+- **Changed:** the hourly job that deletes ended sessions deletes old failed sign-ins too, 500 at a time, and passes over rows that a sign-in holds. An entry goes when it is 24 hours old, the longest window that can be set, and blocks nobody, so a Control Manager with other `MACHINARCHY_LOGIN_*` settings than the API cannot shorten a limit. Before, an entry went after two windows (30 minutes with the defaults). `machinarchy_session_prune_failures_total` counts a failure of either part.
+- **Limits (128.7, 128.8):** unchanged.
+- **Affects:** `internal/store/accounts/`, `internal/jobs/sessionprune/`, `internal/domain/login_throttle.go`, `internal/bootstrap/session_prune.go`, `docs/operator/settings.md`. No migration.
+- **Checks:** both new tests failed first (the deadlock on PostgreSQL, SQLSTATE 40P01). Passed: the whole store suite on SQLite and PostgreSQL 16, run in parts; the login and session store tests with race; `go test -race` on `internal/jobs/...`, `internal/bootstrap` and `internal/service`; `./internal`, `./internal/domain`, `./docs/...`; `golangci-lint` on the changed packages; security review of the diff. Not run: `make test-ha`, e2e.
+
 ## 2026-12-25 — The code size checks pass again
 
 - **Changed (no behaviour):** the calls for secrets moved from `client.go` to `secrets.go` in the API client, because the pages of 147.7 took the file over 600 lines. The rate limiter needs no complexity exception since 147.11, so its entry is gone.

@@ -33,6 +33,21 @@ func (f *fakePruner) PruneSessions(_ context.Context, cutoff time.Time, limit in
 	return n, nil
 }
 
+type fakeLogins struct {
+	results []int
+	nows    []time.Time
+}
+
+func (f *fakeLogins) PruneLoginFailures(_ context.Context, now time.Time, _ int) (int, error) {
+	f.nows = append(f.nows, now)
+	if len(f.results) == 0 {
+		return 0, nil
+	}
+	n := f.results[0]
+	f.results = f.results[1:]
+	return n, nil
+}
+
 func (f *fakePruner) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -40,14 +55,18 @@ func (f *fakePruner) calls() int {
 }
 
 func TestNewRequiresStore(t *testing.T) {
-	if _, err := New(nil, nil, nil); err == nil {
-		t.Fatal("nil store accepted")
+	if _, err := New(nil, &fakeLogins{}, nil, nil); err == nil {
+		t.Fatal("nil session store accepted")
+	}
+	if _, err := New(&fakePruner{}, nil, nil, nil); err == nil {
+		t.Fatal("nil login failure store accepted")
 	}
 }
 
 func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	fake := &fakePruner{results: []int{batch, 3}}
-	s, err := New(fake, nil, nil)
+	logins := &fakeLogins{results: []int{batch, 1}}
+	s, err := New(fake, logins, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,19 +81,26 @@ func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	if want := now.Add(-domain.SessionHistory); !fake.cutoffs[0].Equal(want) {
 		t.Fatalf("cutoff = %v, want %v", fake.cutoffs[0], want)
 	}
+	if len(logins.nows) != 2 || !logins.nows[0].Equal(now) {
+		t.Fatalf("prunes of failed logins at %v, want 2 at %v", logins.nows, now)
+	}
 }
 
 func TestOnceReportsStoreFailure(t *testing.T) {
 	boom := errors.New("boom")
-	s, _ := New(&fakePruner{err: boom}, nil, nil)
+	logins := &fakeLogins{}
+	s, _ := New(&fakePruner{err: boom}, logins, nil, nil)
 	if err := s.Once(context.Background()); !errors.Is(err, boom) {
 		t.Fatalf("Once = %v, want the store error", err)
+	}
+	if len(logins.nows) != 1 {
+		t.Fatal("a failed session prune kept the failed logins from theirs")
 	}
 }
 
 func TestStartStopsWithContext(t *testing.T) {
 	fake := &fakePruner{}
-	s, _ := New(fake, nil, nil)
+	s, _ := New(fake, &fakeLogins{}, nil, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.Start(ctx) }()

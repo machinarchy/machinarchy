@@ -220,7 +220,8 @@ account's owner does not:
   blocks the other. They are not audited.
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
-so every replica enforces the same limits. A network entering backoff on an
+so every replica enforces the same limits; the Control Manager deletes them every
+hour once they are a day old and hold nobody back. A network entering backoff on an
 account, and an account reaching its limit, are each audited once per window
 (`auth.login_throttled`, outcome `denied`; details `limit` = `network` or
 `account`, `network`, `failures`, `retry_after`). The first

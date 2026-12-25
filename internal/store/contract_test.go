@@ -197,6 +197,8 @@ var contractTests = []struct {
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
 	{"login attempt never released", testLoginThrottleStaleAttempt},
+	{"failed logins at once are all counted", testLoginFailuresAtOnceAreAllCounted},
+	{"old failed logins are pruned by the job", testLoginFailurePrune},
 	{"password change audits every revoked token", testPasswordChangeAuditsEveryRevokedToken},
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},

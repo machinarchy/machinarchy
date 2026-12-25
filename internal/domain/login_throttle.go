@@ -42,11 +42,15 @@ func DefaultLoginThrottlePolicy() LoginThrottlePolicy {
 	return LoginThrottlePolicy{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: 15 * time.Minute, IPMaxFailures: 20, AccountMaxFailures: 100, Window: 15 * time.Minute}
 }
 
+// MaxLoginFailureWindow is the longest Window a policy may have. A failure
+// older than that counts under no policy.
+const MaxLoginFailureWindow = 24 * time.Hour
+
 // Validate checks the policy's bounds.
 func (p LoginThrottlePolicy) Validate() error {
 	if p.FreeFailures < 1 || p.FreeFailures > 100 || p.BaseDelay <= 0 || p.MaxDelay < p.BaseDelay || p.MaxDelay > 24*time.Hour ||
 		p.IPMaxFailures < 1 || p.IPMaxFailures > 10000 ||
-		p.AccountMaxFailures < p.FreeFailures || p.AccountMaxFailures > 100000 || p.Window < time.Minute || p.Window > 24*time.Hour {
+		p.AccountMaxFailures < p.FreeFailures || p.AccountMaxFailures > 100000 || p.Window < time.Minute || p.Window > MaxLoginFailureWindow {
 		return fmt.Errorf("%w: login throttle policy is out of bounds", ErrInvalidInput)
 	}
 	return nil
@@ -134,4 +138,12 @@ func ClientKey(ip string) string {
 		return addr.String()
 	}
 	return prefix.String()
+}
+
+// LoginFailurePruner removes failures that no longer count, for every account.
+type LoginFailurePruner interface {
+	// PruneLoginFailures deletes up to limit entries that are older than
+	// MaxLoginFailureWindow and hold nobody back at now, and returns how many.
+	// It passes over an entry that a sign-in is writing.
+	PruneLoginFailures(ctx context.Context, now time.Time, limit int) (int, error)
 }
