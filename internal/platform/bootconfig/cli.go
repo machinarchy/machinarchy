@@ -134,14 +134,15 @@ func parseCommandLine(args []string) (LoadOptions, error) {
 		"--api-docs-enabled":    "MACHINARCHY_API_DOCS_ENABLED",
 		"--pprof-enabled":       "MACHINARCHY_PPROF_ENABLED",
 
-		"--database-engine":            "MACHINARCHY_DATABASE_ENGINE",
-		"--database-path":              "MACHINARCHY_DATABASE_PATH",
-		"--database-url":               "MACHINARCHY_DATABASE_URL",
-		"--database-max-open-conns":    "MACHINARCHY_DATABASE_MAX_OPEN_CONNS",
-		"--database-max-idle-conns":    "MACHINARCHY_DATABASE_MAX_IDLE_CONNS",
-		"--database-conn-max-lifetime": "MACHINARCHY_DATABASE_CONN_MAX_LIFETIME",
-		"--database-connect-timeout":   "MACHINARCHY_DATABASE_CONNECT_TIMEOUT",
-		"--database-migration-timeout": "MACHINARCHY_DATABASE_MIGRATION_TIMEOUT",
+		"--database-engine":             "MACHINARCHY_DATABASE_ENGINE",
+		"--database-path":               "MACHINARCHY_DATABASE_PATH",
+		"--database-url":                "MACHINARCHY_DATABASE_URL",
+		"--database-max-open-conns":     "MACHINARCHY_DATABASE_MAX_OPEN_CONNS",
+		"--database-max-idle-conns":     "MACHINARCHY_DATABASE_MAX_IDLE_CONNS",
+		"--database-conn-max-lifetime":  "MACHINARCHY_DATABASE_CONN_MAX_LIFETIME",
+		"--database-conn-max-idle-time": "MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME",
+		"--database-connect-timeout":    "MACHINARCHY_DATABASE_CONNECT_TIMEOUT",
+		"--database-migration-timeout":  "MACHINARCHY_DATABASE_MIGRATION_TIMEOUT",
 
 		"--kms-provider":            "MACHINARCHY_KMS_PROVIDER",
 		"--encryption-key-id":       "MACHINARCHY_ENCRYPTION_KEY_ID",      // #nosec G101 -- key identifier, not key material

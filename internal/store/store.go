@@ -50,7 +50,12 @@ type Config struct {
 	// it below the request deadline (AUDIT Q-20). Zero: no limit, and the
 	// SQLite default busy timeout.
 	StatementTimeout time.Duration
-	EncryptionSecret string
+	// ConnMaxIdleTime, LockTimeout and IdleTransactionTimeout are described at
+	// postgres.Config. SQLite has no such limits. Zero: no limit.
+	ConnMaxIdleTime        time.Duration
+	LockTimeout            time.Duration
+	IdleTransactionTimeout time.Duration
+	EncryptionSecret       string
 	// Keys is the root of trust for Operation data (AUDIT S-07). Nil builds
 	// the built-in local provider from EncryptionSecret, as bootstrap does.
 	Keys secrets.KeyProvider
@@ -117,6 +122,10 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 			ConnMaxLifetime:  cfg.ConnMaxLifetime,
 			ConnectTimeout:   cfg.ConnectTimeout,
 			StatementTimeout: cfg.StatementTimeout,
+
+			ConnMaxIdleTime:        cfg.ConnMaxIdleTime,
+			LockTimeout:            cfg.LockTimeout,
+			IdleTransactionTimeout: cfg.IdleTransactionTimeout,
 		})
 	default:
 		return nil, fmt.Errorf("unsupported database engine %q: expected sqlite or postgres", cfg.Engine)

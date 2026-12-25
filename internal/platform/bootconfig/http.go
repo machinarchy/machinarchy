@@ -56,6 +56,11 @@ func (h HTTPConfig) StatementTimeout() time.Duration {
 	return max(deadline-5*time.Second, deadline/2)
 }
 
+// LockTimeout is the longest wait for a database lock: half the statement
+// limit, so that a request stuck behind another one gives its connection back
+// early and the answer can still say why.
+func (h HTTPConfig) LockTimeout() time.Duration { return h.StatementTimeout() / 2 }
+
 // WithDefaults fills unset fields with the defaults.
 func (h HTTPConfig) WithDefaults() HTTPConfig {
 	if h.RateLimitRPS == 0 {

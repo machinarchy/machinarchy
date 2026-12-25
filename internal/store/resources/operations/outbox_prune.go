@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 const (
@@ -39,7 +41,9 @@ func (s *Store) Prune(ctx context.Context, now time.Time, limit int) (int64, err
 		// The next group in index order: a group nobody lists here is
 		// cleaned up too.
 		var next sql.NullString
-		if err := s.db.QueryRowContext(ctx, s.bind(`SELECT MIN(consumer_group) FROM outbox_deliveries WHERE consumer_group > ?`), group).Scan(&next); err != nil {
+		if err := txn.Run(txn.CleanUp(ctx, s.dialect), s.db, s.logger, "search for outbox consumer groups", func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, s.bind(`SELECT MIN(consumer_group) FROM outbox_deliveries WHERE consumer_group > ?`), group).Scan(&next)
+		}); err != nil {
 			return total, fmt.Errorf("find outbox consumer groups: %w", err)
 		}
 		if !next.Valid {
@@ -50,13 +54,9 @@ func (s *Store) Prune(ctx context.Context, now time.Time, limit int) (int64, err
 			query  string
 			before int64
 		}{{pruneDelivered, delivered}, {pruneQuarantined, quarantined}} {
-			result, err := s.db.ExecContext(ctx, s.bind(statement.query), group, statement.before, delivered, quarantined, int64(limit)-total)
+			count, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "prune retained outbox events", statement.query, group, statement.before, delivered, quarantined, int64(limit)-total)
 			if err != nil {
-				return total, fmt.Errorf("prune retained outbox events: %w", err)
-			}
-			count, err := result.RowsAffected()
-			if err != nil {
-				return total, fmt.Errorf("read pruned outbox count: %w", err)
+				return total, err
 			}
 			if total += count; total >= int64(limit) {
 				return total, nil

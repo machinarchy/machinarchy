@@ -146,9 +146,10 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 		PostgresURL: cfg.Database.URL, MaxOpenConns: cfg.Database.MaxOpenConns,
 		MaxIdleConns: cfg.Database.MaxIdleConns, ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
 		ConnectTimeout: cfg.Database.ConnectTimeout, MigrationTimeout: cfg.Database.MigrationTimeout, EncryptionSecret: cfg.EncryptionSecret,
-		StatementTimeout: cfg.HTTP.StatementTimeout(),
-		Keys:             keys,
-		Logger:           slog.Default(),
+		StatementTimeout: cfg.HTTP.StatementTimeout(), LockTimeout: cfg.HTTP.LockTimeout(),
+		ConnMaxIdleTime: cfg.Database.ConnMaxIdleTime, IdleTransactionTimeout: bootconfig.DatabaseIdleTransactionTimeout,
+		Keys:   keys,
+		Logger: slog.Default(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open datastore: %w", err)

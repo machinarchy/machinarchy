@@ -57,6 +57,8 @@ func TestDatabaseErrorsAndTimeLimits(t *testing.T) {
 		"PostgreSQL connection failure":    {alive, postgresError("08006"), 503, CodeDatabaseUnavailable, "ERROR"},
 		"SQLite file cannot be opened":     {alive, sqliteError(14 | 2<<8), 503, CodeDatabaseUnavailable, "ERROR"},
 		"PostgreSQL statement limit":       {alive, postgresError("57014"), 504, CodeTimeout, "ERROR"},
+		"PostgreSQL lock limit":            {alive, postgresError("55P03"), 504, CodeTimeout, "ERROR"},
+		"PostgreSQL idle transaction":      {alive, postgresError("25P03"), 504, CodeTimeout, "ERROR"},
 		"SQLite locked":                    {alive, sqliteError(5), 504, CodeTimeout, "ERROR"},
 		"time limit":                       {alive, fmt.Errorf("list: %w", context.DeadlineExceeded), 504, CodeTimeout, "ERROR"},
 		"request over, transaction undone": {late, errors.New("sql: transaction has already been committed or rolled back"), 504, CodeTimeout, "ERROR"},

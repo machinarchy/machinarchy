@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Database connections and waits have limits (145.30)
+
+- **Added (server, PostgreSQL):** a wait for a lock ends after half the statement limit (10 s by default), and a transaction in which nothing happens for a minute loses its connection, and with it its locks. `lock_timeout` and `idle_in_transaction_session_timeout` in the database URL come first. A request that hits either answers 504 `timeout`, not 500.
+- **Added (setting):** `MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME`, 5 minutes by default on PostgreSQL, closes connections that nobody uses.
+- **Changed (jobs):** the clean-ups of sessions, failed logins, pruned audit events, run output, fact history, outbox and finished work have 90 s per statement instead of the 20 s of a request, which a large database could exceed at the same place each time. The limit holds for their transaction only (`txn.CleanUp`).
+- **Unchanged:** the limits of migrations, and the wait for another server's migrations; SQLite.
+- **Known limit:** a pooler such as PgBouncer that refuses unknown parameters must be told about the two new ones; see the upgrade notes.
+- **Affects:** `internal/store/`, `internal/platform/bootconfig/`, `internal/transport/http/httperr/`, `internal/bootstrap/`, `machinarchy server` settings, settings, upgrade notes, `.env.example`.
+- **Checks:** the new tests failed before the change. `make test-postgres` for `./internal/store/...` with race, pass; `./internal/bootstrap` (`TestEveryProcessLimitsItsDatabaseWaits`, `TestDatabaseOutageAnswers`) with race on SQLite and PostgreSQL, pass; race on `bootconfig`, `httperr`, `txn`, `store/postgres` and `cli/commands/server`, pass; golangci-lint, 0 issues; documentation tests, pass. Not run: the rest of `./internal/bootstrap`, e2e, HA, a server behind PgBouncer.
+
 ## 2026-12-25 — The Control Manager follows the metrics settings (145.19)
 
 - **Fixed (server, breaking for some):** the Control Manager accepted `MACHINARCHY_METRICS_LISTEN_ADDR` and `MACHINARCHY_PPROF_ENABLED` and ignored both. With an address it now serves `/metrics` only there, and profiles only there and only when they are on. Without an address, or with `api`, `/metrics` stays on its own port, in production too: that port serves only health checks besides.

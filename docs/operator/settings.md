@@ -47,6 +47,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_DATABASE_URL` / `_FILE` | PostgreSQL connection URL. |
 | `MACHINARCHY_DATABASE_MAX_OPEN_CONNS` | Most database connections of one server, default `20` for PostgreSQL. PostgreSQL needs at least 2 and the server does not start with 1; SQLite always uses 1. |
 | `MACHINARCHY_DATABASE_CONNECT_TIMEOUT` | Longest wait for a new database connection, default `5s`; on PostgreSQL for each address, at the start and later. A `connect_timeout` in the PostgreSQL URL is used instead for connections opened later. |
+| `MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME` | A PostgreSQL connection that nobody used for this long is closed. Default `5m`; `0s` keeps up to `MACHINARCHY_DATABASE_MAX_IDLE_CONNS` of them open. SQLite: off. |
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
@@ -325,7 +326,9 @@ Publishing a revision that changes one of them succeeds: the revision is stored,
 |---|---|
 | HTTP read header / read / write / idle | 5s / 15s / request timeout + 5s / 60s |
 | API request context (database and gateway calls) | `MACHINARCHY_HTTP_REQUEST_TIMEOUT`, default 25s |
-| One database statement | Request timeout − 5s (at least half of it): 20s by default. PostgreSQL `statement_timeout` on every connection; the SQLite busy timeout. Migrations are exempt and bounded by `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT` |
+| One database statement | Request timeout − 5s (at least half of it): 20s by default. PostgreSQL `statement_timeout` on every connection; the SQLite busy timeout. Migrations are exempt and bounded by `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`; the clean-up jobs have 90s per statement instead |
+| One wait for a database lock (PostgreSQL) | Half the statement limit: 10s by default (`lock_timeout`). A request then answers 504 `timeout`. A `lock_timeout` in the database URL is used instead. Migrations have 10s of their own and wait for another server's migrations as long as `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT` allows |
+| A database transaction in which nothing happens (PostgreSQL) | 1 min, then the database ends it and closes the connection (`idle_in_transaction_session_timeout`, also taken from the URL when it is there) |
 | Agent capability call | `timeoutSeconds` of the Operation (default 60s, max 3600s); no result by command lifetime + timeout + 2 min makes the target `Lost` |
 | Per-host command | `timeoutSeconds` of the Operation: max 900s attached, 86400s detached |
 | Reconcile | runtime configuration `reconciliation.timeoutSeconds` |

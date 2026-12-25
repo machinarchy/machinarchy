@@ -31,6 +31,8 @@ type DatabaseConfig struct {
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
 	ConnectTimeout  time.Duration
+	// ConnMaxIdleTime closes a connection that nobody used for that long.
+	ConnMaxIdleTime time.Duration
 	// MigrationTimeout bounds schema migrations at startup. A migration that
 	// rewrites a table takes time proportional to the data.
 	MigrationTimeout time.Duration
@@ -41,6 +43,9 @@ const (
 	DefaultDatabasePath             = "./data/machinarchy.db"
 	DefaultDatabaseConnectTimeout   = 5 * time.Second
 	DefaultDatabaseMigrationTimeout = 10 * time.Minute
+	// DatabaseIdleTransactionTimeout ends a PostgreSQL transaction in which
+	// nothing happens. Ours do nothing but talk to the database.
+	DatabaseIdleTransactionTimeout = time.Minute
 )
 
 // WithDefaults fills unset fields: the engine, the SQLite path and the
@@ -79,11 +84,11 @@ func loadDatabaseTarget(get func(string, ...string) string) (DatabaseConfig, err
 // depend on the engine.
 func (d DatabaseConfig) loadTuning(get func(string, ...string) string) (DatabaseConfig, error) {
 	defaultOpen, defaultIdle := 1, 1
-	lifetimeDefault := "0s" // SQLite default blocks connection drops to keep memory spaces isolated
+	lifetimeDefault, idleTimeDefault := "0s", "0s" // SQLite default blocks connection drops to keep memory spaces isolated
 
 	if d.Engine == Postgres {
 		defaultOpen, defaultIdle = 20, 5
-		lifetimeDefault = "30m"
+		lifetimeDefault, idleTimeDefault = "30m", "5m"
 	}
 
 	maxOpen, err := parseNumericBounds(get("MACHINARCHY_DATABASE_MAX_OPEN_CONNS", strconv.Itoa(defaultOpen)), "MACHINARCHY_DATABASE_MAX_OPEN_CONNS", 1, false)
@@ -101,6 +106,11 @@ func (d DatabaseConfig) loadTuning(get func(string, ...string) string) (Database
 		return d, err
 	}
 
+	idleTime, err := parseDurationBounds(get("MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME", idleTimeDefault), "MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME", true)
+	if err != nil {
+		return d, err
+	}
+
 	connectTimeout, err := parseDurationBounds(get("MACHINARCHY_DATABASE_CONNECT_TIMEOUT", d.ConnectTimeout.String()), "MACHINARCHY_DATABASE_CONNECT_TIMEOUT", false)
 	if err != nil {
 		return d, err
@@ -113,6 +123,7 @@ func (d DatabaseConfig) loadTuning(get func(string, ...string) string) (Database
 	d.MaxOpenConns = maxOpen
 	d.MaxIdleConns = maxIdle
 	d.ConnMaxLifetime = lifetime
+	d.ConnMaxIdleTime = idleTime
 	d.ConnectTimeout = connectTimeout
 	return d, nil
 }
