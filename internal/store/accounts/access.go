@@ -360,53 +360,12 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.Workspac
 	return events, rows.Err()
 }
 
-// VerifyAuditChain walks a workspace's chain in pages of 1000.
+// VerifyAuditChain checks a workspace's whole chain in pages, without a lock.
 func (s *Store) VerifyAuditChain(ctx context.Context, workspaceID domain.WorkspaceID) (*domain.AuditVerification, error) {
-	checkpoint, err := s.latestAuditCheckpoint(ctx, s.db, workspaceID)
+	walk, err := s.walkAudit(ctx, workspaceID, 0)
 	if err != nil {
 		return nil, err
 	}
-	verifier := domain.NewAuditChainVerifier()
-	var after int64
-	if checkpoint != nil {
-		verifier = domain.NewAuditChainVerifierFrom(checkpoint.LastHash)
-		after = checkpoint.LastEventID
-	}
-	for {
-		done, err := s.verifyPage(ctx, s.db, workspaceID, &after, verifier)
-		if err != nil {
-			return nil, err
-		}
-		if done {
-			result := verifier.Result()
-			result.Checkpoint = checkpoint
-			return &result, nil
-		}
-	}
-}
-
-func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID domain.WorkspaceID, after *int64, verifier *domain.AuditChainVerifier) (bool, error) {
-	const pageSize = 1000
-	rows, err := q.QueryContext(ctx, s.bind(`SELECT `+auditColumns+` FROM audit_events
-		WHERE workspace_id = ? AND id > ? ORDER BY id LIMIT ?`), workspaceID, *after, pageSize)
-	if err != nil {
-		return false, fmt.Errorf("read audit events for verification: %w", err)
-	}
-	defer func() { sqldialect.CloseRows(rows, s.logger, "verify audit chain") }()
-	count := 0
-	for rows.Next() {
-		stored, err := scanAuditEvent(rows)
-		if err != nil {
-			return false, err
-		}
-		count++
-		*after = stored.ID
-		if !verifier.Add(stored) {
-			return true, nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("iterate audit events: %w", err)
-	}
-	return count < pageSize, nil
+	walk.result.Checkpoint = walk.checkpoint
+	return &walk.result, nil
 }

@@ -20,7 +20,7 @@ import (
 
 // newSweepers builds the periodic clean-up jobs: the retention of run output,
 // finished work and fact history (each off when its retention is 0) and the prune of long-ended
-// login sessions and old failed logins of all users.
+// login sessions, old failed logins and what a prune of the audit trail left.
 func (r *Runtime) newSweepers(ctx context.Context, cfg bootconfig.Config, stores *store.Stores, metrics prometheus.Registerer) (err error) {
 	outputRetention, err := runOutputRetention(ctx, cfg, stores)
 	if err != nil {
@@ -48,8 +48,9 @@ func (r *Runtime) newSweepers(ctx context.Context, cfg bootconfig.Config, stores
 	}
 	sessions, prunesSessions := stores.Sessions.(domain.SessionPruner)
 	logins, prunesLogins := stores.LoginThrottle.(domain.LoginFailurePruner)
-	if prunesSessions && prunesLogins {
-		if r.sessionPruner, err = sessionprune.New(sessions, logins, metrics, componentLogger("session-prune")); err != nil {
+	audit, removesPruned := stores.Audit.(domain.PrunedAuditRemover)
+	if prunesSessions && prunesLogins && removesPruned {
+		if r.sessionPruner, err = sessionprune.New(sessions, logins, audit, metrics, componentLogger("session-prune")); err != nil {
 			return fmt.Errorf("session prune: %w", err)
 		}
 	}

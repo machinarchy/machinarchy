@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Looking after the audit trail does not stop the work (145.28)
+
+- **Changed (audit prune):** the server checks the range before it takes the lock of the chain, writes the checkpoint and `audit.pruned` under it, and then deletes the events 1,000 at a time without it. Before, every audited change waited until all of it was done. When the deletion stops, the prune still counts, the chain verifies, and the hourly clean-up of the Control Manager deletes the rest, only below a checkpoint. If another prune ends in between, the prune is refused and nothing is removed.
+- **Differs from ADR-061, item 4** (checkpoint and deletion in one transaction): written down there under "Implementation notes".
+- **Changed (audit anchor):** a pass counts on from the last anchor instead of counting the whole trail: about 190 ms before and 20 ms after with 600,000 events on PostgreSQL, and also about 20 ms with 6,000. The first pass still counts everything. `events` in a record is now what the trail should hold; the docs say what that means.
+- **Fixed:** `audit verify` beside a prune could report a broken chain. It starts again from the new checkpoint.
+- **Known limit:** until a stopped deletion is finished, lists and exports still show the pruned events, and an archive made from such an export is refused for a next prune.
+- **Affects:** `internal/store/accounts/` (`audit_walk.go` is new), `internal/jobs/sessionprune/`, `internal/domain/audit.go`, `internal/bootstrap/session_prune.go`, ADR-061, three operator pages. `PruneAudit` needs no complexity exception any more. No migration.
+- **Checks:** the four new tests failed first on both engines. Passed: the whole store suite on SQLite and PostgreSQL 16, run in parts, each on its own database; the audit store tests, `internal/jobs/...` and `internal/domain` with race; the audit, session and background job tests of `internal/bootstrap` and `internal/service` with race; `./internal/cli/...`, `./internal`, `./docs/...`; `golangci-lint` on the changed packages; security review of the diff. Not run: `make test-ha`, e2e, the time of a large prune.
+
 ## 2026-12-25 — A request with an API token does not send a write each time (145.37)
 
 - **Changed (server):** every request with an API token sent an `UPDATE` that changed the row once a minute. The lookup of the token now also says whether its stored time of use is a minute old; only then a write is sent, one for each token and server also when many requests come at once. A write that failed is tried again by the next request.

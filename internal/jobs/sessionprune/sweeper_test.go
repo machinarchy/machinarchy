@@ -48,6 +48,18 @@ func (f *fakeLogins) PruneLoginFailures(_ context.Context, now time.Time, _ int)
 	return n, nil
 }
 
+type fakeAudit struct{ results, limits []int }
+
+func (f *fakeAudit) RemovePrunedAuditEvents(_ context.Context, limit int) (int, error) {
+	f.limits = append(f.limits, limit)
+	if len(f.results) == 0 {
+		return 0, nil
+	}
+	n := f.results[0]
+	f.results = f.results[1:]
+	return n, nil
+}
+
 func (f *fakePruner) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -55,18 +67,22 @@ func (f *fakePruner) calls() int {
 }
 
 func TestNewRequiresStore(t *testing.T) {
-	if _, err := New(nil, &fakeLogins{}, nil, nil); err == nil {
+	if _, err := New(nil, &fakeLogins{}, &fakeAudit{}, nil, nil); err == nil {
 		t.Fatal("nil session store accepted")
 	}
-	if _, err := New(&fakePruner{}, nil, nil, nil); err == nil {
+	if _, err := New(&fakePruner{}, nil, &fakeAudit{}, nil, nil); err == nil {
 		t.Fatal("nil login failure store accepted")
+	}
+	if _, err := New(&fakePruner{}, &fakeLogins{}, nil, nil, nil); err == nil {
+		t.Fatal("nil audit store accepted")
 	}
 }
 
 func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	fake := &fakePruner{results: []int{batch, 3}}
 	logins := &fakeLogins{results: []int{batch, 1}}
-	s, err := New(fake, logins, nil, nil)
+	audit := &fakeAudit{results: []int{batch, 0}}
+	s, err := New(fake, logins, audit, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,23 +100,26 @@ func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	if len(logins.nows) != 2 || !logins.nows[0].Equal(now) {
 		t.Fatalf("prunes of failed logins at %v, want 2 at %v", logins.nows, now)
 	}
+	if len(audit.limits) != 2 || audit.limits[0] != batch {
+		t.Fatalf("deletions of pruned audit events with limits %v, want 2 bounded ones", audit.limits)
+	}
 }
 
 func TestOnceReportsStoreFailure(t *testing.T) {
 	boom := errors.New("boom")
-	logins := &fakeLogins{}
-	s, _ := New(&fakePruner{err: boom}, logins, nil, nil)
+	logins, audit := &fakeLogins{}, &fakeAudit{}
+	s, _ := New(&fakePruner{err: boom}, logins, audit, nil, nil)
 	if err := s.Once(context.Background()); !errors.Is(err, boom) {
 		t.Fatalf("Once = %v, want the store error", err)
 	}
-	if len(logins.nows) != 1 {
-		t.Fatal("a failed session prune kept the failed logins from theirs")
+	if len(logins.nows) != 1 || len(audit.limits) != 1 {
+		t.Fatal("a failed session prune kept the others from theirs")
 	}
 }
 
 func TestStartStopsWithContext(t *testing.T) {
 	fake := &fakePruner{}
-	s, _ := New(fake, &fakeLogins{}, nil, nil)
+	s, _ := New(fake, &fakeLogins{}, &fakeAudit{}, nil, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.Start(ctx) }()

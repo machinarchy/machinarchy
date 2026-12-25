@@ -24,6 +24,7 @@ type statements struct {
 	mu     sync.Mutex
 	sent   []string
 	refuse string
+	hook   func(query string)
 }
 
 func (s *statements) Driver() driver.Driver { return s.driver }
@@ -38,6 +39,13 @@ func (s *statements) refusing(prefix string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refuse = prefix
+}
+
+// before calls hook ahead of each statement; nil ends it.
+func (s *statements) before(hook func(query string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hook = hook
 }
 
 // take returns how many statements started with prefix since the last call.
@@ -62,7 +70,11 @@ func (c recordedConn) PrepareContext(ctx context.Context, query string) (driver.
 	c.log.mu.Lock()
 	c.log.sent = append(c.log.sent, query)
 	refused := c.log.refuse != "" && strings.HasPrefix(query, c.log.refuse)
+	hook := c.log.hook
 	c.log.mu.Unlock()
+	if hook != nil {
+		hook(query)
+	}
 	if refused {
 		return nil, errors.New("refused by the test")
 	}
