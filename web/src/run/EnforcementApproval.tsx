@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@
 import { api, type ConfigAssignment } from "../api";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { visible } from "./Approval";
 import { Refusal } from "./Refusal";
+import { quote } from "./shared";
 
 type Vars = { id: string; version: number };
 export type EnforcementDecision = UseMutationResult<ConfigAssignment, Error, Vars>;
@@ -99,7 +101,7 @@ export function EnforcementApproval({ assignment, decision }: { assignment: Conf
         {!owner && (editor ? "You last changed this, so another owner must approve it. " : "An owner who didn't last change it can approve it. ")}
         Until approved it only records drift. There is nothing to reject.
       </p>
-      <p className="cli mono">machinarchy assignments approve {assignment.name}</p>
+      <InTerminal commands={[`machinarchy assignments approve ${quote(assignment.name)}`]} />
     </>
   );
 }

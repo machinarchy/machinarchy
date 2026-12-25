@@ -54,19 +54,19 @@ function mount(path: string) {
 
 test("Failed searches all runs, and Back returns", async () => {
   mount("/runs");
-  await screen.findByRole("link", { name: "newest" });
+  await screen.findByRole("link", { name: /newest$/ });
   await userEvent.click(screen.getByRole("button", { name: /^Failed/ }));
-  await screen.findByRole("link", { name: "old-failed" });
+  await screen.findByRole("link", { name: /old-failed$/ });
   expect(at).toBe("/runs?view=failed");
   expect(asked).toContain(`/api/v1/managed/operations?limit=50&${FAILED}`);
   back();
-  await screen.findByRole("link", { name: "newest" });
+  await screen.findByRole("link", { name: /newest$/ });
   expect(at).toBe("/runs");
 });
 
 test("a copied link opens the same list: state, host and days", async () => {
   mount("/runs?view=failed&host=h2&from=2026-12-01&to=2026-12-02");
-  await screen.findByRole("link", { name: "old-failed" });
+  await screen.findByRole("link", { name: /old-failed$/ });
   const after = new Date(2026, 11, 1).toISOString();
   const before = new Date(2026, 11, 3).toISOString();
   const query = new URLSearchParams({ limit: "50", host: "h2", createdAfter: after, createdBefore: before });
@@ -78,7 +78,7 @@ test("a copied link opens the same list: state, host and days", async () => {
 
 test("picking a host puts it in the address, and Clear takes all filters away", async () => {
   mount("/runs");
-  await screen.findByRole("link", { name: "newest" });
+  await screen.findByRole("link", { name: /newest$/ });
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Host" }), "h1");
   await waitFor(() => expect(at).toBe("/runs?host=h1"));
   await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -87,7 +87,7 @@ test("picking a host puts it in the address, and Clear takes all filters away", 
 
 test("a day that is no day is not sent", async () => {
   mount("/runs?from=yesterday");
-  await screen.findByRole("link", { name: "newest" });
+  await screen.findByRole("link", { name: /newest$/ });
   expect(asked.filter((p) => p.includes("createdAfter"))).toEqual([]);
 });
 

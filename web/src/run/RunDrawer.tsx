@@ -22,11 +22,14 @@ const MAX_DETACHED_CONCURRENCY = 200;
 export function RunDrawer({
   initialHostIds,
   command,
+  templateId,
   onClose,
 }: {
   initialHostIds: string[];
   /** Opens ready to run this, as "Run again" does. */
   command?: StartCommand;
+  /** Opens with this template picked, as its Run button does. */
+  templateId?: string;
   onClose: () => void;
 }) {
   const { hosts } = useShell();
@@ -137,7 +140,7 @@ export function RunDrawer({
           </div>
         ) : (
           <TemplateRun
-            templates={templates.data}
+            templates={templates.data} first={templateId}
             picked={picked}
             hostIds={hostIds}
             onHosts={setHostIds}

@@ -28,6 +28,10 @@ const paths = {
   sidebar: "M4 5h13l3 3v11H4zM9.5 5v14",
   close: "M6 6l12 12M18 6L6 18",
   menu: "M4 7h16M4 12h16M4 17h11",
+  terminal: "M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  refresh: "M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4",
+  plus: "M12 5v14M5 12h14",
+  words: "M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a1.5 1.5 0 0 0 1.5 1.5H19V18M8.5 7.5h6M8.5 11h4",
   guide: "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11",
   signOut: "M14 8V5H5v14h9v-3M10 12h11M18 9l3 3-3 3",
 };

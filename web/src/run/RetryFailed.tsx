@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, type Operation } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { Icon } from "../components/Icon";
@@ -49,18 +50,23 @@ function Skipped({ plan }: { plan: ReturnType<typeof split> }) {
   );
 }
 
+/** Why no host can be retried, when some did not finish. With a failed host the window says it. */
+export function NotRetried({ operation }: { operation: Operation }) {
+  const plan = split(operation);
+  return runActive(operation.status.state) || plan.again.length > 0 ? null : <Skipped plan={plan} />;
+}
+
 export function RetryFailed({ operation }: { operation: Operation }) {
   const canRun = useCanRun();
   const [open, setOpen] = useState(false);
   const plan = split(operation);
-  if (runActive(operation.status.state)) return null;
-  if (plan.again.length === 0) return <Skipped plan={plan} />;
+  if (runActive(operation.status.state) || plan.again.length === 0) return null;
   return (
     <div className="retry">
       <button type="button" className="btn btn-primary" disabled={!canRun} onClick={() => setOpen(true)}>
         Retry failed hosts
       </button>
-      {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can retry.</p>}
+      {!canRun && <p className="small muted">An operator or owner can retry.</p>}
       {open && <RetryDialog operation={operation} plan={plan} onClose={() => setOpen(false)} />}
     </div>
   );
@@ -143,7 +149,7 @@ function RetryDialog({
           </p>
         )}
         <Skipped plan={plan} />
-        <p className="cli mono">machinarchy run {operation.id} --retry-failed</p>
+        <CopyCommand label="In the terminal:" command={`machinarchy run ${operation.id} --retry-failed`} />
         <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} />
       </form>
     </Dialog>

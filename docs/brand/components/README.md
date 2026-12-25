@@ -5,7 +5,7 @@ It is a reference, not a library to import: `bundle.js` builds plain React eleme
 
 What to take from it:
 
-- **Rivet** ([notes](Rivet.md)): the mascot in five poses (wave, rest, wrench, banner, cheer), drawn in code so every pose shares one body. Each pose has a tight `viewBox` (`VIEW`).
+- **Rivet** ([notes](Rivet.md)): the mascot in ten poses (wave, banner, cheer, rest, wrench, server, key, list, clock, look), drawn in code so every pose shares one body and one face. Each pose has a tight `viewBox` (`VIEW`).
 - **EmptyState** ([notes](EmptyState.md)): Rivet, a title, a line of text and one action. Only for calm moments, never next to an error, an approval or danger.
 - **Spinner** ([notes](Spinner.md)): two gears turning in tandem, with a text label or a hidden "Loading".
 - **Button** ([notes](Button.md)): secondary by default, one `primary` per view, `ghost`, `danger` (asks again), `link`.

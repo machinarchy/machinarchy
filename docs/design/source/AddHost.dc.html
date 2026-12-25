@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Add a host</title>
+<title>Add a host (the window)</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -25,126 +25,192 @@ input,select,button{font:inherit}
 .picked{box-shadow:inset 3px 0 0 var(--select)}
 .hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
 
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h2, .app p { margin: 0px; }
+.app button, .app input, .app select { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .icon-button { border: 1px solid var(--line-strong); border-radius: var(--radius-md); cursor: pointer; background: 0px 0px; flex: 0 0 auto; justify-content: center; align-items: center; width: 32px; height: 32px; display: inline-flex; position: relative; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .ink { color: var(--ink); }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .scrim { z-index: 10; position: fixed; inset: 0px; }
+.app .scrim::before { content: ""; background: var(--ground); opacity: 0.65; position: absolute; inset: 0px; }
+.app .modal { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); width: min(600px, 100% - 32px); max-height: 84vh; box-shadow: var(--shadow-raised); padding: var(--space-6); gap: var(--space-4); flex-direction: column; display: flex; position: absolute; top: 8vh; left: 50%; overflow: auto; transform: translate(-50%); }
+.app .modal > * { flex: 0 0 auto; }
+.app .modal-form { gap: var(--space-4); flex-direction: column; display: flex; }
+.app .modal-head { justify-content: space-between; align-items: flex-start; gap: var(--space-3); display: flex; }
+.app .two { gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; display: grid; }
+.app .key-picker .mono { overflow-wrap: anywhere; }
+.app .key-picker { gap: var(--space-1); flex-direction: column; display: flex; }
+.app .key-row { gap: var(--space-2); flex-wrap: wrap; display: flex; }
+.app .key-row .field { flex: 1 1 200px; width: auto; min-width: 0px; }
+.app .key-row .icon-button { width: 36px; height: 36px; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app a.mx-btn { text-decoration: none; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .scrim { position: absolute; }
+.app .modal { top: 72px; max-height: none; }
 </style>
 </helmet>
-<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden; height: 1040px">
-<dc-import name="TopBar" fresh="{{ true }}" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="fresh" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="hosts" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-
-<header>
-<h1 class="title" style="margin: 0">Welcome to Machinarchy</h1>
-<p class="small muted" style="margin: 4px 0 0">This server has no hosts yet. Four short steps and you'll have run your first safe check, in about five minutes.</p>
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Hosts</h1>
+<p class="small muted" style="margin: 4px 0 0">14 hosts in production · checked 1 min ago · sample data</p>
+</div>
+<label style="display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); width: 260px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color: var(--ink-muted)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input aria-label="Filter hosts" placeholder="Filter: role=web, os=ubuntu" style="border: 0; background: transparent; color: var(--ink); font-size: 14px; outline: none; flex-grow: 1; min-width: 0">
+</label>
+<a href="AddHost.dc.html" class="mx-btn" style="text-decoration: none">Add host</a>
 </header>
 
-<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
-<section class="card" aria-label="Start here" style="flex: 1 1 520px; overflow: hidden">
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 20px">
-<h2 style="margin: 0; font-size: 16px; font-weight: 600">Start here</h2>
-<span class="small muted">0 of 4 done</span>
+<section aria-label="Needs you" class="card" style="overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4)">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Needs you</h2><span class="mx-count mx-count-attention">2</span>
+<span style="flex-grow: 1"></span><span class="small muted">Each one has a fix button. Nothing else on this page needs you.</span>
+</div>
+<div class="needs" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Key check"></x-import>
+<div style="flex: 1 1 300px"><span class="mono" style="font-weight: 500">web-14</span> sent its SSH key for the first time. <span class="muted small">Compare it once before Machinarchy talks to it.</span></div>
+<a href="TrustKey.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Check the key</a>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Not now</button>
+</div>
+<div class="needs" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import>
+<div style="flex: 1 1 300px"><span class="mono" style="font-weight: 500">web-09</span> hasn't answered for 12 min. <span class="muted small">Port 22 refused the connection.</span></div>
+<button type="button" class="mx-btn mx-btn-sm">Test connection</button>
+<button type="button" class="mx-btn mx-btn-link mx-btn-sm">What can cause this?</button>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: var(--space-3)">
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><button type="button" class="chip chip-on">All <span class="mx-count">14</span></button><button type="button" class="chip">Needs you <span class="mx-count">2</span></button><button type="button" class="chip">Unreachable <span class="mx-count">1</span></button><button type="button" class="chip">Working <span class="mx-count">1</span></button><button type="button" class="chip">Agent <span class="mx-count">9</span></button><button type="button" class="chip">SSH <span class="mx-count">5</span></button>
+<span style="flex-grow: 1"></span><span class="small muted">Needs you first, then problems, then by name</span></div>
+<div role="toolbar" aria-label="Selected hosts" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border: 1px solid var(--select); border-radius: var(--radius-md); background: var(--select-soft)">
+<span style="font-size: 14px; font-weight: 600">2 selected</span><span class="small mono muted">web-01, web-02</span>
 <span style="flex-grow: 1"></span>
-<div aria-hidden="true" style="width: 120px; height: 6px; border-radius: 999px; background: var(--surface-raised)"><div style="width: 6%; height: 100%; border-radius: 999px; background: var(--select)"></div></div>
-<button type="button" class="mx-btn mx-btn-link mx-btn-sm">Skip the guide</button>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Add to group</button>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Clear</button>
+<a href="RunNew.dc.html" class="mx-btn mx-btn-primary mx-btn-sm" style="text-decoration: none">Run on 2 hosts</a>
 </div>
-<ol style="list-style: none; margin: 0; padding: 0">
-<li class="picked" style="display: flex; gap: var(--space-4); align-items: center; padding: var(--space-4) 20px; border-top: 1px solid var(--line)">
-<span style="flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--select); color: #12110f; border: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; box-sizing: border-box">1</span>
-<div style="flex: 1 1 auto; min-width: 0">
-<div style="font-size: 15px; font-weight: 600; color: var(--ink)">Add your first host</div>
-<div class="small muted" style="margin-top: 2px">A name and an address is enough. Machinarchy connects over SSH; you can add the agent later.</div>
+<div role="table" aria-label="Hosts" class="card" style="overflow: hidden">
+<div role="row" class="label muted" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); padding: 8px var(--space-4); text-transform: uppercase">
+<input type="checkbox" class="mx-check-box mx-check-some" aria-checked="mixed" aria-label="Select all 14 hosts"><span>Host</span><span>Via</span><span>State</span><span>Last seen</span><span></span></div>
+<div role="row" class="needs" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">web-14</a></div><div class="small muted">role=web · ubuntu 24.04</div></div>
+<span class="mx-tag" style="justify-self: start">SSH</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Waiting for key check"></x-import>
+<span class="small muted">just now</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
 </div>
-<div style="flex: none; display: flex; align-items: center; gap: var(--space-2)"><a href="AddHost.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Add host</a><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" title="Skip for now. You can use demo hosts or add hosts later from the Hosts page.">Skip</button></div>
-</li>
-<li class="" style="display: flex; gap: var(--space-4); align-items: center; padding: var(--space-4) 20px; border-top: 1px solid var(--line); opacity: .92">
-<span style="flex: none; width: 28px; height: 28px; border-radius: 999px; background: transparent; color: var(--ink-muted); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; box-sizing: border-box">2</span>
-<div style="flex: 1 1 auto; min-width: 0">
-<div style="font-size: 15px; font-weight: 600; color: var(--ink-muted)">Check its key</div>
-<div class="small muted" style="margin-top: 2px">The first time a host answers, compare its fingerprint once, so nobody can pretend to be that machine.</div>
+<div role="row" class="needs" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">web-09</a></div><div class="small muted">role=web · ubuntu 22.04</div></div>
+<span class="mx-tag" style="justify-self: start">SSH</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import>
+<span class="small muted">12 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
 </div>
-<div style="flex: none; display: flex; align-items: center; gap: var(--space-2)"><span class="small muted" style="width: 74px; text-align: right">After step 1</span><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" title="Skip for now. The host waits in Needs you, and nothing runs on it until its key is checked.">Skip</button></div>
-</li>
-<li class="" style="display: flex; gap: var(--space-4); align-items: center; padding: var(--space-4) 20px; border-top: 1px solid var(--line); opacity: .92">
-<span style="flex: none; width: 28px; height: 28px; border-radius: 999px; background: transparent; color: var(--ink-muted); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; box-sizing: border-box">3</span>
-<div style="flex: 1 1 auto; min-width: 0">
-<div style="font-size: 15px; font-weight: 600; color: var(--ink-muted)">Run a read-only check</div>
-<div class="small muted" style="margin-top: 2px">Try <b>System health</b>: it reads uptime, load, memory and disk. Nothing on the host changes.</div>
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">db-primary</a></div><div class="small muted">role=db · ubuntu 24.04</div></div>
+<span class="mx-tag" style="justify-self: start">Agent</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="working" label="Applying plan"></x-import>
+<x-import component-from-global-scope="Machinarchy.Spinner" size="sm" label="checking"></x-import>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
 </div>
-<div style="flex: none; display: flex; align-items: center; gap: var(--space-2)"><span class="small muted" style="width: 74px; text-align: right">After step 2</span><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" title="Skip for now. Run any template later from the Run button.">Skip</button></div>
-</li>
-<li class="" style="display: flex; gap: var(--space-4); align-items: center; padding: var(--space-4) 20px; border-top: 1px solid var(--line); opacity: .92">
-<span style="flex: none; width: 28px; height: 28px; border-radius: 999px; background: transparent; color: var(--ink-muted); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; box-sizing: border-box">4</span>
-<div style="flex: 1 1 auto; min-width: 0">
-<div style="font-size: 15px; font-weight: 600; color: var(--ink)">Invite a teammate</div>
-<div class="small muted" style="margin-top: 2px">In production, changes need a second person to say yes. Invite someone now or later.</div>
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); background: var(--select-soft);">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: var(--select); border-color: var(--select); color: #12110f">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">web-01</a></div><div class="small muted">role=web · ubuntu 24.04</div></div>
+<span class="mx-tag" style="justify-self: start">Agent</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import>
+<span class="small muted">1 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
 </div>
-<div style="flex: none; display: flex; align-items: center; gap: var(--space-2)"><a href="Members.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Invite</a><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" title="Skip for now. Until someone else joins, changes in production wait for a second person.">Skip</button></div>
-</li>
-</ol>
-<div class="small muted" style="padding: 10px 20px; border-top: 1px solid var(--line); background: var(--ground)">Skipped steps aren't lost: they wait in <b style="color: var(--ink)">your account › Setup guide</b>, so you can come back any time.</div>
-</section>
-
-<aside class="card" style="flex: 0 1 300px; padding: 20px; display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start">
-<div style="align-self: center"><x-import component-from-global-scope="Machinarchy.Rivet" pose="wave" size="88"></x-import></div>
-<h2 style="margin: 0; font-size: 16px; font-weight: 600">Just looking around?</h2>
-<p class="small muted" style="margin: 0">Load three demo hosts to click through everything first. They live inside this server, carry a <span class="mx-tag" style="font-size: 10px">DEMO</span> label and never touch a real machine.</p>
-<button type="button" class="mx-btn">Load demo hosts</button>
-<span class="small muted">Remove them later with one click.</span>
-</aside>
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); background: var(--select-soft);">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: var(--select); border-color: var(--select); color: #12110f">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">web-02</a></div><div class="small muted">role=web · ubuntu 24.04</div></div>
+<span class="mx-tag" style="justify-self: start">Agent</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import>
+<span class="small muted">1 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
 </div>
-
-<section style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3)" aria-label="What Machinarchy does">
-<div class="card" style="padding: var(--space-4)"><div style="font-weight: 600; font-size: 14px">Run safe commands</div><div class="small muted" style="margin-top: 4px">Templates and allowed programs only. No shell, so a typo can't become a disaster.</div></div><div class="card" style="padding: var(--space-4)"><div style="font-weight: 600; font-size: 14px">Keep machines the same</div><div class="small muted" style="margin-top: 4px">Write down how a host should look. Machinarchy tells you when it drifts.</div></div><div class="card" style="padding: var(--space-4)"><div style="font-weight: 600; font-size: 14px">Ask before changing</div><div class="small muted" style="margin-top: 4px">Big changes wait for a yes, and the audit log remembers who said it.</div></div>
-</section>
-
-<section class="card" style="padding: var(--space-4) 20px; display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center">
-<div style="flex: 1 1 260px"><div style="font-weight: 600; font-size: 14px">Prefer the terminal?</div><div class="small muted">Every button here has a CLI command too.</div></div>
-<code class="code" style="padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground)">machinarchy hosts add web-01 10.0.1.1</code>
-<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy</button>
-</section>
-
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">db-replica-1</a></div><div class="small muted">role=db · ubuntu 24.04</div></div>
+<span class="mx-tag" style="justify-self: start">Agent</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import>
+<span class="small muted">1 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
+</div>
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">worker-03</a></div><div class="small muted">role=worker · debian 12</div></div>
+<span class="mx-tag" style="justify-self: start">Agent</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import>
+<span class="small muted">2 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
+</div>
+<div role="row" class="" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); align-items: center; padding: 10px var(--space-4); border-top: 1px solid var(--line); ">
+<span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 4px; border: 1px solid; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; background: transparent; border-color: var(--line-strong); color: transparent">✓</span>
+<div style="min-width: 0"><div class="mono" style="font-size: 14px; font-weight: 500"><a href="HostDetail.dc.html" style="color: var(--ink); text-decoration: none">edge-lviv-01</a></div><div class="small muted">site=lviv · ubuntu 22.04</div></div>
+<span class="mx-tag" style="justify-self: start">SSH</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Healthy"></x-import>
+<span class="small muted">4 min ago</span>
+<span aria-label="More" class="muted" style="font-size: 18px; line-height: 1; text-align: center">⋯</span>
+</div>
+</div>
+<span class="small muted">Showing 8 of 14 · <a href="#">Show all</a></span>
+</div>
 
 </main>
 </div>
-<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(4, 6, 10, .62)"></div>
-<div role="dialog" aria-modal="true" aria-labelledby="ah-title" style="position: absolute; top: 130px; left: 50%; transform: translateX(-50%); width: 600px; max-width: calc(100% - 32px); box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-raised)">
-<div style="display: flex; align-items: flex-start; gap: var(--space-3); padding: 20px 20px 12px">
-<div style="flex-grow: 1"><h2 id="ah-title" style="margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 600">Add a host</h2>
-<p class="small muted" style="margin: 6px 0 0">Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine.</p></div>
-<span aria-label="Close" class="muted" style="font-size: 20px; line-height: 1">×</span></div>
-
-<div style="padding: 0 20px 16px; display: flex; flex-direction: column; gap: var(--space-4)">
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600">Name</span>
-<input class="field mono" value="web-01"><span class="small muted">How you'll find it. Lowercase, no spaces.</span></label>
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600">Address</span>
-<input class="field mono" value="10.0.1.1"><span class="small muted">IP or DNS name. Port 22 unless you change it.</span></label>
-</div>
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600">Sign in with <span class="hint" title="Access profiles live in Settings › SSH access and secrets">i</span></span>
-<select class="field mono"><option>deploy-key · user deploy</option></select><span class="small muted">An access profile your team set up</span></label>
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 600">Labels</span>
-<input class="field mono" value="role=web, env=production"><span class="small muted">Optional. Groups and templates use them.</span></label>
-</div>
-<details style="border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px var(--space-3)"><summary style="cursor: pointer; font-size: 13px"><b>More options</b> <span class="muted">· port 22 · connect timeout 10 s · jump host none</span></summary></details>
-
-<section aria-label="Connection test" class="card" style="background: var(--ground); overflow: hidden">
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 8px var(--space-3)">
-<span style="font-size: 13px; font-weight: 600; flex-grow: 1">Test connection</span><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Test again</button></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 8px var(--space-3); border-top: 1px solid var(--line)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Reached 10.0.1.1 on port 22"></x-import><span class="small muted" style="margin-left: auto">38 ms</span></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 8px var(--space-3); border-top: 1px solid var(--line)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Signed in as deploy with deploy-key"></x-import></div>
-<div style="display: flex; align-items: center; gap: var(--space-3); padding: 8px var(--space-3); border-top: 1px solid var(--line)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Host key seen for the first time: you'll compare it next"></x-import></div>
-</section>
-</div>
-
-<div style="display: flex; align-items: center; gap: var(--space-2); padding: 16px 20px; border-top: 1px solid var(--line)">
-<button type="button" class="mx-btn mx-btn-link mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy CLI command</button>
-<span style="flex-grow: 1"></span>
-<button type="button" class="mx-btn mx-btn-ghost">Cancel</button>
-<a href="TrustKey.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Add and check its key</a>
-</div>
+<div class="app">
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Add a host">
+<header class="modal-head">
+<div>
+<h2 class="heading">Add a host</h2>
+<p class="small muted">Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine.</p></div><button type="button" class="icon-button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<form class="modal-form">
+<div class="two"><label>Name<input class="field mono" value="web-15"><span class="muted">How you'll find it.</span></label><label>Address<input class="field mono" value="10.0.1.15"><span class="muted">IP or DNS name. Port 22 unless you add :port.</span></label></div>
+<div class="key-picker"><label for="key-picker">Key</label>
+<div class="key-row"><select id="key-picker" class="field mono"><option value="k1">deploy-key</option><option value="k2">edge-ca</option></select><button type="button" class="icon-button" aria-label="Read the keys again" title="Read the keys again"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"></path></svg></button><button type="button" class="mx-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New key</button></div>
+<p class="small muted">Signs in as <span class="mono ink">deploy</span> with an SSH key. Fingerprint <span class="mono">SHA256:9fQ2hV7tLwBz4kXcR1mNpYs8dJ3gUeAoT5iKxW6vZqE</span></p>
+<details class="in-terminal">
+<summary>Is its public half on the machine? Show the command that puts it there</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">umask 077 &amp;&amp; mkdir -p ~/.ssh &amp;&amp; echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7kq3ZtC0r2mVb8sWnEo5yQx1LdPfUg4JaTiR9cXeMz machinarchy-web-key' &gt;&gt; ~/.ssh/authorized_keys</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details></div><label>Labels<input class="field mono" aria-label="Labels" placeholder="role=web" value="role=web"><span class="muted">Optional. Groups, templates and schedules pick hosts by them.</span></label>
+<div class="copy-command"><span class="small muted">In the terminal:</span><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts add web-15 10.0.1.15 --access deploy-key --tag role=web</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="chips"><button type="submit" class="mx-btn mx-btn-primary">Add and test connection</button><button type="button" class="mx-btn mx-btn-ghost">Cancel</button></div></form></div></div>
 </div>
 </div>
 </x-dc>

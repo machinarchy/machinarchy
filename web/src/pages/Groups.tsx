@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
@@ -16,12 +17,10 @@ export function Groups() {
       <header className="page-head">
         <div>
           <h1 className="title">Groups</h1>
-          <p className="small muted">Saved selections of hosts, and which hosts depend on which. Members are worked out when a run starts.</p>
+          <p className="small muted">A name for the hosts you often pick together. Who is in it is worked out each time, from their tags.</p>
         </div>
       </header>
-      <p className="small muted">This page reads groups and relationships; changing them is done in the CLI.</p>
-      <h2 className="label">Groups</h2>
-      <p className="cli mono">machinarchy hosts groups</p>
+      {(groups.data ?? []).length > 0 && <CopyCommand label="New group:" command="machinarchy hosts groups create web --tagged role=web" />}
       {groups.error && <Failure title="Couldn't load groups" error={groups.error} onRetry={() => void groups.refetch()} />}
       {groups.isPending && (
         <Skeleton>
@@ -31,8 +30,9 @@ export function Groups() {
         </Skeleton>
       )}
       {groups.data && groups.data.length === 0 && (
-        <EmptyState title="No groups yet">
-          <p>A group saves a selector or lists other groups. Create one in the CLI.</p>
+        <EmptyState title="No groups yet" pose="server">
+          <p>Give the hosts you pick together a name, such as “web” for everything tagged role=web. New hosts with that tag join by themselves.</p>
+          <CopyCommand command="machinarchy hosts groups create web --tagged role=web" />
         </EmptyState>
       )}
       {(groups.data ?? []).length > 0 && (
@@ -40,7 +40,7 @@ export function Groups() {
           <thead>
             <tr className="label">
               <th>Name</th>
-              <th>Selector</th>
+              <th>Hosts tagged</th>
               <th>Includes</th>
               <th>About</th>
             </tr>
@@ -57,10 +57,11 @@ export function Groups() {
           </tbody>
         </table>
       )}
-      <h2 className="label">Relationships</h2>
-      <p className="cli mono">machinarchy hosts relationships</p>
+      <h2 className="heading">What depends on what</h2>
+      <p className="small muted">A plan warns you when it touches a host that others depend on.</p>
+      <CopyCommand label="New dependency:" command="machinarchy hosts relationships create web-01 db-primary" />
       {relationships.error && <Failure title="Couldn't load relationships" error={relationships.error} onRetry={() => void relationships.refetch()} />}
-      {relationships.data && relationships.data.length === 0 && <p className="small muted">No relationships declared.</p>}
+      {relationships.data && relationships.data.length === 0 && <p className="small muted">Nothing is written down yet.</p>}
       {(relationships.data ?? []).length > 0 && (
         <table className="card table" aria-label="Relationships">
           <thead>
