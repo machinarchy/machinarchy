@@ -102,6 +102,21 @@ func TestRunFromTemplate(t *testing.T) {
 		}
 	}
 
+	limited := echoTemplate()
+	limited.Args[0].Param.Allowed = []string{"hello", "bye"}
+	if _, err := s.PublishRunTemplateRevision(ctx, f.operator, "greet", 2, limited); err != nil {
+		t.Fatal(err)
+	}
+	other := TemplateRunRequest{HostIDs: hosts, Template: TemplateRun{Ref: "greet", Values: map[string]string{"word": "world"}}}
+	if _, err := s.SubmitFromTemplate(ctx, f.operator, other); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Errorf("a value outside the list = %v", err)
+	}
+	// An earlier revision has no list and takes it, as before.
+	other.Template.Revision = 1
+	if _, err := s.SubmitFromTemplate(ctx, f.operator, other); err != nil {
+		t.Errorf("the earlier revision = %v", err)
+	}
+
 	// The template grants nothing: the execution policy still decides.
 	f.execution.Store(&domain.ExecutionPolicy{})
 	if _, err := s.SubmitFromTemplate(ctx, f.operator, TemplateRunRequest{HostIDs: hosts, Template: TemplateRun{Ref: "greet"}}); !errors.Is(err, domain.ErrExecutionNotAllowed) {

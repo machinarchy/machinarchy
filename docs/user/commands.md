@@ -402,6 +402,14 @@ It shows the template and asks (`--yes` skips the question). The time limit, hos
 
 Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
 
+A `param` can list the only values it takes, up to 100. The web UI then shows a list to pick from, and the CLI names the values when one is missing or wrong:
+
+```yaml
+  - param: {name: stage, type: word, allowed: [test, live], default: test}
+```
+
+Each value, and the default, must fit the type, and the default must be in the list. Values are compared exactly, with upper and lower case. The server refuses any other value, whoever sends it. **This is no permission:** it keeps a person from a mistake in this template, and whoever may run programs can still run the same command with another value without the template. To limit what may run at all, use the [execution policy](../operator/settings.md#execution-policy). Revisions without a list work as before. A server that predates lists refuses the file and stores nothing.
+
 | Command | Does | Needs |
 |---|---|---|
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A template can name the values a parameter takes (139.1)
+
+- **Added:** a run template parameter takes `allowed`, a list of up to 100 values. The server refuses any other value when a run starts, with a message that names the parameter and not the value. It refuses a list that is empty, repeats a value, or holds a value that does not fit the type, and a default outside the list. The web UI shows a list to pick from; the CLI names the values when one is missing or wrong.
+- **Unchanged:** revisions without a list. A list is no permission: whoever may run programs can run the same command without the template, and the docs say so.
+- **Compatibility:** an older server refuses a template with `allowed` and stores nothing; the CLI then says to upgrade. An older **replica** that serves beside a new one ignores a stored list, so upgrade every replica first (upgrade note).
+- **Affects:** `internal/domain/resource/run_template.go`, `internal/cli/`, `web/src/run/ParamField.tsx`, API description, `docs/user/`, upgrade notes, ADR-106's row.
+- **Checks:** failing tests first, then the Go tests of the changed packages and `docs`, all web tests, the web build, golangci-lint on the changed packages and `make api-compat` passed. Tried with the CLI and the browser on a scratch server, both themes at 1280 and 390 px. Security review of the change: no finding. The whole Go suite, the race detector and the PostgreSQL tests were not run for this step; what is stored goes through the same sealed JSON as before.
+
 ## 2026-12-25 — The upgrade test starts from the last release too (145.23)
 
 - **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).

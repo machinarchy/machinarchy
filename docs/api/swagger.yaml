@@ -2939,6 +2939,14 @@ definitions:
     type: object
   resource.RunTemplateParam:
     properties:
+      allowed:
+        description: |-
+          Allowed lists the only values a run may give, compared exactly. Without
+          it any value of the type is taken. It limits this template, not a person:
+          whoever may run programs can run the same command without the template.
+        items:
+          type: string
+        type: array
       default:
         type: string
       label:

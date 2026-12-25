@@ -64,6 +64,9 @@ type RunTemplateParam struct {
 	Label   string `json:"label,omitempty" yaml:"label,omitempty"`
 	Type    string `json:"type" yaml:"type"`
 	Default string `json:"default,omitempty" yaml:"default,omitempty"`
+	// Allowed lists the only values a run may give. An empty list is sent, so
+	// that the server refuses it and does not take it for no limit.
+	Allowed []string `json:"allowed,omitzero" yaml:"allowed,omitempty"`
 }
 
 // TemplateRun is submitted in place of a task.

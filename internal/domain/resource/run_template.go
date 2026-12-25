@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 const (
 	MaxRunTemplateDescriptionBytes = 500
 	maxRunTemplateLabelBytes       = 100
+	MaxRunTemplateAllowedValues    = 100
 )
 
 var (
@@ -74,6 +76,39 @@ type RunTemplateParam struct {
 	// Type is an execution policy placeholder: unit, word, int, path or any.
 	Type    string `json:"type"`
 	Default string `json:"default,omitempty"`
+	// Allowed lists the only values a run may give, compared exactly. Without
+	// it any value of the type is taken. It limits this template, not a person:
+	// whoever may run programs can run the same command without the template.
+	Allowed []string `json:"allowed,omitzero"`
+}
+
+// checkAllowed refuses a list that is empty, repeats itself, or holds a value
+// no run could use. Errors name the parameter, never a value.
+func (p RunTemplateParam) checkAllowed() error {
+	switch {
+	case p.Allowed == nil:
+		return nil
+	case len(p.Allowed) == 0:
+		return invalidRunTemplate("parameter %s: allowed is an empty list; leave it out to take any %s", p.Name, p.Type)
+	case len(p.Allowed) > MaxRunTemplateAllowedValues:
+		return invalidRunTemplate("parameter %s: allowed may have at most %d values", p.Name, MaxRunTemplateAllowedValues)
+	}
+	for i, value := range p.Allowed {
+		if !domain.MatchArgPlaceholder(p.Type, value) {
+			return invalidRunTemplate("parameter %s: allowed value %d is not a valid %s", p.Name, i+1, p.Type)
+		}
+		// The type any takes text that no argument may hold.
+		if !printable(value, domain.MaxRunArgBytes) {
+			return invalidRunTemplate("parameter %s: allowed value %d must be at most %d bytes of valid text without control characters", p.Name, i+1, domain.MaxRunArgBytes)
+		}
+		if slices.Contains(p.Allowed[:i], value) {
+			return invalidRunTemplate("parameter %s: allowed value %d is in the list twice", p.Name, i+1)
+		}
+	}
+	if p.Default != "" && !slices.Contains(p.Allowed, p.Default) {
+		return invalidRunTemplate("parameter %s: the default is not one of the allowed values", p.Name)
+	}
+	return nil
 }
 
 // RunTemplateRef names the revision an Operation was started from.
@@ -164,6 +199,9 @@ func (s RunTemplateSpec) validate() error {
 			case param.Default != "" && !domain.MatchArgPlaceholder(param.Type, param.Default):
 				return invalidRunTemplate("parameter %s: the default is not a valid %s", param.Name, param.Type)
 			}
+			if err := param.checkAllowed(); err != nil {
+				return err
+			}
 			names[param.Name] = true
 			argv = append(argv, param.Default)
 		}
@@ -226,6 +264,9 @@ func (s RunTemplateSpec) Argv(values map[string]string) ([]string, error) {
 		}
 		if !domain.MatchArgPlaceholder(param.Type, value) {
 			return nil, invalidRunTemplate("parameter %s is not a valid %s", param.Name, param.Type)
+		}
+		if param.Allowed != nil && !slices.Contains(param.Allowed, value) {
+			return nil, invalidRunTemplate("parameter %s is not one of the values the template allows", param.Name)
 		}
 		argv = append(argv, value)
 	}

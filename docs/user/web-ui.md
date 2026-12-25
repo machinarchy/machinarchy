@@ -385,7 +385,8 @@ Hosts. Owners and operators create them with `machinarchy templates` (see
 [commands](commands.md)). The panel opens on **Template** when there is at
 least one.
 
-Choose a template, fill in its parameters and press **Run on N hosts**. With no
+Choose a template, fill in its parameters and press **Run on N hosts**. Where the
+template names the values a parameter may have, pick one from the list. With no
 Host chosen, the run goes to the template's default Hosts, which the panel
 lists; if they change before you press the button, the run is refused and the
 list is read again. Add a Host to choose your own instead. The run records the

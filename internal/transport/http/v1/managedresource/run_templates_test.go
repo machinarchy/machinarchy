@@ -78,3 +78,31 @@ func TestManagedAPIRunTemplates(t *testing.T) {
 	f.expect(f.do(operator, http.MethodDelete, path+"/greet", nil), http.StatusNoContent, "delete")
 	f.expect(f.do(operator, http.MethodPost, runs, run), http.StatusNotFound, "run a deleted template")
 }
+
+func TestManagedAPIRunTemplateAllowedValues(t *testing.T) {
+	f := newAPI(t)
+	const operator = domain.RoleOperator
+	const path, runs = "/managed/run-templates", "/managed/operations"
+	body := func(param map[string]any) map[string]any {
+		return map[string]any{"name": "greet", "spec": map[string]any{"program": "echo",
+			"args": []any{map[string]any{"param": param}}, "targets": map[string]any{"selector": "tier=web"}}}
+	}
+	// A server refuses a member it does not know, also this deep. One from
+	// before allowed values refuses them the same way.
+	f.expect(f.do(operator, http.MethodPost, path, body(map[string]any{"name": "word", "type": "word", "later": []string{"a"}})), http.StatusBadRequest, "unknown member")
+	f.expect(f.do(operator, http.MethodPost, path, body(map[string]any{"name": "word", "type": "int", "allowed": []string{"a"}})), http.StatusBadRequest, "value not of the type")
+	f.expect(f.do(operator, http.MethodPost, path, body(map[string]any{"name": "word", "type": "word", "allowed": []string{}})), http.StatusBadRequest, "empty list")
+	f.expect(f.do(operator, http.MethodPost, path, body(map[string]any{"name": "word", "type": "word", "allowed": []string{"red", "green"}})), http.StatusCreated, "create")
+	read := f.expect(f.do(operator, http.MethodGet, path+"/greet/revisions/1", nil), http.StatusOK, "read")
+	if !strings.Contains(read.raw, `"allowed":["red","green"]`) {
+		t.Fatalf("revision = %s", read.raw)
+	}
+	run := func(value string) map[string]any {
+		return map[string]any{"template": map[string]any{"ref": "greet", "values": map[string]string{"word": value}}}
+	}
+	refused := f.expect(f.do(operator, http.MethodPost, runs, run("blue")), http.StatusBadRequest, "another value")
+	if !strings.Contains(refused.raw, "word") || strings.Contains(refused.raw, "blue") {
+		t.Fatalf("refusal = %s", refused.raw)
+	}
+	f.expect(f.do(operator, http.MethodPost, runs, run("green")), http.StatusAccepted, "a value of the list")
+}

@@ -17018,6 +17018,13 @@
         "resource.RunTemplateParam": {
             "type": "object",
             "properties": {
+                "allowed": {
+                    "description": "Allowed lists the only values a run may give, compared exactly. Without\nit any value of the type is taken. It limits this template, not a person:\nwhoever may run programs can run the same command without the template.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "default": {
                     "type": "string"
                 },

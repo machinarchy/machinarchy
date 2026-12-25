@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -162,11 +163,17 @@ func readSpec(command *cobra.Command, file string) (api.RunTemplateSpec, error) 
 	return spec, nil
 }
 
-// writeError names the refusal of a server that predates run templates.
-func writeError(action string, err error) error {
+// writeError names the refusal of a server that predates run templates, or a
+// field of spec: such a server says only that the request is invalid.
+func writeError(action string, spec api.RunTemplateSpec, err error) error {
 	var apiErr *api.Error
-	if errors.As(err, &apiErr) && apiErr.Status == 404 {
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
 		return noTemplates()
+	}
+	limited := slices.ContainsFunc(spec.Args, func(arg api.RunTemplateArg) bool { return arg.Param != nil && arg.Param.Allowed != nil })
+	if limited && apiErr != nil && apiErr.Status == http.StatusBadRequest && apiErr.Message == "invalid request" {
+		return clierr.Newf(clierr.ExitFailure, "upgrade the server, or leave out allowed",
+			"the server refused the template and nothing was stored; it may predate allowed values")
 	}
 
 	return fmt.Errorf("%s: %w", action, err)
@@ -183,7 +190,8 @@ func newCreateCommand(f *cli.Factory) *cobra.Command {
 		Long: "Create a template with its first revision. Nothing runs. Needs runs:execute.\n\n" +
 			"The file holds program, args (each a value or a param with name, type and default), and optionally\n" +
 			"description, targets, timeoutSeconds, concurrency and retry. Parameter types are unit, word, int, path\n" +
-			"and any. Do not put secrets in it.\n\n" +
+			"and any. A param with allowed, for example allowed: [test, live], takes only these values. Do not put\n" +
+			"secrets in it.\n\n" +
 			"--from-run saves the program of a run instead, with its time limit, hosts at once and retry. Every argument\n" +
 			"becomes fixed text, saved as it is: do not save a run whose arguments hold a secret. It shows the template and\n" +
 			"asks; --yes skips the question. The hosts of the run are saved as the default target only with --with-hosts.",
@@ -215,7 +223,7 @@ func newCreateCommand(f *cli.Factory) *cobra.Command {
 			}
 			template, err := client.CreateRunTemplate(command.Context(), args[0], spec)
 			if err != nil {
-				return writeError("create template", err)
+				return writeError("create template", spec, err)
 			}
 
 			return shared.PrintStored(command, f, template, fmt.Sprintf("Created template %s, revision %d. Nothing runs until you run it.",
@@ -259,7 +267,7 @@ func newPublishCommand(f *cli.Factory) *cobra.Command {
 			}
 			revision, err := client.PublishRunTemplateRevision(command.Context(), template.ID, latest, spec)
 			if err != nil {
-				return writeError("publish revision", err)
+				return writeError("publish revision", spec, err)
 			}
 
 			return shared.PrintStored(command, f, revision, fmt.Sprintf("Published revision %d of %s.", revision.Number, sanitize.Line(template.Name)))
@@ -292,7 +300,7 @@ func newDeleteCommand(f *cli.Factory) *cobra.Command {
 				return err
 			}
 			if err := client.DeleteRunTemplate(command.Context(), template.ID); err != nil {
-				return writeError("delete template", err)
+				return writeError("delete template", api.RunTemplateSpec{}, err)
 			}
 			shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("Deleted template %s.", sanitize.Line(template.Name)))
 

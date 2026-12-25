@@ -45,7 +45,7 @@ For the owner: decide whether each gets a design screen first.
 
 | Page or part | Where | Note |
 |---|---|---|
-| Run templates in the Run drawer (parameters, revision shown) | `web/src/run/TemplateRun.tsx` | `RunPanelTemplate` shows it in the new Run window (125) |
+| Run templates in the Run drawer (parameters, revision shown) | `web/src/run/TemplateRun.tsx` | `RunPanelTemplate` shows it in the new Run window (125). 139.1: a parameter with allowed values is a list to pick from (`web/src/run/ParamField.tsx`), which the design does not draw |
 | "Retried by" and "Retry of" links between runs | `/runs/:id` | `RunRetry` shows the limits; the links themselves are not in any screen |
 | Enforcement, rollout and workflow approval cards | `web/src/run/*Approval.tsx` | `ApprovalsAll` shows every kind; confirm each card against it in 101.3 |
 | Host detail "Conditions" card and the CLI line | `/hosts/:id` | Not in `HostDetail` |

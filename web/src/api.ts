@@ -145,6 +145,8 @@ export interface RunTemplateParam {
   label?: string;
   type: "unit" | "word" | "int" | "path" | "any";
   default?: string;
+  /** The only values a run may give. */
+  allowed?: string[];
 }
 
 export interface RunTemplateRevision {
