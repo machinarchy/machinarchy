@@ -17,7 +17,7 @@ Nothing is run for you; with nothing close, `Next:` points at `--help`.
 
 ## Home screen (`machinarchy` with no command)
 
-Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. An owner signed in with a password costs one more request: the runs that wait for approval. Those that somebody else started are listed under the last runs, each with the `machinarchy run ID` that shows it. Nothing else is sent, and the saved credential only goes to its own server.
+Bare `machinarchy` prints where you stand and the one next step. It never prompts. It asks the server for who you are, your hosts (in the active env, else in all, first 500 counted) and your last two runs, all at the same time, each limited to 3 seconds; a request that fails or is slow turns into one `not available` line and the rest of the screen still prints. When no environment is chosen it also reads the names of the environments, for the suggested command. An owner signed in with a password costs one more request: the runs that wait for approval. Those that somebody else started are listed under the last runs, each with the `machinarchy run ID` that shows it. Nothing else is sent, and the saved credential only goes to its own server.
 
 ```text
 machinarchy · company · production                          maxim (owner)
@@ -313,7 +313,18 @@ machinarchy run r-4k2p9x1a --approve             # owner: let a held run start
 machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancelled
 ```
 
-**Where to run (`--on`, `--except`).** Host names (`web-01,web-02`), a name pattern (`web-*`, expanded by the CLI over the hosts in scope so the preview shows the real hosts), tags (`tier=web` or `tier=web,region in (eu,us)`), or `all`. Names and tags are not mixed in one `--on`. `--except` takes names or patterns. The active env limits the hosts (`environment=ENV` is added to a tag selector; a name outside the env is refused). With no env chosen (`--env`, `MACHINARCHY_ENV` or `envs use`), a run works in the server's `default` env, like the Kubernetes default namespace, and the preview shows `[server · default]`; name another env, or use `--env any` to lift the limit and reach every host. A server without a `default` env keeps the unscoped behaviour. A tag called `env` is just a tag: use `--env` to pick an env, and `--on environment=X` is refused when the active env is not X. One run targets at most 200 hosts; more is refused before the preview (the limit is final; the server refuses a 201st target too).
+**Where to run (`--on`, `--except`).** Host names (`web-01,web-02`), a name pattern (`web-*`, expanded by the CLI over the hosts in scope so the preview shows the real hosts), tags (`tier=web` or `tier=web,region in (eu,us)`), or `all`. Names and tags are not mixed in one `--on`. `--except` takes names or patterns. The active env limits the hosts (`environment=ENV` is added to a tag selector; a name outside the env is refused). With no env chosen (`--env`, `MACHINARCHY_ENV` or `envs use`), see [the table below](#where-a-run-goes-when-no-environment-is-chosen). `--env any` lifts the limit and reaches every host. A tag called `env` is just a tag: use `--env` to pick an env, and `--on environment=X` is refused when the active env is not X. One run targets at most 200 hosts; more is refused before the preview (the limit is final; the server refuses a 201st target too).
+
+<a id="where-a-run-goes-when-no-environment-is-chosen"></a>**Where a run goes when no environment is chosen:**
+
+| `--on` | On a terminal | In a script, or with `--no-input` |
+|---|---|---|
+| Host names | Found in any environment | The same |
+| Tags, a pattern, `--group` or `all`, and every match is in `default` | Runs there | Runs there |
+| The same, and every match is in one other environment | Uses it; the preview names it | Refused with exit code 2; the error gives the command with `--env` |
+| The same, and the matches are in several environments | Asks which one; "all of them" is a choice, never the default | Refused with exit code 2; the error gives the command with `--env` |
+
+`--yes` answers the run, never the environment. A protected environment still needs its name typed, or `--confirm-env`. What is saved or started from a definition (`schedules`, `assignments`, `workflows`) does not follow the table: with no environment chosen it uses `default`, and a stored rule names it. When nothing matches in the environment, the error says where the matching hosts are, if you may see them.
 
 **Groups (`--group`).** `--group NAME` (repeatable, at most 10) runs on the union of those [groups](#host-groups). `--on` may then be left out or hold only tags, which narrow the groups; host names, patterns and `all` are refused. `--except` works as usual, and the active env still narrows the result. The preview lists the groups. If the server does not confirm that it applied them (a server or replica that predates groups), nothing is sent. A submission handled by an older replica selects other hosts and fails with "the set of hosts changed" (exit 7).
 

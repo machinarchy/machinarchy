@@ -9,7 +9,7 @@ import (
 )
 
 func approvalFake() *runFake {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.needsApproval = true
 
 	return fake

@@ -158,7 +158,7 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 			return err
 		}
 	}
-	if query.EnvironmentID, err = shared.ResolveEnvironment(command.Context(), client, f.Config().Environment()); err != nil {
+	if query.EnvironmentID, err = shared.ScopeEnvironment(command.Context(), client, f.Config().Environment()); err != nil {
 		return err
 	}
 	all, err := shared.ListAllHosts(command.Context(), client, query)

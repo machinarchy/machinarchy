@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — One rule for environments in `hosts`, `run` and home (114.1)
+
+- **Changed (CLI):** with no environment chosen, `run` finds host names in any environment. Tags, patterns, groups and `all` run in `default` when every match is there; on a terminal they use the one other environment that has the matches, or ask which one; a script is refused with exit code 2 and the command with `--env`. `--yes` never picks an environment. This is the owner's decision of 2026-12-22 and replaces F9. Protected environments and the hash that binds a run to the hosts shown work as before.
+- **Changed (CLI):** home suggests a run that works as printed, with `--env` where it is needed, and reads the names of the environments for it when none is chosen (one request more, at the same time as the others). Home and the preview say `all environments`, not `none`.
+- **Changed (CLI):** "no hosts match" names the environment that was searched and where the matches are, from what the server shows this caller.
+- **Fixed (CLI):** `hosts`, `hosts show` and `hosts check --all` accept `--env any`, which was "not found".
+- **Not changed:** schedules, assignments and workflow runs keep `default` when no environment is chosen; a stored rule names it.
+- **Affects:** `internal/cli/commands/shared/runtargets.go` (new), `runexec.go`, `schedules.go`, `get.go`, `runs/`, `home/home.go`, `internal/cli/target`, `internal/cli/ui/prompt.go` (a choice without a default), the CLI specification, user docs and upgrade notes.
+- **Checks:** new tests cover every cell of the table, protected environments, groups, a token that sees one environment, a stored rule, and feed home's suggestion back to the CLI. Passed: `go test ./internal/cli/... ./internal ./docs/...`, `golangci-lint` on `internal/cli`. Tried by hand with a local server (SQLite) and hosts in three environments, one protected, in a script and on a terminal. Not run: a real run on a host.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.

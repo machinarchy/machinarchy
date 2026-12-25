@@ -100,6 +100,9 @@ func retryFailed(command *cobra.Command, f *cli.Factory, client api.Client, id s
 	if err != nil {
 		return err
 	}
+	if !shared.EnvChosen(f) {
+		renv.Scope.Env = "" // the hosts of the old run, wherever they are
+	}
 	request := &shared.RunRequest{Title: "Run again on", Note: "(same as " + short + ")", EnvName: renv.Scope.Env, RetryOf: op.ID, IdempotencyKey: o.IdempotencyKey}
 	ids := make([]string, len(plan.again))
 	for i, target := range plan.again {
@@ -196,6 +199,9 @@ func cancelRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	renv, err := shared.NewRunEnv(ctx, f, client)
 	if err != nil {
 		return err
+	}
+	if !shared.EnvChosen(f) {
+		renv.Scope.Env = "" // the hosts of the run, wherever they are
 	}
 	protected, err := protectedEnvsOfRun(ctx, f, client, renv.Index, op)
 	if err != nil {

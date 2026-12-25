@@ -14,7 +14,7 @@ func refusedSignIn(ran string) *api.CodeExplanation {
 }
 
 func TestRunResultExplainsAnErrorCode(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.script = func(hosts []api.Host) []api.Operation {
 		var done []api.OperationTarget
 		for i, host := range hosts {

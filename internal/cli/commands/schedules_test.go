@@ -374,3 +374,36 @@ func TestScheduleRunNow(t *testing.T) {
 		t.Fatalf("suspended = %+v", got)
 	}
 }
+
+// With no environment chosen a stored rule keeps "default" and never picks up
+// the hosts of another environment, on a terminal either: `run` alone does.
+func TestScheduleRuleKeepsDefaultWhenNoEnvIsChosen(t *testing.T) {
+	var server *apiServer
+	server = newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/environments":
+			_, _ = w.Write([]byte(`[{"id":1,"name":"default","description":""},{"id":2,"name":"staging","description":""}]`))
+		case "GET /api/v1/managed/hosts":
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		case "POST /api/v1/managed/operations/preview":
+			server.mu.Lock() // newAPIServer has read the body
+			body := server.requests[len(server.requests)-1].Body
+			server.mu.Unlock()
+			hosts := hostJSON("h1", "web-01", 2, "p", "Active", "True", "Ready", `{"tier":"web"}`)
+			if strings.Contains(string(body), "environment=default") {
+				hosts = ""
+			}
+			_, _ = w.Write([]byte(`{"hosts":[` + hosts + `],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`))
+		case "GET /api/v1/managed/schedules":
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "schedules", "create", "nightly", "--cron", "0 3 * * *",
+		"--on", "tier=web", "--max-targets", "5", "--yes", "--", "uptime")
+	if got.code != clierr.ExitNotFound || len(written(server)) != 0 || !strings.Contains(got.stderr, `no hosts match in environment "default"; they are in: staging 1`) {
+		t.Fatalf("schedule = %+v", got)
+	}
+}

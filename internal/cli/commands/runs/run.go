@@ -11,7 +11,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
-	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
 // NewRunCommand is the one command for running, listing, following, retrying
@@ -223,33 +222,13 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *shared.RunOptions, po
 	if flags.Changed("on") && strings.TrimSpace(o.On) == "" {
 		return clierr.Usagef("--on needs a target")
 	}
-	plan, err := target.Parse(o.On, o.Except, renv.Scope.Env, o.HostGroups...)
+	renv, to, err := shared.ResolveRunTargets(command, f, client, renv, o)
 	if err != nil {
 		return err
 	}
+	set := to.Set
 
-	var names []string
-	envTotal := 0
-	if plan.NeedsHosts() || renv.Scope.Env != "" {
-		hosts, err := shared.ListAllHosts(ctx, client, api.HostQuery{EnvironmentID: renv.EnvID})
-		if err != nil {
-			return fmt.Errorf("list hosts: %w", err)
-		}
-		envTotal = len(hosts)
-		for _, host := range hosts {
-			names = append(names, host.Metadata.Name)
-		}
-	}
-	rule, err := plan.Rule(names)
-	if err != nil {
-		return err
-	}
-	set, err := shared.PreviewRule(ctx, client, rule)
-	if err != nil {
-		return err
-	}
-
-	request := &shared.RunRequest{Rule: rule, Title: "Run on", EnvName: renv.Scope.Env, EnvTotal: envTotal, IdempotencyKey: o.IdempotencyKey, Reason: o.Reason}
+	request := &shared.RunRequest{Rule: to.Rule, Title: "Run on", EnvName: renv.Scope.Env, EnvTotal: to.EnvTotal, IdempotencyKey: o.IdempotencyKey, Reason: o.Reason}
 	if capability != nil {
 		capability.TimeoutSeconds = seconds
 		request.Do = capability

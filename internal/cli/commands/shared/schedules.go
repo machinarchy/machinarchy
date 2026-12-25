@@ -57,7 +57,7 @@ func TargetRule(ctx context.Context, client api.Client, renv RunEnv, on, except 
 	}
 	rule, err := plan.Rule(names)
 	if err != nil {
-		return none, 0, err
+		return none, 0, notInEnv(ctx, client, renv, plan, err)
 	}
 
 	return rule, envTotal, nil

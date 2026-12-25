@@ -58,29 +58,27 @@ func executeTemplate(command *cobra.Command, f *cli.Factory, o *shared.RunOption
 	if err != nil {
 		return err
 	}
-	var rule api.TargetRule
-	envName, envTotal := renv.Scope.Env, 0
+	var to shared.RunTargets
 	if named {
-		rule, envTotal, err = namedTargets(command, client, renv, o)
+		renv, to, err = shared.ResolveRunTargets(command, f, client, renv, o)
 	} else {
 		// Without a chosen env the preview must not claim that one limits the run.
-		envName = ""
-		rule, err = defaultTargets(f, template.Name, spec.Targets)
+		renv.Scope.Env = ""
+		if to.Rule, err = defaultTargets(f, template.Name, spec.Targets); err == nil {
+			to.Set, err = shared.PreviewRule(ctx, client, to.Rule)
+		}
 	}
 	if err != nil {
 		return err
 	}
-	set, err := shared.PreviewRule(ctx, client, rule)
-	if err != nil {
-		return err
-	}
+	set := to.Set
 
 	concurrency := o.ConcurrencyFor(detached, len(set.Hosts), spec.Concurrency)
 	run := &api.RunSpec{Argv: argv, TimeoutSeconds: seconds, Detach: detached, Concurrency: concurrency}
 	if o.Retry > 0 {
 		run.Retry = &api.RetrySpec{MaxAttempts: o.Retry, BackoffSeconds: o.RetryBackoffSeconds}
 	}
-	request := &shared.RunRequest{Rule: rule, Title: "Run on", EnvName: envName, EnvTotal: envTotal, IdempotencyKey: o.IdempotencyKey, Reason: o.Reason,
+	request := &shared.RunRequest{Rule: to.Rule, Title: "Run on", EnvName: renv.Scope.Env, EnvTotal: to.EnvTotal, IdempotencyKey: o.IdempotencyKey, Reason: o.Reason,
 		Run: run, Note: fmt.Sprintf("(template %s, revision %d)", sanitize.Line(template.Name), revision.Number),
 		Template: &api.TemplateRun{Ref: template.ID, Revision: revision.Number, Values: values, Detach: detached}}
 	if o.TimeoutSet {
@@ -106,29 +104,6 @@ func checkTemplateArgs(command *cobra.Command, o *shared.RunOptions, pos, progra
 	}
 
 	return nil
-}
-
-// namedTargets is the rule of --on and --group within the env, and how many
-// hosts the env has.
-func namedTargets(command *cobra.Command, client api.Client, renv shared.RunEnv, o *shared.RunOptions) (api.TargetRule, int, error) {
-	var none api.TargetRule
-	plan, err := target.Parse(o.On, o.Except, renv.Scope.Env, o.HostGroups...)
-	if err != nil {
-		return none, 0, err
-	}
-	var names []string
-	if plan.NeedsHosts() || renv.Scope.Env != "" {
-		hosts, err := shared.ListAllHosts(command.Context(), client, api.HostQuery{EnvironmentID: renv.EnvID})
-		if err != nil {
-			return none, 0, fmt.Errorf("list hosts: %w", err)
-		}
-		for _, host := range hosts {
-			names = append(names, host.Metadata.Name)
-		}
-	}
-	rule, err := plan.Rule(names)
-
-	return rule, len(names), err
 }
 
 // defaultTargets is the template's own target, used as saved.

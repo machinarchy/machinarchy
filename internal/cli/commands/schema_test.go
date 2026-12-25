@@ -117,7 +117,7 @@ func schemaCases(t *testing.T) []schemaCase {
 	auth.addToken("mch_pat_device-0001", "device-laptop", "operator")
 	whoamiPath := seed(t, auth.URL, cred.Credential{Kind: cred.KindDeviceToken, Secret: "mch_pat_device-0001", User: "maxim", Name: "device-laptop", Role: "operator", ExpiresAt: &fixed})
 
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.put(operation(runID("4b2d9e10", 1), "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", ""), target("web-02", "Succeeded", exit(0), "ok\n", "")))
 	fake.put(operation(runID("8d1a0b7c", 2), "PartiallySucceeded", target("web-01", "Succeeded", exit(0), "ok\n", ""), target("web-02", "Failed", exit(1), "", "")))
 

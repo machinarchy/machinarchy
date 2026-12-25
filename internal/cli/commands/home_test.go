@@ -36,11 +36,11 @@ func homeHostJSON(h homeHost) string {
 		labels = "{}"
 	}
 
-	return fmt.Sprintf(`{"metadata":{"id":"id-%s","name":%q,"labels":%s,"revision":1},"spec":{},"status":{"phase":"Active","conditions":[{"type":"Ready","status":%q,"reason":%q}]}}`,
+	return fmt.Sprintf(`{"metadata":{"id":"id-%s","name":%q,"environmentId":1,"labels":%s,"revision":1},"spec":{},"status":{"phase":"Active","conditions":[{"type":"Ready","status":%q,"reason":%q}]}}`,
 		h.name, h.name, labels, status, h.reason)
 }
 
-// homeServer answers the three requests of the home screen.
+// homeServer answers the requests of the home screen.
 func homeServer(t *testing.T, hosts []homeHost, runs string, fail map[string]int) *apiServer {
 	t.Helper()
 	var items []string
@@ -49,7 +49,7 @@ func homeServer(t *testing.T, hosts []homeHost, runs string, fail map[string]int
 	}
 	routes := map[string]string{
 		"/api/v1/me":                 `{"id":1,"username":"maxim","email":"maxim@example.com"}`,
-		"/api/v1/environments":       `[{"id":1,"name":"production"}]`,
+		"/api/v1/environments":       `[{"id":1,"name":"default"}]`,
 		"/api/v1/managed/hosts":      `{"items":[` + strings.Join(items, ",") + `]}`,
 		"/api/v1/managed/operations": runs,
 	}
@@ -167,7 +167,7 @@ func TestHomeHealthy(t *testing.T) {
 	if got.code != 0 || got.stderr != "" {
 		t.Fatalf("result = %+v", got)
 	}
-	for _, want := range []string{"machinarchy · lab · none", "maxim (owner)", "Session ends in ", "Hosts      2 ready\n",
+	for _, want := range []string{"machinarchy · lab · all environments", "maxim (owner)", "Session ends in ", "Hosts      2 ready\n",
 		"Last runs  r-4k2p9x1a  ✔ 14 ok", "2 min ago  systemctl restart nginx\n", "r-8d1q0b7c  ⚠ 11 ok, 3 failed", "1 h ago",
 		"  Next:  machinarchy run --on tier=web -- uptime\n"} {
 		if !strings.Contains(got.stdout, want) {
@@ -177,8 +177,8 @@ func TestHomeHealthy(t *testing.T) {
 	if strings.Contains(got.stdout, "\x1b") {
 		t.Errorf("a pipe must get no colour codes:\n%q", got.stdout)
 	}
-	if server.count() != 3 { // me, hosts, operations; no env is set, so no environments request
-		t.Errorf("requests = %d, want 3", server.count())
+	if server.count() != 4 { // me, hosts, operations, and the names of the envs, which the suggestion needs
+		t.Errorf("requests = %d, want 4", server.count())
 	}
 }
 

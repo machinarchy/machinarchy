@@ -57,7 +57,7 @@ The old `MACHINARCHY_CLI_*` variables keep working for one release and print a d
 - **stdout is data, stderr is everything else** (prompts, progress, warnings, logs).
 - `table` is the default on a terminal and for lists; `json` and `yaml` use the API's field names and are the stable contract (`09-acceptance-tests.md`, automation).
 - Every text printed from the server or from a remote host passes through the sanitiser (`04-security.md`, T8) before it reaches a terminal. `--raw` on `run ID --host` bypasses it only when stdout is not a terminal.
-- A state-changing command begins with the context line `[SERVER · ENV]` on stderr, for example `[company · production]`. It is also printed when the env is "none".
+- A state-changing command begins with the context line `[SERVER · ENV]` on stderr, for example `[company · production]`. With no env it says `all environments`.
 
 ### 2.3 Errors
 
@@ -85,6 +85,17 @@ Exit codes: `0` ok, `1` unexpected, `2` usage, `3` authentication or permission,
 With `--group` the CLI requires the preview to echo `groups` and a `targetsHash`, which the submit carries; otherwise nothing is sent (an older server ignores `groups`).
 
 A single `--on` value is either all names or all selector terms, never a mix. The active env is added as `environment=ENV` to the selector. `--on environment=production` is allowed; `env=` is not rewritten (D12).
+
+With no env chosen (no `--env`, `MACHINARCHY_ENV` or `envs use`), owner decision of 2026-12-22, which replaces F9:
+
+| `--on`, no env chosen | On a terminal | Without a terminal, or `--no-input` |
+|---|---|---|
+| host names | found in any env | the same |
+| tags, patterns, groups, `all`: every match in `default` | runs there | runs there |
+| the same: every match in one other env | uses it; the preview names it | refused, exit 2, names the `--env` command |
+| the same: matches in several envs | asks which one; "all of them" is a choice, never the default | refused, exit 2, names the `--env` command |
+
+`--yes` never picks an env: on a terminal the one other env is then asked about, and everything else in the table stays. This holds for `run` and `run --template NAME --on`. Schedules, assignments and workflow runs keep `default` when no env is chosen, and a stored rule names it.
 
 ### 2.5 IDs
 

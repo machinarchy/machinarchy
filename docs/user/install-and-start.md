@@ -213,8 +213,10 @@ Everything after `--` is the command that runs on the host.
 | See recent runs | `machinarchy run` |
 | Get help on any command | `machinarchy hosts --help` |
 
-**Using environments?** `hosts` lists every environment, but `run` looks only in
-`default` until you choose one:
+**Using environments?** `hosts` lists every environment. `run` finds a host name
+in any of them; for tags or `all` that match outside `default` it asks which
+environment you mean, and a script has to say it with `--env`. To always work in
+one:
 
 ```sh
 machinarchy envs
@@ -231,7 +233,7 @@ machinarchy envs use production
 | Tab offers no host names | Sign in first. When the server cannot be reached, Tab stays silent |
 | `waiting for key approval` | `machinarchy hosts trust web-01` |
 | `cannot connect` | `machinarchy hosts show web-01` gives the reason. Private addresses such as `10.0.0.5` are blocked until the [server settings](../operator/settings.md) allow them |
-| `no hosts match`, or `is not in env "default"` | Choose the environment: add `--env production` to the command |
+| `no hosts match in environment`, or `matches hosts in several environments` | Choose the environment: add `--env production` to the command. The error names the ones that have such hosts |
 | `execution is disabled on this server` | Running commands is off by default. Ask whoever runs the server to allow your program ([settings](../operator/settings.md#execution-policy)) |
 | `executor_unavailable` | The server was built from source and needs [one more download](../developer/getting-started.md#run-programs-on-ssh-hosts) |
 
