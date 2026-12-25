@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Rows are locked before they are checked (145.35)
+
+- **Fixed (server, PostgreSQL):** two enforcement pauses created at once could pass the limit of 20 per assignment, and one ended twice at once was recorded twice. Two changes of one member's environment role at once named the wrong earlier role in the audit trail. A local-enforcement catalog could be stored just after its assignment had changed. Each now locks the assignment or the membership before it reads. SQLite was not affected: it has one writer.
+- **Affects:** `internal/store/resources/configs/`, `internal/store/accounts/member_environment_roles.go`.
+- **Checks:** the three new tests failed on PostgreSQL before the change; after it they and the tests of pauses, catalogs and environment roles pass 5 times with race on both engines. `make test-postgres` for `./internal/store/...` with race, pass; golangci-lint, 0 issues. Security review by reading: the lock is taken before the check and in the documented order, nothing new is read or answered; no finding. Not run: e2e, HA.
+
 ## 2026-12-25 — Database connections and waits have limits (145.30)
 
 - **Added (server, PostgreSQL):** a wait for a lock ends after half the statement limit (10 s by default), and a transaction in which nothing happens for a minute loses its connection, and with it its locks. `lock_timeout` and `idle_in_transaction_session_timeout` in the database URL come first. A request that hits either answers 504 `timeout`, not 500.

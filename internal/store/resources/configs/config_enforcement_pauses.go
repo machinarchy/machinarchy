@@ -58,13 +58,23 @@ func (s *Store) ListConfigEnforcementPauses(ctx context.Context, workspaceID dom
 	return pauses, nil
 }
 
+// lockAssignment locks an assignment and then reads it, so that what is checked
+// about it and what hangs on it still holds when the transaction writes. The
+// list is empty when there is no such assignment.
+func (s *Store) lockAssignment(ctx context.Context, tx *sql.Tx, strength string, workspaceID domain.WorkspaceID, id resource.ID) ([]resource.ConfigAssignment, error) {
+	if err := s.core.LockRows(ctx, tx, "config_assignments", strength, workspaceID, id); err != nil {
+		return nil, err
+	}
+	return s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(id))
+}
+
 // CreateConfigEnforcementPause implements resource.ConfigEnforcementPauseRepository.
 func (s *Store) CreateConfigEnforcementPause(ctx context.Context, pause *resource.ConfigEnforcementPause) error {
 	if err := pause.Validate(); err != nil {
 		return err
 	}
 	return s.inTx(ctx, "config enforcement pause create", func(ctx context.Context, tx *sql.Tx) error {
-		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, pause.WorkspaceID, string(pause.AssignmentID))
+		current, err := s.lockAssignment(ctx, tx, "NO KEY UPDATE", pause.WorkspaceID, pause.AssignmentID)
 		if err != nil {
 			return err
 		}
@@ -101,7 +111,7 @@ func (s *Store) CreateConfigEnforcementPause(ctx context.Context, pause *resourc
 // DeleteConfigEnforcementPause implements resource.ConfigEnforcementPauseRepository.
 func (s *Store) DeleteConfigEnforcementPause(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, id resource.ID) error {
 	return s.inTx(ctx, "config enforcement pause delete", func(ctx context.Context, tx *sql.Tx) error {
-		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(assignmentID))
+		current, err := s.lockAssignment(ctx, tx, "NO KEY UPDATE", workspaceID, assignmentID)
 		if err != nil {
 			return err
 		}
