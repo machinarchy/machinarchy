@@ -64,7 +64,7 @@ func testLoginFailuresAtOnceAreAllCounted(t *testing.T, f *fixture) {
 	waiting := func() (n int) {
 		t.Helper()
 		if err := f.stores.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_stat_activity
-			WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%login_failures%'`).Scan(&n); err != nil {
+			WHERE cardinality(pg_blocking_pids(pid)) > 0 AND datname = current_database() AND query LIKE '%login_failures%'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A request with an API token does not send a write each time (145.37)
+
+- **Changed (server):** every request with an API token sent an `UPDATE` that changed the row once a minute. The lookup of the token now also says whether its stored time of use is a minute old; only then a write is sent, one for each token and server also when many requests come at once. A write that failed is tried again by the next request.
+- **Unchanged:** the time shown is at most a minute behind, also with several servers. Every request still asks the database whether the token is good, so a revoked token is refused at once.
+- **Affects:** `internal/store/accounts/token_use.go` (new), `ResolveAPIToken` in `access.go`. No migration.
+- **Checks:** the new test counts the statements and failed first (10 requests, 10 writes). Passed: the whole store suite on SQLite and PostgreSQL 16, run in parts, each on its own database; the token store tests with race; the HTTP middleware tests; `./internal`, `./docs/...`; `golangci-lint` on `internal/store/...`; security review of the diff. Not run: `make test-ha`, e2e.
+- **Test (145.26):** the deadlock test looks only at its own database, so suites that run beside it do not disturb it.
+
 ## 2026-12-25 — Every failed sign-in is counted, also when two come at once (145.26)
 
 - **Fixed (server):** each failed sign-in also deleted the old entries of all accounts. On PostgreSQL two failures from one network could so end in a deadlock, and the one that lost was logged but not counted. A failed sign-in now writes only its own rows, always in the same order.

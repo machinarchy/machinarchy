@@ -266,6 +266,7 @@ var contractTests = []struct {
 	{"only an owner's change unprotects an environment", testEnvironmentUnprotect},
 	{"a change of an environment waits for a protection", testEnvironmentProtectRacesChange},
 	{"API tokens", testAPITokens},
+	{"API token use is written once a minute", testAPITokenUseIsWrittenOnceAMinute},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
