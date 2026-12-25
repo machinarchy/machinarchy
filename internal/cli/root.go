@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/machinarchy/machinarchy/internal/platform/buildinfo"
 )
 
 // AnnotationSkipConfig marks a command that must run without reading the CLI
@@ -94,6 +96,8 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 		Example: "  machinarchy login https://machinarchy.example.com\n" +
 			"  machinarchy hosts add\n" +
 			"  machinarchy run --on all -- uptime",
+		// Gives the root --version: the first line of `machinarchy version`.
+		Version:       buildinfo.Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -104,6 +108,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 			return options.Home(factory, command)
 		}
 	}
+	root.SetVersionTemplate("machinarchy {{.Version}}\n")
 	root.SetIn(streams.In)
 	root.SetOut(streams.Out)
 	root.SetErr(streams.ErrOut)

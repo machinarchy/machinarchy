@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — `machinarchy --version` works (114.2)
+
+- **Added (CLI):** the flag the specification documents. It prints the first line of `machinarchy version`, needs no configuration, and stays off the other commands. `README.md` said there is no such flag.
+- **Affects:** `internal/cli/root.go`, `README.md`, `docs/user/commands.md`.
+- **Checks:** new tests, also with a damaged configuration file; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
 ## 2026-12-25 — `login` shows the role that `whoami` shows (114.2)
 
 - **Fixed (CLI):** a password sign-in always said "Role: not reported by this server". It now asks the server, as `whoami` does; only a server that does not say keeps that text. With a saved device token, the line about the token names the role, because later commands use the token.
