@@ -122,7 +122,7 @@ Enable it with `systemctl enable --now machinarchy-backup.timer`, and read the r
 
 **Test a restore once a month.** A backup you have never restored is a guess. Each month, restore the newest copy on a spare machine or into a scratch directory, start a throwaway controller on it with the same key set, and run the "After any restore" list below. Record the date, the backup age, the time it took and the audit head. This is the same drill as the "Restore exercise" below, on your real data; the service objectives table alerts on a drill older than 90 days.
 
-**PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving (point-in-time recovery) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
+**PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving ([point-in-time recovery](#point-in-time-recovery)) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
 
 **After any restore**, run through this list (it is what `TestRestoreExercise` automates):
 
@@ -142,7 +142,7 @@ These are targets the design supports, not guarantees from the product: the back
 |---|---|---|
 | SQLite, one process | The backup interval (nothing is streamed). Daily is a common choice; hourly if the audit trail matters. | Minutes: copy the file back and start. The exercise restores a small database in under a second; time grows with file size and copy speed. |
 | PostgreSQL, scheduled dumps | The dump interval. | Dump size and restore speed, plus up to 2 minutes for leases to expire. |
-| PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
+| PostgreSQL with PITR | At most `archive_timeout` plus the time to copy one WAL segment. Measured once with 60 s: the last 11 s were lost ([below](#point-in-time-recovery)). | Base-backup restore and WAL replay time, plus the lease wait. Measured once: 47 s until the server was ready, with a 1,089 MiB base backup and 139 WAL segments (2.2 GiB). |
 | Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
 
 Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. A rule for the backup age is in [observability](observability.md#alerts).
@@ -169,7 +169,31 @@ What this means for the objectives above:
 - **RTO** at this size: the restore, process start and the checks, plus up to 2 minutes for leases to expire. The database part took seconds on SQLite and under a minute on PostgreSQL. Fetching the backup from where it is stored, deciding to restore and moving the key set are not included and are likely to dominate.
 - **RPO** with dumps or copies: the backup interval plus the time one backup takes, because a backup holds the data as of its start. An interval shorter than a few minutes is not worthwhile at this size; use PITR instead.
 
-Not measured: PITR and WAL replay, a managed or remote PostgreSQL, network or object-storage transfer, backups while the server is writing, cold file cache, parallel `pg_restore`, and more than 500 hosts.
+Not measured in this run: a managed or remote PostgreSQL, network or object-storage transfer, backups while the server is writing, cold file cache, parallel `pg_restore`, and more than 500 hosts.
+
+### Point-in-time recovery
+
+With a base backup and an archive of the WAL, PostgreSQL can go back to any moment since that backup: to just before a mistake, or to the last archived change when the database is lost. A managed PostgreSQL does this for you; ask it for the moment. On your own server:
+
+1. **Archive all the time.** Set `archive_mode = on`, an `archive_command` that copies `%p` to another machine and fails when it did not, and `archive_timeout = 60`. Without the last one a quiet server archives a segment only when its 16 MiB are full, which can take hours. Alert when `last_failed_time` in `pg_stat_archiver` is newer than `last_archived_time`.
+2. **Take a base backup** at intervals, with `pg_basebackup -X stream`; the server keeps running. More WAL since the last one means a longer recovery.
+3. **To recover:** stop every controller. Put the base backup into the empty data directory of a new server, create the file `recovery.signal` there, set `restore_command`, and for a moment in the past also `recovery_target_time` (with its time zone) and `recovery_target_action = 'promote'`. Let the new server archive to another place than the old one. Start it, and wait until `SELECT pg_is_in_recovery()` answers `f`.
+4. Start one controller and go through "After any restore" above.
+
+**Exercise.** `make build-monolith && bash scripts/db/pitr-exercise.sh` does all this in throwaway containers (needs Docker). A server writes while the base backup is taken; then somebody makes a mistake, and the database is lost. The script recovers to the moment before the mistake and checks that every change until then is there and none after it, that the last audit hash is the same, that a server starts on it and writes, and that `audit verify` is valid. Then it recovers to the end of the archive and counts what is lost. It does not try a stored secret or work in progress; the restore exercise above has the secret.
+
+Measured 2026-12-25, one run, on the laptop above (macOS 26.7.3, Go 1.27.5) with other tests running beside it. PostgreSQL 16.16 ran in a Docker container (3 CPUs, 6 GB, default settings apart from archiving), with the archive on another volume of the same disk. `PITR_FILL_MB=1000 PITR_ARCHIVE_TIMEOUT=60`: random data of 1,000 MiB was written before the base backup and again after it.
+
+| Step | To the moment before the mistake | To the end of the archive |
+|---|---|---|
+| Base backup, while the server writes | 6.5 s, 1,089 MiB; 59 changes were written meanwhile | the same |
+| Copy the base backup back | 8.2 s | 5.8 s |
+| Start and replay the WAL | 35.8 s | 35.8 s |
+| All until the server is ready | 47.0 s | 42.8 s |
+| `audit verify` | 0.4 s, 233 events | 0.3 s, 1,375 events |
+| Lost | nothing from before the moment | 51 of 1,421 confirmed changes: the last 11.0 s |
+
+How much is lost depends on when the last segment was archived: with 60 s, up to about a minute. Not measured: an archive on another machine or in object storage, a managed PostgreSQL, days of WAL, and a real workload (most of the WAL here was bulk data).
 
 ## Upgrades and schema
 

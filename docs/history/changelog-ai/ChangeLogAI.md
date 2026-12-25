@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Point-in-time recovery is tried and measured (145.22)
+
+- **Added:** `scripts/db/pitr-exercise.sh` tries it in throwaway containers: PostgreSQL with WAL archiving, a server that writes during the base backup, a mistake, then the loss of the database. It recovers to the moment before the mistake and to the end of the archive, and starts a server on both.
+- **Measured (one run, 1,089 MiB base backup, 139 WAL segments, `archive_timeout` 60 s):** 47 s until the server was ready; at the end of the archive the last 11 s of changes were lost. Both are in the RPO and RTO table.
+- **Added (docs):** how to set up the archive and recover. Without `archive_timeout` a quiet server can lose hours.
+- **Limits:** the archive was on the same disk, the WAL was mostly bulk data, and other tests ran on the machine. The script does not try a stored secret. It is run by hand, not in CI.
+- **Affects:** `scripts/db/pitr-exercise.sh` (new), `docs/operator/maintenance.md`.
+- **Checks:** the exercise passed three times (50, 20 and 1,000 MiB of filler), and left no container or volume. Passed: `shellcheck` on the script, `go test ./docs/... ./internal`. Not run: other PostgreSQL versions than 16, `make test-postgres`, HA, e2e (no product code changed).
+
 ## 2026-12-25 — Alert rules and service goals for Prometheus (145.24)
 
 - **Added:** `deployments/prometheus/machinarchy.rules.yml`, 25 alerts and 6 recorded numbers for the service goals. Before, the alerts were partly described and partly YAML in `observability.md`. Each alert links to what to do, and the runbook has a table with a line for each, plus the new parts "The API is slow" and "Audit anchors fail". The docs have examples for the size of the database and the age of the backup, which other tools measure.
