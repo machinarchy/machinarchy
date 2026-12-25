@@ -382,16 +382,27 @@ narrow the list to one Host and to days in your time zone (a `+` after a count
 means there are older runs not loaded). The filter is in the address, here and
 on **Hosts**, so a link opens the same list and Back returns. Choose a run to
 open its page (the panel's **Open the run page** does the same): who asked, who
-approved or rejected it and when, and in which environment its Hosts are; then each
-Host with its own state, exit code and output, updated while the run goes on.
-**Cancel run** stops one that has not finished. Work the server starts by itself,
-such as a drift check, is listed under **Machinarchy**. **Copy** takes one Host's output as it
-is shown, and says so when part was not kept; a browser allows it only over
-HTTPS or on `localhost`. **Find** marks a word in it, without case, and Enter
-goes to the next match. **Run again** on a finished run of a
-program opens the panel with the same Hosts, command, time limit and Hosts at
-once; a run from a template is repeated as its command. The server keeps a bounded part of each
-output and clears old output; the page says when part is missing.
+approved or rejected it and when, and in which environment its Hosts are. **The
+exact command** shows it argument by argument, with its limits. **Cancel run**
+stops one that has not finished. Work the server starts by itself, such as a
+drift check, is listed under **Machinarchy**. **Run again** on a finished run of
+a program opens the panel with the same Hosts, command, time limit and Hosts at
+once; a run from a template is repeated as its command.
+
+The Hosts of the run are on the left; the state, exit code and output of one of
+them are on the right, updated while the run goes on. The page opens on the first
+Host that failed, with what happened and what to do next. Choose another one, or
+go through the list with the arrow keys; the address keeps your choice, so a link
+opens on the same Host. From 9 Hosts on, Hosts with the same state, exit code and
+output are one row, such as "47 hosts, Done", and the failed ones come first.
+**Group same results** turns this on and off, and **Which 47 hosts** names them
+all. The details of a Host are a table; **As the host sent it** has the answer
+itself.
+
+**Copy** takes the output as it is shown, and says so when part was not kept; a
+browser allows it only over HTTPS or on `localhost`. **Find** marks a word in it,
+without case, and Enter goes to the next match. The server keeps a bounded part
+of each output and clears old output; the page says when part is missing.
 
 A `reader` sees runs, states and exit codes, but no output, and "Command hidden"
 in place of a command that no template named.
@@ -440,7 +451,7 @@ yet. Nothing in Settings changes anything.
 
 ## If a run cannot start
 
-Below each host that failed, the run says what happened, whether the command
+For each host that failed, the run says what happened, whether the command
 ran, and the next step; a host's page does the same for its conditions.
 
 `executor_unavailable` or `detached_unsupported` on an SSH Host means the server

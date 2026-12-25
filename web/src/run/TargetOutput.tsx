@@ -1,5 +1,5 @@
 // What one host printed, with Copy and Find.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
 
 // More marks than this slow the page and help nobody.
 const MARKS = 1000;
@@ -10,14 +10,17 @@ interface Props {
   stderr: string;
   /** The server did not keep all of it. */
   partial: boolean;
+  /** The host still prints: the newest lines stay in view until somebody scrolls up. */
+  live?: boolean;
 }
 
-export function TargetOutput({ host, stdout, stderr, partial }: Props) {
+export function TargetOutput({ host, stdout, stderr, partial, live }: Props) {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [copied, setCopied] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
 
   const needle = finding ? query : "";
   const out = split(stdout, needle);
@@ -28,6 +31,14 @@ export function TargetOutput({ host, stdout, stderr, partial }: Props) {
   useEffect(() => {
     box.current?.querySelector("mark.current")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [current, needle]);
+
+  useLayoutEffect(() => {
+    if (!live || !atEnd.current) return;
+    for (const pre of box.current?.querySelectorAll("pre") ?? []) pre.scrollTop = pre.scrollHeight;
+  }, [live, stdout, stderr]);
+  const scrolled = ({ currentTarget: pre }: UIEvent<HTMLPreElement>) => {
+    atEnd.current = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24;
+  };
 
   // The clipboard exists only over HTTPS or on localhost.
   const copy = () =>
@@ -95,12 +106,12 @@ export function TargetOutput({ host, stdout, stderr, partial }: Props) {
         </span>
       </div>
       {stdout && (
-        <pre tabIndex={0} aria-label={`Output from ${host}`}>
+        <pre tabIndex={0} aria-label={`Output from ${host}`} onScroll={scrolled}>
           {marked(out, current)}
         </pre>
       )}
       {stderr && (
-        <pre tabIndex={0} className="stderr" aria-label={`Errors from ${host}`}>
+        <pre tabIndex={0} className="stderr" aria-label={`Errors from ${host}`} onScroll={scrolled}>
           {marked(errors, current - matches(out))}
         </pre>
       )}

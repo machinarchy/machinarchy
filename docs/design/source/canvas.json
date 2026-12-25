@@ -407,26 +407,28 @@
    "page": "runs2"
   },
   "Live.dc.html": {
-   "x": 2720,
-   "y": 0,
+   "x": 0,
+   "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "A run, one host failed",
+   "title": "One host failed: it opens on it",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "LiveLight.dc.html": {
-   "x": 4080,
-   "y": 0,
+   "x": 5440,
+   "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "A run, Day shift",
+   "title": "One host failed, Day shift",
+   "expand": "fill",
+   "is_interactive": true,
    "page": "runs2"
   },
   "RunWaiting.dc.html": {
    "x": 0,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
    "title": "Waiting for approval",
@@ -436,17 +438,17 @@
   },
   "RunRejected.dc.html": {
    "x": 1360,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
-   "title": "Rejected or expired",
+   "title": "Rejected, or nobody decided",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "RetryFailed.dc.html": {
    "x": 2720,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
    "title": "Retry failed hosts",
@@ -456,17 +458,17 @@
   },
   "RunRetry.dc.html": {
    "x": 4080,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
-   "title": "A retry, and output limits",
+   "title": "A retry, and output that was cut",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "ApprovalsAll.dc.html": {
    "x": 0,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1780,
    "title": "Approvals, every kind",
@@ -476,7 +478,7 @@
   },
   "Approvals.dc.html": {
    "x": 1360,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1040,
    "title": "Approvals, Day shift",
@@ -486,7 +488,7 @@
   },
   "ApprovalsEmpty.dc.html": {
    "x": 2720,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1040,
    "title": "Approvals, nothing waiting",
@@ -494,7 +496,7 @@
   },
   "PhoneApprove.dc.html": {
    "x": 4080,
-   "y": 3120,
+   "y": 4680,
    "w": 390,
    "h": 844,
    "title": "Approve on a phone",
@@ -1606,6 +1608,45 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
+  },
+  "LiveMany.dc.html": {
+   "x": 1360,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "50 hosts: the same results are one row",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "LiveGoing.dc.html": {
+   "x": 2720,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Still running",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "LiveFacts.dc.html": {
+   "x": 4080,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "The details of a host",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "PhoneRunPage.dc.html": {
+   "x": 6800,
+   "y": 1560,
+   "w": 390,
+   "h": 998,
+   "title": "On a phone",
+   "is_interactive": true,
+   "page": "runs2"
   }
  },
  "order": [
@@ -1659,12 +1700,6 @@
   "RunPanelRetry.dc.html",
   "Runs.dc.html",
   "RunsEmpty.dc.html",
-  "Live.dc.html",
-  "LiveLight.dc.html",
-  "RunWaiting.dc.html",
-  "RunRejected.dc.html",
-  "RetryFailed.dc.html",
-  "RunRetry.dc.html",
   "ApprovalsAll.dc.html",
   "Approvals.dc.html",
   "ApprovalsEmpty.dc.html",
@@ -1772,7 +1807,17 @@
   "PhoneSignInCode.dc.html",
   "FactorConfirm.dc.html",
   "FactorNeeded.dc.html",
-  "OnlyOwner.dc.html"
+  "OnlyOwner.dc.html",
+  "Live.dc.html",
+  "LiveMany.dc.html",
+  "LiveGoing.dc.html",
+  "LiveFacts.dc.html",
+  "LiveLight.dc.html",
+  "PhoneRunPage.dc.html",
+  "RunWaiting.dc.html",
+  "RunRejected.dc.html",
+  "RetryFailed.dc.html",
+  "RunRetry.dc.html"
  ],
  "notes": {
   "start-row-1": {
@@ -1849,7 +1894,7 @@
   },
   "runs2-row-2": {
    "x": 0,
-   "y": 1260,
+   "y": 2820,
    "text": "One run, other states",
    "kind": "title1",
    "maxW": 5360,
@@ -1857,7 +1902,7 @@
   },
   "runs2-row-3": {
    "x": 0,
-   "y": 2820,
+   "y": 4380,
    "text": "Approvals",
    "kind": "title1",
    "maxW": 4470,
@@ -2070,6 +2115,14 @@
    "kind": "title1",
    "maxW": 5360,
    "page": "admin"
+  },
+  "runs2-row-1b": {
+   "x": 0,
+   "y": 1260,
+   "text": "One run",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "runs2"
   }
  },
  "designSystems": [

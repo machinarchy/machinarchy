@@ -50,18 +50,23 @@ function Skipped({ plan }: { plan: ReturnType<typeof split> }) {
   );
 }
 
+/** Why no host can be retried, when some did not finish. With a failed host the window says it. */
+export function NotRetried({ operation }: { operation: Operation }) {
+  const plan = split(operation);
+  return runActive(operation.status.state) || plan.again.length > 0 ? null : <Skipped plan={plan} />;
+}
+
 export function RetryFailed({ operation }: { operation: Operation }) {
   const canRun = useCanRun();
   const [open, setOpen] = useState(false);
   const plan = split(operation);
-  if (runActive(operation.status.state)) return null;
-  if (plan.again.length === 0) return <Skipped plan={plan} />;
+  if (runActive(operation.status.state) || plan.again.length === 0) return null;
   return (
     <div className="retry">
       <button type="button" className="btn btn-primary" disabled={!canRun} onClick={() => setOpen(true)}>
         Retry failed hosts
       </button>
-      {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can retry.</p>}
+      {!canRun && <p className="small muted">An operator or owner can retry.</p>}
       {open && <RetryDialog operation={operation} plan={plan} onClose={() => setOpen(false)} />}
     </div>
   );
