@@ -139,6 +139,17 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusConflict, e.Status == http.StatusPreconditionFailed:
 		return "The resource changed or a precondition failed.",
 			"Read the current state and retry with an up-to-date revision."
+	case e.Status == http.StatusServiceUnavailable && e.Fields["code"] == "database_unavailable":
+		next = "Retry in a moment."
+		if e.RetryAfter > 0 {
+			next = fmt.Sprintf("Retry in %s.", e.RetryAfter)
+		}
+
+		return "The server runs, but it cannot reach its database.",
+			next + " If you changed something, look first whether it was done. If it goes on, tell whoever runs the server."
+	case e.Status == http.StatusGatewayTimeout:
+		return "The answer took longer than a time limit allows.",
+			"If you changed something, look first whether it was done; then retry."
 	case e.Status == http.StatusTooManyRequests, e.Status == http.StatusServiceUnavailable:
 		if e.RetryAfter > 0 {
 			return "The server is rate limiting or temporarily unavailable.", fmt.Sprintf("Retry in %s.", e.RetryAfter)

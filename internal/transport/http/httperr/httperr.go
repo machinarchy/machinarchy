@@ -8,6 +8,7 @@
 package httperr
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -40,7 +41,14 @@ const (
 	CodeExecutionNotAllowed = "execution_not_allowed"
 	CodeTooManyRequests     = "too_many_requests"
 	CodeUnavailable         = "unavailable"
-	CodeInternal            = "internal"
+	// CodeDatabaseUnavailable: the server runs and cannot reach its database.
+	// Its 503 has Retry-After.
+	CodeDatabaseUnavailable = "database_unavailable"
+	// CodeTimeout: the request, or what it waited for, reached a time limit.
+	CodeTimeout = "timeout"
+	// CodeClientClosed is for the log and the metrics; nobody reads the answer.
+	CodeClientClosed = "client_closed_request"
+	CodeInternal     = "internal"
 )
 
 // Body is the error response document.
@@ -71,6 +79,8 @@ func CodeFor(status int) string {
 		return CodeTooManyRequests
 	case http.StatusServiceUnavailable:
 		return CodeUnavailable
+	case http.StatusGatewayTimeout:
+		return CodeTimeout
 	}
 	if status >= 500 {
 		return CodeInternal
@@ -218,9 +228,22 @@ var common = []Mapping{
 }
 
 // FromError maps err with the given mappings first, then the common ones.
-// Unknown errors become a generic 500 without detail.
+// A database that cannot be reached is a 503, a time limit a 504. Unknown
+// errors become a generic 500 without detail.
 func FromError(c echo.Context, err error, mappings ...Mapping) error {
-	m := lookup(c, err, mappings)
+	return respond(c, lookup(c, err, mappings))
+}
+
+// Unexpected answers a failure no caller can cause: like FromError, with
+// message for the generic 500.
+func Unexpected(c echo.Context, err error, message string) error {
+	return respond(c, unexpected(c, err, message))
+}
+
+func respond(c echo.Context, m Mapping) error {
+	if m.Code == CodeDatabaseUnavailable {
+		c.Response().Header().Set(echo.HeaderRetryAfter, retryDatabaseAfter)
+	}
 	return Write(c, m.Status, m.Code, m.Message)
 }
 
@@ -231,6 +254,11 @@ func Message(c echo.Context, err error, mappings ...Mapping) string {
 }
 
 func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
+	// Before the mappings: a connection that timed out must not look like
+	// something else that did.
+	if databaseUnavailable(c, err) {
+		return unexpected(c, err, "")
+	}
 	for _, list := range [][]Mapping{mappings, common} {
 		for _, m := range list {
 			if errors.Is(err, m.Target) {
@@ -244,12 +272,33 @@ func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
 			}
 		}
 	}
-	// The client gets no detail; the log keeps the cause, so an operator can
-	// match the request ID in the response to it (AUDIT/20 F20-06).
-	slog.ErrorContext(c.Request().Context(), "request failed with an unexpected error",
+	return unexpected(c, err, "request failed")
+}
+
+// unexpected classifies an error no mapping knows. The client gets no detail;
+// the log keeps the cause, so an operator can match the request ID in the
+// response to it (AUDIT/20 F20-06).
+func unexpected(c echo.Context, err error, message string) Mapping {
+	level, text := slog.LevelError, "request failed with an unexpected error"
+	m := Mapping{Status: http.StatusInternalServerError, Code: CodeInternal, Message: message}
+	ctx := c.Request().Context()
+	switch {
+	case databaseUnavailable(c, err):
+		text = "request failed: the database cannot be reached"
+		m = Mapping{Status: http.StatusServiceUnavailable, Code: CodeDatabaseUnavailable, Message: databaseUnavailableMessage}
+	case errors.Is(ctx.Err(), context.Canceled):
+		// Whatever failed after the client left failed because of it: the
+		// database ends the transaction, and the next statement finds none.
+		level, text = slog.LevelInfo, "the client left before the answer"
+		m = Mapping{Status: statusClientClosed, Code: CodeClientClosed, Message: "the client closed the request"}
+	case ctx.Err() != nil, errors.Is(err, context.DeadlineExceeded), databaseTimeout(err):
+		text = "request stopped at a time limit"
+		m = Mapping{Status: http.StatusGatewayTimeout, Code: CodeTimeout, Message: timeoutMessage}
+	}
+	slog.Log(ctx, level, text,
 		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "method", c.Request().Method,
 		"route", c.Path(), "error", err)
-	return Mapping{Status: http.StatusInternalServerError, Code: CodeInternal, Message: "request failed"}
+	return m
 }
 
 // maxInvalidResourceMessage bounds the reason shown for an invalid value, so

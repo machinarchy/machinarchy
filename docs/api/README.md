@@ -29,6 +29,11 @@ Bodies over `MACHINARCHY_HTTP_MAX_BODY_BYTES` (default 1 MiB) get 413.
 ## Limits and accepted work
 
 - Any route can answer 429. `Retry-After` says how many seconds to wait.
+- Any route that needs the database can answer 503 with code
+  `database_unavailable` and `Retry-After`: the server cannot reach it now.
+- Any route can answer 504 with code `timeout`: the request reached the time
+  limit. After a 500 or a 504 to a change, look whether it was made before you
+  send it again, or send it with the same `Idempotency-Key`.
 - A 202 for a run, or for its cancellation, names the Operation to poll in
   `Location`. It is a path without the host; a proxy that serves the API under
   a prefix has to add the prefix. A 202 for a runtime configuration change

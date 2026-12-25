@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An unreachable database is 503 and a time limit 504, not 500 (147.6)
+
+- **Changed (API):** a database that cannot be reached answers 503 with code `database_unavailable` and `Retry-After: 5`; a request that reaches the time limit of the server or of the database answers 504 with code `timeout`. Both were 500 `internal`. The answer never quotes the database.
+- **Unchanged on purpose:** when the connection breaks while a request changes something, the answer stays 500, because the change may have been stored and the CLI and the web UI take 503 as "nothing happened".
+- **Changed (log):** a client that left is counted as 499 and is no longer logged as an error.
+- **Changed (CLI, web UI):** both explain the new codes, and say after them that a run may exist.
+- **Alerts:** the rules we ship count `5..` and need no change. An alert on exactly 500 does; the upgrade notes say so.
+- **Known limit:** the CLI commands that start runs do not yet look up the run after a `database_unavailable`.
+- **Affects:** `internal/transport/http/httperr/`, the sign-in middleware, the connector in `internal/store/postgres/postgres.go`, `internal/domain/errors.go`, `internal/cli/api/errors.go`, `web/src/run/shared.tsx`, ADR-034, `docs/api/README.md`, runbook, upgrade notes.
+- **Checks:** new tests stop the database of a running server on both engines and failed first. Passed: `go test -race` of bootstrap, transport, domain, platform, cli/api and store/postgres; all store tests on PostgreSQL 16 in two halves, after `make test-postgres` as one run reached Go's limit of 10 minutes on a busy computer; the web tests and `tsc`; `make test-alerts`; `make api-docs` changed nothing; `make lint`. Not run: e2e.
+
 ## 2026-12-25 — A lease that was released and taken again no longer lets the first owner write (145.9)
 
 - **Fixed (server, PostgreSQL):** giving a lease back deletes its row, so its token starts again at 1. If replica A lost its lease, B took and released it and C then took it, C had the token of A, and A could still store its late result over the newer one. The fence now compares the owner as well as the token, and refuses a fence without an owner.
