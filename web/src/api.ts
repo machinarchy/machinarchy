@@ -241,7 +241,18 @@ export interface ConfigPlan {
     /** "failed" for a host that could not be checked; errorClass says why. */
     state?: string;
     errorClass?: string;
-    items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
+    items:
+      | {
+          id: string;
+          type: string;
+          status: string;
+          error?: { class?: string; message?: string };
+          changes?: ConfigChange[] | null;
+          truncated?: boolean;
+          /** Other assignments that manage the same thing. */
+          conflicts?: { assignmentName: string; otherItemId: string }[];
+        }[]
+      | null;
   }[];
 }
 

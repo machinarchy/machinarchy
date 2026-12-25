@@ -5,7 +5,10 @@ import { useRef, useState } from "react";
 import { ApiError, api, type Environment, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
+import { Where } from "../components/Where";
 import { compareHosts, hostState, via } from "../status";
+import { Careful } from "./Careful";
+import { caution } from "./caution";
 
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
@@ -200,6 +203,7 @@ export function SubmitBar({
   ready,
   hosts,
   hostCount,
+  argv,
   cli,
   onCancel,
 }: {
@@ -209,6 +213,8 @@ export function SubmitBar({
   // The hosts it goes to, to name a protected environment before the server has to.
   hosts: Host[];
   hostCount: number;
+  // What it runs, to say it when that can cut the connection or cannot be undone.
+  argv?: string[];
   // The same run as a CLI line, to copy; without it the footer has no copy button.
   cli?: string;
   onCancel?: () => void;
@@ -216,6 +222,9 @@ export function SubmitBar({
   const canRun = useCanRun();
   const { environments } = useShell();
   const guarded = protectedNames(hosts, environments);
+  // With one environment only, its name says nothing.
+  const where = environments.length < 2 ? [] : environments.filter((e) => hosts.some((h) => h.metadata.environmentId === e.id));
+  const about = argv && caution(argv);
   const needsConfirmation = guarded.length > 0 || (submit.error instanceof ApiError && submit.error.code === PROTECTED);
   return (
     <>
@@ -228,6 +237,20 @@ export function SubmitBar({
       {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
       <footer className="drawer-foot">
+        <div className="drawer-foot-says" role="status">
+          {about ? (
+            <Careful about={about} hosts={hosts.map((h) => h.metadata.name)} environments={where} />
+          ) : (
+            // A protected environment is named below.
+            guarded.length === 0 &&
+            where.length > 0 && (
+              <p className="small muted">
+                {hostCount} {hostCount === 1 ? "host" : "hosts"}
+                <Where environments={where} />
+              </p>
+            )
+          )}
+        </div>
         {needsConfirmation && (
           <div className="confirm">
             {guarded.length > 0 && (

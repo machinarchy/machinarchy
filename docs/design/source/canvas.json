@@ -38,6 +38,10 @@
    "name": "Environments (planned)"
   },
   {
+   "id": "rules",
+   "name": "Approval rules (planned)"
+  },
+  {
    "id": "admin",
    "name": "Settings and account"
   },
@@ -47,7 +51,7 @@
   },
   {
    "id": "phone",
-   "name": "On a phone (planned)"
+   "name": "On a phone"
   },
   {
    "id": "ideas",
@@ -1643,8 +1647,270 @@
    "x": 6800,
    "y": 1560,
    "w": 390,
-   "h": 998,
+   "h": 987,
    "title": "On a phone",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "RunPanelCareful.dc.html": {
+   "x": 4880,
+   "y": 0,
+   "w": 640,
+   "h": 1040,
+   "title": "It can cut the connection, or cannot be undone",
+   "page": "run",
+   "is_interactive": true
+  },
+  "Rules.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "The rules, and what would happen",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesLight.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "The same, Day shift",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesFirst.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "No rules yet: three ways to start",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesOperator.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "An operator can only look",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "PhoneRules.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 390,
+   "h": 1450,
+   "title": "On a phone",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesAdd.dc.html": {
+   "x": 0,
+   "y": 1960,
+   "w": 1280,
+   "h": 1040,
+   "title": "Add a rule",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesEdit.dc.html": {
+   "x": 1360,
+   "y": 1960,
+   "w": 1280,
+   "h": 1040,
+   "title": "Change a rule",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesFew.dc.html": {
+   "x": 2720,
+   "y": 1960,
+   "w": 1280,
+   "h": 1040,
+   "title": "More people than there are",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesDraft.dc.html": {
+   "x": 4080,
+   "y": 1960,
+   "w": 1280,
+   "h": 1040,
+   "title": "Changed, but not published yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesReview.dc.html": {
+   "x": 5440,
+   "y": 1960,
+   "w": 1280,
+   "h": 1040,
+   "title": "What it means, before it counts",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesHistory.dc.html": {
+   "x": 0,
+   "y": 3520,
+   "w": 1280,
+   "h": 1040,
+   "title": "Older rules",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "RulesBroken.dc.html": {
+   "x": 1360,
+   "y": 3520,
+   "w": 1280,
+   "h": 1040,
+   "title": "The rules cannot be read",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "rules"
+  },
+  "WhatsNew.dc.html": {
+   "x": 6008,
+   "y": 1456,
+   "w": 1280,
+   "h": 1040,
+   "title": "What’s new, after an update",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "ideas"
+  },
+  "PhoneWhatsNew.dc.html": {
+   "x": 7368,
+   "y": 1456,
+   "w": 390,
+   "h": 844,
+   "title": "The same on a phone",
+   "is_interactive": true,
+   "page": "ideas"
+  },
+  "ReportProblem.dc.html": {
+   "x": 7838,
+   "y": 1456,
+   "w": 1280,
+   "h": 1040,
+   "title": "Report a problem",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "ideas"
+  },
+  "PageBroken.dc.html": {
+   "x": 2720,
+   "y": 3016,
+   "w": 1280,
+   "h": 1040,
+   "title": "A page that stopped working",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "ideas"
+  },
+  "PhoneRuns.dc.html": {
+   "x": 0,
+   "y": 4092,
+   "w": 390,
+   "h": 844,
+   "title": "Runs",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhonePlan.dc.html": {
+   "x": 470,
+   "y": 4092,
+   "w": 390,
+   "h": 869,
+   "title": "A plan",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PhoneList.dc.html": {
+   "x": 940,
+   "y": 4092,
+   "w": 390,
+   "h": 844,
+   "title": "Any other list",
+   "is_interactive": true,
+   "page": "phone"
+  },
+  "PlanMany.dc.html": {
+   "x": 8160,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "A plan on 50 hosts, built",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "config"
+  },
+  "StopRuns.dc.html": {
+   "x": 0,
+   "y": 6980,
+   "w": 1280,
+   "h": 1040,
+   "title": "Stop new runs",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "StopRunsOn.dc.html": {
+   "x": 1360,
+   "y": 6980,
+   "w": 1280,
+   "h": 1040,
+   "title": "While they are stopped",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "StopRunsApprovals.dc.html": {
+   "x": 2720,
+   "y": 6980,
+   "w": 1280,
+   "h": 1040,
+   "title": "Approvals meanwhile",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "StopRunsAllow.dc.html": {
+   "x": 4080,
+   "y": 6980,
+   "w": 1280,
+   "h": 1040,
+   "title": "Allow new runs again",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "PhoneStopRuns.dc.html": {
+   "x": 5440,
+   "y": 6980,
+   "w": 390,
+   "h": 887,
+   "title": "Stop, on a phone",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "PhoneStopRunsOn.dc.html": {
+   "x": 5910,
+   "y": 6980,
+   "w": 390,
+   "h": 975,
+   "title": "What an operator sees",
    "is_interactive": true,
    "page": "runs2"
   }
@@ -1685,6 +1951,7 @@
   "RunPanel.dc.html",
   "RunPanelHosts.dc.html",
   "RunPanelTemplate.dc.html",
+  "RunPanelCareful.dc.html",
   "RunPanelInfo.dc.html",
   "RunPanelAsk.dc.html",
   "RunPanelReady.dc.html",
@@ -1704,6 +1971,12 @@
   "Approvals.dc.html",
   "ApprovalsEmpty.dc.html",
   "PhoneApprove.dc.html",
+  "StopRuns.dc.html",
+  "StopRunsOn.dc.html",
+  "StopRunsApprovals.dc.html",
+  "StopRunsAllow.dc.html",
+  "PhoneStopRuns.dc.html",
+  "PhoneStopRunsOn.dc.html",
   "Templates.dc.html",
   "WorkflowsList.dc.html",
   "Workflows.dc.html",
@@ -1726,6 +1999,7 @@
   "RolloutsList.dc.html",
   "Rollout.dc.html",
   "Compliance.dc.html",
+  "PlanMany.dc.html",
   "Members.dc.html",
   "Access.dc.html",
   "Audit.dc.html",
@@ -1749,6 +2023,9 @@
   "PhoneRunFailed.dc.html",
   "PhoneHost.dc.html",
   "PhoneHostProblem.dc.html",
+  "PhoneRuns.dc.html",
+  "PhonePlan.dc.html",
+  "PhoneList.dc.html",
   "TopBar.dc.html",
   "SidebarNew.dc.html",
   "SidebarNewCalm.dc.html",
@@ -1761,8 +2038,12 @@
   "Inbox.dc.html",
   "AccountMenu.dc.html",
   "InboxEmpty.dc.html",
+  "WhatsNew.dc.html",
+  "PhoneWhatsNew.dc.html",
+  "ReportProblem.dc.html",
   "ServerProblem.dc.html",
   "NotFound.dc.html",
+  "PageBroken.dc.html",
   "EnvMenu.dc.html",
   "EnvMenuLight.dc.html",
   "Workspaces.dc.html",
@@ -1817,7 +2098,19 @@
   "RunWaiting.dc.html",
   "RunRejected.dc.html",
   "RetryFailed.dc.html",
-  "RunRetry.dc.html"
+  "RunRetry.dc.html",
+  "Rules.dc.html",
+  "RulesLight.dc.html",
+  "RulesFirst.dc.html",
+  "RulesOperator.dc.html",
+  "PhoneRules.dc.html",
+  "RulesAdd.dc.html",
+  "RulesEdit.dc.html",
+  "RulesFew.dc.html",
+  "RulesDraft.dc.html",
+  "RulesReview.dc.html",
+  "RulesHistory.dc.html",
+  "RulesBroken.dc.html"
  ],
  "notes": {
   "start-row-1": {
@@ -1929,7 +2222,7 @@
    "y": 1260,
    "text": "Changes and rules",
    "kind": "title1",
-   "maxW": 8080,
+   "maxW": 9440,
    "page": "config"
   },
   "admin-row-1": {
@@ -2039,7 +2332,7 @@
   "phone-row-2": {
    "x": 0,
    "y": 1064,
-   "text": "The Run window",
+   "text": "The Run window (planned)",
    "kind": "title1",
    "maxW": 2270,
    "page": "phone"
@@ -2063,7 +2356,7 @@
   "phone-row-3": {
    "x": 0,
    "y": 2428,
-   "text": "One host",
+   "text": "One host (planned)",
    "kind": "title1",
    "maxW": 860,
    "page": "phone"
@@ -2122,6 +2415,46 @@
    "text": "One run",
    "kind": "title1",
    "maxW": 5360,
+   "page": "runs2"
+  },
+  "rules-row-1": {
+   "x": 0,
+   "y": -300,
+   "text": "The page",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "rules"
+  },
+  "rules-row-2": {
+   "x": 0,
+   "y": 1660,
+   "text": "Changing the rules",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "rules"
+  },
+  "rules-row-3": {
+   "x": 0,
+   "y": 3220,
+   "text": "Afterwards",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "rules"
+  },
+  "phone-row-4": {
+   "x": 0,
+   "y": 3792,
+   "text": "Runs, plans and lists (built)",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "phone"
+  },
+  "runs2-row-4": {
+   "x": 0,
+   "y": 6680,
+   "text": "Stop new runs (planned)",
+   "kind": "title1",
+   "maxW": 6300,
    "page": "runs2"
   }
  },

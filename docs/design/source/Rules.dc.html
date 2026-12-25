@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approval rules</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.arx a{color:var(--accent-text)}
+.arx h1{margin:0;font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:600}
+.arx h2,.arx h3{margin:0;font-size:15px;line-height:22px;font-weight:600}
+.arx p{margin:0}
+.arx .q{color:var(--ink-muted)}
+.arx .mono{font-family:var(--font-mono)}
+.arx .card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.arx .g{display:grid;grid-template-columns:minmax(0,1.15fr) 130px minmax(0,1.35fr) 190px 72px;align-items:center;gap:16px;padding:0 20px}
+.arx .th{height:40px;font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--ink-muted)}
+.arx .tr{min-height:62px;padding-top:9px;padding-bottom:9px;box-sizing:border-box;border-top:1px solid var(--line);font-size:14px;line-height:20px}
+.arx .tr.gone .said{text-decoration:line-through;color:var(--ink-muted)}
+.arx .tr .c{display:block;font-family:var(--font-mono);font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.arx .st{display:inline-flex;align-items:center;gap:8px}
+.arx .new{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--select);border-radius:999px;background:var(--select-soft);font-size:11px;line-height:18px;font-weight:600;vertical-align:1px}
+.arx .in{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font:inherit;font-size:14px;min-width:0}
+.arx .in.mono{font-family:var(--font-mono)}
+.arx .in::placeholder{color:var(--ink-muted);opacity:1}
+.arx .in:focus-visible,.arx button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.arx .f{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:20px;font-weight:600}
+.arx .hint{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.arx .note{display:flex;gap:12px;padding:12px 16px;border-radius:10px;background:var(--attention-soft);box-shadow:inset 3px 0 0 var(--attention);font-size:13px;line-height:19px}
+.arx .note.bad{background:var(--danger-soft, var(--surface));box-shadow:inset 3px 0 0 var(--danger)}
+.arx .pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.arx .pill[aria-pressed="true"]{border-color:var(--select);background:var(--select-soft);font-weight:600}
+.arx .cmd{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);font-family:var(--font-mono);font-size:13px}
+.arx .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer}
+.arx .ib.s{width:22px;height:22px;border-radius:6px}
+.arx .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.arx .link{border:0;padding:0;background:none;color:var(--accent-text);font:inherit;text-decoration:underline;cursor:pointer}
+.arx .del{color:var(--danger-text, var(--danger));background:transparent;border:0;font:inherit;font-size:14px;padding:8px 10px;margin-left:-10px;border-radius:8px;cursor:pointer}
+.arx.bar{position:absolute;left:248px;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;padding:14px 32px;border-top:1px solid var(--line-strong);background:var(--surface-raised);font-size:14px;line-height:20px}
+.arx .dl{position:relative;width:640px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised)}
+.arx .dl h2{font-family:var(--font-display);font-size:20px;line-height:26px}
+.arx .dl footer{padding:14px 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 13px 13px}
+.arx .go[disabled]{opacity:.45;cursor:default;filter:none}
+.arx .sum{padding:12px 16px;border-radius:10px;background:var(--ground);border:1px solid var(--line);font-size:14px;line-height:21px}
+.arx .sum .mono{font-size:13px}
+.ar.arph .arx .tr{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 16px}
+.ar.arph .arx .tr>*{grid-column:1/-1}
+.ar.arph .arx .tr>:first-child{grid-column:1}
+.ar.arph .arx .tr>:last-child{grid-column:2;grid-row:1;margin:-6px 0}
+.ar.arph .arx .th{display:none}
+.ar.arph main{padding:20px 16px 28px !important;gap:16px !important}
+.ar.arph .arx h1{font-size:24px;line-height:30px}
+.ar.arph .arx .in{height:44px;font-size:16px}
+.ar.arph .arx .wide{flex:1 0 100% !important}
+.ar.arph .arx .mx-btn{min-height:44px}
+.ar.arph .arx .tr:first-of-type{border-top:0}
+</style>
+</helmet>
+<div data-theme="{{theme}}" class="{{frame}}" style="{{size}}">
+<sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><dc-import name="TopBar" settings="{{ true }}" inbox="2" hint-size="100%,56px"></dc-import></sc-if>
+<sc-if value="{{phone}}" hint-placeholder-val="{{false}}"><dc-import name="PhoneBar" hint-size="390px,56px" style="display: block; width: 100%"></dc-import></sc-if>
+<div style="display: flex">
+<sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><div style="flex: 0 0 248px; display: flex"><dc-import name="SidebarNew" active="rules" hint-size="248px,984px" style="width: 100%"></dc-import></div></sc-if>
+<main class="arx" style="flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px">
+<div style="flex: 1 1 300px"><h1>Approval rules</h1><p class="q" style="margin-top: 4px; font-size: 14px; line-height: 20px">Which changes wait until somebody else says yes. What no rule names starts at once.</p>
+<sc-if value="{{since}}" hint-placeholder-val="{{true}}"><p class="q" style="margin-top: 2px; font-size: 13px; line-height: 19px">{{since}} · <button type="button" class="link" onClick="{{openHist}}">Older ones</button></p></sc-if></div>
+<sc-if value="{{mayAdd}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn" onClick="{{add}}">Add a rule</button></sc-if>
+</div>
+<sc-if value="{{operator}}" hint-placeholder-val="{{false}}"><p class="card" style="padding: 12px 16px; font-size: 14px; line-height: 20px">Your role can look, but not change the rules. An owner can.</p></sc-if>
+<sc-if value="{{broken}}" hint-placeholder-val="{{false}}"><div class="note bad" role="alert"><span style="padding-top: 2px; display: flex"><span class="mx-lamp mx-lamp-danger" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><div style="flex-grow: 1"><strong style="font-weight: 600">The approval rules can’t be read, so every change waits.</strong><p>Looking still works, and nothing starts that a rule might have held. Try again, or publish revision 4 once more.</p></div><button type="button" class="mx-btn mx-btn-sm" onClick="{{fix}}">Try again</button><button type="button" class="mx-btn mx-btn-sm" onClick="{{openHist}}">Older ones</button></div></sc-if>
+<sc-if value="{{first}}" hint-placeholder-val="{{false}}"><section class="card" style="padding: 28px 32px; display: flex; align-items: center; gap: 28px">
+<x-import component-from-global-scope="Machinarchy.Rivet" pose="list" size="132"></x-import>
+<div style="display: flex; flex-direction: column; gap: 8px"><h2 style="font-family: var(--font-display); font-size: 20px; line-height: 26px">Nothing waits yet</h2><p class="q" style="font-size: 14px; line-height: 21px; max-width: 520px">Whoever may run starts at once. Pick what should wait for a second person. You can change it before it counts.</p></div>
+</section>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px"><sc-for list="{{starts}}" as="s" hint-placeholder-count="3"><section class="card" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: center; gap: 8px"><h2 style="flex-grow: 1">{{s.name}}</h2></div><p class="q" style="font-size: 14px; line-height: 20px; flex-grow: 1">{{s.say}}</p><p class="mono" style="font-size: 12px; line-height: 18px">{{s.eg}}</p><button type="button" class="{{s.cls}}" style="align-self: flex-start; margin-top: 4px" onClick="{{s.use}}">{{s.act}}</button></section></sc-for></div>
+<div class="note"><span style="padding-top: 2px; display: flex"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><p><strong style="font-weight: 600">You are the only owner.</strong> Until there is a second one, you confirm a waiting change yourself with a code from your phone. <a href="Members.dc.html">Invite a second owner</a></p></div></sc-if>
+<sc-if value="{{table}}" hint-placeholder-val="{{true}}"><section class="card" aria-label="What would happen?" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2>What would happen?</h2><span class="q" style="font-size: 13px; line-height: 18px">Nothing runs. It only asks the rules{{draftSay}}.</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">
+<input class="in mono wide" aria-label="Command" value="{{t.cmd}}" spellcheck="false" autocapitalize="off" style="flex: 1 1 260px" onChange="{{setCmd}}"><span class="q">on</span>
+<input class="in" type="number" min="1" max="200" aria-label="Number of hosts" value="{{t.n}}" style="width: 72px" onChange="{{setN}}"><span class="q">hosts in</span>
+<select class="in" aria-label="Environment" onChange="{{setEnv}}" style="flex: 0 1 150px"><sc-for list="{{envs}}" as="e" hint-placeholder-count="3"><option value="{{e.id}}" selected="{{e.on}}">{{e.id}}</option></sc-for></select>
+</div>
+<div role="status" style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 21px"><span style="padding-top: 3px; display: flex"><span class="{{verdict.lamp}}" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><p><strong style="font-weight: 600">{{verdict.head}}</strong> {{verdict.why}}</p></div>
+</section><section class="card" aria-label="Approval rules" style="overflow: hidden">
+<div class="g th"><span>RULE</span><span>WHERE</span><span>WHAT</span><span>THEN IT</span><span></span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5"><div class="{{r.cls}}">
+<div style="min-width: 0"><strong style="font-weight: 600">{{r.name}}</strong><sc-if value="{{r.mark}}" hint-placeholder-val="{{false}}"><span class="new">{{r.mark}}</span></sc-if></div>
+<span class="said" style="display: inline-flex; align-items: center; gap: 6px"><sc-if value="{{r.lock}}" hint-placeholder-val="{{false}}"><span class="q" style="display: flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span></sc-if>{{r.where}}</span>
+<div class="said" style="min-width: 0"><sc-for list="{{r.cmds}}" as="c" hint-placeholder-count="2"><span class="c">{{c}}</span></sc-for><sc-if value="{{r.kind}}" hint-placeholder-val="{{false}}"><span>{{r.kind}}</span></sc-if><sc-if value="{{r.over}}" hint-placeholder-val="{{false}}"><span class="q" style="display: block; font-size: 13px; line-height: 18px">{{r.over}}</span></sc-if></div>
+<span class="st said"><span class="{{r.lamp}}" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{r.then}}</span>
+<span style="text-align: right"><sc-if value="{{r.may}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-sm" aria-label="{{r.editSay}}" onClick="{{r.edit}}">{{r.act}}</button></sc-if></span>
+</div></sc-for>
+</section>
+<p class="q" style="font-size: 14px; line-height: 21px">When several rules fit, the strictest one counts. A command behind <span class="mono" style="font-size: 13px">sudo</span> counts like the command itself. A shell such as <span class="mono" style="font-size: 13px">sh -c</span> can hide any command, so it waits wherever a rule names one. Nobody says yes to their own change.</p></sc-if>
+<p class="q" style="font-size: 13px">Sample data</p>
+</main>
+</div>
+<sc-if value="{{draft}}" hint-placeholder-val="{{false}}"><div class="arx bar"><span style="display: flex"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><p style="flex-grow: 1"><strong style="font-weight: 600">{{draft}}</strong> The server still uses revision {{current}}.</p><button type="button" class="mx-btn mx-btn-ghost" onClick="{{discard}}">Discard</button><button type="button" class="mx-btn mx-btn-primary" onClick="{{openReview}}">Check and publish</button></div></sc-if>
+<sc-if value="{{dlg}}" hint-placeholder-val="{{false}}"><div class="arx" style="position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center; padding-top: 84px; background: rgba(4, 6, 10, .62)"><div class="dl" role="dialog" aria-modal="true" aria-label="{{dlg}}"><header style="display: flex; align-items: center; padding: 18px 16px 0 24px"><h2 style="flex-grow: 1">{{dlg}}</h2><button type="button" class="ib" aria-label="Close" onClick="{{shut}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header><sc-if value="{{form}}" hint-placeholder-val="{{false}}"><div style="padding: 16px 24px 22px; display: flex; flex-direction: column; gap: 18px">
+<label class="f">Name<input class="in" value="{{d.name}}" placeholder="Services in production" onChange="{{setName}}"></label>
+<div class="f" role="group" aria-label="Where"><span>Where</span><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{places}}" as="p" hint-placeholder-count="4"><button type="button" class="pill" aria-pressed="{{p.on}}" onClick="{{p.flip}}"><sc-if value="{{p.lock}}" hint-placeholder-val="{{false}}"><span class="q" style="display: flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></span></sc-if>{{p.say}}</button></sc-for></div></div>
+<div class="f"><span id="ar-what">What</span><div class="mx-seg" role="radiogroup" aria-labelledby="ar-what"><sc-for list="{{whats}}" as="w" hint-placeholder-count="3"><label class="mx-seg-item"><input type="radio" name="ar-what" checked="{{w.on}}" onChange="{{w.pick}}"><span>{{w.say}}</span></label></sc-for></div>
+<sc-if value="{{byCmd}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; gap: 8px; font-weight: 400"><sc-for list="{{picked}}" as="c" hint-placeholder-count="2"><span class="cmd">{{c.say}}<button type="button" class="ib s" aria-label="{{c.offSay}}" onClick="{{c.off}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></sc-for><input class="in mono" aria-label="Add a command" placeholder="Add one: apt-get upgrade" value="{{d.typed}}" spellcheck="false" autocapitalize="off" style="flex: 1 1 200px; height: 32px; font-size: 13px" onChange="{{setTyped}}" onKeyDown="{{addTyped}}"></div><span class="hint"><span class="mono" style="font-size: 12px">{unit}</span> stands for any service, <span class="mono" style="font-size: 12px">{any}</span> for whatever follows. What you do not name here starts at once.</span></sc-if></div>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 14px"><input id="ar-over" type="checkbox" role="switch" class="mx-switch-track" checked="{{overOn}}" onChange="{{flipOver}}"><label for="ar-over" style="font-weight: 600">Only on more than</label><input class="in" type="number" min="1" max="199" aria-label="Number of hosts" value="{{overN}}" disabled="{{overOff}}" style="width: 76px; height: 36px" onChange="{{setOver}}"><span>hosts at once</span></div>
+<div class="f"><span id="ar-then">Then it</span><div class="mx-seg" role="radiogroup" aria-labelledby="ar-then"><sc-for list="{{thens}}" as="n" hint-placeholder-count="4"><label class="mx-seg-item"><input type="radio" name="ar-then" checked="{{n.on}}" onChange="{{n.pick}}"><span>{{n.say}}</span></label></sc-for></div></div>
+<sc-if value="{{few}}" hint-placeholder-val="{{false}}"><div class="note"><span style="padding-top: 2px; display: flex"><span class="mx-lamp mx-lamp-attention" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><p><strong style="font-weight: 600">Too few owners for this.</strong> {{few}} <a href="Members.dc.html">Invite another owner</a></p></div></sc-if>
+<p class="sum" role="status">{{sentence}}</p>
+</div>
+<footer><sc-if value="{{canDrop}}" hint-placeholder-val="{{false}}"><button type="button" class="del" onClick="{{drop}}">Remove this rule</button></sc-if><span style="flex-grow: 1"></span><button type="button" class="mx-btn mx-btn-ghost" onClick="{{shut}}">Cancel</button><button type="button" class="mx-btn mx-btn-primary go" disabled="{{cannot}}" onClick="{{keep}}">{{keepSay}}</button></footer></sc-if><sc-if value="{{review}}" hint-placeholder-val="{{false}}"><div style="padding: 14px 24px 22px; display: flex; flex-direction: column; gap: 18px; font-size: 14px; line-height: 21px">
+<div style="border: 1px solid var(--line); border-radius: 10px; overflow: hidden"><sc-for list="{{changes}}" as="c" hint-placeholder-count="2"><div style="display: flex; gap: 14px; padding: 12px 16px; border-top: {{c.edge}}"><span class="q" style="flex: 0 0 62px; font-size: 13px">{{c.sign}}</span><div style="min-width: 0"><strong style="font-weight: 600">{{c.name}}</strong><p>{{c.now}}</p><sc-if value="{{c.was}}" hint-placeholder-val="{{false}}"><p class="q" style="font-size: 13px; line-height: 19px">Before: {{c.was}}</p></sc-if></div></div></sc-for></div>
+<div class="sum"><strong style="font-weight: 600">With these rules, the last 30 days</strong><p class="q" style="margin-top: 2px">{{effect}}</p></div>
+<label class="f"><span>Why <span class="hint">Optional. The audit log keeps it.</span></span><input class="in" placeholder="Two people for anything that cannot be undone"></label>
+<p class="q" style="font-size: 13px; line-height: 19px">It counts for every change that starts from then on. One that already waits is checked again before it starts, and only the stricter answer counts for it.</p>
+</div>
+<footer><span style="flex-grow: 1"></span><button type="button" class="mx-btn mx-btn-ghost" onClick="{{shut}}">Back</button><button type="button" class="mx-btn mx-btn-primary" onClick="{{publish}}">{{pubSay}}</button></footer></sc-if><sc-if value="{{history}}" hint-placeholder-val="{{false}}"><div style="padding: 14px 24px 22px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 21px">
+<p class="q">Every published set stays as it was, so you can see which rules a change waited for.</p>
+<div style="border: 1px solid var(--line); border-radius: 10px; overflow: hidden"><sc-for list="{{older}}" as="o" hint-placeholder-count="4"><div style="display: flex; align-items: flex-start; gap: 14px; padding: 12px 16px; border-top: {{o.edge}}"><span style="flex: 0 0 82px; font-weight: 600">Revision {{o.n}}</span><div style="flex-grow: 1; min-width: 0"><p>{{o.what}}</p><p class="q" style="font-size: 13px; line-height: 19px">{{o.who}}</p></div><sc-if value="{{o.back}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn mx-btn-sm" onClick="{{o.back}}">Use again</button></sc-if><sc-if value="{{o.now}}" hint-placeholder-val="{{false}}"><span class="st" style="font-size: 13px"><span class="mx-lamp mx-lamp-ok" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>Counts now</span></sc-if></div></sc-for></div>
+<p class="q" style="font-size: 13px; line-height: 19px">“Use again” puts the old rules on the page. They count when you publish them.</p>
+</div>
+<footer><span style="flex-grow: 1"></span><button type="button" class="mx-btn" onClick="{{shut}}">Close</button></footer></sc-if></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["list","first","operator","add","edit","few","draft","review","history","broken"],"default":"list"},"phone":{"editor":"boolean","default":false},"light":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1040}}'>
+// Planned (149): how a rule looks follows the input for the ADR. Where: environments, or everywhere. What: commands with arguments, applying a configuration, or everything. How many hosts. Then: 1 to 3 owners, or never.
+const PROD = ['production'];
+const START = [
+  { id: 1, name: 'Services in production', where: PROD, what: 'commands', cmds: ['systemctl restart {unit}', 'systemctl stop {unit}'], over: 0, need: 1 },
+  { id: 2, name: 'Configuration in production', where: PROD, what: 'config', cmds: [], over: 0, need: 1 },
+  { id: 3, name: 'Many hosts at once', where: [], what: 'any', cmds: [], over: 10, need: 1 },
+  { id: 4, name: 'Cannot be undone', where: [], what: 'commands', cmds: ['reboot', 'shutdown {any}', 'rm -r {any}', 'rm -rf {any}'], over: 0, need: 1 },
+  { id: 5, name: 'No disks are erased', where: [], what: 'commands', cmds: ['mkfs {any}', 'wipefs {any}'], over: 0, need: 9 },
+];
+const ENVS = [['production', true], ['staging', false], ['edge', false], ['default', false]];
+const OWNERS = 2; // you and one other
+const SETS = [
+  { name: 'Changes in production', say: 'Restarting or stopping a service there, and applying a configuration, wait for one owner.', eg: 'systemctl restart nginx', use: [1, 2] },
+  { name: 'What cannot be undone', say: 'Restarting a machine, deleting folders and erasing disks wait, in every environment.', eg: 'reboot · rm -r · mkfs', use: [4, 5] },
+  { name: 'Many hosts at once', say: 'Anything that goes to more than 10 hosts waits, whatever it is.', eg: '11 hosts or more', use: [3] },
+];
+// For reading: what may vary is a …
+const human = (c) => c.replace(/\s*\{\w+\}/g, ' …');
+const words = (n) => ['no', 'one', 'two', 'three'][n];
+const then = (n) => n === 9 ? 'Is refused' : 'Waits for ' + (n === 1 ? '1 owner' : n + ' owners');
+const list = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const say = (r) => (r.where.length ? 'In ' + list(r.where) : 'Everywhere') + ', ' + (r.what === 'config' ? 'applying a configuration' : r.what === 'any' ? 'every change' : r.cmds.length ? list(r.cmds.map((c) => '“' + human(c) + '”')) : 'a command')
+  + (r.over ? ' on more than ' + r.over + ' hosts' : '') + (r.need === 9 ? (r.what === 'commands' && r.cmds.length > 1 ? ' are refused.' : ' is refused.') : (r.what === 'commands' && r.cmds.length > 1 ? ' wait' : ' waits') + ' until ' + words(r.need) + (r.need === 1 ? ' other owner says yes.' : ' other owners say yes.'));
+// Does a command fit a pattern? {any} is everything that follows, any other {word} is one word
+const fits = (pattern, argv) => { const p = pattern.split(/\s+/); if (p[p.length - 1] === '{any}') return argv.length >= p.length && p.slice(0, -1).every((w, i) => w === argv[i]); return p.length === argv.length && p.every((w, i) => /^\{.+\}$/.test(w) || w === argv[i]); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const L = (s) => 'mx-lamp mx-lamp-' + s;
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const v = props.view || 'list', later = v === 'draft' || v === 'review';
+    const blank = { id: 0, name: '', where: PROD, what: 'commands', cmds: [], over: 0, need: 1, typed: '' };
+    const changed = START.map((r) => r.id === 4 ? { ...r, need: 2 } : r).concat({ id: 6, name: 'Packages in production', where: PROD, what: 'commands', cmds: ['apt-get upgrade {any}', 'apt-get install {any}'], over: 0, need: 1 });
+    this.state = { pub: v === 'first' ? [] : START, rules: v === 'first' ? [] : later ? changed : START, rev: 4, broken: v === 'broken', t: { cmd: 'systemctl restart nginx', n: '3', env: 'production' },
+      dlg: v === 'review' ? 'review' : v === 'history' ? 'history' : ['add', 'edit', 'few'].includes(v) ? 'form' : '',
+      d: v === 'add' ? { ...blank, name: 'Packages in production', cmds: ['apt-get upgrade {any}'] } : v === 'edit' ? { ...START[0], typed: '' } : v === 'few' ? { ...START[3], need: 2, typed: '' } : null };
+  }
+  decide(rules, t) {
+    let argv = t.cmd.trim().split(/\s+/).filter(Boolean); if (argv[0] === 'sudo') argv = argv.slice(1);
+    const shell = /^(ba|da|z)?sh$/.test(argv[0] || ''), n = +t.n || 1;
+    if (!argv.length) return { lamp: L('idle'), head: 'Type a command.', why: '' };
+    const hit = rules.filter((r) => (!r.where.length || r.where.includes(t.env)) && (!r.over || n > r.over) && (r.what === 'any' || (r.what === 'commands' && (shell || r.cmds.some((c) => fits(c, argv))))));
+    if (!hit.length) return { lamp: L('done'), head: 'It starts at once.', why: 'No rule is about it.' };
+    // A shell is not refused by a rule about one command, or every script would be: it waits, and the owner sees the script
+    const need = (r) => shell && r.what === 'commands' && r.need === 9 ? 1 : r.need;
+    const top = Math.max(...hit.map(need)), by = hit.filter((r) => need(r) === top), less = hit.filter((r) => need(r) < top), named = hit.some((r) => r.what === 'commands');
+    return { lamp: L(top === 9 ? 'danger' : 'attention'), head: top === 9 ? 'It is refused.' : 'It waits until ' + words(top) + (top === 1 ? ' other owner says yes.' : ' other owners say yes.'),
+      why: shell && named ? 'A shell can hide any command, so it waits wherever a rule names one. The owner sees the whole script.' : 'Because of ' + list(by.map((r) => '“' + r.name + '”')) + (less.length ? ', which is stricter than ' + list(less.map((r) => '“' + r.name + '”')) : '') + '.' };
+  }
+  renderVals() {
+    const s = this.state, set = (o) => this.setState(o), d = s.d, edit = (o) => set({ d: { ...d, ...o } });
+    const phone = this.props.phone === true || this.props.phone === 'true', light = this.props.light === true || this.props.light === 'true';
+    const operator = this.props.view === 'operator', was = (r) => s.pub.find((p) => p.id === r.id);
+    const gone = s.pub.filter((p) => !s.rules.some((r) => r.id === p.id)), diff = [...s.rules.filter((r) => !was(r) || !same(was(r), r)), ...gone];
+    const open = (r) => () => set({ dlg: 'form', d: { ...r, typed: '' } });
+    const row = (r, out) => ({ ...r, cls: 'g tr' + (out ? ' gone' : ''), mark: out ? 'Removed' : !was(r) ? 'New' : !same(was(r), r) ? 'Changed' : false, lock: r.where.includes('production'), where: r.where.length ? list(r.where) : 'Everywhere',
+      cmds: r.cmds.slice(0, 2).map(human), kind: r.what === 'config' ? 'Applying a configuration' : r.what === 'any' ? 'Every change' : r.cmds.length > 2 ? '' : false, over: r.over ? 'On more than ' + r.over + ' hosts' : r.cmds.length > 2 ? 'and ' + (r.cmds.length - 2) + ' more' : false,
+      lamp: L(r.need === 9 ? 'danger' : 'attention'), then: then(r.need), may: !operator && !s.broken, act: out ? 'Undo' : 'Edit', editSay: (out ? 'Bring back ' : 'Edit ') + r.name, edit: out ? () => set({ rules: [...s.rules, r] }) : open(r) });
+    const flipEnv = (id) => () => edit({ where: d.where.includes(id) ? d.where.filter((x) => x !== id) : [...d.where, id] });
+    const clean = d && { id: d.id || 1 + Math.max(0, ...s.rules.map((r) => r.id), ...s.pub.map((r) => r.id)), name: d.name.trim(), where: d.where, what: d.what, cmds: d.what === 'commands' ? d.cmds : [], over: d.over, need: d.need };
+    const cannot = !d || !d.name.trim() || (d.what === 'commands' && !d.cmds.length) || (d.what === 'any' && !d.over && !d.where.length);
+    const first = !s.rules.length && !s.pub.length;
+    const n = diff.length;
+    return {
+      theme: light ? 'light' : 'dark', frame: 'ar' + (phone ? ' arph' : ''), phone, desk: !phone, size: 'position: relative; ' + (phone ? 'width: 390px; min-height: 844px' : 'height: 1040px; overflow: hidden') + '; background: var(--ground); color: var(--ink); font-family: var(--font-sans)',
+      operator, broken: s.broken, fix: () => set({ broken: false }), first, table: !first && !s.broken, since: first ? false : 'Revision ' + s.rev + ', published by you 3 days ago',
+      mayAdd: !operator && !s.broken, add: () => set({ dlg: 'form', d: { id: 0, name: '', where: PROD, what: 'commands', cmds: [], over: 0, need: 1, typed: '' } }),
+      starts: SETS.map((x, i) => ({ ...x, cls: 'mx-btn mx-btn-sm' + (i ? '' : ' mx-btn-primary'), act: 'Start with this', use: () => set({ rules: START.filter((r) => x.use.includes(r.id)) }) })),
+      rows: [...s.rules.map((r) => row(r)), ...gone.map((r) => row(r, true))],
+      t: s.t, setCmd: (e) => set({ t: { ...s.t, cmd: e.target.value } }), setN: (e) => set({ t: { ...s.t, n: e.target.value } }), setEnv: (e) => set({ t: { ...s.t, env: e.target.value } }), envs: ENVS.map(([id]) => ({ id, on: id === s.t.env })),
+      verdict: this.decide(s.rules, s.t), draftSay: n ? ' as they are on this page' : '',
+      draft: n && !operator && !s.dlg ? (n === 1 ? '1 change is not published yet.' : n + ' changes are not published yet.') : false, current: s.rev, pubSay: 'Publish revision ' + (s.rev + 1), discard: () => set({ rules: s.pub }), openReview: () => set({ dlg: 'review' }), openHist: () => set({ dlg: 'history' }),
+      dlg: s.dlg === 'review' ? 'Publish these rules?' : s.dlg === 'history' ? 'Older rules' : s.dlg === 'form' ? (d.id ? 'Change a rule' : 'Add a rule') : false, form: s.dlg === 'form', review: s.dlg === 'review', history: s.dlg === 'history', shut: () => set({ dlg: '', d: null }),
+      d: d || { name: '', typed: '' }, setName: (e) => edit({ name: e.target.value }), setTyped: (e) => edit({ typed: e.target.value }),
+      addTyped: (e) => { if (e.key === 'Enter' && d.typed.trim()) { e.preventDefault(); edit({ cmds: [...d.cmds, d.typed.trim().replace(/\s+/g, ' ')], typed: '' }); } },
+      places: d ? [{ say: 'Everywhere', lock: false, on: d.where.length ? 'false' : 'true', flip: () => edit({ where: [] }) }, ...ENVS.map(([id, lock]) => ({ say: id, lock, on: d.where.includes(id) ? 'true' : 'false', flip: flipEnv(id) }))] : [],
+      whats: d ? [['commands', 'Commands'], ['config', 'Applying a configuration'], ['any', 'Every change']].map(([id, x]) => ({ say: x, on: d.what === id, pick: () => edit({ what: id }) })) : [], byCmd: !!d && d.what === 'commands',
+      picked: d ? d.cmds.map((c) => ({ say: c, offSay: 'Remove ' + c, off: () => edit({ cmds: d.cmds.filter((x) => x !== c) }) })) : [],
+      overOn: !!d && !!d.over, overOff: !d || !d.over, overN: d && d.over ? String(d.over) : '10', flipOver: () => edit({ over: d.over ? 0 : 10 }), setOver: (e) => edit({ over: Math.max(1, +e.target.value || 1) }),
+      thens: d ? [[1, 'Waits for 1 owner'], [2, '2 owners'], [3, '3 owners'], [9, 'Is refused']].map(([k, x]) => ({ say: x, on: d.need === k, pick: () => edit({ need: k }) })) : [],
+      few: d && d.need !== 9 && d.need > OWNERS - 1 ? 'This workspace has ' + OWNERS + ' owners, and nobody says yes to their own change. One that an owner starts would never get ' + d.need + '.' : false,
+      sentence: d ? (cannot && !d.cmds.length && d.what === 'commands' ? 'Name at least one command.' : cannot && d.what === 'any' && !d.over && !d.where.length ? 'This would make every change wait. Pick an environment, or a number of hosts.' : say(clean)) : '',
+      cannot, keepSay: d && d.id ? 'Keep the change' : 'Add the rule', keep: () => set({ dlg: '', d: null, rules: d.id ? s.rules.map((r) => r.id === d.id ? clean : r) : [...s.rules, clean] }), canDrop: !!d && !!d.id, drop: () => set({ dlg: '', rules: s.rules.filter((r) => r.id !== d.id), d: null }),
+      changes: diff.map((r, i) => ({ edge: i ? '1px solid var(--line)' : '0', name: r.name, sign: gone.includes(r) ? 'Removed' : was(r) ? 'Changed' : 'New', now: gone.includes(r) ? 'What it named starts at once, unless another rule fits.' : say(r), was: was(r) && !gone.includes(r) ? (same({ ...was(r), need: 0, name: '' }, { ...r, need: 0, name: '' }) ? then(was(r).need).toLowerCase() : say(was(r))) : false })),
+      effect: '214 changes started. 9 more of them would have waited, all “apt-get upgrade -y” in production.', publish: () => set({ dlg: '', pub: s.rules, rev: s.rev + 1 }),
+      older: [[4, '1 rule added: “No disks are erased”', 'You, 3 days ago'], [3, '“Many hosts at once”: from 20 to 10 hosts', 'anna, 2 weeks ago'], [2, '2 rules added for production', 'You, 1 December'], [1, 'Taken over from the settings of the server', 'On the update of the server, 1 December']].map(([k, what, who], i) => ({ n: k, what, who, edge: i ? '1px solid var(--line)' : '0', now: k === s.rev, back: k !== s.rev ? () => set({ dlg: '', rules: START.slice(0, Math.max(1, k)) }) : false })),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@ import { InTerminal } from "../components/InTerminal";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ConfigForm, WRITERS_NOTE, useCanWriteConfigurations } from "./ConfigForm";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 
 type Tab = "items" | "revisions" | "document" | "assigned";
 
@@ -122,7 +123,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
       </div>
       {revision.error && <Failure title="Couldn't load the revision" error={revision.error} onRetry={() => void revision.refetch()} />}
       {tab === "items" && revision.data && (
-        <table className="card table" aria-label="Items">
+        <Table label="Items">
           <thead>
             <tr className="label">
               <th>Type</th>
@@ -141,7 +142,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {tab === "revisions" && (
         <>

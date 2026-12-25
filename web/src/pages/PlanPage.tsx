@@ -3,6 +3,7 @@ import { Fragment, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api";
 import { quote } from "../config/format";
+import { PlanChanges } from "../config/PlanChanges";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
@@ -17,9 +18,6 @@ import { type LampState } from "../status";
 import { Ago } from "../components/Ago";
 import { useWho } from "../people";
 
-// Anything a plan says about an item but "right" and "would change".
-const itemWords: Record<string, string> = { failed: "could not be checked", skipped: "not checked", unknown: "not known" };
-
 // One plan: what it found on each host. An owner or operator applies it here with its hash, as the CLI does (ADR-110 §4).
 export function PlanPage() {
   const { id = "" } = useParams();
@@ -30,7 +28,6 @@ export function PlanPage() {
   const items = hosts.flatMap((h) => h.items ?? []);
   const changing = items.filter((i) => i.status === "drifted").length;
   const right = items.filter((i) => i.status === "compliant").length;
-  const rows = hosts.flatMap((host) => (host.items ?? []).filter((item) => item.status !== "compliant").map((item) => ({ host, item })));
   const touched = hosts.filter((h) => (h.items ?? []).some((i) => i.status === "drifted"));
   // Hosts nobody could look at: without a word about them the plan reads as "nothing to do".
   const unseen = hosts.filter((h) => h.errorClass);
@@ -78,36 +75,7 @@ export function PlanPage() {
               </section>
             );
           })}
-          {rows.length > 0 && (
-            <table className="card table" aria-label="What would change">
-              <thead>
-                <tr className="label">
-                  <th>Host</th>
-                  <th>Item</th>
-                  <th>Now → after</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ host, item }) => (
-                  <tr key={`${host.hostId}/${item.id}`} className="needs">
-                    <td className="host-name">{host.name}</td>
-                    <td className="small">
-                      {item.type} <span className="mono">{item.id}</span>
-                    </td>
-                    <td className="small mono">
-                      {item.status !== "drifted" && <div>{itemWords[item.status] ?? item.status}</div>}
-                      {(item.changes ?? []).map((c) => (
-                        <div key={c.property}>
-                          <span className="muted">{c.property}:</span> {String(JSON.stringify(c.from) ?? "")} → {String(JSON.stringify(c.to) ?? "")}
-                        </div>
-                      ))}
-                      {item.truncated && <div className="muted">changes cut short</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <PlanChanges hosts={hosts} />
           {right > 0 && (
             <details className="card already">
               <summary>

@@ -10,6 +10,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, useCanWriteAssignments } from "./AssignmentForm";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 
 // A selector as people read it: "production, tagged role=web". The environment
 // is a tag with a reserved name.
@@ -67,7 +68,7 @@ export function Assignments() {
         </EmptyState>
       )}
       {assignments.length > 0 && (
-        <table className="card table" aria-label="Assignments">
+        <Table label="Assignments">
           <thead>
             <tr className="label">
               <th>Assignment</th>
@@ -82,7 +83,7 @@ export function Assignments() {
               <Row key={a.id} assignment={a} />
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );

@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-25, design version `1798216923-5d4b`, 168 screens. New are four: a run on 50 hosts, a run that is still going, the details of a host as a table, and a run on a phone. The page of a run (`Live`, `LiveLight`, `RunWaiting`, `RunRejected`, `RetryFailed`, `RunRetry`) is drawn from the running app now. The export before was `1798212443-175b` of the same day.
+- **Exported:** 2026-12-25, design version `1798232914-bf45`, 195 screens. New are 27: `RunPanelCareful`, what the Run window says before a command that can cut the connection or cannot be undone (136.1); `WhatsNew`, `PhoneWhatsNew`, `ReportProblem` and `PageBroken` (138.2, 138.5), with two rows for them in `AccountMenu`; `PhoneRuns`, `PhonePlan`, `PhoneList` and `PlanMany` (119.9); six for **Stop new runs** (134.9, ADR-127); and twelve for the approval rules (149.6). `PhoneRunPage` and `PhoneApprove` are drawn from the running app now. The Run window names the environment beside the number of hosts, and the menu of the settings has **Approval rules**. The export before was `1798216923-5d4b` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -29,7 +29,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 - **A dashed chip with a CLI command** (`ConfigRevisions`, `AssignmentRO`, `PlansApplies`, `ApplyResult`, `RolloutsList`, `WorkflowsList`, `Templates`, `SchedulesRO`) stands where the app had no button when the screen was drawn. Where the app has a button now (configurations, assignments and plans: 99.4 to 99.6), keep the button.
 - `Rollout`, `Compliance`, `Workflows`, `Groups` and `HostDetail` show some buttons that the app does not have. Use them for layout and words; build a button only when a step in the plan says so.
-- **Drawn from the app.** Since 2026-12-25 the screens of the first visit (`FirstRun` and the ones beside it, `Words`), of adding a host, `NotFound`, the empty pages (`RunsEmpty` and the others) and the page of a run (`Live` and the nine beside it, `RunRetry` included) are taken from the running app, so they match it. To change one, change the app, then draw it again.
+- **Drawn from the app.** Since 2026-12-25 the screens of the first visit (`FirstRun` and the ones beside it, `Words`), of adding a host, `NotFound`, `PageBroken`, what is new after an update (`WhatsNew`, `PhoneWhatsNew`: 138.2), `ReportProblem` (138.5), the phone (`PhoneRuns`, `PhoneRunPage`, `PhoneApprove`, `PhonePlan`, `PhoneList`), a plan on 50 hosts (`PlanMany`), the empty pages (`RunsEmpty` and the others) and the page of a run (`Live` and the nine beside it, `RunRetry` included) are taken from the running app, so they match it. To change one, change the app, then draw it again.
 - **Add a host has two forms.** The page (`AddHostSteps` and the five beside it) is for the first host and for the agent (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`, `AddHostNewKey`) is for more SSH hosts: the Hosts page's "Add host" opens it. In both, a key that is there is picked and a new one is made in the same place.
 - **Two-factor sign-in** (ADR-123): `FactorSetup`, `FactorCodes`, `SignInCode`, `SignInCodeWrong`, `SignInRecovery` and `PhoneSignInCode` are for 104.6; `FactorConfirm` and `FactorNeeded` for 104.7; `OnlyOwner` for 104.3b. The picture to scan, the key and the codes are samples. `Account` and `Members` show where the state is seen.
 - **The frame of every screen is partly ahead of the app.** The app has the one menu and the one-row top bar without tabs (126.3, ADR-113: `SidebarNew` with its four small pictures, `TopBar`), and the environment menu (126.4: `EnvMenu`, without "Add an environment" until 127.4). The search window before anything is typed (126.5) and the phone form (126.6) are built too.
@@ -39,10 +39,12 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - Leave out **Home** until 119.5 builds that page.
   - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
   - The yellow numbers on Assignments and Configuration are sample data: show one only when the server gives the count.
-- **On a phone** (126.6): `PhoneBar` is the top bar, and its `open` gives the menu, Settings, the environments and the search; `PhoneHosts` has the page under it. The menu is `SidebarNew` with `phone`: the same list, rows of 44 px, and at the bottom the account and the gear. `PhoneApprove` has the new bar too.
+- **On a phone** (126.6): `PhoneBar` is the top bar, and its `open` gives the menu, Settings, the environments and the search; `PhoneHosts` has the page under it. The menu is `SidebarNew` with `phone`: the same list, rows of 44 px, and at the bottom the account and the gear. `PhoneApprove` has the new bar too. The pages under it (119.9, built 2026-12-25): each row of a table is a card (`PhoneList`), the long lists of runs and plans are shorter ones (`PhoneRuns`), the output of a run opens under its host (`PhoneRunPage`), and the decision on a run stays at the bottom of the screen (`PhoneApprove`).
 - **Environments.** `EnvMenu` and `EnvMenuLight`: 126.4. `Environments` and the seven around it: 127.4, after the ADR of 127.1; one component, its `view` gives the others. The lock means that the server's "protected" is on. `Workspaces` shows where the workspace picker goes (ADR-104); nothing of it is planned.
+- **A plan** (119.9, built 2026-12-25): `PlanMany` and `PhonePlan` show what would change as one row for each change with the hosts it is for. `Plan` shows what is still to come around it: the counts, the lines of a file, the choice of a rollout.
 - **The Run window** (`RunPanel` and the 22 around it: 125). `RunPanelFailed`, `RunPanelMixed`, `RunPanelNoStart` and `RunPanelRetry` are for a run that went wrong (125.3); `PhoneRun` and the four around it are the same component with `phone` (125.2, 125.3).
   - `RunPanel` is one component; its `view` gives the other pictures, and four more forms without a picture: `free`, `asked`, `reader`, `reader-wait`. `RunNew` and `RunNewLight` show it on the Hosts page.
+  - `RunPanelCareful`: 136.1, built 2026-12-25 in today's Run window. The list of commands and the texts are in `internal/cli/commands/shared/caution.json`; the new window (125) takes them from there. It blocks nothing and never says that other commands are safe.
   - "You used lately" waits for 119.1, because the list of runs does not send commands yet. Leave it out until then.
   - `RunPanelHosts` also shows the (i) beside a locked host (107.3c): the same reason and next step as its host page.
   - `RunPanelReaderInfo` and the view `reader-wait` wait for the ADR of 125.5. Until it is accepted a reader gets no button, as today.
@@ -54,6 +56,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - `GetCli` and the seven around it: 130.2. `GetCliPanel` is the window, its `view` gives the others, also two that have no picture (`nocopy`, `noversion`). The links to it on `AccountMenu`, `SignIn` and `SchedulesRO` belong to the same step.
   - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
   - `HostsSelectAll`: 119.9, built 2026-12-25. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
+  - `Rules` and the eleven around it: 149.6, after the ADR of 149.1 is accepted. Until then they are a proposal. `Rules` is one component, its `view` gives the others. The page is in the settings (the gear), below Members.
+    - "What would happen?" asks the same function as the submission (149.4), so both always give the same answer. A change on the page counts only after **Check and publish**; until then the server uses the old revision.
+    - Proposed for the ADR: a rule has a name, so that a waiting change can say which one holds it; commands are written like in the allow list (`{unit}`, `{any}`); the first rules come from three ready sets; before publishing, the page says how many changes of the last 30 days would have waited; it warns when a rule needs more owners than can say yes. One finding from trying it out: when a shell counts as every command, a rule that refuses `mkfs` would refuse every `sh -c`; on the page such a script waits for one owner, who sees all of it.
+    - Not drawn, because the ADR has to decide it first: rules about who asks, rules for tasks that only look, approvers who are no owners (150), and a fresh code for looser rules (`FactorConfirm` would open after **Publish**). Who may read the rules is open too; `RulesOperator` shows an operator.
+  - `StopRuns`, `StopRunsOn`, `StopRunsApprovals`, `StopRunsAllow`, `PhoneStopRuns` and `PhoneStopRunsOn`: 134.9, after ADR-127 is accepted. Until then they are a proposal. The line stands above every page, and `stopped` on `TopBar`, `PhoneBar` and `SidebarNew` dims **Run** and hides what is running. Stopping asks one question; allowing again says first what starts by itself. The field for the code waits for 104.3b.
   - `Home`, `HomeCalm`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts.
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
@@ -132,6 +139,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Just opened | [RunPanel.png](screens/RunPanel.png) | [RunPanel.dc.html](source/RunPanel.dc.html) | 640×1040 |
 | Choosing the hosts | [RunPanelHosts.png](screens/RunPanelHosts.png) | [RunPanelHosts.dc.html](source/RunPanelHosts.dc.html) | 640×1040 |
 | From a template, options open | [RunPanelTemplate.png](screens/RunPanelTemplate.png) | [RunPanelTemplate.dc.html](source/RunPanelTemplate.dc.html) | 640×1040 |
+| It can cut the connection, or cannot be undone | [RunPanelCareful.png](screens/RunPanelCareful.png) | [RunPanelCareful.dc.html](source/RunPanelCareful.dc.html) | 640×1040 |
 | You may run. Asking is your choice | [RunPanelInfo.png](screens/RunPanelInfo.png) | [RunPanelInfo.dc.html](source/RunPanelInfo.dc.html) | 640×1040 |
 | You choose to ask | [RunPanelAsk.png](screens/RunPanelAsk.png) | [RunPanelAsk.dc.html](source/RunPanelAsk.dc.html) | 640×1040 |
 | A rule asks for approval | [RunPanelReady.png](screens/RunPanelReady.png) | [RunPanelReady.dc.html](source/RunPanelReady.dc.html) | 640×1040 |
@@ -156,12 +164,18 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Approvals, Day shift | [Approvals.png](screens/Approvals.png) | [Approvals.dc.html](source/Approvals.dc.html) | 1280×1040 |
 | Approvals, nothing waiting | [ApprovalsEmpty.png](screens/ApprovalsEmpty.png) | [ApprovalsEmpty.dc.html](source/ApprovalsEmpty.dc.html) | 1280×1040 |
 | Approve on a phone | [PhoneApprove.png](screens/PhoneApprove.png) | [PhoneApprove.dc.html](source/PhoneApprove.dc.html) | 390×844 |
+| Stop new runs | [StopRuns.png](screens/StopRuns.png) | [StopRuns.dc.html](source/StopRuns.dc.html) | 1280×1040 |
+| While they are stopped | [StopRunsOn.png](screens/StopRunsOn.png) | [StopRunsOn.dc.html](source/StopRunsOn.dc.html) | 1280×1040 |
+| Approvals meanwhile | [StopRunsApprovals.png](screens/StopRunsApprovals.png) | [StopRunsApprovals.dc.html](source/StopRunsApprovals.dc.html) | 1280×1040 |
+| Allow new runs again | [StopRunsAllow.png](screens/StopRunsAllow.png) | [StopRunsAllow.dc.html](source/StopRunsAllow.dc.html) | 1280×1040 |
+| Stop, on a phone | [PhoneStopRuns.png](screens/PhoneStopRuns.png) | [PhoneStopRuns.dc.html](source/PhoneStopRuns.dc.html) | 390×887 |
+| What an operator sees | [PhoneStopRunsOn.png](screens/PhoneStopRunsOn.png) | [PhoneStopRunsOn.dc.html](source/PhoneStopRunsOn.dc.html) | 390×975 |
 | One host failed: it opens on it | [Live.png](screens/Live.png) | [Live.dc.html](source/Live.dc.html) | 1280×1040 |
 | 50 hosts: the same results are one row | [LiveMany.png](screens/LiveMany.png) | [LiveMany.dc.html](source/LiveMany.dc.html) | 1280×1040 |
 | Still running | [LiveGoing.png](screens/LiveGoing.png) | [LiveGoing.dc.html](source/LiveGoing.dc.html) | 1280×1040 |
 | The details of a host | [LiveFacts.png](screens/LiveFacts.png) | [LiveFacts.dc.html](source/LiveFacts.dc.html) | 1280×1040 |
 | One host failed, Day shift | [LiveLight.png](screens/LiveLight.png) | [LiveLight.dc.html](source/LiveLight.dc.html) | 1280×1040 |
-| On a phone | [PhoneRunPage.png](screens/PhoneRunPage.png) | [PhoneRunPage.dc.html](source/PhoneRunPage.dc.html) | 390×998 |
+| On a phone | [PhoneRunPage.png](screens/PhoneRunPage.png) | [PhoneRunPage.dc.html](source/PhoneRunPage.dc.html) | 390×987 |
 | Waiting for approval | [RunWaiting.png](screens/RunWaiting.png) | [RunWaiting.dc.html](source/RunWaiting.dc.html) | 1280×1040 |
 | Rejected, or nobody decided | [RunRejected.png](screens/RunRejected.png) | [RunRejected.dc.html](source/RunRejected.dc.html) | 1280×1040 |
 | Retry failed hosts | [RetryFailed.png](screens/RetryFailed.png) | [RetryFailed.dc.html](source/RetryFailed.dc.html) | 1280×1040 |
@@ -201,6 +215,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Rollouts | [RolloutsList.png](screens/RolloutsList.png) | [RolloutsList.dc.html](source/RolloutsList.dc.html) | 1280×1040 |
 | A rollout in batches | [Rollout.png](screens/Rollout.png) | [Rollout.dc.html](source/Rollout.dc.html) | 1280×1040 |
 | Policies and compliance | [Compliance.png](screens/Compliance.png) | [Compliance.dc.html](source/Compliance.dc.html) | 1280×1040 |
+| A plan on 50 hosts, built | [PlanMany.png](screens/PlanMany.png) | [PlanMany.dc.html](source/PlanMany.dc.html) | 1280×1040 |
 | Assignments, nothing yet | [AssignmentsEmpty.png](screens/AssignmentsEmpty.png) | [AssignmentsEmpty.dc.html](source/AssignmentsEmpty.dc.html) | 1280×1040 |
 | Plans, nothing yet | [PlansEmpty.png](screens/PlansEmpty.png) | [PlansEmpty.dc.html](source/PlansEmpty.dc.html) | 1280×1040 |
 | Rollouts, nothing yet | [RolloutsEmpty.png](screens/RolloutsEmpty.png) | [RolloutsEmpty.dc.html](source/RolloutsEmpty.dc.html) | 1280×1040 |
@@ -221,6 +236,23 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Delete an empty one | [EnvironmentsDelete.png](screens/EnvironmentsDelete.png) | [EnvironmentsDelete.dc.html](source/EnvironmentsDelete.dc.html) | 1280×1040 |
 | It still has hosts, so it stays | [EnvironmentsInUse.png](screens/EnvironmentsInUse.png) | [EnvironmentsInUse.dc.html](source/EnvironmentsInUse.dc.html) | 1280×1040 |
 | A reader can only look | [EnvironmentsReader.png](screens/EnvironmentsReader.png) | [EnvironmentsReader.dc.html](source/EnvironmentsReader.dc.html) | 1280×1040 |
+
+### Approval rules (planned)
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| The rules, and what would happen | [Rules.png](screens/Rules.png) | [Rules.dc.html](source/Rules.dc.html) | 1280×1040 |
+| The same, Day shift | [RulesLight.png](screens/RulesLight.png) | [RulesLight.dc.html](source/RulesLight.dc.html) | 1280×1040 |
+| No rules yet: three ways to start | [RulesFirst.png](screens/RulesFirst.png) | [RulesFirst.dc.html](source/RulesFirst.dc.html) | 1280×1040 |
+| An operator can only look | [RulesOperator.png](screens/RulesOperator.png) | [RulesOperator.dc.html](source/RulesOperator.dc.html) | 1280×1040 |
+| On a phone | [PhoneRules.png](screens/PhoneRules.png) | [PhoneRules.dc.html](source/PhoneRules.dc.html) | 390×1450 |
+| Add a rule | [RulesAdd.png](screens/RulesAdd.png) | [RulesAdd.dc.html](source/RulesAdd.dc.html) | 1280×1040 |
+| Change a rule | [RulesEdit.png](screens/RulesEdit.png) | [RulesEdit.dc.html](source/RulesEdit.dc.html) | 1280×1040 |
+| More people than there are | [RulesFew.png](screens/RulesFew.png) | [RulesFew.dc.html](source/RulesFew.dc.html) | 1280×1040 |
+| Changed, but not published yet | [RulesDraft.png](screens/RulesDraft.png) | [RulesDraft.dc.html](source/RulesDraft.dc.html) | 1280×1040 |
+| What it means, before it counts | [RulesReview.png](screens/RulesReview.png) | [RulesReview.dc.html](source/RulesReview.dc.html) | 1280×1040 |
+| Older rules | [RulesHistory.png](screens/RulesHistory.png) | [RulesHistory.dc.html](source/RulesHistory.dc.html) | 1280×1040 |
+| The rules cannot be read | [RulesBroken.png](screens/RulesBroken.png) | [RulesBroken.dc.html](source/RulesBroken.dc.html) | 1280×1040 |
 
 ### Settings and account
 
@@ -250,7 +282,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Home | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
 | Home on a good day | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
 
-### On a phone (planned)
+### On a phone
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
@@ -268,6 +300,9 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | One host failed | [PhoneRunFailed.png](screens/PhoneRunFailed.png) | [PhoneRunFailed.dc.html](source/PhoneRunFailed.dc.html) | 390×844 |
 | A host | [PhoneHost.png](screens/PhoneHost.png) | [PhoneHost.dc.html](source/PhoneHost.dc.html) | 390×844 |
 | A host that needs help | [PhoneHostProblem.png](screens/PhoneHostProblem.png) | [PhoneHostProblem.dc.html](source/PhoneHostProblem.dc.html) | 390×844 |
+| Runs | [PhoneRuns.png](screens/PhoneRuns.png) | [PhoneRuns.dc.html](source/PhoneRuns.dc.html) | 390×844 |
+| A plan | [PhonePlan.png](screens/PhonePlan.png) | [PhonePlan.dc.html](source/PhonePlan.dc.html) | 390×869 |
+| Any other list | [PhoneList.png](screens/PhoneList.png) | [PhoneList.dc.html](source/PhoneList.dc.html) | 390×844 |
 
 ### Shared parts
 
@@ -285,5 +320,9 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | The bell | [Inbox.png](screens/Inbox.png) | [Inbox.dc.html](source/Inbox.dc.html) | 1280×1040 |
 | Account menu | [AccountMenu.png](screens/AccountMenu.png) | [AccountMenu.dc.html](source/AccountMenu.dc.html) | 1280×1040 |
 | The bell, nothing waiting | [InboxEmpty.png](screens/InboxEmpty.png) | [InboxEmpty.dc.html](source/InboxEmpty.dc.html) | 488×176 |
+| What’s new, after an update | [WhatsNew.png](screens/WhatsNew.png) | [WhatsNew.dc.html](source/WhatsNew.dc.html) | 1280×1040 |
+| The same on a phone | [PhoneWhatsNew.png](screens/PhoneWhatsNew.png) | [PhoneWhatsNew.dc.html](source/PhoneWhatsNew.dc.html) | 390×844 |
+| Report a problem | [ReportProblem.png](screens/ReportProblem.png) | [ReportProblem.dc.html](source/ReportProblem.dc.html) | 1280×1040 |
 | Database unreachable | [ServerProblem.png](screens/ServerProblem.png) | [ServerProblem.dc.html](source/ServerProblem.dc.html) | 1280×1040 |
 | Page not found | [NotFound.png](screens/NotFound.png) | [NotFound.dc.html](source/NotFound.dc.html) | 1280×1040 |
+| A page that stopped working | [PageBroken.png](screens/PageBroken.png) | [PageBroken.dc.html](source/PageBroken.dc.html) | 1280×1040 |

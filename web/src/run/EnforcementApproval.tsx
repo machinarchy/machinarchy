@@ -87,7 +87,7 @@ export function EnforcementApproval({ assignment, decision }: { assignment: Conf
         </>
       )}
       <Refusal id={assignment.id} decision={decision} />
-      <div className="chips">
+      <div className={owner ? "chips decide" : "chips"}>
         <button
           type="button"
           className="btn btn-primary"

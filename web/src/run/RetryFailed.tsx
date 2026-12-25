@@ -10,6 +10,7 @@ import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
+import { commandOf } from "./caution";
 import { CommandPreview, SubmitBar, useCanRun, useConfirmation, useSubmitRun } from "./shared";
 import { runActive } from "./states";
 
@@ -150,7 +151,7 @@ function RetryDialog({
         )}
         <Skipped plan={plan} />
         <CopyCommand label="In the terminal:" command={`machinarchy run ${operation.id} --retry-failed`} />
-        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} />
+        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} argv={commandOf(task)} />
       </form>
     </Dialog>
   );

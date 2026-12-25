@@ -372,6 +372,28 @@ func TestRunQuietAndDryRun(t *testing.T) {
 	}
 }
 
+// A command that can cut the connection or cannot be undone gets a hint above
+// the question. It blocks nothing, and other commands get none.
+func TestRunSaysWhatCannotBeUndone(t *testing.T) {
+	fake := newRunFake(fleet("web", 3, 1)...)
+	got := runCLI(t, fake, runCfg{terminal: true, stdin: "y\n"}, "run", "--on", "tier=web", "--", "sudo", "reboot")
+	if got.code != 0 || fake.submitCount() != 1 ||
+		!strings.Contains(got.stderr, "  Careful   This restarts 3 hosts.\n            The connection ends with it, so the run cannot always say how it went.\nRun it? [y/N]") {
+		t.Fatalf("reboot = %+v", got)
+	}
+
+	fake = newRunFake(fleet("web", 1, 1)...)
+	if got := runCLI(t, fake, runCfg{}, "run", "--on", "web-01", "--yes", "--", "rm", "-rf", "/srv/old"); got.code != 0 || fake.submitCount() != 1 ||
+		!strings.Contains(got.stderr, "  Careful   This deletes data on web-01.\n") {
+		t.Fatalf("rm -rf = %+v", got)
+	}
+
+	fake = newRunFake(fleet("web", 3, 1)...)
+	if got := runCLI(t, fake, runCfg{}, "run", "--env", "production", "--on", "tier=web", "--yes", "--", "rm", "/tmp/one-file"); got.code != 0 || strings.Contains(got.stderr, "Careful") {
+		t.Fatalf("rm of one file = %+v", got)
+	}
+}
+
 // Without --yes and without a terminal nothing runs; with --no-input it says so.
 func TestRunNeedsAnAnswer(t *testing.T) {
 	fake := newRunFake(fleet("web", 3, 3)...)

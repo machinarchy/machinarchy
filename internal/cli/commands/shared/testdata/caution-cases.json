@@ -1,0 +1,44 @@
+{
+  "note": "What the list in ../caution.json says about these commands. Both readers are tested against this file (caution_test.go, web/src/test/caution.test.tsx). Every rule needs a command here.",
+  "cases": {
+    "restart": [
+      ["reboot"], ["/sbin/reboot"], ["reboot", "-f"], ["kexec", "-e"], ["shutdown", "-r", "now"], ["shutdown", "--reboot", "+5"], ["init", "6"],
+      ["systemctl", "reboot"], ["systemctl", "--no-wall", "reboot"], ["sudo", "reboot"], ["sudo", "-n", "-u", "root", "/usr/sbin/reboot"],
+      ["sudo", "env", "LANG=C", "nice", "-n", "10", "reboot"], ["timeout", "-k", "5", "30s", "reboot"], ["busybox", "reboot"],
+      ["sh", "-c", "sleep 5; reboot"], ["bash", "-lc", "apt-get update && apt-get -y upgrade&&reboot"], ["su", "-", "root", "-c", "reboot"],
+      ["sudo", "sh", "-ec", "if [ -f /run/reboot-required ]; then reboot; fi"], ["systemd-run", "--on-active=30", "-u", "later", "reboot"]
+    ],
+    "off": [
+      ["poweroff"], ["halt"], ["reboot", "-p"], ["reboot", "--poweroff"], ["shutdown"], ["shutdown", "-h", "now"], ["shutdown", "+10", "bye"], ["telinit", "0"],
+      ["systemctl", "poweroff"], ["systemctl", "suspend"]
+    ],
+    "connection": [
+      ["init", "1"], ["systemctl", "isolate", "rescue.target"], ["systemctl", "rescue"], ["systemctl", "stop", "ssh"], ["systemctl", "stop", "sshd.service"], ["systemctl", "stop", "nginx", "ssh.socket"],
+      ["systemctl", "disable", "--now", "NetworkManager"], ["systemctl", "stop", "wg-quick@wg0"], ["systemctl", "stop", "machinarchy-agent"], ["service", "ssh", "stop"],
+      ["systemctl", "restart", "networking"], ["service", "network", "restart"], ["apt-get", "-y", "purge", "openssh-server"], ["ifdown", "eth0"], ["ifconfig", "eth0", "down"],
+      ["ip", "link", "set", "eth0", "down"], ["ip", "-4", "addr", "flush", "dev", "eth0"], ["ip", "route", "del", "default"], ["nmcli", "networking", "off"], ["nmcli", "con", "down", "lan"],
+      ["netplan", "apply"], ["ufw", "enable"], ["ufw", "--force", "enable"], ["ufw", "default", "deny", "incoming"], ["iptables", "-F"], ["ip6tables", "--flush", "INPUT"],
+      ["iptables", "-P", "INPUT", "DROP"], ["nft", "flush", "ruleset"], ["firewall-cmd", "--panic-on"], ["pkill", "-9", "sshd"], ["killall", "sshd"]
+    ],
+    "delete": [
+      ["rm", "-r", "/srv/old"], ["rm", "-rf", "/srv/old"], ["rm", "-fR", "/srv/old"], ["rm", "--recursive", "/srv/old"], ["rm", "/srv/old", "-r"], ["sudo", "rm", "-rf", "/"],
+      ["find", "/var/log", "-name", "*.gz", "-delete"], ["find", "/tmp", "-exec", "rm", "{}", ";"], ["find", "/tmp", "-execdir", "/bin/rm", "{}", "+"], ["rsync", "-a", "--delete", "/a/", "/b/"],
+      ["rsync", "-a", "--delete-after", "/a/", "/b/"], ["shred", "-u", "/etc/key"], ["dropdb", "shop"], ["crontab", "-r"], ["userdel", "-r", "bob"], ["deluser", "--remove-home", "bob"],
+      ["docker", "volume", "prune", "-f"], ["podman", "volume", "rm", "data"], ["docker", "system", "prune", "-a", "--volumes"], ["docker", "compose", "down", "-v"], ["docker-compose", "down", "--volumes"],
+      ["sh", "-c", "find /tmp -name x | xargs -n 10 rm -rf"], ["bash", "-c", "cd /srv\nrm -rf old"], ["sh", "-c", "echo $(rm -rf '/srv/old')"]
+    ],
+    "erase": [
+      ["mkfs", "/dev/sdb1"], ["mkfs.ext4", "/dev/sdb1"], ["mke2fs", "/dev/sdb1"], ["blkdiscard", "/dev/sdb"], ["lvremove", "vg0/data"], ["wipefs", "-a", "/dev/sdb"], ["wipefs", "-af", "/dev/sdb"],
+      ["dd", "if=/dev/zero", "of=/dev/sdb", "bs=1M"], ["parted", "-s", "/dev/sdb", "mklabel", "gpt"], ["fdisk", "/dev/sdb"], ["cryptsetup", "luksFormat", "/dev/sdb1"], ["zpool", "destroy", "tank"],
+      ["mdadm", "--zero-superblock", "/dev/sdb1"]
+    ],
+    "": [
+      [], [""], ["uptime"], ["df", "-h"], ["rm", "/tmp/one-file"], ["rm", "-f", "/tmp/one-file"], ["rmdir", "/tmp/empty"], ["ls", "-r", "/"], ["ls", "reboot"], ["echo", "reboot"], ["cat", "/run/reboot-required"],
+      ["shutdown", "-c"], ["reboot", "--help"], ["systemctl", "status", "ssh"], ["systemctl", "restart", "ssh"], ["systemctl", "restart", "nginx"], ["systemctl", "stop", "nginx"], ["systemctl", "status", "reboot.target"],
+      ["service", "ssh", "status"], ["ip", "addr"], ["ip", "link", "set", "eth0", "up"], ["nmcli", "device"], ["ufw", "status"], ["iptables", "-L"], ["iptables", "-P", "INPUT", "ACCEPT"], ["find", "/tmp", "-name", "x"],
+      ["rsync", "-an", "--delete", "/a/", "/b/"], ["crontab", "-l"], ["docker", "ps"], ["docker", "system", "prune", "-f"], ["docker", "compose", "down"], ["dd", "if=/dev/sda", "of=/dev/null"], ["dd", "if=a", "of=b"],
+      ["fdisk", "-l"], ["parted", "/dev/sda", "print"], ["wipefs", "/dev/sdb"], ["cryptsetup", "status", "data"], ["zpool", "status"], ["sudo"], ["sudo", "-l"], ["sudo", "ls", "reboot"], ["env"], ["sh", "reboot.sh"], ["sh", "-c"],
+      ["sh", "-c", "uptime; free -m 2>&1"], ["constructor"], ["__proto__", "-r"], ["ssh", "web-02", "reboot"]
+    ]
+  }
+}

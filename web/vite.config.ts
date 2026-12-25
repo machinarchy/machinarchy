@@ -17,7 +17,7 @@ export default defineConfig({
     // Host is left as the browser sent it, so the server's same-origin check
     // sees the page's own origin.
     proxy: { "/api": { target: api, changeOrigin: false }, "/healthz": { target: api, changeOrigin: false } },
-    fs: { allow: [".", "../docs/brand"] },
+    fs: { allow: [".", "../docs/brand", "../internal/cli/commands/shared/caution.json"] },
   },
   test: {
     environment: "jsdom",
