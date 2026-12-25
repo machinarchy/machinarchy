@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Two tests no longer fail by chance (148.15)
+
+- **Fixed (product):** when the caller's time limit ended an SSH retry, the answer was "deadline exceeded" and the reason of the tries before it was lost, so a server that drops connections or does not speak SSH could be shown as a timeout. The last reason the server gave is now kept. A cancel stays a cancel, and a login that takes too long stays a timeout. This made `TestSSHUnreachableAndMisbehavingHosts/host_that_does_not_speak_SSH` fail: its random pauses could end just before its 5 seconds. The limit is unchanged.
+- **Fixed (test):** `TestConfigApplyResults` looked for `0644` anywhere in the answer, and a time or an id can hold it. It now looks for whole values, on a clock whose times all hold `0644`, and checks first that the operator does see each value.
+- **Added (test):** `TestADeadlineDuringARepeatKeepsTheReason`; two of its cases failed on every run before the fix.
+- **Affects:** `pkg/sshclient/`, `internal/service/managed_config_apply_test.go`, `docs/operator/execution.md`.
+- **Checks:** both tests and the new one passed 200 runs each with the race detector, four at a time. `TestConfigApplyResults` passed on PostgreSQL too. The tests of `pkg/sshclient`, `internal/hostaccess` (both with race), `internal/service` and `docs` passed, and golangci-lint on the changed packages. The whole suite was not run.
+
 ## 2026-12-25 — Three texts are right again (148.12)
 
 - **Added (docs):** an upgrade note that the first start builds indexes (migration 000056) and may need a longer `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`.

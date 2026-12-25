@@ -142,7 +142,8 @@ such a connection again, without `--retry`:
 
 Until the host key is accepted no password, key or command was sent, so a new
 try cannot send a password twice or run a command twice. Tries end with the
-time limit of the run or the check. This also holds for Host checks; a scan for
+time limit of the run or the check; what is shown is then the last reason the
+server gave, not the time limit. This also holds for Host checks; a scan for
 host keys has its own rule, above. The log names the number of tries
 (`SSH connection opened after retries`, `SSH connection failed after retries`).
 If the second line shows often for one server, raise its `MaxStartups` or lower
