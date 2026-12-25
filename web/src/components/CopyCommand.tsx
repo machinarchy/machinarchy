@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Icon } from "./Icon";
 
-export function CopyCommand({ command }: { command: string }) {
+// The same thing in the terminal: one line that looks alike on every page.
+export function CopyCommand({ command, label }: { command: string; label?: string }) {
   const [result, setResult] = useState("");
   // The clipboard exists only over HTTPS or on localhost.
   const copy = () =>
@@ -12,10 +14,14 @@ export function CopyCommand({ command }: { command: string }) {
       );
   return (
     <div className="copy-command">
-      <code className="cli">{command}</code>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy()}>
-        Copy
-      </button>
+      {label && <span className="small muted">{label}</span>}
+      <span className="copy-line">
+        <Icon name="terminal" size={14} />
+        <code className="cli">{command}</code>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy()}>
+          Copy
+        </button>
+      </span>
       <span className="small muted" aria-live="polite">
         {result}
       </span>

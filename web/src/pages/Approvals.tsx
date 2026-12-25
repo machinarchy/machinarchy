@@ -61,7 +61,7 @@ export function Approvals() {
           </p>
           {lists.some((q) => q.isPending) && <Spinner size="sm" label="Loading approvals…" />}
         </div>
-        <p className="small muted">You can't approve your own requests.</p>
+        {count > 0 && <p className="small muted">You can't approve your own requests.</p>}
       </header>
       {hosts > 0 && (
         <p>
@@ -99,9 +99,9 @@ export function Approvals() {
         </p>
       )}
       {complete && count === 0 && (
-        <EmptyState title="Nothing waiting">
+        <EmptyState title="Nothing waiting" pose="rest">
           <Voice>The machines are behaving.</Voice>
-          <p>When someone asks to change hosts, you'll see the exact command here. Runs, applies, rollouts, workflow runs and enforcement that need a second person show here. You can't approve your own requests.</p>
+          <p>When someone asks to change hosts, you'll see the exact command here and say yes or no. Runs, applies, rollouts, workflow runs and enforcement that need a second person show here. You can't approve your own requests.</p>
         </EmptyState>
       )}
       {count > 0 && (
@@ -151,9 +151,9 @@ export function Approvals() {
           <section key={run.id} className="card note approval" aria-label={`Workflow run ${run.id}`}>
             <p className="approval-label small">Workflow · your request</p>
             <p>
-              <span className="mono">{run.id}</span>{" "}
+              <strong>{visible(run.workflowName)}</strong>{" "}
               <span className="small muted">
-                workflow {visible(run.workflowName)} · started <Ago at={run.createdAt} />
+                <span className="mono" title={run.id}>{run.id.slice(0, 8)}</span> · started <Ago at={run.createdAt} />
               </span>
             </p>
             <p className="small muted">Waiting for someone else to approve it.</p>
@@ -200,9 +200,9 @@ export function Approvals() {
         <section key={run.id} className="card needs note approval" aria-label={`Workflow run ${run.id}`}>
           <p className="approval-label small">Workflow · waiting for you</p>
           <p>
-            <span className="mono">{run.id}</span>{" "}
+            <strong>{visible(run.workflowName)}</strong>{" "}
             <span className="small muted">
-              workflow {visible(run.workflowName)} · started <Ago at={run.createdAt} />
+              <span className="mono" title={run.id}>{run.id.slice(0, 8)}</span> · started <Ago at={run.createdAt} />
             </span>
           </p>
           <HeldWorkflow id={run.id} decision={workflowDecision} />

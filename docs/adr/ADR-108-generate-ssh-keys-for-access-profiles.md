@@ -55,6 +55,8 @@ Owners only, as for any access profile or secret. Generating a version appends t
 
 This amends ADR-102 §2 for one form: when adding a host and no access profile exists, an owner may create one with a generated key (user name, **Generate**, then the public key and command with **Copy**, then **Test connection**). Editing profiles, uploading keys, rotation and every other secret stay in the CLI. The form shows its CLI command (ADR-102 §3).
 
+Since 2026-12-25 (owner) the form is there also when access profiles exist: picking one and making a new one are in the same place. For a key the person already has, it shows the CLI command that uploads it, and picks the profile when it appears. A private key still never goes through the browser.
+
 ## Consequences
 
 - A generated private key has one home, the server's secret store. It cannot be exported, so moving to another tool means installing another key.
@@ -74,3 +76,4 @@ This amends ADR-102 §2 for one form: when adding a host and no access profile e
 ## Owner decisions
 
 - 2026-12-17: accepted as written, so rotation's first step is the `generateKey` flag on `rotate-credential` (§3), not a route of its own.
+- 2026-12-25: "when add host we not only generate ssh key we also can select existing one"; §5 is wider by one paragraph.

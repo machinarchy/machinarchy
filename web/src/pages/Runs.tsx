@@ -11,6 +11,7 @@ import { Voice } from "../quiet";
 import { hostCounts, runActive, runAsker, runHosts, runLook, runTitle, shortRun } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
+import { AddHostButton } from "./AddHost";
 import { Took } from "../components/Took";
 
 const views: Record<string, { name: string; states: string[] }> = {
@@ -42,7 +43,7 @@ function useRunList(filter: RunFilter, enabled = true) {
 }
 
 export function Runs() {
-  const { openRun, hosts, me } = useShell();
+  const { openRun, hosts, hostsLoaded, me } = useShell();
   const [params, setParams] = useSearchParams();
   const view = Object.hasOwn(views, params.get("view") ?? "") ? params.get("view")! : "all";
   const host = params.get("host") ?? "";
@@ -133,14 +134,23 @@ export function Runs() {
         </Skeleton>
       )}
       {query.data && shown.length === 0 && !filtered && (
-        <EmptyState title="No runs yet">
+        <EmptyState title="No runs yet" pose="wave">
           <Voice>A quiet order. For now.</Voice>
-          <p>Nothing has run yet. Press Run to start a program on your hosts.</p>
+          <p>Here you will see every command, who asked for it, who said yes and what each host answered.</p>
+          <div className="chips">
+            {hostsLoaded && hosts.length === 0 ? (
+              <AddHostButton primary />
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={() => openRun([], { argv: ["uptime"] })}>
+                Run uptime
+              </button>
+            )}
+          </div>
         </EmptyState>
       )}
       {query.data && shown.length === 0 && filtered && <p className="muted">No run matches these filters.</p>}
       {shown.length > 0 && (
-        <table className="card table" aria-label="Runs">
+        <table className="card table runs-table" aria-label="Runs">
           <thead>
             <tr className="label">
               <th>Run</th>
@@ -157,14 +167,15 @@ export function Runs() {
               return (
                 <tr key={run.id} className={run.state === "PendingApproval" ? "needs" : undefined}>
                   <td>
-                    <div className="run-title mono" title={run.title && visible(run.title)}>
-                      {runTitle(run)}
-                    </div>
-                    <div>
-                      <Link className="run-id small mono" to={`/runs/${run.id}`} title={run.id}>
+                    {/* One link for the name and the ID. Only a command is set as code. */}
+                    <Link className="run-link" to={`/runs/${run.id}`}>
+                      <span className={run.title && !run.template ? "run-title mono" : "run-title"} title={run.title && visible(run.title)}>
+                        {runTitle(run)}
+                      </span>{" "}
+                      <span className="run-id small mono muted" title={run.id}>
                         {shortRun(run.id)}
-                      </Link>
-                    </div>
+                      </span>
+                    </Link>
                   </td>
                   <td>
                     <Lamp state={state.lamp} label={state.label} />

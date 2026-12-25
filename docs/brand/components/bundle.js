@@ -77,55 +77,62 @@
   // The banner's emblem is the small logo (ADR-109): the M in its gear ring.
   var EMBLEM_RING = 'M91.26 28.50 L93.25 16.26 L106.75 16.26 L108.74 28.50 L117.61 30.07 L123.66 19.24 L136.35 23.86 L134.03 36.04 L141.84 40.55 L151.23 32.45 L161.57 41.13 L155.22 51.78 L161.01 58.69 L172.61 54.28 L179.36 65.98 L169.75 73.82 L172.83 82.29 L185.24 82.12 L187.58 95.41 L175.87 99.49 L175.87 108.51 L187.58 112.59 L185.24 125.88 L172.83 125.71 L169.75 134.18 L179.36 142.02 L172.61 153.72 L161.01 149.31 L155.22 156.22 L161.57 166.87 L151.23 175.55 L141.84 167.45 L134.03 171.96 L136.35 184.14 L123.66 188.76 L117.61 177.93 L108.74 179.50 L106.75 191.74 L93.25 191.74 L91.26 179.50 L82.39 177.93 L76.34 188.76 L63.65 184.14 L65.97 171.96 L58.16 167.45 L48.77 175.55 L38.43 166.87 L44.78 156.22 L38.99 149.31 L27.39 153.72 L20.64 142.02 L30.25 134.18 L27.17 125.71 L14.76 125.88 L12.42 112.59 L24.13 108.51 L24.13 99.49 L12.42 95.41 L14.76 82.12 L27.17 82.29 L30.25 73.82 L20.64 65.98 L27.39 54.28 L38.99 58.69 L44.78 51.78 L38.43 41.13 L48.77 32.45 L58.16 40.55 L65.97 36.04 L63.65 23.86 L76.34 19.24 L82.39 30.07 Z M160.00 104.00 A60.0 60.0 0 1 0 40.00 104.00 A60.0 60.0 0 1 0 160.00 104.00 Z';
   var EMBLEM_M = 'M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z';
+  // One body and one face for every pose, so he is the same robot everywhere. The
+  // colours are tokens, so he fits both themes; the brand's SVG files keep their own.
+  function box(x, y, w, hh, r, f, more) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" rx="' + r + '" fill="var(--' + f + ')"' + (more || '') + '/>'; }
+  function dot(x, y, r, f, more) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--' + f + ')"' + (more || '') + '/>'; }
+  function ink(d, c, w) { return '<path d="' + d + '" fill="none" stroke="var(--' + c + ')" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>'; }
+  function arm(a, b) { return ink('M' + a + ' L' + b, 'iron', 12); }
+  function hand(x, y) { return dot(x, y, 7.5, 'line-strong'); }
+  var EDGE = ' stroke="var(--line-strong)" stroke-width="2.5"';
+  function lens(w) { return ' stroke="var(--steel)" stroke-width="' + w + '"'; }
   function rivetHead(eyes) {
-    var e = eyes === 'rest'
-      ? '<path d="M56 116 q6 4 12 0 M80 116 q6 4 12 0" fill="none" stroke="#FF8A00" stroke-width="3" stroke-linecap="round"/>'
-      : '<g class="mx-rivet-eyes"><circle cx="62" cy="115" r="6" fill="#FF8A00"/><circle cx="86" cy="115" r="6" fill="#FF8A00"/>' +
-        '<circle cx="64" cy="113" r="1.8" fill="#FFD6A3"/><circle cx="88" cy="113" r="1.8" fill="#FFD6A3"/></g>';
-    return '<line x1="74" y1="82" x2="74" y2="96" stroke="#5A6068" stroke-width="4" stroke-linecap="round"/>' +
-      '<circle class="mx-rivet-tip" cx="74" cy="80" r="5" fill="#FF8A00"/>' +
-      '<rect x="38" y="94" width="72" height="44" rx="18" fill="#3A4048" stroke="#5A6068" stroke-width="2.5"/>' +
-      '<rect x="46" y="104" width="56" height="22" rx="11" fill="#14171C"/>' + e +
-      '<circle cx="102" cy="131" r="2.4" fill="#B5502A"/>';
+    var dx = eyes === 'aside' ? 3 : 0, e = eyes === 'rest' ? ink('M56 116 q6 4 12 0 M80 116 q6 4 12 0', 'ember', 3)
+      : eyes === 'happy' ? ink('M56 117 q6 -8 12 0 M80 117 q6 -8 12 0', 'ember', 3.6)
+      : '<g class="mx-rivet-eyes">' + dot(62 + dx, 115, 6, 'ember') + dot(86 + dx, 115, 6, 'ember') +
+        '<circle class="mx-rivet-shine" cx="' + (64 + dx) + '" cy="113" r="1.8"/><circle class="mx-rivet-shine" cx="' + (88 + dx) + '" cy="113" r="1.8"/></g>';
+    return ink('M74 82 V96', 'line-strong', 4) + dot(74, 80, 5, 'ember', ' class="mx-rivet-tip"') + box(38, 94, 72, 44, 18, 'iron', EDGE) +
+      ink('M93 96.6 q9 1.4 12.6 8.4', 'rust', 3) + box(46, 104, 56, 22, 11, 'on-ember') + e + ink('M68 131 q6 3.4 12 0', 'line-strong', 2.6) +
+      dot(47, 131, 2.3, 'line-strong') + dot(101, 131, 2.4, 'rust');
   }
-  var BODY = '<rect x="44" y="132" width="60" height="62" rx="16" fill="#3A4048"/>' +
-    '<rect x="60" y="148" width="28" height="18" rx="5" fill="#14171C"/>' +
-    '<circle cx="68" cy="157" r="3" fill="#FF8A00"/><circle cx="80" cy="157" r="3" fill="#4CC38A"/>';
-  var LEGS = '<rect x="52" y="192" width="14" height="18" rx="5" fill="#2E343C"/><rect x="82" y="192" width="14" height="18" rx="5" fill="#2E343C"/>';
-  var ARM_L_DOWN = '<rect x="22" y="146" width="26" height="12" rx="6" fill="#3A4048" transform="rotate(30 35 152)"/>';
-  var ARM_L_UP = '<rect x="20" y="128" width="28" height="12" rx="6" fill="#3A4048" transform="rotate(-40 44 134)"/>';
-  var ARM_R_DOWN = '<rect x="100" y="146" width="26" height="12" rx="6" fill="#3A4048" transform="rotate(-30 113 152)"/>';
+  var SHELL = box(44, 132, 60, 62, 16, 'iron', EDGE);
+  var BODY = SHELL + box(60, 148, 28, 18, 5, 'on-ember') + dot(68, 157, 3, 'ember') + dot(80, 157, 3, 'ok') + ink('M50 178 q3 8 13 9.5', 'rust', 3);
+  var LEGS = box(52, 192, 14, 18, 5, 'iron') + box(82, 192, 14, 18, 5, 'iron');
+  var LEFT = arm('46 146', '28 159') + hand(28, 159);
   function flag(cls) {
-    return '<g class="' + cls + '"><path d="M140 30 H188 V112 L164 98 L140 112 Z" fill="#B5502A"/><path d="M140 30 H188 V36 H140 Z" fill="#8E3E20"/>' +
-      '<g transform="translate(164,64) scale(0.1) translate(-100,-104)"><path fill="#9AA0A8" fill-rule="evenodd" d="' + EMBLEM_RING + '"/>' +
-      '<path fill="#FF8A00" stroke="#B5502A" stroke-width="16" stroke-linejoin="round" paint-order="stroke" d="' + EMBLEM_M + '"/></g></g>';
+    return '<g class="' + cls + '"><path d="M140 30 H188 V112 L164 98 L140 112 Z" fill="var(--rust)"/><path d="M140 30 H188 V36 H140 Z" fill="var(--rust-deep)"/>' +
+      '<g transform="translate(164,64) scale(0.1) translate(-100,-104)"><path fill="var(--steel)" fill-rule="evenodd" d="' + EMBLEM_RING + '"/>' +
+      '<path fill="var(--ember)" stroke="var(--rust)" stroke-width="16" stroke-linejoin="round" paint-order="stroke" d="' + EMBLEM_M + '"/></g></g>';
   }
-  var POLE = '<line x1="140" y1="18" x2="140" y2="206" stroke="#6B7178" stroke-width="5" stroke-linecap="round"/><circle cx="140" cy="16" r="5" fill="#FF8A00"/>';
-  var ARM_POLE = '<rect x="104" y="140" width="40" height="12" rx="6" fill="#3A4048"/><circle cx="140" cy="146" r="8" fill="#5A6068"/>';
-  var WRENCH = '<g transform="rotate(-35 128 120)"><rect x="124" y="96" width="9" height="50" rx="3" fill="#8A9098"/>' +
-    '<path d="M118 82 a14 14 0 1 0 22 0 l-5 9 h-12 z" fill="#8A9098"/></g>' +
-    '<rect x="100" y="132" width="30" height="12" rx="6" fill="#3A4048" transform="rotate(-40 104 138)"/><circle cx="124" cy="122" r="7" fill="#5A6068"/>';
-  var WAVE = '<g class="mx-rivet-wave"><rect x="100" y="120" width="30" height="12" rx="6" fill="#3A4048" transform="rotate(-55 104 138)"/><circle cx="122" cy="108" r="7" fill="#5A6068"/></g>';
-  var CRATE = '<rect x="26" y="176" width="96" height="40" rx="3" fill="#6E3A22"/><path d="M26 189 H122 M26 202 H122" stroke="#4D2716" stroke-width="2"/>' +
-    '<circle cx="33" cy="183" r="1.8" fill="#C9A17E"/><circle cx="115" cy="183" r="1.8" fill="#C9A17E"/><circle cx="33" cy="209" r="1.8" fill="#C9A17E"/><circle cx="115" cy="209" r="1.8" fill="#C9A17E"/>';
-  var ZZ = '<g class="mx-rivet-zz" fill="#8A9098" font-family="Chakra Petch, sans-serif" font-weight="600"><text x="118" y="92" font-size="16">z</text><text x="132" y="74" font-size="22">z</text></g>';
+  var POLE = ink('M140 18 V206', 'steel', 5) + dot(140, 16, 5, 'ember');
+  function lamps(x, y) { return box(x, y, 15, 8, 4, 'iron') + dot(x + 4.6, y + 4, 2.1, 'ok') + dot(x + 10.4, y + 4, 2.1, 'ok'); }
+  function unit(y) { return box(36, y, 76, 16, 4, 'on-ember', lens(3)) + lamps(43, y + 4) + ink('M82 ' + (y + 8) + ' h22', 'steel', 2.6); }
 
   var POSES = {
-    banner: function () { return POLE + flag('mx-rivet-flag') + BODY + ARM_POLE + ARM_L_DOWN + LEGS + rivetHead(); },
-    cheer: function () { return '<g transform="translate(0,-14)">' + POLE + flag('mx-rivet-flag mx-rivet-flag-wave') + '</g>' + BODY + '<rect x="104" y="124" width="40" height="12" rx="6" fill="#3A4048" transform="rotate(-20 106 130)"/><circle cx="140" cy="118" r="8" fill="#5A6068"/>' + ARM_L_UP + LEGS + rivetHead(); },
-    wave: function () { return BODY + WAVE + ARM_L_DOWN + LEGS + rivetHead(); },
-    wrench: function () { return BODY + WRENCH + ARM_L_DOWN + LEGS + rivetHead(); },
-    rest: function () { return CRATE + '<g transform="translate(0,-26)">' + BODY + ARM_L_DOWN + ARM_R_DOWN + rivetHead('rest') + '</g>' +
-      '<rect x="52" y="166" width="14" height="16" rx="5" fill="#2E343C"/><rect x="82" y="166" width="14" height="16" rx="5" fill="#2E343C"/>' + ZZ; }
+    wave: function () { return LEGS + LEFT + '<g class="mx-rivet-wave">' + arm('102 142', '126 112') + hand(126, 112) + '</g>' + BODY + rivetHead(); },
+    banner: function () { return POLE + flag('mx-rivet-flag') + LEGS + LEFT + BODY + arm('104 146', '136 146') + hand(140, 146) + rivetHead(); },
+    cheer: function () { return '<g transform="translate(0,-14)">' + POLE + flag('mx-rivet-flag mx-rivet-flag-wave') + '</g>' + LEGS + arm('46 142', '26 120') + hand(26, 120) + BODY + arm('102 142', '136 122') + hand(140, 119) + rivetHead('happy'); },
+    rest: function () { return box(26, 176, 96, 40, 3, 'rust-deep') + '<path d="M26 189 H122 M26 202 H122" stroke="var(--on-ember)" stroke-width="2"/>' +
+      '<g transform="translate(0,-26)">' + LEFT + arm('102 146', '120 159') + hand(120, 159) + BODY + rivetHead('rest') + '</g>' + box(52, 166, 14, 16, 5, 'iron') + box(82, 166, 14, 16, 5, 'iron') +
+      '<g class="mx-rivet-zz" fill="var(--steel)" font-family="Chakra Petch, sans-serif" font-weight="600"><text x="118" y="92" font-size="16">z</text><text x="132" y="74" font-size="22">z</text></g>'; },
+    wrench: function () { return LEGS + LEFT + arm('102 143', '122 128') + BODY + '<g transform="rotate(-35 128 120)" fill="var(--steel)"><rect x="124" y="96" width="9" height="50" rx="3"/><path d="M118 82 a14 14 0 1 0 22 0 l-5 9 h-12 z"/></g>' + hand(124, 124) + rivetHead(); },
+    server: function () { return LEGS + arm('46 148', '32 170') + arm('102 148', '116 170') + SHELL + unit(160) + unit(177) + hand(34, 177) + hand(114, 177) + rivetHead(); },
+    key: function () { return LEGS + LEFT + arm('102 143', '124 128') + BODY + '<g transform="rotate(16 128 120)">' + dot(128, 92, 11, 'on-ember', lens(6)) + ink('M128 105 V142 M128 141 h9 M128 132 h7', 'steel', 6) + '</g>' + hand(126, 126) + rivetHead('aside'); },
+    list: function () { return LEGS + LEFT + arm('102 146', '116 152') + BODY + '<g transform="rotate(7 133 130)">' + box(114, 100, 40, 54, 5, 'on-ember', lens(3.5)) + box(126, 95, 16, 9, 3, 'steel') +
+      ink('M121 114.5 l2.6 2.6 4.6 -5 M121 127.5 l2.6 2.6 4.6 -5', 'ok', 2.8) + ink('M134 115 h12 M134 128 h12 M122 141 h5 M134 141 h8', 'steel', 2.8) + '</g>' + hand(117, 151) + rivetHead('aside'); },
+    clock: function () { return LEGS + LEFT + arm('102 144', '122 140') + BODY + dot(133, 122, 20, 'on-ember', lens(5)) + ink('M133 110 V122 L141 127', 'ember', 3.6) + ink('M133 105.5 v1 M133 137.5 v1 M116.5 122 h1 M148.5 122 h1', 'steel', 2.6) + hand(121, 143) + rivetHead('aside'); },
+    look: function () { return LEGS + LEFT + arm('102 148', '118 150') + BODY + rivetHead() + ink('M104 130 L117 146', 'steel', 7) + dot(90, 115, 18, 'on-ember', lens(5)) + dot(90, 115, 10, 'ember') + '<circle class="mx-rivet-shine" cx="93.5" cy="111.5" r="3"/>' + hand(118, 148); }
   };
-  var POSE_WORDS = { banner: 'Rivet holding the Machinarchy banner', cheer: 'Rivet raising the banner', wave: 'Rivet waving', wrench: 'Rivet holding a wrench', rest: 'Rivet resting on a crate' };
+  var POSE_WORDS = { wave: 'Rivet waving', banner: 'Rivet holding the Machinarchy banner', cheer: 'Rivet raising the banner', rest: 'Rivet resting on a crate', wrench: 'Rivet holding a wrench',
+    server: 'Rivet carrying a server', key: 'Rivet holding a key', list: 'Rivet holding a checklist', clock: 'Rivet holding a clock', look: 'Rivet looking through a magnifier' };
 
   // Each pose is framed tightly, so `size` is the size of the drawing, not of empty space
-  var VIEW = { banner: [10, 4, 186, 212], cheer: [10, -8, 186, 224], wave: [14, 70, 130, 146], wrench: [14, 70, 140, 146], rest: [14, 46, 140, 172] };
+  var VIEW = { wave: [14, 70, 130, 146], banner: [10, 4, 186, 212], cheer: [10, -8, 186, 224], rest: [14, 46, 140, 172], wrench: [14, 70, 140, 146], server: [14, 70, 120, 146],
+    key: [14, 70, 140, 146], list: [14, 70, 148, 146], clock: [14, 70, 146, 146], look: [14, 70, 130, 146] };
   function Rivet(p) {
     var pose = POSES[p.pose] ? p.pose : 'wave', size = Number(p.size) || 120;
     var vb = VIEW[pose];
-    return h('span', { className: cx('mx-rivet', 'mx-rivet-' + pose), role: 'img', 'aria-label': p.label || POSE_WORDS[pose],
+    return h('span', { className: cx('mx-rivet', 'mx-rivet-is-' + pose), role: 'img', 'aria-label': p.label || POSE_WORDS[pose],
       style: { width: size, height: Math.round(size * vb[3] / vb[2]) },
       dangerouslySetInnerHTML: { __html: '<svg viewBox="' + vb.join(' ') + '" width="100%" height="100%" aria-hidden="true">' + POSES[pose]() + '</svg>' } });
   }

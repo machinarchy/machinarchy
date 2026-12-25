@@ -43,7 +43,7 @@ terminal or through the API, and the same rules hold in all three.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/approval-light.png">
-  <img src="docs/brand/screenshots/approval-dark.png" alt="An approval: who asked, the three hosts, the exact command, and the buttons Approve run and Reject">
+  <img src="docs/brand/screenshots/approval-dark.png" alt="An approval: who asked and why, the three hosts in production, the exact command, and the buttons Approve run and Reject">
 </picture>
 
 ## What you can do
@@ -118,9 +118,9 @@ Docker.
 
 ## Five-minute path
 
-**In the browser,** the first page is a guide with three steps: add a host, check
-its key, run `uptime`. The server can make the SSH key for you. More in the
-[web UI guide](docs/user/web-ui.md).
+**In the browser,** the first page is a guide with four steps: add a host, check
+its key, run `uptime`, and invite someone who can say yes. Pick an SSH key that is
+there, or let the server make one. More in the [web UI guide](docs/user/web-ui.md).
 
 **In the terminal,** it takes three commands. [Install the CLI](#install-the-cli)
 first.

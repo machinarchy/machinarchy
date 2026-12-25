@@ -1,23 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { useShell } from "../components/Frame";
 import { Lines, Skeleton } from "../components/Skeleton";
-import { quote } from "../config/format";
+import { useCanRun } from "../run/shared";
 
 export function Templates() {
   const list = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
   const templates = list.data ?? [];
+  const { openTemplate } = useShell();
+  const canRun = useCanRun();
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1 className="title">Templates</h1>
-          <p className="small muted">Saved runs with named parameters. Arguments stay hidden from a Reader.</p>
+          <p className="small muted">Commands your team saved, with the parts a person may fill in. The Run window offers these first.</p>
         </div>
       </header>
-      <p className="small muted">This page reads templates; creating and publishing are done in the CLI.</p>
-      <p className="cli mono">machinarchy templates</p>
+      {templates.length > 0 && <CopyCommand label="New template:" command="machinarchy templates create NAME --file FILE" />}
       {list.error && <Failure title="Couldn't load templates" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
         <Skeleton>
@@ -27,8 +30,9 @@ export function Templates() {
         </Skeleton>
       )}
       {list.data && templates.length === 0 && (
-        <EmptyState title="No templates yet">
-          <p>A template saves a run to start again. Create one in the CLI.</p>
+        <EmptyState title="No templates yet" pose="list">
+          <p>Save a command you run often, and anybody who may run can start it without typing it. The quickest way: save a run that worked.</p>
+          <CopyCommand command="machinarchy templates create NAME --from-run RUN-ID" />
         </EmptyState>
       )}
       {templates.length > 0 && (
@@ -38,7 +42,9 @@ export function Templates() {
               <th>Name</th>
               <th>About</th>
               <th>Revision</th>
-              <th>CLI</th>
+              <th>
+                <span className="sr">Run it</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -47,7 +53,11 @@ export function Templates() {
                 <td className="host-name">{t.name}</td>
                 <td className="small">{t.description}</td>
                 <td className="small mono">r{t.latestRevision}</td>
-                <td className="small mono muted">machinarchy templates show {quote(t.name)}</td>
+                <td className="end">
+                  <button type="button" className="btn btn-sm" disabled={!canRun} aria-label={`Run ${t.name}`} onClick={() => openTemplate(t.id)}>
+                    Run…
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

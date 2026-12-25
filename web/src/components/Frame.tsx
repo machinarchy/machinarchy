@@ -48,6 +48,8 @@ export interface Shell {
   environments: Environment[];
   /** Opens the Run drawer with these host IDs picked, and a command filled in. */
   openRun: (hostIds: string[], command?: StartCommand) => void;
+  /** Opens the Run drawer on this template. */
+  openTemplate: (templateId: string) => void;
   openAddHost: () => void;
   /** Opens the host key check. */
   openTrust: (hostId: string) => void;
@@ -82,7 +84,7 @@ export function Frame({ me }: { me: Me }) {
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
-  const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand } | null>(null);
+  const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand; templateId?: string } | null>(null);
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -190,6 +192,7 @@ export function Frame({ me }: { me: Me }) {
     environment,
     environments: environments.data ?? [],
     openRun: (hostIds, command) => setRun({ hostIds, command }),
+    openTemplate: (templateId) => setRun({ hostIds: [], templateId }),
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
     setOwnTitle,
@@ -224,6 +227,10 @@ export function Frame({ me }: { me: Me }) {
         <Link to="/start" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="guide" size={18} />
           <span>Setup guide</span>
+        </Link>
+        <Link to="/words" className="mx-menu-item" onClick={() => setMenu(null)}>
+          <Icon name="words" size={18} />
+          <span>The words used here</span>
         </Link>
         <Link to="/account/password" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="lock" size={18} />
@@ -341,7 +348,7 @@ export function Frame({ me }: { me: Me }) {
             <Outlet />
           </main>
         </div>
-        {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} onClose={() => setRun(null)} />}
+        {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} templateId={run.templateId} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {phone && drawer && (

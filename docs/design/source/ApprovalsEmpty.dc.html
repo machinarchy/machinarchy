@@ -13,46 +13,51 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,select,button{font:inherit}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.muted{color:var(--ink-muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
-.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
-.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
-.mono{font-family:var(--font-mono)}
-.needs{box-shadow:inset 3px 0 0 var(--attention)}
-.picked{box-shadow:inset 3px 0 0 var(--select)}
-.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
-
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p { margin: 0px; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .voice { font-size: 15px; }
+.app .empty { align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-12) var(--space-6); text-align: center; flex-direction: column; display: flex; }
+.app .empty p { max-width: 460px; }
+.app .rivet { overflow: visible; }
+.app .rivet-tip { animation: 3s ease-in-out 0s infinite normal none running pulse; }
+.app a.mx-btn { text-decoration: none; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
 </style>
 </helmet>
-<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" inbox="0" hint-size="100%,56px"></dc-import>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="production" inbox="0" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="approvals" calm="{{ true }}" rivet="{{ false }}" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="approvals" calm="{{ true }}" rivet="{{ false }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
-<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-<header><h1 class="title" style="margin: 0">Approvals</h1>
-<p class="small muted" style="margin: 4px 0 0"><span class="mx-voice" style="color: var(--ink)">They still ask first.</span> Changes in production wait here for a second person.</p></header>
-<section class="card" style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: 56px var(--space-6) 64px">
-<x-import component-from-global-scope="Machinarchy.Rivet" pose="banner" size="120"></x-import>
-<h2 style="margin: var(--space-3) 0 0; font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600">Nothing waiting</h2>
-<p class="mx-voice" style="margin: 0; font-size: 15px; color: var(--ink)">The machines are behaving.</p>
-<p class="small muted" style="margin: 0; max-width: 440px">When someone asks to change hosts in production, you'll see the exact command here and get a notice. You can't approve your own requests.</p>
-<div style="margin-top: var(--space-3); display: flex; gap: var(--space-2)"><button type="button" class="mx-btn mx-btn-ghost">See what was decided</button></div>
-</section>
-
-
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Approvals</h1>
+<p class="small muted">Runs, rollouts, workflow steps and enforcement that need a second person. Nothing is waiting. Nothing runs until someone says yes.</p></div></header>
+<section class="card empty"><x-import component-from-global-scope="Machinarchy.Rivet" pose="rest" size="120"></x-import>
+<h2 class="heading">Nothing waiting</h2>
+<p class="voice">The machines are behaving.</p>
+<p>When someone asks to change hosts, you'll see the exact command here and say yes or no. Runs, applies, rollouts, workflow runs and enforcement that need a second person show here. You can't approve your own requests.</p></section></div>
 </main>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

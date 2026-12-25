@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798038828-c2e7`, 139 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), 9 for editing a host (106.6), 8 for getting the CLI (130.2), 2 for a host on a phone (112), and 6 for the catalog of ready commands (116). The export before was `1798032754-3f0c` of the same day.
+- **Exported:** 2026-12-25, design version `1798212443-175b`, 164 screens. New are 25: the first visit half way, in the light theme and on a phone, adding a host step by step with a key that is there or a new one, the words used here, seven pages with nothing there yet, and nine for two-factor sign-in (104.3b, 104.6, 104.7). The first visit, adding a host and the empty pages are drawn from the running app now. Commands are the ones today's CLI knows, and Rivet has one face and ten poses. The export before was `1798038828-c2e7` of 2026-12-23.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -29,7 +29,9 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 - **A dashed chip with a CLI command** (`ConfigRevisions`, `AssignmentRO`, `PlansApplies`, `ApplyResult`, `RolloutsList`, `WorkflowsList`, `Templates`, `SchedulesRO`) stands where the app had no button when the screen was drawn. Where the app has a button now (configurations, assignments and plans: 99.4 to 99.6), keep the button.
 - `Rollout`, `Compliance`, `Workflows`, `Groups` and `HostDetail` show some buttons that the app does not have. Use them for layout and words; build a button only when a step in the plan says so.
-- **Add a host has two forms.** The step page (`AddHostSteps`, `AddHostStepsNewKey`, `AddHostStepsAgent`) is for the first host, for the agent, and when no access profile exists yet (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`) is for adding more SSH hosts once a sign-in exists: the Hosts page's "Add host" opens it.
+- **Drawn from the app.** Since 2026-12-25 the screens of the first visit (`FirstRun` and the ones beside it, `Words`), of adding a host, `NotFound` and the empty pages (`RunsEmpty` and the others) are taken from the running app, so they match it. To change one, change the app, then draw it again.
+- **Add a host has two forms.** The page (`AddHostSteps` and the five beside it) is for the first host and for the agent (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`, `AddHostNewKey`) is for more SSH hosts: the Hosts page's "Add host" opens it. In both, a key that is there is picked and a new one is made in the same place.
+- **Two-factor sign-in** (ADR-123): `FactorSetup`, `FactorCodes`, `SignInCode`, `SignInCodeWrong`, `SignInRecovery` and `PhoneSignInCode` are for 104.6; `FactorConfirm` and `FactorNeeded` for 104.7; `OnlyOwner` for 104.3b. The picture to scan, the key and the codes are samples. `Account` and `Members` show where the state is seen.
 - **The frame of every screen is partly ahead of the app.** The app has the one menu and the one-row top bar without tabs (126.3, ADR-113: `SidebarNew` with its four small pictures, `TopBar`), and the environment menu (126.4: `EnvMenu`, without "Add an environment" until 127.4). The search window before anything is typed (126.5) and the phone form (126.6) are built too.
   - `SidebarNew` is one component: `active`, `open`, `collapsed`, `calm`, `server` and `rivet` give every form. `active="fresh"` is a new server with nothing to count.
   - The group of the page is open; without one, Automation is. Settings is the gear in the top bar (`settings` lights it); on its pages the menu lists only them, with a way back. List only pages that exist: until they are built, Workspace and Server instead of the six in the picture.
@@ -51,7 +53,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - `Catalog` and the five around it: 116.5, after the ADR of 116.1. The pictures show all 20 commands of the plan; 116.3 builds 5. `Catalog` is one component, its `view` gives `CatalogMine`, `CatalogAdd` and `TemplatesEmpty` (nothing of your own yet); `PhoneCatalog` and `PhoneCatalogAdd` are the same for a phone. That a built-in command can be run without a copy is a proposal for the ADR.
   - `GetCli` and the seven around it: 130.2. `GetCliPanel` is the window, its `view` gives the others, also two that have no picture (`nocopy`, `noversion`). The links to it on `AccountMenu`, `SignIn` and `SchedulesRO` belong to the same step.
   - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
-  - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
+  - `HostsSelectAll`: 119.9, built 2026-12-25. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
   - `Home`, `HomeCalm`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts.
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
@@ -71,11 +73,6 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Server not reachable | [ServerDown.png](screens/ServerDown.png) | [ServerDown.dc.html](source/ServerDown.dc.html) | 1280×1040 |
 | Sign in | [SignIn.png](screens/SignIn.png) | [SignIn.dc.html](source/SignIn.dc.html) | 1280×1040 |
 | Accept an email invitation | [Invite.png](screens/Invite.png) | [Invite.dc.html](source/Invite.dc.html) | 1280×1040 |
-| Start here | [FirstRun.png](screens/FirstRun.png) | [FirstRun.dc.html](source/FirstRun.dc.html) | 1280×1040 |
-| Add the first host: SSH | [AddHostSteps.png](screens/AddHostSteps.png) | [AddHostSteps.dc.html](source/AddHostSteps.dc.html) | 1280×1040 |
-| Add the first host: a new key | [AddHostStepsNewKey.png](screens/AddHostStepsNewKey.png) | [AddHostStepsNewKey.dc.html](source/AddHostStepsNewKey.dc.html) | 1280×1040 |
-| Add the first host: agent | [AddHostStepsAgent.png](screens/AddHostStepsAgent.png) | [AddHostStepsAgent.dc.html](source/AddHostStepsAgent.dc.html) | 1280×1040 |
-| First check passed | [FirstSuccess.png](screens/FirstSuccess.png) | [FirstSuccess.dc.html](source/FirstSuccess.dc.html) | 1280×1040 |
 | Get the CLI: macOS | [GetCli.png](screens/GetCli.png) | [GetCli.dc.html](source/GetCli.dc.html) | 1280×1040 |
 | Get the CLI, Day shift | [GetCliLight.png](screens/GetCliLight.png) | [GetCliLight.dc.html](source/GetCliLight.dc.html) | 1280×1040 |
 | Linux | [GetCliLinux.png](screens/GetCliLinux.png) | [GetCliLinux.dc.html](source/GetCliLinux.dc.html) | 664×780 |
@@ -84,6 +81,19 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | A development server has no release | [GetCliDev.png](screens/GetCliDev.png) | [GetCliDev.dc.html](source/GetCliDev.dc.html) | 664×556 |
 | On a phone: open it on a computer | [PhoneGetCli.png](screens/PhoneGetCli.png) | [PhoneGetCli.dc.html](source/PhoneGetCli.dc.html) | 390×844 |
 | The window | [GetCliPanel.png](screens/GetCliPanel.png) | [GetCliPanel.dc.html](source/GetCliPanel.dc.html) | 600×716 |
+| Welcome | [FirstRun.png](screens/FirstRun.png) | [FirstRun.dc.html](source/FirstRun.dc.html) | 1280×1040 |
+| Half way | [FirstRunGoing.png](screens/FirstRunGoing.png) | [FirstRunGoing.dc.html](source/FirstRunGoing.dc.html) | 1280×1040 |
+| The first check passed | [FirstSuccess.png](screens/FirstSuccess.png) | [FirstSuccess.dc.html](source/FirstSuccess.dc.html) | 1280×1083 |
+| Welcome, Day shift | [FirstRunLight.png](screens/FirstRunLight.png) | [FirstRunLight.dc.html](source/FirstRunLight.dc.html) | 1280×1040 |
+| The words used here | [Words.png](screens/Words.png) | [Words.dc.html](source/Words.dc.html) | 1280×1369 |
+| On a phone, the whole page | [PhoneStart.png](screens/PhoneStart.png) | [PhoneStart.dc.html](source/PhoneStart.dc.html) | 390×1345 |
+| No key yet: Machinarchy makes one | [AddHostStepsNewKey.png](screens/AddHostStepsNewKey.png) | [AddHostStepsNewKey.dc.html](source/AddHostStepsNewKey.dc.html) | 1280×1040 |
+| Or a key you already have | [AddHostKeyOwn.png](screens/AddHostKeyOwn.png) | [AddHostKeyOwn.dc.html](source/AddHostKeyOwn.dc.html) | 1280×1040 |
+| The key is made: put it on the machine | [AddHostKeyMade.png](screens/AddHostKeyMade.png) | [AddHostKeyMade.dc.html](source/AddHostKeyMade.dc.html) | 1280×1040 |
+| A key is picked: ready to add | [AddHostSteps.png](screens/AddHostSteps.png) | [AddHostSteps.dc.html](source/AddHostSteps.dc.html) | 1280×1040 |
+| Added: compare its own key once | [AddHostCheck.png](screens/AddHostCheck.png) | [AddHostCheck.dc.html](source/AddHostCheck.dc.html) | 1280×1040 |
+| With an agent | [AddHostStepsAgent.png](screens/AddHostStepsAgent.png) | [AddHostStepsAgent.dc.html](source/AddHostStepsAgent.dc.html) | 1280×1040 |
+| On a phone, the whole page | [PhoneAddHost.png](screens/PhoneAddHost.png) | [PhoneAddHost.dc.html](source/PhoneAddHost.dc.html) | 390×1858 |
 
 ### Hosts
 
@@ -92,11 +102,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Hosts | [Main.png](screens/Main.png) | [Main.dc.html](source/Main.dc.html) | 1280×1040 |
 | Hosts, Day shift | [MainLight.png](screens/MainLight.png) | [MainLight.dc.html](source/MainLight.dc.html) | 1280×1040 |
 | Hosts, sidebar collapsed | [MainCollapsed.png](screens/MainCollapsed.png) | [MainCollapsed.dc.html](source/MainCollapsed.dc.html) | 1280×1040 |
-| Hosts, all selected (planned) | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
-| Add another host | [AddHost.png](screens/AddHost.png) | [AddHost.dc.html](source/AddHost.dc.html) | 1280×1040 |
-| Check a host key | [TrustKey.png](screens/TrustKey.png) | [TrustKey.dc.html](source/TrustKey.dc.html) | 1280×1040 |
-| A host (planned) | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
-| A host that needs help (planned) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
+| Hosts, all selected | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
 | Hosts, loading | [HostsLoading.png](screens/HostsLoading.png) | [HostsLoading.dc.html](source/HostsLoading.dc.html) | 1280×1040 |
 | Hosts, none yet | [HostsEmpty.png](screens/HostsEmpty.png) | [HostsEmpty.dc.html](source/HostsEmpty.dc.html) | 1280×1040 |
 | Hosts, the filter matches nothing | [HostsNoMatch.png](screens/HostsNoMatch.png) | [HostsNoMatch.dc.html](source/HostsNoMatch.dc.html) | 1280×1040 |
@@ -111,6 +117,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | A host with an agent | [HostEditAgent.png](screens/HostEditAgent.png) | [HostEditAgent.dc.html](source/HostEditAgent.dc.html) | 624×520 |
 | On a phone | [HostEditPhone.png](screens/HostEditPhone.png) | [HostEditPhone.dc.html](source/HostEditPhone.dc.html) | 390×844 |
 | The window | [HostEditPanel.png](screens/HostEditPanel.png) | [HostEditPanel.dc.html](source/HostEditPanel.dc.html) | 560×530 |
+| Add another host, with a key that is there | [AddHost.png](screens/AddHost.png) | [AddHost.dc.html](source/AddHost.dc.html) | 1280×1040 |
+| A new key, from the same window | [AddHostNewKey.png](screens/AddHostNewKey.png) | [AddHostNewKey.dc.html](source/AddHostNewKey.dc.html) | 1280×1040 |
+| Check a host key | [TrustKey.png](screens/TrustKey.png) | [TrustKey.dc.html](source/TrustKey.dc.html) | 1280×1040 |
+| A host (planned) | [HostDetail.png](screens/HostDetail.png) | [HostDetail.dc.html](source/HostDetail.dc.html) | 1280×1040 |
+| A host that needs help (planned) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
 
 ### Run window (planned)
 
@@ -161,12 +172,15 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | A workflow run | [Workflows.png](screens/Workflows.png) | [Workflows.dc.html](source/Workflows.dc.html) | 1280×1040 |
 | Schedules | [SchedulesRO.png](screens/SchedulesRO.png) | [SchedulesRO.dc.html](source/SchedulesRO.dc.html) | 1280×1040 |
 | Groups and relationships | [Groups.png](screens/Groups.png) | [Groups.dc.html](source/Groups.dc.html) | 1280×1040 |
-| Catalog: built-in (planned) | [Catalog.png](screens/Catalog.png) | [Catalog.dc.html](source/Catalog.dc.html) | 1280×1840 |
-| Catalog: copy one and edit it (planned) | [CatalogAdd.png](screens/CatalogAdd.png) | [CatalogAdd.dc.html](source/CatalogAdd.dc.html) | 1280×1840 |
-| Catalog: mine (planned) | [CatalogMine.png](screens/CatalogMine.png) | [CatalogMine.dc.html](source/CatalogMine.dc.html) | 1280×1040 |
-| Catalog: mine, nothing yet (planned) | [TemplatesEmpty.png](screens/TemplatesEmpty.png) | [TemplatesEmpty.dc.html](source/TemplatesEmpty.dc.html) | 1280×1040 |
-| Catalog on a phone (planned) | [PhoneCatalog.png](screens/PhoneCatalog.png) | [PhoneCatalog.dc.html](source/PhoneCatalog.dc.html) | 390×844 |
-| Catalog on a phone, copy and edit (planned) | [PhoneCatalogAdd.png](screens/PhoneCatalogAdd.png) | [PhoneCatalogAdd.dc.html](source/PhoneCatalogAdd.dc.html) | 390×844 |
+| Built-in | [Catalog.png](screens/Catalog.png) | [Catalog.dc.html](source/Catalog.dc.html) | 1280×1840 |
+| Copy one and edit it | [CatalogAdd.png](screens/CatalogAdd.png) | [CatalogAdd.dc.html](source/CatalogAdd.dc.html) | 1280×1840 |
+| Mine | [CatalogMine.png](screens/CatalogMine.png) | [CatalogMine.dc.html](source/CatalogMine.dc.html) | 1280×1040 |
+| Mine, nothing yet | [TemplatesEmpty.png](screens/TemplatesEmpty.png) | [TemplatesEmpty.dc.html](source/TemplatesEmpty.dc.html) | 1280×1040 |
+| On a phone | [PhoneCatalog.png](screens/PhoneCatalog.png) | [PhoneCatalog.dc.html](source/PhoneCatalog.dc.html) | 390×844 |
+| On a phone, copy and edit | [PhoneCatalogAdd.png](screens/PhoneCatalogAdd.png) | [PhoneCatalogAdd.dc.html](source/PhoneCatalogAdd.dc.html) | 390×844 |
+| Workflows, nothing yet | [WorkflowsEmpty.png](screens/WorkflowsEmpty.png) | [WorkflowsEmpty.dc.html](source/WorkflowsEmpty.dc.html) | 1280×1040 |
+| Schedules, nothing yet | [SchedulesEmpty.png](screens/SchedulesEmpty.png) | [SchedulesEmpty.dc.html](source/SchedulesEmpty.dc.html) | 1280×1040 |
+| Groups, nothing yet | [GroupsEmpty.png](screens/GroupsEmpty.png) | [GroupsEmpty.dc.html](source/GroupsEmpty.dc.html) | 1280×1040 |
 
 ### Configuration
 
@@ -183,6 +197,10 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Rollouts | [RolloutsList.png](screens/RolloutsList.png) | [RolloutsList.dc.html](source/RolloutsList.dc.html) | 1280×1040 |
 | A rollout in batches | [Rollout.png](screens/Rollout.png) | [Rollout.dc.html](source/Rollout.dc.html) | 1280×1040 |
 | Policies and compliance | [Compliance.png](screens/Compliance.png) | [Compliance.dc.html](source/Compliance.dc.html) | 1280×1040 |
+| Assignments, nothing yet | [AssignmentsEmpty.png](screens/AssignmentsEmpty.png) | [AssignmentsEmpty.dc.html](source/AssignmentsEmpty.dc.html) | 1280×1040 |
+| Plans, nothing yet | [PlansEmpty.png](screens/PlansEmpty.png) | [PlansEmpty.dc.html](source/PlansEmpty.dc.html) | 1280×1040 |
+| Rollouts, nothing yet | [RolloutsEmpty.png](screens/RolloutsEmpty.png) | [RolloutsEmpty.dc.html](source/RolloutsEmpty.dc.html) | 1280×1040 |
+| Policies, nothing yet | [PoliciesEmpty.png](screens/PoliciesEmpty.png) | [PoliciesEmpty.dc.html](source/PoliciesEmpty.dc.html) | 1280×1040 |
 
 ### Environments (planned)
 
@@ -211,6 +229,15 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Server | [Settings.png](screens/Settings.png) | [Settings.dc.html](source/Settings.dc.html) | 1280×1040 |
 | Agents | [Agents.png](screens/Agents.png) | [Agents.dc.html](source/Agents.dc.html) | 1280×1040 |
 | Your account | [Account.png](screens/Account.png) | [Account.dc.html](source/Account.dc.html) | 1280×1040 |
+| Set it up | [FactorSetup.png](screens/FactorSetup.png) | [FactorSetup.dc.html](source/FactorSetup.dc.html) | 1280×1040 |
+| The recovery codes, shown once | [FactorCodes.png](screens/FactorCodes.png) | [FactorCodes.dc.html](source/FactorCodes.dc.html) | 1280×1040 |
+| Signing in asks for the code | [SignInCode.png](screens/SignInCode.png) | [SignInCode.dc.html](source/SignInCode.dc.html) | 1280×1040 |
+| A wrong code | [SignInCodeWrong.png](screens/SignInCodeWrong.png) | [SignInCodeWrong.dc.html](source/SignInCodeWrong.dc.html) | 1280×1040 |
+| Without the phone | [SignInRecovery.png](screens/SignInRecovery.png) | [SignInRecovery.dc.html](source/SignInRecovery.dc.html) | 1280×1040 |
+| On a phone | [PhoneSignInCode.png](screens/PhoneSignInCode.png) | [PhoneSignInCode.dc.html](source/PhoneSignInCode.dc.html) | 390×844 |
+| Allowing more asks for a fresh code | [FactorConfirm.png](screens/FactorConfirm.png) | [FactorConfirm.dc.html](source/FactorConfirm.dc.html) | 1280×1040 |
+| Not set up yet | [FactorNeeded.png](screens/FactorNeeded.png) | [FactorNeeded.dc.html](source/FactorNeeded.dc.html) | 1280×1040 |
+| The only owner confirms | [OnlyOwner.png](screens/OnlyOwner.png) | [OnlyOwner.dc.html](source/OnlyOwner.dc.html) | 1280×1040 |
 
 ### Home (planned)
 

@@ -12,6 +12,7 @@ import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
 import { compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
+import { EnvironmentName } from "../components/Where";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
@@ -101,7 +102,7 @@ function matches(host: Host, filter: string): boolean {
 }
 
 export function Hosts() {
-  const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
+  const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, environments, openRun } = useShell();
   const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -132,6 +133,17 @@ export function Hosts() {
   // The first run that succeeds is marked once, until the guide is put away.
   const runs = useRuns(guide === "on" && hosts.length > 0);
   const first = guide === "on" ? firstSuccess(runs.data) : undefined;
+
+  // With every environment on one list, each host says which one it is in.
+  const mixed = !environment && environments.length > 1;
+  const pickedHere = shown.filter((h) => picked.has(h.metadata.id)).length;
+  const toggleShown = () =>
+    setPicked((before) => {
+      const after = new Set(before);
+      for (const h of shown) if (pickedHere === shown.length) after.delete(h.metadata.id);
+        else after.add(h.metadata.id);
+      return after;
+    });
 
   const where = environment ? ` in ${environment.name}` : "";
   const none = loaded && hosts.length === 0;
@@ -190,8 +202,9 @@ export function Hosts() {
       {selected.length > 0 && (
         <div className="selection" role="toolbar" aria-label="Selected hosts">
           <strong>{selected.length} selected</strong>
-          <span className="mono small muted">{selected.map((h) => h.metadata.name).join(", ")}</span>
-          <span className="grow" />
+          <span className="mono small muted" title={selected.map((h) => h.metadata.name).join(", ")}>
+            {selected.map((h) => h.metadata.name).join(", ")}
+          </span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>
             Clear
           </button>
@@ -220,7 +233,7 @@ export function Hosts() {
       )}
 
       {none && (
-        <EmptyState title="No hosts yet">
+        <EmptyState title="No hosts yet" pose="server">
           <Voice>The workshop is ready. It needs machines.</Voice>
           <p className="small muted">
             Add a machine Machinarchy can reach over SSH, or install the agent on one behind a firewall. Nothing is installed or changed
@@ -244,7 +257,16 @@ export function Hosts() {
           <thead>
             <tr className="label">
               <th className="pick">
-                <span className="sr">Select</span>
+                <input
+                  type="checkbox"
+                  aria-label={`Select all ${shown.length}`}
+                  disabled={shown.length === 0}
+                  checked={shown.length > 0 && pickedHere === shown.length}
+                  ref={(box) => {
+                    if (box) box.indeterminate = pickedHere > 0 && pickedHere < shown.length;
+                  }}
+                  onChange={toggleShown}
+                />
               </th>
               <th>Host</th>
               <th>Via</th>
@@ -256,6 +278,8 @@ export function Hosts() {
             {shown.map((host) => {
               const state = hostState(host);
               const id = host.metadata.id;
+              const at = mixed ? environments.find((e) => e.id === host.metadata.environmentId) : undefined;
+              const labels = labelText(host);
               const classes = [state.needsYou ? "needs" : "", picked.has(id) ? "selected" : ""].join(" ").trim();
               return (
                 <tr key={id} className={classes}>
@@ -271,7 +295,11 @@ export function Hosts() {
                     <Link className="host-name mono" to={`/hosts/${id}`}>
                       {host.metadata.name}
                     </Link>
-                    <div className="small muted">{labelText(host)}</div>
+                    <div className="small muted">
+                      {at && <EnvironmentName environment={at} />}
+                      {at && labels && " · "}
+                      {labels}
+                    </div>
                   </td>
                   <td>
                     <span className="tag">{via(host)}</span>

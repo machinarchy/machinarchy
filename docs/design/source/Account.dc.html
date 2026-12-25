@@ -54,6 +54,13 @@ input{font:inherit}
 </section>
 </div>
 
+<section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
+<div style="flex: 999 1 380px"><h2 class="heading" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 12px">Two-factor sign-in <x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="On"></x-import></h2><span class="small" style="color: var(--ink-muted)">Asks for a code from your phone. 9 of 10 recovery codes are left. (Planned)</span></div>
+<a href="FactorSetup.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">Use another phone</a>
+<a href="FactorCodes.dc.html" class="mx-btn mx-btn-sm" style="text-decoration: none">New recovery codes</a>
+<button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Turn it off</button>
+</section>
+
 <section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
 <div style="display: flex; align-items: center; gap: var(--space-3)">
 <div style="flex-grow: 1"><h2 class="heading" style="margin: 0; font-size: 16px">Your API tokens</h2><span class="small" style="color: var(--ink-muted)">For scripts, CI and AI assistants. A token can do at most what you can.</span></div>

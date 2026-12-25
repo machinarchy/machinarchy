@@ -68,7 +68,8 @@ test("templates list names and the CLI command", async () => {
 test("schedules show the timetable and last firing", async () => {
   mount("/schedules");
   expect(await screen.findByText("nightly")).toBeTruthy();
-  expect(screen.getByText("0 3 * * * UTC")).toBeTruthy();
+  expect(screen.getByText("Every day at 03:00 UTC")).toBeTruthy();
+  expect(screen.getByText("0 3 * * *")).toBeTruthy();
   expect(screen.getByText(/fired/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /enable|disable|delete/i })).toBeNull();
   expect(writes()).toEqual([]);

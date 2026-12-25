@@ -14,12 +14,13 @@ The logo is "Ordered anarchy" ([ADR-109](../../adr/ADR-109-logo-ordered-anarchy.
 - `machinarchy-lockup-on-dark.svg`: the full mark plus the MACHINARCHY wordmark in Chakra Petch, with #E9E6E1 text. Use in headers and banners on dark grounds.
 - `machinarchy-lockup-on-light.svg`: the same lockup with #1B1E23 text and the darker ring, for light grounds.
 
-The lockups set the wordmark as text in Chakra Petch; outline it before print.
+The lockups hold the wordmark as shapes, so they need no font.
 
 ## Mascot: Rivet
 
-- `rivet-head.svg`: Rivet's head, with iron body (#3A4048), ember lamp eyes and one rust bolt. Use it for the CLI banner art, empty states and stickers.
-- `rivet-with-banner.svg`: Rivet standing and carrying the rust banner with the logo's sign. This is the hero illustration for the README header and release posts. Place it on `ground` (dark).
+- `rivet-head.svg`: Rivet's head, with iron body (#3A4048), ember lamp eyes, a small smile, a bolt on each cheek (the right one is rust) and a rust patch. This is his face in every drawing. Use it for the CLI banner art, empty states and stickers.
+- `rivet-with-banner.svg`: Rivet standing and carrying the rust banner with the logo's sign. This is the hero illustration for the README header and release posts. It works on light and dark grounds.
+- `rivet-poses.svg`: the ten poses with their names, on no ground. In the product he is the `Rivet` component.
 
 Rivet never appears next to real failures, in tables or in dialogs.
 
