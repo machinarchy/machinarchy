@@ -89,10 +89,10 @@ test("the list narrows to a state with chips and opens the Run panel", async () 
   await screen.findByRole("table", { name: "Runs" });
   expect(screen.getByRole("button", { name: "Waiting 1" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Failed 1" }));
-  expect(await screen.findByRole("link", { name: "op-3" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "op-1" })).toBeNull();
+  expect(await screen.findByRole("link", { name: /op-3$/ })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /op-1$/ })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Waiting 1" }));
-  expect((await screen.findByRole("link", { name: "op-2" })).closest("tr")).toHaveClass("needs");
+  expect((await screen.findByRole("link", { name: /op-2$/ })).closest("tr")).toHaveClass("needs");
   await userEvent.click(screen.getByRole("button", { name: "Run on hosts" }));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });
@@ -102,10 +102,10 @@ test("the list shows each run's hosts, reads older runs and opens one", async ()
   const table = await screen.findByRole("table", { name: "Runs" });
   expect(table).toHaveTextContent("1 running · 1 failed");
   await userEvent.click(screen.getByRole("button", { name: "Show older runs" }));
-  expect(await screen.findByRole("link", { name: "op-0" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /op-0$/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show older runs" })).toBeNull();
 
-  await userEvent.click(screen.getByRole("link", { name: "op-1" }));
+  await userEvent.click(screen.getByRole("link", { name: /op-1$/ }));
   expect(await screen.findByRole("region", { name: "web-01" })).toBeInTheDocument();
 });
 
@@ -121,11 +121,15 @@ test("a run page keeps each host's state and output apart, live", async () => {
   stream().emit("done");
 
   expect(screen.getByText("Partly failed")).toBeInTheDocument();
+  // The failed host opened by itself; the other one is one press away.
+  expect(host("db-01").getByLabelText("Errors from db-01")).toHaveTextContent("uptime: not found");
+  expect(host("db-01").getByText("Failed · exit 127")).toBeInTheDocument();
+  expect(host("db-01").getByText("Part of the output was not kept.")).toBeInTheDocument();
+  expect(screen.queryByText("up 3 days")).toBeNull();
+  await userEvent.click(host("Hosts in this run").getByRole("button", { name: /^web-01/ }));
   expect(host("web-01").getByLabelText("Output from web-01")).toHaveTextContent("up 3 days");
   expect(host("web-01").getByText("Done")).toBeInTheDocument();
-  expect(host("db-01").getByLabelText("Errors from db-01")).toHaveTextContent("uptime: not found");
-  expect(host("db-01").getByText("Failed")).toBeInTheDocument();
-  expect(host("db-01").getByText("Part of the output was not kept.")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "db-01" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
 });
 
@@ -190,7 +194,7 @@ test("retrying runs the failed and timed-out hosts again and links the two runs"
   expect(posted).not.toContain("/api/v1/managed/operations");
 
   await userEvent.click(dialog.getByRole("button", { name: "Run on 2 hosts" }));
-  expect(await screen.findByRole("link", { name: "op-1" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /op-1$/ })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(bodies.at(-1)).toEqual({
     targets: { include: ["2", "3"] },
@@ -205,7 +209,7 @@ test("a retried run links its retries", async () => {
   finished();
   replies["/api/v1/managed/operations?limit=100&retryOf=op-1"] = { items: [summary("op-2", "Queued", {})] };
   mount("/runs/op-1");
-  expect(await screen.findByRole("link", { name: "op-2" })).toHaveAttribute("href", "/runs/op-2");
+  expect(await screen.findByRole("link", { name: /op-2$/ })).toHaveAttribute("href", "/runs/op-2");
 });
 
 test("a reader is told who can retry", async () => {
@@ -222,16 +226,18 @@ test("a finished run shows the command, a result bar, what failed and Run again"
   expect(await screen.findByRole("heading", { name: "Run uptime" })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Runs / op-1");
   expect(screen.getByRole("img", { name: "1 of 6 hosts done, 4 failed" })).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "What failed" })).toHaveTextContent("db-01 failed, exit 1. 3 more hosts did not finish either.");
+  // It opens on the first host that failed.
+  expect(host("db-01").getByText("Failed · exit 1")).toBeInTheDocument();
+  expect(screen.getByText(/^No shell, up to 60 s on each host · 2 hosts at a time/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Copy CLI" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Run again" }));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });
 
-test("a run that is still going has no failure banner or Run again", async () => {
+test("a run that is still going has no Retry or Run again", async () => {
   mount("/runs/op-1");
   await screen.findByRole("region", { name: "web-01" });
-  expect(screen.queryByRole("region", { name: "What failed" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
 });
 

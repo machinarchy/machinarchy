@@ -54,7 +54,3 @@ export function rolloutLook(state: string | undefined, released?: number): { lam
   }
   return { lamp: "idle", label: state ?? "Unknown" };
 }
-
-// Who asked: the server names a user by number only.
-export const whoIs = (actor?: { userId?: number; apiTokenId?: number }) =>
-  actor?.userId ? `user ${actor.userId}` : actor?.apiTokenId ? `token ${actor.apiTokenId}` : "unknown";

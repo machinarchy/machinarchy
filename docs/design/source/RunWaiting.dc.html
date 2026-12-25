@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Run waiting for approval</title>
+<title>A run waiting for approval</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -13,61 +13,120 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,select,button{font:inherit}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.muted{color:var(--ink-muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
-.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
-.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
-.mono{font-family:var(--font-mono)}
-.needs{box-shadow:inset 3px 0 0 var(--attention)}
-.picked{box-shadow:inset 3px 0 0 var(--select)}
-.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
-
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono, .app pre { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .note { padding: var(--space-3) var(--space-4); }
+.app .needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .nowrap { white-space: nowrap; }
+.app .ink { color: var(--ink); }
+.app strong.ink { font-weight: 600; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .lamp-idle .eye { background: var(--steel); }
+.app .command { gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); flex-wrap: wrap; font-size: 12px; line-height: 20px; display: flex; }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .page-head .actions { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .results { gap: var(--space-4); grid-template-columns: 250px minmax(0px, 1fr); align-items: start; display: grid; }
+.app .results-list { max-height: calc(-88px + 100vh); position: sticky; top: 72px; overflow: auto; }
+.app .results-list > header { z-index: 1; background: var(--surface); justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); display: flex; position: sticky; top: 0px; }
+.app .results-list h2, .app .answer h2 { margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .results-list ul { margin: 0px; padding: 0px; list-style: none; }
+.app .result-row { width: 100%; padding: 10px var(--space-3); border-right: 0px; border-bottom: 0px; border-left: 0px; border-image: none; border-top: 1px solid var(--line); color: var(--ink); text-align: left; cursor: pointer; background: 0px 0px; flex-direction: column; align-items: flex-start; gap: 2px; display: flex; }
+.app .result-row:hover { background: var(--surface-raised); }
+.app .result-row:focus-visible { outline-offset: -2px; }
+.app .result-row[aria-current="true"] { background: var(--select-soft); box-shadow: inset 3px 0 0 var(--select); }
+.app .result-row strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
+.app .answer { scroll-margin-top: 72px; }
+.app .answer h2 a { color: var(--ink); text-decoration: none; }
+.app .answer h2 a:hover { text-decoration: underline; }
+.app .answer h2.mono { font-weight: 500; }
+.app .result-bar { gap: 2px; height: 4px; display: flex; }
+.app .result-bar .seg { background: var(--line-strong); border-radius: 2px; flex: 1 1 0%; }
+.app .target { overflow: hidden; }
+.app .target header { gap: var(--space-3); padding: var(--space-2) var(--space-3); flex-wrap: wrap; align-items: center; display: flex; }
+.app .target > p { padding: var(--space-2) var(--space-3); }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .approval { gap: var(--space-3); flex-direction: column; display: flex; }
+.app .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; margin: 0px; font-size: 12px; line-height: 18px; display: block; overflow: auto; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .approval .mono { overflow-wrap: anywhere; }
+.app .environment { white-space: nowrap; }
+.app .environment > svg { vertical-align: -1px; margin-right: 3px; display: inline; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
 </style>
 </helmet>
-<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
 <dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="runs" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="runs" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
-<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-<header style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4)">
-<div style="flex-grow: 1; min-width: 0">
-<div class="small muted"><a href="Runs.dc.html">Runs</a> / <span class="mono">r-4k2q7c1m</span></div>
-<h1 class="title" style="margin: 4px 0 0">Restart nginx on role=web</h1>
-<div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Waiting for approval"></x-import><span class="small muted">you asked 4 min ago · template Restart a service r3</span></div>
-</div>
-<div style="display: flex; gap: var(--space-2); align-items: center"><button type="button" class="mx-btn mx-btn-link mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy CLI</button><button type="button" class="mx-btn">Cancel request</button></div>
-</header>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 3px 0 0 var(--attention)">
-<div style="flex: 1 1 360px"><b>Waiting for another person to approve this run.</b> <span class="muted">Production needs a second owner. You started it, so you can't approve it yourself. Nothing has run.</span></div>
-<span class="small muted">Expires in 56 min</span>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start">
-<div style="flex: 1 1 380px; display: flex; flex-direction: column; gap: var(--space-4)">
-<section class="card" style="overflow: hidden"><div style="padding: 8px var(--space-3); font-size: 13px; font-weight: 600">3 hosts</div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; width: 96px">web-01</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not started"></x-import><span class="small muted" style="margin-left: auto"></span></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; width: 96px">web-02</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not started"></x-import><span class="small muted" style="margin-left: auto"></span></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-3); border-top: 1px solid var(--line)"><span class="mono" style="font-size: 13px; width: 96px">web-03</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not started"></x-import><span class="small muted" style="margin-left: auto"></span></div></section>
-<p class="small muted" style="margin: 0">Output appears here once someone approves.</p>
-</div>
-<aside class="card" style="flex: 0 1 300px; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
-<h2 style="margin: 0; font-size: 14px; font-weight: 600">What will run</h2>
-<code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">exec /usr/bin/systemctl <span style="color: var(--accent-text)">restart nginx.service</span></code>
-<div class="small muted">shell off · one host at a time · stop after the first failure · 30 s timeout</div>
-<div class="small" style="border-top: 1px solid var(--line); padding-top: var(--space-3)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Asked by you"></x-import><div class="muted" style="margin-left: 24px">01:12 · notified anna and taras</div></div>
-</aside>
-</div>
-<span class="small muted">Sample data</span>
-
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Runs.dc.html">Runs</a> / <span class="mono" title="570bd92c-1681-4483-bc27-89f3b472e337">r-570bd92c</span></nav>
+<h1 class="title">Run systemctl restart nginx</h1>
+<header class="page-head">
+<div><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Waiting for approval</span>
+<p class="small muted">2 waiting to start · asked <time class="ago" datetime="2026-12-25T16:23:31.696573344Z" title="Dec 25, 2026, 6:23:31 PM GMT+2">16 min ago<span class="sr">, Dec 25, 2026, 6:23:31 PM GMT+2</span></time></p></div>
+<div class="actions"><button type="button" class="mx-btn mx-btn-ghost">Copy CLI</button><button type="button" class="mx-btn">Cancel run</button></div></header>
+<div class="result-bar" role="img" aria-label="0 of 2 hosts done, 0 failed"><span class="seg"></span><span class="seg"></span></div>
+<section class="card needs note approval" aria-label="Approval">
+<p>Waiting for another person to approve this run.</p>
+<p class="small muted">Asked by olena · <strong class="ink">2 hosts<span> in <span class="environment"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production<span class="sr"> (protected)</span></span></span></strong>: <span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-02</span></span></p>
+<p>Reason: New TLS certificate</p><pre class="command" aria-label="What would run">systemctl restart nginx</pre>
+<p class="small muted">Up to 60 s on each host</p>
+<div class="chips"><button type="button" class="mx-btn mx-btn-primary">Approve run</button><button type="button" class="mx-btn">Reject</button><span class="small muted" title="12/25/2026, 7:23:31 PM">Cancelled in 43 min if nobody decides.</span></div>
+<details class="in-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-570bd92c --approve</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-570bd92c --reject</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div></details></section>
+<div class="results">
+<section class="card results-list" aria-label="Hosts in this run">
+<header>
+<h2>2 hosts</h2></header>
+<ul>
+<li><button type="button" class="result-row" aria-current="true"><strong class="mono">web-01</strong><span class="lamp lamp-idle"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Waiting to start</span></button></li>
+<li><button type="button" class="result-row"><strong class="mono">web-02</strong><span class="lamp lamp-idle"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Waiting to start</span></button></li></ul></section>
+<section class="card target answer" aria-label="web-01">
+<header>
+<h2 class="mono"><a href="HostDetail.dc.html">web-01</a></h2><span class="lamp lamp-idle"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Waiting to start</span></header>
+<p class="small muted">Nothing has run yet. It starts when the run is approved.</p></section></div></div>
 </main>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

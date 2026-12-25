@@ -96,49 +96,53 @@
    "page": "start"
   },
   "FirstRun.dc.html": {
-   "w": 1280,
-   "h": 1040,
-   "page": "start",
    "x": 0,
    "y": 1560,
-   "title": "Start here"
-  },
-  "AddHostSteps.dc.html": {
-   "x": 1360,
-   "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "Add the first host: SSH",
+   "title": "Welcome",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "AddHostSteps.dc.html": {
+   "x": 4080,
+   "y": 3460,
+   "w": 1280,
+   "h": 1040,
+   "title": "A key is picked: ready to add",
    "expand": "fill",
    "is_interactive": true,
    "page": "start"
   },
   "AddHostStepsNewKey.dc.html": {
-   "x": 2720,
-   "y": 1560,
+   "x": 0,
+   "y": 3460,
    "w": 1280,
    "h": 1040,
-   "title": "Add the first host: a new key",
+   "title": "No key yet: Machinarchy makes one",
    "expand": "fill",
    "is_interactive": true,
    "page": "start"
   },
   "AddHostStepsAgent.dc.html": {
-   "x": 4080,
-   "y": 1560,
+   "x": 6800,
+   "y": 3460,
    "w": 1280,
    "h": 1040,
-   "title": "Add the first host: agent",
+   "title": "With an agent",
    "expand": "fill",
    "is_interactive": true,
    "page": "start"
   },
   "FirstSuccess.dc.html": {
-   "x": 5440,
+   "x": 2720,
    "y": 1560,
    "w": 1280,
-   "h": 1040,
-   "title": "First check passed",
+   "h": 1083,
+   "title": "The first check passed",
+   "expand": "fill",
+   "is_interactive": true,
    "page": "start"
   },
   "Main.dc.html": {
@@ -172,7 +176,7 @@
    "y": 0,
    "w": 1280,
    "h": 1080,
-   "title": "Hosts, all selected (planned)",
+   "title": "Hosts, all selected",
    "page": "operate",
    "expand": "fill",
    "is_interactive": true
@@ -182,19 +186,23 @@
    "y": 1600,
    "w": 1280,
    "h": 1040,
-   "title": "Add another host",
+   "title": "Add another host, with a key that is there",
+   "expand": "fill",
+   "is_interactive": true,
    "page": "operate"
   },
   "TrustKey.dc.html": {
+   "x": 2720,
+   "y": 1600,
    "w": 1280,
    "h": 1040,
-   "page": "operate",
-   "x": 1360,
-   "y": 1600,
-   "title": "Check a host key"
+   "title": "Check a host key",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "operate"
   },
   "HostDetail.dc.html": {
-   "x": 2720,
+   "x": 4080,
    "y": 1600,
    "w": 1280,
    "h": 1040,
@@ -204,14 +212,14 @@
    "page": "operate"
   },
   "HostProblem.dc.html": {
-   "x": 4080,
+   "x": 5440,
    "y": 1600,
    "w": 1280,
    "h": 1240,
    "title": "A host that needs help (planned)",
-   "page": "operate",
    "expand": "fill",
-   "is_interactive": true
+   "is_interactive": true,
+   "page": "operate"
   },
   "HostsLoading.dc.html": {
    "x": 0,
@@ -399,26 +407,28 @@
    "page": "runs2"
   },
   "Live.dc.html": {
-   "x": 2720,
-   "y": 0,
+   "x": 0,
+   "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "A run, one host failed",
+   "title": "One host failed: it opens on it",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "LiveLight.dc.html": {
-   "x": 4080,
-   "y": 0,
+   "x": 5440,
+   "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "A run, Day shift",
+   "title": "One host failed, Day shift",
+   "expand": "fill",
+   "is_interactive": true,
    "page": "runs2"
   },
   "RunWaiting.dc.html": {
    "x": 0,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
    "title": "Waiting for approval",
@@ -428,17 +438,17 @@
   },
   "RunRejected.dc.html": {
    "x": 1360,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
-   "title": "Rejected or expired",
+   "title": "Rejected, or nobody decided",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "RetryFailed.dc.html": {
    "x": 2720,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
    "title": "Retry failed hosts",
@@ -448,17 +458,17 @@
   },
   "RunRetry.dc.html": {
    "x": 4080,
-   "y": 1560,
+   "y": 3120,
    "w": 1280,
    "h": 1040,
-   "title": "A retry, and output limits",
+   "title": "A retry, and output that was cut",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
   },
   "ApprovalsAll.dc.html": {
    "x": 0,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1780,
    "title": "Approvals, every kind",
@@ -468,7 +478,7 @@
   },
   "Approvals.dc.html": {
    "x": 1360,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1040,
    "title": "Approvals, Day shift",
@@ -478,7 +488,7 @@
   },
   "ApprovalsEmpty.dc.html": {
    "x": 2720,
-   "y": 3120,
+   "y": 4680,
    "w": 1280,
    "h": 1040,
    "title": "Approvals, nothing waiting",
@@ -486,7 +496,7 @@
   },
   "PhoneApprove.dc.html": {
    "x": 4080,
-   "y": 3120,
+   "y": 4680,
    "w": 390,
    "h": 844,
    "title": "Approve on a phone",
@@ -1204,7 +1214,7 @@
   },
   "GetCli.dc.html": {
    "x": 0,
-   "y": 3120,
+   "y": 5840,
    "w": 1280,
    "h": 1040,
    "title": "Get the CLI: macOS",
@@ -1214,7 +1224,7 @@
   },
   "GetCliLight.dc.html": {
    "x": 1360,
-   "y": 3120,
+   "y": 5840,
    "w": 1280,
    "h": 1040,
    "title": "Get the CLI, Day shift",
@@ -1224,7 +1234,7 @@
   },
   "GetCliLinux.dc.html": {
    "x": 2720,
-   "y": 3120,
+   "y": 5840,
    "w": 664,
    "h": 780,
    "title": "Linux",
@@ -1233,7 +1243,7 @@
   },
   "GetCliWindows.dc.html": {
    "x": 3464,
-   "y": 3120,
+   "y": 5840,
    "w": 664,
    "h": 860,
    "title": "Windows",
@@ -1242,7 +1252,7 @@
   },
   "GetCliCopied.dc.html": {
    "x": 4208,
-   "y": 3120,
+   "y": 5840,
    "w": 664,
    "h": 780,
    "title": "Copied",
@@ -1251,7 +1261,7 @@
   },
   "GetCliDev.dc.html": {
    "x": 4952,
-   "y": 3120,
+   "y": 5840,
    "w": 664,
    "h": 556,
    "title": "A development server has no release",
@@ -1260,7 +1270,7 @@
   },
   "PhoneGetCli.dc.html": {
    "x": 5696,
-   "y": 3120,
+   "y": 5840,
    "w": 390,
    "h": 844,
    "title": "On a phone: open it on a computer",
@@ -1269,7 +1279,7 @@
   },
   "GetCliPanel.dc.html": {
    "x": 6166,
-   "y": 3120,
+   "y": 5840,
    "w": 600,
    "h": 716,
    "title": "The window",
@@ -1351,6 +1361,292 @@
    "page": "automation",
    "is_interactive": true,
    "expand": "fill"
+  },
+  "FirstRunGoing.dc.html": {
+   "x": 1360,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Half way",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "FirstRunLight.dc.html": {
+   "x": 4080,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Welcome, Day shift",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "Words.dc.html": {
+   "x": 5440,
+   "y": 1560,
+   "w": 1280,
+   "h": 1369,
+   "title": "The words used here",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "PhoneStart.dc.html": {
+   "x": 6800,
+   "y": 1560,
+   "w": 390,
+   "h": 1345,
+   "title": "On a phone, the whole page",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "AddHostKeyOwn.dc.html": {
+   "x": 1360,
+   "y": 3460,
+   "w": 1280,
+   "h": 1040,
+   "title": "Or a key you already have",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "AddHostKeyMade.dc.html": {
+   "x": 2720,
+   "y": 3460,
+   "w": 1280,
+   "h": 1040,
+   "title": "The key is made: put it on the machine",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "AddHostCheck.dc.html": {
+   "x": 5440,
+   "y": 3460,
+   "w": 1280,
+   "h": 1040,
+   "title": "Added: compare its own key once",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "PhoneAddHost.dc.html": {
+   "x": 8160,
+   "y": 3460,
+   "w": 390,
+   "h": 1858,
+   "title": "On a phone, the whole page",
+   "is_interactive": true,
+   "page": "start"
+  },
+  "AddHostNewKey.dc.html": {
+   "x": 1360,
+   "y": 1600,
+   "w": 1280,
+   "h": 1040,
+   "title": "A new key, from the same window",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "operate"
+  },
+  "WorkflowsEmpty.dc.html": {
+   "x": 0,
+   "y": 3920,
+   "w": 1280,
+   "h": 1040,
+   "title": "Workflows, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "automation"
+  },
+  "SchedulesEmpty.dc.html": {
+   "x": 1360,
+   "y": 3920,
+   "w": 1280,
+   "h": 1040,
+   "title": "Schedules, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "automation"
+  },
+  "GroupsEmpty.dc.html": {
+   "x": 2720,
+   "y": 3920,
+   "w": 1280,
+   "h": 1040,
+   "title": "Groups, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "automation"
+  },
+  "AssignmentsEmpty.dc.html": {
+   "x": 0,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Assignments, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "config"
+  },
+  "PlansEmpty.dc.html": {
+   "x": 1360,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Plans, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "config"
+  },
+  "RolloutsEmpty.dc.html": {
+   "x": 2720,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Rollouts, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "config"
+  },
+  "PoliciesEmpty.dc.html": {
+   "x": 4080,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Policies, nothing yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "config"
+  },
+  "FactorSetup.dc.html": {
+   "x": 0,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Set it up",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "FactorCodes.dc.html": {
+   "x": 1360,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "The recovery codes, shown once",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "SignInCode.dc.html": {
+   "x": 2720,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Signing in asks for the code",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "SignInCodeWrong.dc.html": {
+   "x": 4080,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "A wrong code",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "SignInRecovery.dc.html": {
+   "x": 5440,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Without the phone",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "PhoneSignInCode.dc.html": {
+   "x": 6800,
+   "y": 3120,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "FactorConfirm.dc.html": {
+   "x": 0,
+   "y": 4680,
+   "w": 1280,
+   "h": 1040,
+   "title": "Allowing more asks for a fresh code",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "FactorNeeded.dc.html": {
+   "x": 1360,
+   "y": 4680,
+   "w": 1280,
+   "h": 1040,
+   "title": "Not set up yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "OnlyOwner.dc.html": {
+   "x": 2720,
+   "y": 4680,
+   "w": 1280,
+   "h": 1040,
+   "title": "The only owner confirms",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "LiveMany.dc.html": {
+   "x": 1360,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "50 hosts: the same results are one row",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "LiveGoing.dc.html": {
+   "x": 2720,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Still running",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "LiveFacts.dc.html": {
+   "x": 4080,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "The details of a host",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "runs2"
+  },
+  "PhoneRunPage.dc.html": {
+   "x": 6800,
+   "y": 1560,
+   "w": 390,
+   "h": 998,
+   "title": "On a phone",
+   "is_interactive": true,
+   "page": "runs2"
   }
  },
  "order": [
@@ -1358,11 +1654,6 @@
   "ServerDown.dc.html",
   "SignIn.dc.html",
   "Invite.dc.html",
-  "FirstRun.dc.html",
-  "AddHostSteps.dc.html",
-  "AddHostStepsNewKey.dc.html",
-  "AddHostStepsAgent.dc.html",
-  "FirstSuccess.dc.html",
   "GetCli.dc.html",
   "GetCliLight.dc.html",
   "GetCliLinux.dc.html",
@@ -1375,10 +1666,6 @@
   "MainLight.dc.html",
   "MainCollapsed.dc.html",
   "HostsSelectAll.dc.html",
-  "AddHost.dc.html",
-  "TrustKey.dc.html",
-  "HostDetail.dc.html",
-  "HostProblem.dc.html",
   "HostsLoading.dc.html",
   "HostsEmpty.dc.html",
   "HostsNoMatch.dc.html",
@@ -1413,12 +1700,6 @@
   "RunPanelRetry.dc.html",
   "Runs.dc.html",
   "RunsEmpty.dc.html",
-  "Live.dc.html",
-  "LiveLight.dc.html",
-  "RunWaiting.dc.html",
-  "RunRejected.dc.html",
-  "RetryFailed.dc.html",
-  "RunRetry.dc.html",
   "ApprovalsAll.dc.html",
   "Approvals.dc.html",
   "ApprovalsEmpty.dc.html",
@@ -1492,7 +1773,51 @@
   "EnvironmentsDefault.dc.html",
   "EnvironmentsDelete.dc.html",
   "EnvironmentsInUse.dc.html",
-  "EnvironmentsReader.dc.html"
+  "EnvironmentsReader.dc.html",
+  "FirstRun.dc.html",
+  "FirstRunGoing.dc.html",
+  "FirstSuccess.dc.html",
+  "FirstRunLight.dc.html",
+  "Words.dc.html",
+  "PhoneStart.dc.html",
+  "AddHostStepsNewKey.dc.html",
+  "AddHostKeyOwn.dc.html",
+  "AddHostKeyMade.dc.html",
+  "AddHostSteps.dc.html",
+  "AddHostCheck.dc.html",
+  "AddHostStepsAgent.dc.html",
+  "PhoneAddHost.dc.html",
+  "AddHost.dc.html",
+  "AddHostNewKey.dc.html",
+  "TrustKey.dc.html",
+  "HostDetail.dc.html",
+  "HostProblem.dc.html",
+  "WorkflowsEmpty.dc.html",
+  "SchedulesEmpty.dc.html",
+  "GroupsEmpty.dc.html",
+  "AssignmentsEmpty.dc.html",
+  "PlansEmpty.dc.html",
+  "RolloutsEmpty.dc.html",
+  "PoliciesEmpty.dc.html",
+  "FactorSetup.dc.html",
+  "FactorCodes.dc.html",
+  "SignInCode.dc.html",
+  "SignInCodeWrong.dc.html",
+  "SignInRecovery.dc.html",
+  "PhoneSignInCode.dc.html",
+  "FactorConfirm.dc.html",
+  "FactorNeeded.dc.html",
+  "OnlyOwner.dc.html",
+  "Live.dc.html",
+  "LiveMany.dc.html",
+  "LiveGoing.dc.html",
+  "LiveFacts.dc.html",
+  "LiveLight.dc.html",
+  "PhoneRunPage.dc.html",
+  "RunWaiting.dc.html",
+  "RunRejected.dc.html",
+  "RetryFailed.dc.html",
+  "RunRetry.dc.html"
  ],
  "notes": {
   "start-row-1": {
@@ -1508,7 +1833,7 @@
    "y": 1260,
    "text": "The first visit",
    "kind": "title1",
-   "maxW": 6720,
+   "maxW": 5360,
    "page": "start"
   },
   "operate-row-1": {
@@ -1569,7 +1894,7 @@
   },
   "runs2-row-2": {
    "x": 0,
-   "y": 1260,
+   "y": 2820,
    "text": "One run, other states",
    "kind": "title1",
    "maxW": 5360,
@@ -1577,7 +1902,7 @@
   },
   "runs2-row-3": {
    "x": 0,
-   "y": 2820,
+   "y": 4380,
    "text": "Approvals",
    "kind": "title1",
    "maxW": 4470,
@@ -1729,7 +2054,7 @@
   },
   "start-row-3": {
    "x": 0,
-   "y": 2820,
+   "y": 5540,
    "text": "Getting the CLI (planned)",
    "kind": "title1",
    "maxW": 6766,
@@ -1750,6 +2075,54 @@
    "kind": "title1",
    "maxW": 6300,
    "page": "automation"
+  },
+  "start-row-4": {
+   "x": 0,
+   "y": 3160,
+   "text": "The first host",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "start"
+  },
+  "automation-row-3": {
+   "x": 0,
+   "y": 3620,
+   "text": "Nothing there yet",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "automation"
+  },
+  "config-row-3": {
+   "x": 0,
+   "y": 2820,
+   "text": "Nothing there yet",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "config"
+  },
+  "admin-row-3": {
+   "x": 0,
+   "y": 2820,
+   "text": "Two-factor sign-in for owners (planned)",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "admin"
+  },
+  "admin-row-4": {
+   "x": 0,
+   "y": 4380,
+   "text": "A fresh code for one action (planned)",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "admin"
+  },
+  "runs2-row-1b": {
+   "x": 0,
+   "y": 1260,
+   "text": "One run",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "runs2"
   }
  },
  "designSystems": [
@@ -1757,8 +2130,8 @@
    "title": "Machinarchy",
    "namespace": "machinarchy",
    "artifact": "https://claude.ai/artifact/DQAo91zYcGseD1iQaZs88Y",
-   "version": "1797971663-6531",
-   "copiedAt": "2026-12-22T20:35:00Z"
+   "version": "1798200878-a06f",
+   "copiedAt": "2026-12-25T12:45:00Z"
   }
  ]
 }

@@ -5,7 +5,7 @@ import { Rivet } from "../components/Rivet";
 export function NotFound() {
   return (
     <section className="not-found">
-      <Rivet />
+      <Rivet pose="look" />
       <div className="label">404</div>
       <h1 className="title">This page rusted away.</h1>
       <p className="small muted">The link may be old, or the thing it pointed to was removed. Nothing is broken on your hosts.</p>

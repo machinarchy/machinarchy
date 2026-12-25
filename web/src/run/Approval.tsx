@@ -1,11 +1,16 @@
 // What a held run or apply would do, and the owner's decision on it. Approve
 // stays disabled until everything it would do is on the page.
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
+import { Fragment } from "react";
 import { api, type ConfigPlan, type ConfigTaskItem, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Failure } from "../components/Failure";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
+import { useWhere, Where } from "../components/Where";
+import { until } from "../status";
 import { Refusal } from "./Refusal";
+import { shortRun } from "./states";
 import { quote } from "./shared";
 import { visible } from "../visible";
 
@@ -43,12 +48,26 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const expires = operation.status.approval?.expiresAt;
   const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
   const hosts = operation.status.targets.map((t) => visible(t.spec.displayName));
+  const where = useWhere(operation.status.targets.map((t) => t.spec.hostId));
+  const left = expires && until(expires);
 
   return (
     <>
       <p className="small muted">
-        {starter ? "Asked by you · " : asker && `Asked by ${visible(asker)} · `}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
-        {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
+        {starter ? "Asked by you · " : asker && `Asked by ${visible(asker)} · `}
+        <strong className="ink">
+          {hosts.length} {hosts.length === 1 ? "host" : "hosts"}
+          <Where environments={where} />
+        </strong>
+        :{" "}
+        <span className="mono">
+          {hosts.map((host, i) => (
+            <Fragment key={host + i}>
+              {i > 0 && ", "}
+              <span className="nowrap">{host}</span>
+            </Fragment>
+          ))}
+        </span>
       </p>
       {operation.spec?.reason && <p>Reason: {visible(operation.spec.reason)}</p>}
       {!canSee ? (
@@ -66,6 +85,11 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
           Reject
         </button>
+        {expires && (
+          <span className="small muted" title={new Date(expires).toLocaleString()}>
+            Cancelled {left || "soon"} if nobody decides.
+          </span>
+        )}
       </div>
       {!owner && (
         <p className="small muted">
@@ -77,11 +101,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
           This workspace has one owner, so nobody can approve this run and it will be cancelled when the time runs out. Add a second owner (<code>machinarchy members</code>).
         </p>
       )}
-      <p className="cli mono">
-        machinarchy run {operation.id} --approve
-        <br />
-        machinarchy run {operation.id} --reject
-      </p>
+      <InTerminal commands={["--approve", "--reject"].map((flag) => `machinarchy run ${shortRun(operation.id)} ${flag}`)} />
     </>
   );
 }

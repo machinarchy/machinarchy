@@ -1,0 +1,223 @@
+// What a run did on each host: the hosts on the left, what the chosen one
+// answered on the right. Hosts that answered the same can be one row, so 50
+// hosts read as "3 hosts, failed" and "47 hosts, done".
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Link, useSearchParams } from "react-router";
+import type { Operation } from "../api";
+import { Explained } from "../components/Explained";
+import { Lamp } from "../components/Lamp";
+import type { RunProgress } from "../live";
+import { visible } from "../visible";
+import { FactsTable, factRows } from "./FactsTable";
+import { useCanRun } from "./shared";
+import { runActive, runFailed, targetLook } from "./states";
+import { TargetOutput } from "./TargetOutput";
+
+type Target = Operation["status"]["targets"][number];
+
+// From so many hosts on, equal answers are one row from the start.
+const MANY = 9;
+// So many hosts of a row are named in it.
+const NAMED = 3;
+
+// Of equal answers, what needs somebody comes first and what is fine last.
+const order = (state: string) => (runFailed(state) ? 0 : state === "Running" ? 1 : state === "Pending" ? 2 : state === "Succeeded" ? 4 : 3);
+
+/** Nothing about the two is different, the reason of a failure included. */
+function same(a: Target, b: Target, output: RunProgress["output"]): boolean {
+  const [x, y] = [output[a.spec.hostId], output[b.spec.hostId]];
+  return (
+    a.state === b.state &&
+    a.result?.exitCode === b.result?.exitCode &&
+    a.result?.errorClass === b.result?.errorClass &&
+    a.result?.explanation?.why === b.result?.explanation?.why &&
+    !a.outputExpired === !b.outputExpired &&
+    !x?.truncated === !y?.truncated &&
+    (x?.stdout ?? "") === (y?.stdout ?? "") &&
+    (x?.stderr ?? "") === (y?.stderr ?? "")
+  );
+}
+
+/**
+ * One row for each host, or one for all hosts with the same state, exit code
+ * and output. Failed hosts are first; the others keep the order of the run
+ * when each has its row, so the list stays still while they finish.
+ */
+export function resultRows(targets: Target[], output: RunProgress["output"], together: boolean): Target[][] {
+  const rows: Target[][] = [];
+  for (const target of targets) {
+    const row = together && rows.find((r) => same(r[0], target, output));
+    if (row) row.push(target);
+    else rows.push([target]);
+  }
+  const rank = together ? order : (state: string) => (runFailed(state) ? 0 : 1);
+  return rows.sort((a, b) => rank(a[0].state) - rank(b[0].state));
+}
+
+const names = (row: Target[]) =>
+  row
+    .slice(0, NAMED)
+    .map((t) => t.spec.displayName)
+    .join(", ") + (row.length > NAMED ? ` and ${row.length - NAMED} more` : "");
+
+const ending = (target: Target) => {
+  const code = target.result?.exitCode;
+  return targetLook(target.state).label + (code ? ` · exit ${code}` : "");
+};
+
+/** The answer of a task other than a program is JSON: one value on each line. */
+function readable(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+export function RunResults({ operation, progress }: { operation: Operation; progress: RunProgress }) {
+  const { targets } = operation.status;
+  const { output } = progress;
+  const canSee = useCanRun();
+  const [params, setParams] = useSearchParams();
+  const [choice, setChoice] = useState<boolean>();
+  const [opened, setOpened] = useState<string>();
+  const panel = useRef<HTMLElement>(null);
+  const together = choice ?? targets.length >= MANY;
+  const rows = useMemo(() => resultRows(targets, output, together), [targets, output, together]);
+  const equal = useMemo(() => targets.length > NAMED && resultRows(targets, output, true).length < targets.length, [targets, output]);
+  // The first host that failed opens, and stays open when more of them fail.
+  const failed = rows.find((row) => runFailed(row[0].state));
+  if (!opened && failed) setOpened(failed[0].spec.hostId);
+  if (targets.length === 0) return null;
+
+  // The address keeps the chosen host, so a link opens on it. Until something
+  // fails the first host of the run is open: the page must not jump each time
+  // a host is done.
+  const wanted = params.get("host") ?? opened ?? targets[0].spec.hostId;
+  const shown = rows.find((row) => row.some((t) => t.spec.hostId === wanted)) ?? rows[0];
+  const pick = (row: Target[]) => {
+    setParams({ host: row[0].spec.hostId }, { replace: true });
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+  };
+  const move = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const buttons = [...(event.currentTarget.closest("ul")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const next = step ? buttons[buttons.indexOf(event.currentTarget) + step] : undefined;
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+    next.click();
+  };
+
+  const answer = <Answer panel={panel} row={shown} operation={operation} progress={progress} canSee={canSee} />;
+  if (targets.length === 1) return answer;
+  return (
+    <div className="results">
+      <section className="card results-list" aria-label="Hosts in this run">
+        <header>
+          <h2>{targets.length} hosts</h2>
+          {equal && (
+            <button type="button" className={together ? "chip on" : "chip"} aria-pressed={together} title="Hosts with the same state, exit code and output are one row" onClick={() => setChoice(!together)}>
+              Group same results
+            </button>
+          )}
+        </header>
+        <ul>
+          {rows.map((row) => {
+            const [first] = row;
+            const why = runFailed(first.state) && ((canSee && firstLine(output[first.spec.hostId])) || first.result?.explanation?.summary);
+            return (
+              <li key={first.spec.hostId}>
+                <button type="button" className="result-row" aria-current={row === shown ? "true" : undefined} onClick={() => pick(row)} onKeyDown={move}>
+                  <strong className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? first.spec.displayName : `${row.length} hosts`}</strong>
+                  <Lamp state={targetLook(first.state).lamp} label={ending(first)} />
+                  {row.length > 1 && <span className="small muted">{names(row)}</span>}
+                  {why && <span className="small muted one-line">{why}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {answer}
+    </div>
+  );
+}
+
+const firstLine = (text?: { stdout: string; stderr: string }) => visible((text?.stderr || text?.stdout || "").trim().split("\n")[0].slice(0, 200));
+
+/** Why there is no output, when there is none. */
+function silence(operation: Operation, target: Target, finished: boolean): string | undefined {
+  const { state, approval } = operation.status;
+  if (approval?.decision === "rejected" || approval?.decision === "expired") return "Nothing ran here.";
+  if (state === "PendingApproval") return "Nothing has run yet. It starts when the run is approved.";
+  if (target.state === "Pending") return runActive(state) ? "Not started yet." : "Nothing ran here.";
+  if (target.state === "Running") return "Nothing printed so far.";
+  if (target.state === "Cancelled") return "Nothing was printed before it was cancelled.";
+  if (target.state === "Lost" || target.state === "Interrupted") return "No output came back.";
+  // Until everything has arrived nobody knows, and a command that did not start prints nothing.
+  return finished && target.result?.explanation?.ran !== "no" ? "It printed nothing." : undefined;
+}
+
+function Answer({
+  panel,
+  row,
+  operation,
+  progress,
+  canSee,
+}: {
+  panel: React.RefObject<HTMLElement | null>;
+  row: Target[];
+  operation: Operation;
+  progress: RunProgress;
+  canSee: boolean;
+}) {
+  const [target] = row;
+  const { hostId, displayName } = target.spec;
+  const text = progress.output[hostId];
+  const task = operation.spec?.task?.name;
+  const facts = task === "system.facts" && text?.stdout ? factRows(text.stdout) : undefined;
+  const name = row.length === 1 ? displayName : `${row.length} hosts`;
+  const stdout = text && task && task !== "exec.run" ? readable(text.stdout) : (text?.stdout ?? "");
+  const printed = text && (text.stdout || text.stderr) && (
+    // Keyed, so what was looked for in one host is not still looked for in the next.
+    <TargetOutput key={hostId} host={name} stdout={stdout} stderr={text.stderr} partial={text.truncated} live={target.state === "Running"} />
+  );
+  const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : !printed && silence(operation, target, progress.finished);
+  return (
+    <section ref={panel} className="card target answer" aria-label={name}>
+      <header>
+        <h2 className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? <Link to={`/hosts/${hostId}`}>{displayName}</Link> : printed ? `${name}, the same output` : name}</h2>
+        <Lamp state={targetLook(target.state).lamp} label={ending(target)} />
+        {target.result?.errorClass && !target.result.explanation && <span className="small muted">{target.result.errorClass}</span>}
+      </header>
+      {row.length > 1 && (
+        <details className="in-terminal same">
+          <summary>Which {row.length} hosts</summary>
+          <p className="mono small">
+            {row.map((t, i) => (
+              <span key={t.spec.hostId}>
+                <Link to={`/hosts/${t.spec.hostId}`}>{t.spec.displayName}</Link>
+                {i < row.length - 1 && ","}
+              </span>
+            ))}
+          </p>
+        </details>
+      )}
+      {target.result?.explanation && <Explained explanation={target.result.explanation} />}
+      {facts ? (
+        <>
+          <FactsTable rows={facts} />
+          <details className="in-terminal same">
+            <summary>As the host sent it</summary>
+            {printed}
+          </details>
+        </>
+      ) : (
+        printed
+      )}
+      {text?.truncated && <p className="small muted">Part of the output was not kept.</p>}
+      {why && <p className="small muted">{why}</p>}
+    </section>
+  );
+}

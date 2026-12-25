@@ -1,24 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, type Capacity } from "../api";
+import { api, ApiError } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
 import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { EnvironmentName } from "../components/Where";
 import { rememberHost } from "../recent";
 import { quote } from "../run/shared";
+import { gib, used } from "../size";
 import { conditionText, explain, hostProblem, hostState, keyPending, via } from "../status";
 import { Ago } from "../components/Ago";
 
-const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
-const used = (c?: Capacity) => (c && c.totalBytes ? `${Math.round((1 - c.availableBytes / c.totalBytes) * 100)}% of ${gib(c.totalBytes)}` : undefined);
-
 export function HostDetail() {
   const { id = "" } = useParams();
-  const { hosts, me, openRun, openTrust } = useShell();
+  const { hosts, me, environments, openRun, openTrust } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
   const queries = useQueryClient();
   const check = useMutation({
@@ -79,6 +80,8 @@ export function HostDetail() {
     ["Last seen", <Ago key="seen" at={host.status.lastObservedAt} />],
   ];
   const labels = Object.entries(host.metadata.labels ?? {});
+  const at = environments.length > 1 ? environments.find((e) => e.id === host.metadata.environmentId) : undefined;
+  const ready = state.lamp === "ok";
 
   return (
     <div className="page">
@@ -91,13 +94,20 @@ export function HostDetail() {
             {host.metadata.name} <span className="tag">{via(host)}</span>
           </h1>
           <Lamp state={state.lamp} label={state.label} />
+          {at && (
+            <span className="small muted">
+              {" "}
+              · in <EnvironmentName environment={at} />
+            </span>
+          )}
         </div>
         <div className="head-actions">
           <button type="button" className="btn" disabled={check.isPending} onClick={() => check.mutate()}>
             Check now
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => openRun([host.metadata.id])}>
-            Run a template
+          {/* The main button only where a run can work. */}
+          <button type="button" className={ready ? "btn btn-primary" : "btn"} onClick={() => openRun([host.metadata.id])}>
+            Run on this host
           </button>
         </div>
       </header>
@@ -134,13 +144,21 @@ export function HostDetail() {
         )
       )}
       <dl className="tiles">
-        {tiles.map(([name, value]) => (
-          <div key={name} className="card tile">
-            <dt className="muted small">{name}</dt>
-            <dd className="mono small">{value || "—"}</dd>
-          </div>
-        ))}
+        {tiles
+          .filter(([, value]) => facts || value)
+          .map(([name, value]) => (
+            <div key={name} className="card tile">
+              <dt className="muted small">{name}</dt>
+              <dd className="mono small">{value || "—"}</dd>
+            </div>
+          ))}
       </dl>
+      {!facts && ready && (
+        <section className="card note" aria-label="Details not read yet">
+          <p className="small">System, processor, memory and disk are not known yet. Reading them changes nothing on the machine.</p>
+          <CopyCommand command={`machinarchy run --do system.facts --on ${quote(host.metadata.name)}`} />
+        </section>
+      )}
       <section className="card">
         <h2 className="section-title">Conditions</h2>
         <ul className="conditions">
@@ -155,7 +173,7 @@ export function HostDetail() {
           ))}
         </ul>
       </section>
-      <p className="cli mono">machinarchy hosts show {quote(host.metadata.name)}</p>
+      <InTerminal commands={[`machinarchy hosts show ${quote(host.metadata.name)}`]} />
     </div>
   );
 }

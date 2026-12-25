@@ -34,6 +34,45 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `internal/domain/resource/run_template.go`, `internal/cli/`, `web/src/run/ParamField.tsx`, API description, `docs/user/`, upgrade notes, ADR-106's row.
 - **Checks:** failing tests first, then the Go tests of the changed packages and `docs`, all web tests, the web build, golangci-lint on the changed packages and `make api-compat` passed. Tried with the CLI and the browser on a scratch server, both themes at 1280 and 390 px. Security review of the change: no finding. The whole Go suite, the race detector and the PostgreSQL tests were not run for this step; what is stored goes through the same sealed JSON as before. The first commit imported `net/http` in a CLI command, which `TestCLIStaysAnAPIClient` forbids; the next commit takes it out.
 
+## 2026-12-25 — The upgrade notes of the open work name the right release
+
+- Releases 0.57.0 and 0.58.0 went out without it, so its entries in `docs/operator/upgrade-notes.md` now say "next after 0.58.0" instead of "next after 0.56.0". Texts only.
+
+## 2026-12-25 — The page of a run: hosts beside their output, what failed first (owner)
+
+A run on 50 hosts was 50 cards below each other. Now the page answers "what went wrong, and where?" without scrolling.
+
+- **Changed (web):** the hosts of a run are on the left and one output is on the right. The page opens on the first host that failed, with its cause and next step (119.2), and stays on it when more of them fail. The address keeps the chosen host, and the arrow keys go through the list. With one host there is no list.
+- **Added (web):** hosts with the same state, exit code, reason and output are one row ("47 hosts, Done"), what failed first; the row opens to its hosts (134.1). On from 9 hosts; **Group same results** turns it on and off.
+- **Added (web):** the details of a host (`system.facts`) are a table, with the JSON folded away. **The exact command** shows each argument and the limits of the run. While a host prints, the newest lines stay in view until somebody scrolls up, also in the Run window.
+- **Changed (web):** **Retry failed hosts** is beside **Run again**. The "What failed" banner with **Jump to error** is gone, because the page opens there. Errors are wrapped. A host without output says why. A run that waits for approval says "asked", not "started". "Retry of" and "Retried by" show short IDs.
+- **Changed (design):** a new export, version `1798216923-5d4b`, 168 screens: the six screens of a run's page are drawn from the app, and four are new.
+- **Not changed:** the API, permissions, and the Run window's list of hosts. A reader still sees no output; for a reader equal results are compared without it.
+- **Affects:** `web/src/run/RunResults.tsx`, `web/src/run/FactsTable.tsx`, `web/src/pages/RunPage.tsx`, `web/src/run/`, `web/src/styles.css`, `docs/user/web-ui.md`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** 384 web tests passed, 19 of them new (395 together with 114), and the type check. Looked at on a running server in both themes at 1280 px and at 390 px: failed, live, waiting, cancelled, a reader, one host, 50 hosts, long output. The live run and the 50 hosts had made-up answers. Not run: end-to-end tests; no Go code changed.
+
+## 2026-12-25 — The web UI is easier for somebody new (owner)
+
+Every page was opened as a new person sees it, on a practice server with 13 hosts and on an empty one, in both themes and on a phone.
+
+- **Added (web):** when a host is added, **Key** picks one that is there or makes a new one in the same place, in the dialog and on the page for the first host: the server makes it, or the page shows the CLI command for a key of your own and picks it when it is there (ADR-108 §5, owner). What was typed stays. The page for the first host has a summary: what is still missing and what happens then.
+- **Added (web):** the setup guide says in four lines how a change goes, marks the next step and has a fourth one: invite someone who can say yes, on the first day, because people added then can approve at once (ADR-122 §4). **The words used here** (`/words`) says each page name in one sentence; it is in the account menu, the guide and the search window.
+- **Added (web):** a box in the table head selects every host the filter matches (119.9). **Run** on each template. The environment under each host's name when all environments are shown. A Rivet that fits the page on empty pages, with a command to start with.
+- **Changed (web):** a plan shows first what would change and folds away what is right; after an apply it says for each host whether it worked and which item failed. Compliance shows first what fails. Rollouts, plans and runs are named by what they are for, with a short ID. People are named; the server itself is "Machinarchy", not "Another member". Codes, cron lines and policy rules are sentences. Commands for the terminal are folded away where a button does the same.
+- **Fixed (web):** in the dark theme one of the two tabs of the Run window was white on white, check boxes were white and the calendar icon was black. Runs, Workflows, Plans and Assignments were wider than a phone. The Rollouts page showed two flags that do not exist, and "Server not reachable" a command that does not. A plan did not say which hosts could not be checked. A run's page did not say who asked and who said yes, and an approval did not name the environment.
+- **Not changed:** no route, no answer of the API, no permission. A private key never goes through the browser.
+- **Seen, not fixed (CLI):** the list of `machinarchy run` calls a run that waits for approval "running" and a rejected one "failed".
+- **Affects:** `web/src/`, `README.md`, `docs/user/web-ui.md`, ADR-108, `docs/developer/design-parity.md`.
+- **Checks:** 365 web tests passed, 34 of them new (376 together with 114), and the type check. Every command that a page shows exists in today's CLI with its flags. Walked through on a running server: from sign-in to the first run, with a key made by the server and a real SSH host. Looked at in both themes at 1280 px and at 390 px. Plans, rollouts and compliance were seen with made-up answers, because the practice hosts have no systemd. Not run: end-to-end tests; no Go code changed.
+
+## 2026-12-25 — Design, Rivet, pictures and demo follow the app (owner)
+
+- **Changed (design):** a new export with 164 screens (version `1798212443-175b`). New: the first visit, adding a host with its keys, seven empty pages, the words, and nine screens for two-factor sign-in, a fresh code and the only owner who confirms (ADR-123: 104.3b, 104.6, 104.7), so that those steps start with a design. Ten screens showed commands that do not exist.
+- **Changed (brand):** Rivet has one face in every drawing and five more poses (server, key, list, clock, magnifier): [`rivet-poses.svg`](../../brand/assets/rivet-poses.svg). The picture of the README header is drawn again with it. The name in the two lockups is drawn as shapes: without the font it was cut off. The link picture says what the README says, "Change control for your Linux servers"; upload `github-social-preview.png` again in the repository's Settings.
+- **Changed (docs):** the demo and the four pictures of the README are new.
+- **Affects:** `docs/design/`, `docs/brand/`.
+- **Checks:** all 164 screens looked at in the design file's own viewer after the last change; `go test ./docs/...` passed; the demo was recorded on a running server with real SSH hosts.
+
 ## 2026-12-25 — The upgrade test starts from the last release too (145.23)
 
 - **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).

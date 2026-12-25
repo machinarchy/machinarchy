@@ -68,6 +68,8 @@ a { color: var(--accent-text); }
 .mx-rivet svg { display: block; overflow: visible; }
 .mx-rivet-eyes { transform-box: fill-box; transform-origin: center; animation: mx-blink 6s ease-in-out infinite; }
 .mx-rivet-tip { animation: mx-glow 3s ease-in-out infinite; }
+.mx-rivet-shine { fill: var(--ink); opacity: .8; }
+[data-theme="light"] .mx-rivet-shine { fill: var(--surface); opacity: 1; }
 .mx-rivet-flag-wave { transform-box: fill-box; transform-origin: left center; animation: mx-flag 1.2s ease-in-out 2; }
 .mx-rivet-wave { transform-box: fill-box; transform-origin: left bottom; animation: mx-wave 1.6s ease-in-out 2; }
 .mx-rivet-zz { animation: mx-float 3s ease-in-out infinite; }

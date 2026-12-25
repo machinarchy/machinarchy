@@ -19,8 +19,9 @@ the first start. Your account menu (the round button, top right) says who you
 are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
 **Quiet mode** hides the mascot and friendly lines and stops small animations.
 Both apply at once and are kept per browser. **Setup guide** opens the first
-steps again, **Change password** opens the page below, and **Sign out** ends the
-session.
+steps again, **The words used here** says in one sentence each what a host, a run,
+a plan or a rollout is, **Change password** opens the page below, and **Sign
+out** ends the session.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
@@ -61,16 +62,40 @@ history.
 
 ## Add your first Host
 
-A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
-its key, run a read-only check. **Skip the guide** hides it in this browser;
-**Setup guide** in your account menu brings it back. Once the first Host is
-added, the Hosts page shows the list; open **Setup guide** for the other steps.
+A server with no Hosts opens on **Welcome to Machinarchy**. It says in four
+lines how a change goes (you ask, you see it first, someone says yes, it runs)
+and then leads you through it: add a Host, check its key, run a read-only check
+and, for an owner, invite someone who can say yes. The step to do next is marked,
+and a step is done when the server shows it. **Skip the guide** hides it in this
+browser; **Setup guide** in your account menu brings it back. Once the first Host
+is added, the Hosts page shows the list; open **Setup guide** for the other steps.
+
+Approving needs a second `owner`. Add them on the server's first day: people set
+up in its first 24 hours can approve each other's changes at once, later each new
+one waits 7 days ([accounts one person set up](../operator/execution.md#run-approval)).
+Nothing waits for a yes until you choose what should.
 
 Only an `owner` can add a Host, as with `machinarchy hosts add`. Press **Add
 host** (in the guide or above the Hosts list), then give a name, an address
-(port 22 unless you add `:port`), the access profile to sign in with and,
-optionally, labels as `key=value`. With an environment picked at the top, the
-Host is added to it. Nothing is installed or changed on the machine.
+(port 22 unless you add `:port`), a key and, optionally, labels as `key=value`.
+With an environment picked at the top, the Host is added to it. Nothing is
+installed or changed on the machine.
+
+**Key** is how Machinarchy signs in (an access profile). Pick one that is there:
+the form says which user it signs in as and, for a key the server made, shows its
+fingerprint and the command that puts its public half on the machine. Or press
+**New key**; what you typed stays:
+
+- **Machinarchy makes it** (recommended): give the user name Machinarchy signs in
+  as and press **Create key**. The server makes an ed25519 key and keeps the
+  private half; the page shows only the public key, its fingerprint and one
+  command to run on the machine, signed in as that user. Copy the command, run it,
+  then press **Continue to add the host**: the new key is picked. Machinarchy does
+  not run the command. The CLI does the same with
+  `machinarchy access add NAME --how ssh-key --user USER --generate-key`.
+- **Use a key you already have**: the page shows the CLI command that adds it from
+  a file on your computer, waits, and picks the key when it is there. A private key
+  never goes through the browser.
 
 With no Hosts listed, the page also offers **Install an agent**, which shows the
 CLI command that adds an agent Host.
@@ -104,25 +129,15 @@ opened last in this browser (**Recently opened**) and then the pages; Enter goes
 back to the last Host. Typing searches Hosts, runs and pages. Signing out forgets
 the opened Hosts.
 
-Access profiles are made with the CLI, for example:
+With no Hosts yet, **Add host** opens a page instead of the dialog
+(`/hosts/new`): the machine, its key and its labels, and beside them a summary
+that says what is still missing and what happens when you press **Add the
+host**. **Install an agent** opens the same page on **With an agent**, which
+shows the CLI command to add an agent Host and waits for the agent to report in.
+The dialog is for more SSH Hosts later.
 
-```sh
-machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
-```
-
-With no Hosts yet, **Add host** opens a page of numbered steps instead of the
-dialog (`/hosts/new`): choose how to sign in, name the machine, test the
-connection. **Install an agent** opens the same page on **With an agent**,
-which shows the CLI command to add an agent Host and waits for the agent to
-report in. The dialog is for more SSH Hosts later.
-
-With no access profile yet, an owner can make one in the dialog or in step 1: give the user
-name Machinarchy signs in as and press **Generate key**. The server makes an
-ed25519 key and keeps the private half; the page shows only the public key, its
-fingerprint and one command to run on the machine, signed in as that user
-(`machinarchy access add NAME --how ssh-key --user USER --generate-key` does the
-same). Copy the command, run it, then press **Continue to add the host**.
-Machinarchy does not run it. Other people see that an owner can make one.
+With no key yet, both start with **New key**. Other people see that an owner can
+make one.
 
 **Add and test connection** adds the Host, then checks it the way
 `machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
@@ -149,7 +164,8 @@ page shows `machinarchy hosts trust NAME --replace`; ask whoever runs the
 machine before you use it.
 
 The first run that succeeds is marked on the Hosts list and the setup guide,
-until you press **Got it**.
+until you press **Got it**. It also shows the command that saves the run as a
+template.
 
 ## Pick an environment
 
@@ -167,12 +183,16 @@ waits for a key check or can't be reached, with the reason in words and its fix
 button (**Check the key**, **Test connection**). The same Hosts are counted in
 the sidebar, in the **Needs you** chip and on the bell. Below, the list shows how each Host is reached
 (**Agent** or **SSH**), its state and when it was last seen, with the ones that
-need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
+need you first; with **All environments** each row also names its environment, with
+a lock for a protected one. The box in the table's head picks every Host that is
+shown, and the bar with **Run on N hosts** stays in view while you scroll. The
+chips narrow the list to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
 Host, a recent run (by task or ID) or a page by name. A page your role may not open says
-"Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
-kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
-the connection again.
+"Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, its environment, label chips, tiles
+for system, kernel, CPU, memory, disk and address, and its conditions. While the
+machine's details are not known, the page shows the command that reads them.
+**Check now** tests the connection again.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.
@@ -182,7 +202,7 @@ key, in the browser or with `machinarchy hosts trust NAME`.
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
-1. Press **Run**, or select Hosts in the list, or press **Run a template** on
+1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
    a Host's page.
 2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
    Type a whole command, for example `df -h /var`, or press one of the safe ones
@@ -216,11 +236,12 @@ stops a run that has not finished. The panel also shows the matching
 
 **Approvals** lists the runs and configuration applies that wait for a second
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
-page has the same buttons. Each shows the Hosts, when the request expires, the
-reason if one was given, and
-the program with its arguments, or, for an apply, each item's desired state and
+page has the same buttons. Each shows who asked, the Hosts and their environment
+(with a lock when it is protected), how long is left, the reason if one was given,
+and the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
-`\u{…}`. An apply split into several runs is decided one run at a time.
+`\u{…}`. An apply split into several runs is decided one run at a time. **In the
+terminal** opens the commands that do the same.
 
 **Rollouts** that wait for a decision show the Hosts by batch, each item's
 desired state and what the plan observed on each Host. A rollout with a canary
@@ -281,7 +302,7 @@ once, and so does another owner's approval.
 The **Configuration** pages read, and an owner or an operator can create a
 configuration and publish a new revision of one, create and change an assignment,
 and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
-shows the command next to what it describes.
+shows the command to copy.
 
 - **New configuration** and **New revision** take the document as YAML or JSON
   text and send what `machinarchy configs create` and `configs publish` send.
@@ -302,14 +323,17 @@ shows the command next to what it describes.
   stays in the CLI, and nothing changes on a host until a plan is applied.
 
 - **Make a plan** (on an assignment's page) observes the hosts and changes none;
-  it opens the plan, which you read while it is pending. **Apply…** (on a
-  complete plan that found a drifted item) asks once with the counts and sends
+  it opens the plan, which you read while it is pending. What would change comes
+  first; what is already right is folded away below it. **Apply…** (on a
+  complete plan that found a drifted item; a plan also says which hosts could not
+  be checked, why, and what to do) asks once with the counts and sends
   the plan's hash, as `machinarchy assignments apply` does, so it is refused if
   the hosts changed since. A protected environment asks you to type its name.
   The approval policy applies as in the CLI: when the runs are held, the page
   says an owner other than you decides on Approvals, and nothing changes before.
   Rollouts in batches (`--batch-size`) stay in the CLI. Every plan and apply is
-  audited as from the CLI.
+  audited as from the CLI. After an apply the page says for each host whether it
+  worked and which item failed.
 
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and
@@ -324,22 +348,27 @@ shows the command next to what it describes.
   command for each. Items that enforcement gave up on are listed with why.
 
 - **Policies** lists each config policy; pick one to read the rules of a
-  revision and its mode, and the list of revisions. An assignment's page also
+  revision as sentences, whether it only reports or stops changes, the document as
+  published, and the list of revisions. An assignment's page also
   lists the policy decisions made for it (allowed or blocked, by which rule, and
   which hosts were blocked).
 - **Compliance** shows a built-in baseline's report: pass, fail or unknown per
   host and check, with counts per environment. It is computed when you open it
   and contacts no host; when it says it is incomplete, read the reason before
-  trusting the counts. "Show more hosts" reads the next page.
+  trusting the counts. What fails is shown first; the buttons above the hosts show
+  the rest. "Show more hosts" reads the next page.
 
-- **Workflows** lists each workflow; pick one to read the stages and steps of
-  its latest version (arguments are left out) and its recent runs.
-- **Templates**, **Schedules** and **Groups** are read-only lists: a template's
-  latest revision, a schedule's timetable, next and last firing (a link to its
-  run), and who it runs as, and groups with their selector and included groups, plus which host
-  depends on which. Owners and operators can also compare two revisions of a
-  template there. Creating, changing, enabling and deleting are done in the
-  CLI; each page shows the command.
+- **Workflows** lists each workflow; pick one to read the stages of its latest
+  version, what each step does (a reader sees no arguments) and its recent runs.
+- **Templates** lists each template with its latest revision. **Run…** opens the
+  Run panel on it. Owners and operators can also compare two revisions of a
+  template there.
+- **Schedules** and **Groups** are read-only lists: a schedule's timetable, in
+  words where that is exact and always as cron, its next and last firing (a link to
+  its run) and who it runs as; groups with the tags they pick by and included
+  groups, plus which host depends on which.
+- Creating, changing, enabling and deleting are done in the CLI; each page shows
+  the command.
 
 A reader can see all of it. It needs `inventory:read` and `operations:read`,
 as the CLI does; the page shows no secret value, only references.
@@ -355,15 +384,28 @@ other people; **Show older runs** reads further back. **Running**,
 narrow the list to one Host and to days in your time zone (a `+` after a count
 means there are older runs not loaded). The filter is in the address, here and
 on **Hosts**, so a link opens the same list and Back returns. Choose a run to
-open its page (the panel's **Open the run page** does the same): each Host has
-its own state, exit code and output, updated while the run goes on, and **Cancel
-run** stops one that has not finished. **Copy** takes one Host's output as it
-is shown, and says so when part was not kept; a browser allows it only over
-HTTPS or on `localhost`. **Find** marks a word in it, without case, and Enter
-goes to the next match. **Run again** on a finished run of a
-program opens the panel with the same Hosts, command, time limit and Hosts at
-once; a run from a template is repeated as its command. The server keeps a bounded part of each
-output and clears old output; the page says when part is missing.
+open its page (the panel's **Open the run page** does the same): who asked, who
+approved or rejected it and when, and in which environment its Hosts are. **The
+exact command** shows it argument by argument, with its limits. **Cancel run**
+stops one that has not finished. Work the server starts by itself, such as a
+drift check, is listed under **Machinarchy**. **Run again** on a finished run of
+a program opens the panel with the same Hosts, command, time limit and Hosts at
+once; a run from a template is repeated as its command.
+
+The Hosts of the run are on the left; the state, exit code and output of one of
+them are on the right, updated while the run goes on. The page opens on the first
+Host that failed, with what happened and what to do next. Choose another one, or
+go through the list with the arrow keys; the address keeps your choice, so a link
+opens on the same Host. From 9 Hosts on, Hosts with the same state, exit code and
+output are one row, such as "47 hosts, Done", and the failed ones come first.
+**Group same results** turns this on and off, and **Which 47 hosts** names them
+all. The details of a Host are a table; **As the host sent it** has the answer
+itself.
+
+**Copy** takes the output as it is shown, and says so when part was not kept; a
+browser allows it only over HTTPS or on `localhost`. **Find** marks a word in it,
+without case, and Enter goes to the next match. The server keeps a bounded part
+of each output and clears old output; the page says when part is missing.
 
 A `reader` sees runs, states and exit codes, but no output, and "Command hidden"
 in place of a command that no template named.
@@ -413,7 +455,7 @@ yet. Nothing in Settings changes anything.
 
 ## If a run cannot start
 
-Below each host that failed, the run says what happened, whether the command
+For each host that failed, the run says what happened, whether the command
 ran, and the next step; a host's page does the same for its conditions.
 
 `executor_unavailable` or `detached_unsupported` on an SSH Host means the server

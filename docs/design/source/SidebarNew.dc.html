@@ -76,12 +76,12 @@ body{margin:0}
 <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px"><x-import component-from-global-scope="Machinarchy.Rivet" pose="rest" size="60"></x-import><span style="font-size: 13px; line-height: 18px; color: var(--ink-muted)">Nothing needs you.</span></div>
 </sc-if>
 <sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><div style="{{footStyle}}">
-<a href="Settings.dc.html" title="{{serverTitle}}" style="{{serverStyle}}"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span style="{{serverLabel}}">{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
+<a href="Settings.dc.html" title="{{serverTitle}}" style="{{serverStyle}}"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span style="{{serverLabel}}">{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.55</span></sc-if></a>
 <button type="button" class="tog" aria-label="{{toggle}}" title="{{toggle}}  [" aria-expanded="{{wide}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13l3 3v11H4zM9.5 5v14"></path></svg></button>
 </div></sc-if>
 <sc-if value="{{phone}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line)">
 <div style="display: flex; align-items: center; gap: 8px"><a href="Account.dc.html" class="who"><b aria-hidden="true">M</b><span>maxim<small>Owner · your account</small></span></a><button type="button" class="cog" aria-label="Settings" aria-pressed="{{gearOn}}" onClick="{{gear}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.40 5.08L10.57 2.51L13.43 2.51L13.60 5.08L15.76 5.98L17.70 4.28L19.72 6.30L18.02 8.24L18.92 10.40L21.49 10.57L21.49 13.43L18.92 13.60L18.02 15.76L19.72 17.70L17.70 19.72L15.76 18.02L13.60 18.92L13.43 21.49L10.57 21.49L10.40 18.92L8.24 18.02L6.30 19.72L4.28 17.70L5.98 15.76L5.08 13.60L2.51 13.43L2.51 10.57L5.08 10.40L5.98 8.24L4.28 6.30L6.30 4.28L8.24 5.98ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0z"></path></svg></button></div>
-<a href="Settings.dc.html" title="{{serverTitle}}" style="box-sizing: border-box; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 13px"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.50</span></sc-if></a>
+<a href="Settings.dc.html" title="{{serverTitle}}" style="box-sizing: border-box; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 13px"><span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>{{serverText}}</span><sc-if value="{{version}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px">v0.55</span></sc-if></a>
 </div></sc-if>
 </div>
 </nav>
@@ -232,7 +232,7 @@ class Component extends DCLogic {
       serverStyle: 'box-sizing: border-box; height: 32px; display: flex; align-items: center; border-radius: 8px; font-size: 13px;' + (narrow ? ' width: 100%; justify-content: center;' : ' flex-grow: 1; gap: 10px; padding: 0 10px;'),
       serverLabel: narrow ? hidden : '',
       now: busy && !down && !narrow, nowSmall: busy && !down && narrow,
-      serverLamp: lamp(down ? 'danger' : 'ok'), serverText: down ? 'Database unreachable' : 'Server ok', serverTitle: down ? 'Database unreachable' : 'Server ok, v0.50', version: !narrow && !down,
+      serverLamp: lamp(down ? 'danger' : 'ok'), serverText: down ? 'Database unreachable' : 'Server ok', serverTitle: down ? 'Database unreachable' : 'Server ok, v0.55', version: !narrow && !down,
       rest: !busy && !fresh && !narrow && !inSettings && !(this.props.rivet === false || this.props.rivet === 'false'), // off where the page already shows him
     };
   }

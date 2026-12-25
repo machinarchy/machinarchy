@@ -88,11 +88,11 @@ function mount(path: string) {
 test("plans list names the assignment and whether each was applied, and filters", async () => {
   mount("/plans");
   const table = within(await screen.findByRole("table", { name: "Plans" }));
-  expect(table.getByRole("link", { name: "p-1" })).toBeInTheDocument();
+  expect(table.getByRole("link", { name: "base r2 p-1" })).toBeInTheDocument();
   expect(table.getAllByText("base r2").length).toBe(1);
   await userEvent.click(screen.getByRole("button", { name: "Applied" }));
-  expect(within(screen.getByRole("table", { name: "Plans" })).queryByRole("link", { name: "p-1" })).toBeNull();
-  expect(screen.getByRole("link", { name: "p-2" })).toBeInTheDocument();
+  expect(within(screen.getByRole("table", { name: "Plans" })).queryByRole("link", { name: /p-1$/ })).toBeNull();
+  expect(screen.getByRole("link", { name: /p-2$/ })).toBeInTheDocument();
 });
 
 test("a plan shows what changes as text, who else is affected, and the apply command", async () => {
@@ -103,7 +103,7 @@ test("a plan shows what changes as text, who else is affected, and the apply com
   expect(document.querySelector("main b")).toBeNull();
   expect(screen.getByText("1 to change · 0 already right, on 1 host.")).toBeInTheDocument();
   expect(screen.getByText("lb-01 depends on web-01")).toBeInTheDocument();
-  expect(await screen.findByText("This plan has not been applied.")).toBeInTheDocument();
+  expect(await screen.findByText(/Nothing has changed yet/)).toBeInTheDocument();
   expect(screen.getByText("machinarchy assignments apply p-1")).toBeInTheDocument();
 });
 
@@ -124,19 +124,22 @@ test("rollouts list states, and filters finished ones", async () => {
 
 test("a rollout shows its batches and hosts, with pause and abort as commands", async () => {
   mount("/rollouts/ro-1");
-  expect(await screen.findByRole("heading", { name: /Rollout ro-1/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Rollout of base" })).toBeInTheDocument();
   expect(within(await screen.findByLabelText("Batch 1")).getByText(/canary/)).toBeInTheDocument();
   expect(within(screen.getByLabelText("Batch 2")).getByText("Failed")).toBeInTheDocument();
+  // It is paused: what can be done with it is to go on or to end it.
+  expect(screen.getByText("machinarchy assignments rollout resume ro-1")).toBeInTheDocument();
   expect(screen.getByText("machinarchy assignments rollout abort ro-1")).toBeInTheDocument();
+  expect(screen.queryByText("machinarchy assignments rollout pause ro-1")).toBeNull();
   expect(screen.queryByRole("button", { name: /Pause|Abort|Resume/ })).toBeNull();
 });
 
 test("a reader sees no plan or apply to start, and the pages send no write", async () => {
   mount("/plans");
-  await userEvent.click(await screen.findByRole("link", { name: "p-1" }));
+  await userEvent.click(await screen.findByRole("link", { name: /p-1$/ }));
   await screen.findByRole("heading", { name: /Plan p-1/ });
   mount("/rollouts/ro-1");
-  await screen.findAllByRole("heading", { name: /Rollout ro-1/ });
+  await screen.findAllByRole("heading", { name: "Rollout of base" });
   expect(requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
 });
 
@@ -172,7 +175,32 @@ test("a held apply says who decides and where", async () => {
   mount("/plans/p-1");
   expect(await screen.findByText(/Waiting for approval: an owner other than/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Approvals" })).toBeInTheDocument();
-  expect(screen.getByText(/web-01: waiting for approval/)).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: "Latest apply" })).getByText("Waiting for approval")).toBeInTheDocument();
+});
+
+test("a plan keeps what is already right out of the way, and an apply says which item failed", async () => {
+  replies["/api/v1/managed/config-plans/p-1"] = {
+    ...(replies["/api/v1/managed/config-plans/p-1"] as object),
+    hosts: [
+      { hostId: "h1", name: "web-01", items: [{ id: "conf", type: "file", status: "drifted", changes: [] }, { id: "nginx", type: "service", status: "compliant" }] },
+      { hostId: "h2", name: "web-02", items: [{ id: "conf", type: "file", status: "compliant" }] },
+    ],
+  };
+  replies["/api/v1/managed/config-plans/p-1/provenance"] = { revision: { number: 2 }, plan: { id: "p-1" }, applies: [{ operations: [{ id: "op-1", state: "Failed" }] }] };
+  replies["/api/v1/managed/config-plans/p-1/apply"] = {
+    planId: "p-1",
+    state: "complete",
+    hosts: [
+      { hostId: "h1", name: "web-01", operationId: "op-1", state: "applied", items: [{ id: "conf", type: "file", status: "changed" }, { id: "nginx", type: "service", status: "failed", error: { message: "did not start" } }] },
+    ],
+  };
+  mount("/plans/p-1");
+  const table = within(await screen.findByRole("table", { name: "What would change" }));
+  expect(table.getAllByRole("row")).toHaveLength(2);
+  expect(screen.getByText("2 items are already right").closest("details")).not.toHaveAttribute("open");
+  const apply = within(await screen.findByRole("group", { name: "Latest apply" }));
+  expect(apply.getByText("Not everything worked")).toBeInTheDocument();
+  expect(apply.getByText("service nginx: did not start")).toBeInTheDocument();
 });
 
 test("a protected environment asks to be typed, then the apply carries it", async () => {
