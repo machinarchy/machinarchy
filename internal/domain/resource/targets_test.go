@@ -227,10 +227,10 @@ func TestFactLabelKeysAreReserved(t *testing.T) {
 	if err := host.Validate(); err != nil {
 		t.Fatalf("existing label: %v", err)
 	}
-	if err := host.UpdateMetadata(host.Metadata.Revision, "b", 0, map[string]string{"facts.old": "y"}, now); err != nil {
+	if err := host.UpdateMetadata(host.Metadata.Revision, "a", 0, map[string]string{"facts.old": "y"}, now); err != nil {
 		t.Fatalf("keep: %v", err)
 	}
-	if err := host.UpdateMetadata(host.Metadata.Revision, "b", 0, nil, now); err != nil {
+	if err := host.UpdateMetadata(host.Metadata.Revision, "a", 0, nil, now); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 }

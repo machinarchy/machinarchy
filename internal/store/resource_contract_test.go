@@ -18,6 +18,7 @@ func TestManagedResourceContract(t *testing.T) {
 	for _, engine := range availableEngines(t) {
 		t.Run(engine, func(t *testing.T) {
 			t.Run("host revision and status", func(t *testing.T) { testResourceHost(t, newFixture(t, engine)) })
+			t.Run("host name stays", func(t *testing.T) { testHostNameStays(t, newFixture(t, engine)) })
 			t.Run("host-key observations and trust", func(t *testing.T) { testHostKeyTrust(t, newFixture(t, engine)) })
 			t.Run("Access Profile revision isolation and outbox", func(t *testing.T) { testAccessProfile(t, newFixture(t, engine)) })
 			t.Run("Access Profile audit trail", func(t *testing.T) { testAccessProfileAudit(t, newFixture(t, engine)) })
@@ -127,6 +128,32 @@ func newManagedHost(t *testing.T, f *fixture, name string) *resource.Host {
 	return id
 }
 
+// testHostNameStays: a Host keeps its name, so an update can never meet a name
+// that is taken.
+func testHostNameStays(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	host := newManagedHost(t, f, "name-stays")
+	taken, err := resource.NewHost(host.Metadata.WorkspaceID, 0, "name-taken", nil, resource.HostSpec{}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []*resource.Host{host, taken} {
+		if err := f.stores.ResourceHosts.CreateHost(ctx, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"name-taken", "name-free", ""} {
+		if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{WorkspaceID: host.Metadata.WorkspaceID,
+			ID: host.Metadata.ID, ExpectedRevision: 1, Name: name, Now: time.Now()}); !errors.Is(err, resource.ErrInvalidResource) {
+			t.Errorf("update to the name %q = %v, want ErrInvalidResource", name, err)
+		}
+	}
+	got, err := f.stores.ResourceHosts.GetHost(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
+	if err != nil || got.Metadata.Name != "name-stays" || got.Metadata.Revision != 1 {
+		t.Fatalf("Host after refused updates = %+v, %v", got, err)
+	}
+}
+
 func testResourceHost(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	host := newManagedHost(t, f, "managed-edge")
@@ -141,9 +168,9 @@ func testResourceHost(t *testing.T, f *fixture) {
 		WorkspaceID:      host.Metadata.WorkspaceID,
 		ID:               host.Metadata.ID,
 		ExpectedRevision: 1,
-		Name:             "managed-edge-renamed",
+		Name:             got.Metadata.Name,
 		EnvironmentID:    0,
-		Labels:           got.Metadata.Labels,
+		Labels:           map[string]string{"tier": "changed"},
 		Now:              time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -191,7 +218,7 @@ func testResourceHost(t *testing.T, f *fixture) {
 		WorkspaceID:      host.Metadata.WorkspaceID,
 		ID:               host.Metadata.ID,
 		ExpectedRevision: 3,
-		Name:             "stale",
+		Name:             got.Metadata.Name,
 		EnvironmentID:    0,
 		Now:              time.Now(),
 	}); !errors.Is(err, resource.ErrConflict) {
@@ -203,20 +230,20 @@ func testResourceHost(t *testing.T, f *fixture) {
 	}
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
-	for _, name := range []string{"concurrent-a", "concurrent-b"} {
+	for _, tier := range []string{"concurrent-a", "concurrent-b"} {
 		wg.Add(1)
-		go func(nextName string) {
+		go func(tier string) {
 			defer wg.Done()
 			results <- f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
 				WorkspaceID:      host.Metadata.WorkspaceID,
 				ID:               host.Metadata.ID,
 				ExpectedRevision: 4,
-				Name:             nextName,
+				Name:             got.Metadata.Name,
 				EnvironmentID:    0,
-				Labels:           got.Metadata.Labels,
+				Labels:           map[string]string{"tier": tier},
 				Now:              time.Now(),
 			})
-		}(name)
+		}(tier)
 	}
 	wg.Wait()
 	close(results)

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The store never renames a host (145.38)
+
+- **Fixed (inside the server):** an update of a host's labels or environment also wrote its name, so a name that is taken would have ended in a server error. Nothing could trigger it: both callers pass the name the host has, and no request holds a name. Host names stay fixed, so the name is out of the update, and a caller who passes another name gets `ErrInvalidResource` (422).
+- **Left:** `UpdateHostMetadataCommand` still has the `Name`, now only checked. Removing it changes `internal/service/managed_resources.go`, which other work is changing at the moment.
+- **Affects:** `internal/domain/resource/host.go`, `commands.go`, `internal/store/resources/hosts/hosts.go` and tests that renamed a host.
+- **Checks:** the new contract test failed first with the unique constraint. Passed: the store tests on SQLite and PostgreSQL 16 (`scripts/db/test-postgres.sh`, all store packages), domain tests, the host tests of service, HTTP and CLI, `golangci-lint` on domain and store, `go test ./docs/... ./internal`. Not run: e2e.
+
 ## 2026-12-25 — One detached run that cannot be read does not stop the others (145.10)
 
 - **Fixed:** when the stored progress or launch handle of one detached run could not be decrypted or decoded, no detached run on the server was polled any more. Now only that run waits. It ends as Lost with `outcome_unknown` at its deadline plus 5 minutes, like a run whose host cannot be reached, and its Operation can finish. The unreadable value is replaced at that moment, not before, and only if a new one can be stored. The time limit is stored in the handle, so a run whose handle is unreadable ends 24 hours after its Operation started, the longest a run may take.

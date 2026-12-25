@@ -213,6 +213,8 @@ func (h *Host) UpdateSpec(expectedGeneration uint64, next HostSpec, now time.Tim
 	return h.Validate()
 }
 
+// UpdateMetadata replaces the environment and the labels. The name of a Host
+// never changes; it is passed so that a caller who means another is refused.
 func (h *Host) UpdateMetadata(expectedRevision uint64, name string, environmentID int, labels map[string]string, now time.Time) error {
 	if h == nil {
 		return fmt.Errorf("%w: Host is required", ErrInvalidResource)
@@ -220,8 +222,10 @@ func (h *Host) UpdateMetadata(expectedRevision uint64, name string, environmentI
 	if h.Metadata.Revision != expectedRevision {
 		return ErrConflict
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 255 || environmentID < 0 {
+	if name != h.Metadata.Name {
+		return fmt.Errorf("%w: the name of a Host cannot be changed", ErrInvalidResource)
+	}
+	if environmentID < 0 {
 		return fmt.Errorf("%w: invalid Host metadata", ErrInvalidResource)
 	}
 	if err := domain.ValidateLabels(labels); err != nil {
@@ -230,7 +234,6 @@ func (h *Host) UpdateMetadata(expectedRevision uint64, name string, environmentI
 	if err := domain.ValidateAddedLabelKeys(h.Metadata.Labels, labels); err != nil {
 		return err
 	}
-	h.Metadata.Name = name
 	h.Metadata.EnvironmentID = environmentID
 	h.Metadata.Labels = cloneLabels(labels)
 	h.Metadata.Revision++
