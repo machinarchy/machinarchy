@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The code size checks pass again
+
+- **Changed (no behaviour):** the calls for secrets moved from `client.go` to `secrets.go` in the API client, because the pages of 147.7 took the file over 600 lines. The rate limiter needs no complexity exception since 147.11, so its entry is gone.
+- **Affects:** `internal/cli/api/`, `internal/architecture_test.go`.
+- **Checks:** the two tests of `./internal` failed before and pass now. Passed: `go test -race` on `./internal`, the API client and the CLI commands; `golangci-lint` on them; `go test ./docs/...`.
+
 ## 2026-12-25 — The upgrade note on long lists of secrets names the right release
 
 - **Fixed (docs):** the note of 147.7 said "next after 0.54.0", but 0.55.0 was released without that change. It now says "next after 0.55.0".

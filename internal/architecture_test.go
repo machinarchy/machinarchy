@@ -509,7 +509,6 @@ var complexFunctions = []string{
 	"internal/store/resources/operations/rewrap.go:Store.RewrapOperationData",
 	"internal/testutil/sshtest/server.go:Server.session",
 	"internal/transport/grpc/server.go:Server.commands",
-	"internal/transport/http/middleware/ratelimit.go:RateLimiter.Middleware",
 }
 
 var nolintDirective = regexp.MustCompile(`^//\s*nolint\b(?::\s*([\w, -]+))?`)
