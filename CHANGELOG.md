@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.56.0](https://github.com/machinarchy/machinarchy/compare/v0.55.0...v0.56.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* approvals need a second person, runs survive a database restart, safer releases ([#237](https://github.com/machinarchy/machinarchy/issues/237))
+
+### Features
+
+* approvals need a second person, runs survive a database restart, safer releases ([#237](https://github.com/machinarchy/machinarchy/issues/237)) ([2c99ebe](https://github.com/machinarchy/machinarchy/commit/2c99ebed0daf18dfb224867ca4f3b972afe79437))
+
 ## [0.55.0](https://github.com/machinarchy/machinarchy/compare/v0.54.0...v0.55.0) (2026-12-24)
 
 
