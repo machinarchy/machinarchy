@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -167,11 +166,11 @@ func readSpec(command *cobra.Command, file string) (api.RunTemplateSpec, error) 
 // field of spec: such a server says only that the request is invalid.
 func writeError(action string, spec api.RunTemplateSpec, err error) error {
 	var apiErr *api.Error
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+	if errors.As(err, &apiErr) && apiErr.Status == 404 {
 		return noTemplates()
 	}
 	limited := slices.ContainsFunc(spec.Args, func(arg api.RunTemplateArg) bool { return arg.Param != nil && arg.Param.Allowed != nil })
-	if limited && apiErr != nil && apiErr.Status == http.StatusBadRequest && apiErr.Message == "invalid request" {
+	if limited && apiErr != nil && apiErr.Status == 400 && apiErr.Message == "invalid request" {
 		return clierr.Newf(clierr.ExitFailure, "upgrade the server, or leave out allowed",
 			"the server refused the template and nothing was stored; it may predate allowed values")
 	}
