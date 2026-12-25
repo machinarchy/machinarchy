@@ -671,7 +671,7 @@ machinarchy trace run r-4k2p9x1a                                # from a run tha
 machinarchy trace plan 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10     # from a plan
 ```
 
-`trace` shows the configuration revision and who published it, who requested the plan, every apply of it (not only the latest) with its runs, hosts and approval decisions, and the audit events that name them. People are shown by user ID; audit events also carry the username. `-o json|yaml` prints the whole record. The API is `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`.
+`trace` shows the configuration revision and who published it, who requested the plan, every apply of it (not only the latest) with its runs, hosts and approval decisions, and the audit events that name them. People are shown by name to an owner with a login session, and as `user N` to everyone else, who still see their own name. `-o json|yaml` prints the whole record. The API is `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`.
 
 It needs `inventory:read` and `operations:read`; audit events are listed only for an owner's login session. An apply by enforce mode is recorded under the assignment's last editor. Up to 200 runs are listed. Applied plans can still be traced after their assignment or configuration is deleted. Anything deleted before the upgrade that added this cannot: only the audit trail has it.
 

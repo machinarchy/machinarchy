@@ -144,7 +144,7 @@ func newPoliciesShowCommand(f *cli.Factory) *cobra.Command {
 			row("ID", sanitize.Line(policy.ID))
 			row("Revision", fmt.Sprintf("%d of %d", revision.Number, policy.LatestRevision))
 			row("SHA-256", sanitize.Line(revision.SHA256))
-			row("Published", fmt.Sprintf("%s by user %d", shared.LocalTime(revision.CreatedAt), revision.CreatedBy))
+			row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy)))
 			shared.WriteLine(out, sanitize.Text(string(document)))
 
 			return nil
@@ -191,9 +191,10 @@ func newPoliciesRevisionsCommand(f *cli.Factory) *cobra.Command {
 
 				return printer.IDs(numbers)
 			}
+			people := shared.NewPeople(command.Context(), f, client)
 			rows := make([][]string, len(revisions))
 			for i, r := range revisions {
-				rows[i] = []string{fmt.Sprint(r.Number), shared.LocalTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy)}
+				rows[i] = []string{fmt.Sprint(r.Number), shared.LocalTime(r.CreatedAt), people.Name(r.CreatedBy)}
 			}
 
 			return printer.Table([]string{"REVISION", "PUBLISHED", "BY"}, rows)

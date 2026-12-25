@@ -126,7 +126,7 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 		return err
 	}
 	if !status && rollout.BatchSize > 0 {
-		return reportStartedRollout(command, f, configurations, apply)
+		return reportStartedRollout(command, f, client, configurations, apply)
 	}
 	id := sanitize.Line(apply.PlanID)
 	again := "machinarchy assignments apply " + id + " --status"

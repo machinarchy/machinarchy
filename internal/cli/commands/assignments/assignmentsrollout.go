@@ -178,7 +178,7 @@ func runRollout(command *cobra.Command, f *cli.Factory, action, id string, stage
 			if err != nil {
 				return fmt.Errorf("preview the hosts: %w", err)
 			}
-			showRollout(f.Streams.ErrOut, rollout)
+			showRollout(f.Streams.ErrOut, shared.NewPeople(ctx, f, client), rollout)
 			prompt := fmt.Sprintf("Resume the rollout to %d more host(s)?", len(ids))
 			if err := shared.ConfirmRun(f, &shared.RunRequest{Rule: rule, Title: "Resume on"}, set, shared.ProtectedEnvsOf(f, renv.Index, set.Hosts), prompt); err != nil {
 				return err
@@ -191,12 +191,12 @@ func runRollout(command *cobra.Command, f *cli.Factory, action, id string, stage
 		}
 	}
 
-	return printRollout(command, f, printer, rollout)
+	return printRollout(command, f, client, printer, rollout)
 }
 
 // reportStartedRollout shows a rollout just requested. One that waits for
 // approval exits with the code for that.
-func reportStartedRollout(command *cobra.Command, f *cli.Factory, configurations api.ConfigurationClient, apply *api.ConfigApply) error {
+func reportStartedRollout(command *cobra.Command, f *cli.Factory, client any, configurations api.ConfigurationClient, apply *api.ConfigApply) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
@@ -214,7 +214,7 @@ func reportStartedRollout(command *cobra.Command, f *cli.Factory, configurations
 
 		return fmt.Errorf("read rollout: %w", err)
 	}
-	if err := printRollout(command, f, printer, rollout); err != nil {
+	if err := printRollout(command, f, client, printer, rollout); err != nil {
 		return err
 	}
 	if rollout.State == rolloutPendingApproval {
@@ -231,14 +231,14 @@ func reportStartedRollout(command *cobra.Command, f *cli.Factory, configurations
 	return nil
 }
 
-func printRollout(command *cobra.Command, f *cli.Factory, printer *output.Printer, rollout *api.ConfigRollout) error {
+func printRollout(command *cobra.Command, f *cli.Factory, client any, printer *output.Printer, rollout *api.ConfigRollout) error {
 	switch {
 	case f.Config().Quiet():
 		shared.WriteLine(command.OutOrStdout(), sanitize.Line(rollout.ID))
 	case printer.Format() != output.FormatTable:
 		return printer.Document(rollout)
 	default:
-		showRollout(command.OutOrStdout(), rollout)
+		showRollout(command.OutOrStdout(), shared.NewPeople(command.Context(), f, client), rollout)
 	}
 
 	return nil
@@ -246,7 +246,7 @@ func printRollout(command *cobra.Command, f *cli.Factory, printer *output.Printe
 
 // showRollout prints a rollout for people: every batch, and the hosts that
 // failed. Every string from the server is sanitized.
-func showRollout(out io.Writer, r *api.ConfigRollout) {
+func showRollout(out io.Writer, people *shared.People, r *api.ConfigRollout) {
 	shared.WriteLine(out, fmt.Sprintf("Rollout %s: %s", sanitize.Line(r.ID), sanitize.Line(r.State)))
 	if r.Reason != "" {
 		shared.WriteLine(out, "Reason: "+sanitize.Line(r.Reason))
@@ -256,8 +256,8 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 	shared.WriteLine(out, fmt.Sprintf("Batches released: %d of %d. Failed hosts: %d (%d since the last resume).",
 		r.ReleasedBatch, len(r.Batches), r.TotalFailures, r.Failures))
 	if r.TwoStages {
-		shared.WriteLine(out, "Approval stage 1 (canary): "+rolloutApprovalText(r.Approval))
-		shared.WriteLine(out, "Approval stage 2 (other hosts): "+rolloutApprovalText(r.SecondApproval))
+		shared.WriteLine(out, "Approval stage 1 (canary): "+rolloutApprovalText(people, r.Approval))
+		shared.WriteLine(out, "Approval stage 2 (other hosts): "+rolloutApprovalText(people, r.SecondApproval))
 		if r.State == rolloutPendingApproval && r.SecondApproval != nil {
 			shared.WriteLine(out, "Approve with: machinarchy assignments rollout approve "+sanitize.Line(r.ID)+" --stage 2")
 		}
@@ -286,7 +286,7 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 }
 
 // rolloutApprovalText says where one approval stage is.
-func rolloutApprovalText(approval *api.RolloutApproval) string {
+func rolloutApprovalText(people *shared.People, approval *api.RolloutApproval) string {
 	switch {
 	case approval == nil:
 		return "not asked yet"
@@ -294,7 +294,7 @@ func rolloutApprovalText(approval *api.RolloutApproval) string {
 		return "waiting until " + shared.LocalTime(approval.ExpiresAt)
 	}
 
-	return fmt.Sprintf("%s by user %d", sanitize.Line(approval.Decision), approval.DecidedByUserID)
+	return sanitize.Line(approval.Decision) + " by " + people.Name(approval.DecidedByUserID)
 }
 
 // showRolloutGate prints the health gate after a batch.

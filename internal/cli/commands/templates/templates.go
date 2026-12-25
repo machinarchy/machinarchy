@@ -134,7 +134,7 @@ func newShowCommand(f *cli.Factory) *cobra.Command {
 			row("Name", sanitize.Line(template.Name))
 			row("ID", sanitize.Line(template.ID))
 			row("Revision", fmt.Sprintf("%d of %d", revision.Number, template.LatestRevision))
-			row("Published", fmt.Sprintf("%s by user %d", shared.LocalTime(revision.CreatedAt), revision.CreatedBy))
+			row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy)))
 			shared.WriteLine(out, sanitize.Text(strings.TrimRight(string(spec), "\n")))
 
 			return nil

@@ -49,13 +49,13 @@ func newTracePlanCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, configurations, err := shared.ConfigurationClient(command, f)
+			client, configurations, err := shared.ConfigurationClient(command, f)
 			if err != nil {
 				return err
 			}
 			provenance, err := configurations.ConfigPlanProvenance(command.Context(), args[0])
 
-			return showTrace(command.OutOrStdout(), printer, provenance, err,
+			return showTrace(command.OutOrStdout(), shared.NewPeople(command.Context(), f, client), printer, provenance, err,
 				"no applied or current plan "+sanitize.Line(args[0]))
 		},
 	}
@@ -82,7 +82,7 @@ func newTraceRunCommand(f *cli.Factory) *cobra.Command {
 			}
 			provenance, err := configurations.RunProvenance(command.Context(), id)
 
-			return showTrace(command.OutOrStdout(), printer, provenance, err,
+			return showTrace(command.OutOrStdout(), shared.NewPeople(command.Context(), f, client), printer, provenance, err,
 				"run "+shared.ShortRunID(id)+" did not apply a configuration, or does not exist")
 		},
 	}
@@ -90,7 +90,7 @@ func newTraceRunCommand(f *cli.Factory) *cobra.Command {
 
 // showTrace prints the answer to either trace command; notFound says what a
 // 404 means for it.
-func showTrace(out io.Writer, printer *output.Printer, provenance *api.Provenance, err error, notFound string) error {
+func showTrace(out io.Writer, people *shared.People, printer *output.Printer, provenance *api.Provenance, err error, notFound string) error {
 	var apiErr *api.Error
 	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitNotFound {
 		return clierr.Newf(clierr.ExitNotFound, "", "%s", notFound)
@@ -101,21 +101,21 @@ func showTrace(out io.Writer, printer *output.Printer, provenance *api.Provenanc
 	if printer.Format() != output.FormatTable {
 		return printer.Document(provenance)
 	}
-	writeTrace(out, provenance)
+	writeTrace(out, people, provenance)
 
 	return nil
 }
 
 // writeTrace prints a provenance for people, from the revision to the hosts.
 // Every string in it comes from the server and is sanitized.
-func writeTrace(out io.Writer, p *api.Provenance) {
+func writeTrace(out io.Writer, people *shared.People, p *api.Provenance) {
 	r := p.Revision
 	shared.WriteLine(out, fmt.Sprintf("Revision %d of configuration %s", r.Number, sanitize.Line(r.ConfigurationID)))
 	shared.WriteLine(out, "  sha256 "+sanitize.Line(r.SHA256))
 	if r.CreatedBy == 0 {
 		shared.WriteLine(out, "  publisher not recorded: the configuration was deleted")
 	} else {
-		shared.WriteLine(out, fmt.Sprintf("  published %s by user %d", shared.LocalTime(r.CreatedAt), r.CreatedBy))
+		shared.WriteLine(out, fmt.Sprintf("  published %s by %s", shared.LocalTime(r.CreatedAt), people.Name(r.CreatedBy)))
 	}
 	if source := r.Source; source != nil {
 		shared.WriteLine(out, "  reported source "+sanitize.Line(source.Commit))
@@ -126,7 +126,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 		shared.WriteLine(out, "    approved by "+sanitize.Line(strings.Join(review.Approvers, ", ")))
 	}
 	shared.WriteLine(out, fmt.Sprintf("Plan %s for assignment %s", sanitize.Line(p.Plan.ID), sanitize.Line(p.AssignmentID)))
-	shared.WriteLine(out, fmt.Sprintf("  requested %s by %s", shared.LocalTime(p.Plan.CreatedAt), shared.ExplainActor(p.Plan.CreatedBy)))
+	shared.WriteLine(out, fmt.Sprintf("  requested %s by %s", shared.LocalTime(p.Plan.CreatedAt), people.Actor(p.Plan.CreatedBy)))
 
 	if len(p.Applies) == 0 {
 		shared.WriteLine(out, "")
@@ -134,7 +134,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	}
 	for _, apply := range p.Applies {
 		shared.WriteLine(out, "")
-		line := fmt.Sprintf("Applied %s by %s", shared.LocalTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy))
+		line := fmt.Sprintf("Applied %s by %s", shared.LocalTime(apply.CreatedAt), people.Actor(apply.CreatedBy))
 		if apply.RolloutID != "" {
 			line += ", rollout " + sanitize.Line(apply.RolloutID)
 		}
@@ -151,8 +151,8 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 				case approval.DecidedByUserID == 0 || approval.DecidedAt == nil:
 					shared.WriteLine(out, "    approval "+sanitize.Line(approval.Decision))
 				default:
-					shared.WriteLine(out, fmt.Sprintf("    %s %s by user %d", sanitize.Line(approval.Decision),
-						shared.LocalTime(*approval.DecidedAt), approval.DecidedByUserID))
+					shared.WriteLine(out, fmt.Sprintf("    %s %s by %s", sanitize.Line(approval.Decision),
+						shared.LocalTime(*approval.DecidedAt), people.Name(approval.DecidedByUserID)))
 				}
 			}
 			for _, host := range run.Hosts {
@@ -164,7 +164,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	if len(p.Events) > 0 {
 		shared.WriteLine(out, "")
 		shared.WriteLine(out, "Audit events:")
-		shared.WriteAuditLines(out, p.Events)
+		shared.WriteAuditLines(out, people, p.Events)
 	} else if !p.AuditIncluded {
 		shared.WriteLine(out, "")
 		shared.WriteLine(out, "Audit events need an owner's login session.")

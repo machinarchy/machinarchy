@@ -71,7 +71,7 @@ func newExplainHostCommand(f *cli.Factory) *cobra.Command {
 			if len(explanation.Entries) == 0 {
 				shared.WriteLine(command.OutOrStdout(), "No assignment matches, planned or applied on this host.")
 			}
-			showExplanation(command.OutOrStdout(), explanation)
+			showExplanation(command.OutOrStdout(), shared.NewPeople(command.Context(), f, client), explanation)
 
 			return nil
 		},
@@ -96,7 +96,7 @@ func newExplainItemCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, configurations, err := shared.ConfigurationClient(command, f)
+			client, configurations, err := shared.ConfigurationClient(command, f)
 			if err != nil {
 				return err
 			}
@@ -115,7 +115,7 @@ func newExplainItemCommand(f *cli.Factory) *cobra.Command {
 			if len(explanation.Entries) == 0 {
 				shared.WriteLine(command.OutOrStdout(), "The assignment matches no host and has planned none.")
 			}
-			showExplanation(command.OutOrStdout(), explanation)
+			showExplanation(command.OutOrStdout(), shared.NewPeople(command.Context(), f, client), explanation)
 
 			return nil
 		},
@@ -159,7 +159,7 @@ func explainState(state, errorClass string) string {
 // string in it comes from the server or a host and is sanitized.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func showExplanation(out io.Writer, explanation *api.Explanation) {
+func showExplanation(out io.Writer, people *shared.People, explanation *api.Explanation) {
 	for i, entry := range explanation.Entries {
 		if i > 0 {
 			shared.WriteLine(out, "")
@@ -167,9 +167,9 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 		a := entry.Assignment
 		shared.WriteLine(out, fmt.Sprintf("%s: assignment %s (%s, version %d)",
 			sanitize.Line(entry.HostName), sanitize.Line(a.Name), sanitize.Line(a.Mode), a.Version))
-		shared.WriteLine(out, fmt.Sprintf("Revision %d published %s by user %d; assignment changed %s by user %d",
-			entry.Revision.Number, shared.LocalTime(entry.Revision.CreatedAt), entry.Revision.CreatedBy,
-			shared.LocalTime(a.UpdatedAt), a.UpdatedBy))
+		shared.WriteLine(out, fmt.Sprintf("Revision %d published %s by %s; assignment changed %s by %s",
+			entry.Revision.Number, shared.LocalTime(entry.Revision.CreatedAt), people.Name(entry.Revision.CreatedBy),
+			shared.LocalTime(a.UpdatedAt), people.Name(a.UpdatedBy)))
 
 		if len(entry.Reasons) > 0 {
 			shared.WriteLine(out, "")
@@ -194,7 +194,7 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, fmt.Sprintf("Last apply: %s", explainState(apply.Host.State, apply.Host.ErrorClass)))
 			shared.WriteLine(out, fmt.Sprintf("  plan %s, revision %d, run %s, %s by %s", sanitize.Line(apply.PlanID), apply.Revision,
-				sanitize.Line(apply.Host.OperationID), shared.LocalTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy)))
+				sanitize.Line(apply.Host.OperationID), shared.LocalTime(apply.CreatedAt), people.Actor(apply.CreatedBy)))
 			for _, item := range apply.Host.Items {
 				shared.WriteApplyItem(out, item)
 			}
@@ -203,7 +203,7 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, fmt.Sprintf("Last plan: %s", explainState(plan.Host.State, plan.Host.ErrorClass)))
 			shared.WriteLine(out, fmt.Sprintf("  plan %s, revision %d, %s by %s", sanitize.Line(plan.ID), plan.Revision,
-				shared.LocalTime(plan.CreatedAt), shared.ExplainActor(plan.CreatedBy)))
+				shared.LocalTime(plan.CreatedAt), people.Actor(plan.CreatedBy)))
 			for _, item := range plan.Host.Items {
 				shared.WritePlanItem(out, item)
 			}
@@ -229,7 +229,7 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, "Audit events of the assignment:")
 		}
-		shared.WriteAuditLines(out, a.Events)
+		shared.WriteAuditLines(out, people, a.Events)
 	}
 	if explanation.Truncated {
 		shared.WriteLine(out, "")

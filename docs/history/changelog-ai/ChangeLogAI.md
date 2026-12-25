@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The CLI names people instead of `user 1` (114.2)
+
+- **Changed (CLI):** schedules, assignments, rollouts, `trace`, `explain`, configurations, policies, templates and workflows show the username. The names come from the member list, which needs an owner's login session; anyone else sees `user N`, and their own name. It costs one request, two for who may not list members, and only when a person is shown. `-o json` and `-o yaml` keep the number and ask nothing more.
+- **Affects:** `internal/cli/commands/shared/people.go` (new), `internal/cli/factory.go` (`OwnerClient`) and the commands above.
+- **Checks:** new tests for an owner, for who may not list members, and for JSON; passed with `go test ./internal/cli/commands ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
 ## 2026-12-25 — The CLI shows every time in local time (114.2)
 
 - **Changed (CLI):** schedules, assignments, plans, applies, rollouts, workflows, policies, configurations, templates, `trace`, `explain`, reports and the end of an approval showed UTC, hosts and tokens local time, and agent tokens the server's format. All are now local, as `2026-12-25 14:05`. `-o json` and `-o yaml` are unchanged. The timetable of a schedule keeps its own time zone.

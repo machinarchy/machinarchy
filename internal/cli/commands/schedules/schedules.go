@@ -278,12 +278,12 @@ func newScheduleShowCommand(f *cli.Factory) *cobra.Command {
 				return printer.Document(s)
 			}
 
-			return showSchedule(command, client, *s)
+			return showSchedule(command, f, client, *s)
 		},
 	}
 }
 
-func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) error {
+func showSchedule(command *cobra.Command, f *cli.Factory, client api.Client, s api.Schedule) error {
 	spec := s.Spec
 	where := ""
 	if spec.Targets != nil {
@@ -303,7 +303,7 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 		where = fmt.Sprintf("these %s: %s", shared.Plural(len(names), "host"), shared.Summarize(names, 10))
 	}
 
-	runsAs := fmt.Sprintf("user %d", s.RunsAs.UserID)
+	runsAs := shared.NewPeople(command.Context(), f, client).Name(s.RunsAs.UserID)
 	if s.RunsAs.APITokenID != 0 {
 		runsAs += fmt.Sprintf(" with API token %d (stops when it does)", s.RunsAs.APITokenID)
 	}

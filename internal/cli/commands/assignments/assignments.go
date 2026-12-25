@@ -223,12 +223,12 @@ func newAssignmentShowCommand(f *cli.Factory) *cobra.Command {
 				return printer.Document(a)
 			}
 
-			return showAssignment(command, client, configurations, *a)
+			return showAssignment(command, f, client, configurations, *a)
 		},
 	}
 }
 
-func showAssignment(command *cobra.Command, client api.Client, configurations api.ConfigurationClient, a api.ConfigAssignment) error {
+func showAssignment(command *cobra.Command, f *cli.Factory, client api.Client, configurations api.ConfigurationClient, a api.ConfigAssignment) error {
 	configuration, err := shared.FindConfiguration(command.Context(), configurations, a.ConfigurationID)
 	if err != nil {
 		return err
@@ -259,10 +259,8 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	for i, id := range a.AcceptanceRequired {
 		required[i] = name(id)
 	}
-	editor := fmt.Sprintf("user %d", a.UpdatedBy)
-	if a.UpdatedByTokenID != 0 {
-		editor += fmt.Sprintf(" with API token %d", a.UpdatedByTokenID)
-	}
+	people := shared.NewPeople(command.Context(), f, client)
+	editor := people.Actor(api.PlanActor{UserID: a.UpdatedBy, APITokenID: a.UpdatedByTokenID})
 
 	out := command.OutOrStdout()
 	row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
@@ -284,7 +282,7 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	row("Edited", fmt.Sprintf("%s by %s", shared.LocalTime(a.UpdatedAt), editor))
 	row("Version", fmt.Sprint(a.ResourceVersion))
 	if a.Enforcement != nil {
-		row("Enforce", enforcementText(a.Enforcement))
+		row("Enforce", enforcementText(people, a.Enforcement))
 	}
 	if len(required) > 0 {
 		row("Re-accept", fmt.Sprintf("%s: changed since acceptance. An owner runs: machinarchy assignments update %s --accept",
@@ -565,11 +563,11 @@ func newAssignmentDeleteCommand(f *cli.Factory) *cobra.Command {
 }
 
 // enforcementText says whether an enforce assignment acts.
-func enforcementText(e *api.EnforcementStatus) string {
+func enforcementText(people *shared.People, e *api.EnforcementStatus) string {
 	switch e.State {
 	case "active":
 		if e.ApprovedBy != 0 {
-			return fmt.Sprintf("active, approved by user %d", e.ApprovedBy)
+			return "active, approved by " + people.Name(e.ApprovedBy)
 		}
 		return "active"
 	case "awaiting_approval", "approval_outdated", "held", "paused":
@@ -609,7 +607,7 @@ func newAssignmentApproveCommand(f *cli.Factory) *cobra.Command {
 			}
 			text := "active"
 			if approved.Enforcement != nil {
-				text = enforcementText(approved.Enforcement)
+				text = enforcementText(shared.NewPeople(command.Context(), f, client), approved.Enforcement)
 			}
 			shared.WriteLine(command.OutOrStdout(), "Enforcement of "+sanitize.Line(approved.Name)+": "+text)
 
