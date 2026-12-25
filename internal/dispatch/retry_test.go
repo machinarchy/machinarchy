@@ -210,9 +210,87 @@ func TestCancelDuringARetryWait(t *testing.T) {
 		}
 		done := e.await(op.ID, resource.OperationCancelled)
 		stop()
-		if got := connector.count("exit-1"); got != 1 || done.Status.Targets[0].State != resource.TargetCancelled {
-			t.Fatalf("ran %d times, target %s", got, done.Status.Targets[0].State)
+		// The first try had ended: its result stays, and no other one starts.
+		target := done.Status.Targets[0]
+		if got := connector.count("exit-1"); got != 1 || target.State != resource.TargetFailed || target.Result.Stdout != "attempt 1" ||
+			target.Result.ExitCode == nil || *target.Result.ExitCode != 2 {
+			t.Fatalf("ran %d times, target %s %+v", got, target.State, target.Result)
 		}
+	}
+}
+
+// A try that did not end the program leaves nothing to keep.
+func TestCancelDuringARetryWaitAfterAConnectionFailure(t *testing.T) {
+	e := newEnv(t)
+	op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 300}, 30, nil, "refused-1")
+	connector := &countingConnector{}
+	worker, stop := e.start(connector)
+	defer stop()
+	awaitFirstAttempt(t, connector, "refused-1")
+	if _, err := worker.Cancel(context.Background(), 1, op.ID); err != nil {
+		t.Fatal(err)
+	}
+	target := e.await(op.ID, resource.OperationCancelled).Status.Targets[0]
+	if got := connector.count("refused-1"); got != 1 || target.State != resource.TargetCancelled || target.Result.ErrorClass != resource.ErrorClassCancelled {
+		t.Fatalf("ran %d times, target %s %+v", got, target.State, target.Result)
+	}
+}
+
+// cancellingConnector asks for a cancel of the run while the program runs. The
+// program then ends by itself, or waits for the cancel to reach it.
+type cancellingConnector struct {
+	scriptedConnector
+	cancel func()
+}
+
+func (c *cancellingConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (executortest.Result, error) {
+	kind, _, _ := strings.Cut(host.Metadata.Name, "-")
+	c.cancel()
+	switch kind {
+	case "ended":
+		return executortest.Result{Stdout: "all done"}, nil
+	case "failed":
+		return executortest.Result{Stderr: "boom", ExitCode: 3}, nil
+	}
+	<-ctx.Done()
+	return executortest.Result{}, ctx.Err()
+}
+
+// A cancel does not hide the result of a program that had ended; the run still
+// counts as cancelled.
+func TestACancelKeepsTheResultOfAnEndedProgram(t *testing.T) {
+	e := newEnv(t)
+	op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 1}, 30, nil, "ended-1", "failed-1", "running-1")
+	var all sync.WaitGroup
+	all.Add(3)
+	var once sync.Once
+	connector := &cancellingConnector{cancel: func() {
+		all.Done() // every program has started before the run is cancelled
+		all.Wait()
+		once.Do(func() {
+			current, err := e.stores.Operations.GetOperation(context.Background(), 1, op.ID)
+			if err == nil {
+				revision := current.Revision
+				if err = current.RequestCancel(time.Now()); err == nil {
+					err = e.stores.Operations.UpdateOperation(context.Background(), current, revision)
+				}
+			}
+			if err != nil {
+				t.Errorf("request the cancel: %v", err)
+			}
+		})
+	}}
+	_, stop := e.start(connector)
+	defer stop()
+	targets := byName(e.await(op.ID, resource.OperationCancelled))
+	if got := targets["ended-1"]; got.State != resource.TargetSucceeded || got.Result.Stdout != "all done" || *got.Result.ExitCode != 0 || got.Attempts != 1 {
+		t.Errorf("ended = %s %+v", got.State, got.Result)
+	}
+	if got := targets["failed-1"]; got.State != resource.TargetFailed || got.Result.Stderr != "boom" || *got.Result.ExitCode != 3 || got.Attempts != 1 {
+		t.Errorf("failed = %s %+v, attempts %d", got.State, got.Result, got.Attempts)
+	}
+	if got := targets["running-1"]; got.State != resource.TargetCancelled || got.Result.ErrorClass != resource.ErrorClassCancelled {
+		t.Errorf("running = %s %+v", got.State, got.Result)
 	}
 }
 

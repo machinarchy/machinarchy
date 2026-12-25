@@ -85,8 +85,14 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 		if ctx.Err() != nil {
 			return
 		}
+		// A program that ended before the cancel reached it keeps its exit code
+		// and output, and is not tried again.
+		stopped := cancelled
+		if stored != nil && stored.ExitCode != nil {
+			stopped = func() { finish(state, stored) }
+		}
 		if current, err := a.sink.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-			cancelled()
+			stopped()
 			return
 		}
 		if retry != nil && retryable && attempt < retry.MaxAttempts {
@@ -101,11 +107,11 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 					return
 				}
 				if current, err := a.sink.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-					cancelled()
+					stopped()
 					return
 				}
 			case cancelledWhileWaiting:
-				cancelled()
+				stopped()
 				return
 			case workerStopped:
 				return

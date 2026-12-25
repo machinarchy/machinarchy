@@ -229,7 +229,7 @@ it may have run, in full or in part. After several tries of a run
 | `authentication_failed` | no | The host refused the sign-in. The user name is wrong, or the host does not accept this key or password. | Check the user, and that the key is installed for it, then test it. |
 | `bad_signature` | no | The host's root service did not trust the request. It does not know the server's current key. | Put the server's current key into the service's trusted-keys, then run it again. |
 | `busy` | no | The host is still busy with another request for this run. Only one at a time is allowed. | Look at the run, and try again when it is over. |
-| `cancelled` | unknown | It was cancelled. Someone cancelled the run. A command that had started was told to stop. | Look at the host before you run it again. |
+| `cancelled` | unknown | It was cancelled. Someone cancelled the run. A command that had started was told to stop, so it may have run in part. | Look at the host before you run it again. |
 | `capability_unavailable` | no | The agent does not offer this task. The task is turned off there, or the agent is too old. | See what the host's agent is, then choose another task or upgrade it. |
 | `catalog_stale` | no | The agent already has this configuration or a newer one. An older copy arrived late. | Nothing needs to be done. See what the host has. |
 | `catalog_unusable` | no | The agent cannot use this configuration by itself. It holds something only the server can give, such as a secret. | See which configuration it is, and leave its checks to the server. |

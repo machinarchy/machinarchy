@@ -328,6 +328,11 @@ lingering.
 - on the host, by the executor (TERM, then KILL after 10 s) and systemd's `RuntimeMaxSec`;
 - by the poller, which sends a cancel if a detached command is still running 60 s past its deadline.
 
+A cancel does not hide a result. A command that ended before the cancel reached
+it keeps its state, exit code and output, also while a run with `--retry` waits
+for its next try, which then does not start. The run itself ends `Cancelled`.
+For every other host the command may have run in part.
+
 **Lost.** A target ends `Lost` when its outcome cannot be known. It is never retried:
 
 | Error class | Cause |

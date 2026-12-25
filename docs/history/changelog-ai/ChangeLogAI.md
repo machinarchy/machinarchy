@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A cancel no longer hides a result (107.3b)
+
+- **Fixed:** in an attached run, a command that ended before the cancel reached it keeps its state, exit code and output; before, the host was `Cancelled` with nothing. The run itself still ends `Cancelled`. This also holds when the cancel comes between the exit status and the end of the SSH call.
+- **Changed:** when a run with `--retry` is cancelled while it waits for its next try, a host whose last try ended is `Failed` with that exit code, not `Cancelled`. So `--retry-failed` picks it without `--include-cancelled`.
+- **Changed:** the explanation of `cancelled` says that the command may have run in part.
+- **Known limit:** output that is still on its way when the cancel arrives is lost. The executor's reply is then cut and does not parse, so such a host is `Cancelled`, never shown with half of its output.
+- **Affects:** `internal/dispatch/ssh/attached.go`, `pkg/sshclient/client.go`, the explanation catalogue, `docs/operator/execution.md`, the runbook.
+- **Checks:** `internal/dispatch/...`, `internal/hostaccess/...`, `internal/controlmanager/...` and `pkg/sshclient` passed with the race detector; the new tests fail on the code before the fix. `internal/domain/...`, `internal/service`, `internal/transport/http/...`, `internal/cli/...` and `docs` passed, and golangci-lint on the changed packages. The whole suite and PostgreSQL were not run; no query changed.
+
 ## 2026-12-25 — A run names a host name that DNS does not know (107.1b)
 
 - **Added:** the error class `host_name_not_resolved`, for command runs (attached and detached), facts, privileged tasks and `hosts prepare`. It was `connection_failed`, or `launch_connection_failed` on a detached run. The text is the one of the Host reason `HostNameNotResolved`; `connection_failed` no longer mentions DNS.

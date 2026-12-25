@@ -126,7 +126,8 @@ type ExecutionResult struct {
 const TruncationMarker = "\n[output truncated]"
 
 // ExecuteRemoteCommandDetailed executes a command with strict pinned host-key
-// validation, bounded output, and cancellation that closes an active session.
+// validation, bounded output, and cancellation that closes an active session. A
+// command whose exit status arrived has ended, also when ctx ended meanwhile.
 func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, command string) (ExecutionResult, error) {
 	if strings.TrimSpace(command) == "" {
 		return ExecutionResult{}, fmt.Errorf("%w: command is required", domain.ErrInvalidInput)
@@ -166,10 +167,13 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 	err = session.Run(command)
 	result := ExecutionResult{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.Truncated() || stderr.Truncated(),
 		StdoutTruncated: stdout.Truncated(), StderrTruncated: stderr.Truncated()}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return result, ctxErr
+	if _, exited := ExitStatus(err); err == nil || exited {
+		// The command ended: a cancel that came after its exit status does not
+		// undo that. Output still on its way is lost then, so a caller must be
+		// able to tell a cut reply.
+		return result, err
 	}
-	return result, err
+	return result, preferContextError(ctx, err)
 }
 
 // keepAlive checks the connection until the returned stop is called. It closes

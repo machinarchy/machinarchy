@@ -42,7 +42,7 @@ var errorExplanations = map[ErrorClass]Explanation{
 
 	// Outcomes any run can have.
 	ErrorClassCancelled: {Summary: "It was cancelled.", Ran: RanUnknown,
-		Why: "Someone cancelled the run. A command that had started was told to stop.", Next: lookFirst, Command: showOutput},
+		Why: "Someone cancelled the run. A command that had started was told to stop, so it may have run in part.", Next: lookFirst, Command: showOutput},
 	ErrorClassOutcomeUnknown: {Summary: "Nobody can say whether it ran.", Ran: RanUnknown,
 		Why: "The connection or the agent stopped before the result came back.", Next: lookFirst, Command: showOutput},
 	ErrorClassOperationDeadlineExceeded: {Summary: "The run's time was over before this host's turn.", Ran: RanNo,
