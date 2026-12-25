@@ -188,10 +188,9 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 	}
 
 	doc.User = user.Label()
-	switch {
-	case signedIn.Kind == cred.KindSession && !signedIn.FromEnv:
-		doc.Role = "owner"
-	default:
+	// What the server reports wins, as in whoami. An older server says
+	// nothing, and then the role is not guessed.
+	if doc.Role = user.Role; doc.Role == "" {
 		doc.Role = signedIn.Role
 	}
 	doc.ExpiresAt = savedExpiry(f, signedIn.ServerName, signedIn.Kind, signedIn.FromEnv)

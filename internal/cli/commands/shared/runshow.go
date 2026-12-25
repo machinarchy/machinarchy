@@ -98,6 +98,9 @@ func tookText(d time.Duration) string {
 
 // runResultText is the RESULT column: how many hosts did what.
 func RunResultText(item api.OperationSummary, style ui.Style) string {
+	if item.State == "PendingApproval" {
+		return style.Marker(ui.SymWarn) + " waits for approval" // nothing has started
+	}
 	count := func(states ...string) int {
 		n := 0
 		for _, state := range states {

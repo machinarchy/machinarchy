@@ -48,7 +48,7 @@ func homeServer(t *testing.T, hosts []homeHost, runs string, fail map[string]int
 		items = append(items, homeHostJSON(h))
 	}
 	routes := map[string]string{
-		"/api/v1/me":                 `{"id":1,"username":"maxim","email":"maxim@example.com"}`,
+		"/api/v1/me":                 `{"id":1,"username":"maxim","email":"maxim@example.com","role":"owner"}`,
 		"/api/v1/environments":       `[{"id":1,"name":"default"}]`,
 		"/api/v1/managed/hosts":      `{"items":[` + strings.Join(items, ",") + `]}`,
 		"/api/v1/managed/operations": runs,
@@ -183,8 +183,39 @@ func TestHomeHealthy(t *testing.T) {
 	if js := runHome(t, sessionConfig(t, server.URL, inHours(21)), nil, "-o", "json"); !strings.Contains(js.stdout, `"id": "4k2p9x1a-0000-7000-8000-000000000001"`) {
 		t.Errorf("-o json must keep the whole run ID:\n%s", js.stdout)
 	}
-	if server.count() != 8 { // twice: me, hosts, operations, and the names of the envs, which the suggestion needs
-		t.Errorf("requests = %d, want 8", server.count())
+	if server.count() != 10 { // twice: held runs, me, hosts, operations, and the names of the envs, which the suggestion needs
+		t.Errorf("requests = %d, want 10", server.count())
+	}
+}
+
+// Home shows the role the server reports, not "owner" for everyone who signed
+// in with a password, and a held run as held (114.2).
+func TestHomeShowsTheRoleAndAHeldRun(t *testing.T) {
+	const run = `{"id":"4k2p9x1a-0000-7000-8000-000000000001","state":"PendingApproval","createdBy":{"userId":1},"createdAt":"2026-12-01T00:00:00Z","targets":{"Pending":1}}`
+	for _, c := range []struct{ role, want string }{{`,"role":"operator"`, "maxim (operator)\n"}, {`,"role":"owner"`, "maxim (owner)\n"}, {"", " maxim\n"}} {
+		server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+			body := `{"items":[]}`
+			switch r.URL.Path {
+			case "/api/v1/me":
+				body = `{"id":1,"username":"maxim"` + c.role + `}`
+			case "/api/v1/environments":
+				body = `[]`
+			case "/api/v1/managed/operations":
+				body = `{"items":[` + run + `]}`
+			}
+			jsonReply(http.StatusOK, body)(w, r)
+		})
+		path := sessionConfig(t, server.URL, inHours(5))
+		got := runHome(t, path, nil)
+		if got.code != 0 || !strings.Contains(got.stdout, c.want) {
+			t.Errorf("role %q: want %q: %+v", c.role, c.want, got)
+		}
+		if !strings.Contains(got.stdout, "r-4k2p9x1a  ⚠ waits for approval") || strings.Contains(got.stdout, "running") {
+			t.Errorf("a held run is not shown as held:\n%s", got.stdout)
+		}
+		if list := runHome(t, path, nil, "run"); !strings.Contains(list.stdout, "waits for approval") {
+			t.Errorf("the list of runs = %+v", list)
+		}
 	}
 }
 
