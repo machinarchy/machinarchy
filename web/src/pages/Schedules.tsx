@@ -10,6 +10,7 @@ import { useWho } from "../people";
 import { cronWords, failedRun } from "../schedules";
 import { until } from "../status";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 
 export function Schedules() {
   const list = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
@@ -39,7 +40,7 @@ export function Schedules() {
         </EmptyState>
       )}
       {schedules.length > 0 && (
-        <table className="card table" aria-label="Schedules">
+        <Table label="Schedules">
           <thead>
             <tr className="label">
               <th>Name</th>
@@ -111,7 +112,7 @@ export function Schedules() {
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );

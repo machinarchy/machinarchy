@@ -1,3 +1,4 @@
+import type { ConfigChange } from "../api";
 import type { LampState } from "../status";
 
 const MAX_VALUE = 80;
@@ -32,6 +33,13 @@ export function driftLook(state: string): { lamp: LampState; label: string } {
   }
   return { lamp: "idle", label: state };
 }
+
+/**
+ * What would be different about one property of an item. For what a file holds
+ * the server says only that it differs: it can be a secret.
+ */
+export const changeWords = ({ property, from, to }: ConfigChange): string =>
+  from || to ? `${property}: ${from || "(none)"} → ${to || "(none)"}` : `${property}: different`;
 
 // A name goes into a command the person copies: quote anything a shell would split.
 export const quote = (value: string) => (/^[\w./:@%+=-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);

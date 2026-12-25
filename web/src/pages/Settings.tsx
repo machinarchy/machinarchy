@@ -5,6 +5,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
+import { Table } from "../components/Table";
 
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
 // data: nothing here calls an owner-only endpoint (98.2).
@@ -56,7 +57,7 @@ export function SettingsWorkspace() {
         )}
         {environments.data && environments.data.length === 0 && <p className="small muted">No environments. Hosts are not split into environments.</p>}
         {environments.data && environments.data.length > 0 && (
-          <table className="card table" aria-label="Environments">
+          <Table label="Environments">
             <thead>
               <tr className="label">
                 <th>Name</th>
@@ -79,12 +80,12 @@ export function SettingsWorkspace() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
       <section aria-label="Owner-only areas">
         <h2 className="heading">Owner only</h2>
-        <table className="card table" aria-label="Owner-only areas">
+        <Table label="Owner-only areas">
           <thead>
             <tr className="label">
               <th>Area</th>
@@ -101,7 +102,7 @@ export function SettingsWorkspace() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </section>
     </div>
   );

@@ -2,6 +2,68 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Proposed: one switch that stops new runs (ADR-127, 134.5 in part; the owner decides)
+
+When something goes wrong, nothing stops everything at once. `operations.enabled` covers commands only, and only an owner can change or read it.
+
+- **Proposed:** ADR-127. "Stop new runs" stops every new command, apply, batch of a rollout, scheduled run and correction by enforcement. What has started finishes. Owners and operators may stop, only an owner may allow again. Everybody sees who stopped it, when and why.
+- **Differs from the plan:** 134.5 wanted a button for `operations.enabled`. A rollout would then go on changing hosts under the words "new runs are stopped", so the ADR proposes a switch of its own.
+- **Added (design):** `StopRuns`, `StopRunsOn`, `StopRunsApprovals`, `StopRunsAllow`, `PhoneStopRuns`, `PhoneStopRunsOn`, and `stopped` on `TopBar`, `PhoneBar` and `SidebarNew`.
+- **Not changed:** the code. Nothing of this is built.
+- **Open:** the owner accepts the ADR or changes it. The two other things of 134.5, switching a schedule on and off and reading the audit trail in the web UI, still need their ADR.
+- **Affects:** `docs/adr/`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** docs tests. What the ADR says about today was read in the code.
+
+## 2026-12-25 — Every list fits a phone, and a plan on 50 hosts is three rows (119.9 in part, owner)
+
+On a phone the tables scrolled sideways, the title of a run was cut, and its output was far below the host. On every screen a plan had one row for each host and item, so a plan on 50 hosts had 99.
+
+- **Changed (web):** on a phone each row of a table is a card, with the name of the column beside each value (`web/src/components/Table.tsx`). Every list uses it but Hosts, which has its own form. Runs and plans are shorter cards, and a tap anywhere on one opens it. Host and days on Runs are folded.
+- **Changed (web):** on a phone the output of a run opens under its host, a second tap closes it, and the tapped host stays under the finger. A run that waits for approval shows no list of hosts without answers.
+- **Changed (web):** on a phone **Approve** and **Reject** take the full width, and on the page of one run they stay at the bottom of the screen. Not in the list of approvals, where they could cover what they are about, and not when the command has a **Careful** note, which has to come first.
+- **Changed (web):** on a phone everything can be tapped on 44 px, fields have letters of 16 px, because an iPhone zooms into smaller ones, and **In the terminal** and **Copy CLI** are left out.
+- **Changed (web):** a plan has one row for each change with the hosts it is for, in the order of the configuration. It also says why an item could not be checked and which other assignment manages the same thing, as the CLI does. An approval of an apply names hosts with the same finding together: first what would change, last what is already right.
+- **Fixed (web):** for the text of a file the server says only that it differs, because it can be a secret. The plan showed an arrow with nothing on both sides, and the approval "(none) → (none)". Both say "content: different" now, and the plan says why.
+- **Changed (design):** new `PhoneRuns`, `PhonePlan`, `PhoneList` and `PlanMany`; `PhoneRunPage` and `PhoneApprove` are drawn from the app.
+- **Not changed:** the API, the server, the CLI, permissions.
+- **Affects:** `web/src/components/Table.tsx`, `web/src/phone.ts`, `web/src/config/`, `web/src/run/`, `web/src/pages/`, `web/src/styles.css`, `docs/user/web-ui.md`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** 410 web tests, 7 of them new, and the type check; docs tests. Looked at in a browser: every list at 390 px, runs, plans and approvals in both themes, and what changed at 1280 px. The answers for the plans were made up, because the practice hosts have no root executor. Not tried on a real phone; not run: end-to-end tests.
+
+## 2026-12-25 — What's new, Report a problem, and a page that stops working (138.2, 138.5, owner)
+
+After an update nobody was told what changed, the web UI had no way to the bug form, and a mistake in a page left a white screen.
+
+- **Added (web):** **What's new** says in up to three lines what people notice after an update, above the page, once for each person and browser, with a link to all changes. A new server has none, somebody who is new to the server gets none, and Quiet mode hides it; the account menu opens it at any time. The lines are written by hand in `web/src/news.ts`, because the changelog is made from commits; `CONTRIBUTING.md` says when to change them.
+- **Added (web):** **Report a problem** in the account menu, beside a mistake of the server (500 and above, but not 503, which is about its database) and on a page that stopped working. A small window says what will leave the server, then opens the bug form on GitHub in a new tab with the server's version in the field `control-plane-version`. Nothing else is in the address. A security problem is sent to the private form.
+- **Added (web):** a page that breaks says "This page stopped working" and offers **Reload the page** and **Report a problem**. The menu and the other pages go on. Before, the whole window was white.
+- **Changed (web):** on a phone the buttons at the foot of a window, its close button and the buttons beside an error are 44 px high, like the ones in the top bar.
+- **Added (design):** `WhatsNew`, `PhoneWhatsNew`, `ReportProblem`, `PageBroken`, and the two new rows in `AccountMenu`.
+- **Not changed:** the API and the server. The web UI asks GitHub for nothing; its pages open only when somebody clicks.
+- **Affects:** `web/src/news.ts`, `web/src/components/`, `web/src/main.tsx`, `web/src/styles.css`, `CONTRIBUTING.md`, `docs/user/web-ui.md`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** 403 web tests, 12 of them new, and the type check; docs tests. Looked at on a running server in both themes at 1280 px and at 390 px, and the browser asked no other address; the broken page had a made-up answer of the server. Not run: end-to-end tests; the form on GitHub was not opened.
+
+## 2026-12-25 — A hint before a command that cannot be undone (136.1, owner)
+
+A wrong `reboot` or `rm -r` goes to every chosen host at once, and nothing said so before it started.
+
+- **Added (web, CLI):** the Run window and `machinarchy run` say it when a command can cut the connection or cannot be undone: `reboot`, `shutdown`, `rm -r`, `mkfs`, stopping `ssh` or the network, and others of that kind; also behind `sudo`, `env` or `timeout`, and in `sh -c`. The text says what happens and on how many hosts. The person who approves the run sees it too, in the web UI and with `--approve`.
+- **Added (web):** the number of hosts and their environment above the buttons of the Run window.
+- **One list:** `internal/cli/commands/shared/caution.json` has the commands and the texts. The CLI embeds it and the web UI imports it, as it does with `docs/brand/tokens.css`: `web/vite.config.ts` and the web stage of the `Dockerfile` name the file. `testdata/caution-cases.json` tests both, and every rule needs a command there.
+- **It is a hint, not a guard:** it blocks nothing and asks nothing more, `rm` of one file has none, and no text says that another command is safe. The allow list and approval still decide what runs.
+- **Added (design):** `RunPanelCareful` for the new Run window (125).
+- **Not changed:** the API, the server, permissions. Workflows and schedules do not show the hint yet.
+- **Affects:** `internal/cli/commands/shared/`, `internal/cli/commands/runs/runapproval.go`, `web/src/run/`, `web/src/styles.css`, `web/vite.config.ts`, `Dockerfile`, `docs/user/`, `docs/reference/cli-spec/03-ux.md`, `docs/design/`, `docs/developer/design-parity.md`.
+- **Checks:** `go test ./internal/cli/...` passed; 391 web tests, 7 of them new, and the type check; `golangci-lint` on the two CLI packages: 0 issues; docs tests. The web UI was built from only the files that the web stage of the `Dockerfile` copies; no image was built. Looked at on a running server in both themes at 1280 px and at 390 px; the held run had made-up data. Not run: end-to-end tests.
+
+## 2026-12-25 — Design: the page for the approval rules (149.6, owner)
+
+Today two settings of the server decide what waits for a second person, and nobody sees them in the web UI.
+
+- **Added (design):** twelve screens, version `1798232914-bf45`, 195 screens in all: the rules as a list with one sentence each, "What would happen?" for a command before anybody runs it, three ready sets for the first rules, adding and changing a rule, a check before publishing, older revisions, rules that cannot be read (then every change waits), an operator who can only look, a phone and the Day shift. The menu of the settings has **Approval rules**.
+- **A proposal, not a decision:** it follows the input for the ADR of 149.1. What the ADR still has to decide is listed in `docs/design/README.md`.
+- **Not changed:** the app.
+- **Checks:** every screen looked at in the design file's own viewer; docs tests.
+
 ## 2026-12-25 — The page of a run: hosts beside their output, what failed first (owner)
 
 A run on 50 hosts was 50 cards below each other. Now the page answers "what went wrong, and where?" without scrolling.

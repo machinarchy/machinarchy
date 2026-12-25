@@ -8,6 +8,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 
 // What a step does, in words. A reader's document has no arguments.
 function stepWords(step: WorkflowStep): string {
@@ -110,7 +111,7 @@ function Detail({ workflow }: { workflow: Workflow }) {
       {runs.error && <Failure title="Couldn't load runs" error={runs.error} onRetry={() => void runs.refetch()} />}
       {runs.data && runs.data.length === 0 && <p className="small muted">No runs yet.</p>}
       {runs.data && runs.data.length > 0 && (
-        <table className="card table" aria-label="Workflow runs">
+        <Table label="Workflow runs">
           <thead>
             <tr className="label">
               <th>Run</th>
@@ -137,7 +138,7 @@ function Detail({ workflow }: { workflow: Workflow }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </section>
   );

@@ -20,8 +20,22 @@ are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
 **Quiet mode** hides the mascot and friendly lines and stops small animations.
 Both apply at once and are kept per browser. **Setup guide** opens the first
 steps again, **The words used here** says in one sentence each what a host, a run,
-a plan or a rollout is, **Change password** opens the page below, and **Sign
-out** ends the session.
+a plan or a rollout is, **What's new** and **Report a problem** are explained
+below, as is **Change password**, and **Sign out** ends the session.
+
+After an update, **What's new** stands once above the page: up to three lines
+about what you will notice, and a link to all changes. **Got it** closes it for
+good, for you in this browser. A new server has none, and Quiet mode hides it;
+your account menu opens it at any time.
+
+**Report a problem** opens the bug form on GitHub, where you need an account, in
+a new tab. Only the version of this server is filled in: no host name, no
+command, no output and not the server's address. Everybody can read the form, so
+leave out names, addresses, passwords and keys; for a security problem the same
+window leads to the private form. Until you press **Open the form**, nothing is
+sent and GitHub is not asked for anything. The button is also beside a mistake of
+the server and on a page that stopped working, which says so and offers **Reload
+the page**; what runs on your hosts goes on.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
@@ -124,6 +138,14 @@ the pages of Settings; **Back to the menu** swaps it back. The menu closes when
 you pick a page, press the cross or tap beside it. The environments open as a
 panel under the bar, and the search window fills the screen.
 
+Tables have no columns on a phone: each row is a card, with the name of the
+column beside each value. Runs and plans are shorter cards, and a tap anywhere on
+one opens it. On the page of a run the output opens under the Host you tap, and a
+second tap closes it. While a run waits for your decision, **Approve** and
+**Reject** stay at the bottom of the screen; when the command has a **Careful**
+note, they come after it instead. **In the terminal** and **Copy CLI** are left
+out.
+
 The search window (⌘K, or Ctrl+K) lists, before you type, the three Hosts you
 opened last in this browser (**Recently opened**) and then the pages; Enter goes
 back to the last Host. Typing searches Hosts, runs and pages. Signing out forgets
@@ -212,7 +234,11 @@ not press Run.
    run** shows each argument.
 3. Set the time limit per Host. **Why (optional)** takes one line for whoever
    approves or reads the run; do not write passwords there.
-4. Press **Run on N hosts**.
+4. Press **Run on N hosts**. Above the buttons you see how many Hosts that is and
+   in which environment. A command that can cut the connection or cannot be
+   undone, such as `reboot`, `rm -r`, `mkfs` or stopping `ssh`, has a yellow
+   **Careful** note there. The note is a hint: it blocks nothing, and a command
+   without it is not safe because of that.
 
 The panel shows each Host's state, exit code and output, and **Cancel run**
 stops a run that has not finished. The panel also shows the matching
@@ -238,9 +264,11 @@ stops a run that has not finished. The panel also shows the matching
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
 page has the same buttons. Each shows who asked, the Hosts and their environment
 (with a lock when it is protected), how long is left, the reason if one was given,
-and the program with its arguments, or, for an apply, each item's desired state and
+and the program with its arguments and its **Careful** note, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
-`\u{…}`. An apply split into several runs is decided one run at a time. **In the
+`\u{…}`. Hosts with the same finding are named together: first those that
+**Would change**, last those that are **Already right**. An apply split into
+several runs is decided one run at a time. **In the
 terminal** opens the commands that do the same.
 
 **Rollouts** that wait for a decision show the Hosts by batch, each item's
@@ -324,7 +352,10 @@ shows the command to copy.
 
 - **Make a plan** (on an assignment's page) observes the hosts and changes none;
   it opens the plan, which you read while it is pending. What would change comes
-  first; what is already right is folded away below it. **Apply…** (on a
+  first, one row for each change with its Hosts, so the same change on 50 Hosts
+  is one row. When the text of a file differs, the row says `content: different`:
+  the text itself is never shown, because it can hold a secret. What is already
+  right is folded away below it. **Apply…** (on a
   complete plan that found a drifted item; a plan also says which hosts could not
   be checked, why, and what to do) asks once with the counts and sends
   the plan's hash, as `machinarchy assignments apply` does, so it is refused if

@@ -89,7 +89,8 @@ test("an owner sees the command unambiguously and approves it", async () => {
   mount();
   const command = await (await card()).findByLabelText("What would run");
   expect(command).toHaveTextContent("rm -rf '/tmp/old cache' 'a\\u{202e}b'");
-  expect((await card()).getByText("web-01")).toBeInTheDocument();
+  expect((await card()).getAllByText("web-01")[0]).toBeInTheDocument();
+  expect((await card()).getByText("Careful.").closest("p")).toHaveTextContent("Careful. This deletes data on web-01. It cannot be undone.");
   await userEvent.click(await button("Approve run"));
   expect(posted).toEqual([`${RUN}/approve`]);
 });

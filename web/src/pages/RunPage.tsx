@@ -108,7 +108,7 @@ function CopyCli({ command }: { command: string }) {
         () => setResult("Couldn't copy"),
       );
   return (
-    <button type="button" className="btn btn-ghost" onClick={() => void copy()}>
+    <button type="button" className="btn btn-ghost for-terminal" onClick={() => void copy()}>
       {result || "Copy CLI"}
     </button>
   );
@@ -228,7 +228,7 @@ function Follow({ initial }: { initial: Operation }) {
         </p>
       )}
       {operation.status.state === "PendingApproval" && (
-        <section className="card needs note approval" aria-label="Approval">
+        <section className="card needs note approval single" aria-label="Approval">
           <p>Waiting for another person to approve this run.</p>
           <Approval operation={operation} decision={decision} />
         </section>

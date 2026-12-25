@@ -45,6 +45,8 @@ body{margin:0}
 .rn .fld{height:40px;box-sizing:border-box;width:100%;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font-family:var(--font-mono);font-size:14px}
 .rn button:focus-visible,.rn .fld:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .rn .go[disabled]{opacity:.45;cursor:default;filter:none}
+.rn .careful{margin:0;padding:10px 14px 10px 16px;border-radius:var(--soft);background:var(--attention-soft);box-shadow:inset 3px 0 0 var(--attention);font-size:13px;line-height:19px}
+.rn .careful>strong:first-child{color:var(--attention-text)}
 .rn .gate{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--soft);background:var(--ground)}
 .rn .gate>span:first-child{align-self:flex-start}
 .rn .gate.on{border-color:var(--select)}
@@ -145,9 +147,10 @@ body{margin:0}
 
 <footer class="foot" style="padding: 16px 24px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--line-strong); background: var(--surface-raised)">
 <div style="display: flex; flex-direction: column; gap: 8px">
-<sc-if value="{{can}}" hint-placeholder-val="{{false}}"><div aria-label="Exactly what will run" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 96px; overflow: auto; font-size: 14px; line-height: 24px"><span>Runs</span><sc-for list="{{parts}}" as="p" hint-placeholder-count="3"><span class="{{p.cls}}">{{p.t}}</span></sc-for><span>on <strong style="font-weight: 600">{{count}}</strong></span></div></sc-if>
+<sc-if value="{{can}}" hint-placeholder-val="{{false}}"><div aria-label="Exactly what will run" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 96px; overflow: auto; font-size: 14px; line-height: 24px"><span>Runs</span><sc-for list="{{parts}}" as="p" hint-placeholder-count="3"><span class="{{p.cls}}">{{p.t}}</span></sc-for><span>on <strong style="font-weight: 600">{{count}}</strong> in production</span></div></sc-if>
 <sc-if value="{{cannot}}" hint-placeholder-val="{{true}}"><p class="q" style="margin: 0; font-size: 14px; line-height: 22px">{{cannot}}</p></sc-if>
 </div>
+<sc-if value="{{careful}}" hint-placeholder-val="{{false}}"><p class="careful" role="status"><strong>Careful.</strong> {{careful.what}} <strong>{{careful.where}}</strong>. {{careful.then}}</p></sc-if>
 <sc-if value="{{gate}}" hint-placeholder-val="{{true}}"><div class="gate {{gate.tone}}">
 <span style="flex: none; padding-top: 2px"><span class="{{gate.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span>
 <div style="flex: 1 1 auto; min-width: 0">
@@ -205,7 +208,7 @@ body{margin:0}
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","ready","hosts","template","waiting","live","done","failed","mixed","nostart","retry"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":640,"height":1040}}'>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","ready","careful","hosts","template","waiting","live","done","failed","mixed","nostart","retry"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":640,"height":1040}}'>
 // Sample data
 const HOSTS = [
   ['web-01', 'ok', 'Healthy', 'role=web'], ['web-02', 'ok', 'Healthy', 'role=web'], ['web-03', 'ok', 'Healthy', 'role=web'],
@@ -251,6 +254,14 @@ function split(text) {
   if (w !== undefined) words.push(w);
   return words;
 }
+// Commands that can cut the connection or cannot be undone. The app's list is internal/cli/commands/shared/caution.json; this is a part of it
+const CARE = [
+  [/^(sudo )?(reboot|systemctl reboot|shutdown -r.*)$/, 'This restarts', 'The connection ends with it, so the run cannot always say how it went.'],
+  [/^(sudo )?(poweroff|halt|shutdown.*|systemctl poweroff)$/, 'This turns off', 'Machinarchy cannot turn a host on again.'],
+  [/^(sudo )?systemctl (stop|disable|mask) (sshd?|network|networking|NetworkManager)([.]service)?$/, 'This can cut the connection to', 'Then nothing can run there until somebody puts it right on the host itself.'],
+  [/^(sudo )?rm .*(-[a-zA-Z]*[rR]|--recursive)/, 'This deletes data on', 'It cannot be undone.'],
+  [/^(sudo )?(mkfs|wipefs -a)/, 'This erases a disk, or a part of one, on', 'It cannot be undone.'],
+];
 const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
 
 class Component extends DCLogic {
@@ -259,10 +270,10 @@ class Component extends DCLogic {
     const v = props.view || 'start';
     const later = ['live', 'done', 'ask', 'asked', 'free', 'free-info'].includes(v);
     this.state = {
-      text: later ? 'df -h /var' : ['ready', 'hosts', 'waiting', 'alone', 'reader', 'reader-info', 'reader-wait', 'failed', 'mixed', 'nostart', 'retry'].includes(v) ? 'systemctl restart nginx' : '',
+      text: v === 'careful' ? 'sudo reboot' : later ? 'df -h /var' : ['ready', 'hosts', 'waiting', 'alone', 'reader', 'reader-info', 'reader-wait', 'failed', 'mixed', 'nostart', 'retry'].includes(v) ? 'systemctl restart nginx' : '',
       open: v === 'start', tpl: v === 'template' ? 0 : -1, param: 'nginx.service',
       end: ENDS[v] || null, again: v === 'retry' ? { from: 3, left: [] } : null, seeFine: false,
-      picked: ENDS[v] ? ENDS[v].hosts : v === 'retry' ? ['web-03'] : v === 'hosts' ? ['web-01', 'web-02', 'web-03'] : ['web-01', 'web-02'], hostsOpen: v === 'hosts', query: v === 'hosts' ? 'role=web' : '',
+      picked: ENDS[v] ? ENDS[v].hosts : v === 'retry' ? ['web-03'] : v === 'hosts' || v === 'careful' ? ['web-01', 'web-02', 'web-03'] : ['web-01', 'web-02'], hostsOpen: v === 'hosts', query: v === 'hosts' ? 'role=web' : '',
       howOpen: v === 'template', pace: '', limit: '60', live: true,
       ask: v === 'ask' || v === 'asked', tip: v.endsWith('-info'), tipHost: v === 'hosts' ? 'web-09' : '',
       run: v === 'waiting' || v === 'asked' || v === 'reader-wait' ? 'waiting' : v === 'live' ? 1 : v === 'done' || ENDS[v] ? 99 : null,
@@ -277,6 +288,7 @@ class Component extends DCLogic {
     const argv = tpl ? tpl.argv(s.param || '…') : split(s.text);
     const line = argv.map((a) => (/^[\w./:=@%+,-]+$/.test(a) ? a : "'" + a + "'")).join(' ');
     const n = s.picked.length;
+    const care = CARE.find((c) => c[0].test(argv.join(' ')));
     const asks = ASKS.includes((argv[0] || '').split('/').pop()) ? argv[0] : false;
     const view = this.props.view || 'start', alone = view === 'alone', reader = view.startsWith('reader');
     const must = reader || !!asks, who = reader ? 'An owner' : 'Another owner';
@@ -345,6 +357,7 @@ class Component extends DCLogic {
       howSay: (together >= n ? 'All at once' : together === 1 ? 'One host after another' : together + ' hosts at a time') + ', up to ' + secs + ' seconds on each. ' + (s.live ? 'You see the output as it comes.' : 'You see the output at the end.'),
       paceMost: 'At most ' + most, paceUsual: String(Math.max(1, Math.min(n, usual))), pace: s.pace, setPace: (e) => set({ pace: e.target.value.replace(/\D/g, '') }),
       limit: s.limit, setLimit: (e) => set({ limit: e.target.value.replace(/\D/g, '') }), live: s.live, setLive: (live) => set({ live }),
+      careful: care && n ? { what: care[1], where: (n === 1 ? s.picked[0] : plural(n, 'host')) + ' in production', then: care[2] } : false,
       can: !cannot, cannot, cannotFlag: !!cannot || !!(alone && asks), line, count: plural(n, 'host'), gate: phone && !argv.length ? false : gate, mayAsk: !must && !alone, ask: s.ask, flipAsk: () => set({ ask: !s.ask }),
       tipBy: s.tip && !phone, tipIn: s.tip && phone, tipSay: s.tip ? 'true' : 'false', tipOn: () => set({ tip: true }), tipOff: () => set({ tip: false }), tipKey: (e) => { if (e.key === 'Escape') set({ tip: false }); },
       yes: who + ' has to say yes', button: must || s.ask ? 'Ask for approval' : 'Run on ' + plural(n, 'host'), go,

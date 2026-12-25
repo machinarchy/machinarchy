@@ -134,7 +134,7 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
         </>
       )}
       <Refusal id={run.id} decision={decision} />
-      <div className="chips">
+      <div className={owner ? "chips decide" : "chips"}>
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
           Approve step
         </button>

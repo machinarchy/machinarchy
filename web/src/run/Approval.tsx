@@ -8,7 +8,11 @@ import { Failure } from "../components/Failure";
 import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { useWhere, Where } from "../components/Where";
+import { changeWords } from "../config/format";
+import { HostNames, itemWords } from "../config/PlanChanges";
 import { until } from "../status";
+import { Careful } from "./Careful";
+import { caution, commandOf } from "./caution";
 import { Refusal } from "./Refusal";
 import { shortRun } from "./states";
 import { quote } from "./shared";
@@ -45,6 +49,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const asker = members.data?.find((member) => member.id === operation.createdBy?.userId)?.username;
   const alone = members.data?.filter((member) => member.role === "owner").length === 1;
   const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
+  const about = canSee && caution(commandOf(task));
   const expires = operation.status.approval?.expiresAt;
   const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
   const hosts = operation.status.targets.map((t) => visible(t.spec.displayName));
@@ -77,8 +82,9 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       ) : (
         task && <Task operation={operation} task={task} />
       )}
+      {about && <Careful about={about} hosts={hosts} environments={where} />}
       <Refusal id={operation.id} decision={decision} />
-      <div className="chips">
+      <div className={owner ? "chips decide" : "chips"}>
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
           {task?.name === APPLY ? "Approve changes" : "Approve run"}
         </button>
@@ -176,7 +182,21 @@ function Changes({ operation, apply }: { operation: Operation; apply: ReturnType
   );
 }
 
-// Items shows each item's desired state and what the plan observed per host.
+function findings(item: ConfigTaskItem, hosts: { hostId: string; displayName: string }[], plan: ConfigPlan) {
+  const groups = new Map<string, { key: string; found: ReturnType<typeof observed>; names: string[] }>();
+  for (const host of hosts) {
+    const found = observed(plan, host.hostId, item);
+    const key = JSON.stringify([found?.status, found?.changes, found?.truncated]);
+    const group = groups.get(key);
+    if (group) group.names.push(host.displayName);
+    else groups.set(key, { key, found, names: [host.displayName] });
+  }
+  // What is right already comes last.
+  return [...groups.values()].sort((a, b) => +(a.found?.status === "compliant") - +(b.found?.status === "compliant"));
+}
+
+// Items shows each item's desired state and what the plan observed. Hosts with
+// the same finding are one entry, so what is different on one of 50 is seen.
 export function Items({
   items,
   hosts,
@@ -195,27 +215,25 @@ export function Items({
       <pre tabIndex={0} aria-label={`Desired ${item.id}`}>
         {visible(JSON.stringify(item.spec ?? {}, null, 2))}
       </pre>
-      {hosts.map((host) => {
-        const found = observed(plan, host.hostId, item);
-        const name = visible(host.displayName);
-        return (
-          <div key={host.hostId} aria-label={`Changes on ${host.displayName}`} role="group">
-            <p className="small mono">
-              {name}
-              {found?.status && <span className="muted"> · {found.status}</span>}
-            </p>
+      {findings(item, hosts, plan).map(({ key, found, names }) => (
+        <div key={key} aria-label={`Changes on ${names.join(", ")}`} role="group">
+          <div className="small">
+            {found?.status && <span className="muted">{itemWords[found.status] ?? visible(found.status)}: </span>}
+            <HostNames names={names} all={hosts.length} />
+          </div>
+          {found?.status !== "compliant" && (
             <ul className="small">
               {found?.changes?.map((c, i) => (
                 <li key={i} className="mono">
-                  {visible(c.property)}: {visible(c.from ?? "(none)")} → {visible(c.to ?? "(none)")}
+                  {visible(changeWords(c))}
                 </li>
               ))}
               {!found?.changes?.length && <li className="muted">No property changes recorded</li>}
             </ul>
-            {found?.truncated && <p className="small muted">Part of the changes was not kept.</p>}
-          </div>
-        );
-      })}
+          )}
+          {found?.truncated && <p className="small muted">Part of the changes was not kept.</p>}
+        </div>
+      ))}
     </section>
   ));
 }

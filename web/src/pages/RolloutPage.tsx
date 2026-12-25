@@ -8,6 +8,7 @@ import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { type LampState } from "../status";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 import { useWho } from "../people";
 import { reasonWords } from "../reasons";
 
@@ -97,7 +98,7 @@ export function RolloutPage() {
               );
             })}
           </section>
-          <table className="card table" aria-label="Rollout hosts">
+          <Table label="Rollout hosts">
             <thead>
               <tr className="label">
                 <th>Host</th>
@@ -117,7 +118,7 @@ export function RolloutPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </>
       )}
     </div>

@@ -19,6 +19,7 @@ COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web ./
 COPY docs/brand/tokens.css ../docs/brand/
+COPY internal/cli/commands/shared/caution.json ../internal/cli/commands/shared/
 RUN npm run build
 
 # golang:1.27.5-alpine

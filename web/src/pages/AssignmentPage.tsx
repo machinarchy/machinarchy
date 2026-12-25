@@ -10,6 +10,7 @@ import { Spinner } from "../components/Spinner";
 import { targetsText } from "./Assignments";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, PauseForm, useCanWriteAssignments } from "./AssignmentForm";
 import { Ago } from "../components/Ago";
+import { Table } from "../components/Table";
 import { pathWords, reasonWords } from "../reasons";
 
 type Filter = "all" | "differs" | "paused";
@@ -100,7 +101,7 @@ export function AssignmentPage() {
       )}
       {d && hosts.length === 0 && <p className="muted">No host matched at the last check.</p>}
       {shown.length > 0 && (
-        <table className="card table" aria-label="Hosts">
+        <Table label="Hosts">
           <thead>
             <tr className="label">
               <th>Host</th>
@@ -129,13 +130,13 @@ export function AssignmentPage() {
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
       {explain && <Explain assignment={name} host={explain.host} item={explain.item} onClose={() => setExplain(null)} />}
       {(d?.suspended ?? []).length > 0 && (
         <section aria-label="Stopped items">
           <h2 className="label">Enforcement stopped</h2>
-          <table className="card table">
+          <Table>
             <tbody>
               {d?.suspended?.map((s) => (
                 <tr key={`${s.hostId}/${s.itemId}`}>
@@ -145,7 +146,7 @@ export function AssignmentPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </section>
       )}
       <section aria-label="Pauses">
@@ -157,7 +158,7 @@ export function AssignmentPage() {
         )}
         {d && pauses.length === 0 && <p className="small muted">Nothing is paused.</p>}
         {pauses.length > 0 && (
-          <table className="card table">
+          <Table>
             <thead>
               <tr className="label">
                 <th>Pause</th>
@@ -183,7 +184,7 @@ export function AssignmentPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
       <section aria-label="Policy decisions">
@@ -191,7 +192,7 @@ export function AssignmentPage() {
         {decisions.error && <Failure title="Couldn't load decisions" error={decisions.error} onRetry={() => void decisions.refetch()} />}
         {decisions.data && decisions.data.length === 0 && <p className="small muted">No policy has allowed or blocked a change to this assignment.</p>}
         {(decisions.data ?? []).length > 0 && (
-          <table className="card table" aria-label="Decisions">
+          <Table label="Decisions">
             <thead>
               <tr className="label">
                 <th>When</th>
@@ -215,7 +216,7 @@ export function AssignmentPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
     </div>

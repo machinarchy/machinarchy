@@ -13,6 +13,7 @@ Read [the architecture notes](docs/developer/architecture.md) and inspect the ex
 5. Document configuration changes in `.env.example` and the README or operator guide.
 6. If you move, rename or change the behaviour of a step named in a [walkthrough](docs/developer/flows/README.md), update that page in the same change: whoever changes the step owns its description.
 7. Update [`ChangeLogAI.md`](docs/history/changelog-ai/ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work. It is the per-change log, holding the last 7 days (`scripts/dev/rotate-changelog.sh` moves older entries to the uncommitted `docs/ai/changelogs/`); [`CHANGELOG.md`](CHANGELOG.md) holds the release notes, which Release Please writes (never edit it by hand). The `pre-commit` hook rejects a commit without a change to that file, and one that stages the local-only `.plan/` (which holds the roadmap) or `.claude/commands/`; for a fixup or amend whose entry is already committed, use `CHANGELOG_CHECK=skip git commit ...`.
+8. If people will notice the change in the web UI, say it in [`web/src/news.ts`](web/src/news.ts): up to three short lines, with the day as a new `id`. Everybody sees them once after the update (**What's new**). Lines that were in a release already make way for the new ones; leave the file alone when there is nothing to notice.
 
 ## Signed commits
 

@@ -221,7 +221,7 @@ function RevisionForm({
 
       <CommandPreview argv={argv} />
 
-      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={useDefault ? defaults : picked} hostCount={count} cli={cli} onCancel={onClose} />
+      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={useDefault ? defaults : picked} hostCount={count} argv={argv} cli={cli} onCancel={onClose} />
     </form>
   );
 }
