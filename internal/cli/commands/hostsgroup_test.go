@@ -190,8 +190,13 @@ func TestHostsShowSeparatesTheThings(t *testing.T) {
 			t.Fatalf("show lacks %q:\n%s", want, got.stdout)
 		}
 	}
-	if missing := execute(t, nil, "", "--config", config, "hosts", "show", "nope"); missing.code != clierr.ExitNotFound {
+	if missing := execute(t, nil, "", "--config", config, "hosts", "show", "nope"); missing.code != clierr.ExitNotFound || !strings.Contains(missing.stderr, "Next:  machinarchy hosts\n") {
 		t.Fatalf("show unknown = %+v", missing)
+	}
+	// The host may be in another environment than the chosen one.
+	if missing := execute(t, nil, "", "--config", config, "hosts", "show", "nope", "--env", "staging"); missing.code != clierr.ExitNotFound ||
+		!strings.Contains(missing.stderr, `"nope" was not found in env staging`) || !strings.Contains(missing.stderr, "Next:  machinarchy hosts --env any\n") {
+		t.Fatalf("show in the wrong env = %+v", missing)
 	}
 }
 

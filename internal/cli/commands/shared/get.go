@@ -9,6 +9,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
@@ -90,7 +91,7 @@ func PickHost(hosts []api.Host, nameOrID string) (api.Host, error) {
 	}
 	switch count {
 	case 0:
-		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "", "host %q was not found", nameOrID)
+		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "machinarchy hosts", "host %q was not found", nameOrID)
 	case 1:
 		return match, nil
 	default:
@@ -108,5 +109,11 @@ func FindHost(ctx context.Context, factory *cli.Factory, client api.Client, name
 	if err != nil {
 		return api.Host{}, fmt.Errorf("list hosts: %w", err)
 	}
-	return PickHost(hosts, nameOrID)
+	host, err := PickHost(hosts, nameOrID)
+	if code, known := clierr.Classify(err); known && code == clierr.ExitNotFound && environmentID != 0 {
+		return api.Host{}, clierr.Newf(clierr.ExitNotFound, "machinarchy hosts --env "+target.AnyEnv,
+			"host %q was not found in env %s", nameOrID, sanitize.Line(factory.Config().Environment()))
+	}
+
+	return host, err
 }

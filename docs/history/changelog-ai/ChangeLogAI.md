@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — An unknown host or word gets a next step (114.2)
+
+- **Changed (CLI):** a command that does not find a host points at `machinarchy hosts`, or at `machinarchy hosts --env any` when an environment is chosen, and then names it. `hosts list` names `machinarchy hosts`, and `hosts web-01` names `machinarchy hosts show web-01`; the same holds for every command that lists and has `show`. The exit codes are unchanged.
+- **Affects:** `internal/cli/suggest.go`, `internal/cli/commands/shared/get.go`.
+- **Checks:** new tests; passed with `go test ./internal/cli/... ./docs/... ./internal`, `golangci-lint` on `internal/cli`.
+
 ## 2026-12-25 — `machinarchy --version` works (114.2)
 
 - **Added (CLI):** the flag the specification documents. It prints the first line of `machinarchy version`, needs no configuration, and stays off the other commands. `README.md` said there is no such flag.

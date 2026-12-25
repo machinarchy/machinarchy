@@ -4,7 +4,7 @@ Run `machinarchy --help` or `machinarchy COMMAND --help` for the built-in Cobra 
 
 ## Help and typos
 
-`machinarchy --help` lists the commands in four groups (Get started, Everyday, Account, Advanced) and points at tab completion. Every help screen ends with `Examples:` that parse with the command's own flags. A mistyped command, at any depth, names the closest command and prints the whole corrected command line:
+`machinarchy --help` lists the commands in four groups (Get started, Everyday, Account, Advanced) and points at tab completion. Every help screen ends with `Examples:` that parse with the command's own flags. A mistyped command, at any depth, names the closest command and prints the whole corrected command line; `hosts list` names `hosts`, and `hosts web-01` names `hosts show web-01`:
 
 ```
 $ machinarchy host add web-01
