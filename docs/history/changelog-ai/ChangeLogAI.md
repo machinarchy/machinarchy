@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — CI tests the Prometheus rules (148.11, finishes 145.24)
+
+- **Changed (CI):** the job `checks` runs `make test-alerts`, so a rule that Prometheus cannot read, or that no longer raises its alert, fails `ci-gate`. A pull request that changes only `deployments/prometheus/` runs it too. `make verify-full` includes it.
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`.
+- **Checks:** passed: `make test-alerts`, and it fails on a copy of the rules with one limit changed; actionlint; `go test ./docs/...`. Not run: `zizmor` (not installed, so `make lint-workflows` stops), the job on GitHub.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.
@@ -75,7 +81,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Added:** `deployments/prometheus/machinarchy.rules.yml`, 25 alerts and 6 recorded numbers for the service goals. Before, the alerts were partly described and partly YAML in `observability.md`. Each alert links to what to do, and the runbook has a table with a line for each, plus the new parts "The API is slow" and "Audit anchors fail". The docs have examples for the size of the database and the age of the backup, which other tools measure.
 - **Added (checks):** `make test-alerts` runs `promtool` in a pinned container; the tests raise every alert. A Go test fails when a rule reads a metric that the code does not build, an alert has no `promtool` test or no line in the runbook, or a link has no heading.
 - **Changed (docs):** the table of service objectives says how each goal is measured. "Host drift repaired" has no metric. A heading in `maintenance.md` that was glued to the line before it is a heading again.
-- **Not done:** CI does not run `make test-alerts` yet; the workflow files were out of bounds for this change.
+- **Not done here:** CI did not run `make test-alerts` with this change; it does since the entry "CI tests the Prometheus rules".
 - **Limits:** the Control Manager does not count readiness answers, so its readiness needs `up` or a probe. The Go test reads the source, not a running server.
 - **Affects:** `deployments/prometheus/` (new), `docs/alert_rules_test.go` (new), `mk/checks.mk`, `docs/operator/` (observability, maintenance, runbook).
 - **Checks:** passed: `make test-alerts`, `go test ./docs/... ./internal`, `golangci-lint` on `./docs/`. A wrong metric name and a wrong link each made the Go test fail. By hand: Prometheus 3.8.1 scraped a throwaway monolith (SQLite, agent gateway, anchor file) with the windows cut to 1 minute; all 31 rules evaluated without an error, the goals had values, and the alert for a host that does not answer went pending. No agent was connected, so the metrics of agent messages, commands given up and detached polls were checked in the source only. Not run: `make lint-workflows` (no workflow changed), PostgreSQL, HA, e2e.
