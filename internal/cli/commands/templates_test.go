@@ -43,6 +43,11 @@ func TestTemplates(t *testing.T) {
 		{name: "show", args: []string{"templates", "show", "restart"}, want: []string{"2 of 2", "program: systemctl"}},
 		{name: "diff", args: []string{"templates", "diff", "restart"}, want: []string{"1 line added, 1 line removed.", "-program: service", "+program: systemctl"}},
 		{name: "diff that may not be read", args: []string{"templates", "diff", "restart", "3", "2"}, code: 3, want: []string{"revision 3"}},
+		{name: "validate", args: []string{"templates", "validate", file}, posts: []string{templates + `/validate "program":"systemctl"`},
+			want: []string{"is valid: 1 parameter (unit). Nothing was stored."}},
+		{name: "validate refuses a misspelt key itself", args: []string{"templates", "validate", misspelt}, code: 2, want: []string{"line 2", "timeout"}},
+		{name: "validate with an older server", older: true, args: []string{"templates", "validate", file}, code: 6,
+			posts: []string{templates + "/validate "}, want: []string{"nothing was checked", "upgrade the server"}},
 		{name: "create", args: []string{"templates", "create", "restart", "--file", file},
 			posts: []string{templates + ` "program":"systemctl"`}, want: []string{"Created template restart"}},
 		{name: "a misspelt key is refused", args: []string{"templates", "create", "restart", "--file", misspelt}, code: 2, want: []string{"timeout"}},
@@ -92,6 +97,12 @@ func TestTemplates(t *testing.T) {
 					jsonReply(http.StatusOK, template)(w, r)
 				case "GET " + templates + "/t1/revisions/2":
 					jsonReply(http.StatusOK, revision(tc.targets, tc.allowed))(w, r)
+				case "POST " + templates + "/validate":
+					if tc.older {
+						jsonReply(http.StatusMethodNotAllowed, `{"error":"method not allowed","code":"invalid_request"}`)(w, r)
+						return
+					}
+					jsonReply(http.StatusOK, `{"parameters":["unit"]}`)(w, r)
 				case "GET " + templates + "/t1/revisions/1":
 					jsonReply(http.StatusOK, strings.Replace(revision(tc.targets, tc.allowed), "systemctl", "service", 1))(w, r)
 				case "GET " + templates + "/t1/revisions/3":

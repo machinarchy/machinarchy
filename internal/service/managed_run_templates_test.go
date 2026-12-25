@@ -129,3 +129,41 @@ func TestRunFromTemplate(t *testing.T) {
 		t.Fatalf("operation after delete = %+v, %v", kept, err)
 	}
 }
+
+// Checking a template gives the refusals of create, to the same callers, and
+// leaves nothing behind.
+func TestValidateRunTemplate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newManagedFixture(t)
+	s := f.service
+	bad := echoTemplate()
+	bad.Args[0].Param.Allowed = []string{"other"}
+	noProgram := echoTemplate()
+	noProgram.Program = ""
+	for name, tc := range map[string]struct {
+		principal domain.Principal
+		spec      resource.RunTemplateSpec
+	}{
+		"good": {f.operator, echoTemplate()}, "default not allowed": {f.operator, bad}, "no program": {f.operator, noProgram},
+		"reader": {f.reader, echoTemplate()}, "nobody": {domain.Principal{}, echoTemplate()},
+	} {
+		check, refused := s.ValidateRunTemplate(ctx, tc.principal, tc.spec)
+		if page, err := s.ListRunTemplates(ctx, f.owner, "", 10); err != nil || len(page.Items) != 0 {
+			t.Fatalf("%s: the check stored something: %+v, %v", name, page, err)
+		}
+		_, err := s.CreateRunTemplate(ctx, tc.principal, "same-as-create", tc.spec)
+		if (err == nil) != (refused == nil) || err != nil && err.Error() != refused.Error() {
+			t.Errorf("%s: check = %v, create = %v", name, refused, err)
+		}
+		if err != nil {
+			continue
+		}
+		if !slices.Equal(check.Parameters, []string{"word"}) {
+			t.Errorf("%s: check = %+v", name, check)
+		}
+		if err := s.DeleteRunTemplate(ctx, f.owner, "same-as-create"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

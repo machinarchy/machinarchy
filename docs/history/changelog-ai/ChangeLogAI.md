@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A file can be checked without storing it (139.3)
+
+- **Added (API):** `POST /api/v1/managed/configurations/validate` and `POST /api/v1/managed/run-templates/validate`. They run the code that create runs and give the same refusals to the same callers (`inventory:write` and `runs:execute`; an owner session for secret references). They store nothing, write no audit event and contact no host. A configuration or template named `validate` can still be read and deleted.
+- **Added (CLI):** `machinarchy configs validate FILE` and `templates validate FILE`. A refusal names the lines of the file where they can be found. Exit code 0 is valid, 2 is not; any other code means that the file was not checked, also with a server that predates this.
+- **Affects:** `internal/service/`, `internal/transport/http/v1/managedresource/`, `internal/bootstrap/authz_matrix_test.go`, `internal/cli/`, API description, `docs/user/`.
+- **Checks:** the Go tests of `internal/service` and `internal/bootstrap` (SQLite and PostgreSQL), `internal/transport/http`, `internal/domain`, `internal/cli` and `docs`, golangci-lint on the changed packages and `make api-compat` passed. Tried with the CLI on a scratch server. Security review of the change: no finding. The other Go packages and the race detector were not run for this step.
+
 ## 2026-12-25 — Two revisions can be compared (139.2)
 
 - **Added (CLI):** `machinarchy configs diff NAME [FROM [TO]]` and `templates diff NAME [FROM [TO]]` show which lines changed, as a unified diff of YAML; by default the last two revisions. `-o json` has `same` and `changes`.

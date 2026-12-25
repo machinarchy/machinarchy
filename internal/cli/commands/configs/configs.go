@@ -41,7 +41,8 @@ func NewConfigsCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.AddCommand(newConfigsShowCommand(f), newConfigsRevisionsCommand(f), newConfigsCreateCommand(f),
-		newConfigsPublishCommand(f), newConfigsDeleteCommand(f), newConfigsDiffCommand(f))
+		newConfigsPublishCommand(f), newConfigsDeleteCommand(f), newConfigsDiffCommand(f),
+		newConfigsValidateCommand(f))
 	shared.CompleteChildren(command, completeConfigurationNames(f), "show", "revisions", "publish", "delete", "diff")
 
 	return command

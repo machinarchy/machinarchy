@@ -67,6 +67,32 @@ func (s *RunTemplateService) CreateRunTemplate(ctx context.Context, principal do
 	return template, nil
 }
 
+// RunTemplateCheck describes a template that create would accept.
+type RunTemplateCheck struct {
+	// Parameters are the names a run may give a value for, in argument order.
+	Parameters []string `json:"parameters"`
+}
+
+// ValidateRunTemplate checks a template as CreateRunTemplate does, for the
+// callers who may create one, and stores nothing.
+func (s *RunTemplateService) ValidateRunTemplate(_ context.Context, principal domain.Principal, spec resource.RunTemplateSpec) (*RunTemplateCheck, error) {
+	if err := s.authorizeRunTemplates(principal, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	}
+	// The revision a create would store; it is thrown away.
+	revision, err := resource.NewRunTemplateRevision(principal.WorkspaceID, "", 1, spec, principal.UserID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	check := &RunTemplateCheck{Parameters: []string{}}
+	for _, arg := range revision.Spec.Args {
+		if arg.Param != nil {
+			check.Parameters = append(check.Parameters, arg.Param.Name)
+		}
+	}
+	return check, nil
+}
+
 // PublishRunTemplateRevision adds the revision after expected, the latest the
 // caller saw.
 func (s *RunTemplateService) PublishRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string,

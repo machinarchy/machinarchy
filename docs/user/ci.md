@@ -15,6 +15,7 @@ machinarchy run --on tier=web --yes -- systemctl is-active nginx
 - **No prompts:** `--no-input` (or `MACHINARCHY_NO_INPUT=1`) makes any command that would ask exit 2 and name the flag it needs. `--yes` confirms a run; it never approves host keys or typed-name confirmations. A protected env needs `--confirm-env NAME`.
 - **Exit codes:** 0 ok, 1 unexpected failure, 2 usage, 3 not signed in or not allowed, 4 server or network problem, 5 wait deadline elapsed, 6 not found, 7 conflict, 8 some hosts failed, 9 all hosts failed, 130 interrupted. Test `$?` against 8 and 9 to tell partial from total failure.
 - **Output:** data goes to stdout, messages to stderr. `-o json|yaml` keep their field names (see [commands](commands.md#output-compatibility--o-json--o-yaml)); with `-o json` an error is a JSON object on stderr. `-q` prints only identifiers.
+- **Checking files:** `machinarchy configs validate motd.yaml` and `machinarchy templates validate restart.yaml` check a file on the server and store nothing: 0 is valid, 2 is not, any other code means it was not checked. The token needs the operator role.
 - **Previews:** `run --dry-run` shows the hosts a run would touch and sends nothing.
 - **Detached runs:** `machinarchy run --on tier=web --detach -- ./deploy.sh` returns the run ID; later `machinarchy run ID` shows the result.
 

@@ -792,6 +792,11 @@ definitions:
           type: string
         type: array
     type: object
+  managedresource.configurationCheckRequest:
+    properties:
+      document:
+        type: string
+    type: object
   managedresource.configurationRequest:
     properties:
       document:
@@ -1005,6 +1010,11 @@ definitions:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
       to:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
+    type: object
+  managedresource.runTemplateCheckRequest:
+    properties:
+      spec:
+        $ref: '#/definitions/resource.RunTemplateSpec'
     type: object
   managedresource.runTemplateRequest:
     properties:
@@ -4514,6 +4524,17 @@ definitions:
       since:
         type: string
     type: object
+  service.ConfigurationCheck:
+    properties:
+      items:
+        type: integer
+      secretReferences:
+        description: SecretReferences counts the items whose content is a secret.
+        type: integer
+      sha256:
+        description: SHA256 is the digest its revision would have.
+        type: string
+    type: object
   service.ExplainApply:
     properties:
       createdAt:
@@ -4740,6 +4761,15 @@ definitions:
         type: string
       service:
         type: string
+    type: object
+  service.RunTemplateCheck:
+    properties:
+      parameters:
+        description: Parameters are the names a run may give a value for, in argument
+          order.
+        items:
+          type: string
+        type: array
     type: object
   service.TemplateRun:
     properties:
@@ -8681,6 +8711,61 @@ paths:
       summary: Get a revision with its canonical document
       tags:
       - Managed
+  /api/v1/managed/configurations/validate:
+    post:
+      consumes:
+      - application/json
+      description: Checks YAML or JSON text as creating a configuration does and answers
+        with the same refusals. Nothing is stored and no host is contacted. Needs
+        inventory:write, as create does; a document with secret references needs an
+        owner session.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configurationCheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigurationCheck'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Check a configuration document
+      tags:
+      - Managed
   /api/v1/managed/groups:
     get:
       parameters:
@@ -10747,6 +10832,60 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a run template revision
+      tags:
+      - Managed
+  /api/v1/managed/run-templates/validate:
+    post:
+      consumes:
+      - application/json
+      description: Checks a spec as creating a template does and answers with the
+        same refusals. Nothing is stored or run, and the execution setting and allow
+        list are not looked at. Needs runs:execute, as create does.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.runTemplateCheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.RunTemplateCheck'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Check a run template
       tags:
       - Managed
   /api/v1/managed/schedules:

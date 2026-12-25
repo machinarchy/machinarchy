@@ -414,6 +414,7 @@ Each value, and the default, must fit the type, and the default must be in the l
 |---|---|---|
 | `templates` | Lists names, latest revisions and descriptions | `operations:read` |
 | `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
+| `templates validate FILE` | Checks a file as `create` does and stores nothing; exit codes as for [`configs validate`](#configurations-and-assignments). It does not say whether the program may run | `runs:execute` |
 | `templates diff NAME [FROM [TO]]` | Which lines changed between two revisions, by default the last two | `runs:execute` |
 | `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
 | `templates create NAME --from-run ID` | Saves the program of a run as a template (asks first; `--with-hosts`, `--yes`); nothing runs | `runs:execute` |
@@ -422,7 +423,7 @@ Each value, and the default, must fit the type, and the default must be in the l
 
 Without `--on` or `--group`, `run --template` uses the template's default target as saved, in every environment; if you have chosen an environment, it refuses until you give `--on` or `--env any`. `run ID --retry-failed` repeats the stored command as an ordinary run that does not name the template.
 
-The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
+The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish), `.../{id}/revisions/{number}` and `.../validate` (check a `spec`, store nothing). `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
 
 ## Schedules
 
@@ -456,6 +457,7 @@ A configuration is a named list of immutable revisions of a desired state docume
 
 ```sh
 machinarchy configs                                        # NAME REVISION CREATED (-q: names)
+machinarchy configs validate motd.yaml                     # check a file; stores nothing
 machinarchy configs create motd --file motd.yaml           # YAML or JSON; --file - reads standard input
 machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
 machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
@@ -485,6 +487,8 @@ machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "ke
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
+
+**Checking a file.** `configs validate FILE` sends the file to the server, which checks it as `configs create` does and answers with the same refusals, with the lines of the file where they can be found. Nothing is stored and no host is contacted, so it cannot say whether a host would accept the change; a plan does. It needs the same rights as `create`, and a file with secret references the owner's login session. For CI: exit code 0 means that `create` would accept the file, 2 that it would not; any other code means that nothing was checked, for example 3 for missing rights, 4 for a server that cannot be reached and 6 for one that predates the command. The name is not part of the file and is not checked. The API is `POST /api/v1/managed/configurations/validate` with `{"document"}`.
 
 **What changed.** `configs diff NAME [FROM [TO]]` compares the documents of two revisions as YAML, line by line, also inside the content of a file: `-` is only in the first, `+` only in the second. Without `TO` it takes the latest, without `FROM` the one before it. When they hold the same it says "No difference". It shows only what `configs show` shows of each: a secret is a reference, never its value, and who published or reviewed a revision is not compared. The exit code is 0 either way; a script reads `same` and `changes` from `-o json`.
 

@@ -14,6 +14,8 @@ type RunTemplateClient interface {
 	// GetRunTemplate finds a template by ID or name.
 	GetRunTemplate(ctx context.Context, ref string) (*RunTemplate, error)
 	CreateRunTemplate(ctx context.Context, name string, spec RunTemplateSpec) (*RunTemplate, error)
+	// ValidateRunTemplate checks a spec as create does and stores nothing.
+	ValidateRunTemplate(ctx context.Context, spec RunTemplateSpec) (*RunTemplateCheck, error)
 	// PublishRunTemplateRevision adds the revision after latest, the highest
 	// the caller saw.
 	PublishRunTemplateRevision(ctx context.Context, id string, latest uint64, spec RunTemplateSpec) (*RunTemplateRevision, error)
@@ -69,6 +71,11 @@ type RunTemplateParam struct {
 	Allowed []string `json:"allowed,omitzero" yaml:"allowed,omitempty"`
 }
 
+// RunTemplateCheck describes a template that create would accept.
+type RunTemplateCheck struct {
+	Parameters []string `json:"parameters" yaml:"parameters"`
+}
+
 // TemplateRun is submitted in place of a task.
 type TemplateRun struct {
 	Ref            string            `json:"ref"`
@@ -109,6 +116,17 @@ func (c *HTTPClient) CreateRunTemplate(ctx context.Context, name string, spec Ru
 		return nil, err
 	}
 	return &template, nil
+}
+
+func (c *HTTPClient) ValidateRunTemplate(ctx context.Context, spec RunTemplateSpec) (*RunTemplateCheck, error) {
+	body := struct {
+		Spec RunTemplateSpec `json:"spec"`
+	}{spec}
+	var check RunTemplateCheck
+	if err := c.request(ctx, http.MethodPost, managedPath("run-templates", "validate"), body, &check); err != nil {
+		return nil, err
+	}
+	return &check, nil
 }
 
 func (c *HTTPClient) PublishRunTemplateRevision(ctx context.Context, id string, latest uint64, spec RunTemplateSpec) (*RunTemplateRevision, error) {

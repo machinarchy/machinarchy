@@ -21,6 +21,8 @@ type ConfigurationClient interface {
 	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
 	// GetConfigurationRevisionByDigest takes "sha256:" and the full digest.
 	GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error)
+	// ValidateConfiguration checks a document as create does and stores nothing.
+	ValidateConfiguration(ctx context.Context, document string) (*ConfigurationCheck, error)
 	// PublishConfigurationRevision adds the revision after latest, the highest
 	// the caller saw. With a source, a document that revision latest already
 	// holds publishes nothing and returns it.
@@ -105,6 +107,13 @@ type ConfigurationRevision struct {
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
 	// Review is who the publisher says reviewed the document.
 	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
+}
+
+// ConfigurationCheck describes a document that create would accept.
+type ConfigurationCheck struct {
+	Items            int    `json:"items" yaml:"items"`
+	SecretReferences int    `json:"secretReferences" yaml:"secretReferences"`
+	SHA256           string `json:"sha256" yaml:"sha256"`
 }
 
 // ConfigReview is the review a publisher reports (ADR-094). The server does not
@@ -206,6 +215,17 @@ func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document str
 		return nil, err
 	}
 	return &configuration, nil
+}
+
+func (c *HTTPClient) ValidateConfiguration(ctx context.Context, document string) (*ConfigurationCheck, error) {
+	body := struct {
+		Document string `json:"document"`
+	}{document}
+	var check ConfigurationCheck
+	if err := c.request(ctx, http.MethodPost, managedPath("configurations", "validate"), body, &check); err != nil {
+		return nil, err
+	}
+	return &check, nil
 }
 
 func (c *HTTPClient) DeleteConfiguration(ctx context.Context, id string, latest uint64) error {

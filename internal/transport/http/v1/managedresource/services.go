@@ -88,6 +88,7 @@ type configurationService interface {
 	ListCompliancePacks(_ context.Context, principal domain.Principal) ([]resource.CompliancePack, error)
 	ListConfigurationRevisions(ctx context.Context, principal domain.Principal, ref string,
 		after uint64, limit int) (*resource.Page[resource.ConfigurationRevision], error)
+	ValidateConfiguration(ctx context.Context, principal domain.Principal, document []byte) (*service.ConfigurationCheck, error)
 	ListConfigurations(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Configuration], error)
 	PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
 		expected uint64, document []byte, source *resource.ConfigSource, review *resource.ConfigReview, ifChanged bool) (*resource.ConfigurationRevision, error)
@@ -172,6 +173,7 @@ type runTemplateService interface {
 	GetRunTemplate(ctx context.Context, principal domain.Principal, ref string) (*resource.RunTemplate, error)
 	GetRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.RunTemplateRevision, error)
 	ListRunTemplates(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.RunTemplate], error)
+	ValidateRunTemplate(ctx context.Context, principal domain.Principal, spec resource.RunTemplateSpec) (*service.RunTemplateCheck, error)
 	PublishRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string,
 		expected uint64, spec resource.RunTemplateSpec) (*resource.RunTemplateRevision, error)
 }
