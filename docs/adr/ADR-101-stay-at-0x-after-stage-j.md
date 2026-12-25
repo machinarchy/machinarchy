@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-15 (owner)
 **Date:** 2026-12-15
-**Amended by:** [ADR-126](ADR-126-one-form-for-all-api-routes.md) (proposed 2026-12-25, not in force): §2: a route that goes away is announced at least 90 days before
+**Amended by:** [ADR-126](ADR-126-one-form-for-all-api-routes.md) (2026-12-25, not built yet): §2: a route that goes away is announced at least 90 days before
 **Decides:** `docs/product/product-vision.md` D13 (what does the stage J exit mean for versioning?): stay at 0.x, do not tag 1.0
 **Builds on:** ADR-052, ADR-055, ADR-099, ADR-100
 

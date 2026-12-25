@@ -2,7 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 9 was authorized
 **Date:** 2026-11-11
-**Amended by:** [ADR-126](ADR-126-one-form-for-all-api-routes.md) (proposed 2026-12-25, not in force): until 1.0 an incompatible change may stay in `/api/v1`
+**Amended by:** [ADR-126](ADR-126-one-form-for-all-api-routes.md) (2026-12-25, not built yet): until 1.0 an incompatible change may stay in `/api/v1`
 
 ## Context
 

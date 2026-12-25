@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-02 (product-vision decision D7; implemented in roadmap 22.1)
 **Date:** 2026-12-02
-**Amended by:** [ADR-125](ADR-125-how-the-agent-protocol-gets-a-second-version.md) (proposed 2026-12-25, not in force): §4: the order of steps for a new protocol version
+**Amended by:** [ADR-125](ADR-125-how-the-agent-protocol-gets-a-second-version.md) (2026-12-25, not built yet): §4: the order of steps for a new protocol version
 **Extends:** ADR-059 (agent gateway transport), ADR-057 (capability operations)
 
 ## Context

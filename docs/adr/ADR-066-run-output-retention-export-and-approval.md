@@ -8,7 +8,7 @@
 **Amended by:** [ADR-119](ADR-119-finished-work-is-deleted-after-a-set-age.md) (2026-12-24): finished Operations may be deleted
 **Amended by:** [ADR-122](ADR-122-accounts-one-person-set-up-count-as-one.md) (2026-12-25, not built yet): §3: a different account is not enough while one of the two is new
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
-**Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (proposed 2026-12-25, not in force): §3: the only owner may confirm a held change with a fresh code
+**Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (2026-12-25, not built yet): §3: the only owner may confirm a held change with a fresh code
 
 ## Context
 

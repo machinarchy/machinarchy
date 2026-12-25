@@ -1,6 +1,6 @@
 # ADR-126: New API routes follow one form from now on; old routes change once, for 1.0
 
-**Status:** Proposed 2026-12-25 (roadmap 147.17). Nothing is built.
+**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet. Proposed the same day (roadmap 147.17).
 **Date:** 2026-12-25
 **Decides:** the form of lists, cursors, revisions, deletions and refusals in the HTTP API, and how a route that goes away is announced
 **Amends:** ADR-032 (until 1.0 an incompatible change may stay in `/api/v1`), ADR-034 (one name for the expected revision, no exceptions for new lists), ADR-101 (a route that goes away is announced first)
@@ -85,9 +85,9 @@ A test reads the API description and fails for a route that differs from §1. Th
 
 ## Open questions
 
-For the owner, each with a recommendation:
+None. Answered by the owner on 2026-12-25, each as recommended:
 
-1. Is the form in §1 the one for all new routes from now on, checked by a test? **Recommended: yes.**
-2. Do the old routes stay as they are and change together, in `/api/v1`, in one release shortly before 1.0? **Recommended: yes.**
-3. Is a route, field or form that goes away announced at least 90 days before, with the headers? **Recommended: yes.** It makes breaking changes slower than ADR-101 allows today.
-4. Is 400 the only answer for a wrong request, without 422? **Recommended: yes.**
+1. Is the form in §1 the one for all new routes from now on, checked by a test? **Yes.**
+2. Do the old routes stay as they are and change together, in `/api/v1`, in one release shortly before 1.0? **Yes.**
+3. Is a route, field or form that goes away announced at least 90 days before, with the headers? **Yes.** It makes breaking changes slower than ADR-101 allows today.
+4. Is 400 the only answer for a wrong request, without 422? **Yes.**

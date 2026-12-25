@@ -1,6 +1,6 @@
 # ADR-124: Only the Control Manager can open stored SSH credentials; the API can only seal new ones
 
-**Status:** Proposed 2026-12-25 (roadmap 145.3). Nothing is built.
+**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 145.5). Proposed the same day (roadmap 145.3).
 **Date:** 2026-12-25
 **Decides:** which process may open SSH credentials when the API and the Control Manager run apart
 **Amends:** ADR-026 (data keys of some secrets are wrapped with a public key), ADR-038 (which workload may resolve, and how that is enforced), ADR-039 (the first credential the two processes do not share)
@@ -85,9 +85,9 @@ Way back: a setting makes the Control Manager wrap with the shared key again, wh
 
 ## Open questions
 
-For the owner, each with a recommendation:
+None. Answered by the owner on 2026-12-25, each as recommended:
 
-1. Should an API that runs apart be unable to open stored SSH credentials (option b), and not only stop doing so (a), or stay as it is (c)? **Recommended: (b).**
-2. Do configuration secrets and the agent signing key get the same protection in the same step? **Recommended: yes.** The API never needs to open them, and the signing key gives commands to every agent.
-3. Is the key pair optional, with a warning in production where the API runs apart, or required there? **Recommended: optional.** Required would stop existing servers at the upgrade.
-4. When is it built? **Recommended:** step 1 with the work for production, and step 2 before Machinarchy is offered on Kubernetes, where the roles usually run apart.
+1. Should an API that runs apart be unable to open stored SSH credentials (option b), and not only stop doing so (a), or stay as it is (c)? **(b).**
+2. Do configuration secrets and the agent signing key get the same protection in the same step? **Yes.** The API never needs to open them, and the signing key gives commands to every agent.
+3. Is the key pair optional, with a warning in production where the API runs apart, or required there? **Optional.** Required would stop existing servers at the upgrade.
+4. When is it built? **Step 1** with the work for production, and step 2 before Machinarchy is offered on Kubernetes, where the roles usually run apart.

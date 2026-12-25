@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-123 to ADR-126 are accepted
+
+- **Decided (owner; 104.2, 145.4, 147.14, 147.18):** all four are accepted as proposed, with every open question answered as recommended. ADR-123: a second factor for owners, a fresh code for the listed dangerous actions, and a server's only owner may confirm a held change, recorded as "confirmed". ADR-124: only the Control Manager can open stored SSH credentials. ADR-125: server and agent each speak a range of protocol versions. ADR-126: one form for new API routes, and 90 days of notice before one goes away.
+- **Not built yet:** nothing in the product changes.
+- **Affects:** the four ADRs, the "Amended by" lines of the ten they amend, the ADR index.
+- **Checks:** `go test ./docs/...` passed.
+
 ## 2026-12-25 — ADR-126 is proposed: one form for all API routes
 
 - **Proposed (147.17), not decided and not built:** one form for lists, cursors, expected revisions, deletions and refusals, for new routes from now on and kept by a test. Old routes change together in one release shortly before 1.0. A route that goes away is announced at least 90 days before, also with the headers `Deprecation` and `Sunset`.

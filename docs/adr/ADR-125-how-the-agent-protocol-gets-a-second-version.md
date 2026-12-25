@@ -1,6 +1,6 @@
 # ADR-125: Server and agent each speak a range of protocol versions, and the server names its range first
 
-**Status:** Proposed 2026-12-25 (roadmap 147.13). Nothing is built.
+**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 147.15). Proposed the same day (roadmap 147.13).
 **Date:** 2026-12-25
 **Decides:** how the protocol between the server and its agents moves from version 1 to version 2 without updating every host at once
 **Amends:** ADR-068 (§4: the order of steps for a new protocol version; the module holds one package for each version)
@@ -77,9 +77,9 @@ The owner sets the tags, as today. `Versions` itself comes first, in one server 
 
 ## Open questions
 
-For the owner, each with a recommendation:
+None. Answered by the owner on 2026-12-25, each as recommended:
 
-1. Does the server name its range first, in a call of its own (§2)? **Recommended: yes.**
-2. Is the old version served for at least 6 months after the first agent that speaks the new one, and only the version before the newest? **Recommended: yes.** Releases come too often to count in releases.
-3. After that time, is an agent that is too old refused with a clear reason, and its host not ready, rather than served for longer? **Recommended: yes.**
-4. Is `Versions` with the clear refusal built now, although no version 2 is planned? **Recommended: yes.** It is small, and each agent installed without it makes the first change harder. Version 2 itself waits for a need.
+1. Does the server name its range first, in a call of its own (§2)? **Yes.**
+2. Is the old version served for at least 6 months after the first agent that speaks the new one, and only the version before the newest? **Yes.** Releases come too often to count in releases.
+3. After that time, is an agent that is too old refused with a clear reason, and its host not ready, rather than served for longer? **Yes.**
+4. Is `Versions` with the clear refusal built now, although no version 2 is planned? **Yes.** It is small, and each agent installed without it makes the first change harder. Version 2 itself waits for a need.

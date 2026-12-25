@@ -1,6 +1,6 @@
 # ADR-123: Owners can add a second factor, and widening what the server may do needs a fresh code
 
-**Status:** Proposed 2026-12-25 (roadmap 104.1). Nothing is built.
+**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 104.3 and 104.3b). Proposed the same day (roadmap 104.1).
 **Date:** 2026-12-25
 **Decides:** phase M5 of the [product vision](../product/product-vision.md); the fresh sign-in that ADR-116 and ADR-118 left to this ADR; how a server with one owner gets past an approval
 **Amends:** ADR-041 (step-up is a fresh code, for the actions of §5 only; no second person for unrestricted execution), ADR-066 (§3: the only owner may confirm a held change), ADR-122 (§1: the only owner may confirm the change of an account they set up)
@@ -103,12 +103,12 @@ The age limit stays the only one (`MACHINARCHY_SESSION_TTL`). The actions that m
 
 ## Open questions
 
-For the owner, each with a recommendation:
+None. Answered by the owner on 2026-12-25, each as recommended:
 
-1. Is a second factor optional by default, with a setting that requires it, and needed for the actions of §5 in any case? **Recommended: yes.**
-2. Does widening the SSH network rules need a fresh code too, like widening execution? **Recommended: yes.**
-3. Is ADR-041's second person before every program is allowed in production dropped, with the fresh code in its place? **Recommended: yes.**
-4. May the only owner confirm their own held change with a fresh code, in all four places, recorded as "confirmed" and never as "approved"? **Recommended: yes.**
-5. May the only owner also confirm the changes of an account they added or raised in the last 7 days? **Recommended: yes.**
-6. Does confirming end as soon as a second owner exists, although the two may then have to wait up to 7 days? **Recommended: yes.** The exception would be one more rule to explain, and the wait happens once.
-7. Do sessions keep only the age limit, with no end for lack of use? **Recommended: yes.**
+1. Is a second factor optional by default, with a setting that requires it, and needed for the actions of §5 in any case? **Yes.**
+2. Does widening the SSH network rules need a fresh code too, like widening execution? **Yes.**
+3. Is ADR-041's second person before every program is allowed in production dropped, with the fresh code in its place? **Yes.**
+4. May the only owner confirm their own held change with a fresh code, in all four places, recorded as "confirmed" and never as "approved"? **Yes.**
+5. May the only owner also confirm the changes of an account they added or raised in the last 7 days? **Yes.**
+6. Does confirming end as soon as a second owner exists, although the two may then have to wait up to 7 days? **Yes.** The exception would be one more rule to explain, and the wait happens once.
+7. Do sessions keep only the age limit, with no end for lack of use? **Yes.**
