@@ -253,6 +253,7 @@ func answer(out []byte, err error) (*frame, error) {
 var (
 	errInvalid      = status.Error(codes.InvalidArgument, "invalid request")
 	errUnauthorized = status.Error(codes.Unauthenticated, "not authorized")
+	errUnavailable  = status.Error(codes.Unavailable, "gateway unavailable")
 )
 
 // reply answers a request whose handler produced no answer ("nil means send
@@ -275,6 +276,9 @@ func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
 	out, err := s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "renew:"))
 	if errors.Is(err, agentgateway.ErrRateLimited) {
 		return nil, status.Error(codes.ResourceExhausted, "too many requests")
+	}
+	if errors.Is(err, agentgateway.ErrUnavailable) {
+		return nil, errUnavailable
 	}
 	return answer(out, err)
 }
@@ -390,7 +394,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	}
 	agentID, err := s.cfg.Gateway.AuthenticateStream(ctx, open.data, s.clientCert(ctx))
 	if errors.Is(err, agentgateway.ErrUnavailable) {
-		return status.Error(codes.Unavailable, "gateway unavailable")
+		return errUnavailable
 	}
 	if err != nil {
 		return errUnauthorized
@@ -451,7 +455,9 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		if ctx.Err() != nil {
 			return status.FromContextError(ctx.Err()).Err()
 		}
-		if !s.cfg.Gateway.StreamValid(ctx, agentID) {
+		if err := s.cfg.Gateway.CheckStream(ctx, agentID); errors.Is(err, agentgateway.ErrUnavailable) {
+			return errUnavailable
+		} else if err != nil {
 			return status.Error(codes.PermissionDenied, "lease revoked or expired")
 		}
 		delivery, ok, err := s.cfg.Gateway.NextCommand(ctx, agentID, s.cfg.PollInterval)
@@ -502,7 +508,7 @@ func (s *Server) waitAck(ctx context.Context, acks <-chan struct{}, agentID stri
 		case <-ctx.Done():
 			return false
 		case <-tick.C:
-			if !s.cfg.Gateway.StreamValid(ctx, agentID) {
+			if s.cfg.Gateway.CheckStream(ctx, agentID) != nil {
 				return false
 			}
 		}

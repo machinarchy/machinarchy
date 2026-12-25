@@ -3,6 +3,9 @@ package rabbitmq_test
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -111,4 +114,200 @@ func TestErrors(t *testing.T) {
 	if err := b.Serve(ctx); err == nil {
 		t.Fatal("Serve with an unreachable broker must fail")
 	}
+}
+
+// gate is a TCP proxy to the broker that can hold back either direction, as a
+// broker that does not read, or whose answers do not arrive.
+type gate struct {
+	mu               sync.Mutex
+	changed          *sync.Cond
+	toHeld, fromHeld bool
+	closed           bool
+}
+
+func newGate(t *testing.T, target string) (*gate, string) {
+	t.Helper()
+	parsed, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &gate{}
+	g.changed = sync.NewCond(&g.mu)
+	server := parsed.Host
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			broker, err := net.Dial("tcp", server)
+			if err != nil {
+				_ = client.Close()
+				continue
+			}
+			wg.Go(func() { g.copy(broker, client, &g.toHeld) })
+			wg.Go(func() { g.copy(client, broker, &g.fromHeld) })
+		}
+	})
+	t.Cleanup(func() {
+		_ = listener.Close()
+		g.mu.Lock()
+		g.closed = true
+		g.mu.Unlock()
+		g.changed.Broadcast()
+		wg.Wait()
+	})
+	parsed.Host = listener.Addr().String()
+	return g, parsed.String()
+}
+
+func (g *gate) copy(dst, src net.Conn, held *bool) {
+	defer func() { _ = dst.Close(); _ = src.Close() }()
+	buffer := make([]byte, 4096)
+	for {
+		n, err := src.Read(buffer)
+		g.mu.Lock()
+		for *held && !g.closed {
+			g.changed.Wait()
+		}
+		g.mu.Unlock()
+		if _, writeErr := dst.Write(buffer[:n]); err != nil || writeErr != nil {
+			return
+		}
+	}
+}
+
+// hold sets which directions are held back.
+func (g *gate) hold(to, from bool) {
+	g.mu.Lock()
+	g.toHeld, g.fromHeld = to, from
+	g.mu.Unlock()
+	g.changed.Broadcast()
+}
+
+// serving returns a broker on url that serves until the test ends.
+func serving(t *testing.T, url string) *rabbitmq.Broker {
+	t.Helper()
+	b, err := rabbitmq.New(rabbitmq.Config{URL: url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- b.Serve(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	})
+	for deadline := time.Now().Add(10 * time.Second); !b.Ready(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("bus not ready")
+		}
+	}
+	return b
+}
+
+func publishFor(t *testing.T, b *rabbitmq.Broker, limit time.Duration, agent, id string) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	return b.Publish(ctx, agent, id, []byte(id))
+}
+
+func expectInOrder(t *testing.T, b *rabbitmq.Broker, agent string, want ...string) {
+	t.Helper()
+	for _, id := range want {
+		d, ok, err := b.Next(context.Background(), agent, 5*time.Second)
+		if err != nil || !ok || string(d.Payload) != id {
+			t.Fatalf("Next = %q, %v, %v; want %q", d.Payload, ok, err, id)
+		}
+		d.Ack()
+	}
+	if d, ok, err := b.Next(context.Background(), agent, 300*time.Millisecond); ok || err != nil {
+		t.Fatalf("Next = %q, %v, %v; want nothing more", d.Payload, ok, err)
+	}
+}
+
+// A message that got no answer in time must not lend its late confirmation to
+// the next one, and trying it again stores no copy.
+func TestEachMessageHasItsOwnConfirmation(t *testing.T) {
+	g, url := newGate(t, rabbitmqtest.URL(t))
+	b := serving(t, url)
+	if err := b.EnsureAgent(context.Background(), "agent-a"); err != nil {
+		t.Fatal(err)
+	}
+	g.hold(false, true) // the broker stores "one", its answer is held back
+	if err := publishFor(t, b, 500*time.Millisecond, "agent-a", "one"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("publish without an answer = %v, want a deadline error", err)
+	}
+	g.hold(true, false) // now the answer to "one" arrives, and "two" is not sent
+	if err := publishFor(t, b, 500*time.Millisecond, "agent-a", "two"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("publish of a message the broker never got = %v, want a deadline error", err)
+	}
+	g.hold(false, false)
+	for _, id := range []string{"one", "two", "three"} {
+		if err := publishFor(t, b, 5*time.Second, "agent-a", id); err != nil {
+			t.Fatalf("publish %s: %v", id, err)
+		}
+	}
+	expectInOrder(t, b, "agent-a", "one", "two", "three")
+}
+
+// A new agent's queue cannot be made while the broker does not answer; that
+// must end with the caller too.
+func TestPublishToANewAgentEndsWithItsContext(t *testing.T) {
+	g, url := newGate(t, rabbitmqtest.URL(t))
+	b := serving(t, url)
+	g.hold(true, false)
+	done := make(chan error, 1)
+	go func() { done <- publishFor(t, b, 300*time.Millisecond, "agent-a", "one") }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("publish = %v, want a deadline error", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("publish outlived its context")
+	}
+	g.hold(false, false)
+	if err := publishFor(t, b, 5*time.Second, "agent-a", "one"); err != nil {
+		t.Fatal(err)
+	}
+	expectInOrder(t, b, "agent-a", "one")
+}
+
+func TestPublishNoticesAQueueThatIsGone(t *testing.T) {
+	url := rabbitmqtest.URL(t)
+	b := serving(t, url)
+	if err := publishFor(t, b, 5*time.Second, "agent-a", "one"); err != nil {
+		t.Fatal(err)
+	}
+	expectInOrder(t, b, "agent-a", "one")
+	conn, err := amqp.Dial(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ch, err := conn.Channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, _ := rabbitmq.CommandQueue("agent-a")
+	if _, err := ch.QueueDelete(name, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishFor(t, b, 5*time.Second, "agent-a", "two"); err == nil {
+		t.Fatal("a message without a queue was reported as stored")
+	}
+	if err := publishFor(t, b, 5*time.Second, "agent-a", "two"); err != nil {
+		t.Fatalf("the queue was not made again: %v", err)
+	}
+	expectInOrder(t, b, "agent-a", "two")
 }

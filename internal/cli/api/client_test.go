@@ -118,7 +118,7 @@ func TestEveryRequestCarriesAuthenticationAndStandardHeaders(t *testing.T) {
 		switch {
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
-		case r.URL.Path == "/api/v1/environments":
+		case r.URL.Path == "/api/v1/environments", r.URL.Path == "/api/v1/secrets":
 			_, _ = w.Write([]byte("[]"))
 		default:
 			_, _ = w.Write([]byte("{}"))

@@ -171,7 +171,7 @@ func TestGeneratedKeyIsRetiredWhenTheProfileFails(t *testing.T) {
 	if _, err := f.service.CreateAccessProfileWithKey(ctx, f.owner, "late", "", spec); err == nil {
 		t.Fatal("a profile with a bad host CA was created")
 	}
-	list, err := f.secrets.List(ctx, f.owner, 100)
+	list, _, err := f.secrets.List(ctx, f.owner, "", 100)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("secrets = %v, %v; want the one generated key", list, err)
 	}

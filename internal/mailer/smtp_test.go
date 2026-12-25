@@ -24,6 +24,7 @@ import (
 type fakeSMTP struct {
 	ln       net.Listener
 	starttls bool
+	dataEnd  string // answer to the message; "drop" closes the connection, "hang" says nothing
 	from, to string
 	data     string
 	done     chan struct{}
@@ -31,11 +32,16 @@ type fakeSMTP struct {
 
 func newFakeSMTP(t *testing.T, starttls bool) *fakeSMTP {
 	t.Helper()
+	return startFakeSMTP(t, &fakeSMTP{starttls: starttls, dataEnd: "250 queued"})
+}
+
+func startFakeSMTP(t *testing.T, f *fakeSMTP) *fakeSMTP {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSMTP{ln: ln, starttls: starttls, done: make(chan struct{})}
+	f.ln, f.done = ln, make(chan struct{})
 	t.Cleanup(func() { _ = ln.Close() })
 	go f.serve()
 	return f
@@ -83,7 +89,14 @@ func (f *fakeSMTP) serve() {
 				b.WriteString(l)
 			}
 			f.data = b.String()
-			say("250 queued")
+			switch f.dataEnd {
+			case "drop":
+				return
+			case "hang":
+				_, _ = r.ReadString('\n') // until the client gives up
+				return
+			}
+			say(f.dataEnd)
 		case line == "QUIT":
 			say("221 bye")
 			return
@@ -174,6 +187,35 @@ func TestSendInvitationRefusesUnsafeRecipientsBeforeConnecting(t *testing.T) {
 		if err := m.SendInvitation(context.Background(), to, sampleMail()); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%q: error = %v, want ErrInvalidInput", to, err)
 		}
+	}
+}
+
+// After the whole message was sent, only an answer of the server says that it
+// was not accepted.
+func TestAMessageWithoutAFinalAnswerMayHaveBeenSent(t *testing.T) {
+	for answer, want := range map[string]error{
+		"drop":                  domain.ErrMailUnconfirmed,
+		"hang":                  domain.ErrMailUnconfirmed,
+		"554 rejected":          domain.ErrMailFailed,
+		"451 try again later":   domain.ErrMailFailed,
+		"421 closing, not kept": domain.ErrMailFailed,
+	} {
+		t.Run(answer, func(t *testing.T) {
+			srv := startFakeSMTP(t, &fakeSMTP{dataEnd: answer})
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			err := testMailer(t, "none", srv.port()).SendInvitation(ctx, "new@example.test", sampleMail())
+			if !errors.Is(err, want) || errors.Is(err, domain.ErrMailFailed) == errors.Is(err, domain.ErrMailUnconfirmed) {
+				t.Fatalf("error = %v, want only %v", err, want)
+			}
+			if ctx.Err() != nil {
+				t.Fatal("the mail limit left no time to answer the request")
+			}
+			<-srv.done
+			if !strings.Contains(srv.data, "To: new@example.test") {
+				t.Fatal("the server did not get the message")
+			}
+		})
 	}
 }
 

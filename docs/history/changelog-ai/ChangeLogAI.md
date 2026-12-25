@@ -2,6 +2,56 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The list of secrets is complete, with pages (147.7)
+
+- **Fixed (API):** `GET /secrets` returned the first 100 secrets and did not say that there were more. It now takes `limit` (default 100, maximum 200) and `cursor`; when there are more secrets, the header `X-Next-Cursor` holds the cursor of the next page. The body is the same list as before. A wrong cursor or limit gets 400.
+- **Fixed (CLI):** the CLI reads all pages, so it lists every secret.
+- **Known limit:** an older CLI still shows only the first 100. The upgrade notes say so.
+- **Affects:** `internal/secrets/`, `internal/store/secrets/`, `internal/transport/http/v1/secret/`, `internal/transport/http/middleware/cors.go` (the new header is readable from an allowed other origin), `internal/cli/api/`, `docs/operator/upgrade-notes.md`, `docs/api/`. No migration.
+- **Checks:** the handler test with 101 secrets failed first. Passed: the store contract on SQLite and with `make test-postgres`; `go test -race` on the secret handlers, `internal/secrets` and the API client; `go test` on `internal/cli` and `internal/transport/http`; `golangci-lint`; `make api-docs` and `make api-compat`; `go test ./docs/`.
+
+## 2026-12-25 — Signed-in requests are limited per user or token (147.11)
+
+- **Fixed (rate limit):** the limit on `/api` counted per client network only, so people behind one address used up each other's requests. Each signed-in user and each API token now has its own limit, wherever the requests come from. All other requests, also those with a wrong, ended or revoked credential, still count per client network, before any database query.
+- **Fixed (CORS):** a web page on an allowed other origin can now read `Retry-After` and `X-Request-Id`.
+- **Known limits:** each API token has its own limit, so a user with several tokens has several. The first request with a credential counts for the network, and again after 10 minutes without one. The counters are still per replica. Settings and defaults are unchanged.
+- **Affects:** `internal/transport/http/middleware/`, `internal/transport/http/server.go`, `docs/operator/settings.md`, `docs/operator/threat-model.md`; the route authorization test in `internal/bootstrap/` runs with a high limit, because it sends hundreds of requests as one user.
+- **Checks:** the tests for the limit per user and for CORS failed first. Passed: `go test -race` on the middleware and the HTTP server, with negative tests for wrong and revoked credentials; `go test ./internal/bootstrap`; `golangci-lint`; `go test ./docs/`. Security review by reading the diff: no finding.
+
+## 2026-12-25 — An invitation whose email arrived still works (147.10)
+
+- **Fixed:** when the mail server took an invitation but its answer got lost, the server reported a failure and deleted the invitation, so the link in the email did not work. The invitation now stays, and the answer is 502 with the new code `mail_unconfirmed`: the mail may have been sent. A mail that was clearly refused still removes the invitation, as before.
+- **Fixed:** sending has at most 30 seconds and at most four fifths of the time left for the request, so there is time to answer and to clean up.
+- **Affects:** `internal/mailer/`, `internal/service/invitation_service.go`, `internal/domain/invitation.go`, `internal/transport/http/v1/members/`, `docs/user/commands.md`, `docs/api/`.
+- **Checks:** the new tests failed first. Passed: `go test -race` on the mailer, the services and the members handlers; `golangci-lint`; `make api-docs` and `make api-compat`. Security review by reading the diff: no finding. Not tried with a real mail server.
+
+## 2026-12-25 — An agent hears "try again" when the database is down (147.16)
+
+- **Fixed (agent gateway):** when the database did not answer, an agent was told that it is not authorized. Renewals, results, secret requests and command streams now answer `Unavailable`, also a stream that is already open. No detail of the database is in the answer; the server logs it.
+- **Fixed:** the check of a lease on an open stream had no time limit, so a database that hangs kept the stream waiting. It now has the limit of the other lookups.
+- **Unchanged:** an unknown, revoked and expired agent get the same refusal as before. During an outage every caller gets the same answer, known or not.
+- **Metrics:** `lease_renewals_total{outcome="error"}` and the new `results_total{status="error"}` count these messages, not `invalid`. A caller that leaves during the lookup counts there too.
+- **Affects:** `internal/agentgateway/`, `internal/transport/grpc/server.go`, `docs/operator/observability.md`.
+- **Checks:** the new test failed first for every kind of call, for a known agent, an unknown one and one with a wrong key. Passed: `go test -race` on the agent gateway and the gRPC service, with negative tests for the refusals; `golangci-lint` on both. Security review by reading the diff: no finding. Not tried with a real agent.
+
+## 2026-12-25 — A command that NATS gave up on is counted (147.20)
+
+- **Added (NATS engine):** `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` counts commands that NATS stops offering after 20 deliveries that failed on the server, for example because the command could not be signed. The log names the agent and the command; the metric does not.
+- **Found by reading the code:** the relay does not publish such a command again. Its row stays in the database and ends as expired, and the agent's next command follows. That is unchanged.
+- **Known limit:** the server that fails the last delivery counts it. One that stops during that delivery does not. The notices of NATS itself would cover this, but need one more permission for the NATS user of existing installations.
+- **Affects:** `internal/broker/nats/`, `internal/bootstrap/broker.go`, `internal/bootstrap/agents.go`, `docs/operator/observability.md`.
+- **Checks:** the new test fails when the count is taken out. Passed: `go test -race` on the NATS adapter with its contract tests, and on the broker and delivery tests of bootstrap; `golangci-lint` on both; `go test ./docs/`.
+
+## 2026-12-25 — A RabbitMQ that does not answer does not stop delivery (147.5)
+
+- **Fixed (RabbitMQ engine):** the relay waited for the broker's confirmation without a time limit and held a lock. A RabbitMQ short of memory or disk therefore stopped every publish, and also new agents and commands already in the queues, because all shared one connection. One row now has 5 seconds, with both brokers; then the agent's rows wait for the next try and other agents go on. Publishing has a connection of its own, so queued commands and acknowledgements go on while RabbitMQ blocks publishers.
+- **Fixed:** each message has its own confirmation. Before, one that came late counted for the next message. A message that is tried again waits for the first answer instead of being stored twice, and at most 128 wait at once.
+- **Fixed:** a message to a deleted queue was confirmed and lost. The broker now returns it, the queue is made again and the message is sent again.
+- **Fixed:** the pause before the next try counts from the failure, not from the start of the pass.
+- **Operators:** each server opens two connections to RabbitMQ; the new one is named `machinarchy-agent-gateway-publish`. No setting and no migration.
+- **Affects:** `internal/broker/rabbitmq/`, `internal/broker/broker.go`, `internal/delivery/brokered/`.
+- **Checks:** the four new tests failed first (three against RabbitMQ 4.1 through a proxy that holds traffic back, one for the relay). Passed: `go test -race` on the broker packages with the RabbitMQ and NATS contract tests, and on delivery; `golangci-lint` on both; `make test-ha` with RabbitMQ. By hand with a real memory alarm: publishing ended in time, a queued command was still delivered, and the message was stored once after the alarm.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.

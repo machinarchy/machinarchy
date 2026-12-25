@@ -22,6 +22,7 @@ const (
 	relayEvery        = 250 * time.Millisecond
 	relayBatch        = 100
 	maxPublishBackoff = 30 * time.Second
+	publishLimit      = 5 * time.Second // for one row; the others wait behind it
 	maxIDBytes        = 128
 )
 
@@ -138,10 +139,10 @@ func (e *Engine) tick(ctx context.Context) {
 		if failed[c.AgentID] {
 			continue
 		}
-		if err := e.cfg.Broker.Publish(ctx, c.AgentID, c.CommandID, []byte(c.CommandID)); err != nil {
+		if err := e.publish(ctx, c); err != nil {
 			failed[c.AgentID] = true
 			backoff := min(time.Duration(1<<min(c.Attempts, 5))*time.Second, maxPublishBackoff)
-			if retryErr := e.cfg.Rows.RetryAgentCommand(ctx, c, now.Add(backoff)); retryErr != nil && ctx.Err() == nil {
+			if retryErr := e.cfg.Rows.RetryAgentCommand(ctx, c, time.Now().UTC().Add(backoff)); retryErr != nil && ctx.Err() == nil {
 				e.logger.Warn("record agent command retry failed", "command_id", c.CommandID, "error", retryErr)
 			}
 			continue
@@ -152,4 +153,10 @@ func (e *Engine) tick(ctx context.Context) {
 			e.logger.Warn("record agent command publish failed", "command_id", c.CommandID, "error", err)
 		}
 	}
+}
+
+func (e *Engine) publish(ctx context.Context, c resource.AgentCommand) error {
+	ctx, cancel := context.WithTimeout(ctx, publishLimit)
+	defer cancel()
+	return e.cfg.Broker.Publish(ctx, c.AgentID, c.CommandID, []byte(c.CommandID))
 }

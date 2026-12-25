@@ -249,35 +249,41 @@ func (c *HTTPClient) request(ctx context.Context, method, endpoint string, paylo
 
 // requestWithHeaders is request with headers added to the standard ones.
 func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint string, headers http.Header, payload, destination any) error {
+	_, err := c.exchange(ctx, method, endpoint, headers, payload, destination)
+	return err
+}
+
+// exchange is requestWithHeaders that also returns the headers of the answer.
+func (c *HTTPClient) exchange(ctx context.Context, method, endpoint string, headers http.Header, payload, destination any) (http.Header, error) {
 	if c == nil || c.baseURL == nil || c.http == nil {
-		return errors.New("API client is not initialized")
+		return nil, errors.New("API client is not initialized")
 	}
 	if ctx == nil {
-		return errors.New("request context is required")
+		return nil, errors.New("request context is required")
 	}
 
 	displayPath := endpointPath(endpoint)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("%s %s: %w", method, displayPath, err)
+		return nil, fmt.Errorf("%s %s: %w", method, displayPath, err)
 	}
 
 	requestURL, err := c.resolve(endpoint)
 	if err != nil {
-		return clierr.Usage(err)
+		return nil, clierr.Usage(err)
 	}
 
 	var requestBody io.Reader
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return fmt.Errorf("encode API request: %w", err)
+			return nil, fmt.Errorf("encode API request: %w", err)
 		}
 		requestBody = bytes.NewReader(encoded)
 	}
 
 	request, err := http.NewRequestWithContext(ctx, method, requestURL.String(), requestBody)
 	if err != nil {
-		return fmt.Errorf("create API request: %w", err)
+		return nil, fmt.Errorf("create API request: %w", err)
 	}
 	if headers.Get("Idempotency-Key") != "" {
 		// net/http would send such a request a second time by itself when the
@@ -292,7 +298,7 @@ func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint st
 
 	response, err := c.http.Do(request)
 	if err != nil {
-		return c.transportError(ctx, method, displayPath, err)
+		return nil, c.transportError(ctx, method, displayPath, err)
 	}
 	defer func() {
 		if err := response.Body.Close(); err != nil {
@@ -312,21 +318,21 @@ func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint st
 			body = body[:limit]
 		}
 
-		return newError(response, method, displayPath, body)
+		return nil, newError(response, method, displayPath, body)
 	}
 	if readErr != nil {
-		return c.transportError(ctx, method, displayPath, readErr)
+		return nil, c.transportError(ctx, method, displayPath, readErr)
 	}
 	if int64(len(body)) > limit {
-		return clierr.Wrap(clierr.ExitUnavailable,
+		return nil, clierr.Wrap(clierr.ExitUnavailable,
 			fmt.Errorf("API response from %s exceeds %d bytes", displayPath, limit), "")
 	}
 
 	if err := decodeResponse(response.StatusCode, displayPath, body, destination); err != nil {
-		return c.explainDecodeFailure(ctx, err)
+		return nil, c.explainDecodeFailure(ctx, err)
 	}
 
-	return nil
+	return response.Header, nil
 }
 
 // explainDecodeFailure runs only after a response failed to decode. It asks the
@@ -563,8 +569,31 @@ func (c *HTTPClient) PublishRuntimeConfig(ctx context.Context, expected uint64, 
 func (c *HTTPClient) RollbackRuntimeConfig(ctx context.Context, expected, target uint64, note string) (json.RawMessage, error) {
 	return c.raw(ctx, http.MethodPost, "/api/v1/runtime-config/rollback", map[string]any{"expectedRevision": expected, "targetRevision": target, "changeNote": note})
 }
+
+// ListSecrets returns every secret, page by page. A server without pages
+// answers once and names no next one.
 func (c *HTTPClient) ListSecrets(ctx context.Context) (json.RawMessage, error) {
-	return c.raw(ctx, http.MethodGet, "/api/v1/secrets", nil)
+	all, cursor := []json.RawMessage{}, ""
+	for {
+		query := url.Values{"limit": {"200"}}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		var page []json.RawMessage
+		headers, err := c.exchange(ctx, http.MethodGet, "/api/v1/secrets?"+query.Encode(), nil, nil, &page)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		next := headers.Get("X-Next-Cursor")
+		if next == "" {
+			return json.Marshal(all)
+		}
+		if next == cursor {
+			return nil, errors.New("the server repeats a page of the secrets list")
+		}
+		cursor = next
+	}
 }
 func (c *HTTPClient) CreateSecret(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
 	return c.raw(ctx, http.MethodPost, "/api/v1/secrets", input)

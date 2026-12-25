@@ -107,7 +107,8 @@ func NewServer(
 	if err != nil {
 		return nil, err
 	}
-	limiter, err := custommw.NewRateLimiter(custommw.Config{RequestsPerSec: httpCfg.RateLimitRPS, Burst: httpCfg.RateLimitBurst})
+	limiter, err := custommw.NewRateLimiter(custommw.Config{RequestsPerSec: httpCfg.RateLimitRPS, Burst: httpCfg.RateLimitBurst,
+		SecureCookie: cfg.SecureCookies()})
 	if err != nil {
 		return nil, fmt.Errorf("configure API rate limiter: %w", err)
 	}

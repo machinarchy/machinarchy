@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -29,6 +30,8 @@ type clientTracker struct {
 type Config struct {
 	RequestsPerSec float64
 	Burst          int
+	// SecureCookie selects the name of the session cookie, as in JWTAuth.
+	SecureCookie bool
 }
 
 // Validate checks configuration parameters for logical errors or out-of-bounds values
@@ -45,6 +48,7 @@ func (c *Config) Validate() error {
 // RateLimiter enforces request rate limits for incoming HTTP traffic.
 type RateLimiter struct {
 	shards   [clientShardCount]clientShard
+	known    credentials
 	seed     uint64
 	config   Config
 	quit     chan struct{}
@@ -108,6 +112,7 @@ func (rl *RateLimiter) startCleanupWorker() {
 					}
 					shard.mu.Unlock()
 				}
+				rl.known.prune(now)
 			case <-rl.quit:
 				return
 			}
@@ -124,62 +129,148 @@ func (rl *RateLimiter) Stop() {
 }
 
 // Middleware returns the Echo middleware function using this RateLimiter
-// instance. Each client network (domain.ClientKey of the client address, so
-// an IPv6 /64) has one token bucket. A request without a token is refused
-// with 429 and a Retry-After of when the next token arrives; there is no
-// escalating ban, so a client that slows down is served again at once.
+// instance. Each signed-in user, each API token and, for all other requests,
+// each client network (domain.ClientKey of the client address, so an IPv6
+// /64) has one token bucket. A request without a token is refused with 429 and
+// a Retry-After of when the next token arrives; there is no escalating ban, so
+// a client that slows down is served again at once.
 //
-//nolint:gocognit // predates the limit; split when next reworked
+// It runs before the credential is checked, so that guesses beyond the limit
+// cost no database query. A credential therefore counts for the network until
+// a request with it was accepted, and again after one was not.
 func (rl *RateLimiter) Middleware() echo.MiddlewareFunc {
-	rLimit := rate.Limit(rl.config.RequestsPerSec)
-	burst := rl.config.Burst
-
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			ip := c.RealIP()
-			if ip == "" {
-				host, _, err := net.SplitHostPort(c.Request().RemoteAddr)
-				if err == nil {
-					ip = host
-				} else {
-					ip = c.Request().RemoteAddr
+			network := domain.ClientKey(clientIP(c))
+			key, signedIn := network, false
+			credential, _ := tokenFromRequest(c, SessionCookieName(rl.config.SecureCookie))
+			hash := sha256.Sum256([]byte(credential))
+			if credential != "" {
+				if owner, ok := rl.known.keyOf(hash, time.Now()); ok {
+					key, signedIn = owner, true
 				}
 			}
-			key := domain.ClientKey(ip)
-
-			shard := rl.shardFor(key)
-			shard.mu.Lock()
-			now := time.Now()
-			tracker, exists := shard.clients[key]
-			if !exists {
-				// Bound memory: past capacity, forget the longest-idle client.
-				if len(shard.clients) >= maxClientsPerShard {
-					var oldestKey string
-					var oldestTime time.Time
-					for existing, t := range shard.clients {
-						if oldestKey == "" || t.lastSeen.Before(oldestTime) {
-							oldestTime = t.lastSeen
-							oldestKey = existing
-						}
-					}
-					delete(shard.clients, oldestKey)
-				}
-				tracker = &clientTracker{limiter: rate.NewLimiter(rLimit, burst)}
-				shard.clients[key] = tracker
-			}
-			tracker.lastSeen = now
-			reservation := tracker.limiter.ReserveN(now, 1)
-			wait := reservation.DelayFrom(now)
-			if wait > 0 {
-				reservation.CancelAt(now) // a refused request costs no token
-			}
-			shard.mu.Unlock()
-
-			if wait > 0 {
+			if wait := rl.take(key); wait > 0 {
 				c.Response().Header().Set("Retry-After", strconv.FormatInt(int64(math.Ceil(wait.Seconds())), 10))
 				return httperr.Status(c, http.StatusTooManyRequests, "Rate limit exceeded; retry after the time in Retry-After.")
 			}
-			return next(c)
+			err := next(c)
+			if principal, ok := Principal(c); ok && credential != "" {
+				rl.known.remember(hash, principalKeyOf(principal), time.Now())
+			} else if signedIn {
+				rl.known.forget(hash)
+				rl.take(network)
+			}
+			return err
+		}
+	}
+}
+
+func clientIP(c echo.Context) string {
+	if ip := c.RealIP(); ip != "" {
+		return ip
+	}
+	if host, _, err := net.SplitHostPort(c.Request().RemoteAddr); err == nil {
+		return host
+	}
+	return c.Request().RemoteAddr
+}
+
+// principalKeyOf names the bucket of a caller; it cannot be a client network.
+func principalKeyOf(principal domain.Principal) string {
+	if principal.APITokenID != 0 {
+		return fmt.Sprintf("token:%d", principal.APITokenID)
+	}
+	return fmt.Sprintf("user:%d:%d", principal.WorkspaceID, principal.UserID)
+}
+
+// take uses one token of key's bucket. When there is none it uses nothing and
+// returns the wait for the next.
+func (rl *RateLimiter) take(key string) time.Duration {
+	shard := rl.shardFor(key)
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
+	now := time.Now()
+	tracker, exists := shard.clients[key]
+	if !exists {
+		// Bound memory: past capacity, forget the longest-idle client.
+		if len(shard.clients) >= maxClientsPerShard {
+			var oldestKey string
+			var oldestTime time.Time
+			for existing, t := range shard.clients {
+				if oldestKey == "" || t.lastSeen.Before(oldestTime) {
+					oldestTime = t.lastSeen
+					oldestKey = existing
+				}
+			}
+			delete(shard.clients, oldestKey)
+		}
+		tracker = &clientTracker{limiter: rate.NewLimiter(rate.Limit(rl.config.RequestsPerSec), rl.config.Burst)}
+		shard.clients[key] = tracker
+	}
+	tracker.lastSeen = now
+	reservation := tracker.limiter.ReserveN(now, 1)
+	wait := reservation.DelayFrom(now)
+	if wait > 0 {
+		reservation.CancelAt(now) // a refused request costs no token
+	}
+	return wait
+}
+
+// credentials remembers whose bucket an accepted credential uses, by its hash.
+// It decides nothing else: every request is still authenticated.
+type credentials struct {
+	mu     sync.Mutex
+	byHash map[[sha256.Size]byte]*knownCredential
+}
+
+type knownCredential struct {
+	key      string
+	lastSeen time.Time
+}
+
+func (k *credentials) keyOf(hash [sha256.Size]byte, now time.Time) (string, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	known, ok := k.byHash[hash]
+	if !ok {
+		return "", false
+	}
+	known.lastSeen = now
+	return known.key, true
+}
+
+func (k *credentials) remember(hash [sha256.Size]byte, key string, now time.Time) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.byHash == nil {
+		k.byHash = map[[sha256.Size]byte]*knownCredential{}
+	}
+	if _, ok := k.byHash[hash]; !ok && len(k.byHash) >= maxTrackedClients {
+		var oldest [sha256.Size]byte
+		var oldestTime time.Time
+		for existing, known := range k.byHash {
+			if oldestTime.IsZero() || known.lastSeen.Before(oldestTime) {
+				oldest, oldestTime = existing, known.lastSeen
+			}
+		}
+		delete(k.byHash, oldest)
+	}
+	k.byHash[hash] = &knownCredential{key: key, lastSeen: now}
+}
+
+func (k *credentials) forget(hash [sha256.Size]byte) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.byHash, hash)
+}
+
+func (k *credentials) prune(now time.Time) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for hash, known := range k.byHash {
+		if now.Sub(known.lastSeen) > idleClientTTL {
+			delete(k.byHash, hash)
 		}
 	}
 }

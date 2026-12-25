@@ -144,6 +144,7 @@ func TestInvitationErrorMapping(t *testing.T) {
 		"invalid input": {domain.ErrInvalidInput, http.StatusBadRequest},
 		"no mail":       {domain.ErrMailNotConfigured, http.StatusNotImplemented},
 		"mail failed":   {domain.ErrMailFailed, http.StatusBadGateway},
+		"maybe mailed":  {domain.ErrMailUnconfirmed, http.StatusBadGateway},
 		"limit":         {domain.ErrInvitationLimit, http.StatusConflict},
 		"denied":        {domain.ErrPermissionDenied, http.StatusForbidden},
 		"unexpected":    {errors.New("boom: secret detail"), http.StatusInternalServerError},
@@ -160,6 +161,15 @@ func TestInvitationErrorMapping(t *testing.T) {
 	}
 	if rec := do(invRouter(&fakeInvitations{err: domain.ErrInvitationNotFound}, owner), http.MethodDelete, "/members/invitations/1", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("revoke unknown = %d, want 404", rec.Code)
+	}
+}
+
+func TestAnUnconfirmedMailSaysThatTheInvitationStays(t *testing.T) {
+	rec := do(invRouter(&fakeInvitations{err: domain.ErrMailUnconfirmed}, owner), http.MethodPost, "/members/invitations", `{"email":"a@example.test","role":"reader"}`)
+	for _, want := range []string{`"code":"mail_unconfirmed"`, "may have been sent", "stays valid"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("answer %s lacks %q", rec.Body.String(), want)
+		}
 	}
 }
 

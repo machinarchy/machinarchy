@@ -69,7 +69,7 @@ func testSecretWorkspaceIsolation(t *testing.T, f *fixture) {
 	if versions, err := before.Versions(ctx, outsider, mine.ID); err != nil || len(versions) != 0 {
 		t.Errorf("Versions from another workspace = %+v, %v, want none", versions, err)
 	}
-	if list, err := before.List(ctx, outsider, 10); err != nil || len(list) != 1 || list[0].ID != theirs.ID {
+	if list, _, err := before.List(ctx, outsider, "", 10); err != nil || len(list) != 1 || list[0].ID != theirs.ID {
 		t.Errorf("List from another workspace = %+v, %v, want only its own secret", list, err)
 	}
 

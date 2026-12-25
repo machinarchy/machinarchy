@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	ttemplate "text/template"
@@ -153,8 +154,17 @@ func cleanText(s string) string {
 	}, s))
 }
 
+// limit is how long sending may take: sendTimeout, but at most four fifths of
+// what is left of the request, so that its answer can still be written.
+func limit(ctx context.Context) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		return min(sendTimeout, time.Until(deadline)*4/5)
+	}
+	return sendTimeout
+}
+
 func (m *SMTP) deliver(ctx context.Context, to string, body []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	ctx, cancel := context.WithTimeout(ctx, limit(ctx))
 	defer cancel()
 	address := net.JoinHostPort(m.cfg.Host, strconv.Itoa(m.cfg.Port))
 	tlsConfig := &tls.Config{ServerName: m.cfg.Host, MinVersion: tls.VersionTLS12}
@@ -209,7 +219,13 @@ func (m *SMTP) deliver(ctx context.Context, to string, body []byte) error {
 		return fmt.Errorf("%w: write: %w", domain.ErrMailFailed, err)
 	}
 	if err := writer.Close(); err != nil {
-		return fmt.Errorf("%w: send: %w", domain.ErrMailFailed, err)
+		// The end of the message is on its way: only an answer of the server
+		// says that it was refused.
+		var refused *textproto.Error
+		if errors.As(err, &refused) {
+			return fmt.Errorf("%w: send: %w", domain.ErrMailFailed, err)
+		}
+		return fmt.Errorf("%w: send: %w", domain.ErrMailUnconfirmed, err)
 	}
 	if err := client.Quit(); err != nil {
 		// The message was accepted at DATA; a failed goodbye does not undo it.
