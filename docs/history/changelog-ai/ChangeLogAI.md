@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A plan reads the documents of other assignments once (145.2)
+
+- **Changed (server):** to find conflicts, a plan, an apply, a rollout step, a workflow plan and each sync of catalogs read and parsed the document of every other assignment. The server now remembers which items a revision manages, because a stored revision never changes. The conflicts found are the same.
+- **Measured:** one search among 50, 200 and 500 assignments with 10 items each, before: about 40, 170 and 350 ms on SQLite, 110, 500 to 3600 and 1000 ms on PostgreSQL 16 (busy computer); with 500 of 100 items about 3 s on both. Now, after the first search: 0.6, 2 and 5 ms on SQLite, 4, 4 and 10 ms on PostgreSQL, and about 10 ms with 100 items.
+- **Why not dropped:** 500 plans with 10 items did fit into the interval of 15 minutes, but not with 100 items (about 26 minutes). The sync of catalogs makes the same search every minute for each assignment with local convergence: 500 of them needed 165 to 500 s, and a step ends after 120 s.
+- **Known limits:** after a start, each server process reads every document once more. The list of assignments itself, without documents, is still read for each search. It remembers at most 100,000 items and then starts over. Apart from this, one step makes at most 20 checks a minute, so 500 assignments are checked every 25 minutes, not every 15.
+- **Affects:** `internal/service/managed_config_item_keys.go` and its test, `managed_config_plans.go`, `managed_services.go`.
+- **Checks:** a new test compares the conflicts with those of the old way, also after a new revision, and failed first (7 documents read again). Passed: `make test-postgres`, `golangci-lint` on service, `go test -race` of controlmanager and `./internal`. `go test -race` of the whole service package, SQLite and PostgreSQL 16, had one failure not caused by this change: `TestConfigApplyResults` looks for `0644` in JSON whose time was `11.064436Z`; it then passed 8 times of 8. Not run: e2e, `make test-ha`.
+
 ## 2026-12-25 — Looking at local runs reads only what it shows (145.34)
 
 - **Changed (server):** the drift view of an assignment, which the web UI and the CLI show, reads the newest local run of each host and the number of dropped results. It read all runs of all hosts (up to 20 each) with all their items. The list of catalogs no longer reads the signed catalogs; one is read only when it is sent again. The view is the same.

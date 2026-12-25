@@ -90,6 +90,7 @@ type configReader struct {
 	configurations resource.ConfigurationRepository
 	operations     resource.ApplicationOperationStore
 	profiles       resource.AccessProfileRepository
+	itemKeys       *revisionKeyCache
 }
 
 // policyGate applies Config Policies to what is about to run.
@@ -337,12 +338,13 @@ type WorkflowStepService struct {
 // compose builds every service from deps and connects them.
 func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s := &ManagedResourceService{
-		runRules:                 &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
-		targetResolver:           &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
-		inventoryScope:           &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
-		operationBuilder:         &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
-		actorDirectory:           &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
-		configReader:             &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles},
+		runRules:         &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
+		targetResolver:   &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
+		inventoryScope:   &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
+		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
+		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
+			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
 		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
