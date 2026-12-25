@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Lists of plans, rollouts, workflow runs and audit events walk an index (145.29)
+
+- **Changed (server):** these lists, the search for rollouts and workflow runs still at work, and the audit events of one target or one plan no longer read the whole history. A page starts at its cursor. The same rows come back in the same order.
+- **Changed (audit):** the search by plan compares an indexed value and no longer looks through the JSON details of the events. The events and their hash chain are untouched.
+- **Migration 000056 (both engines):** ten new indexes, and `config_plans_assignment` now also holds the time and the ID. Building them reads the tables once at the first start; a large audit table takes longest. Each audit event now writes to one or two more indexes.
+- **Measured:** query plans with 20,000 plans, 10,000 rollouts and workflow runs with 50,000 host rows each, and 100,000 audit events, in two workspaces. SQLite steps before and now: rollouts 215,000 and about 1,000; active rollouts 411,000 and under 1,000; active workflow runs 409,000 and under 1,000; plans 97,000 and under 1,000; events of a target or a plan 350,000 and under 1,000. PostgreSQL 16 pages read: rollouts 417 and 107; active rollouts 835 and 43; active workflow runs 736 and 43; workflow runs 316 and 6; plans of an assignment 214 and 32; events of a target 1,822 and 27, of a plan 1,822 and 12.
+- **Known limits:** migration 000055 is on a branch that is not merged; a database that ran 56 first gets 55 later. A search by plan without a target, which nothing in the server makes, may still read the details on SQLite.
+- **Affects:** `internal/store/migrations/`, `config_plan_list.go`, `config_rollout_list.go`, `config_rollouts.go`, `workflow_runs.go` in `internal/store/resources/configs/`, `ListAuditEvents` in `internal/store/accounts/access.go`.
+- **Checks:** a new test runs the old queries beside the new ones over every page and looks at each query plan; without the migration all its plan checks fail. Passed: `make test-postgres`, which includes the upgrade tests; the tests of service, controlmanager, domain and bootstrap on SQLite, `./internal`, `./docs`; the service tests of rollouts, workflows, provenance and audit on PostgreSQL 16; `golangci-lint` on store and domain. Not run: e2e, `make test-ha`, the race detector, the migration on a large real database.
+
 ## 2026-12-25 — A plan reads the documents of other assignments once (145.2)
 
 - **Changed (server):** to find conflicts, a plan, an apply, a rollout step, a workflow plan and each sync of catalogs read and parsed the document of every other assignment. The server now remembers which items a revision manages, because a stored revision never changes. The conflicts found are the same.

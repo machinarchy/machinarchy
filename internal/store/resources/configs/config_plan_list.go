@@ -7,13 +7,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// ListConfigPlanSummaries returns one keyset page of plan summaries, newest
-// first. A plan body holds no item content and no results, and the summary
-// keeps only counts.
-func (s *Store) ListConfigPlanSummaries(ctx context.Context, filter resource.ConfigPlanListFilter) ([]resource.ConfigPlanSummary, error) {
-	if filter.WorkspaceID <= 0 {
-		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
-	}
+// ConfigPlanListQuery is the query of ListConfigPlanSummaries. The page starts at
+// the cursor in config_plans_workspace or config_plans_assignment.
+func ConfigPlanListQuery(filter resource.ConfigPlanListFilter) (string, []any, error) {
 	query := `SELECT p.body,p.created_at,EXISTS (SELECT 1 FROM config_apply_operations a WHERE a.plan_id=p.id)
 		FROM config_plans p WHERE p.workspace_id=?`
 	args := []any{filter.WorkspaceID}
@@ -24,14 +20,25 @@ func (s *Store) ListConfigPlanSummaries(ctx context.Context, filter resource.Con
 	if filter.After != "" {
 		created, id, err := resource.ParseOperationCursor(filter.After)
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
-		query += ` AND (p.created_at<? OR (p.created_at=? AND p.id<?))`
-		args = append(args, created, created, string(id))
+		query += ` AND (p.created_at,p.id)<(?,?)`
+		args = append(args, created, string(id))
 	}
-	query += ` ORDER BY p.created_at DESC,p.id DESC LIMIT ?`
-	args = append(args, resource.PageLimit(filter.Limit))
+	return query + ` ORDER BY p.created_at DESC,p.id DESC LIMIT ?`, append(args, resource.PageLimit(filter.Limit)), nil
+}
 
+// ListConfigPlanSummaries returns one keyset page of plan summaries, newest
+// first. A plan body holds no item content and no results, and the summary
+// keeps only counts.
+func (s *Store) ListConfigPlanSummaries(ctx context.Context, filter resource.ConfigPlanListFilter) ([]resource.ConfigPlanSummary, error) {
+	if filter.WorkspaceID <= 0 {
+		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
+	}
+	query, args, err := ConfigPlanListQuery(filter)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list config plans: %w", err)

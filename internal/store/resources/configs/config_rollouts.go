@@ -172,12 +172,17 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID domain.Workspa
 	return rollout, nil
 }
 
+// ActiveConfigRolloutKeysQuery finds the rollouts that are not final and those
+// with a Host still released, each through a partial index that holds no other.
+// The states are written out: SQLite does not match a parameter to such an index.
+const ActiveConfigRolloutKeysQuery = `SELECT r.workspace_id,r.id FROM config_rollouts r
+		WHERE (r.workspace_id,r.id)>(?,?) AND r.id IN (
+			SELECT id FROM config_rollouts WHERE state NOT IN ('completed','aborted')
+			UNION ALL SELECT rollout_id FROM config_rollout_hosts WHERE state='released')
+		ORDER BY r.workspace_id,r.id LIMIT ?`
+
 func (s *Store) ListActiveConfigRolloutKeys(ctx context.Context, after resource.ConfigRolloutKey, limit int) ([]resource.ConfigRolloutKey, error) {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.workspace_id,r.id FROM config_rollouts r
-		WHERE (r.workspace_id>? OR (r.workspace_id=? AND r.id>?))
-		AND (r.state NOT IN (?,?) OR EXISTS(SELECT 1 FROM config_rollout_hosts h WHERE h.rollout_id=r.id AND h.state=?))
-		ORDER BY r.workspace_id,r.id LIMIT ?`), after.WorkspaceID, after.WorkspaceID, string(after.ID),
-		string(resource.RolloutCompleted), string(resource.RolloutAborted), string(resource.RolloutHostReleased), limit)
+	rows, err := s.db.QueryContext(ctx, s.bind(ActiveConfigRolloutKeysQuery), after.WorkspaceID, string(after.ID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list active config rollouts: %w", err)
 	}

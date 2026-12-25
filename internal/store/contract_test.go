@@ -218,6 +218,7 @@ var contractTests = []struct {
 	{"host resync keyset uses an index", testHostKeysPlan},
 	{"latest local runs", testLatestConfigLocalRuns},
 	{"a long history is not read whole", testHistoryPlans},
+	{"lists walk an index", testListPlans},
 	{"output sweep looks at a run once", testOutputSweepLooksOnce},
 	{"old outbox events go in small batches", testOutboxPruneBatches},
 	{"what drift checks found", testConfigFindings},

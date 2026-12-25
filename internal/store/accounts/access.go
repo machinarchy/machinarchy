@@ -325,12 +325,15 @@ func scanAuditEvent(row interface{ Scan(...any) error }) (domain.StoredAuditEven
 	return stored, nil
 }
 
-// ListAuditEvents lists a workspace's events newest first.
-func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
-	filter, err := domain.NormalizeAuditFilter(filter)
-	if err != nil {
-		return nil, err
-	}
+// auditPlanExpr is the plan an event's details name, or NULL, written exactly as
+// in idx_audit_events_plan, so that a search reads the index and not the details.
+var auditPlanExpr = map[sqldialect.Dialect]string{
+	sqldialect.SQLite:     `json_extract(details, '$.plan_id')`,
+	sqldialect.PostgreSQL: `substring(details from '"plan_id":"([^"]*)"')`,
+}
+
+// AuditListQuery is the query of ListAuditEvents for a normalized filter.
+func AuditListQuery(dialect sqldialect.Dialect, workspaceID domain.WorkspaceID, filter domain.AuditFilter) (string, []any) {
 	query := `SELECT ` + auditColumns + ` FROM audit_events WHERE workspace_id = ?`
 	args := []any{workspaceID}
 	if filter.Action != "" {
@@ -346,16 +349,23 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.Workspac
 		args = append(args, filter.TargetID)
 	}
 	if filter.PlanID != "" {
-		// details is the JSON object this store wrote, so the pair is verbatim.
-		query += ` AND details LIKE ?`
-		args = append(args, `%"plan_id":"`+filter.PlanID+`"%`)
+		query += ` AND ` + auditPlanExpr[dialect] + ` = ?`
+		args = append(args, filter.PlanID)
 	}
 	if filter.BeforeID > 0 {
 		query += ` AND id < ?`
 		args = append(args, filter.BeforeID)
 	}
-	query += ` ORDER BY id DESC LIMIT ?`
-	args = append(args, filter.Limit)
+	return query + ` ORDER BY id DESC LIMIT ?`, append(args, filter.Limit)
+}
+
+// ListAuditEvents lists a workspace's events newest first.
+func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
+	filter, err := domain.NormalizeAuditFilter(filter)
+	if err != nil {
+		return nil, err
+	}
+	query, args := AuditListQuery(s.dialect, workspaceID, filter)
 	rows, err := s.db.QueryContext(ctx, s.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list audit events: %w", err)

@@ -443,7 +443,6 @@ func NormalizeAuditFilter(filter AuditFilter) (AuditFilter, error) {
 	if len(filter.Action) > 64 {
 		return filter, fmt.Errorf("%w: action filter is too long", ErrInvalidInput)
 	}
-	// Stores match it with LIKE, so it may hold no wildcard or quote.
 	if filter.PlanID != "" && !auditPlanID.MatchString(filter.PlanID) {
 		return filter, fmt.Errorf("%w: invalid plan ID filter", ErrInvalidInput)
 	}
