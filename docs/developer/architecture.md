@@ -24,7 +24,7 @@ SQLite (single node)  or  PostgreSQL (shared)
 
 Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each broker engine) do not import each other: shared types live in `domain` and `domain/resource` (agents, enrolment tokens, signing keys and their store ports). The one exception is `transport/grpc`, the gRPC front of `agentgateway`. `internal/architecture_test.go` enforces this.
 
-- **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does no SSH work: commands are executed by the Control Manager's dispatchers.
+- **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does SSH work in one case: the on-demand Host check (`POST /managed/hosts/{id}/check`) connects from this process and opens the Host's credential for it. Commands are executed by the Control Manager's dispatchers.
 - **SSH tasks** (command runs, detached runs, `system.facts`) run through the pinned `machinarchy-agent` build as `exec --stdio`: `internal/hostaccess/executor` uploads, verifies and calls it with a signed request, and `internal/dispatch/ssh` decides outcomes (ADR-075). Command runs are SSH-only.
 - **Control Manager** (`machinarchy-controlmanager`) runs the controllers from the transactional outbox and the dispatchers that execute Operations over SSH and through agents. Controllers do no remote I/O: Host checks are probes that report back to the Host controller, and `internal/architecture_test.go` forbids controller packages from importing adapters or transports ([ADR-074](../adr/ADR-074-one-reconcile-engine-and-dispatchers.md)).
 - **Monolith** (`machinarchy-monolith`) runs both in one process.

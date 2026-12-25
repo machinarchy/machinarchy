@@ -5,6 +5,7 @@
 **Decides:** who may approve while accounts are new (D30, phase M1 of the [product vision](../product/product-vision.md)). The separate approver role of D30 is phase M4 and not part of this ADR
 **Amends:** ADR-066 (§3: a different account is not enough while one of the two is new)
 **Builds on:** ADR-060, ADR-066, ADR-078, ADR-085, ADR-088, ADR-121
+**Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (2026-12-25, not built yet): §1: the only owner may confirm the change of an account they set up
 
 ## Context
 

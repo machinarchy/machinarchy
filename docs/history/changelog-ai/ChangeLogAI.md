@@ -2,6 +2,43 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-123 to ADR-126 are accepted
+
+- **Decided (owner; 104.2, 145.4, 147.14, 147.18):** all four are accepted as proposed, with every open question answered as recommended. ADR-123: a second factor for owners, a fresh code for the listed dangerous actions, and a server's only owner may confirm a held change, recorded as "confirmed". ADR-124: only the Control Manager can open stored SSH credentials. ADR-125: server and agent each speak a range of protocol versions. ADR-126: one form for new API routes, and 90 days of notice before one goes away.
+- **Not built yet:** nothing in the product changes.
+- **Affects:** the four ADRs, the "Amended by" lines of the ten they amend, the ADR index.
+- **Checks:** `go test ./docs/...` passed.
+
+## 2026-12-25 — ADR-126 is proposed: one form for all API routes
+
+- **Proposed (147.17), not decided and not built:** one form for lists, cursors, expected revisions, deletions and refusals, for new routes from now on and kept by a test. Old routes change together in one release shortly before 1.0. A route that goes away is announced at least 90 days before, also with the headers `Deprecation` and `Sunset`.
+- **Counted today** in the API description: of 34 lists 17 have a cursor in the answer and 11 are bare arrays; the expected revision has five names.
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-126 (new), "Amended by" lines in ADR-032, ADR-034 and ADR-101, the ADR index.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
+## 2026-12-25 — ADR-125 is proposed: how the agent protocol gets a second version
+
+- **Proposed (147.13), not decided and not built:** the server names the protocol versions it speaks in a signed answer, and the agent picks one. Both speak the newest version and the one before it, the older one for at least 6 months. An agent that is too old gets a signed refusal that agents released today can already read, instead of "invalid request".
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-125 (new), an "Amended by" line in ADR-068, the ADR index. Nothing changed in the agent repository.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
+## 2026-12-25 — ADR-124 is proposed: which process may open SSH credentials
+
+- **Proposed (145.3), not decided and not built:** where the API and the Control Manager run apart, host checks move to the Control Manager, and credentials are sealed with a public key whose private half only the Control Manager has. The ADR compares this with moving only the checks and with leaving it, and says for each what somebody who controls the API process can still read. The monolith gains nothing.
+- **Fixed (docs):** `docs/developer/architecture.md` said that the API does no SSH work. It does for an on-demand host check, as the threat model already said.
+- **For the owner:** four questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-124 (new), "Amended by" lines in ADR-026, ADR-038 and ADR-039, the ADR index, the architecture page.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
+## 2026-12-25 — ADR-123 is proposed: a second factor for owners and fresh codes
+
+- **Proposed (104.1), not decided and not built:** time-based codes for owners with recovery codes; a fresh code in the request before execution or the SSH network rules are widened, somebody becomes an owner, or another owner's second factor is removed; the only owner of a server may confirm their own held change, and that of an operator they just added, recorded as "confirmed" and not as "approved".
+- **For the owner:** seven questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-123 (new), "Amended by" lines in ADR-041, ADR-066 and ADR-122, the ADR index.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — An audit anchor that is refused waits longer before the next try (147.19)
 
 - **Changed (server):** when the anchor endpoint answers 4xx (a wrong address, token or format), the next try is 5 minutes later, the longest pause, instead of after 30 seconds and slowly less often. 408, 429, 5xx and an endpoint that does not answer are tried again as before. The pause is for all workspaces, as the backoff always was. The log says when the next try is.
