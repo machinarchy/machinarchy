@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -28,6 +29,9 @@ func serve(t *testing.T, e *echo.Echo, method, path string) (int, Body) {
 // TestOneErrorShape covers AUDIT X-07: handler errors, mapped domain errors and
 // the framework's own errors all produce {"error", "code"}.
 func TestOneErrorShape(t *testing.T) {
+	granted := time.Date(2026, 6, 14, 10, 0, 0, 0, time.UTC)
+	onePerson := &domain.OnePersonError{From: granted.Add(domain.OnePersonWait),
+		Grants: []domain.MemberGrant{{Username: "ben", GrantedByName: "anna", GrantedAt: granted}}}
 	e := echo.New()
 	e.HTTPErrorHandler = Handler
 	e.GET("/mapped", func(c echo.Context) error {
@@ -42,6 +46,7 @@ func TestOneErrorShape(t *testing.T) {
 	e.GET("/busy", func(c echo.Context) error {
 		return FromError(c, fmt.Errorf("config plan creation: %w: %w", domain.ErrBusy, errors.New("deadlock detected")))
 	})
+	e.GET("/one-person", func(c echo.Context) error { return FromError(c, onePerson) })
 	e.GET("/unknown", func(c echo.Context) error { return FromError(c, errors.New("db password=hunter2")) })
 	e.GET("/escaped", func(echo.Context) error { return errors.New("boom") })
 
@@ -53,6 +58,8 @@ func TestOneErrorShape(t *testing.T) {
 		{"/input", CodeInvalidRequest, "invalid input: name is too long", http.StatusBadRequest},
 		{"/policy", CodeExecutionNotAllowed, `command execution is not permitted: program "rm" is not on the allowed list`, http.StatusForbidden},
 		{"/busy", CodeUnavailable, domain.ErrBusy.Error(), http.StatusServiceUnavailable},
+		{"/one-person", CodePermissionDenied, "you and the person who asked count as one person for now: anna set up ben on 2026-06-14. " +
+			"Another owner can approve this; you can from 2026-06-21 10:00 UTC", http.StatusForbidden},
 		{"/unknown", CodeInternal, "request failed", http.StatusInternalServerError}, // never leaks detail
 		{"/escaped", CodeInternal, "request failed", http.StatusInternalServerError},
 		{"/no-such-route", CodeNotFound, "Not Found", http.StatusNotFound},

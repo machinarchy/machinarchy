@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — One person cannot approve their own change with a second account (148.7)
+
+- **Added (ADR-122):** accounts that one person added, invited or raised in the last 7 days count as one person for an approval. The server follows this back from the requester and from the approver; if both trails share an account, the approval is refused with 403 `permission_denied`. The message says who set up which account, and from when this owner may approve.
+- **One check in all four places:** runs and applies, both stages of a rollout, workflow runs (before the first step and in a step), enforcement. For rollouts and workflow runs, whoever started and whoever last resumed both count. When the grants cannot be read, the approval fails.
+- **Not affected:** rejecting, approvals already given, owners outside the trail, accounts from before the upgrade, and accounts set up within 24 hours after the first account of the server. The 7 days and 24 hours are constants.
+- **Known cost:** with one owner, nobody can approve the changes of an operator added this week.
+- **Known gap, not changed:** a new activation link writes no grant, because ADR-122 does not name it. An owner who issues one for a not yet activated account that somebody else added more than 7 days ago can activate it and use it at once. The threat model says so.
+- **Not built yet:** the web UI and the CLI do not show the reason in every place (roadmap 148.8).
+- **Affects:** `internal/domain/one_person.go`, `internal/service/approver_rule.go` and the four approving services, `internal/transport/http/httperr/`, `internal/bootstrap/runtime.go`, `docs/operator/` (execution, threat model, upgrade notes), `docs/user/commands.md`, ADR-122, ADR-066.
+- **Checks:** the new tests failed first: all four ways around the approval were let through in all four places, on SQLite and PostgreSQL. Passed: `go test -race` on every package but `test/e2e` and `test/ha`; all store and service tests on PostgreSQL 16; `test/e2e` with the agent source and the root executor, where a second owner approves over HTTP on a server in its first day; `go vet ./...`; `golangci-lint` on the changed packages; the diff was read for security. A search for every write of an approval found no fifth place. Not run: `make test-ha`, `make vuln`, RabbitMQ and SSH facts in e2e, a look in a browser.
+
 ## 2026-12-25 — The server remembers who set up each account (148.6)
 
 - **Added (ADR-122 §1, §5):** migration 000055, table `member_grants`: who added, invited or raised an account, and when last. A row is written in the transaction of the change: when an owner adds an account, when an invitation is accepted (by whoever sent it), and when a workspace role goes up. No row for a lower or equal role, the first owner, an account that registered itself, or an invitation that names nobody.

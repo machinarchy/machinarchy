@@ -241,6 +241,9 @@ func (s *ConfigRolloutService) ApproveConfigRollout(ctx context.Context, princip
 		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
 		}
+		if err := s.approvers.checkApprover(ctx, r.WorkspaceID, principal.UserID, now, r.CreatedByUserID, r.Actor.UserID); err != nil {
+			return err
+		}
 		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
 			return err
 		}

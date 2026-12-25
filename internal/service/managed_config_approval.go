@@ -107,6 +107,9 @@ func (s *ConfigEnforcementService) ApproveConfigEnforcement(ctx context.Context,
 	if assignment.UpdatedBy == principal.UserID {
 		return nil, resource.ErrEnforceSelfApproval
 	}
+	if err := s.approvers.checkApprover(ctx, principal.WorkspaceID, principal.UserID, time.Now(), assignment.UpdatedBy); err != nil {
+		return nil, err
+	}
 	parsed, err := s.reader.parsedRevision(ctx, principal.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err

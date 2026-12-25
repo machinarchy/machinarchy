@@ -68,7 +68,7 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 	policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
 	application, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return policy },
-		Secrets: secretService, Environments: stores.Environments, Identities: stores.Access, HostChecker: checker})
+		Secrets: secretService, Environments: stores.Environments, Identities: stores.Access, MemberGrants: stores.MemberGrants, HostChecker: checker})
 	if err != nil {
 		t.Fatal(err)
 	}

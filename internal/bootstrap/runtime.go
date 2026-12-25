@@ -538,6 +538,7 @@ func (r *Runtime) managedResourceDeps() service.ManagedResourceDeps {
 		// Schedules, rollouts, workflow runs and enforce applies act for an actor
 		// rebuilt from storage.
 		Identities:    r.stores.Access,
+		MemberGrants:  r.stores.MemberGrants,
 		MemberRoles:   r.stores.Users,
 		AgentBindings: r.stores.Agents,
 	}

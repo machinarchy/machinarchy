@@ -55,6 +55,9 @@ type ManagedResourceDeps struct {
 	// Identities rebuilds who a schedule, rollout, workflow run or enforce
 	// apply acts for.
 	Identities ScheduleIdentities
+	// MemberGrants says who set up which account (ADR-122). Without it nothing
+	// can be approved.
+	MemberGrants domain.MemberGrantStore
 	// MemberRoles gives a stored member's environment roles (ADR-111 §6); nil
 	// means none, so stored work is judged by the workspace role alone.
 	MemberRoles domain.MemberEnvironmentRoleStore
@@ -684,6 +687,9 @@ func (s *OperationService) shownTo(ctx context.Context, principal domain.Princip
 // decision is audited with the decider as actor.
 func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
+		if err := s.approvers.checkApprover(ctx, principal.WorkspaceID, principal.UserID, now, op.CreatedBy.UserID); err != nil {
+			return nil, err
+		}
 		decision, err := s.applyService.checkApplyApproval(ctx, principal, op)
 		if err != nil {
 			return nil, err
