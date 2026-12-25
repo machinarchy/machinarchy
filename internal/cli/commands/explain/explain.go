@@ -168,8 +168,8 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 		shared.WriteLine(out, fmt.Sprintf("%s: assignment %s (%s, version %d)",
 			sanitize.Line(entry.HostName), sanitize.Line(a.Name), sanitize.Line(a.Mode), a.Version))
 		shared.WriteLine(out, fmt.Sprintf("Revision %d published %s by user %d; assignment changed %s by user %d",
-			entry.Revision.Number, shared.ScheduleTime(entry.Revision.CreatedAt), entry.Revision.CreatedBy,
-			shared.ScheduleTime(a.UpdatedAt), a.UpdatedBy))
+			entry.Revision.Number, shared.LocalTime(entry.Revision.CreatedAt), entry.Revision.CreatedBy,
+			shared.LocalTime(a.UpdatedAt), a.UpdatedBy))
 
 		if len(entry.Reasons) > 0 {
 			shared.WriteLine(out, "")
@@ -194,7 +194,7 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, fmt.Sprintf("Last apply: %s", explainState(apply.Host.State, apply.Host.ErrorClass)))
 			shared.WriteLine(out, fmt.Sprintf("  plan %s, revision %d, run %s, %s by %s", sanitize.Line(apply.PlanID), apply.Revision,
-				sanitize.Line(apply.Host.OperationID), shared.ScheduleTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy)))
+				sanitize.Line(apply.Host.OperationID), shared.LocalTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy)))
 			for _, item := range apply.Host.Items {
 				shared.WriteApplyItem(out, item)
 			}
@@ -203,7 +203,7 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, fmt.Sprintf("Last plan: %s", explainState(plan.Host.State, plan.Host.ErrorClass)))
 			shared.WriteLine(out, fmt.Sprintf("  plan %s, revision %d, %s by %s", sanitize.Line(plan.ID), plan.Revision,
-				shared.ScheduleTime(plan.CreatedAt), shared.ExplainActor(plan.CreatedBy)))
+				shared.LocalTime(plan.CreatedAt), shared.ExplainActor(plan.CreatedBy)))
 			for _, item := range plan.Host.Items {
 				shared.WritePlanItem(out, item)
 			}

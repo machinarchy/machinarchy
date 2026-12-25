@@ -115,7 +115,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	if r.CreatedBy == 0 {
 		shared.WriteLine(out, "  publisher not recorded: the configuration was deleted")
 	} else {
-		shared.WriteLine(out, fmt.Sprintf("  published %s by user %d", shared.ScheduleTime(r.CreatedAt), r.CreatedBy))
+		shared.WriteLine(out, fmt.Sprintf("  published %s by user %d", shared.LocalTime(r.CreatedAt), r.CreatedBy))
 	}
 	if source := r.Source; source != nil {
 		shared.WriteLine(out, "  reported source "+sanitize.Line(source.Commit))
@@ -126,7 +126,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 		shared.WriteLine(out, "    approved by "+sanitize.Line(strings.Join(review.Approvers, ", ")))
 	}
 	shared.WriteLine(out, fmt.Sprintf("Plan %s for assignment %s", sanitize.Line(p.Plan.ID), sanitize.Line(p.AssignmentID)))
-	shared.WriteLine(out, fmt.Sprintf("  requested %s by %s", shared.ScheduleTime(p.Plan.CreatedAt), shared.ExplainActor(p.Plan.CreatedBy)))
+	shared.WriteLine(out, fmt.Sprintf("  requested %s by %s", shared.LocalTime(p.Plan.CreatedAt), shared.ExplainActor(p.Plan.CreatedBy)))
 
 	if len(p.Applies) == 0 {
 		shared.WriteLine(out, "")
@@ -134,7 +134,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	}
 	for _, apply := range p.Applies {
 		shared.WriteLine(out, "")
-		line := fmt.Sprintf("Applied %s by %s", shared.ScheduleTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy))
+		line := fmt.Sprintf("Applied %s by %s", shared.LocalTime(apply.CreatedAt), shared.ExplainActor(apply.CreatedBy))
 		if apply.RolloutID != "" {
 			line += ", rollout " + sanitize.Line(apply.RolloutID)
 		}
@@ -152,7 +152,7 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 					shared.WriteLine(out, "    approval "+sanitize.Line(approval.Decision))
 				default:
 					shared.WriteLine(out, fmt.Sprintf("    %s %s by user %d", sanitize.Line(approval.Decision),
-						shared.ScheduleTime(*approval.DecidedAt), approval.DecidedByUserID))
+						shared.LocalTime(*approval.DecidedAt), approval.DecidedByUserID))
 				}
 			}
 			for _, host := range run.Hosts {

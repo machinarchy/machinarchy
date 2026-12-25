@@ -98,7 +98,7 @@ func listConfigurations(command *cobra.Command, f *cli.Factory) error {
 	}
 	rows := make([][]string, len(configurations))
 	for i, c := range configurations {
-		rows[i] = []string{sanitize.Line(c.Name), fmt.Sprint(c.LatestRevision), shared.ScheduleTime(c.CreatedAt)}
+		rows[i] = []string{sanitize.Line(c.Name), fmt.Sprint(c.LatestRevision), shared.LocalTime(c.CreatedAt)}
 	}
 
 	return printer.Table([]string{"NAME", "REVISION", "CREATED"}, rows)
@@ -164,7 +164,7 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			row("ID", sanitize.Line(configuration.ID))
 			row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
 			row("SHA-256", sanitize.Line(revision.SHA256))
-			row("Published", fmt.Sprintf("%s by user %d", shared.ScheduleTime(revision.CreatedAt), revision.CreatedBy))
+			row("Published", fmt.Sprintf("%s by user %d", shared.LocalTime(revision.CreatedAt), revision.CreatedBy))
 			if source := revision.Source; source != nil {
 				// What the publisher reported; the server verified none of it.
 				row("Commit", sanitize.Line(source.Commit))
@@ -231,7 +231,7 @@ func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {
 				if r.Review != nil {
 					reviewed = sanitize.Line(strings.Join(r.Review.Approvers, ", "))
 				}
-				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), shared.ScheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy), commit, reviewed}
+				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), shared.LocalTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy), commit, reviewed}
 			}
 
 			return printer.Table([]string{"REVISION", "SHA-256", "PUBLISHED", "BY", "COMMIT", "REVIEWED BY"}, rows)

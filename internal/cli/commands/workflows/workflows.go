@@ -120,7 +120,7 @@ func listWorkflows(command *cobra.Command, f *cli.Factory) error {
 	}
 	rows := make([][]string, len(workflows))
 	for i, w := range workflows {
-		rows[i] = []string{sanitize.Line(w.Name), fmt.Sprint(w.LatestVersion), shared.ScheduleTime(w.CreatedAt)}
+		rows[i] = []string{sanitize.Line(w.Name), fmt.Sprint(w.LatestVersion), shared.LocalTime(w.CreatedAt)}
 	}
 
 	return printer.Table([]string{"NAME", "VERSION", "CREATED"}, rows)
@@ -176,7 +176,7 @@ func newWorkflowsShowCommand(f *cli.Factory) *cobra.Command {
 			if version.SHA256 != "" {
 				row("SHA-256", sanitize.Line(version.SHA256))
 			}
-			row("Published", fmt.Sprintf("%s by user %d", shared.ScheduleTime(version.CreatedAt), version.CreatedBy))
+			row("Published", fmt.Sprintf("%s by user %d", shared.LocalTime(version.CreatedAt), version.CreatedBy))
 			shared.WriteLine(out, sanitize.Text(string(document)))
 
 			return nil
@@ -225,7 +225,7 @@ func newWorkflowsVersionsCommand(f *cli.Factory) *cobra.Command {
 			}
 			rows := make([][]string, len(versions))
 			for i, v := range versions {
-				rows[i] = []string{fmt.Sprint(v.Number), shared.ScheduleTime(v.CreatedAt), fmt.Sprintf("user %d", v.CreatedBy)}
+				rows[i] = []string{fmt.Sprint(v.Number), shared.LocalTime(v.CreatedAt), fmt.Sprintf("user %d", v.CreatedBy)}
 			}
 
 			return printer.Table([]string{"VERSION", "PUBLISHED", "BY"}, rows)

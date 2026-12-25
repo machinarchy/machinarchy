@@ -21,7 +21,7 @@ func TestRunHeldForApprovalExitsWithoutWatching(t *testing.T) {
 	if got.code != clierr.ExitApprovalPending {
 		t.Fatalf("exit = %d, want %d:\n%s\n%s", got.code, clierr.ExitApprovalPending, got.stdout, got.stderr)
 	}
-	for _, want := range []string{"waits for approval", "has not started", "machinarchy run r-9a8b7c6d --approve", "cancelled at 2026-12-01 12:00 UTC"} {
+	for _, want := range []string{"waits for approval", "has not started", "machinarchy run r-9a8b7c6d --approve", "cancelled at " + local("2026-12-01T12:00:00Z")} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, got.stderr)
 		}

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The CLI shows every time in local time (114.2)
+
+- **Changed (CLI):** schedules, assignments, plans, applies, rollouts, workflows, policies, configurations, templates, `trace`, `explain`, reports and the end of an approval showed UTC, hosts and tokens local time, and agent tokens the server's format. All are now local, as `2026-12-25 14:05`. `-o json` and `-o yaml` are unchanged. The timetable of a schedule keeps its own time zone.
+- **Affects:** `LocalTime` in `internal/cli/commands/shared/schedules.go` (was `ScheduleTime`) and its callers.
+- **Checks:** a new test in a time zone two hours from UTC failed first; it also refuses a new UTC time in the commands. Passed: `go test ./internal/cli/commands`, `golangci-lint` on `internal/cli`.
+
 ## 2026-12-25 — `hosts remove` says what it removes before it asks (114.2)
 
 - **Changed (CLI):** the first line names the server, the environment, the host and its address, and says that the machine is not touched. Before, a host in a protected environment was asked for the environment's name first, with nothing said about the host.

@@ -359,7 +359,7 @@ func applyExitCode(apply *api.ConfigApply) int {
 func showApply(out io.Writer, apply *api.ConfigApply) {
 	shared.WriteLine(out, fmt.Sprintf("Apply of plan %s: %s", sanitize.Line(apply.PlanID), sanitize.Line(apply.State)))
 	shared.WriteLine(out, fmt.Sprintf("Assignment %s, revision %d, requested %s",
-		sanitize.Line(apply.AssignmentID), apply.Revision, shared.ScheduleTime(apply.CreatedAt)))
+		sanitize.Line(apply.AssignmentID), apply.Revision, shared.LocalTime(apply.CreatedAt)))
 
 	totals := map[string]int{}
 	unknown, refused := false, false

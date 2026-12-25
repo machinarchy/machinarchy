@@ -57,7 +57,7 @@ func newAssignmentDecisionsCommand(f *cli.Factory) *cobra.Command {
 			}
 			rows := make([][]string, len(decisions))
 			for i, d := range decisions {
-				rows[i] = []string{shared.ScheduleTime(d.DecidedAt), sanitize.Line(d.Path), sanitize.Line(d.Outcome),
+				rows[i] = []string{shared.LocalTime(d.DecidedAt), sanitize.Line(d.Path), sanitize.Line(d.Outcome),
 					blockedHosts(d), decisionRules(d)}
 			}
 

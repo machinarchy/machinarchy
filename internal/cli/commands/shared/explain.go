@@ -26,7 +26,7 @@ func WriteAuditLines(out io.Writer, events []api.AuditEvent) {
 		if actor == "" {
 			actor = ExplainActor(api.PlanActor{UserID: event.ActorUserID, APITokenID: event.ActorTokenID})
 		}
-		WriteLine(out, fmt.Sprintf("  %s  %s  %s  by %s", ScheduleTime(event.OccurredAt),
+		WriteLine(out, fmt.Sprintf("  %s  %s  %s  by %s", LocalTime(event.OccurredAt),
 			sanitize.Line(event.Action), sanitize.Line(event.Outcome), actor))
 	}
 }

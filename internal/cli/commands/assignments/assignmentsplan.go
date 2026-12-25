@@ -341,7 +341,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	}
 	shared.WriteLine(out, fmt.Sprintf("Plan %s: %s", sanitize.Line(plan.ID), sanitize.Line(plan.State)))
 	shared.WriteLine(out, fmt.Sprintf("Assignment %s, revision %d, requested %s",
-		sanitize.Line(assignment), plan.Revision, shared.ScheduleTime(plan.CreatedAt)))
+		sanitize.Line(assignment), plan.Revision, shared.LocalTime(plan.CreatedAt)))
 
 	totals := map[string]int{}
 	refused := false
@@ -503,7 +503,7 @@ func listPlans(command *cobra.Command, f *cli.Factory, args []string) error {
 			applied = "yes"
 		}
 		rows[i] = []string{sanitize.Line(plan.ID), sanitize.Line(plan.AssignmentID), fmt.Sprint(plan.Revision),
-			fmt.Sprint(plan.Items), fmt.Sprint(plan.Hosts), applied, shared.ScheduleTime(plan.CreatedAt)}
+			fmt.Sprint(plan.Items), fmt.Sprint(plan.Hosts), applied, shared.LocalTime(plan.CreatedAt)}
 	}
 
 	return printer.Table([]string{"PLAN", "ASSIGNMENT", "REVISION", "ITEMS", "HOSTS", "APPLIED", "CREATED"}, rows)

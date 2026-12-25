@@ -91,7 +91,7 @@ func listPolicies(command *cobra.Command, f *cli.Factory) error {
 	}
 	rows := make([][]string, len(policies))
 	for i, p := range policies {
-		rows[i] = []string{sanitize.Line(p.Name), fmt.Sprint(p.LatestRevision), shared.ScheduleTime(p.CreatedAt)}
+		rows[i] = []string{sanitize.Line(p.Name), fmt.Sprint(p.LatestRevision), shared.LocalTime(p.CreatedAt)}
 	}
 
 	return printer.Table([]string{"NAME", "REVISION", "CREATED"}, rows)
@@ -144,7 +144,7 @@ func newPoliciesShowCommand(f *cli.Factory) *cobra.Command {
 			row("ID", sanitize.Line(policy.ID))
 			row("Revision", fmt.Sprintf("%d of %d", revision.Number, policy.LatestRevision))
 			row("SHA-256", sanitize.Line(revision.SHA256))
-			row("Published", fmt.Sprintf("%s by user %d", shared.ScheduleTime(revision.CreatedAt), revision.CreatedBy))
+			row("Published", fmt.Sprintf("%s by user %d", shared.LocalTime(revision.CreatedAt), revision.CreatedBy))
 			shared.WriteLine(out, sanitize.Text(string(document)))
 
 			return nil
@@ -193,7 +193,7 @@ func newPoliciesRevisionsCommand(f *cli.Factory) *cobra.Command {
 			}
 			rows := make([][]string, len(revisions))
 			for i, r := range revisions {
-				rows[i] = []string{fmt.Sprint(r.Number), shared.ScheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy)}
+				rows[i] = []string{fmt.Sprint(r.Number), shared.LocalTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy)}
 			}
 
 			return printer.Table([]string{"REVISION", "PUBLISHED", "BY"}, rows)

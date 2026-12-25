@@ -11,7 +11,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
-func ScheduleTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
+// LocalTime writes a time for people, in the time zone of this computer like
+// every other time the CLI shows. -o json and yaml keep the server's.
+func LocalTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 
 // ruleText says where a rule reaches.
 func RuleText(rule api.TargetRule) string {

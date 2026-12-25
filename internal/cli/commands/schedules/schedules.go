@@ -179,7 +179,7 @@ func nextFiring(s api.Schedule) string {
 		return "-"
 	}
 
-	return shared.ScheduleTime(*s.Status.NextFireAt)
+	return shared.LocalTime(*s.Status.NextFireAt)
 }
 
 // firingText is what came of the last scheduled time.
@@ -322,7 +322,7 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 	row("Next run", nextFiring(s))
 	last := firingText(s)
 	if s.Status.LastFiring != nil {
-		last = shared.ScheduleTime(s.Status.LastFiring.ScheduledFor) + "  " + last
+		last = shared.LocalTime(s.Status.LastFiring.ScheduledFor) + "  " + last
 	}
 	row("Last", last)
 	row("Command", scheduleCommandText(spec))
@@ -364,7 +364,7 @@ func printSchedule(command *cobra.Command, f *cli.Factory, s *api.Schedule, mess
 func printSaved(command *cobra.Command, f *cli.Factory, s *api.Schedule, verb string) error {
 	next := "It is " + scheduleState(*s) + "."
 	if s.Status.NextFireAt != nil {
-		next = "Next run: " + shared.ScheduleTime(*s.Status.NextFireAt) + "."
+		next = "Next run: " + shared.LocalTime(*s.Status.NextFireAt) + "."
 	}
 	if s.Enabled && s.RunsAs.APITokenID != 0 {
 		shared.WriteLine(f.Streams.ErrOut, "Note: it runs with your API token and is suspended when that token expires or is revoked.")

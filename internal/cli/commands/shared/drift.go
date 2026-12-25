@@ -87,7 +87,7 @@ func NewAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 			state := DriftClass(drift.State)
 			WriteLine(out, fmt.Sprintf("%s: %s (%s)", sanitize.Line(drift.Name), state, DriftSummary(state)))
 			if drift.CheckedAt != nil {
-				WriteLine(out, fmt.Sprintf("Checked %s, assignment version %d (now %d)", ScheduleTime(*drift.CheckedAt), drift.CheckedVersion, drift.AssignmentVersion))
+				WriteLine(out, fmt.Sprintf("Checked %s, assignment version %d (now %d)", LocalTime(*drift.CheckedAt), drift.CheckedVersion, drift.AssignmentVersion))
 			}
 			if drift.Message != "" {
 				WriteLine(out, sanitize.Line(drift.Message))
@@ -115,11 +115,11 @@ func NewAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 					}
 					lastRun := "-"
 					if host.LastRunAt != nil {
-						lastRun = ScheduleTime(*host.LastRunAt) + " " + sanitize.Line(host.LastRunStatus)
+						lastRun = LocalTime(*host.LastRunAt) + " " + sanitize.Line(host.LastRunStatus)
 					}
 					local = append(local, []string{sanitize.Line(name), LocalState(host), lastRun,
 						ValueOrDash(sanitize.Line(strings.Join(host.ChangedItems, ", "))),
-						ValueOrDash(sanitize.Line(strings.Join(host.FailedItems, ", "))), ScheduleTime(host.ExpiresAt)})
+						ValueOrDash(sanitize.Line(strings.Join(host.FailedItems, ", "))), LocalTime(host.ExpiresAt)})
 				}
 				WriteLine(out, "")
 				WriteLine(out, "Agent-local convergence:")
@@ -136,7 +136,7 @@ func NewAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 					if name == "" {
 						name = item.HostID
 					}
-					suspended = append(suspended, []string{sanitize.Line(name), sanitize.Line(item.ItemID), ScheduleTime(item.Since), sanitize.Line(item.Reason)})
+					suspended = append(suspended, []string{sanitize.Line(name), sanitize.Line(item.ItemID), LocalTime(item.Since), sanitize.Line(item.Reason)})
 				}
 				if err := printer.Table([]string{"HOST", "ITEM", "SINCE", "REASON"}, suspended); err != nil {
 					return err
@@ -147,7 +147,7 @@ func NewAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 				WriteLine(out, "Enforcement paused:")
 				pauses := make([][]string, 0, len(drift.Pauses))
 				for _, pause := range drift.Pauses {
-					pauses = append(pauses, []string{PauseKind(pause.Kind), ScheduleTime(pause.StartsAt), ScheduleTime(pause.EndsAt),
+					pauses = append(pauses, []string{PauseKind(pause.Kind), LocalTime(pause.StartsAt), LocalTime(pause.EndsAt),
 						ValueOrDash(sanitize.Line(pause.HostID)), sanitize.Line(pause.Reason), sanitize.Line(pause.ID)})
 				}
 				if err := printer.Table([]string{"KIND", "FROM", "UNTIL", "HOST", "REASON", "ID"}, pauses); err != nil {
@@ -156,7 +156,7 @@ func NewAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 			}
 			history := make([][]string, 0, len(drift.History))
 			for _, check := range drift.History {
-				history = append(history, []string{ScheduleTime(check.StartedAt), sanitize.Line(check.Outcome), fmt.Sprint(check.AssignmentVersion),
+				history = append(history, []string{LocalTime(check.StartedAt), sanitize.Line(check.Outcome), fmt.Sprint(check.AssignmentVersion),
 					ValueOrDash(sanitize.Line(check.Message))})
 			}
 			if len(history) > 0 {

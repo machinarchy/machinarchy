@@ -419,7 +419,7 @@ machinarchy schedules enable check                         # shows the hosts and
 machinarchy schedules delete check                         # past runs stay
 ```
 
-**What and where.** The flags of `run`: `--on`, `--except`, `--group`, `--do`, `--input-json`, `--timeout`, `--concurrency` (not capped by today's number of hosts), `--detach`, `--retry`, `--retry-backoff` (`update` also has `--no-retry`). Timetable: `--cron` (five fields: numbers, `*`, lists, ranges, `/step`; weekday 0 is Sunday; at most every 5 minutes), `--time-zone` (IANA, default UTC), `--starting-deadline` (1m to 24h, default 5m).
+**What and where.** The flags of `run`: `--on`, `--except`, `--group`, `--do`, `--input-json`, `--timeout`, `--concurrency` (not capped by today's number of hosts), `--detach`, `--retry`, `--retry-backoff` (`update` also has `--no-retry`). Timetable: `--cron` (five fields: numbers, `*`, lists, ranges, `/step`; weekday 0 is Sunday; at most every 5 minutes), `--time-zone` (IANA, default UTC; the times the CLI shows are in the time zone of your computer), `--starting-deadline` (1m to 24h, default 5m).
 
 **Rule or kept hosts.** Tags, groups and `all` are stored as a rule that is worked out every time, and need `--max-targets` (1 to 200): a time that reaches more is refused, never cut short. The active env stays part of the rule. Anyone who can change tags or groups changes what the rule reaches. Host names and patterns are matched once and those hosts are kept; `--pin` does the same for tags, groups and `all`. Kept hosts are not narrowed by an env later.
 

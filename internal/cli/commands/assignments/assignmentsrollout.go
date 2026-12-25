@@ -105,7 +105,7 @@ func listRollouts(command *cobra.Command, f *cli.Factory, state string) error {
 	rows := make([][]string, len(rollouts))
 	for i, rollout := range rollouts {
 		rows[i] = []string{sanitize.Line(rollout.ID), sanitize.Line(rollout.State), sanitize.Line(rollout.AssignmentID),
-			fmt.Sprint(rollout.Hosts), fmt.Sprint(rollout.TotalFailures), shared.ScheduleTime(rollout.CreatedAt)}
+			fmt.Sprint(rollout.Hosts), fmt.Sprint(rollout.TotalFailures), shared.LocalTime(rollout.CreatedAt)}
 	}
 
 	return printer.Table([]string{"ROLLOUT", "STATE", "ASSIGNMENT", "HOSTS", "FAILED", "CREATED"}, rows)
@@ -252,7 +252,7 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 		shared.WriteLine(out, "Reason: "+sanitize.Line(r.Reason))
 	}
 	shared.WriteLine(out, fmt.Sprintf("Plan %s, %d host(s) a batch, pauses at %d failure(s), ends %s",
-		sanitize.Line(r.PlanID), r.BatchSize, r.FailureThreshold, shared.ScheduleTime(r.ExpiresAt)))
+		sanitize.Line(r.PlanID), r.BatchSize, r.FailureThreshold, shared.LocalTime(r.ExpiresAt)))
 	shared.WriteLine(out, fmt.Sprintf("Batches released: %d of %d. Failed hosts: %d (%d since the last resume).",
 		r.ReleasedBatch, len(r.Batches), r.TotalFailures, r.Failures))
 	if r.TwoStages {
@@ -291,7 +291,7 @@ func rolloutApprovalText(approval *api.RolloutApproval) string {
 	case approval == nil:
 		return "not asked yet"
 	case approval.Decision == "":
-		return "waiting until " + shared.ScheduleTime(approval.ExpiresAt)
+		return "waiting until " + shared.LocalTime(approval.ExpiresAt)
 	}
 
 	return fmt.Sprintf("%s by user %d", sanitize.Line(approval.Decision), approval.DecidedByUserID)

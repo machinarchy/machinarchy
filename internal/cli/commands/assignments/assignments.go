@@ -281,7 +281,7 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	if len(accepted) > 0 {
 		row("Accepted", shared.Summarize(accepted, 10))
 	}
-	row("Edited", fmt.Sprintf("%s by %s", shared.ScheduleTime(a.UpdatedAt), editor))
+	row("Edited", fmt.Sprintf("%s by %s", shared.LocalTime(a.UpdatedAt), editor))
 	row("Version", fmt.Sprint(a.ResourceVersion))
 	if a.Enforcement != nil {
 		row("Enforce", enforcementText(a.Enforcement))
