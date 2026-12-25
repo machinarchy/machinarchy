@@ -317,3 +317,26 @@ var hostExplanations = map[string]Explanation{
 	"RootExecutorDenied": {Summary: "Tasks that need root cannot run on this host.",
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, and sign it in again.", Command: showHost},
 }
+
+type checkStepReason struct {
+	step   CheckStepName
+	reason string
+}
+
+// checkStepExplanations are the reasons that need other words at one step of a
+// Host check than in hostExplanations.
+var checkStepExplanations = map[checkStepReason]Explanation{
+	{CheckStepAddress, "ConnectionTimedOut"}: dnsFailed,
+	{CheckStepAddress, "ConnectionFailed"}:   dnsFailed,
+	{CheckStepHostKey, "ConnectionTimedOut"}: {Summary: "The port is open, but no SSH key came in time.",
+		Why: "The SSH server is overloaded, or something other than SSH answers there.", Next: "Check that SSH uses this port, then test it.", Command: checkHost},
+	{CheckStepHostKey, "ConnectionFailed"}: {Summary: "The port is open, but SSH did not start.",
+		Why: "Something other than SSH answers there, or the SSH server closed the connection.", Next: "Check that SSH uses this port, then test it.", Command: checkHost},
+	{CheckStepLogin, "ConnectionTimedOut"}: {Summary: "The host's key is right, but the sign-in took too long.",
+		Why: "The host is busy, or waits for another server that knows its users.", Next: "Look at the SSH server's log on the host, then test it.", Command: checkHost},
+	{CheckStepLogin, "ConnectionFailed"}: {Summary: "The host's key is right, but the connection broke during the sign-in.",
+		Why: "The SSH server closed it, for example because it limits who may sign in.", Next: "Look at the SSH server's log on the host, then test it.", Command: checkHost},
+}
+
+var dnsFailed = Explanation{Summary: "The server could not look up the host's name.",
+	Why: "Its DNS did not answer, or answered with an error.", Next: "Ask whoever runs the server to check its DNS, then test it.", Command: checkHost}

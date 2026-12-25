@@ -1370,6 +1370,52 @@ definitions:
       totalBytes:
         type: integer
     type: object
+  resource.CheckStep:
+    properties:
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what the reason of a failed step means.
+      lastKnownAt:
+        description: |-
+          LastKnownAt is set when the check did not look now and shows what was
+          seen then: always for the executor, whose test would need a command, and
+          for a Host that waits for approval and whose keys were read shortly before.
+        type: string
+      name:
+        $ref: '#/definitions/resource.CheckStepName'
+      reason:
+        description: |-
+          Reason is a Host condition reason: why the step failed, or for the
+          executor what is known.
+        type: string
+      state:
+        $ref: '#/definitions/resource.CheckStepState'
+    type: object
+  resource.CheckStepName:
+    enum:
+    - address
+    - port
+    - hostKey
+    - login
+    - executor
+    type: string
+    x-enum-varnames:
+    - CheckStepAddress
+    - CheckStepPort
+    - CheckStepHostKey
+    - CheckStepLogin
+    - CheckStepExecutor
+  resource.CheckStepState:
+    enum:
+    - ok
+    - failed
+    - notChecked
+    type: string
+    x-enum-varnames:
+    - CheckStepOK
+    - CheckStepFailed
+    - CheckStepNotChecked
   resource.ComplianceCheck:
     properties:
       doesNotProve:
@@ -4668,6 +4714,14 @@ definitions:
         type: boolean
       reason:
         type: string
+      steps:
+        description: |-
+          Steps says how far the check of an SSH Host came: address, port, hostKey,
+          login and executor, in this order. The check stops at the first one that
+          failed. An agent Host has none, nor one whose access entry cannot be used.
+        items:
+          $ref: '#/definitions/resource.CheckStep'
+        type: array
     type: object
   service.HostDetail:
     properties:
@@ -9390,6 +9444,8 @@ paths:
         Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,
         authentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;
         a changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).
+        For an SSH Host, steps says how far it came and stops at the first failure. The executor step is the last known
+        state (lastKnownAt), because looking would need a command.
       parameters:
       - description: Host ID
         in: path

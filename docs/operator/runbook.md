@@ -410,6 +410,18 @@ documents it as deprecated. The `message` text is not part of the contract.
 `machinarchy hosts check NAME` (or `POST
 /api/v1/managed/hosts/{id}/check`) runs the same verification once, on
 demand, and returns the reason; it sends no command and trusts nothing.
+It also lists its steps: `address` (the name was found), `port`, `hostKey`,
+`login` and `executor`, each `ok`, `failed` or `notChecked`. It stops at the
+first that fails, and that one names the next step. Three things to know:
+
+- `executor` is not tested, because that needs a command. It shows what the
+  last run on the host found, with the time (`lastKnownAt`), or `notChecked`
+  when nothing has run there. It never makes a host "not ready".
+- Before a key is trusted, a key scan up to 10 minutes old is used again; its
+  steps then have a `lastKnownAt` too.
+- `TargetNotAllowed` fails at `port` and leaves `address` as `notChecked`, so
+  the answer does not tell whether a forbidden name exists. Agent hosts have no
+  steps.
 
 `machinarchy_controlmanager_reconciles_total{outcome="retry"}` rising with a
 growing `queue_depth` means many hosts are failing at once (network outage

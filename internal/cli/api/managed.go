@@ -344,6 +344,16 @@ func (c *HTTPClient) TrustHostKeys(ctx context.Context, id string, generation ui
 	return &host, nil
 }
 
+// CheckStep is one step of a host check: ok, failed or notChecked.
+type CheckStep struct {
+	Name   string `json:"name" yaml:"name"`
+	State  string `json:"state" yaml:"state"`
+	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	// LastKnownAt is set when the server did not look now.
+	LastKnownAt *time.Time       `json:"lastKnownAt,omitempty" yaml:"lastKnownAt,omitempty"`
+	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
+}
+
 // HostCheck is the server's answer to an on-demand SSH check of a host.
 type HostCheck struct {
 	HostID    string    `json:"hostId" yaml:"hostId"`
@@ -354,6 +364,8 @@ type HostCheck struct {
 	CheckedAt time.Time `json:"checkedAt" yaml:"checkedAt"`
 	// Explanation says what Reason means; nil for a ready host.
 	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
+	// Steps is empty for an agent host and from an older server.
+	Steps []CheckStep `json:"steps,omitempty" yaml:"steps,omitempty"`
 }
 
 // CheckHost asks the server to verify a host's SSH access now. It trusts

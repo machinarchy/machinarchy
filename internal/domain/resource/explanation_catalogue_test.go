@@ -124,6 +124,12 @@ func TestExplanationsAreComplete(t *testing.T) {
 	for reason, e := range hostExplanations {
 		check(reason, e, false)
 	}
+	for at, e := range checkStepExplanations {
+		check(string(at.step)+" "+at.reason, e, false)
+		if _, ok := hostExplanations[at.reason]; !ok || !slices.Contains(sshCheckSteps, at.step) {
+			t.Errorf("%v is no reason of a step", at)
+		}
+	}
 	for class, same := range launchClasses {
 		if _, ok := errorExplanations[same]; !ok {
 			t.Errorf("%s points at %s, which has no entry", class, same)

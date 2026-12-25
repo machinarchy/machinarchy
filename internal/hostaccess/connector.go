@@ -95,7 +95,7 @@ func (c *SSHConnector) Verify(ctx context.Context, host *resource.Host, profile 
 	}
 	defer c.release()
 	if err := sshclient.TestConnection(callCtx, params); err != nil {
-		return classify(err)
+		return classifyStep(err)
 	}
 	return nil
 }
@@ -301,7 +301,7 @@ func (c *SSHConnector) ScanHostKeys(ctx context.Context, host *resource.Host) ([
 	keys, err := sshclient.ScanHostKeys(callCtx, sshclient.DialParams{IP: address, Port: port, Dialer: policy.DialContext,
 		HandshakeTimeout: policy.DialTimeout})
 	if err != nil {
-		return nil, classify(err)
+		return nil, classifyStep(err)
 	}
 	now := time.Now().UTC()
 	observed := make([]resource.ObservedHostKey, 0, len(keys))

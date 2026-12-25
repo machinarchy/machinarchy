@@ -6703,7 +6703,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,\nauthentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;\na changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).",
+                "description": "Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,\nauthentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;\na changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).\nFor an SSH Host, steps says how far it came and stops at the first failure. The executor step is the last known\nstate (lastKnownAt), because looking would need a command.",
                 "produces": [
                     "application/json"
                 ],
@@ -14893,6 +14893,63 @@
                 }
             }
         },
+        "resource.CheckStep": {
+            "type": "object",
+            "properties": {
+                "explanation": {
+                    "description": "Explanation says what the reason of a failed step means.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
+                "lastKnownAt": {
+                    "description": "LastKnownAt is set when the check did not look now and shows what was\nseen then: always for the executor, whose test would need a command, and\nfor a Host that waits for approval and whose keys were read shortly before.",
+                    "type": "string"
+                },
+                "name": {
+                    "$ref": "#/definitions/resource.CheckStepName"
+                },
+                "reason": {
+                    "description": "Reason is a Host condition reason: why the step failed, or for the\nexecutor what is known.",
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.CheckStepState"
+                }
+            }
+        },
+        "resource.CheckStepName": {
+            "type": "string",
+            "enum": [
+                "address",
+                "port",
+                "hostKey",
+                "login",
+                "executor"
+            ],
+            "x-enum-varnames": [
+                "CheckStepAddress",
+                "CheckStepPort",
+                "CheckStepHostKey",
+                "CheckStepLogin",
+                "CheckStepExecutor"
+            ]
+        },
+        "resource.CheckStepState": {
+            "type": "string",
+            "enum": [
+                "ok",
+                "failed",
+                "notChecked"
+            ],
+            "x-enum-varnames": [
+                "CheckStepOK",
+                "CheckStepFailed",
+                "CheckStepNotChecked"
+            ]
+        },
         "resource.ComplianceCheck": {
             "type": "object",
             "properties": {
@@ -19451,6 +19508,13 @@
                 },
                 "reason": {
                     "type": "string"
+                },
+                "steps": {
+                    "description": "Steps says how far the check of an SSH Host came: address, port, hostKey,\nlogin and executor, in this order. The check stops at the first one that\nfailed. An agent Host has none, nor one whose access entry cannot be used.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.CheckStep"
+                    }
                 }
             }
         },
