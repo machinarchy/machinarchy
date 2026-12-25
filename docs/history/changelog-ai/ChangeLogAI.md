@@ -2,6 +2,35 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The upgrade test starts from the last release too (145.23)
+
+- **Changed (test):** `TestUpgradeFromAnEarlierRelease` (was `TestUpgradeFromThePreviousRelease`) upgrades a database of v0.38.2 (migration 45) and one of the last release, v0.56.0 (migration 56).
+- **Added (test):** `TestUpgradeBaselineIsTheLastRelease` compares the numbers with the migrations in the tree and the version in `.github/release-please/manifest.stable.json`, without the network. It fails on a migration that is not counted, and names the values to write; if a release came out since, that is the baseline too. Whoever adds the migration raises them in the same change. A release adds no migration, so it does not turn `main` red.
+- **Known limit:** a release without a later migration does not fail the test, and a change that raises only `newestMigration` after a release passes; the message names both values.
+- **Affects:** `internal/store/upgrade_release_test.go`, `CONTRIBUTING.md`.
+- **Checks:** `make test-postgres` passed (SQLite and PostgreSQL), as did the docs tests and golangci-lint on `internal/store`. The failure text was seen with a real extra migration file, with and without a newer version in the manifest; a newer version alone passed. The whole suite and the race detector were not run for this change.
+
+## 2026-12-25 — Two tests no longer fail by chance (148.15)
+
+- **Fixed (product):** when the caller's time limit ended an SSH retry, the answer was "deadline exceeded" and the reason of the tries before it was lost, so a server that drops connections or does not speak SSH could be shown as a timeout. The last reason the server gave is now kept. A cancel stays a cancel, and a login that takes too long stays a timeout. This made `TestSSHUnreachableAndMisbehavingHosts/host_that_does_not_speak_SSH` fail: its random pauses could end just before its 5 seconds. The limit is unchanged.
+- **Fixed (test):** `TestConfigApplyResults` looked for `0644` anywhere in the answer, and a time or an id can hold it. It now looks for whole values, on a clock whose times all hold `0644`, and checks first that the operator does see each value.
+- **Added (test):** `TestADeadlineDuringARepeatKeepsTheReason`; two of its cases failed on every run before the fix.
+- **Affects:** `pkg/sshclient/`, `internal/service/managed_config_apply_test.go`, `docs/operator/execution.md`.
+- **Checks:** both tests and the new one passed 200 runs each with the race detector, four at a time. `TestConfigApplyResults` passed on PostgreSQL too. The tests of `pkg/sshclient`, `internal/hostaccess` (both with race), `internal/service` and `docs` passed, and golangci-lint on the changed packages. The whole suite was not run.
+
+## 2026-12-25 — Three texts are right again (148.12)
+
+- **Added (docs):** an upgrade note that the first start builds indexes (migration 000056) and may need a longer `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`.
+- **Fixed (docs):** a sentence of ADR-122 §1 that had lost a comma, and two entries below that were out of date: migration 000055 is merged with 000056, and a new activation link does write a grant.
+- **Affects:** `docs/operator/upgrade-notes.md`, ADR-122, this file.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
+## 2026-12-25 — CI tests the Prometheus rules (148.11, finishes 145.24)
+
+- **Changed (CI):** the job `checks` runs `make test-alerts`, so a rule that Prometheus cannot read, or that no longer raises its alert, fails `ci-gate`. A pull request that changes only `deployments/prometheus/` runs it too. `make verify-full` includes it.
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`.
+- **Checks:** passed: `make test-alerts`, and it fails on a copy of the rules with one limit changed; actionlint; `go test ./docs/...`. Not run: `zizmor` (not installed, so `make lint-workflows` stops), the job on GitHub.
+
 ## 2026-12-25 — The upgrade notes name the changed event of a run
 
 - **Added (docs):** a row for scripts that follow a run through its event stream: since 145.1 the `operation` event has no output text, and the text comes in the `output` events. The change itself is not new here.
@@ -14,7 +43,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed (audit):** the search by plan compares an indexed value and no longer looks through the JSON details of the events. The events and their hash chain are untouched.
 - **Migration 000056 (both engines):** ten new indexes, and `config_plans_assignment` now also holds the time and the ID. Building them reads the tables once at the first start; a large audit table takes longest. Each audit event now writes to one or two more indexes.
 - **Measured:** query plans with 20,000 plans, 10,000 rollouts and workflow runs with 50,000 host rows each, and 100,000 audit events, in two workspaces. SQLite steps before and now: rollouts 215,000 and about 1,000; active rollouts 411,000 and under 1,000; active workflow runs 409,000 and under 1,000; plans 97,000 and under 1,000; events of a target or a plan 350,000 and under 1,000. PostgreSQL 16 pages read: rollouts 417 and 107; active rollouts 835 and 43; active workflow runs 736 and 43; workflow runs 316 and 6; plans of an assignment 214 and 32; events of a target 1,822 and 27, of a plan 1,822 and 12.
-- **Known limits:** migration 000055 is on a branch that is not merged; a database that ran 56 first gets 55 later. A search by plan without a target, which nothing in the server makes, may still read the details on SQLite.
+- **Known limits:** a search by plan without a target, which nothing in the server makes, may still read the details on SQLite.
 - **Affects:** `internal/store/migrations/`, `config_plan_list.go`, `config_rollout_list.go`, `config_rollouts.go`, `workflow_runs.go` in `internal/store/resources/configs/`, `ListAuditEvents` in `internal/store/accounts/access.go`.
 - **Checks:** a new test runs the old queries beside the new ones over every page and looks at each query plan; without the migration all its plan checks fail. Passed: `make test-postgres`, which includes the upgrade tests; the tests of service, controlmanager, domain and bootstrap on SQLite, `./internal`, `./docs`; the service tests of rollouts, workflows, provenance and audit on PostgreSQL 16; `golangci-lint` on store and domain. Not run: e2e, `make test-ha`, the race detector, the migration on a large real database.
 
@@ -75,7 +104,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Added:** `deployments/prometheus/machinarchy.rules.yml`, 25 alerts and 6 recorded numbers for the service goals. Before, the alerts were partly described and partly YAML in `observability.md`. Each alert links to what to do, and the runbook has a table with a line for each, plus the new parts "The API is slow" and "Audit anchors fail". The docs have examples for the size of the database and the age of the backup, which other tools measure.
 - **Added (checks):** `make test-alerts` runs `promtool` in a pinned container; the tests raise every alert. A Go test fails when a rule reads a metric that the code does not build, an alert has no `promtool` test or no line in the runbook, or a link has no heading.
 - **Changed (docs):** the table of service objectives says how each goal is measured. "Host drift repaired" has no metric. A heading in `maintenance.md` that was glued to the line before it is a heading again.
-- **Not done:** CI does not run `make test-alerts` yet; the workflow files were out of bounds for this change.
+- **Not done here:** CI did not run `make test-alerts` with this change; it does since the entry "CI tests the Prometheus rules".
 - **Limits:** the Control Manager does not count readiness answers, so its readiness needs `up` or a probe. The Go test reads the source, not a running server.
 - **Affects:** `deployments/prometheus/` (new), `docs/alert_rules_test.go` (new), `mk/checks.mk`, `docs/operator/` (observability, maintenance, runbook).
 - **Checks:** passed: `make test-alerts`, `go test ./docs/... ./internal`, `golangci-lint` on `./docs/`. A wrong metric name and a wrong link each made the Go test fail. By hand: Prometheus 3.8.1 scraped a throwaway monolith (SQLite, agent gateway, anchor file) with the windows cut to 1 minute; all 31 rules evaluated without an error, the goals had values, and the alert for a host that does not answer went pending. No agent was connected, so the metrics of agent messages, commands given up and detached polls were checked in the source only. Not run: `make lint-workflows` (no workflow changed), PostgreSQL, HA, e2e.
@@ -128,7 +157,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **One check in all four places:** runs and applies, both stages of a rollout, workflow runs (before the first step and in a step), enforcement. For rollouts and workflow runs, whoever started and whoever last resumed both count. When the grants cannot be read, the approval fails.
 - **Not affected:** rejecting, approvals already given, owners outside the trail, accounts from before the upgrade, and accounts set up within 24 hours after the first account of the server. The 7 days and 24 hours are constants.
 - **Known cost:** with one owner, nobody can approve the changes of an operator added this week.
-- **Known gap, not changed:** a new activation link writes no grant, because ADR-122 does not name it. An owner who issues one for a not yet activated account that somebody else added more than 7 days ago can activate it and use it at once. The threat model says so.
+- **Known gap, closed since:** a new activation link wrote no grant; see the entry "A new activation link starts the 7-day wait too".
 - **Not built yet:** the web UI and the CLI do not show the reason in every place (roadmap 148.8).
 - **Affects:** `internal/domain/one_person.go`, `internal/service/approver_rule.go` and the four approving services, `internal/transport/http/httperr/`, `internal/bootstrap/runtime.go`, `docs/operator/` (execution, threat model, upgrade notes), `docs/user/commands.md`, ADR-122, ADR-066.
 - **Checks:** the new tests failed first: all four ways around the approval were let through in all four places, on SQLite and PostgreSQL. Passed: `go test -race` on every package but `test/e2e` and `test/ha`; all store and service tests on PostgreSQL 16; `test/e2e` with the agent source and the root executor, where a second owner approves over HTTP on a server in its first day; `go vet ./...`; `golangci-lint` on the changed packages; the diff was read for security. A search for every write of an approval found no fifth place. Not run: `make test-ha`, `make vuln`, RabbitMQ and SSH facts in e2e, a look in a browser.

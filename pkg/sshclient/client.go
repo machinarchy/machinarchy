@@ -265,7 +265,7 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 	netConn, err := dialContext(ctx, "tcp", addr)
 	if err != nil {
 		classified := classifyNetworkError(ctx, err)
-		return nil, nil, connectFailure(classified), classified
+		return nil, nil, connectFailure(ctx, classified), classified
 	}
 
 	stopCancellation := context.AfterFunc(ctx, func() { _ = netConn.Close() })
@@ -281,7 +281,11 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 
 	if err := netConn.SetDeadline(deadline); err != nil {
 		cleanupConn()
-		return nil, nil, failureFinal, preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
+		err = preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
+		if isCutShort(ctx, err) {
+			return nil, nil, failureCutShort, err
+		}
+		return nil, nil, failureFinal, err
 	}
 
 	var hostKeyAccepted atomic.Bool
@@ -302,11 +306,16 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 	sshConn, channels, requests, err := ssh.NewClientConn(netConn, addr, clientConfig)
 	if err != nil {
 		cleanupConn()
+		reason := handshakeError(ctx, addr, err)
 		failed := failureFinal
-		if !hostKeyAccepted.Load() && isDrop(err) {
+		switch {
+		case hostKeyAccepted.Load():
+		case isCutShort(ctx, reason):
+			failed = failureCutShort
+		case isDrop(err):
 			failed = failureDropped
 		}
-		return nil, nil, failed, handshakeError(ctx, addr, err)
+		return nil, nil, failed, reason
 	}
 	// The handshake deadline must not constrain the lifetime of the session.
 	if err := netConn.SetDeadline(time.Time{}); err != nil {

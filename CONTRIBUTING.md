@@ -7,7 +7,7 @@ Read [the architecture notes](docs/developer/architecture.md) and inspect the ex
 ## Change workflow
 
 1. Make the smallest change that fits the existing package boundaries.
-2. Add or update SQL migrations for persistent schema changes. Migrations are embedded separately for SQLite and PostgreSQL.
+2. Add or update SQL migrations for persistent schema changes. Migrations are embedded separately for SQLite and PostgreSQL. A new migration also raises `newestMigration` in `internal/store/upgrade_release_test.go`, and `lastRelease` when it is the first one after a release; the test says to what.
 3. Keep API annotations beside the handlers and regenerate the checked-in contract with `make api-docs` when API behavior changes.
 4. Format Go code with `gofmt` and run the relevant checks below.
 5. Document configuration changes in `.env.example` and the README or operator guide.
