@@ -432,7 +432,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 		results := make([]string, len(doc.runs))
 		for i, run := range doc.runs {
 			results[i] = shared.RunResultText(run, style)
-			idWidth = max(idWidth, len([]rune(sanitize.Line(run.ID))))
+			idWidth = max(idWidth, len([]rune(shared.ShortRunID(run.ID))))
 			resultWidth = max(resultWidth, visibleWidth(results[i]))
 		}
 		for i, run := range doc.runs {
@@ -440,7 +440,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 			if i == 0 {
 				prefix = fmt.Sprintf("%-*s", label, "Last runs")
 			}
-			id := sanitize.Line(run.ID)
+			id := shared.ShortRunID(run.ID)
 			b.WriteString(prefix + id + strings.Repeat(" ", idWidth-len([]rune(id))+2) + results[i] +
 				strings.Repeat(" ", resultWidth-visibleWidth(results[i])+2) + withTitle(shared.Ago(f.Now(), run.CreatedAt), shared.RunTitle(run)) + "\n")
 		}

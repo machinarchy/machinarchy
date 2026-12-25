@@ -46,7 +46,7 @@ func hostsGroupServer(t *testing.T) *apiServer {
 			`,"facts":{"collectedAt":"2026-11-26T10:00:00Z","osPlatform":"linux","architecture":"arm64","logicalCpus":1}}`,
 		"PATCH /api/v1/managed/hosts/h1/labels":      hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web","zone":"a"}`),
 		"DELETE /api/v1/managed/hosts/h1":            ``,
-		"GET /api/v1/managed/operations":             `{"items":[{"id":"op-1","state":"Succeeded","createdAt":"2026-11-26T10:00:00Z","targets":{}}]}`,
+		"GET /api/v1/managed/operations":             `{"items":[{"id":"4k2p9x1a-0000-7000-8000-000000000001","state":"Succeeded","createdAt":"2026-11-26T10:00:00Z","targets":{}}]}`,
 		"GET /api/v1/managed/access-profiles/prof-1": `{"id":"prof-1","name":"agents","currentRevision":1,"spec":{"connectorKind":"agent"}}`,
 		"GET /api/v1/managed/access-profiles/prof-2": `{"id":"prof-2","name":"deploy","currentRevision":1,"spec":{"connectorKind":"ssh"}}`,
 	}
@@ -185,7 +185,7 @@ func TestHostsShowSeparatesTheThings(t *testing.T) {
 
 	got := execute(t, nil, "", "--config", config, "hosts", "show", "web-01")
 	for _, want := range []string{"Status:", "ready", "production", "web-01.example:22", "ssh", "tier=web",
-		"ssh-ed25519 SHA256:trusted (trusted)", "ssh-rsa SHA256:other (not trusted)", "op-1 Succeeded"} {
+		"ssh-ed25519 SHA256:trusted (trusted)", "ssh-rsa SHA256:other (not trusted)", "r-4k2p9x1a Succeeded"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Fatalf("show lacks %q:\n%s", want, got.stdout)
 		}

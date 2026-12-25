@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Home and `hosts show` print short run IDs (114.2)
+
+- **Changed (CLI):** a run is `r-1a2b3c4d` there, as in `machinarchy run`, and can be pasted into `machinarchy run ID`. `-o json` and `-o yaml` keep the whole ID.
+- **Affects:** `internal/cli/commands/home/home.go`, `internal/cli/commands/hosts/hostsshow.go`.
+- **Checks:** the tests used short IDs as the server's answer, which hid it; they now use whole IDs. Passed: `go test ./internal/cli/commands`.
+
 ## 2026-12-25 — The CLI names people instead of `user 1` (114.2)
 
 - **Changed (CLI):** schedules, assignments, rollouts, `trace`, `explain`, configurations, policies, templates and workflows show the username. The names come from the member list, which needs an owner's login session; anyone else sees `user N`, and their own name. It costs one request, two for who may not list members, and only when a person is shown. `-o json` and `-o yaml` keep the number and ask nothing more.

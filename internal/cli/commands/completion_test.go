@@ -104,7 +104,7 @@ func TestCompletionOfRun(t *testing.T) {
 	if got := completions(t, config, "run", "--on", "all", "--except", "db"); strings.Join(got, ",") != "db-01" {
 		t.Errorf("--except db: %v", got)
 	}
-	if got := completions(t, config, "run", ""); len(got) != 1 || !strings.HasPrefix(got[0], "r-op-1\t") {
+	if got := completions(t, config, "run", ""); len(got) != 1 || !strings.HasPrefix(got[0], "r-4k2p9x1a\t") {
 		t.Errorf("run ids: %v", got)
 	}
 	if got := completions(t, config, "run", "--on", "web-01", "--do", "service"); len(got) != 2 || !strings.HasPrefix(got[0], "service.status") ||

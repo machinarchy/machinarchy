@@ -74,8 +74,8 @@ func homeServer(t *testing.T, hosts []homeHost, runs string, fail map[string]int
 
 func twoRuns(now time.Time) string {
 	return fmt.Sprintf(`{"items":[`+
-		`{"id":"r-4k2p9x1a","state":"Succeeded","title":"systemctl restart nginx","createdAt":%q,"targets":{"Succeeded":14}},`+
-		`{"id":"r-8d1q0b7c","state":"Failed","createdAt":%q,"targets":{"Succeeded":11,"Failed":3}}]}`,
+		`{"id":"4k2p9x1a-0000-7000-8000-000000000001","state":"Succeeded","title":"systemctl restart nginx","createdAt":%q,"targets":{"Succeeded":14}},`+
+		`{"id":"8d1q0b7c-0000-7000-8000-000000000002","state":"Failed","createdAt":%q,"targets":{"Succeeded":11,"Failed":3}}]}`,
 		now.Add(-2*time.Minute).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339))
 }
 
@@ -174,11 +174,17 @@ func TestHomeHealthy(t *testing.T) {
 			t.Errorf("home is missing %q:\n%s", want, got.stdout)
 		}
 	}
+	if strings.Contains(got.stdout, "-0000-7000") {
+		t.Errorf("home shows a long run ID:\n%s", got.stdout)
+	}
 	if strings.Contains(got.stdout, "\x1b") {
 		t.Errorf("a pipe must get no colour codes:\n%q", got.stdout)
 	}
-	if server.count() != 4 { // me, hosts, operations, and the names of the envs, which the suggestion needs
-		t.Errorf("requests = %d, want 4", server.count())
+	if js := runHome(t, sessionConfig(t, server.URL, inHours(21)), nil, "-o", "json"); !strings.Contains(js.stdout, `"id": "4k2p9x1a-0000-7000-8000-000000000001"`) {
+		t.Errorf("-o json must keep the whole run ID:\n%s", js.stdout)
+	}
+	if server.count() != 8 { // twice: me, hosts, operations, and the names of the envs, which the suggestion needs
+		t.Errorf("requests = %d, want 8", server.count())
 	}
 }
 
