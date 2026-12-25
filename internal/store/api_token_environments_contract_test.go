@@ -100,7 +100,7 @@ func testAPITokenEnvironments(t *testing.T, f *fixture) {
 	}
 
 	// The creator is capped: a downgrade lowers the token's role in each environment.
-	if err = f.stores.Users.UpdateWorkspaceMemberRole(ctx, ws, owner.ID, domain.RoleReader); err == nil {
+	if err = f.stores.Users.UpdateWorkspaceMemberRole(ctx, ws, owner.ID, domain.RoleReader, 0); err == nil {
 		principal, err = access.ResolveAPIToken(ctx, scoped.TokenHash)
 		if err != nil || principal.TokenEnvironments[staging.ID] != domain.RoleReader {
 			t.Errorf("after the creator became a reader: %+v, %v", principal.TokenEnvironments, err)

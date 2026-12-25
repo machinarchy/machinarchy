@@ -65,7 +65,7 @@ func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
 			t.Fatal(err)
 		}
 		if role != domain.RoleReader {
-			if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role); err != nil {
+			if err := stores.Users.UpdateWorkspaceMemberRole(ctx, user.WorkspaceID, user.ID, role, 0); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -59,8 +59,10 @@ type UserStore interface {
 	// UpdateWorkspaceMemberRole changes an existing membership's role. It returns
 	// ErrUserNotFound when the user is not a member of the workspace and
 	// ErrLastOwner, without changing anything, when it would remove the
-	// workspace's only owner. The check is atomic with the update.
-	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID WorkspaceID, userID int, role Role) error
+	// workspace's only owner. The check is atomic with the update. changedBy is
+	// the account that makes the change; when the role goes up it is recorded as
+	// the member's granter (ADR-122). 0 is nobody, for the server itself.
+	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID WorkspaceID, userID int, role Role, changedBy int) error
 	// RemoveWorkspaceMember deletes a membership; the member's API tokens go with
 	// it. It returns ErrUserNotFound when the user is not a member and
 	// ErrLastOwner, without changing anything, when it would remove the

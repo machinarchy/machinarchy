@@ -184,7 +184,7 @@ func TestConfigRolloutHealthGateSendsNothing(t *testing.T) {
 	t.Run("the actor lost permission", func(t *testing.T) {
 		f := newManagedFixture(t)
 		rollout := gateWaiting(t, f, gated(1, 0), time.Now())
-		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.operator.WorkspaceID, f.operator.UserID, domain.RoleReader); err != nil {
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.operator.WorkspaceID, f.operator.UserID, domain.RoleReader, 0); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := stepRollout(t, f, rollout.ID, time.Now())

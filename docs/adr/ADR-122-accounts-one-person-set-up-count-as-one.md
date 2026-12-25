@@ -1,6 +1,6 @@
 # ADR-122: For an approval, accounts that one person set up in the last 7 days count as one person
 
-**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 148.6 to 148.8). Proposed 2026-12-24, after the owner decided D30.
+**Status:** Accepted 2026-12-25 (owner), as proposed. Built: the storage of §5 (roadmap 148.6). Not built yet: the refusal (148.7, 148.8). Proposed 2026-12-24, after the owner decided D30.
 **Date:** 2026-12-24
 **Decides:** who may approve while accounts are new (D30, phase M1 of the [product vision](../product/product-vision.md)). The separate approver role of D30 is phase M4 and not part of this ADR
 **Amends:** ADR-066 (§3: a different account is not enough while one of the two is new)

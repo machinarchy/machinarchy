@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The server remembers who set up each account (148.6)
+
+- **Added (ADR-122 §1, §5):** migration 000055, table `member_grants`: who added, invited or raised an account, and when last. A row is written in the transaction of the change: when an owner adds an account, when an invitation is accepted (by whoever sent it), and when a workspace role goes up. No row for a lower or equal role, the first owner, an account that registered itself, or an invitation that names nobody.
+- **Kept on purpose:** the rows stay when a member is removed. Accounts from before the upgrade have none.
+- **Nothing is refused yet:** the store can list the grants of a workspace and say when its oldest account was created; approvals use both from roadmap 148.7 on.
+- **Internal:** `UpdateWorkspaceMemberRole` takes the ID of the account that makes the change; 0 is the server itself.
+- **Affects:** `internal/store/accounts/`, `internal/store/migrations/`, `internal/domain/`, `internal/service/member_service.go`, `bootstrap_owner.go`, ADR-122.
+- **Checks:** the new store test failed first on both engines. Passed: `go test` on store, service, domain, bootstrap, docs and `./internal`; all store tests on PostgreSQL 16, with the upgrade from an older schema; `go vet`, `golangci-lint` on the changed packages; the diff was read for security. Not run: `-race`, e2e.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.

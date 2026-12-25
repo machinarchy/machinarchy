@@ -52,6 +52,9 @@ func (s *Store) AddMember(ctx context.Context, m domain.NewMember) (*domain.User
 		VALUES (?, ?, ?, ?)`), m.WorkspaceID, userID, string(m.Role), sqldialect.Time(now)); err != nil {
 		return nil, fmt.Errorf("insert workspace membership: %w", err)
 	}
+	if err := s.recordGrant(ctx, tx, m.WorkspaceID, userID, m.CreatedBy, now); err != nil {
+		return nil, err
+	}
 	if err := s.insertAddToken(ctx, tx, m.WorkspaceID, m.Username, m.Email, m.Role, m.CreatedBy, m.TokenHash, now, m.ExpiresAt); err != nil {
 		return nil, err
 	}

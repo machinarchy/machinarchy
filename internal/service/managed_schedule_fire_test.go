@@ -128,7 +128,7 @@ func TestFireScheduleSuspendsWhenAccessIsLost(t *testing.T) {
 			}
 		}},
 		"demoted": {reason: "permission_lost", revoke: func(t *testing.T, f *firingFixture, _ int) {
-			if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.owner.WorkspaceID, f.operator.UserID, domain.RoleReader); err != nil {
+			if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.owner.WorkspaceID, f.operator.UserID, domain.RoleReader, 0); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -182,7 +182,7 @@ func TestFireScheduleSuspendsWhenAccessIsLost(t *testing.T) {
 			}
 			// It stays suspended, even once the access is back.
 			if tc.reason == "permission_lost" {
-				if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.owner.WorkspaceID, f.operator.UserID, domain.RoleOperator); err != nil {
+				if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.owner.WorkspaceID, f.operator.UserID, domain.RoleOperator, 0); err != nil {
 					t.Fatal(err)
 				}
 			}

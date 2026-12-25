@@ -26,6 +26,7 @@ type memberFakeUsers struct {
 		workspaceID domain.WorkspaceID
 		userID      int
 		role        domain.Role
+		changedBy   int
 	}
 }
 
@@ -35,9 +36,10 @@ func (f *memberFakeUsers) ListWorkspaceMembers(_ context.Context, _ domain.Works
 	return out, nil
 }
 
-func (f *memberFakeUsers) UpdateWorkspaceMemberRole(_ context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
+func (f *memberFakeUsers) UpdateWorkspaceMemberRole(_ context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role, changedBy int) error {
 	f.updateCalls++
 	f.lastUpdate.workspaceID, f.lastUpdate.userID, f.lastUpdate.role = workspaceID, userID, role
+	f.lastUpdate.changedBy = changedBy
 	return f.updateErr
 }
 
@@ -114,6 +116,9 @@ func TestMemberServiceSetRole(t *testing.T) {
 		}
 		if users.lastUpdate.workspaceID != 7 || users.lastUpdate.userID != 2 || users.lastUpdate.role != domain.RoleOperator {
 			t.Errorf("store call = %+v; the workspace must come from the principal", users.lastUpdate)
+		}
+		if users.lastUpdate.changedBy != ownerPrincipal().UserID {
+			t.Errorf("changed by %d, want the caller %d", users.lastUpdate.changedBy, ownerPrincipal().UserID)
 		}
 	})
 
