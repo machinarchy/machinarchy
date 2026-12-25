@@ -23,7 +23,7 @@ COPY internal/cli/commands/shared/caution.json ../internal/cli/commands/shared/
 RUN npm run build
 
 # golang:1.27.5-alpine
-FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
+FROM --platform=$BUILDPLATFORM golang@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 # No defaults: a default overrides the value BuildKit sets for each platform.
 ARG TARGETOS
 ARG TARGETARCH
@@ -51,7 +51,7 @@ ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
 
 # The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
 # files of the agent release named in checksums.txt, refused on any mismatch.
-FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS executors
+FROM --platform=$BUILDPLATFORM golang@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS executors
 WORKDIR /executors
 COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
 RUN while read -r _ name; do \
