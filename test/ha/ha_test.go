@@ -19,12 +19,18 @@ import (
 // through the broker MACHINARCHY_HA_ENGINE names (nats or rabbitmq, ADR-082).
 // Each scenario logs what it observed;
 // AUDIT/20-ha.md records the results.
+// With -short only a Control Manager is killed (`make test-ha-short`, every
+// pull request).
 func TestHighAvailability(t *testing.T) {
 	enabled(t)
 	began := time.Now()
 	topo := newTopology(t, 3, 2, 3)
 	t.Logf("topology up in %s: %d SSH hosts, %d agent hosts", time.Since(began).Round(time.Second), len(topo.sshHosts), len(topo.agentIDs))
 
+	if testing.Short() {
+		t.Run("kill a Control Manager mid-Operation", func(t *testing.T) { killControlManager(t, topo) })
+		return
+	}
 	t.Run("baseline", func(t *testing.T) { baseline(t, topo) })
 	t.Run("gateways share agent traffic", func(t *testing.T) { gatewaysShareTraffic(t, topo) })
 	t.Run("kill a Control Manager mid-Operation", func(t *testing.T) { killControlManager(t, topo) })
@@ -104,6 +110,18 @@ func allRunning(op operation) bool {
 	return true
 }
 
+// allLaunched reports whether every host confirmed the start of its detached
+// run. Running is not enough: a target is Running from the moment a dispatcher
+// takes it, and one whose dispatcher dies before the launch ends Interrupted.
+func allLaunched(op operation) bool {
+	for _, target := range op.Status.Targets {
+		if target.Launch == nil || target.Launch.Mode == "" {
+			return false
+		}
+	}
+	return len(op.Status.Targets) > 0
+}
+
 // killControlManager: a Control Manager crashes (SIGKILL) while it runs
 // Operations. The other one must finish them: detached runs keep running on
 // the hosts and are polled to completion, attached runs end Interrupted, and
@@ -111,7 +129,7 @@ func allRunning(op operation) bool {
 func killControlManager(t *testing.T, topo *topology) {
 	t.Run("detached SSH run", func(t *testing.T) {
 		id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "40"}, "detach": true}, "timeoutSeconds": 300}, "concurrency": 6})
-		waitFor(t, time.Minute, "every target launched", func() bool { return allRunning(topo.operation(id)) })
+		waitFor(t, time.Minute, "every target launched", func() bool { return allLaunched(topo.operation(id)) })
 		var holders map[int][]int64
 		// A poller holds its lease only for one status session, so sample often.
 		waitEvery(t, 5*time.Millisecond, 30*time.Second, "pollers holding host leases", func() bool {
@@ -143,6 +161,9 @@ func killControlManager(t *testing.T, topo *topology) {
 	})
 
 	t.Run("attached SSH run", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("takes two more minutes; the full run covers it")
+		}
 		id := topo.submit(map[string]any{"hostIds": topo.sshHosts[:4], "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "30"}}, "timeoutSeconds": 120}, "concurrency": 4})
 		waitFor(t, time.Minute, "every target running", func() bool { return allRunning(topo.operation(id)) })
 		owners := topo.dispatchOwners(id)

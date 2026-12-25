@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A pull request is stopped by a broken takeover and by falling test coverage (145.7)
+
+- **CI:** `ha` now runs on pull requests too, as one job with delivery from the database: a Control Manager is killed during a detached SSH run and during a burst of agent commands (`make test-ha-short`). All scenarios on all three engines still run after the merge. `coverage` runs on pull requests and fails below `COVERAGE_FLOOR` (46; CI measured 46.8 % on 0c7fcc8a). Both gate `ci-gate`; a pull request of documents or web UI files only skips both.
+- **CI:** the PostgreSQL and RabbitMQ service images are pinned by the digests the last run on `main` pulled. Dependabot does not read them; they are raised by hand.
+- **Fixed (test):** the scenario killed the Control Manager as soon as every target was `Running`, which is before the launch is recorded. On a busy computer four of six targets then ended `Interrupted/dispatch_lost`, as designed for a launch whose outcome is unknown. The test now waits until every host confirmed the launch.
+- **Time:** 3 to 5 minutes beside the race tests and `real-hosts`, which take longer, so a pull request should not end later.
+- **Known limit:** the HA harness still starts `postgres:16-alpine` and the RabbitMQ image by tag.
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`, `test/ha/`, `CONTRIBUTING.md`.
+- **Checks:** passed: `make test-ha-short` with the pinned agent (failed once before the test was fixed), the coverage step taken from the workflow with a total above and below the floor and with an empty profile, actionlint, `go vet` and `golangci-lint` on `test/ha`, `go test ./docs/...`. **Not run:** `zizmor` (not installed, so `make lint-workflows` stops), the NATS and RabbitMQ scenarios, the jobs on GitHub, a pull request that fails on purpose.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.

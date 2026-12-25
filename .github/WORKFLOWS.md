@@ -35,8 +35,8 @@ beside `machinarchy/`.
 - `AGENT_REF` in `ci.yml` is the agent commit those jobs use, with its release
   tag beside it. To raise it, take the commit of the newer tag
   (`git ls-remote https://github.com/<owner>/machinarchy-agent refs/tags/vX.Y.Z`),
-  change both in a pull request of its own and let its checks run; `ha` runs only
-  after the merge, so try `make test-ha` against that tag first. The repository
+  change both in a pull request of its own and let its checks run; `ha` runs all
+  its scenarios only after the merge, so try `make test-ha` against that tag first. The repository
   variable `MACHINARCHY_AGENT_REF` is no longer read.
 - Secret `AGENT_REPO_TOKEN` (needed only if the agent repository is private):
   a fine-grained token with Contents: Read on `machinarchy-agent`.
@@ -58,8 +58,11 @@ beside `machinarchy/`.
   - `cli-windows`: vets and tests only `./internal/cli/...` and
     `./cmd/machinarchy` on `windows-2025`, without the race detector. Nothing
     else of Machinarchy runs on Windows. It gates `ci-gate` and releases.
-  - `coverage`: on pushes only, after all shards pass, joins their profiles into the
-    `machinarchy-coverage` artifact and prints the total.
+  - `coverage`: after all shards pass, joins their profiles into the
+    `machinarchy-coverage` artifact and fails when the total is below
+    `COVERAGE_FLOOR` in `ci.yml`. The floor is what CI measured on `main`,
+    rounded down; raise it by hand when the coverage has grown. It gates
+    `ci-gate` and releases.
   - `security`: govulncheck v1.9.0 through `make vuln` (fails on called
     vulnerabilities unless a reviewed, unexpired entry in
     `scripts/security/govulncheck-allowlist.txt` accepts one with no fix; the
@@ -69,9 +72,11 @@ beside `machinarchy/`.
     step; `make gosec` stays for local use with a gosec built by the current
     Go.
   - `ha`: `make test-ha`, one job per delivery engine (`HA_ENGINES=database`,
-    `nats`, `rabbitmq`), on pushes only, not on pull requests. It gates releases: the release job needs it, so a push whose HA
-    scenarios fail or are cancelled creates no release (about 25 minutes
-    later than without it).
+    `nats`, `rabbitmq`), on pushes. It gates releases: the release job needs it, so a push whose HA
+    scenarios fail or are cancelled creates no release. On a pull request it is
+    one job, `make test-ha-short`: with delivery from the database, a Control
+    Manager is killed during a detached SSH run and during a burst of agent
+    commands (3 to 5 minutes, beside the longer jobs). It gates `ci-gate`.
   - `real-hosts` (D12): first `make test-ssh-reliability` (1,000 connections to a
     stock OpenSSH container, at least 99 % must work; SQLite leg only), then
     `test/systemd/run.sh` and the root-executor end-to-end test
@@ -88,7 +93,7 @@ beside `machinarchy/`.
     `ha` included, on the release commit, and only then releases (about 25
     minutes). Tags trigger nothing.
   - `changes`: on a pull request that changes only files these jobs never use,
-    `checks`, `test`, `cli-windows`, `coverage`, `security`, `images` and
+    `checks`, `test`, `cli-windows`, `coverage`, `security`, `ha`, `images` and
     `real-hosts` are skipped. The list: `deployments/infra.docker-compose.yml`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
@@ -97,7 +102,7 @@ beside `machinarchy/`.
     detection. Other pushes always run everything.
     A pull request that changes only web UI files (`web/` except Go files, and
     `docs/user/web-ui.md`, plus anything on the list) is `web_only`: `test`,
-    `cli-windows`, `coverage`, `security` and `real-hosts` are skipped, and `docs`, `checks`
+    `cli-windows`, `coverage`, `security`, `ha` and `real-hosts` are skipped, and `docs`, `checks`
     (web tests, audit, build, lint) and `images` still run. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
@@ -170,9 +175,9 @@ to bring them back, revert the commit "ci: remove the alpha and beta release
 channels" and create both branches from `main`.
 
 **Set up once:** protect `main` (one required, up-to-date check, `ci-gate`,
-which needs `changes`, `docs`, `api-compat`, `checks`, `test`, `coverage`,
-`security`, `images` and `real-hosts`; no force pushes). Never require a job that runs only
-on a push (`ha`, release, image publish, scan, sign) or only on some pull
+which needs `changes`, `docs`, `api-compat`, `checks`, `test`, `cli-windows`,
+`coverage`, `security`, `ha`, `images` and `real-hosts`; no force pushes). Never require a job that runs only
+on a push (release, image publish, scan, sign) or only on some pull
 requests: it would never report and block every pull request. A job added to the
 pull request checks goes into `needs` of `ci-gate`. Release merges rely on this
 check.
@@ -219,6 +224,9 @@ should be reviewed against the actual workflow run before enforcement.
   `internal/platform/buildinfo` (`Version`, `Commit`, `BuildTime`).
 - Every action is pinned by commit SHA (the tag is in a comment); Dependabot
   (`github-actions`) proposes bumps.
+- The service images in `ci.yml` (PostgreSQL, RabbitMQ) are pinned by digest.
+  Dependabot does not read them, so raise them by hand, PostgreSQL in both
+  places: `docker buildx imagetools inspect postgres:16-alpine` prints the digest.
 - Dependabot opens one pull request per ecosystem for minor and patch bumps,
   plus one for the OpenTelemetry modules. Major bumps and the agent protocol
   module come separately (`.github/dependabot.yml`).

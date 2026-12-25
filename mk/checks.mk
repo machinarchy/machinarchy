@@ -3,7 +3,7 @@
 # ============================================================================
 
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
-.PHONY: test test-short test-race test-postgres test-ha test-soak test-ssh-reliability coverage coverage-html bench smoke fuzz
+.PHONY: test test-short test-race test-postgres test-ha test-ha-short test-soak test-ssh-reliability coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
 .PHONY: verify verify-full ci build-cli-cross lint-workflows api-compat test-api-compat
 
@@ -94,6 +94,9 @@ test-ha: ## Run the multi-replica HA scenarios on HA_ENGINES (needs Docker and .
 		*) echo "Unknown HA engine '$$engine' (database, nats or rabbitmq)" >&2; exit 1 ;; \
 		esac; \
 	done
+
+test-ha-short: ## Run the HA scenario of a pull request: kill a Control Manager during a run (needs Docker and ../machinarchy-agent; 3 to 5 minutes)
+	MACHINARCHY_HA=1 $(GO) test -short -v -count=1 -timeout 15m ./test/ha/
 
 # Owner-run before releases that touch leases, dispatch, the gateway or brokers.
 # SOAK is the duration (at least 10m); not part of CI.

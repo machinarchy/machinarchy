@@ -27,10 +27,13 @@ env:
   # here red or green. Raise it by hand (.github/WORKFLOWS.md, "The agent
   # repository").
   AGENT_REF: 5ce70b63a4e93929c3abfc33ff58a3082bdfa74d # v0.13.4
+  # The coverage job fails below this share of statements, in percent. It is
+  # what CI measured on main, rounded down (46.8 on 2026-12-25). Raise it by hand.
+  COVERAGE_FLOOR: "46"
 
 jobs:
   # Pull requests that change only files these jobs never use skip checks, test,
-  # coverage, security, images and real-hosts: documents nothing builds or tests
+  # coverage, security, ha, images and real-hosts: documents nothing builds or tests
   # read, the infrastructure compose file (`make infra-*` only) and a Release Please pull request (only the
   # version manifest and the changelog; main already ran every check). Keep the list narrow: tests read README.md,
   # docs/user/*.md and docs/operator/runbook.md, the build embeds docs/api, and
@@ -70,7 +73,7 @@ jobs:
           untested_only=true
           [ -n "$files" ] || untested_only=false
           # web_only: nothing but web UI sources (and files untested_only
-          # allows) changed, so the Go race tests, coverage, security and
+          # allows) changed, so the Go race tests, coverage, security, HA and
           # real-host jobs have nothing new to test. checks and images still
           # run: the UI is built and embedded in the binary and the images.
           web_only=true
@@ -308,9 +311,11 @@ jobs:
     defaults:
       run:
         working-directory: machinarchy
+    # Dependabot does not update service images: raise tag and digest by hand,
+    # here and in real-hosts (.github/WORKFLOWS.md, "Builds and dependencies").
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -321,7 +326,7 @@ jobs:
           --health-cmd "pg_isready -U postgres -d machinarchy_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
       rabbitmq:
-        image: rabbitmq:4.1-management-alpine
+        image: rabbitmq:4.1-management-alpine@sha256:0536ef62227b73fa6930a8533b96f1f957a638010a5e04f3e770ba74c646dbf9
         env:
           # The test account is guest on a throwaway service container: lift
           # the loopback-only restriction so the runner can reach it.
@@ -420,12 +425,11 @@ jobs:
   # Joins the shard profiles. No package is in two shards, so concatenating
   # them counts nothing twice.
   coverage:
-    name: Coverage report
+    name: Coverage report and floor
     needs: test
-    # It gates nothing and starts only after the slowest shard, so a pull
-    # request does not wait for it. Without !cancelled() a failed change
-    # detection would skip this job.
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' }}
+    # Without !cancelled() a failed change detection would skip this job. A pull
+    # request that skips test skips it too.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -462,14 +466,20 @@ jobs:
           path: machinarchy/coverage-shards
           merge-multiple: true
 
-      - name: Merge the profiles and print the total
+      - name: Merge the profiles and hold the total to the floor
         shell: bash
         run: |
           set -euo pipefail
           { echo 'mode: atomic'; grep -hv '^mode:' coverage-shards/coverage-*.out; } > coverage.out
-          go tool cover -func=coverage.out | tail -1
+          total="$(go tool cover -func=coverage.out | awk '/^total:/ { sub(/%$/, "", $NF); print $NF }')"
+          echo "Coverage: ${total}% of statements, floor ${COVERAGE_FLOOR}%"
+          awk -v total="$total" -v floor="$COVERAGE_FLOOR" 'BEGIN { exit !(total != "" && total + 0 >= floor + 0) }' || {
+            echo "::error::Test coverage is ${total:-unknown}%, below the floor of ${COVERAGE_FLOOR}%. Add tests for the new code."
+            exit 1
+          }
 
       - name: Upload coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: machinarchy-coverage
@@ -576,16 +586,22 @@ jobs:
 
   ha:
     name: HA scenarios (PostgreSQL, two replicas, ${{ matrix.engine }} delivery)
-    # About 25 minutes of scenarios, one job per delivery engine (about 9), so
-    # not on pull requests: they run once the change is on main.
-    # Run `make test-ha` locally to check before merging.
-    if: github.event_name == 'push'
+    # All scenarios take about 25 minutes, one job per delivery engine (about 9),
+    # so they run once the change is on main. A pull request kills a Control
+    # Manager during a run, with delivery from the database (3 to 5 minutes).
+    # Run `make test-ha` locally to check the rest before merging.
+    needs: changes
+    # !cancelled(): a failed detection runs the job instead of skipping it.
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.untested_only != 'true' &&
+      needs.changes.outputs.web_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        engine: [database, nats, rabbitmq]
+        engine: ${{ fromJSON(github.event_name == 'pull_request' && '["database"]' || '["database", "nats", "rabbitmq"]') }}
     defaults:
       run:
         working-directory: machinarchy
@@ -626,8 +642,15 @@ jobs:
 
       # The harness builds the real binaries and runs its own PostgreSQL
       # container (restarted mid-run), so it needs Docker, not a service.
+      - name: HA scenario of a pull request
+        if: github.event_name == 'pull_request'
+        run: make test-ha-short
+
       - name: HA scenarios
-        run: make test-ha HA_ENGINES=${{ matrix.engine }}
+        if: github.event_name != 'pull_request'
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: make test-ha HA_ENGINES="$ENGINE"
 
   images:
     name: Container images (build and health-check)
@@ -693,7 +716,7 @@ jobs:
           docker run --rm machinarchy-agent:ci --version
 
   # The only check a ruleset requires (.github/WORKFLOWS.md, "Required check").
-  # Jobs that run only on a push (ha, release, image publish) or only on some
+  # Jobs that run only on a push (release, image publish) or only on some
   # pull requests must never be required: they never report on a pull request.
   # Add a new pull request job to `needs` in the pull request that adds it.
   # Skipped jobs pass; failed or cancelled ones fail.
@@ -722,7 +745,7 @@ jobs:
     services:
       # An empty image starts no service, so only the postgres leg has one.
       postgres:
-        image: ${{ matrix.database == 'postgres' && 'postgres:16-alpine' || '' }}
+        image: ${{ matrix.database == 'postgres' && 'postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93' || '' }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -791,7 +814,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [changes, docs, api-compat, checks, test, cli-windows, coverage, security, images, real-hosts]
+    needs: [changes, docs, api-compat, checks, test, cli-windows, coverage, security, ha, images, real-hosts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
