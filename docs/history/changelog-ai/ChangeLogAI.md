@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A plan starts with one line that sums it up (139.4)
+
+- **Added:** the plan page and `machinarchy assignments plan` start with the same line, for example "3 to change · 12 already right · 1 failed · 2 not checked, on 5 hosts. No result from 1 host." It counts items. Only an item that was observed as compliant counts as right; a conflict, a skipped item and an unknown outcome are "not checked". A host without a result has no items to count, so it is named at the end.
+- **Changed (CLI):** this line replaces the "Hosts: N. Items: ..." line at the end of a plan, also in what `assignments apply` shows before it asks. `-o json|yaml`, `-q` and the exit codes are unchanged.
+- **Tests:** `internal/cli/commands/shared/testdata/plan-summaries.json` holds the cases; the Go and the web tests both read it.
+- **Affects:** `internal/cli/commands/`, `web/src/components/PlanSummary.tsx`, `web/src/pages/PlanPage.tsx`, `docs/user/commands.md`, `docs/developer/design-parity.md`.
+- **Checks:** all Go tests of `internal/cli` and `docs`, all web tests, the web build and golangci-lint on `internal/cli` passed. Tried with the CLI on a scratch server, and in the browser in both themes at 1280 and 390 px; the browser plan with mixed results was a changed response, not real hosts.
+
 ## 2026-12-25 — A file can be checked without storing it (139.3)
 
 - **Added (API):** `POST /api/v1/managed/configurations/validate` and `POST /api/v1/managed/run-templates/validate`. They run the code that create runs and give the same refusals to the same callers (`inventory:write` and `runs:execute`; an owner session for secret references). They store nothing, write no audit event and contact no host. A configuration or template named `validate` can still be read and deleted.

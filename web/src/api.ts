@@ -217,6 +217,9 @@ export interface ConfigPlan {
   hosts: {
     hostId: string;
     name: string;
+    /** "failed" for a host that could not be checked; errorClass says why. */
+    state?: string;
+    errorClass?: string;
     items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
   }[];
 }

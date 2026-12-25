@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { quote, whoIs } from "../config/format";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
+import { PlanSummary } from "../components/PlanSummary";
 import { Spinner } from "../components/Spinner";
 import { useCanRun } from "../run/shared";
 import { Ago } from "../components/Ago";
@@ -39,9 +40,7 @@ export function PlanPage() {
               </p>
             </div>
           </header>
-          <p className="small">
-            {hosts.length} {hosts.length === 1 ? "host" : "hosts"} in the plan · {changing} {changing === 1 ? "item changes" : "items change"}
-          </p>
+          <PlanSummary plan={p} />
           <table className="card table" aria-label="Plan hosts">
             <thead>
               <tr className="label">

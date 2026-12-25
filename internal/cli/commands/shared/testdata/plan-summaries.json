@@ -1,0 +1,46 @@
+{
+  "about": "The first line of a plan, the same in the CLI (plansummary_test.go) and the web UI (web/src/test/plan-summary.test.tsx).",
+  "cases": [
+    {
+      "name": "all four kinds",
+      "hosts": [
+        { "state": "observed", "items": ["drifted", "drifted", "compliant", "failed"] },
+        { "state": "observed", "items": ["drifted", "compliant", "not_run", "skipped"] }
+      ],
+      "line": "3 to change · 2 already right · 1 failed · 2 not checked, on 2 hosts."
+    },
+    {
+      "name": "nothing to change",
+      "hosts": [{ "state": "observed", "items": ["compliant"] }],
+      "line": "0 to change · 1 already right, on 1 host."
+    },
+    {
+      "name": "a host without a result is named",
+      "hosts": [
+        { "state": "observed", "items": ["drifted"] },
+        { "state": "failed", "items": [] },
+        { "state": "failed", "items": null }
+      ],
+      "line": "1 to change · 0 already right, on 3 hosts. No result from 2 hosts."
+    },
+    {
+      "name": "an unknown outcome is not checked, an unknown status is failed",
+      "hosts": [{ "state": "observed", "items": ["unknown", "new_status", "compliant"] }],
+      "line": "0 to change · 1 already right · 1 failed · 1 not checked, on 1 host."
+    },
+    {
+      "name": "nothing is right on a host that was not observed",
+      "hosts": [{ "state": "failed", "items": ["compliant", "drifted", "not_run"] }],
+      "line": "0 to change · 0 already right · 3 not checked, on 1 host. No result from 1 host."
+    },
+    {
+      "name": "no result at all",
+      "hosts": [
+        { "state": "pending", "items": [] },
+        { "state": "observed", "items": [] }
+      ],
+      "line": "No result from 2 hosts."
+    },
+    { "name": "no hosts", "hosts": [], "line": "No hosts in this plan." }
+  ]
+}
