@@ -792,7 +792,7 @@ func (r *Runtime) NewAPIServer(
 // NewControlManagerOperationsServer creates the HTTP surface used for worker
 // health probes and database/process metrics without registering API routes.
 func (r *Runtime) NewControlManagerOperationsServer(
-	engine *controlmanager.Engine,
+	engine *controlmanager.Engine, cfg bootconfig.Config,
 ) (*httpserver.Server, error) {
 	if r == nil || r.stores == nil {
 		return nil, errors.New("runtime is not initialized")
@@ -801,7 +801,7 @@ func (r *Runtime) NewControlManagerOperationsServer(
 	if r.agentGateway != nil {
 		readiness = append(readiness, r.agentGateway)
 	}
-	server, err := httpserver.NewOperationsServer(r.stores, readiness...)
+	server, err := httpserver.NewOperationsServer(r.stores, cfg, readiness...)
 	if err != nil {
 		return nil, err
 	}

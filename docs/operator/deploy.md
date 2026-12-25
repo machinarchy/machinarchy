@@ -7,7 +7,7 @@ Which processes to run, how replicas recover, and how to run them in containers 
 | Binary | Serves | Background work |
 |---|---|---|
 | `machinarchy-api` | `/api`, `/healthz*`, `/openapi.json`, `/scalar`; `/metrics` on `MACHINARCHY_METRICS_LISTEN_ADDR` | none |
-| `machinarchy-controlmanager` | `/healthz*`, `/metrics` only | Controllers (outbox), dispatchers, agent gateway |
+| `machinarchy-controlmanager` | `/healthz*` only; `/metrics` on `MACHINARCHY_METRICS_LISTEN_ADDR`, or on the same port when that is not set | Controllers (outbox), dispatchers, agent gateway |
 | `machinarchy-monolith` | everything the API serves | everything the Control Manager runs |
 
 The monolith was called `monolit` before Phase 21. For one release the old names still work: `make build` also writes `bin/machinarchy-monolit` as a symlink, `make run-monolit`, `build-monolit` and `image-monolit` print a deprecation note, and the image build accepts `MACHINARCHY_COMMAND=monolit`. The Compose service is now `monolith`.

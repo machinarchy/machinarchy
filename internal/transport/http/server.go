@@ -247,7 +247,10 @@ func pprofWriteTimeout(pprofEnabled bool) time.Duration {
 
 // NewOperationsServer creates health and metrics endpoints for a background
 // worker process. It deliberately does not register application API routes.
-func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessChecker) (*Server, error) {
+// Of cfg it reads the metrics settings: with an address of its own, /metrics
+// (and profiles, when on) are only there; without, /metrics is on this
+// server's port, which serves nothing but this and the health checks.
+func NewOperationsServer(database DatabaseReadiness, cfg bootconfig.Config, dependencies ...ReadinessChecker) (*Server, error) {
 	if database == nil {
 		return nil, errors.New("operations server database dependency is required")
 	}
@@ -303,7 +306,11 @@ func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessCh
 	e.GET("/healthz", s.liveHandler)
 	e.GET("/healthz/live", s.liveHandler)
 	e.GET("/healthz/ready", s.readyHandler)
-	e.GET("/metrics", s.metricsEndpoint)
+	if address := cfg.MetricsAddr(); address != "" {
+		s.useMetricsListener(address, cfg.PprofEnabled)
+	} else {
+		e.GET("/metrics", s.metricsEndpoint)
+	}
 	s.httpServer = &http.Server{
 		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
 		ReadHeaderTimeout: 5 * time.Second,

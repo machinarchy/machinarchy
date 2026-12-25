@@ -204,6 +204,7 @@ func validateListenAddr(address string) error {
 
 // MetricsOnAPIPort is the value of MACHINARCHY_METRICS_LISTEN_ADDR that keeps
 // /metrics on the API port, where everybody who reaches the API can read it.
+// For the Control Manager it means its own port, as when it is not set.
 const MetricsOnAPIPort = "api"
 
 // MetricsAddr is the address of the separate metrics listener; "" for none.

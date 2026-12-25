@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — The Control Manager follows the metrics settings (145.19)
+
+- **Fixed (server, breaking for some):** the Control Manager accepted `MACHINARCHY_METRICS_LISTEN_ADDR` and `MACHINARCHY_PPROF_ENABLED` and ignored both. With an address it now serves `/metrics` only there, and profiles only there and only when they are on. Without an address, or with `api`, `/metrics` stays on its own port, in production too: that port serves only health checks besides.
+- **Affects:** `internal/transport/http/server.go`, `internal/bootstrap/`, settings, observability, deploy, threat model, getting started, upgrade notes, `.env.example`.
+- **Checks:** the new test runs the whole Control Manager and failed before the fix, also on what must not be served. `internal/bootstrap`, `internal/transport/http` and `internal/platform/bootconfig` passed with the race detector, as did golangci-lint and `go test ./docs/...`. PostgreSQL, e2e and HA tests were not run for this change.
+
 ## 2026-12-25 — The database is not closed under a hanging worker (145.13)
 
 - **Fixed (server):** when a Control Manager worker ignored its cancellation at a stop, the engine logged it but reported a clean stop, so the process closed the database under that worker. The engine now returns `ErrWorkersRunning`, also when another component failed first, and the process skips closing the database and exits with code 1. A normal stop is unchanged.
@@ -43,7 +49,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed (server, breaking for some):** `/metrics` needs no sign-in, and without `MACHINARCHY_METRICS_LISTEN_ADDR` everybody who reached the API could read it. The API and the monolith now do not serve it in production without that setting, and the start logs a warning that names it.
 - **Added:** the value `api` keeps `/metrics` on the API port. Profiling still needs an address of its own.
 - **Unchanged:** development without the setting; servers set up with `machinarchy server init`, which have a metrics port already.
-- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, planned). The docs say so.
+- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, done since: see above).
 - **Affects:** `internal/platform/bootconfig/`, `internal/transport/http/server.go`, settings, observability, deploy, threat model, runbook, upgrade notes, README and `.env.example`.
 - **Checks:** new tests ask for `/metrics` in six setups with several paths and methods, and failed first. Passed: `go test -race` of bootstrap, bootconfig and transport; `./internal`, `./docs`; a security review; `make lint`. Not run: e2e.
 

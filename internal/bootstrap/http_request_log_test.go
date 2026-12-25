@@ -49,7 +49,7 @@ func TestFailedRequestsAreLoggedAndCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = api.Shutdown(context.Background()) })
-	operations, err := httpserver.NewOperationsServer(runtime.stores, panickingCheck{})
+	operations, err := httpserver.NewOperationsServer(runtime.stores, bootconfig.Config{}, panickingCheck{})
 	if err != nil {
 		t.Fatal(err)
 	}

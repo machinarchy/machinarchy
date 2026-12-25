@@ -45,12 +45,12 @@ func RunAPI(ctx context.Context, cfg bootconfig.Config) error {
 // RunControlManager initializes the standalone Control Manager and its
 // operations-only health server.
 func RunControlManager(ctx context.Context, cfg bootconfig.Config) error {
-	return runWithOpener(ctx, cfg, controlManagerServiceName, OpenControlManager, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
+	return runWithOpener(ctx, cfg, controlManagerServiceName, OpenControlManager, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) { //nolint:contextcheck // construction only; the workers get their context at Start
 		engine, err := runtime.NewControlManager()
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager: %w", err)
 		}
-		server, err := runtime.NewControlManagerOperationsServer(engine)
+		server, err := runtime.NewControlManagerOperationsServer(engine, cfg)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager operations server: %w", err)
 		}
