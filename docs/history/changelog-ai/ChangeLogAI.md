@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A test of cancelling does not depend on the speed of the machine
+
+- **Fixed (tests, 145.16):** `TestCancelDuringDispatch` failed when the machine needed longer than the dispatcher's lease of 200 ms for its first steps. The controller's clock now stands still and is moved past the lease by the test, without waiting. It still proves that a cancelled Operation ends when its dispatcher never answers. No product code changed.
+- **Affects:** `internal/controlmanager/operation_controller_test.go`.
+- **Checks:** a pause of 400 ms made the old test fail each time and the new one pass. Passed: 200 runs with the race detector, four at a time, beside 12 processes that kept the CPU busy; `go test -race` on the package; `golangci-lint`.
+
 ## 2026-12-25 — A database that never answers does not hold a new connection
 
 - **Fixed (145.20):** the connect timeout covered only the first ping. A PostgreSQL server that accepted a later connection and never answered held its caller for as long as the caller's context allowed, and the listener for agent commands for ever. `MACHINARCHY_DATABASE_CONNECT_TIMEOUT` (5 s) now ends every attempt to connect, for each address, also of the listener, which then tries again. A `connect_timeout` in the URL is used instead when it is set.
