@@ -461,7 +461,6 @@ var complexFunctions = []string{
 	"internal/cli/group/normalise.go:normalise",
 	"internal/cli/root.go:newRoot",
 	"internal/cli/target/target.go:Parse",
-	"internal/controlmanager/engine.go:Engine.dispatchBatch",
 	"internal/controlmanager/host_controller.go:HostController.Reconcile",
 	"internal/controlmanager/operation_controller.go:OperationController.progress",
 	"internal/controlmanager/resync.go:Engine.resync",

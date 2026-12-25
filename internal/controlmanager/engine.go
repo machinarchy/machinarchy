@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
-	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,6 +27,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/platform/leasekeep"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 var (
@@ -86,6 +86,7 @@ type Dependencies struct {
 
 type Engine struct {
 	metrics      *engineMetrics
+	panics       enginePanics
 	deps         Dependencies
 	cfg          Config
 	controllers  map[ResourceKind]*registration
@@ -160,6 +161,7 @@ func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
 	}
 	engine := &Engine{deps: deps, cfg: cfg, controllers: make(map[ResourceKind]*registration), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id), now: time.Now}
 	engine.metrics = newEngineMetrics(deps.Registerer, engine.queueDepths)
+	engine.panics = newEnginePanics(deps.Registerer, deps.Logger)
 	return engine, nil
 }
 
@@ -281,7 +283,7 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 		background.Add(1)
 		go func() {
 			defer background.Done()
-			err := e.resync(admissionCtx, r)
+			err := e.scan(admissionCtx, r)
 			held := errors.Is(err, errResyncLeaseHeld)
 			if err != nil && !held {
 				scanned <- fmt.Errorf("startup resync of %s: %w", r.controller.Kind(), err)
@@ -384,7 +386,7 @@ func (e *Engine) dispatchLoop(ctx context.Context) {
 	ticker := time.NewTicker(e.cfg.OutboxPollInterval)
 	defer ticker.Stop()
 	for {
-		if err := e.dispatchBatch(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := e.panics.dispatch.Catch(ctx, e.dispatchBatch); err != nil && !errors.Is(err, context.Canceled) {
 			e.deps.Logger.Warn("outbox dispatch failed", "error_class", errorClass(err), "error", err)
 		}
 		select {
@@ -400,7 +402,6 @@ func (e *Engine) dispatchLoop(ctx context.Context) {
 // after its lease expires.
 var stopReleaseTimeout = 2 * time.Second
 
-//nolint:gocognit // predates the limit; split when next reworked
 func (e *Engine) dispatchBatch(ctx context.Context) error {
 	claimed, err := e.deps.Outbox.Claim(ctx, eventing.ConsumerControlManager, e.ownerID, e.now().UTC(), e.cfg.OutboxLeaseDuration, 32)
 	if err != nil {
@@ -425,87 +426,89 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 			}
 			continue
 		}
-		envelope := delivery.Envelope
-		if err := envelope.Validate(); err != nil {
-			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now(), "unsupported_or_invalid_event"); quarantineErr != nil {
-				return quarantineErr
-			}
-			e.metrics.deliveries.WithLabelValues("quarantined").Inc()
-			continue
+		err := e.panics.dispatch.Catch(ctx, func(ctx context.Context) error { return e.deliver(ctx, delivery, release) })
+		if errors.Is(err, telemetry.ErrPanicked) {
+			// Given back with a delay, as after a failure. Those behind it go on.
+			e.deps.Logger.Warn("outbox event given back after a panic", "event_id", delivery.Envelope.ID, "attempt", delivery.Attempt)
+			err = e.retryLater(ctx, delivery, "dispatcher_panicked")
 		}
-		if envelope.Type == eventing.AccessProfileChanged {
-			if e.deps.Profiles == nil {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_repository_unavailable"); retryErr != nil {
-					return retryErr
-				}
-				continue
-			}
-			profileID := envelope.Subject.ID
-			hosts, listErr := e.deps.Profiles.ListHostsByAccessProfile(ctx, envelope.WorkspaceID, profileID)
-			if listErr != nil {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_host_lookup_failed"); retryErr != nil {
-					return retryErr
-				}
-				continue
-			}
-			backpressured := false
-			for _, host := range hosts {
-				admission := e.enqueue(ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)})
-				if admission == QueueBackpressured || admission == QueueShuttingDown {
-					backpressured = true
-					break
-				}
-			}
-			if backpressured {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_fanout_backpressured"); retryErr != nil {
-					return retryErr
-				}
-				continue
-			}
-			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
-				return err
-			}
-			continue
-		}
-		key := ResourceKey{Kind: ResourceKind(envelope.Subject.Kind), WorkspaceID: envelope.WorkspaceID, ID: string(envelope.Subject.ID)}
-		if envelope.Type == eventing.OperationFinished {
-			// A finished Operation wakes its owner (ADR-074 §3). Without an
-			// owner, or a controller for it, there is nothing to wake.
-			var finished eventing.OperationFinish
-			if err := json.Unmarshal(envelope.Data, &finished); err != nil {
-				return fmt.Errorf("decode finished Operation event: %w", err)
-			}
-			key.Kind, key.ID = ResourceKind(finished.OwnerKind), finished.OwnerID
-			if _, ok := e.controllers[key.Kind]; !ok {
-				if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
-					return err
-				}
-				continue
-			}
-		}
-		if _, ok := e.controllers[key.Kind]; !ok {
-			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now(), "no_registered_controller"); quarantineErr != nil {
-				return quarantineErr
-			}
-			continue
-		}
-		admission := e.enqueue(key)
-		switch admission {
-		case QueueAccepted, QueueCoalesced:
-			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
-				return err
-			}
-		case QueueBackpressured:
-			if err := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "queue_backpressured"); err != nil {
-				return err
-			}
-		case QueueShuttingDown:
-			if err := release(envelope.ID); err != nil {
-				return err
-			}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// deliver queues what one event is about and settles the event.
+func (e *Engine) deliver(ctx context.Context, delivery eventing.ClaimedEvent, release func(resource.ID) error) error {
+	envelope := delivery.Envelope
+	if err := envelope.Validate(); err != nil {
+		if err := e.quarantine(ctx, envelope.ID, "unsupported_or_invalid_event"); err != nil {
+			return err
+		}
+		e.metrics.deliveries.WithLabelValues("quarantined").Inc()
+		return nil
+	}
+	if envelope.Type == eventing.AccessProfileChanged {
+		return e.deliverProfileChange(ctx, delivery)
+	}
+	key := ResourceKey{Kind: ResourceKind(envelope.Subject.Kind), WorkspaceID: envelope.WorkspaceID, ID: string(envelope.Subject.ID)}
+	if envelope.Type == eventing.OperationFinished {
+		// A finished Operation wakes its owner (ADR-074 §3). Without an
+		// owner, or a controller for it, there is nothing to wake.
+		var finished eventing.OperationFinish
+		if err := json.Unmarshal(envelope.Data, &finished); err != nil {
+			return fmt.Errorf("decode finished Operation event: %w", err)
+		}
+		key.Kind, key.ID = ResourceKind(finished.OwnerKind), finished.OwnerID
+		if _, ok := e.controllers[key.Kind]; !ok {
+			return e.acknowledge(ctx, envelope.ID)
+		}
+	}
+	if _, ok := e.controllers[key.Kind]; !ok {
+		return e.quarantine(ctx, envelope.ID, "no_registered_controller")
+	}
+	switch e.enqueue(key) {
+	case QueueAccepted, QueueCoalesced:
+		return e.acknowledge(ctx, envelope.ID)
+	case QueueBackpressured:
+		return e.retryLater(ctx, delivery, "queue_backpressured")
+	case QueueShuttingDown:
+		return release(envelope.ID)
+	}
+	return nil
+}
+
+// deliverProfileChange queues every Host that uses the changed Access Profile.
+func (e *Engine) deliverProfileChange(ctx context.Context, delivery eventing.ClaimedEvent) error {
+	envelope := delivery.Envelope
+	if e.deps.Profiles == nil {
+		return e.retryLater(ctx, delivery, "profile_repository_unavailable")
+	}
+	hosts, err := e.deps.Profiles.ListHostsByAccessProfile(ctx, envelope.WorkspaceID, envelope.Subject.ID)
+	if err != nil {
+		return e.retryLater(ctx, delivery, "profile_host_lookup_failed")
+	}
+	for _, host := range hosts {
+		admission := e.enqueue(ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)})
+		if admission == QueueBackpressured || admission == QueueShuttingDown {
+			return e.retryLater(ctx, delivery, "profile_fanout_backpressured")
+		}
+	}
+	return e.acknowledge(ctx, envelope.ID)
+}
+
+func (e *Engine) acknowledge(ctx context.Context, id resource.ID) error {
+	return e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, id, e.now())
+}
+
+func (e *Engine) quarantine(ctx context.Context, id resource.ID, reason string) error {
+	return e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, id, e.now(), reason)
+}
+
+// retryLater gives the event back with a delay that grows with its attempts.
+func (e *Engine) retryLater(ctx context.Context, delivery eventing.ClaimedEvent, reason string) error {
+	return e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, delivery.Envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), reason)
 }
 
 func (e *Engine) worker(ctx context.Context, r *registration) {
@@ -548,6 +551,15 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 	controller := r.controller
 	ctx, cancel := context.WithTimeout(parent, r.cfg.StepTimeout)
 	defer cancel()
+	// Outside the lease, which is given back first.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			// The log has the cause; the retry path only sees a generic error.
+			e.panics.reconcile.Report(recovered, "controller", controller.Name(), "kind", key.Kind,
+				"workspace_id", key.WorkspaceID, "resource_id", key.ID)
+			retErr = errors.New("controller panic")
+		}
+	}()
 	if err := r.limiter.Wait(ctx); err != nil {
 		return result, err
 	}
@@ -581,15 +593,6 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 			}
 		}()
 	}
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			// The cause and the stack go to the log; the retry path only
-			// sees a generic error.
-			e.deps.Logger.Error("controller panicked", "controller", controller.Name(), "kind", key.Kind,
-				"workspace_id", key.WorkspaceID, "resource_id", key.ID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
-			retErr = errors.New("controller panic")
-		}
-	}()
 	return controller.Reconcile(ctx, key)
 }
 

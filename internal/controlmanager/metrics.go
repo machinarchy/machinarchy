@@ -1,6 +1,8 @@
 package controlmanager
 
 import (
+	"log/slog"
+
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
@@ -14,6 +16,18 @@ type engineMetrics struct {
 	queueWait  *prometheus.HistogramVec
 	dropped    *prometheus.CounterVec
 	deliveries *prometheus.CounterVec
+}
+
+// enginePanics guards the engine's own loops, one job name each.
+type enginePanics struct{ dispatch, prune, resync, reconcile *telemetry.JobPanics }
+
+func newEnginePanics(registerer prometheus.Registerer, logger *slog.Logger) enginePanics {
+	return enginePanics{
+		dispatch:  telemetry.NewJobPanics(registerer, logger, "outbox-dispatch"),
+		prune:     telemetry.NewJobPanics(registerer, logger, "outbox-prune"),
+		resync:    telemetry.NewJobPanics(registerer, logger, "resync"),
+		reconcile: telemetry.NewJobPanics(registerer, logger, "reconcile"),
+	}
 }
 
 func newEngineMetrics(registerer prometheus.Registerer, queueDepths func() map[string]int) *engineMetrics {

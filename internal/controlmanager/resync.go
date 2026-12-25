@@ -26,7 +26,7 @@ func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld 
 			return
 		case <-timer.C:
 		}
-		err := e.resync(ctx, r)
+		err := e.scan(ctx, r)
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, errResyncLeaseHeld) {
 			e.deps.Logger.Warn("periodic Control Manager resync failed", "kind", r.controller.Kind(), "error_class", errorClass(err), "error", err)
 		}
@@ -39,6 +39,22 @@ func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld 
 
 // errResyncLeaseHeld: another replica holds the scan lease.
 var errResyncLeaseHeld = errors.New("another Control Manager holds the resync lease")
+
+// scan is one resync. A panic in it is an error like others, except that it
+// gives the scan lease back: another replica may do better.
+func (e *Engine) scan(ctx context.Context, r *registration) error {
+	return e.panics.resync.Catch(ctx, func(ctx context.Context) error {
+		finished := false
+		defer func() { //nolint:contextcheck // the lease is released also when ctx has ended
+			if !finished {
+				e.releaseResyncLease(r.controller.Kind())
+			}
+		}()
+		err := e.resync(ctx, r)
+		finished = true
+		return err
+	})
+}
 
 // resync queues every key the controller lists, under that kind's scan lease.
 //
@@ -147,8 +163,24 @@ func (e *Engine) releaseResyncLeases() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for kind, lease := range leases {
-		if err := e.deps.Leases.ReleaseResourceLease(ctx, lease); err != nil {
-			e.deps.Logger.Warn("resync lease release failed", "kind", kind, "error_class", errorClass(err), "error", err)
-		}
+		e.returnResyncLease(ctx, kind, lease)
+	}
+}
+
+func (e *Engine) releaseResyncLease(kind ResourceKind) {
+	e.mu.Lock()
+	lease, held := e.resyncLeases[kind]
+	delete(e.resyncLeases, kind)
+	e.mu.Unlock()
+	if held {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		e.returnResyncLease(ctx, kind, lease)
+	}
+}
+
+func (e *Engine) returnResyncLease(ctx context.Context, kind ResourceKind, lease resource.Lease) {
+	if err := e.deps.Leases.ReleaseResourceLease(ctx, lease); err != nil {
+		e.deps.Logger.Warn("resync lease release failed", "kind", kind, "error_class", errorClass(err), "error", err)
 	}
 }

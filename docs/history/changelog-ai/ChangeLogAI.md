@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — A panic in a background loop no longer stops the server, and no log quotes its value (145.40)
+
+- **Fixed (server):** a panic in the agent gateway's watch loop, or in the engine's loops for events, for old events and for the regular scan of all objects, ended the whole process. It is now logged with its stack, counted, and the loop goes on at its next interval. One bad event is given back with a growing delay and those behind it are handled. A panic in the first scan still stops the start with an error.
+- **Fixed (server):** a scan that panics gives its lease back. A controller step that panics while it waits for its turn or takes its lease no longer ends the process.
+- **Fixed (log):** the value of a panic can quote a row or a secret. The engine, the agent command relay, the dispatchers and the Host probe logged it in full. All now log only its type, except for errors of the Go runtime itself. The handlers of HTTP and gRPC did so already.
+- **Added:** `machinarchy_job_panics_total` has the jobs `agent-gateway`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `reconcile` and `resync`.
+- **Known limits:** these goroutines still have no guard: the list of detached targets in the poller, the renewal of leases, the watch for cancelled runs, the agent signing keys, the watch of the runtime configuration.
+- **Affects:** `internal/controlmanager/`, `internal/agentgateway/`, `internal/delivery/brokered/`, `internal/dispatch/`, `internal/platform/telemetry/panics.go`, `docs/operator/observability.md`. `Engine.dispatchBatch` is split and leaves the list of functions that are too complex.
+- **Checks:** the engine's new tests failed first; those of the gateway, the relay and the dispatchers were written with the fix and not run against the old code. Passed: `go test -race` of controlmanager, agentgateway, delivery, dispatch and telemetry; `make test-ha HA_ENGINES=database`; a security review of what is logged; `make lint`. Not run: `make test-ha` with NATS and RabbitMQ, e2e.
+
 ## 2026-12-25 — An unreachable database is 503 and a time limit 504, not 500 (147.6)
 
 - **Changed (API):** a database that cannot be reached answers 503 with code `database_unavailable` and `Retry-After: 5`; a request that reaches the time limit of the server or of the database answers 504 with code `timeout`. Both were 500 `internal`. The answer never quotes the database.

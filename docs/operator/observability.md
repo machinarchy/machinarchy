@@ -244,7 +244,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
-| `job_panics_total` | `job` | `agent-delivery`, `audit-anchor`, `facts-history`, `output-retention`, `session-prune`, `work-retention`. |
+| `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
