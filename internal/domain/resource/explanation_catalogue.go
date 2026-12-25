@@ -21,7 +21,9 @@ var errorExplanations = map[ErrorClass]Explanation{
 	ErrorClassConnectionTimedOut: {Summary: "The host did not answer in time.", Ran: RanNo,
 		Why: "The host is off, the address is wrong, or a firewall drops the connection.", Next: "Check the address and the firewall, then test it.", Command: checkHost},
 	ErrorClassConnectionFailed: {Summary: "The server could not connect to the host.", Ran: RanNo,
-		Why: "The name is not known in DNS, or the network broke before the sign-in.", Next: "Test the connection to see which it is.", Command: checkHost},
+		Why: "The network broke before the sign-in, or something other than SSH answers there.", Next: "Test the connection to see which it is.", Command: checkHost},
+	ErrorClassHostNameNotResolved: {Summary: "No machine has this name in DNS.", Ran: RanNo,
+		Why: "The address has a typing mistake, or the server uses another DNS.", Next: "Check the address, then test it.", Command: checkHost},
 	ErrorClassAuthenticationFailed: {Summary: "The host refused the sign-in.", Ran: RanNo,
 		Why: "The user name is wrong, or the host does not accept this key or password.", Next: "Check the user, and that the key is installed for it, then test it.", Command: checkHost},
 	ErrorClassHostKeyRejected: {Summary: "The host's SSH key is not the one you trust.", Ran: RanNo,
@@ -40,7 +42,7 @@ var errorExplanations = map[ErrorClass]Explanation{
 
 	// Outcomes any run can have.
 	ErrorClassCancelled: {Summary: "It was cancelled.", Ran: RanUnknown,
-		Why: "Someone cancelled the run. A command that had started was told to stop.", Next: lookFirst, Command: showOutput},
+		Why: "Someone cancelled the run. A command that had started was told to stop, so it may have run in part.", Next: lookFirst, Command: showOutput},
 	ErrorClassOutcomeUnknown: {Summary: "Nobody can say whether it ran.", Ran: RanUnknown,
 		Why: "The connection or the agent stopped before the result came back.", Next: lookFirst, Command: showOutput},
 	ErrorClassOperationDeadlineExceeded: {Summary: "The run's time was over before this host's turn.", Ran: RanNo,
@@ -315,3 +317,26 @@ var hostExplanations = map[string]Explanation{
 	"RootExecutorDenied": {Summary: "Tasks that need root cannot run on this host.",
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, and sign it in again.", Command: showHost},
 }
+
+type checkStepReason struct {
+	step   CheckStepName
+	reason string
+}
+
+// checkStepExplanations are the reasons that need other words at one step of a
+// Host check than in hostExplanations.
+var checkStepExplanations = map[checkStepReason]Explanation{
+	{CheckStepAddress, "ConnectionTimedOut"}: dnsFailed,
+	{CheckStepAddress, "ConnectionFailed"}:   dnsFailed,
+	{CheckStepHostKey, "ConnectionTimedOut"}: {Summary: "The port is open, but no SSH key came in time.",
+		Why: "The SSH server is overloaded, or something other than SSH answers there.", Next: "Check that SSH uses this port, then test it.", Command: checkHost},
+	{CheckStepHostKey, "ConnectionFailed"}: {Summary: "The port is open, but SSH did not start.",
+		Why: "Something other than SSH answers there, or the SSH server closed the connection.", Next: "Check that SSH uses this port, then test it.", Command: checkHost},
+	{CheckStepLogin, "ConnectionTimedOut"}: {Summary: "The host's key is right, but the sign-in took too long.",
+		Why: "The host is busy, or waits for another server that knows its users.", Next: "Look at the SSH server's log on the host, then test it.", Command: checkHost},
+	{CheckStepLogin, "ConnectionFailed"}: {Summary: "The host's key is right, but the connection broke during the sign-in.",
+		Why: "The SSH server closed it, for example because it limits who may sign in.", Next: "Look at the SSH server's log on the host, then test it.", Command: checkHost},
+}
+
+var dnsFailed = Explanation{Summary: "The server could not look up the host's name.",
+	Why: "Its DNS did not answer, or answered with an error.", Next: "Ask whoever runs the server to check its DNS, then test it.", Command: checkHost}

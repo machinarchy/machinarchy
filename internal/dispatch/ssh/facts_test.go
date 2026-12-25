@@ -125,6 +125,7 @@ func TestFactsCollectionFailures(t *testing.T) {
 		"caller input":    {input: `{"argv":["id"]}`, class: resource.ErrorClassInvalidInput, notSent: true},
 		"bad checksum":    {executor: scriptedExecutor{ensureErr: resource.ErrExecutorChecksumMismatch}, class: resource.ErrorClassExecutorChecksumMismatch, notSent: true},
 		"unreachable":     {executor: scriptedExecutor{ensureErr: resource.ErrSSHRefused}, class: resource.ErrorClassConnectionRefused, notSent: true},
+		"unknown name":    {executor: scriptedExecutor{ensureErr: resource.ErrSSHNameNotResolved}, class: resource.ErrorClassHostNameNotResolved, notSent: true},
 		"no reply":        {executor: scriptedExecutor{execErr: resource.ErrExecutorNoReply}, class: "executor_no_reply"},
 		"authentication":  {executor: scriptedExecutor{execErr: resource.ErrSSHAuth}, class: resource.ErrorClassAuthenticationFailed},
 		"refused request": {executor: scriptedExecutor{reply: agentv1.ExecReply{Refusal: &agentv1.ExecRefusal{Code: "replay"}}}, class: "executor_replay"},

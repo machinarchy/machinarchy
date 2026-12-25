@@ -18,7 +18,7 @@ func (a answerChecker) ReconcileHost(context.Context, *resource.Host) (resource.
 	}
 	return resource.HostObservation{Conditions: []resource.Condition{
 		{Type: "Ready", Status: status, Reason: a.reason}, {Type: "Reachable", Status: resource.ConditionTrue, Reason: "Reachable"},
-	}}, nil
+	}, Steps: resource.CheckSteps(resource.CheckStepHostKey, a.reason, true)}, nil
 }
 
 func TestCheckHostAPI(t *testing.T) {
@@ -46,6 +46,10 @@ func TestCheckHostAPI(t *testing.T) {
 	}
 	if said, ok := got.body["explanation"].(map[string]any); !ok || said["summary"] == "" || said["next"] == "" {
 		t.Fatalf("a host that is not ready has no explanation: %s", got.raw)
+	}
+	if steps, ok := got.body["steps"].([]any); !ok || len(steps) != 5 || steps[2].(map[string]any)["state"] != "failed" ||
+		steps[2].(map[string]any)["explanation"] == nil || steps[3].(map[string]any)["state"] != "notChecked" {
+		t.Fatalf("steps = %s", got.raw)
 	}
 	f = newAPIWithChecker(t, answerChecker{reason: "SSHVerified"})
 	id = string(f.hosts[0].Metadata.ID)

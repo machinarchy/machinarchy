@@ -71,7 +71,7 @@ func dialTrusted(ctx context.Context, params DialParams, addr string, auth []ssh
 			return dialOnce(ctx, params, addr, auth, slices.Concat(families...))
 		})
 		if first != nil && isNoCommonAlgorithm(err) {
-			return nil, nil, first // the server has no other key
+			return nil, nil, atStage(StageHostKey, first) // the server has no other key
 		}
 		var untrusted *domain.ErrHostKeyUnknown
 		if !errors.As(err, &untrusted) {
@@ -81,7 +81,7 @@ func dialTrusted(ctx context.Context, params DialParams, addr string, auth []ssh
 			first = untrusted
 		}
 		if families = familiesAfter(families, untrusted.Algorithm, params); len(families) == 0 {
-			return nil, nil, first
+			return nil, nil, atStage(StageHostKey, first)
 		}
 	}
 }

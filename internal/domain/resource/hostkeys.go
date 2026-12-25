@@ -149,4 +149,7 @@ type HostObservation struct {
 	// TrustHostKeys, when set, asks the controller to pin these fingerprints
 	// (TOFU) before anything authenticates; the Host is then verified again.
 	TrustHostKeys []string
+	// Steps says how far the check of an SSH Host came. It is for the caller
+	// that asked and is never stored; an agent Host has none.
+	Steps []CheckStep
 }

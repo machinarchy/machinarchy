@@ -117,7 +117,7 @@ func ScanHostKeys(ctx context.Context, params DialParams) ([]ssh.PublicKey, erro
 		}
 	}
 	if !offered {
-		return nil, errors.New("the server offered no supported host key algorithm")
+		return nil, atStage(StageHostKey, errors.New("the server offered no supported host key algorithm"))
 	}
 	return keys, nil
 }
@@ -136,7 +136,7 @@ func scanGroup(ctx context.Context, params DialParams, algorithms []string) (ssh
 			return key, err
 		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, atStage(StageOf(err), ctxErr)
 		}
 		// A policy denial or a refused connection does not change on retry.
 		if errors.Is(err, domain.ErrTargetNotAllowed) || errors.Is(err, domain.ErrConnectionRefused) || attempt >= len(scanRetryDelays) {
@@ -146,7 +146,7 @@ func scanGroup(ctx context.Context, params DialParams, algorithms []string) (ssh
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, ctx.Err()
+			return nil, atStage(StageOf(err), ctx.Err())
 		case <-timer.C:
 		}
 	}
@@ -160,7 +160,7 @@ func scanOne(ctx context.Context, params DialParams, algorithms []string) (ssh.P
 	}
 	netConn, err := dialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, classifyNetworkError(ctx, err)
+		return nil, atStage(dialStage(err), classifyNetworkError(ctx, err))
 	}
 	stop := context.AfterFunc(ctx, func() { _ = netConn.Close() })
 	defer func() {
@@ -173,7 +173,7 @@ func scanOne(ctx context.Context, params DialParams, algorithms []string) (ssh.P
 		deadline = ctxDeadline
 	}
 	if err := netConn.SetDeadline(deadline); err != nil {
-		return nil, fmt.Errorf("set SSH scan deadline: %w", err)
+		return nil, atStage(StageHostKey, fmt.Errorf("set SSH scan deadline: %w", err))
 	}
 	var captured ssh.PublicKey
 	config := &ssh.ClientConfig{
@@ -193,9 +193,9 @@ func scanOne(ctx context.Context, params DialParams, algorithms []string) (ssh.P
 		return captured, nil
 	}
 	if err == nil {
-		return nil, errors.New("handshake completed without a host key")
+		err = errors.New("handshake completed without a host key")
 	}
-	return nil, err
+	return nil, atStage(StageHostKey, err)
 }
 
 func isNoCommonAlgorithm(err error) bool {

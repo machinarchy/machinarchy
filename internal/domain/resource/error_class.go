@@ -30,7 +30,10 @@ const (
 	ErrorClassConnectionFailed     ErrorClass = "connection_failed"
 	// ErrorClassConnectionTimedOut: the Host did not answer in time before
 	// anything was sent. A timeout during the launch is remote_execution_failed.
-	ErrorClassConnectionTimedOut    ErrorClass = "connection_timed_out"
+	ErrorClassConnectionTimedOut ErrorClass = "connection_timed_out"
+	// ErrorClassHostNameNotResolved: DNS does not know the Host's name, so
+	// nothing was sent. A detached launch reports it under this name too.
+	ErrorClassHostNameNotResolved   ErrorClass = "host_name_not_resolved"
 	ErrorClassRemoteExecutionFailed ErrorClass = "remote_execution_failed"
 
 	// The executor on an SSH Host.

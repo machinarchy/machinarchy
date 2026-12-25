@@ -35,7 +35,7 @@ func TestExecutorCondition(t *testing.T) {
 		"platform":       {record(resource.ExecutorPlatformUnsupported, 1), resource.ConditionFalse, "ExecutorPlatformUnsupported"},
 	} {
 		reconciler := &AccessChecker{executors: executorRecords{tc.record}}
-		condition, ok := reconciler.executorCondition(context.Background(), host)
+		condition, _, ok := reconciler.executorCondition(context.Background(), host)
 		if ok != (tc.reason != "") || (ok && (condition.Status != tc.status || condition.Reason != tc.reason || condition.Message == "")) {
 			t.Errorf("%s: %+v %v", name, condition, ok)
 		}

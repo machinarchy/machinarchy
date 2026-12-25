@@ -139,25 +139,25 @@ func (r *AccessChecker) ReconcileHost(ctx context.Context, host *resource.Host) 
 		if policy == resource.HostKeyPolicyPinned || !canScan {
 			conditions[0].Reason, conditions[0].Message = "HostKeyNotTrusted", "no trusted host key; set spec.accessTarget.trust"
 			conditions[1].Status, conditions[1].Reason = resource.ConditionUnknown, "HostKeyNotTrusted"
-			return observation(phase, conditions, nil), nil
+			return stoppedAt(resource.CheckSteps(resource.CheckStepHostKey, "HostKeyNotTrusted", false), phase, conditions, nil), nil
 		}
 		keys, scanned, err := r.scan(ctx, scanner, host)
 		if err != nil {
 			conditions[0].Reason, conditions[1].Reason = failureReason(err), failureReason(err)
 			conditions[0].Message = failureMessage(err)
-			return observation(phase, conditions, nil), nil
+			return stoppedAt(failedSteps(err, conditions[0].Reason), phase, conditions, nil), nil
 		}
 		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "Reachable"
 		if policy == resource.HostKeyPolicyTOFU {
 			conditions[0].Reason, conditions[0].Message = "HostKeyTrusting", "pinning the host keys seen on first contact"
-			result := observation(phase, conditions, scanned)
+			result := stoppedAt(scannedSteps("HostKeyTrusting", keys, scanned == nil), phase, conditions, scanned)
 			result.TrustHostKeys = fingerprints(keys)
 			return result, nil
 		}
 		conditions[0].Reason = "HostKeyPendingApproval"
 		conditions[0].Message = "an owner must approve the host keys: machinarchy hosts trust " + host.Metadata.Name +
 			" (" + strings.Join(fingerprints(keys), ", ") + ")"
-		return observation(phase, conditions, scanned), nil
+		return stoppedAt(scannedSteps("HostKeyPendingApproval", keys, scanned == nil), phase, conditions, scanned), nil
 	}
 	if err := r.connector.Verify(ctx, host, revision); err != nil {
 		conditions[0].Reason = failureReason(err)
@@ -174,20 +174,22 @@ func (r *AccessChecker) ReconcileHost(ctx context.Context, host *resource.Host) 
 				} else {
 					conditions[0].Reason, conditions[0].Message = "HostKeyNotTrusted", "the host certificate is not signed by a trusted authority"
 				}
-				return observation(phase, conditions, scanned), nil
+				return stoppedAt(scannedSteps(conditions[0].Reason, keys, false), phase, conditions, scanned), nil
 			}
 		}
-		return observation(phase, conditions, nil), nil
+		return stoppedAt(failedSteps(err, conditions[0].Reason), phase, conditions, nil), nil
 	}
 	conditions[0].Status, conditions[0].Reason = resource.ConditionTrue, "SSHVerified"
 	conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "Reachable"
-	if condition, ok := r.executorCondition(ctx, host); ok {
+	steps := resource.CheckSteps("", "", true)
+	if condition, at, ok := r.executorCondition(ctx, host); ok {
 		conditions = append(conditions, condition)
+		steps = withExecutor(steps, condition, at)
 	}
 	if condition, ok := r.rootExecutorCondition(ctx, host); ok {
 		conditions = append(conditions, condition)
 	}
-	return observation(phase, conditions, nil), nil
+	return stoppedAt(steps, phase, conditions, nil), nil
 }
 
 // rootExecutorCondition says what the last privileged task found on the Host.
@@ -220,15 +222,15 @@ func (r *AccessChecker) rootExecutorCondition(ctx context.Context, host *resourc
 
 // executorCondition says whether the Host holds the executor, or why it
 // cannot (ADR-075 §6). A Host no task has run on, or whose spec changed
-// since, has none. It reads the store only.
-func (r *AccessChecker) executorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
+// since, has none. It reads the store only; the time is that of the run.
+func (r *AccessChecker) executorCondition(ctx context.Context, host *resource.Host) (resource.Condition, time.Time, bool) {
 	condition := resource.Condition{Type: "Executor", Status: resource.ConditionFalse}
 	if r.executors == nil {
-		return condition, false
+		return condition, time.Time{}, false
 	}
 	record, err := r.executors.GetHostExecutor(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
 	if err != nil || record.HostGeneration != host.Metadata.Generation {
-		return condition, false
+		return condition, time.Time{}, false
 	}
 	switch record.State {
 	case resource.ExecutorInstalled:
@@ -248,9 +250,9 @@ func (r *AccessChecker) executorCondition(ctx context.Context, host *resource.Ho
 		condition.Reason = "ExecutorProtocolUnsupported"
 		condition.Message = fmt.Sprintf("executor %s speaks protocol %d, which this controller does not support", record.Version, record.Protocol)
 	default:
-		return condition, false
+		return condition, time.Time{}, false
 	}
-	return condition, true
+	return condition, record.CheckedAt, true
 }
 
 // reconcileAgentHost: a Host reached through its agent is Ready while the
@@ -307,6 +309,13 @@ func (r *AccessChecker) scan(ctx context.Context, scanner HostKeyScanner, host *
 
 func observation(phase resource.HostPhase, conditions []resource.Condition, keys []resource.ObservedHostKey) resource.HostObservation {
 	return resource.HostObservation{Phase: phase, Conditions: conditions, ObservedHostKeys: keys}
+}
+
+// stoppedAt is an observation that says how far the check came.
+func stoppedAt(steps []resource.CheckStep, phase resource.HostPhase, conditions []resource.Condition, keys []resource.ObservedHostKey) resource.HostObservation {
+	result := observation(phase, conditions, keys)
+	result.Steps = steps
+	return result
 }
 
 func fingerprints(keys []resource.ObservedHostKey) []string {

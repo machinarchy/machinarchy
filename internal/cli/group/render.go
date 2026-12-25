@@ -460,6 +460,8 @@ func describe(c Class, g View, timeout string) string {
 			return "could not connect (unreachable)"
 		case "connection_failed":
 			return "could not connect"
+		case "host_name_not_resolved":
+			return "could not connect (host_name_not_resolved)"
 		default:
 			if exit != "" {
 				return "failed (" + class + "), " + exit

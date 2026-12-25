@@ -140,7 +140,10 @@ With no key yet, both start with **New key**. Other people see that an owner can
 make one.
 
 **Add and test connection** adds the Host, then checks it the way
-`machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
+`machinarchy hosts check` does and shows the reason, such as `SSHVerified`, and
+each step: address, port, host key, sign-in and executor. It stops at the first
+step that fails. The executor is not tested, since that needs a command: the page
+shows what the last run found and when.
 The check sends no command and trusts no key. A Host whose key is not yet
 approved stays unready until an owner [checks its key](#check-a-host-key). The
 Host stays added when the test fails; **Test again** repeats only the test.
@@ -192,7 +195,8 @@ Host, a recent run (by task or ID) or a page by name. A page your role may not o
 "Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, its environment, label chips, tiles
 for system, kernel, CPU, memory, disk and address, and its conditions. While the
 machine's details are not known, the page shows the command that reads them.
-**Check now** tests the connection again.
+**Check now** tests the connection again and shows the same steps, with what to
+do at the one that failed.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.

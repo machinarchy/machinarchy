@@ -2,6 +2,35 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — `hosts check` shows each step (107.4)
+
+- **Added:** the answer of `POST /managed/hosts/{id}/check` has `steps`: `address`, `port`, `hostKey`, `login` and `executor`, each `ok`, `failed` or `notChecked`. The first failure stops the check and has the explanation with the next step. `hosts check NAME` prints them; the connection test of **Add host** and **Check now** on a Host's page show them. Agent hosts have none.
+- **Promise kept:** the check still sends no command and trusts nothing. The executor cannot be tested without a command, so its step shows what the last run found (`lastKnownAt`), or `notChecked`; it does not change `ready`.
+- **Reveals nothing new:** a step has no address, fingerprint or error text. A target that policy forbids fails at `port` with `address` left `notChecked`, so the answer does not tell whether the name exists.
+- **Changed:** the check's explanation is about the step: a name that DNS does not know, a port that is open but silent, and a sign-in that timed out now read differently. Reason names are the same.
+- **Known limits:** before a key is trusted, a key scan up to 10 minutes old is used again; its steps show that time. The conditions stored on a Host keep the general explanation. `hosts check` of several hosts still prints one line per host.
+- **Affects:** `internal/hostaccess/`, `pkg/sshclient/`, `internal/service/managed_hosts_check.go`, `internal/domain/resource/`, the API document, the CLI, `web/src/components/CheckSteps.tsx`, the runbook and user guides.
+- **Checks:** `pkg/sshclient`, `internal/hostaccess/...`, `internal/service`, `internal/domain/resource`, `internal/controlmanager/...` and `internal/dispatch/...` passed with the race detector, with each step's failure made on a local test SSH server and tests that no step names an address, a fingerprint or a server's error text. `internal/cli/...`, `internal/transport/http/...`, `internal/bootstrap/...`, `docs`, `make api-compat` and golangci-lint on the changed packages passed. All 349 web tests passed; an earlier run on an overloaded machine had 28 failures, none of which came back. The Host page and the Add host dialog were seen in a browser with a mock API, at 1280 and 390 px in both themes. The whole Go suite and PostgreSQL were not run; no query changed.
+
+## 2026-12-25 — A cancel no longer hides a result (107.3b)
+
+- **Fixed:** in an attached run, a command that ended before the cancel reached it keeps its state, exit code and output; before, the host was `Cancelled` with nothing. The run itself still ends `Cancelled`. This also holds when the cancel comes between the exit status and the end of the SSH call.
+- **Changed:** when a run with `--retry` is cancelled while it waits for its next try, a host whose last try ended is `Failed` with that exit code, not `Cancelled`. So `--retry-failed` picks it without `--include-cancelled`.
+- **Changed:** the explanation of `cancelled` says that the command may have run in part.
+- **Known limit:** output that is still on its way when the cancel arrives is lost. The executor's reply is then cut and does not parse, so such a host is `Cancelled`, never shown with half of its output.
+- **Affects:** `internal/dispatch/ssh/attached.go`, `pkg/sshclient/client.go`, the explanation catalogue, `docs/operator/execution.md`, the runbook.
+- **Checks:** `internal/dispatch/...`, `internal/hostaccess/...`, `internal/controlmanager/...` and `pkg/sshclient` passed with the race detector; the new tests fail on the code before the fix. `internal/domain/...`, `internal/service`, `internal/transport/http/...`, `internal/cli/...` and `docs` passed, and golangci-lint on the changed packages. The whole suite and PostgreSQL were not run; no query changed.
+
+## 2026-12-25 — A run names a host name that DNS does not know (107.1b)
+
+- **Added:** the error class `host_name_not_resolved`, for command runs (attached and detached), facts, privileged tasks and `hosts prepare`. It was `connection_failed`, or `launch_connection_failed` on a detached run. The text is the one of the Host reason `HostNameNotResolved`; `connection_failed` no longer mentions DNS.
+- **Fixed:** `--retry` tries such a host again. When the name disappears after the first connection of a run, a detached launch and a privileged task now say that nothing was sent; before, the outcome was unknown.
+- **Decision:** a detached run uses the same name, without a `launch_` twin, so scripts match one name.
+- **Known limit:** only "no such name" counts. A DNS server that fails or does not answer is still `connection_failed` or `connection_timed_out`.
+- **Test:** one table holds every error of reaching a host with the answer of all five switches (class, not sent, not launched, retried, recheck). It fails when `host_access.go` gets an error that the table does not have.
+- **Affects:** `internal/dispatch/ssh/`, `internal/domain/resource/`, `internal/cli/group/render.go`, `docs/api/swagger.*`, the runbook, the upgrade notes.
+- **Checks:** `internal/dispatch/...` and `internal/hostaccess/...` passed with the race detector; `internal/domain/...`, `internal/cli/...`, `internal/transport/...` and `docs` passed; `make api-docs`, `make api-compat` (no change that breaks clients of 0.56.0) and golangci-lint on the changed packages passed. The whole suite and PostgreSQL were not run; no query changed.
+
 ## 2026-12-25 — A plan starts with one line that sums it up (139.4)
 
 - **Added:** the plan page and `machinarchy assignments plan` start with the same line, for example "3 to change · 12 already right · 1 failed · 2 not checked, on 5 hosts. No result from 1 host." It counts items. Only an item that was observed as compliant counts as right; a conflict, a skipped item and an unknown outcome are "not checked". A host without a result has no items to count, so it is named at the end.

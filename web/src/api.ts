@@ -111,6 +111,16 @@ export interface NewKeyProfile {
   generateKey: true;
 }
 
+/** One step of a host check, in the order they happen. */
+export interface CheckStep {
+  name: string;
+  state: "ok" | "failed" | "notChecked";
+  reason?: string;
+  /** Set when the server did not look now. */
+  lastKnownAt?: string;
+  explanation?: Explanation;
+}
+
 export interface HostCheck {
   hostId: string;
   ready: boolean;
@@ -118,6 +128,8 @@ export interface HostCheck {
   reason: string;
   message?: string;
   explanation?: Explanation;
+  /** None for an agent host, nor from an older server. */
+  steps?: CheckStep[];
 }
 
 export interface NewHost {

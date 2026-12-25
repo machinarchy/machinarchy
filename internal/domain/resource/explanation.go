@@ -49,6 +49,16 @@ func ExplainHostReason(reason, host string) *Explanation {
 	return explanation.fill(host, "")
 }
 
+// ExplainCheckStep explains why a step of a Host check failed. The same reason
+// can mean something else at another step: a timeout after the port answered is
+// no firewall.
+func ExplainCheckStep(step CheckStepName, reason, host string) *Explanation {
+	if explanation, ok := checkStepExplanations[checkStepReason{step, reason}]; ok {
+		return explanation.fill(host, "")
+	}
+	return ExplainHostReason(reason, host)
+}
+
 // fill puts the names into the command, quoted for a shell.
 func (e Explanation) fill(host string, run ID) *Explanation {
 	short := string(run)

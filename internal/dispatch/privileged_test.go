@@ -115,6 +115,7 @@ func TestPrivilegedTaskOverSSH(t *testing.T) {
 		"no reply":      {err: executor.ErrNoReply, state: resource.TargetInterrupted, class: "outcome_unknown"},
 		"lost link":     {err: hostaccess.ErrConnection, state: resource.TargetInterrupted, class: "outcome_unknown"},
 		"auth":          {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
+		"unknown name":  {err: hostaccess.ErrNameUnknown, state: failed, class: "host_name_not_resolved"},
 		"input":         {input: `{"path":"/etc/shadow"}`, state: failed, class: "invalid_input", sends: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
