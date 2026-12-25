@@ -3,6 +3,7 @@
 **Status:** Accepted as the working design baseline when Phase 10 was authorized
 **Date:** 2026-11-11
 **Amended by:** [ADR-099](ADR-099-production-requires-ssh-allowed-cidrs.md) (2026-12-11): production requires `MACHINARCHY_SSH_ALLOWED_CIDRS`; egress is a deploy-time setting
+**Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (proposed 2026-12-25, not in force): step-up is a fresh code for a short list of actions; no second person for unrestricted execution
 
 ## Context
 

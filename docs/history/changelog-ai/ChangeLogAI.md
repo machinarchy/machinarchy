@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — ADR-123 is proposed: a second factor for owners and fresh codes
+
+- **Proposed (104.1), not decided and not built:** time-based codes for owners with recovery codes; a fresh code in the request before execution or the SSH network rules are widened, somebody becomes an owner, or another owner's second factor is removed; the only owner of a server may confirm their own held change, and that of an operator they just added, recorded as "confirmed" and not as "approved".
+- **For the owner:** seven questions at the end of the ADR, each with a recommendation.
+- **Affects:** ADR-123 (new), "Amended by" lines in ADR-041, ADR-066 and ADR-122, the ADR index.
+- **Checks:** `go test ./docs/...` passed. No code changed.
+
 ## 2026-12-25 — ADR-122 is accepted: accounts one person set up count as one for a week
 
 - **Decided (owner, 148.5):** ADR-122 is accepted as proposed. For an approval, accounts that one person added or raised in the last 7 days count as one person, in all four places that decide an approval. The known cost: on a server with one owner, nobody can approve the changes of an operator added this week.
