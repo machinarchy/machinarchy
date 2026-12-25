@@ -192,7 +192,7 @@ set +a
 MACHINARCHY_LISTEN_ADDR=:8081 go run ./cmd/controlmanager
 ```
 
-In separate containers or pods both can use port 8080.
+If `.env` sets `MACHINARCHY_METRICS_LISTEN_ADDR`, give that another port too. In separate containers or pods both can use the same ports.
 
 ## 6. Run tests
 

@@ -237,6 +237,7 @@ var contractTests = []struct {
 	{"a deleted plan is not applied", testApplyOfADeletedPlan},
 	{"old work is found by an index", testWorkRetentionPlans},
 	{"audit records intents and outcomes", testAuditScope},
+	{"a password hash is renewed", testRenewPasswordHash},
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
 	{"member removal", testMemberRemoval},
@@ -279,6 +280,9 @@ var contractTests = []struct {
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
+	{"agents and tokens are listed in pages", testAgentAndTokenPages},
+	{"ended tokens are deleted", testEndedTokensAreDeleted},
+	{"the agent list names the host", testAgentListNamesTheHost},
 	{"agent upgrade", testAgentUpgrade},
 	{"host groups", testHostGroups},
 	{"host relationships", testHostRelationships},
@@ -291,6 +295,9 @@ var contractTests = []struct {
 	{"a relationship is removed beside the deletion of its Host", testRelationshipBesideHostDeletion},
 	{"facts arrive beside the deletion of their Host", testFactsBesideHostDeletion},
 	{"a deadlock is tried again", testDeadlockIsRetried},
+	{"two pauses at once keep the limit", testTwoPausesKeepTheLimit},
+	{"two environment roles at once are audited in order", testTwoEnvironmentRolesAreAuditedInOrder},
+	{"a catalog is not stored after its assignment changed", testACatalogIsNotStoredAfterItsAssignmentChanged},
 	{"configurations", testConfigurations},
 	{"config assignments", testConfigAssignments},
 	{"config reconciliation history", testConfigReconciliations},
@@ -567,7 +574,7 @@ func testAPITokens(t *testing.T, f *fixture) {
 	}
 
 	// Use is recorded once, then at most once a minute.
-	used, err := f.stores.Access.ListAPITokens(ctx, bob.ID, 1)
+	used, _, err := f.stores.Access.ListAPITokens(ctx, bob.ID, 1, "", 0)
 	if err != nil || len(used) == 0 {
 		t.Fatalf("ListAPITokens() = %v, %v", used, err)
 	}
@@ -583,7 +590,7 @@ func testAPITokens(t *testing.T, f *fixture) {
 	if _, err := f.stores.Access.ResolveAPIToken(ctx, active.TokenHash); err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := f.stores.Access.ListAPITokens(ctx, bob.ID, 1); len(again) == 0 || again[len(again)-1].LastUsedAt == nil {
+	if again, _, _ := f.stores.Access.ListAPITokens(ctx, bob.ID, 1, "", 0); len(again) == 0 || again[len(again)-1].LastUsedAt == nil {
 		t.Fatalf("tokens after second use = %+v", again)
 	} else {
 		for _, token := range again {
@@ -625,7 +632,7 @@ func testAPITokens(t *testing.T, f *fixture) {
 		t.Errorf("malformed hash error = %v, want ErrAPITokenNotFound", err)
 	}
 
-	if tokens, err := f.stores.Access.ListAPITokens(ctx, bob.ID, 1); err != nil || len(tokens) != storedTokens {
+	if tokens, _, err := f.stores.Access.ListAPITokens(ctx, bob.ID, 1, "", 0); err != nil || len(tokens) != storedTokens {
 		t.Errorf("bob's tokens = %d, %v; want %d", len(tokens), err, storedTokens)
 	}
 	if err := f.stores.Access.RevokeAPIToken(ctx, active.ID, bob.ID+1000, 1); !errors.Is(err, domain.ErrAPITokenNotFound) {
@@ -1009,7 +1016,7 @@ func testAgents(t *testing.T, f *fixture) {
 	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 8), "req-x", withToken(secret, "web-01")); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a used token enrolled another agent: %v", err)
 	}
-	tokens, err := f.stores.Agents.ListEnrollmentTokens(ctx)
+	tokens, _, err := f.stores.Agents.ListEnrollmentTokens(ctx, "", 0)
 	if err != nil || len(tokens) != 1 || tokens[0].ID != token.ID || tokens[0].UsedAt == nil || tokens[0].UsedByAgent != "agent-1" {
 		t.Fatalf("tokens after use = %+v, %v", tokens, err)
 	}
@@ -1091,7 +1098,7 @@ func testAgents(t *testing.T, f *fixture) {
 	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-3", 7), "req-2", withToken(fresh, "web-01")); !errors.Is(err, resource.ErrAgentRevoked) {
 		t.Fatalf("re-registering a revoked key = %v, want ErrAgentRevoked", err)
 	}
-	list, err := f.stores.Agents.ListAgents(ctx)
+	list, _, err := f.stores.Agents.ListAgents(ctx, "", 0)
 	if err != nil || len(list) != 3 || list[0].RevokedAt == nil || list[0].Connected(later) {
 		t.Fatalf("ListAgents = %+v, %v", list, err)
 	}

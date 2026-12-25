@@ -45,12 +45,12 @@ func RunAPI(ctx context.Context, cfg bootconfig.Config) error {
 // RunControlManager initializes the standalone Control Manager and its
 // operations-only health server.
 func RunControlManager(ctx context.Context, cfg bootconfig.Config) error {
-	return runWithOpener(ctx, cfg, controlManagerServiceName, OpenControlManager, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
+	return runWithOpener(ctx, cfg, controlManagerServiceName, OpenControlManager, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) { //nolint:contextcheck // construction only; the workers get their context at Start
 		engine, err := runtime.NewControlManager()
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager: %w", err)
 		}
-		server, err := runtime.NewControlManagerOperationsServer(engine)
+		server, err := runtime.NewControlManagerOperationsServer(engine, cfg)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager operations server: %w", err)
 		}
@@ -172,6 +172,8 @@ func (workers combinedWorkers) Start(ctx context.Context) error {
 			if err != nil && firstErr == nil {
 				firstErr = err
 				cancel()
+			} else if stillRunning(err) {
+				firstErr = errors.Join(firstErr, err)
 			}
 		case <-done:
 			cancel()
@@ -352,6 +354,9 @@ func unexpectedComponentStop(name string, err error) error {
 	if errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("%s stopped unexpectedly", name)
 	}
+	if stillRunning(err) {
+		err = fmt.Errorf("%w: %w", errComponentsStillRunning, err)
+	}
 	return fmt.Errorf("%s stopped unexpectedly: %w", name, err)
 }
 
@@ -370,6 +375,9 @@ func waitForServer(ctx context.Context, errorsCh <-chan error) error {
 func waitForWorker(ctx context.Context, errorsCh <-chan error) error {
 	select {
 	case err := <-errorsCh:
+		if stillRunning(err) {
+			return fmt.Errorf("%w: %w", errComponentsStillRunning, err)
+		}
 		if err != nil {
 			return fmt.Errorf("stop background worker: %w", err)
 		}

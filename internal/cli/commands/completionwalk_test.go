@@ -64,7 +64,7 @@ var nothingFor = map[string]string{
 	"runtime-config allow": invented, "schedules create": invented, "secret create": invented, "templates create": invented,
 	"tokens create": invented, "workflows create": invented,
 	"assignments plans": asksMore, "assignments rollout": asksMore, "compliance packs": asksMore, "compliance report": asksMore,
-	"hosts drift": asksMore, "hosts packages": asksMore, "hosts prepare": asksMore, "hosts relationships delete": asksMore,
+	"hosts agent-tokens": asksMore, "hosts drift": asksMore, "hosts packages": asksMore, "hosts prepare": asksMore, "hosts relationships delete": asksMore,
 	"members": asksMore, "policies": asksMore, "secret": asksMore, "templates": asksMore, "tokens revoke": asksMore, "workflows": asksMore,
 }
 

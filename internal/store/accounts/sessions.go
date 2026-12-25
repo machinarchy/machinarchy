@@ -13,6 +13,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 var (
@@ -73,17 +74,10 @@ func (s *Store) PruneSessions(ctx context.Context, cutoff time.Time, limit int) 
 		return 0, fmt.Errorf("%w: prune limit must be positive", domain.ErrInvalidInput)
 	}
 	ns := cutoff.UnixNano()
-	result, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM user_sessions WHERE id IN (
+	n, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "prune sessions", `DELETE FROM user_sessions WHERE id IN (
 		SELECT id FROM user_sessions
-		WHERE expires_at_ns < ? OR (revoked_at_ns > 0 AND revoked_at_ns < ?) LIMIT ?)`), ns, ns, limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune sessions: %w", err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count pruned sessions: %w", err)
-	}
-	return int(n), nil
+		WHERE expires_at_ns < ? OR (revoked_at_ns > 0 AND revoked_at_ns < ?) LIMIT ?)`, ns, ns, limit)
+	return int(n), err
 }
 
 // GetSessionRole implements domain.SessionStore: one query per request, the
@@ -191,6 +185,19 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int, reason strin
 		return 0, fmt.Errorf("commit sessions revoke: %w", err)
 	}
 	return revoked, nil
+}
+
+// RenewPasswordHash implements domain.UserStore. The old hash is part of the
+// condition, so a password changed since the sign-in began is never undone.
+func (s *Store) RenewPasswordHash(ctx context.Context, userID int, oldHash, newHash string) error {
+	if userID <= 0 || oldHash == "" || newHash == "" {
+		return fmt.Errorf("%w: user and password hashes are required", domain.ErrInvalidInput)
+	}
+	if _, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`),
+		newHash, userID, oldHash); err != nil {
+		return fmt.Errorf("renew password hash: %w", err)
+	}
+	return nil
 }
 
 // ChangePassword implements domain.SessionStore.

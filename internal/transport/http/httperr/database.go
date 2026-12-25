@@ -42,10 +42,15 @@ func databaseUnavailable(c echo.Context, err error) bool {
 	return broken && (method == http.MethodGet || method == http.MethodHead)
 }
 
-// databaseTimeout reports whether the database ended a statement at its own
-// time limit, which is shorter than that of the request.
+// databaseTimeout reports whether the database ended a statement, a wait for a
+// lock or a transaction in which nothing happened at its own time limit. The
+// first two are shorter than that of the request. The transaction is undone.
 func databaseTimeout(err error) bool {
-	return sqlState(err) == "57014" || sqliteCode(err) == sqliteBusy
+	switch sqlState(err) {
+	case "57014", "55P03", "25P03":
+		return true
+	}
+	return sqliteCode(err) == sqliteBusy
 }
 
 // Primary result codes of SQLite.

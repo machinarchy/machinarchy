@@ -107,11 +107,16 @@ func (s *Store) MemberEnvironmentRoles(ctx context.Context, workspaceID domain.W
 }
 
 // memberEnvironmentContext checks that the member and the environment belong to
-// the workspace and returns the environment's name for the audit event.
+// the workspace and returns the environment's name for the audit event. It locks
+// the membership, so that the role read next is still the earlier one when the
+// event is written.
 func (s *Store) memberEnvironmentContext(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, userID, environmentID int) (string, error) {
+	query := `SELECT 1 FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?`
+	if s.dialect == sqldialect.PostgreSQL {
+		query += ` FOR NO KEY UPDATE`
+	}
 	var one int
-	err := tx.QueryRowContext(ctx, s.bind(`SELECT 1 FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?`),
-		workspaceID, userID).Scan(&one)
+	err := tx.QueryRowContext(ctx, s.bind(query), workspaceID, userID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", domain.ErrUserNotFound
 	}

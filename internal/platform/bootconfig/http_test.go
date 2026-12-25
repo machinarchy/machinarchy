@@ -127,5 +127,8 @@ func TestStatementTimeoutStaysBelowTheRequestDeadline(t *testing.T) {
 		if got := (HTTPConfig{RequestTimeout: c.request}).StatementTimeout(); got != c.want {
 			t.Errorf("request deadline %s: statement timeout %s, want %s", c.request, got, c.want)
 		}
+		if got := (HTTPConfig{RequestTimeout: c.request}).LockTimeout(); got != c.want/2 {
+			t.Errorf("request deadline %s: lock timeout %s, want %s", c.request, got, c.want/2)
+		}
 	}
 }

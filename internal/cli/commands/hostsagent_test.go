@@ -307,6 +307,24 @@ func TestHostsRevokeAgentFindsTheAgentByHostName(t *testing.T) {
 	}
 }
 
+// The server says which agent serves a host: used tokens are deleted after a
+// while, and an agent that another one replaced is not the host's any more.
+func TestHostsRevokeAgentAsksWhichAgentServesTheHost(t *testing.T) {
+	const exp = `"expiresAt":"2099-01-01T00:00:00Z"`
+	replaced := `[{"id":"t1","hostId":"h7","usedByAgent":"agent-old",` + exp + `},{"id":"t2","hostId":"h7","usedByAgent":"agent-new",` + exp + `}]`
+	for name, tokens := range map[string]string{"token deleted": `[]`, "agent replaced": replaced} {
+		server := revokeByNameServer(t, tokens, `[{"id":"agent-old"},{"id":"agent-x","hostId":"other"},{"id":"agent-new","hostId":"h7"}]`)
+		got := agentRun(t, server, false, "", "hosts", "revoke-agent", "web-01", "--no-input", "--confirm", "web-01")
+		if got.code != 0 || server.countOf("POST", "/api/v1/agents/agent-new/revoke") != 1 {
+			t.Errorf("%s = %+v", name, got)
+		}
+	}
+	server := revokeByNameServer(t, `[]`, `[{"id":"agent-new","hostId":"h7","revokedAt":"2026-11-01T00:00:00Z"}]`)
+	if got := agentRun(t, server, false, "", "hosts", "revoke-agent", "web-01", "--no-input", "--confirm", "web-01"); got.code == 0 {
+		t.Errorf("a revoked agent was revoked again: %+v", got)
+	}
+}
+
 func TestHostsRevokeAgentRefusesWhenAmbiguousOrUnknown(t *testing.T) {
 	const exp = `"expiresAt":"2099-01-01T00:00:00Z"`
 	two := `[{"id":"t1","hostId":"h7","usedByAgent":"agent-a",` + exp + `},{"id":"t2","hostId":"h7","usedByAgent":"agent-b",` + exp + `}]`

@@ -30,7 +30,7 @@ type Agent struct {
 	// HostAgent (ADR-069 section 2).
 	BindingEpoch int64 `json:"-"`
 	// BoundHostID is the managed Host resource the agent is bound to, set only
-	// by RegisterAgent; empty when the agent has no binding.
+	// by RegisterAgent and ListAgents; empty when the agent has no binding.
 	BoundHostID string `json:"-"`
 }
 
@@ -56,7 +56,9 @@ type AgentStore interface {
 	RegisterAgent(ctx context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error)
 	GetAgent(ctx context.Context, id string) (*Agent, error)
 	RenewAgentLease(ctx context.Context, cmd RenewAgentLeaseCommand) error
-	ListAgents(ctx context.Context) ([]Agent, error)
+	// ListAgents returns one page of the agents, oldest first, and the cursor
+	// of the next one, "" on the last.
+	ListAgents(ctx context.Context, cursor string, limit int) ([]Agent, string, error)
 	RevokeAgent(ctx context.Context, id string, now time.Time) error
 	// HostAgent returns the live (not revoked) agent bound to a managed host;
 	// ErrHostNotBound when there is none.

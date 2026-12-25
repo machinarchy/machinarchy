@@ -294,6 +294,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Oldest first, a page at a time, revoked agents too.",
                 "produces": [
                     "application/json"
                 ],
@@ -301,11 +302,31 @@
                     "Agents"
                 ],
                 "summary": "List enrolled agents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/agents.agentList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -390,7 +411,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner only. Secrets are never returned.",
+                "description": "Owner only. Newest first, a page at a time. Secrets are never returned. A token is deleted 90 days after it expired.",
                 "produces": [
                     "application/json"
                 ],
@@ -398,11 +419,31 @@
                     "Agents"
                 ],
                 "summary": "List agent enrolment tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/agents.tokenList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -517,6 +558,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Owner only. Needs the ID, not the secret, so it also ends a token whose secret was lost.",
                 "tags": [
                     "Agents"
                 ],
@@ -12614,7 +12656,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Returns metadata for tokens created by the current user; plaintext secrets are never returned.",
+                "description": "Requires a human workspace owner session. Returns metadata for tokens created by the current user, newest first; plaintext secrets are never returned. When there are more, the header X-Next-Cursor holds the cursor of the next page. A token is deleted 90 days after it expired or was revoked.",
                 "produces": [
                     "application/json"
                 ],
@@ -12622,6 +12664,20 @@
                     "API tokens"
                 ],
                 "summary": "List API tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "X-Next-Cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12630,6 +12686,18 @@
                             "items": {
                                 "$ref": "#/definitions/domain.APIToken"
                             }
+                        },
+                        "headers": {
+                            "X-Next-Cursor": {
+                                "type": "string",
+                                "description": "Cursor of the next page; absent on the last"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -12966,6 +13034,9 @@
                     "items": {
                         "$ref": "#/definitions/agents.agentView"
                     }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },
@@ -12991,6 +13062,10 @@
                 "connected": {
                     "description": "Connected is true while the agent holds an unexpired, unrevoked lease.",
                     "type": "boolean"
+                },
+                "hostId": {
+                    "description": "HostID is the managed host the agent is bound to.",
+                    "type": "string"
                 },
                 "hostname": {
                     "type": "string"
@@ -13134,6 +13209,9 @@
                     "items": {
                         "$ref": "#/definitions/agents.tokenView"
                     }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },

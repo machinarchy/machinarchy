@@ -33,6 +33,15 @@ type Config struct {
 	// StatementTimeout, when positive, is set as statement_timeout on every
 	// connection (AUDIT Q-20).
 	StatementTimeout time.Duration
+	// ConnMaxIdleTime, when positive, closes a connection that nobody used
+	// for that long.
+	ConnMaxIdleTime time.Duration
+	// LockTimeout, when positive, ends every wait for a lock (lock_timeout);
+	// IdleTransactionTimeout ends the connection of a transaction in which
+	// nothing happened for that long (idle_in_transaction_session_timeout). A
+	// value for either in the URL comes first.
+	LockTimeout            time.Duration
+	IdleTransactionTimeout time.Duration
 }
 
 const defaultConnectTimeout = 5 * time.Second
@@ -119,6 +128,11 @@ func OpenDB(cfg Config) (*sql.DB, error) {
 		// connection the pool opens, unlike a SET on one of them.
 		connConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(cfg.StatementTimeout.Milliseconds(), 10)
 	}
+	for name, limit := range map[string]time.Duration{"lock_timeout": cfg.LockTimeout, "idle_in_transaction_session_timeout": cfg.IdleTransactionTimeout} {
+		if _, chosen := connConfig.RuntimeParams[name]; !chosen && limit > 0 {
+			connConfig.RuntimeParams[name] = strconv.FormatInt(limit.Milliseconds(), 10)
+		}
+	}
 	dial := connConfig.DialFunc
 	connConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
@@ -141,6 +155,9 @@ func OpenDB(cfg Config) (*sql.DB, error) {
 	db.SetMaxIdleConns(maxIdle)
 	if cfg.ConnMaxLifetime > 0 {
 		db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
+	}
+	if cfg.ConnMaxIdleTime > 0 {
+		db.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 	}
 	return db, nil
 }

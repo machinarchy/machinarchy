@@ -76,7 +76,9 @@ type outage struct {
 	logs *bytes.Buffer
 }
 
-func newOutage(t *testing.T, engine bootconfig.DatabaseEngine, limit time.Duration) *outage {
+// newOutage serves requests with a time limit; settings are added to the URL of
+// a PostgreSQL database.
+func newOutage(t *testing.T, engine bootconfig.DatabaseEngine, limit time.Duration, settings ...string) *outage {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -91,6 +93,7 @@ func newOutage(t *testing.T, engine bootconfig.DatabaseEngine, limit time.Durati
 		}
 		r := newRelay(t, parsed.Host)
 		parsed.Host = r.listener.Addr().String()
+		parsed.RawQuery = strings.Join(append([]string{parsed.RawQuery}, settings...), "&")
 		cfg.Database.URL = parsed.String()
 		o.down = r.cut
 	}
@@ -213,6 +216,27 @@ func TestDatabaseOutageAnswers(t *testing.T) {
 				t.Errorf("a client that left is logged as an error: %s", o.logs)
 			}
 		})
+		if engine == bootconfig.Postgres {
+			// The database gives up on the lock long before the request ends (145.30).
+			t.Run("waits for a lock", func(t *testing.T) {
+				o := newOutage(t, engine, bootconfig.DefaultHTTPRequestTimeout, "lock_timeout=300ms")
+				holder, err := o.runtime.stores.DB.BeginTx(context.Background(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = holder.Rollback() }()
+				if _, err := holder.ExecContext(context.Background(), `LOCK TABLE managed_hosts IN ACCESS EXCLUSIVE MODE`); err != nil {
+					t.Fatal(err)
+				}
+				answer := o.get(context.Background(), path, o.token)
+				if body := bodyOf(t, answer); answer.Code != http.StatusGatewayTimeout || body.Code != "timeout" || strings.Contains(body.Error, "lock") {
+					t.Errorf("answer = %d %+v, want 504 timeout without the cause", answer.Code, body)
+				}
+				if !strings.Contains(o.logs.String(), "55P03") {
+					t.Errorf("the cause is not in the log: %s", o.logs)
+				}
+			})
+		}
 		t.Run("not reachable", func(t *testing.T) {
 			o := newOutage(t, engine, bootconfig.DefaultHTTPRequestTimeout)
 			o.down()

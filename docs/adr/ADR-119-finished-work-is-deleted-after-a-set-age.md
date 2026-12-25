@@ -46,6 +46,8 @@ Things that belong together go in one transaction, so no plan points to a missin
 | `audit_events` | kept; only ADR-061 removes them |
 | `outbox_events` | unchanged: 7 and 30 days (ADR-022) |
 
+*(Added in 147.8: ended tokens are not work, but nothing deleted them either. API tokens go 90 days after they expired or were revoked, enrolment tokens 90 days after they expired; the age is fixed, and the hourly clean-up of sessions deletes them. A token that still works is never deleted. Until then the audit trail can say whose token it was when an ended one is used; after that such a use is refused without an event. `audit_events` keeps what was issued and revoked, so the deletion writes no event of its own.)*
+
 ### 3. What is never deleted
 
 - Anything not finished, and anything a waiting approval points to.

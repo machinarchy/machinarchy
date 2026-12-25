@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 func TestOperationsServerStartsAndShutsDown(t *testing.T) {
-	server, err := NewOperationsServer(lifecycleTestDatabase{})
+	server, err := NewOperationsServer(lifecycleTestDatabase{}, bootconfig.Config{})
 	if err != nil {
 		t.Fatalf("NewOperationsServer() error = %v", err)
 	}
@@ -43,7 +45,7 @@ func TestOperationsServerStartsAndShutsDown(t *testing.T) {
 }
 
 func TestOperationsServerReportsListenerFailure(t *testing.T) {
-	server, err := NewOperationsServer(lifecycleTestDatabase{})
+	server, err := NewOperationsServer(lifecycleTestDatabase{}, bootconfig.Config{})
 	if err != nil {
 		t.Fatalf("NewOperationsServer() error = %v", err)
 	}

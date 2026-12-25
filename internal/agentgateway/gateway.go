@@ -441,11 +441,6 @@ func (g *Gateway) queueResultAck(ctx context.Context, agentID, agentOperationID 
 // CommandLifetime is how long an agent accepts a command after issue.
 func (g *Gateway) CommandLifetime() time.Duration { return g.cfg.CommandLifetime }
 
-// Agents lists enrolled agents.
-func (g *Gateway) Agents(ctx context.Context) ([]resource.Agent, error) {
-	return g.store.ListAgents(ctx)
-}
-
 // Revoke revokes an agent; its next renewal is refused.
 func (g *Gateway) Revoke(ctx context.Context, agentID string) error {
 	return g.store.RevokeAgent(ctx, agentID, time.Now().UTC())

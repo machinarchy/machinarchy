@@ -100,14 +100,14 @@ func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal
 	return &domain.IssuedAPIToken{APIToken: *token, Token: secret}, nil
 }
 
-func (s *apiTokenService) List(ctx context.Context, principal domain.Principal) ([]domain.APIToken, error) {
+func (s *apiTokenService) List(ctx context.Context, principal domain.Principal, cursor string, limit int) ([]domain.APIToken, string, error) {
 	if ctx == nil {
-		return nil, errors.New("API token context is required")
+		return nil, "", errors.New("API token context is required")
 	}
 	if !principal.Role.Allows(domain.PermissionTokenManage) || principal.UserID <= 0 || principal.WorkspaceID <= 0 {
-		return nil, domain.ErrPermissionDenied
+		return nil, "", domain.ErrPermissionDenied
 	}
-	return s.store.ListAPITokens(ctx, principal.UserID, principal.WorkspaceID)
+	return s.store.ListAPITokens(ctx, principal.UserID, principal.WorkspaceID, cursor, limit)
 }
 
 func (s *apiTokenService) Revoke(ctx context.Context, principal domain.Principal, id int) error {

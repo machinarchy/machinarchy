@@ -10,9 +10,10 @@ that is not set, production does not serve `/metrics` and logs a warning at the
 start; development serves it on the API port. The value `api` keeps it on the
 API port in production too: then block `/metrics` for the outside at your proxy.
 
-The Control Manager ignores this setting (a known gap): it serves `/metrics`
-on its own `MACHINARCHY_LISTEN_ADDR`, together with the health checks and
-nothing else. Never make that port public.
+The Control Manager serves `/metrics` on that address too, and then only there.
+When it is not set, or `api`, `/metrics` is on the Control Manager's own
+`MACHINARCHY_LISTEN_ADDR`, in production too: that port serves the health checks
+and nothing else. Never make it public.
 
 | Metric | Meaning |
 |---|---|
@@ -218,8 +219,8 @@ Before a release that touches leases, dispatch, the agent gateway or brokers, th
 `MACHINARCHY_PPROF_ENABLED=true` (default `false`) serves Go's `/debug/pprof/`
 on the metrics listener, next to `/metrics`. It needs an address in
 `MACHINARCHY_METRICS_LISTEN_ADDR`: without one, or with `api`, startup fails,
-and the API listener never serves profiles. The Control Manager ignores both
-settings and serves no profiles. Off, `/debug/pprof/` is a 404.
+and the API listener never serves profiles. The Control Manager does the same
+on its metrics listener. Off, `/debug/pprof/` is a 404.
 
 ```sh
 go tool pprof "http://<metrics-addr>/debug/pprof/profile?seconds=30"   # CPU

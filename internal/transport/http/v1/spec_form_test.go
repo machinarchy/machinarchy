@@ -29,7 +29,7 @@ const (
 // oldForm lists the routes that differed when ADR-126 was accepted. They change
 // together for 1.0 (§3). The list may only get shorter: give a new route the
 // form of §1 instead of adding it here, and only ever lower oldFormRoutes.
-const oldFormRoutes = 62
+const oldFormRoutes = 60
 
 var oldForm = map[string][]string{
 	"DELETE /api/v1/agents/signing-keys/next":                       {deleteAnswer, deleteNotFound},
@@ -47,8 +47,6 @@ var oldForm = map[string][]string{
 	"DELETE /api/v1/sessions":                                       {deleteAnswer, deleteNotFound},
 	"DELETE /api/v1/sessions/{id}":                                  {deleteAnswer},
 	"DELETE /api/v1/tokens/{id}":                                    {deleteAnswer},
-	"GET /api/v1/agents":                                            {listForm, listPaging},
-	"GET /api/v1/agents/enrollment-tokens":                          {listForm, listPaging},
 	"GET /api/v1/agents/signing-keys":                               {listForm, listPaging},
 	"GET /api/v1/audit/events":                                      {bareArray, listPaging},
 	"GET /api/v1/environments":                                      {bareArray, listPaging},
@@ -71,7 +69,7 @@ var oldForm = map[string][]string{
 	"GET /api/v1/secrets/{id}":                                      {revisionShown},
 	"GET /api/v1/secrets/{id}/versions":                             {bareArray, listPaging},
 	"GET /api/v1/sessions":                                          {listForm, listPaging},
-	"GET /api/v1/tokens":                                            {bareArray, listPaging},
+	"GET /api/v1/tokens":                                            {bareArray},
 	"PATCH /api/v1/managed/hosts/{id}/labels":                       {revisionName},
 	"POST /api/v1/managed/config-assignments/{id}/approval":         {revisionName},
 	"POST /api/v1/managed/config-assignments/{id}/promote":          {revisionName},

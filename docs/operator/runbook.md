@@ -452,7 +452,10 @@ check the host before running it again, then the agent log and version.
 ## Shutdown takes too long or is killed
 
 The process logs `skipping runtime close because a background worker is still
-running` when a worker outlived `MACHINARCHY_SHUTDOWN_TIMEOUT`. Running
+running` when a worker outlived `MACHINARCHY_SHUTDOWN_TIMEOUT`, or when a
+Control Manager worker did not stop within 2 seconds after its cancellation at
+half that time. It then exits with code 1 and leaves the database open for that
+worker until the process ends. Running
 commands are cancelled and their Operations end `Interrupted`. Make sure the
 orchestrator grace period (`stop_grace_period`,
 `terminationGracePeriodSeconds`) is longer than the shutdown timeout.

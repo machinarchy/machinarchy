@@ -11,7 +11,7 @@
 - People sign in with a username or email and a bcrypt password (`internal/service/auth_service.go`). There is no single sign-on and no second factor. `docs/operator/deploy.md` advises a proxy with the company login in front.
 - After the password check nothing depends on the password: `startSession` records a session, and each request checks that session and reads the current role (`internal/transport/http/middleware/auth.go`). Another proof of identity can end in the same call.
 - An account without a usable password already exists: `domain.LockedPasswordHash`. Today it means only "added by an owner, not activated yet". `ReissueMemberLink` and `activateAddedMember` (`internal/store/accounts/member_add.go`) hand such an account to whoever holds a new activation token.
-- A sign-in to a locked account is refused without the bcrypt work, because the stored value is not a hash. An unknown name does cost that work, so the time of the answer can tell the two apart. Few accounts are locked today; with single sign-on many would be.
+- A sign-in to a locked account is refused without the bcrypt work, because the stored value is not a hash. An unknown name does cost that work, so the time of the answer can tell the two apart. Few accounts are locked today; with single sign-on many would be. *(Fixed in 145.18: every refused password now costs the same work, a locked account too.)*
 - `MACHINARCHY_PUBLIC_URL` is read only when mail is configured (`internal/platform/bootconfig/mail.go`).
 - An invitation is accepted in the CLI by choosing a password. The web UI has no page for it.
 - The CLI signs in with a password or an API token.

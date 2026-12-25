@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -20,7 +21,7 @@ import (
 
 // newSweepers builds the periodic clean-up jobs: the retention of run output,
 // finished work and fact history (each off when its retention is 0) and the prune of long-ended
-// login sessions, old failed logins and what a prune of the audit trail left.
+// login sessions and tokens, old failed logins and what a prune of the audit trail left.
 func (r *Runtime) newSweepers(ctx context.Context, cfg bootconfig.Config, stores *store.Stores, metrics prometheus.Registerer) (err error) {
 	outputRetention, err := runOutputRetention(ctx, cfg, stores)
 	if err != nil {
@@ -46,11 +47,15 @@ func (r *Runtime) newSweepers(ctx context.Context, cfg bootconfig.Config, stores
 			return fmt.Errorf("fact history retention: %w", err)
 		}
 	}
-	sessions, prunesSessions := stores.Sessions.(domain.SessionPruner)
-	logins, prunesLogins := stores.LoginThrottle.(domain.LoginFailurePruner)
-	audit, removesPruned := stores.Audit.(domain.PrunedAuditRemover)
-	if prunesSessions && prunesLogins && removesPruned {
-		if r.sessionPruner, err = sessionprune.New(sessions, logins, audit, metrics, componentLogger("session-prune")); err != nil {
+	var ended sessionprune.Stores
+	ended.EnrollmentTokens = stores.Agents
+	var prunes [4]bool
+	ended.Sessions, prunes[0] = stores.Sessions.(domain.SessionPruner)
+	ended.Logins, prunes[1] = stores.LoginThrottle.(domain.LoginFailurePruner)
+	ended.Audit, prunes[2] = stores.Audit.(domain.PrunedAuditRemover)
+	ended.APITokens, prunes[3] = stores.Access.(domain.APITokenPruner)
+	if !slices.Contains(prunes[:], false) {
+		if r.sessionPruner, err = sessionprune.New(ended, metrics, componentLogger("session-prune")); err != nil {
 			return fmt.Errorf("session prune: %w", err)
 		}
 	}

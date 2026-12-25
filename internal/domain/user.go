@@ -54,6 +54,10 @@ type UserStore interface {
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByIdentifier(ctx context.Context, identifier string) (*User, error)
 	CreateUser(ctx context.Context, username, email, passwordHash string) (*User, error)
+	// RenewPasswordHash replaces oldHash, the user's hash until now, with a
+	// stronger hash of the same password. Sessions stay. When the password was
+	// changed in the meantime it does nothing.
+	RenewPasswordHash(ctx context.Context, userID int, oldHash, newHash string) error
 	// UpdateWorkspaceMemberRole changes an existing membership's role. It returns
 	// ErrUserNotFound when the user is not a member of the workspace and
 	// ErrLastOwner, without changing anything, when it would remove the

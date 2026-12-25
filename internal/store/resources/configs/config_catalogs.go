@@ -115,7 +115,8 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 		commandExpires = sqldialect.Time(c.CommandExpiresAt)
 	}
 	err = s.inTx(ctx, "config catalog save", func(ctx context.Context, tx *sql.Tx) error {
-		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, c.WorkspaceID, string(c.AssignmentID))
+		// SHARE: catalogs for several Hosts go together, a change of the assignment waits.
+		current, err := s.lockAssignment(ctx, tx, "SHARE", c.WorkspaceID, c.AssignmentID)
 		if err != nil {
 			return err
 		}

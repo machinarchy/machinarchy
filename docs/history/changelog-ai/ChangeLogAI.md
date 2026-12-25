@@ -2,6 +2,53 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-25 — Password hashes are harder to guess (145.18)
+
+- **Changed (server):** new passwords are hashed with bcrypt cost 12, not 10. An account with an older hash gets a new one at its next sign-in; its sessions stay, and a password changed at the same moment is not undone. If the new hash cannot be stored, the sign-in still works and a warning is logged.
+- **Fixed (server):** a refused password always costs the work of one comparison at cost 12: for an unknown name, an older hash, and a locked account, which was refused at once before and could be told apart by the time.
+- **Measured** on one CPU of a container (Intel i7-9750H, 2.6 GHz), median of 15 comparisons: cost 10 61 ms, cost 11 114 ms, cost 12 221 ms; on half a CPU 110, 220 and 528 ms. Other work ran on the machine at the time.
+- **Affects:** `internal/service/` (sign-up, sign-in, password change, first owner, invitations), `internal/store/accounts/`, settings, upgrade notes, ADR-115.
+- **Checks:** counted work and time of a refusal are equal for an unknown name, a locked account and hashes of cost 4 to 12; without the extra work both tests fail. `make test-postgres` for `./internal/store/...` with race on both engines, pass; `./internal/service` and `./internal/bootstrap` with race, pass; golangci-lint, 0 issues; documentation tests, pass. Security review by reading: no finding. Not run: a real small server, e2e, HA.
+
+## 2026-12-25 — Agents and tokens are listed in pages, and ended tokens go away (147.8)
+
+- **Added (API, CLI):** `GET /api/v1/agents`, `/api/v1/agents/enrollment-tokens` and `/api/v1/tokens` answer 100 at a time and take `?cursor=` and `?limit=`; before, they had no limit. The CLI reads every page. An agent in the list names its host (`hostId`).
+- **Added (jobs):** the hourly clean-up deletes API tokens 90 days after they expired or were revoked, and enrolment tokens 90 days after they expired, used ones too. A token that still works is never deleted, and the audit trail keeps its events.
+- **Added (CLI):** `hosts agent-tokens revoke ID` ends an enrolment token whose secret was lost. The API could do it, the CLI could not.
+- **Changed (CLI):** `hosts revoke-agent NAME` asks the server which agent serves the host, because the used token it looked at before may be deleted now. With an older server it still looks at the tokens.
+- **Changed (server):** a schedule and `GET /api/v1/me` read the one API token they need, not all of the user's.
+- **Affects:** `internal/store/agents/`, `internal/store/accounts/`, `internal/jobs/sessionprune/`, the agent and token routes, `internal/cli/`, API description, ADR-119, user, operator and upgrade documentation.
+- **Checks:** `make test-postgres` for `./internal/store/...` with race on both engines, pass, with negative tests for wrong cursors, limits and cutoffs, and for the tokens of others; a changed delete condition makes the new test fail. Tests of the service, jobs, transport, agent gateway, bootstrap, domain and CLI, pass; race on the token and agent routes, `sessionprune`, `service` and `cli/api`, pass; golangci-lint, 0 issues; documentation tests, pass. Security review by reading: no finding. Not run: `make api-compat`, e2e, HA.
+
+## 2026-12-25 — Rows are locked before they are checked (145.35)
+
+- **Fixed (server, PostgreSQL):** two enforcement pauses created at once could pass the limit of 20 per assignment, and one ended twice at once was recorded twice. Two changes of one member's environment role at once named the wrong earlier role in the audit trail. A local-enforcement catalog could be stored just after its assignment had changed. Each now locks the assignment or the membership before it reads. SQLite was not affected: it has one writer.
+- **Affects:** `internal/store/resources/configs/`, `internal/store/accounts/member_environment_roles.go`.
+- **Checks:** the three new tests failed on PostgreSQL before the change; after it they and the tests of pauses, catalogs and environment roles pass 5 times with race on both engines. `make test-postgres` for `./internal/store/...` with race, pass; golangci-lint, 0 issues. Security review by reading: the lock is taken before the check and in the documented order, nothing new is read or answered; no finding. Not run: e2e, HA.
+
+## 2026-12-25 — Database connections and waits have limits (145.30)
+
+- **Added (server, PostgreSQL):** a wait for a lock ends after half the statement limit (10 s by default), and a transaction in which nothing happens for a minute loses its connection, and with it its locks. `lock_timeout` and `idle_in_transaction_session_timeout` in the database URL come first. A request that hits either answers 504 `timeout`, not 500.
+- **Added (setting):** `MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME`, 5 minutes by default on PostgreSQL, closes connections that nobody uses.
+- **Changed (jobs):** the clean-ups of sessions, failed logins, pruned audit events, run output, fact history, outbox and finished work have 90 s per statement instead of the 20 s of a request, which a large database could exceed at the same place each time. The limit holds for their transaction only (`txn.CleanUp`).
+- **Unchanged:** the limits of migrations, and the wait for another server's migrations; SQLite.
+- **Known limit:** a pooler such as PgBouncer that refuses unknown parameters must be told about the two new ones; see the upgrade notes.
+- **Affects:** `internal/store/`, `internal/platform/bootconfig/`, `internal/transport/http/httperr/`, `internal/bootstrap/`, `machinarchy server` settings, settings, upgrade notes, `.env.example`.
+- **Checks:** the new tests failed before the change. `make test-postgres` for `./internal/store/...` with race, pass; `./internal/bootstrap` (`TestEveryProcessLimitsItsDatabaseWaits`, `TestDatabaseOutageAnswers`) with race on SQLite and PostgreSQL, pass; race on `bootconfig`, `httperr`, `txn`, `store/postgres` and `cli/commands/server`, pass; golangci-lint, 0 issues; documentation tests, pass. Not run: the rest of `./internal/bootstrap`, e2e, HA, a server behind PgBouncer.
+
+## 2026-12-25 — The Control Manager follows the metrics settings (145.19)
+
+- **Fixed (server, breaking for some):** the Control Manager accepted `MACHINARCHY_METRICS_LISTEN_ADDR` and `MACHINARCHY_PPROF_ENABLED` and ignored both. With an address it now serves `/metrics` only there, and profiles only there and only when they are on. Without an address, or with `api`, `/metrics` stays on its own port, in production too: that port serves only health checks besides.
+- **Affects:** `internal/transport/http/server.go`, `internal/bootstrap/`, settings, observability, deploy, threat model, getting started, upgrade notes, `.env.example`.
+- **Checks:** the new test runs the whole Control Manager and failed before the fix, also on what must not be served. `internal/bootstrap`, `internal/transport/http` and `internal/platform/bootconfig` passed with the race detector, as did golangci-lint and `go test ./docs/...`. PostgreSQL, e2e and HA tests were not run for this change.
+
+## 2026-12-25 — The database is not closed under a hanging worker (145.13)
+
+- **Fixed (server):** when a Control Manager worker ignored its cancellation at a stop, the engine logged it but reported a clean stop, so the process closed the database under that worker. The engine now returns `ErrWorkersRunning`, also when another component failed first, and the process skips closing the database and exits with code 1. A normal stop is unchanged.
+- **Fixed (server):** after a failed startup scan the engine waited for such a worker without a limit, so the process hung instead of ending. It now waits 2 seconds.
+- **Affects:** `internal/controlmanager/engine.go`, `internal/bootstrap/`, runbook.
+- **Checks:** the new tests failed before the fix. `internal/controlmanager` and `internal/bootstrap` passed with the race detector, as did golangci-lint on both and `go test ./docs/...`. The whole suite and PostgreSQL were not run for this change.
+
 ## 2026-12-25 — The upgrade notes of the open work name the right release
 
 - Releases 0.57.0 and 0.58.0 went out without it, so its entries in `docs/operator/upgrade-notes.md` now say "next after 0.58.0" instead of "next after 0.56.0". Texts only.
@@ -75,7 +122,7 @@ Every page was opened as a new person sees it, on a practice server with 13 host
 - **Changed (server, breaking for some):** `/metrics` needs no sign-in, and without `MACHINARCHY_METRICS_LISTEN_ADDR` everybody who reached the API could read it. The API and the monolith now do not serve it in production without that setting, and the start logs a warning that names it.
 - **Added:** the value `api` keeps `/metrics` on the API port. Profiling still needs an address of its own.
 - **Unchanged:** development without the setting; servers set up with `machinarchy server init`, which have a metrics port already.
-- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, planned). The docs say so.
+- **Known limit:** the Control Manager still ignores the setting and serves `/metrics` on its own `MACHINARCHY_LISTEN_ADDR` (145.19, done since: see above).
 - **Affects:** `internal/platform/bootconfig/`, `internal/transport/http/server.go`, settings, observability, deploy, threat model, runbook, upgrade notes, README and `.env.example`.
 - **Checks:** new tests ask for `/metrics` in six setups with several paths and methods, and failed first. Passed: `go test -race` of bootstrap, bootconfig and transport; `./internal`, `./docs`; a security review; `make lint`. Not run: e2e.
 

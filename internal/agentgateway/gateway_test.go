@@ -86,14 +86,14 @@ func (s *memStore) CreateEnrollmentToken(_ context.Context, token resource.Enrol
 	return nil
 }
 
-func (s *memStore) ListEnrollmentTokens(context.Context) ([]resource.EnrollmentToken, error) {
+func (s *memStore) ListEnrollmentTokens(context.Context, string, int) ([]resource.EnrollmentToken, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var list []resource.EnrollmentToken
 	for _, token := range s.tokens {
 		list = append(list, *token)
 	}
-	return list, nil
+	return list, "", nil
 }
 
 func (s *memStore) RevokeEnrollmentToken(_ context.Context, id string, _ int, now time.Time) error {
@@ -135,14 +135,14 @@ func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLea
 	return nil
 }
 
-func (s *memStore) ListAgents(context.Context) ([]resource.Agent, error) {
+func (s *memStore) ListAgents(context.Context, string, int) ([]resource.Agent, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var list []resource.Agent
 	for _, agent := range s.agents {
 		list = append(list, *agent)
 	}
-	return list, nil
+	return list, "", nil
 }
 
 func (s *memStore) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {

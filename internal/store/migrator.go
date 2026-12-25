@@ -199,7 +199,7 @@ func (m *Migrator) migrationError(version int, err error) error {
 
 // lockMigrations takes the session advisory lock on conn. The wait lasts as
 // long as another replica's migrations, so it is bounded by ctx and not by the
-// per-statement limit for requests. SET LOCAL ends with the transaction; the
+// limits for the statements and lock waits of requests. SET LOCAL ends with the transaction; the
 // session lock outlives it.
 func (m *Migrator) lockMigrations(ctx context.Context, conn *sql.Conn) error {
 	tx, err := conn.BeginTx(ctx, nil)
@@ -209,6 +209,9 @@ func (m *Migrator) lockMigrations(ctx context.Context, conn *sql.Conn) error {
 	defer sqldialect.Rollback(tx, m.logger, "migration lock")
 	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
 		return fmt.Errorf("lift statement timeout for the migration lock: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = 0"); err != nil {
+		return fmt.Errorf("lift lock timeout for the migration lock: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockKey); err != nil {
 		return fmt.Errorf("wait for the migration lock: %w", err)
