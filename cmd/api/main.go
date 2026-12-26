@@ -27,6 +27,9 @@ func main() {
 	if healthcheck.Requested(os.Args[1:]) {
 		os.Exit(healthcheck.Run(os.Args[1:], os.Stderr))
 	}
+	if len(os.Args) > 1 && os.Args[1] == bootstrap.ResetSecondFactorCommand {
+		os.Exit(bootstrap.RunResetSecondFactor(context.Background(), "machinarchy-api", os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// JSON from the first line; the configured level applies once it is loaded.
 	bootstrap.ConfigureLogging("info")
 	if err := run(); err != nil {

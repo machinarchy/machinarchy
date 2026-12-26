@@ -225,10 +225,48 @@ definitions:
         description: RevokedTokens is how many API tokens this change ended.
         type: integer
     type: object
+  auth.RecoveryCodesResponse:
+    properties:
+      recoveryCodes:
+        items:
+          type: string
+        type: array
+    type: object
   auth.RevokedResponse:
     properties:
       revoked:
         type: integer
+    type: object
+  auth.SecondFactorConfirmRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+    required:
+    - code
+    type: object
+  auth.SecondFactorRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      password:
+        example: account-password
+        type: string
+    required:
+    - password
+    type: object
+  auth.SecondFactorSetupResponse:
+    properties:
+      expiresAt:
+        description: ExpiresAt is until when the setup can be confirmed.
+        type: string
+      key:
+        description: Key is the key as text, for an app that cannot read a QR code.
+        type: string
+      uri:
+        description: URI is what the QR code holds (otpauth).
+        type: string
     type: object
   auth.SessionsResponse:
     properties:
@@ -482,6 +520,21 @@ definitions:
     - RoleOwner
     - RoleOperator
     - RoleReader
+  domain.SecondFactorState:
+    properties:
+      codesStoppedUntil:
+        description: CodesStoppedUntil is set while codes are refused after too many
+          wrong ones.
+        type: string
+      enabled:
+        type: boolean
+      recoveryCodesLeft:
+        description: RecoveryCodesLeft is how many recovery codes are not used yet.
+        type: integer
+      since:
+        description: Since is when it was set up.
+        type: string
+    type: object
   domain.Session:
     properties:
       clientIp:
@@ -576,6 +629,10 @@ definitions:
         - owner
         - operator
         - reader
+      secondFactor:
+        description: SecondFactor is true when the person has set up a second factor
+          (ADR-123).
+        type: boolean
       username:
         type: string
     type: object
@@ -12256,6 +12313,205 @@ paths:
       summary: Change my password
       tags:
       - Authentication
+  /api/v1/me/second-factor:
+    get:
+      description: Whether the caller has a second factor, since when, and how many
+        recovery codes are left. Never the key or a code. Needs a login session (API
+        tokens are refused).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.SecondFactorState'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get my second factor
+      tags:
+      - Authentication
+    post:
+      consumes:
+      - application/json
+      description: Makes a new key for an authenticator app (RFC 6238, 6 digits, 30
+        seconds). Nothing changes until a code of it is confirmed within 10 minutes,
+        in the same session. Replacing a second factor also needs a code of the old
+        one or a recovery code (403 second_factor_required without it, second_factor_invalid
+        when wrong). The key is shown once.
+      parameters:
+      - description: Password, and a code to replace a second factor
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.SecondFactorSetupResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Set up my second factor
+      tags:
+      - Authentication
+  /api/v1/me/second-factor/confirm:
+    post:
+      consumes:
+      - application/json
+      description: Takes the first code of the new key, turns the second factor on
+        and ends the caller's other sessions. Returns 10 recovery codes, shown once;
+        earlier ones stop working. 409 when no setup of this session waits.
+      parameters:
+      - description: The code the app shows
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorConfirmRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.RecoveryCodesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Confirm my second factor
+      tags:
+      - Authentication
+  /api/v1/me/second-factor/remove:
+    post:
+      consumes:
+      - application/json
+      description: Needs the password and a code of the app or a recovery code. The
+        password alone signs in afterwards.
+      parameters:
+      - description: Password and code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorRequest'
+      responses:
+        "204":
+          description: Removed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Remove my second factor
+      tags:
+      - Authentication
   /api/v1/members:
     get:
       description: Requires a human workspace owner session. API tokens are refused.
@@ -12634,6 +12890,50 @@ paths:
       security:
       - BearerAuth: []
       summary: Change a member's role
+      tags:
+      - Members
+  /api/v1/members/{id}/second-factor:
+    delete:
+      description: For a member who lost the device and the recovery codes. Requires
+        a human workspace owner session, and another account than the caller's (400).
+        Ends every session of that member; the password alone signs in until they
+        set up a new one. The member is mailed when mail is set up.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: Removed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Remove a member's second factor
       tags:
       - Members
   /api/v1/members/invitations:

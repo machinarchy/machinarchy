@@ -113,6 +113,7 @@ func RegisterRoutes(
 	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
+	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))
 	if repos.Invitations != nil {
 		members.RegisterInvitationRoutes(api, v1, members.NewInvitationHandler(repos.Invitations))
 	}

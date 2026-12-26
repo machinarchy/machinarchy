@@ -186,6 +186,18 @@ login past that ends the oldest. Logout, session ends and password changes
 are audited (`auth.session_revoked`, `auth.sessions_revoked`,
 `user.password_changed`).
 
+**A second factor** (ADR-123) is a code from an authenticator app. Any person
+can set one up through `/api/v1/me/second-factor`, with their password and the
+first code; that ends their other sessions and shows 10 recovery codes once.
+Replacing or removing it needs the password and a code or a recovery code.
+After 10 wrong codes on one account within 24 hours only a recovery code works
+there until the 24 hours are over. The keys are sealed with
+`MACHINARCHY_ENCRYPTION_SECRET` and move with a key rotation. Audited as
+`user.second_factor_set`, `user.second_factor_removed`,
+`user.recovery_code_used` and `auth.second_factor_stopped`; with mail set up
+(`MACHINARCHY_SMTP_HOST`) the person is mailed too. For a lost device see the
+[runbook](runbook.md#an-owner-lost-their-second-factor).
+
 **Failed logins are throttled**, so that someone who guesses waits and the
 account's owner does not:
 

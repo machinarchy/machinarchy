@@ -58,6 +58,15 @@ const (
 	// user was revoked with it, and the API tokens if the user asked
 	// (details tokens_revoked and tokens_live).
 	AuditPasswordChanged = "user.password_changed"
+	// The second factor of an account (ADR-123). Details say whether a setup
+	// replaced one, who removed it, how many sessions ended and how many
+	// recovery codes are left; never a key or a code.
+	AuditSecondFactorSet     = "user.second_factor_set"
+	AuditSecondFactorRemoved = "user.second_factor_removed"
+	AuditRecoveryCodeUsed    = "user.recovery_code_used"
+	// AuditCodesStopped records too many wrong codes on one account: whoever
+	// sent them has its password or a session.
+	AuditCodesStopped = "auth.second_factor_stopped"
 	// AuditLoginThrottled records an account entering login backoff after
 	// repeated failures (AUDIT S-09), once per window.
 	AuditLoginThrottled = "auth.login_throttled"

@@ -7,7 +7,7 @@ This assessment describes the repository state on 2026-12-02. It is an engineeri
 - **SSH credentials and host trust data:** passwords, private keys, passphrases, and pinned host-key fingerprints stored by the database adapter.
 - **Managed hosts:** remote systems that Machinarchy reaches over SSH (from the Control Manager or monolith, and from the API for on-demand host checks).
 - **Inventory and operational records:** hosts, environments, host facts and package inventories, and Operations with their arguments and output.
-- **Account and signing material:** user password hashes, JWT signing secret, and API-token secrets. API tokens are stored only as SHA-256 hashes.
+- **Account and signing material:** user password hashes, the keys of second factors (sealed with the encryption secret like run output), recovery codes (SHA-256 hashes of 80 random bits), JWT signing secret, and API-token secrets. API tokens are stored only as SHA-256 hashes.
 - **Control-plane infrastructure:** SQLite/PostgreSQL, an optional message broker (NATS or RabbitMQ), HTTP listeners, telemetry, and deployment secrets.
 
 Trust boundaries are the public HTTP listener, authenticated API routes, database/broker connections, and outbound SSH connections. The operator controls the deployment network and secrets; an API caller may submit host addresses and SSH authentication data. Remote SSH servers and their output are untrusted.

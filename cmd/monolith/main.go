@@ -19,6 +19,9 @@ func main() {
 	if healthcheck.Requested(os.Args[1:]) {
 		os.Exit(healthcheck.Run(os.Args[1:], os.Stderr))
 	}
+	if len(os.Args) > 1 && os.Args[1] == bootstrap.ResetSecondFactorCommand {
+		os.Exit(bootstrap.RunResetSecondFactor(context.Background(), "machinarchy-monolith", os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "check-config" {
 		os.Exit(checkConfig(os.Args[2:], os.Stdout, os.Stderr))
 	}

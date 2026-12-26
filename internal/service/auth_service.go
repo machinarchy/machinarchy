@@ -30,6 +30,9 @@ type authService struct {
 	// password (S-09).
 	passwords *passwordChecker
 	logger    *slog.Logger
+	// factors holds the second factors (ADR-123); nil: nobody can have one.
+	factors      domain.SecondFactorStore
+	securityMail domain.SecurityMailer
 }
 
 // AuthOption configures the auth service.
@@ -136,7 +139,7 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 	failure := domain.LoginFailure{Account: "name:" + identifier, Network: domain.ClientKey(req.Client.IP)}
 	hash := ""
 	if user != nil {
-		failure.Account, failure.UserID, failure.WorkspaceID = fmt.Sprintf("user:%d", user.ID), user.ID, user.WorkspaceID
+		failure.Account, failure.UserID, failure.WorkspaceID = userAccount(user.ID), user.ID, user.WorkspaceID
 		hash = user.PasswordHash
 	}
 	release, err := s.admitLogin(ctx, failure.Account, failure.Network)
@@ -302,17 +305,8 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	if err := checkPasswordPolicy(newPassword, user.Username, user.Email); err != nil {
 		return none, err
 	}
-	// A wrong current password is a password guess: it counts like a failed
-	// login (S-09).
-	account := fmt.Sprintf("user:%d", user.ID)
-	release, err := s.admitLogin(ctx, account, "")
-	if err != nil {
+	if err := s.checkOwnPassword(ctx, user, currentPassword); err != nil {
 		return none, err
-	}
-	defer release()
-	if ok, _ := s.passwords.matches(user.PasswordHash, currentPassword); !ok {
-		s.recordFailure(ctx, domain.LoginFailure{Account: account, UserID: user.ID, WorkspaceID: user.WorkspaceID})
-		return none, domain.ErrInvalidCredentials
 	}
 	hash, err := hashPassword(newPassword)
 	if err != nil {

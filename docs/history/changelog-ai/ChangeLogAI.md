@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — The server keeps second factors and recovery codes (ADR-123 §1 and §2, 104.3)
+
+A stolen owner password is enough to control every host. This is the first part of the answer: the server can keep a second factor. Signing in does not ask for it yet (104.5).
+
+- **Added (server):** `GET` and `POST /api/v1/me/second-factor`, `POST …/confirm` and `POST …/remove`: a person sets up, replaces or removes a code from an authenticator app (RFC 6238). Setting it up needs the password and the first code, ends the other sessions and shows 10 recovery codes once. Replacing or removing it needs the password and a code or a recovery code. API tokens are refused.
+- **Added (server):** `DELETE /api/v1/members/{id}/second-factor`: an owner removes that of another member, whose sessions end. It refuses the caller's own account. `GET /api/v1/members` says who has one (`secondFactor`).
+- **Added (server programs):** `reset-second-factor USERNAME` for the only owner who lost device and codes. It has no route and works while the server runs.
+- **Security:** a code works once, also when it is sent to two replicas at the same time; 10 wrong codes in 24 hours stop codes for the account, not recovery codes; keys are sealed like run output and move with a key rotation; recovery codes are stored as hashes. Each change is audited in the same transaction and mailed when mail is set up.
+- **Added (database):** migration 57 with three tables, and the column `workspaces.owner_lost_at`, which nothing uses yet (for 104.3b).
+- **Changed (docs):** the runbook (an owner lost their second factor), settings, threat model, ADR-123 and its index row. The upgrade notes that said "next after 0.58.0" name 0.60.0; the product vision says that M1 is released and that M5 is built before the trial.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/mailer/`, `internal/bootstrap/`, `cmd/api`, `cmd/monolith`, `docs/`.
+- **Checks:** `go test -race ./...`: 87 packages pass; in `internal/bootstrap` four tests ran into the 15-second limit for making the first owner while the machine was overloaded, and pass when run alone, as on `origin/main`. PostgreSQL store and bootstrap tests pass (six store tests after a restart of Docker that ended their database). `make api-docs`, `go vet`, `golangci-lint` pass. Negative tests and a security review of the diff: done, no open finding. Not run: `make test-ha`.
+
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
 - **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.

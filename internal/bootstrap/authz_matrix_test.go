@@ -51,13 +51,16 @@ var matrix = map[string]access{
 
 	// S-08: a user manages their own sessions and password; API tokens cannot.
 	"GET /api/v1/sessions": humans, "DELETE /api/v1/sessions": humans, "DELETE /api/v1/sessions/{id}": humans,
-	"POST /api/v1/me/password": humans,
+	"POST /api/v1/me/password":     humans,
+	"GET /api/v1/me/second-factor": humans, "POST /api/v1/me/second-factor": humans,
+	"POST /api/v1/me/second-factor/confirm": humans, "POST /api/v1/me/second-factor/remove": humans,
 
 	"GET /api/v1/environments": readers, "POST /api/v1/environments": writers,
 	"PUT /api/v1/environments/{id}": writers, "DELETE /api/v1/environments/{id}": writers,
 
 	"GET /api/v1/tokens": ownerHuman, "POST /api/v1/tokens": ownerHuman, "DELETE /api/v1/tokens/{id}": ownerHuman,
 	"GET /api/v1/members": ownerHuman, "PUT /api/v1/members/{id}/role": ownerHuman, "DELETE /api/v1/members/{id}": ownerHuman,
+	"DELETE /api/v1/members/{id}/second-factor":                  ownerHuman,
 	"PUT /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman, "DELETE /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman,
 	"GET /api/v1/members/invitations": ownerHuman, "POST /api/v1/members/invitations": ownerHuman,
 	"DELETE /api/v1/members/invitations/{id}": ownerHuman,

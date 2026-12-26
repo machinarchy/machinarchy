@@ -39,8 +39,17 @@ const (
 	CodeProtectedEnvironment = "protected_environment_confirmation_required"
 	// CodeExecutionNotAllowed: the execution policy refuses the command.
 	CodeExecutionNotAllowed = "execution_not_allowed"
-	CodeTooManyRequests     = "too_many_requests"
-	CodeUnavailable         = "unavailable"
+	// CodeSecondFactorRequired: the account has a second factor and the request
+	// has no code. CodeSecondFactorInvalid: the code is wrong or used.
+	// CodeSecondFactorLocked: codes are refused for a while (Retry-After); a
+	// recovery code still works.
+	CodeSecondFactorRequired = "second_factor_required"
+	CodeSecondFactorInvalid  = "second_factor_invalid"
+	CodeSecondFactorLocked   = "second_factor_locked"
+	// CodeSecondFactorSetupExpired: no setup of this session waits for a code.
+	CodeSecondFactorSetupExpired = "second_factor_setup_expired"
+	CodeTooManyRequests          = "too_many_requests"
+	CodeUnavailable              = "unavailable"
 	// CodeDatabaseUnavailable: the server runs and cannot reach its database.
 	// Its 503 has Retry-After.
 	CodeDatabaseUnavailable = "database_unavailable"

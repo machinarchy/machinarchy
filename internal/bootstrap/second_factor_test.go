@@ -1,0 +1,195 @@
+package bootstrap
+
+import (
+	"bytes"
+	"context"
+	"encoding/base32"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
+
+// lockedBuffer collects the server's log.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
+func captureLog(t *testing.T) *lockedBuffer {
+	t.Helper()
+	log, previous := &lockedBuffer{}, slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return log
+}
+
+// totp is the code offset steps from now for the key the API showed.
+func totp(t *testing.T, key string, offset int64) string {
+	t.Helper()
+	raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ReplaceAll(key, " ", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return domain.TOTPCode(raw, domain.TOTPStep(time.Now())+offset)
+}
+
+// setUpFactor gives the account of token a second factor.
+func setUpFactor(t *testing.T, c apiClient, token, password string) (key string, recovery []string) {
+	t.Helper()
+	var setup struct{ Key, URI string }
+	c.mustJSON(http.MethodPost, "/api/v1/me/second-factor", token, map[string]string{"password": password}, http.StatusOK, &setup)
+	var done struct{ RecoveryCodes []string }
+	c.mustJSON(http.MethodPost, "/api/v1/me/second-factor/confirm", token, map[string]string{"code": totp(t, setup.Key, 0)}, http.StatusOK, &done)
+	return setup.Key, done.RecoveryCodes
+}
+
+func wantRefusal(t *testing.T, c apiClient, method, path, token string, body any, status int, code string) {
+	t.Helper()
+	got, data := c.call(method, path, token, body)
+	var answer struct{ Code string }
+	_ = json.Unmarshal(data, &answer)
+	if got != status || answer.Code != code {
+		t.Fatalf("%s %s = %d %s, want %d %s", method, path, got, data, status, code)
+	}
+}
+
+const ownerPassword = "session-owner-secret-phrase"
+
+// The second factor over HTTP (ADR-123): what the routes refuse, and that no
+// key or code is in a log, an audit event or a second answer.
+func TestSecondFactorRoutes(t *testing.T) {
+	log := captureLog(t)
+	s := startSessionServer(t, newDBPath(t), sessionKeyA)
+	c := s.client
+	mine, _ := s.login(ownerPassword)
+	other, _ := s.login(ownerPassword)
+	const path = "/api/v1/me/second-factor"
+	wantRefusal(t, c, http.MethodPost, path, mine, map[string]string{"password": "not-the-password"}, http.StatusForbidden, "permission_denied")
+	wantRefusal(t, c, http.MethodPost, path+"/confirm", mine, map[string]string{"code": "123456"}, http.StatusConflict, "second_factor_setup_expired")
+	wantRefusal(t, c, http.MethodPost, path+"/remove", mine, map[string]string{"password": ownerPassword, "code": "123456"}, http.StatusNotFound, "not_found")
+
+	var setup struct{ Key, URI string }
+	c.mustJSON(http.MethodPost, path, mine, map[string]string{"password": ownerPassword}, http.StatusOK, &setup)
+	if !strings.HasPrefix(setup.URI, "otpauth://totp/") || setup.Key == "" {
+		t.Fatalf("setup = %+v", setup)
+	}
+	first := totp(t, setup.Key, 0)
+	wantRefusal(t, c, http.MethodPost, path+"/confirm", mine, map[string]string{"code": totp(t, setup.Key, 50)}, http.StatusForbidden, "second_factor_invalid")
+	wantRefusal(t, c, http.MethodPost, path+"/confirm", other, map[string]string{"code": first}, http.StatusConflict, "second_factor_setup_expired")
+	var done struct{ RecoveryCodes []string }
+	c.mustJSON(http.MethodPost, path+"/confirm", mine, map[string]string{"code": first}, http.StatusOK, &done)
+	if len(done.RecoveryCodes) != domain.RecoveryCodeCount {
+		t.Fatalf("%d recovery codes", len(done.RecoveryCodes))
+	}
+	if s.me(other) != http.StatusUnauthorized || s.me(mine) != http.StatusOK {
+		t.Fatal("the other session must end and this one must stay")
+	}
+	wantRefusal(t, c, http.MethodPost, path, mine, map[string]string{"password": ownerPassword}, http.StatusForbidden, "second_factor_required")
+	wantRefusal(t, c, http.MethodPost, path+"/remove", mine, map[string]string{"password": ownerPassword}, http.StatusForbidden, "second_factor_required")
+	wantRefusal(t, c, http.MethodPost, path+"/remove", mine, map[string]string{"password": ownerPassword, "code": first}, http.StatusForbidden, "second_factor_invalid")
+
+	// The owner's route is not a way around the own password and code.
+	var members []struct {
+		UserID       int
+		SecondFactor bool
+	}
+	c.mustJSON(http.MethodGet, "/api/v1/members", mine, nil, http.StatusOK, &members)
+	if len(members) != 1 || !members[0].SecondFactor {
+		t.Fatalf("members = %+v", members)
+	}
+	wantRefusal(t, c, http.MethodDelete, fmt.Sprintf("/api/v1/members/%d/second-factor", members[0].UserID), mine, nil, http.StatusBadRequest, "invalid_request")
+
+	// Nothing shows a key or a code again.
+	secrets := append([]string{setup.Key, strings.ReplaceAll(setup.Key, " ", "")}, done.RecoveryCodes...)
+	for _, read := range []string{path, "/api/v1/me", "/api/v1/members", "/api/v1/audit/events"} {
+		_, body := c.call(http.MethodGet, read, mine, nil)
+		for _, secret := range secrets {
+			if strings.Contains(string(body), secret) {
+				t.Errorf("GET %s shows a secret", read)
+			}
+		}
+	}
+	c.mustJSON(http.MethodPost, path+"/remove", mine, map[string]string{"password": ownerPassword, "code": strings.ToUpper(done.RecoveryCodes[3])}, http.StatusNoContent, nil)
+	var state domain.SecondFactorState
+	c.mustJSON(http.MethodGet, path, mine, nil, http.StatusOK, &state)
+	if state.Enabled {
+		t.Fatal("still on after the removal")
+	}
+	_, events := c.call(http.MethodGet, "/api/v1/audit/events", mine, nil)
+	for _, want := range []string{string(domain.AuditSecondFactorSet), string(domain.AuditRecoveryCodeUsed), string(domain.AuditSecondFactorRemoved)} {
+		if !strings.Contains(string(events), want) {
+			t.Errorf("no audit event %s", want)
+		}
+	}
+	for _, secret := range append(secrets, ownerPassword) {
+		if strings.Contains(log.String(), secret) || strings.Contains(string(events), secret) {
+			t.Error("a secret is in the log or the audit trail")
+		}
+	}
+}
+
+// The server command works beside a running server and without a route.
+func TestResetSecondFactorCommand(t *testing.T) {
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	dbPath := newDBPath(t)
+	s := startSessionServer(t, dbPath, sessionKeyA)
+	token, _ := s.login(ownerPassword)
+	setUpFactor(t, s.client, token, ownerPassword)
+
+	cfg := testConfig(dbPath)
+	t.Setenv("MACHINARCHY_DATABASE_PATH", dbPath)
+	t.Setenv("MACHINARCHY_SESSION_SIGNING_KEY", cfg.SessionSigningKey)
+	t.Setenv("MACHINARCHY_ENCRYPTION_SECRET", cfg.EncryptionSecret)
+	t.Setenv("MACHINARCHY_CORS_ALLOWED_ORIGINS", "https://m.example.test")
+	t.Setenv("MACHINARCHY_SSH_ALLOWED_CIDRS", "10.0.0.0/8")
+	run := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		status := RunResetSecondFactor(context.Background(), "machinarchy-test", args, &stdout, &stderr)
+		return status, stdout.String(), stderr.String()
+	}
+	for _, args := range [][]string{nil, {""}, {"--database-path=x"}} {
+		if status, _, stderr := run(args...); status != 2 || !strings.Contains(stderr, "reset-second-factor USERNAME") {
+			t.Errorf("%q = %d %q, want the usage", args, status, stderr)
+		}
+	}
+	if status, stdout, stderr := run("nobody"); status != 1 || stdout != "" || !strings.Contains(stderr, `no member named "nobody"`) {
+		t.Fatalf("an unknown name = %d %q %q", status, stdout, stderr)
+	}
+	if s.me(token) != http.StatusOK {
+		t.Fatal("a refused command changed something")
+	}
+	if status, stdout, stderr := run("Admin"); status != 0 || !strings.Contains(stdout, "is removed") {
+		t.Fatalf("reset = %d %q %q", status, stdout, stderr)
+	}
+	if s.me(token) != http.StatusUnauthorized {
+		t.Fatal("the sessions must end")
+	}
+	if status, stdout, _ := run("admin"); status != 0 || !strings.Contains(stdout, "Nothing was changed") {
+		t.Fatalf("a second reset = %d %q", status, stdout)
+	}
+	token, _ = s.login(ownerPassword)
+	_, events := s.client.call(http.MethodGet, "/api/v1/audit/events", token, nil)
+	if !strings.Contains(string(events), domain.SecondFactorRemovedByCommand) || !strings.Contains(string(events), "server command") {
+		t.Fatalf("the audit trail lacks the command: %s", events)
+	}
+}

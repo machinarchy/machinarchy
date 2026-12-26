@@ -37,6 +37,7 @@ type AuthTokenResponse struct {
 
 // AuthService defines the interface for authentication-related operations.
 type AuthService interface {
+	SecondFactorService
 	SignUp(ctx context.Context, req AuthSignUpRequest) (*AuthTokenResponse, error)
 	Login(ctx context.Context, req AuthLoginRequest) (*AuthTokenResponse, error)
 	VerifySession(ctx context.Context, username string) (*UserResponse, error)

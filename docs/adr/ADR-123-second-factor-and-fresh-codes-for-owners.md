@@ -1,6 +1,6 @@
 # ADR-123: Owners can add a second factor, and widening what the server may do needs a fresh code
 
-**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 104.3 and 104.3b). Proposed the same day (roadmap 104.1).
+**Status:** Accepted 2026-12-25 (owner), as proposed. Built on 2026-12-26: §1 and §2 (roadmap 104.3): setting up, replacing and removing a second factor, recovery codes, the server command, audit and mail. Not built yet: the code at sign-in (§3, §4), the fresh code (§5) and confirming as the only owner (§6). Proposed the same day (roadmap 104.1).
 **Date:** 2026-12-25
 **Decides:** phase M5 of the [product vision](../product/product-vision.md); the fresh sign-in that ADR-116 and ADR-118 left to this ADR; how a server with one owner gets past an approval
 **Amends:** ADR-041 (step-up is a fresh code, for the actions of §5 only; no second person for unrestricted execution), ADR-066 (§3: the only owner may confirm a held change), ADR-122 (§1: the only owner may confirm the change of an account they set up)
