@@ -148,6 +148,14 @@ test("removing somebody needs their name typed", async () => {
   expect(sent).toEqual([{ method: "DELETE", path: "/api/v1/members/2", body: undefined }]);
 });
 
+test("removing somebody who has not joined says that the link stops working", async () => {
+  mount();
+  await userEvent.click((await list()).getByRole("button", { name: "Remove olena" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Remove olena?" }));
+  expect(dialog.getByText(/has not joined yet.*link stops working at once/)).toBeInTheDocument();
+  expect(dialog.queryByText(/can sign in/)).toBeNull();
+});
+
 test("one's own role warns before it is given away", async () => {
   members = [maria, { ...sam, role: "owner" }];
   mount();

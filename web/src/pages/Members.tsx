@@ -344,7 +344,13 @@ function Remove({ member, self, onChanged, onClose }: { member: Member; self: bo
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
       <p>
-        {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+        {member.pending ? (
+          `${name} has not joined yet. The link stops working at once.`
+        ) : (
+          <>
+            {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+          </>
+        )}
       </p>
       <form
         className="modal-form"
