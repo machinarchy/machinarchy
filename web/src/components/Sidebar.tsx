@@ -266,6 +266,7 @@ export function Sidebar({ settings: here, phone, counts, closed, onToggle, accou
             )}
             <span className="side-line" aria-hidden="true" />
             {row("/settings", "Workspace", "settings", pathname === "/settings")}
+            {account.role === "owner" && row("/settings/members", "Members", "members", within("/settings/members"))}
             {row("/settings/server", "Server", "server", within("/settings/server"))}
           </>
         ) : (

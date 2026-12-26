@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Machinarchy: change control for your Linux servers</title>
+    <meta name="description" content="See exactly what will run on your servers, let a second person say yes, and keep a record of all of it. Free, open source and on your own server." />
+    <link rel="canonical" href="https://machinarchy.github.io/machinarchy/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://machinarchy.github.io/machinarchy/" />
+    <meta property="og:title" content="Machinarchy: change control for your Linux servers" />
+    <meta property="og:description" content="See exactly what will run, let a second person say yes, and keep a record. Try it in your browser." />
+    <meta property="og:image" content="https://machinarchy.github.io/machinarchy/social.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#12110f" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/chakra-petch-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <a class="skip" href="#how">Skip to the content</a>
+
+    <div class="night">
+      <header class="top wide">
+        <a class="home" href="./"><img src="favicon.svg" alt="" width="34" height="34" />MACHINARCHY</a>
+        <nav aria-label="Pages">
+          <a href="#how">How it works</a>
+          <a href="#what">What you get</a>
+          <a href="#start">Start</a>
+          <a class="always" href="https://github.com/machinarchy/machinarchy/blob/main/docs/README.md">Docs</a>
+          <a class="always" href="https://github.com/machinarchy/machinarchy">GitHub</a>
+        </nav>
+      </header>
+      <section class="hero wide">
+        <div class="words">
+          <p class="tagline"><span>The machines have organized.</span> <span>They still ask first.</span></p>
+          <h1>Change control for your Linux servers</h1>
+          <p class="lead">Run a command on many hosts, or describe how they should look. You see exactly what will happen, a second person can say yes, and everything is written down.</p>
+          <p class="buttons">
+            <a class="button main" href="demo/">Try it in your browser</a>
+            <a class="button" href="#start">Put it on your own server</a>
+          </p>
+          <p class="small">Free and open source, MIT licence. In the browser there is nothing to install.</p>
+        </div>
+      </section>
+      <img class="sky" src="hero.svg" width="1600" height="900" fetchpriority="high" alt="Rivet, a small robot, stands on a hill of old servers and holds the Machinarchy flag. A crowd of robots looks up at it." />
+    </div>
+
+    <main>
+      <section id="how" class="wide">
+        <h2>You see it before it runs</h2>
+        <div class="film">
+          <ol id="steps">
+            <li><button type="button" data-at="0" aria-current="step"><b>You ask</b>Pick the hosts and type a command, or use a template your team made.</button></li>
+            <li><button type="button" data-at="7.5"><b>You see it first</b>The exact command, every host and the reason, before anything is sent.</button></li>
+            <li><button type="button" data-at="10.6"><b>Someone says yes</b>You choose which commands need a second person. Nobody approves their own request.</button></li>
+            <li><button type="button" data-at="20.4"><b>It runs</b>Each host reports back as it finishes. The page of the run keeps who asked, who agreed and why.</button></li>
+          </ol>
+          <figure>
+            <video id="film" controls muted loop playsinline preload="none" width="1664" height="1216" poster="media/film-dark.jpg" aria-label="A run in 28 seconds: olena picks three hosts, types systemctl restart nginx and says why. It waits. maria reads the same command on her phone and approves it. All three hosts report Done.">
+              <source src="media/film-light.mp4" type="video/mp4" media="(prefers-color-scheme: light)" />
+              <source src="media/film-dark.mp4" type="video/mp4" />
+            </video>
+            <figcaption>This is the real web UI. <a href="demo/">Click through it yourself</a>, with made-up servers.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="what" class="wide">
+        <h2>What you get</h2>
+        <div class="gets">
+          <article>
+            <picture><source srcset="media/plan-light.webp" media="(prefers-color-scheme: light)" /><img src="media/plan-dark.webp" width="1302" height="920" loading="lazy" alt="A plan: 4 to change, 5 already right, on 3 hosts. A file with other content, its mode from 0600 to 0644, and nginx from stopped to running." /></picture>
+            <h3>A list of changes, before any change</h3>
+            <p>Describe files, packages and services once. Machinarchy shows what is different on each host, and changes nothing until you apply the plan.</p>
+          </article>
+          <article>
+            <picture><source srcset="media/run-light.webp" media="(prefers-color-scheme: light)" /><img src="media/run-dark.webp" width="1302" height="920" loading="lazy" alt="A run on three hosts: two done, one failed. The failed host is on top with what it printed, and there is a button Retry failed hosts." /></picture>
+            <h3>The host that failed is on top</h3>
+            <p>One command, many hosts, one page. Read what the failed host printed, and retry only that one.</p>
+          </article>
+          <article>
+            <picture><source srcset="media/host-light.webp" media="(prefers-color-scheme: light)" /><img src="media/host-dark.webp" width="1302" height="920" loading="lazy" alt="A host that can't connect. The page says that the host refused the connection, why that is, and what to do next." /></picture>
+            <h3>What is wrong, and what to do next</h3>
+            <p>A host that needs you says why, in plain words, and gives you the next step. <a href="demo/#fix">Fix one yourself</a>, in the demo.</p>
+          </article>
+          <article>
+            <pre class="screen" tabindex="0" aria-label="An approval in the terminal"><span>$ machinarchy run r-16196d64 --approve</span>
+Reason: New certificate
+Run r-16196d64 waits for approval: systemctl restart nginx
+Hosts (3): web-[01-03]
+Approve it? The run starts as shown. [y/N]: <span>y</span>
+Approved run r-16196d64.
+
+<span>$ machinarchy run r-16196d64</span>
+Reason: New certificate
+<i>✔</i> 3 of 3 hosts succeeded
+  <i>✔</i> web-[01-03]  exit 0
+
+  The machines complied.</pre>
+            <h3>The same rules in your terminal</h3>
+            <p>The CLI and the API go through the same checks and the same approvals as the browser.</p>
+          </article>
+        </div>
+
+        <h3 class="also">Also in it</h3>
+        <dl class="more">
+          <div><dt>Templates</dt><dd>Safe commands your team made, with a few values to fill in.</dd></div>
+          <div><dt>Schedules</dt><dd>Runs at a set time, with the rights of the person who set them up.</dd></div>
+          <div><dt>Workflows</dt><dd>Several steps in a row, with a pause for a yes or a health check.</dd></div>
+          <div><dt>Rollouts</dt><dd>A few hosts first, then the rest. It stops when too many fail.</dd></div>
+          <div><dt>Policies</dt><dd>Rules that a change of the configuration has to pass.</dd></div>
+          <div><dt>Audit trail</dt><dd>Append-only. Each entry is chained to the one before, so a changed entry shows.</dd></div>
+          <div><dt>SSH or an agent</dt><dd>Commands go over SSH. The agent is for facts, services and configuration.</dd></div>
+          <div><dt>Your phone</dt><dd>Read the command and say yes from where you are.</dd></div>
+        </dl>
+      </section>
+
+      <section id="start" class="wide">
+        <h2>Put it on your own server</h2>
+        <p class="intro">You need a Linux machine with Docker, or a Mac with Docker Desktop.</p>
+        <ol class="starts">
+          <li>
+            <div><h3>Install the CLI</h3><p>Copy the whole block: it checks the file before it installs it. On Windows you get the CLI only: <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/user/install-and-start.md#windows">see how</a>.</p></div>
+            <div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0" aria-label="Commands that install the CLI"><code>os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+file=machinarchy-$os-$arch
+url=https://github.com/machinarchy/machinarchy/releases/latest/download
+
+curl -fsSLO "$url/$file"
+curl -fsSLO "$url/checksums.txt"
+grep "  $file\$" checksums.txt | shasum -a 256 -c - &amp;&amp;
+  sudo mkdir -p /usr/local/bin &amp;&amp;
+  sudo install -m 0755 "$file" /usr/local/bin/machinarchy</code></pre></div>
+          </li>
+          <li>
+            <div><h3>Make a server</h3><p>It asks where you will open it, starts it and shows the owner's password once.</p></div>
+            <div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0" aria-label="Command that makes a server"><code>machinarchy server init</code></pre></div>
+          </li>
+          <li>
+            <div><h3>Open the address it prints</h3><p>The first page helps you add a host, check its key and run <code>uptime</code>. A new server runs four read-only commands and nothing else until you allow more.</p></div>
+          </li>
+        </ol>
+        <p>Every step explained: <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/user/install-and-start.md">Install and start</a>. For a server that other people use: <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/operator/install.md">Install the server</a>.</p>
+      </section>
+
+      <section id="limits" class="wide">
+        <h2>What it can't do yet</h2>
+        <div class="limits">
+          <p class="intro">Machinarchy is young, version 0.x, and a release may change how something works. Read this before you rely on it.</p>
+          <ul>
+            <li>It manages Linux hosts on amd64 and arm64, and no others.</li>
+            <li>There is no two-factor and no single sign-on. Put your company login in front of it.</li>
+            <li>An approval looks at the program and the number of hosts, not yet at the environment or the arguments.</li>
+            <li>SSH through a jump host doesn't work.</li>
+            <li>Configuration needs a small root helper on each host, and a list there of what it may touch.</li>
+            <li>It is meant for up to about 500 hosts and was measured with 100.</li>
+          </ul>
+        </div>
+        <p><a href="https://github.com/machinarchy/machinarchy/blob/main/docs/product/next.md">What comes next</a>, and what will not come.</p>
+      </section>
+
+      <section class="last wide">
+        <img src="rivet.svg" width="180" height="180" loading="lazy" alt="Rivet, the Machinarchy robot, with a banner" />
+        <div>
+          <h2>Bringing order to machines, one host at a time.</h2>
+          <p class="buttons">
+            <a class="button main" href="demo/">Try it in your browser</a>
+            <a class="button" href="https://github.com/machinarchy/machinarchy">See the code on GitHub</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wide">
+      <p>
+        <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/README.md">Documentation</a>
+        <a href="https://github.com/machinarchy/machinarchy/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/machinarchy/machinarchy/security/policy">Report a security problem</a>
+        <a href="https://github.com/machinarchy/machinarchy/issues">Report a bug or an idea</a>
+        <a href="https://github.com/machinarchy/machinarchy/blob/main/LICENSE">MIT licence</a>
+      </p>
+      <p class="small">This page sets no cookies and loads nothing from other sites.</p>
+    </footer>
+    <script src="site.js"></script>
+  </body>
+</html>

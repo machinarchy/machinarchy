@@ -2,6 +2,68 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
+
+- **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.
+- **Changed (CI):** the job `site` of `ci.yml` builds the website and the demo on a pull request, and `ci-gate` needs it. Before, `site.yml` did, which the gate did not wait for, so a website that did not build could be merged. `site.yml` now runs only on `main` and by hand.
+- **Fixed (CI):** `make shellcheck` reads `site/` too; it had left out `site/build.sh`. A change to a script there runs `checks`.
+- **Not changed:** a push to `main` runs every check, because a release relies on them.
+- **Affects:** `.github/workflows/ci.yml`, `.github/workflows/site.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`.
+- **Checks:** the detection script against 12 sets of changed files, `make shellcheck`, actionlint, the docs tests and `site/build.sh`. Not run: zizmor (not installed here; CI runs it) and the workflows on GitHub.
+
+## 2026-12-26 — The demo has a second story: a server stops answering (owner)
+
+The demo showed how a change waits for a yes. What Machinarchy does when a server is away, visitors could only read about.
+
+- **Added (demo):** two stories to choose from. **Fix a server** (`demo/#fix`) begins with a host that refuses the connection: its page says why, the visitor starts SSH on the machine itself, which stands beside the browser, checks again, and retries the run that missed the server. Each check shows its steps, as in the real app.
+- **Changed (website, docs):** the website and "The page of a Host" in `docs/user/web-ui.md` lead to it.
+- **Not changed:** the app itself, the server, the CLI.
+- **Affects:** `web/demo/`, `web/src/demo/`, `site/`, `docs/user/web-ui.md`.
+- **Checks:** 500 web tests, the type check, the docs tests. The new story was clicked through to the end at 1920, 1440, 1366, 1180, 820 and 390 px, the first one again at 1440, 820 and 390 px, in dark and in light. Not run: a real phone, Safari and Firefox.
+
+## 2026-12-26 — Invite people in the browser, get the CLI from it, and a better page for each host (owner; ADR-130, 130.2, 112.1 to 112.3)
+
+Two people have to agree on a change, but the second one could only be added, and could only join, in a terminal. The page of a host said that it is there, not what happened on it. And whoever wanted the CLI had to find the right file on GitHub.
+
+- **Added (web, ADR-130):** the page **Members** for owners (Settings): who can sign in, their roles, and who has not joined yet. An owner gives a name and a role and gets a link to send, shown once. A new role is asked back first and says from which day a new owner may approve (ADR-122); removing somebody needs the name typed; an invitation sent by email can be taken back. `/join` opens the link: the person chooses a password and is in. The token stands behind `#`, which no server or proxy sees. The setup guide and a run that nobody can approve lead there.
+- **Added (web, 130.2):** **Get the CLI** in the account menu, on the sign-in page, beside commands and at `/cli`: a download with a click and one command that checks the file and puts it in place, or `curl` or PowerShell as a switch. It is the version of the server; a version that is not a release gets no command.
+- **Changed (web, 112.1 to 112.3):** the page of a host says first how it is, with what differs from its configurations; then its last five runs, its configurations, and its details with every disk and address. **Collect details** starts a `system.facts` run after a question, and the page fills in when it ends. The conditions are folded away.
+- **Added (server):** a member in `GET /api/v1/members` has `pending: true` until the person has chosen a password. The invitation email has the link on its button; the token and the command stay in it.
+- **Fixed (web):** the system of a host was written with its version twice ("Ubuntu 24.04.5 LTS 24.04"); from 1024 GiB on a size is in TiB.
+- **Changed (demo):** it shows all of this, also collecting the details of a host, and the version of the newest release, so that its CLI is one that exists.
+- **Added (docs, design):** ADR-130; the parts "Invite people", "The page of a Host" and "Get the CLI" of `docs/user/web-ui.md`, with pictures; the screens of Members, of the link and of a host are drawn from the app (213 screens).
+- **Not changed:** the CLI, the database, and every rule about who may do what: the web UI sends what the CLI sends.
+- **Affects:** `web/`, `internal/domain/`, `internal/store/accounts/`, `internal/mailer/`, `docs/`, `site/pictures.py`, `.github/workflows/site.yml`.
+- **Checks:** 500 web tests with a test per form, the type check; the Go tests of `internal/domain`, `store` (SQLite and PostgreSQL 16), `service`, `transport`, `bootstrap`, `mailer`, `cli` and `docs`; golangci-lint on the changed packages; actionlint and zizmor. On a real server in a browser: an invitation from the form to the new person's first page, the same link a second time, a new role, and **Collect details** on a real SSH host. Both themes, 1280 and 390 px. Not run: end-to-end tests, a real mail server, the commands of **Get the CLI** on macOS and Windows, a real phone.
+
+## 2026-12-26 — A website, the web UI to click through in a browser, and pictures in the guide (owner; design of 109)
+
+Somebody who hears about Machinarchy had only a README: no page to send to a colleague, nothing to try without a server, and a guide of 5,000 words without one picture.
+
+- **Added (`site/`):** a website of plain HTML: what it is, a film of a run with its four steps, real pictures, how to install it, and what it can't do yet. It sets no cookies and loads nothing from other sites. `site/build.sh` puts it together, `site/pictures.py` takes the pictures again.
+- **Added (web):** a demo, `npm --prefix web run build:demo`. It is the web UI itself with a pretend server in the visitor's browser (`web/src/demo`): olena at her desk asks for a restart, maria says yes on her phone, both see it run. Runs, approvals, retries, host keys and adding a host work; any other change is refused with a sentence. It is not part of the server's files. `main.tsx` starts the UI through `start.tsx`, which the demo uses too.
+- **Added (web):** a run that waits has **Copy the link**, in the Run window and on its page, for the owner who decides: the server sends no messages. Without a clipboard the link is there to select.
+- **Added (CI):** `site.yml` builds both on a pull request and puts them on GitHub Pages from `main`, once an owner has turned Pages on; until then it ends green with a notice. A pull request that changes only `site/` skips the Go jobs.
+- **Added (docs):** nine pictures in `docs/user/web-ui.md`, each for a dark and a light screen, and a table at the top that leads to the right part. The README leads to the demo.
+- **Added (design):** `Messages` and nine screens around it: a message in the team's chat when a change waits or a schedule does not work (109). A proposal; nothing of it is built.
+- **Fixed (web):** the four cards of the setup guide stood three and one on a medium window; they are four, or two and two. "Needs you" on Hosts no longer breaks in two lines on a phone.
+- **Changed (web):** "What's new" has three new lines.
+- **Not changed:** the API, the server, the CLI.
+- **Affects:** `site/`, `web/`, `docs/user/`, `docs/design/`, `docs/developer/design-parity.md`, `.github/`, `README.md`, `.gitignore`, `.dockerignore`.
+- **Checks:** 500 web tests, the type check, the docs tests, actionlint and zizmor. The demo was clicked through from the question to the result at 1920, 1440, 1366, 820 and 390 px, and every page of it was opened; the website was looked at in both themes, and at 1920, 1440, 1000, 820 and 390 px. Not run: the deployment to GitHub Pages, a real phone, Safari and Firefox, end-to-end tests.
+
+## 2026-12-26 — The demo shows today's app, a page says what comes next, and "Get the CLI" starts with a click (design; 156.1, 130.2, owner)
+
+The demo in the README was older than the new page of a run and the phone pages, nobody outside could see what is planned, and the drawing of the CLI window had only a command to paste.
+
+- **Changed (README):** `demo-dark.gif` and `demo-light.gif` are recorded again from the running app. olena says why, maria approves on a phone, and the page of the run keeps who asked, who agreed and why. 26 seconds, 1.6 MB each. The pictures of Hosts and Approvals still match the app, so they stay.
+- **Added (docs):** `docs/product/next.md`, "What comes next": what is planned, in order and without dates, and what is not planned. The README and `docs/README.md` lead to it.
+- **Changed (design):** in `GetCli` and the screens beside it **Download** comes first, and a switch gives `curl`, or PowerShell on Windows. After a download one command finds the newest file, compares it with the checksums of the release and puts it in place. New is `GetCliCurl`; version `1798240704-aa24`, 196 screens.
+- **Fixed (web):** on a phone the rows of Hosts ended before the edge of their card, and a long name made the list scroll sideways. The rows fill the card now, and the name wraps.
+- **Not changed:** the API, the server, the CLI. The window "Get the CLI" is not built yet (130.2).
+- **Affects:** `README.md`, `docs/README.md`, `docs/product/next.md`, `docs/brand/`, `docs/design/`, `web/src/styles.css`.
+- **Checks:** 410 web tests and the type check; docs tests. Hosts was looked at on a running server at 360, 390 and 430 px, with healthy hosts, with hosts that cannot connect and with a name of 63 characters. The commands of the drawing were run on Linux with the files of 0.57.0: a finished download, half a file, a second download, none, and `sudo` refused; the ones for PowerShell with PowerShell 7 on Linux. Not run: the commands on macOS and Windows (130.2), end-to-end tests.
+
 ## 2026-12-26 — Decided: who may do what (ADR-131), and where configuration files live (ADR-132)
 
 The owner asked two things: whether the roles are enough or have to become free ones as in Kubernetes, and how config files should be stored.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>A host that needs help, on a phone</title>
+<title>A host that needs help</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -10,39 +10,166 @@
 </head>
 <body>
 <x-dc>
-<helmet><style>body{margin:0}a{color:var(--accent-text)}
-.mono{font-family:var(--font-mono)}.muted{color:var(--ink-muted)}
-.need{box-shadow:inset 3px 0 0 var(--attention)}
-.card{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
-.b{height:44px;box-sizing:border-box;justify-content:center;text-decoration:none}
-.h2{margin:0;flex-grow:1;font-size:15px;line-height:22px;font-weight:600}
-.ch{display:flex;align-items:center;padding:0 16px;min-height:48px}.ch a{font-size:13px;line-height:44px}
-.r{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-top:1px solid var(--line);font-size:14px;line-height:20px;color:var(--ink);text-decoration:none}
-.r>:first-child{flex-grow:1;min-width:0;display:flex;flex-direction:column}.r small{font-size:13px;line-height:18px;color:var(--ink-muted)}
-.r .s{flex:none;font-size:13px}
-summary{cursor:pointer;min-height:48px;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:22px;font-weight:600}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}</style></helmet>
-<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="PhoneBar" hint-size="390px,56px" style="display: block; width: 100%; flex: none"></dc-import>
-<main style="flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px">
-<header style="flex: none; display: flex; flex-direction: column; gap: 6px">
-<a href="PhoneHosts.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; text-decoration: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Hosts</a>
-<div style="display: flex; align-items: center; gap: 10px"><h1 class="mono" style="margin: 0; font-size: 22px; line-height: 30px; font-weight: 600">web-09</h1><span class="mx-tag">SSH</span><span style="flex-grow: 1"></span><a href="HostEditPhone.dc.html" class="mx-btn b">Edit</a></div>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Can't connect"></x-import><span class="muted" style="font-size: 13px">for 12 min · checked 1 min ago</span></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 1px 9px 1px 7px; border-radius: 999px; border: 1px solid var(--line-strong)" title="Environment, protected"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>production</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">role=web</span><span class="mono" style="font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">site=kyiv-1</span></div>
-</header>
-<section aria-label="What is wrong" class="card" style="box-shadow: inset 3px 0 0 var(--danger)"><div style="padding: 14px 16px"><h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">web-09 refused the connection</h2><p style="margin: 4px 0 0; font-size: 14px; line-height: 20px">web-09.lan refused SSH on port 22. Runs can't start here until it connects. Nothing on the machine was changed.</p></div>
-<div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Name found"></x-import></span><span class="s muted">web-09.lan</span></div><div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Port 22 is closed"></x-import></span><span class="s muted">Refused</span></div><div class="r"><span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Host key, sign-in, ready to run"></x-import></span><span class="s muted">Not reached</span></div></section>
-<section class="card" style="padding: 12px 16px 14px"><h2 class="h2">Do this first</h2><ol style="margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px"><li>Sign in on the machine another way, for example through your provider's console.</li><li>Start SSH there:<div style="margin: 6px 0 0 -20px; display: flex; align-items: center; gap: 8px"><code class="mono" style="flex: 1 1 0; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--ground); font-size: 12px; line-height: 18px; overflow-wrap: anywhere">sudo systemctl enable --now ssh</code><button type="button" class="mx-btn b"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy</button></div></li><li>Come back and check the connection.</li></ol></section>
-<section class="card" style="padding: 12px 16px 14px; font-size: 14px; line-height: 20px"><h2 class="h2">If SSH is already running</h2><p style="margin: 8px 0 0"><b style="font-weight: 600">It may use another port.</b> <span class="muted">Machinarchy tries the port in the host's address, and 22 when there is none.</span></p><a href="HostEditPhone.dc.html" class="mx-btn b" style="margin: 10px 0 0; width: 100%">Edit the address</a><p style="margin: 12px 0 0"><b style="font-weight: 600">A firewall may refuse it.</b> <span class="muted">Allow the Machinarchy server to reach port 22.</span></p></section>
-<section class="card"><div class="ch"><h2 class="h2">Last runs</h2><a href="Runs.dc.html">All runs</a></div><a class="r" href="Live.dc.html"><span>Recent errors<small>10 min ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Couldn't connect"></x-import></span></a><a class="r" href="Live.dc.html"><span>System health<small>3 h ago</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a><a class="r" href="Live.dc.html"><span>Restart nginx<small>yesterday</small></span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Done"></x-import></span></a></section>
-<section class="card"><div class="ch"><h2 class="h2">Configurations</h2><a href="Assignments.dc.html">Assignments</a></div><div class="r"><span class="mono" style="font-size: 13px">base-hardening</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></span></div><div class="r"><span class="mono" style="font-size: 13px">nginx-web</span><span class="s"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Couldn't check"></x-import></span></div></section>
-<details class="card"><summary>Details <span class="muted" style="font-size: 13px; font-weight: 400">reported 2 days ago</span></summary><div class="r"><span class="muted">System</span><span class="mono" style="font-size: 12px; text-align: right">Ubuntu 22.04.5 LTS</span></div><div class="r"><span class="muted">Kernel</span><span class="mono" style="font-size: 12px; text-align: right">5.15.0-126-generic</span></div><div class="r"><span class="muted">CPU</span><span class="mono" style="font-size: 12px; text-align: right">4 cores · amd64</span></div><div class="r"><span class="muted">Memory</span><span class="mono" style="font-size: 12px; text-align: right">8 GiB</span></div><div class="r"><span class="muted">Disk /</span><span class="mono" style="font-size: 12px; text-align: right">61% of 80 GiB</span></div><div class="r"><span class="muted">Disk /var/www</span><span class="mono" style="font-size: 12px; text-align: right">38% of 200 GiB</span></div><div class="r"><span class="muted">Address</span><span class="mono" style="font-size: 12px; text-align: right">10.0.3.19 (eth0)</span></div></details>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul, .app dl, .app dd { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .tag { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 5px; font-size: 10px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .conditions { padding: var(--space-2) var(--space-4); list-style: none; }
+.app .conditions li { gap: var(--space-3); padding: var(--space-1) 0; flex-wrap: wrap; display: flex; }
+.app .head-actions { gap: var(--space-2); display: flex; }
+.app .label-chips { gap: var(--space-2); flex-wrap: wrap; margin: 0px; padding: 0px; list-style: none; display: flex; }
+.app .label-chips li { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px 8px; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-danger .eye { background: var(--danger); }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .explained { gap: var(--space-1); display: grid; }
+.app .explained p { margin: 0px; }
+.app .explained code { overflow-wrap: anywhere; user-select: all; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .page { padding: var(--space-4); }
+.app p { text-wrap: pretty; }
+.app .copy-line { padding-block: var(--space-2); }
+.app .copy-line .mx-btn { height: 44px; margin-block: calc(-1 * var(--space-2)); }
+.app .mx-btn { height: 44px; }
+.app .mx-btn-sm { height: 36px; }
+.app .mx-btn-sm, .app .crumbs a, .app summary { position: relative; }
+.app .mx-btn-sm::after { content: ""; position: absolute; inset: -4px 0px; }
+.app :is(.crumbs a, .page > :is(a, p:first-child > a), :is(.approval, .answer) > p > a, summary)::after { content: ""; position: absolute; inset: -12px 0px; }
+.app .for-terminal { display: none; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .environment { white-space: nowrap; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .host-title { align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; min-width: 0px; display: flex; }
+.app .host-title h1 { overflow-wrap: anywhere; }
+.app .host-title .label-chips { flex-basis: 100%; }
+.app .bad { box-shadow: inset 3px 0 0 var(--danger); }
+.app .says { overflow: hidden; }
+.app .says > div { align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-6); flex-direction: column; display: flex; }
+.app .says .explained { max-width: 720px; }
+.app .says .explained { font-size: 14px; line-height: 20px; }
+.app .host-lanes { gap: var(--space-6); grid-template-columns: 3fr 2fr; align-items: start; display: grid; }
+.app .lane-head { align-items: center; gap: var(--space-1) var(--space-3); min-height: 48px; padding: var(--space-2) var(--space-4); flex-wrap: wrap; display: flex; }
+.app .lane-head h2 { font-size: 15px; font-weight: 600; }
+.app .lane-head > :is(a, button) { margin-left: auto; }
+.app .lane-head ~ p { padding: 0 var(--space-4) var(--space-4); }
+.app .lane { margin: 0px; padding: 0px; list-style: none; }
+.app .lane li { align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); grid-template-columns: minmax(0px, 1fr) minmax(0px, auto); display: grid; }
+.app .lane li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 2fr) minmax(0px, 1.6fr) 88px; }
+.app .lane li > a { overflow-wrap: anywhere; }
+.app .details dl { gap: var(--space-4); padding: var(--space-1) var(--space-4) var(--space-4); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin: 0px; display: grid; }
+.app .details dd { overflow-wrap: anywhere; margin: 0px; font-size: 13px; line-height: 20px; }
+.app .host-lanes { gap: var(--space-4); grid-template-columns: minmax(0px, 1fr); }
+.app .says > div { padding: var(--space-4); }
+.app .says .mx-btn-primary { align-self: stretch; }
+.app .lane li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 1fr) auto; }
+.app .lane li > :nth-child(3) { grid-area: 1 / 2; }
+.app .details dl { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; width: 390px; min-height: 1163px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="PhoneBar"  hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
+<main class="app">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">edge-kharkiv-02</span></nav>
+<header class="page-head">
+<div class="host-title">
+<h1 class="title mono">edge-kharkiv-02 <span class="tag">SSH</span></h1><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Can't connect</span><span class="small muted">checked <time class="ago" datetime="2026-12-26T01:41:36.096Z" title="Dec 26, 2026, 3:41:36 AM GMT+2">2 min ago<span class="sr">, Dec 26, 2026, 3:41:36 AM GMT+2</span></time></span>
+<ul class="label-chips" aria-label="Environment and labels">
+<li class="small"><span class="environment">edge</span></li>
+<li class="mono small">site=kharkiv</li></ul></div>
+<div class="head-actions"><button type="button" class="mx-btn">Run a command</button></div></header>
+<section class="card says bad" aria-label="How it is">
+<div>
+<h2 class="heading">Refused the connection</h2>
+<div class="explained small">
+<p>The host refused the connection. <span class="muted">Nothing accepts SSH at that address and port.</span></p>
+<p><strong>Next:</strong> Check that SSH is running there and the port is right, then test it.</p><code>machinarchy hosts check edge-kharkiv-02</code></div>
+<div class="chips"><button type="button" class="mx-btn mx-btn-primary">Check again</button><span class="small muted">Only tests the connection. It runs no command.</span></div></div></section>
+<div class="host-lanes">
+<section class="card" aria-label="Last runs on this host">
+<header class="lane-head">
+<h2>Last runs on this host</h2><a class="small" aria-label="All runs on edge-kharkiv-02" href="Runs.dc.html">All runs</a></header>
+<ul class="lane">
+<li><a href="Live.dc.html">uname -a</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 12 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-24T01:43:36.096Z" title="Dec 24, 2026, 3:43:36 AM GMT+2">2 d ago<span class="sr">, Dec 24, 2026, 3:43:36 AM GMT+2</span></time></span></li></ul></section>
+<section class="card" aria-label="Configurations on this host">
+<header class="lane-head">
+<h2>Configurations on this host</h2><a class="small" href="Assignments.dc.html">Assignments</a></header>
+<p class="small muted">No check of a configuration has included this host yet.</p></section></div>
+<section class="card details" aria-label="Details">
+<header class="lane-head">
+<h2>Details</h2><span class="small muted">reported <time class="ago" datetime="2026-12-25T22:43:36.096Z" title="Dec 26, 2026, 12:43:36 AM GMT+2">3 h ago<span class="sr">, Dec 26, 2026, 12:43:36 AM GMT+2</span></time></span></header>
+<dl>
+<div>
+<dt class="small muted">System</dt>
+<dd class="mono">Ubuntu 24.04.1 LTS</dd></div>
+<div>
+<dt class="small muted">Kernel</dt>
+<dd class="mono">6.8.0-49-generic</dd></div>
+<div>
+<dt class="small muted">CPU</dt>
+<dd class="mono">4 cores · x86_64</dd></div>
+<div>
+<dt class="small muted">Memory</dt>
+<dd class="mono">8.0 GiB</dd></div>
+<div>
+<dt class="small muted">Disk /</dt>
+<dd class="mono">31% of 80.0 GiB</dd></div>
+<div>
+<dt class="small muted">Address (eth0)</dt>
+<dd class="mono">10.20.2.12</dd></div>
+<div>
+<dt class="small muted">Reached at</dt>
+<dd class="mono">10.20.2.12:22</dd></div></dl></section>
+<details class="in-terminal">
+<summary>Conditions</summary>
+<p class="small muted">What the server stores about this host, as it stands there. It helps in a bug report.</p>
+<ul class="conditions">
+<li><strong>Ready</strong> <span class="mono small">False</span><span class="muted small">ConnectionRefused</span></li>
+<li><strong>Reachable</strong> <span class="mono small">False</span><span class="muted small">ConnectionRefused</span></li>
+<li><strong>Configured</strong> <span class="mono small">True</span><span class="muted small">ConfigurationPresent</span></li></ul></details>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts show edge-kharkiv-02</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts check edge-kharkiv-02</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
 </main>
-<div style="flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px"><button type="button" class="mx-btn mx-btn-primary b" style="width: 100%">Check again</button><div class="muted" style="font-size: 13px; line-height: 18px; text-align: center">Only tests the connection. It runs no command.</div></div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1163}}'>
 class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>

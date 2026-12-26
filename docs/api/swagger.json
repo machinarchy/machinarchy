@@ -13995,6 +13995,10 @@
                 "id": {
                     "type": "integer"
                 },
+                "pending": {
+                    "description": "Pending is true until the person has used the activation link and chosen a\npassword.",
+                    "type": "boolean"
+                },
                 "role": {
                     "enum": [
                         "owner",

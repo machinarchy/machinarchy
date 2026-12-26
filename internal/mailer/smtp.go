@@ -16,6 +16,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"net/url"
 	"strconv"
 	"strings"
 	ttemplate "text/template"
@@ -89,7 +90,9 @@ func (m *SMTP) message(to string, invite domain.InvitationMail) ([]byte, error) 
 		inviter = "a workspace owner"
 	}
 	view := mailView{
-		Inviter: inviter, Role: string(invite.Role), ServerURL: invite.ServerURL, Token: invite.Token,
+		Inviter: inviter, Role: string(invite.Role), Token: invite.Token,
+		// The token stands behind "#", which a browser never sends to a server.
+		Link:    invite.ServerURL + "/join#token=" + url.QueryEscape(invite.Token),
 		Command: "machinarchy login " + invite.ServerURL + " --invite",
 		Expires: invite.ExpiresAt.UTC().Format("2006-01-02 15:04 MST"),
 	}
@@ -128,20 +131,20 @@ func (m *SMTP) message(to string, invite domain.InvitationMail) ([]byte, error) 
 }
 
 type mailView struct {
-	Inviter, Role, ServerURL, Token, Command, Expires string
+	Inviter, Role, Token, Link, Command, Expires string
 }
 
 var textTemplate = ttemplate.Must(ttemplate.New("text").Parse(`{{.Inviter}} invited you to Machinarchy as {{.Role}}.
 
-Token (one-time, valid until {{.Expires}}):
+Open this link and choose a username and a password. It works once, until {{.Expires}}:
 
-  {{.Token}}
+  {{.Link}}
 
-Then run:
+Or use the CLI. It asks for the token, then for the username and password you want:
 
   {{.Command}}
+  {{.Token}}
 
-It asks for the token, then for the username and password you want.
 Nobody at Machinarchy will ask you for this token. If you did not expect this invitation, ignore the message.
 `))
 

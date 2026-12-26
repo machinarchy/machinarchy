@@ -188,12 +188,14 @@ machinarchy members                          # list: id, user, email, role, envi
 machinarchy members role alice operator      # reader, operator or owner
 machinarchy members env alice staging operator   # a role in one environment; `none` removes it
 machinarchy members remove alice             # type the name; in a script: --confirm alice
-machinarchy members invite bob@example.com --role operator   # emails a one-time token (reader or operator)
+machinarchy members invite bob@example.com --role operator   # emails a link and a one-time token (reader or operator)
 machinarchy members invites                  # pending invitations (never their tokens)
 machinarchy members revoke 4                 # cancel invitation 4
 machinarchy members add carol --role operator   # no email: prints a one-time token (shown once)
 machinarchy members link carol               # a new token if the first was lost
 ```
+
+In the browser, an owner does most of this under **Settings**, **Members** ([invite people](web-ui.md#invite-people)); the link made there, and the one in the email, opens a page where the person chooses a password.
 
 When the mail server does not confirm an invitation email, `members invite` fails and says that the mail may have been sent: the invitation stays valid. Send it again to replace it, or revoke it.
 

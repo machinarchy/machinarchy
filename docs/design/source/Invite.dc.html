@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Accept an invitation</title>
+<title>The page a link opens</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -13,53 +13,64 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input{font:inherit}
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p { margin: 0px; }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app main { flex: 1 1 0%; min-width: 0px; }
+.app .sign-in { min-height: 100vh; display: flex; }
+.app .sign-in-brand, .app .sign-in-side { gap: var(--space-8); min-width: 0px; padding: var(--space-12) var(--space-8); flex-direction: column; flex: 1 1 0%; display: flex; }
+.app .sign-in-brand { background: var(--surface); border-right: 1px solid var(--line); justify-content: space-between; }
+.app .sign-in-side { justify-content: center; align-items: center; }
+.app .wordmark { align-items: center; gap: var(--space-2); font-family: var(--font-display); letter-spacing: 0.04em; font-size: 17px; font-weight: 600; display: flex; }
+.app .sign-in-hero { align-items: flex-end; gap: var(--space-8); flex-wrap: wrap; display: flex; }
+.app .sign-in-lines { gap: var(--space-3); padding-bottom: var(--space-6); font-family: var(--font-display); flex-direction: column; flex: 1 1 260px; font-size: 40px; font-weight: 600; line-height: 44px; display: flex; }
+.app .sign-in-lines p + p { color: var(--ember-text); }
+.app .sign-in form { gap: var(--space-4); flex-direction: column; width: 100%; max-width: 360px; display: flex; }
+.app .sign-in label { font-weight: 500; }
+.app .sign-in .field, .app .sign-in .mx-btn { height: 40px; }
+.app .sign-in .field { font-size: 15px; font-weight: 400; }
+.app .rivet { overflow: visible; }
+.app .rivet-shine { fill: var(--ink); opacity: 0.8; }
+.app .rivet-eyes { transform-box: fill-box; transform-origin: 50% center; animation: 6s ease-in-out 0s infinite normal none running blink; }
+.app .rivet-tip { animation: 3s ease-in-out 0s infinite normal none running pulse; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
 </style>
 </helmet>
-<div style="display: flex; flex-wrap: wrap; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-
-<section style="flex: 1 1 520px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); background: var(--surface); border-right: 1px solid var(--line)">
-<span class="small" style="color: var(--ink-muted)">1 · The email they receive</span>
-<div data-theme="light" style="border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); border: 1px solid var(--line); overflow: hidden; max-width: 520px">
-<div style="padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); font-size: 13px; display: flex; flex-direction: column; gap: 2px; background: var(--ground)">
-<span><b style="font-weight: 600">From</b> Machinarchy &lt;no-reply@machinarchy.example.com&gt;</span>
-<span><b style="font-weight: 600">Subject</b> anna invited you to Machinarchy</span>
-</div>
-<div style="padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4)">
-<img src="../assets/rivet-head.svg" alt="" style="width: 56px; height: 56px">
-<p style="margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 600">You're invited to help keep order.</p>
-<p style="margin: 0; font-size: 15px">anna added you to the Machinarchy server at <b style="font-weight: 600">machinarchy.example.com</b> as an <b style="font-weight: 600">Operator</b>. You'll be able to see hosts, run templates and ask for approvals.</p>
-<a href="#" class="mx-btn mx-btn-primary" style="align-self: flex-start; text-decoration: none; height: 40px">Accept invitation</a>
-<p class="small" style="margin: 0; color: var(--ink-muted)">The link works once and expires on 21 Dec 2026. If you didn't expect this, ignore it and nothing happens.</p>
-</div>
-</div>
-</section>
-
-<section style="flex: 1 1 440px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4)">
-<span class="small" style="color: var(--ink-muted)">2 · The page the link opens</span>
-<form style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-6) auto 0">
-<div style="display: flex; align-items: center; gap: var(--space-2)">
-<img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 32px; height: 32px">
-<span style="font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.04em">MACHINARCHY</span>
-</div>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<div class="app">
+<main class="sign-in">
+<section class="sign-in-brand">
+<div class="wordmark"><svg width="32" height="32" aria-hidden="true" style="display: block; flex: none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Machinarchy" xmlns:c2pa="http://c2pa.org/manifest"><title>Machinarchy</title><style>@media (prefers-color-scheme: light){.ring{fill:#5F656D}}</style><defs><mask id="sm-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/></mask></defs><path class="ring" d="M91.26 28.50 L93.25 16.26 L106.75 16.26 L108.74 28.50 L117.61 30.07 L123.66 19.24 L136.35 23.86 L134.03 36.04 L141.84 40.55 L151.23 32.45 L161.57 41.13 L155.22 51.78 L161.01 58.69 L172.61 54.28 L179.36 65.98 L169.75 73.82 L172.83 82.29 L185.24 82.12 L187.58 95.41 L175.87 99.49 L175.87 108.51 L187.58 112.59 L185.24 125.88 L172.83 125.71 L169.75 134.18 L179.36 142.02 L172.61 153.72 L161.01 149.31 L155.22 156.22 L161.57 166.87 L151.23 175.55 L141.84 167.45 L134.03 171.96 L136.35 184.14 L123.66 188.76 L117.61 177.93 L108.74 179.50 L106.75 191.74 L93.25 191.74 L91.26 179.50 L82.39 177.93 L76.34 188.76 L63.65 184.14 L65.97 171.96 L58.16 167.45 L48.77 175.55 L38.43 166.87 L44.78 156.22 L38.99 149.31 L27.39 153.72 L20.64 142.02 L30.25 134.18 L27.17 125.71 L14.76 125.88 L12.42 112.59 L24.13 108.51 L24.13 99.49 L12.42 95.41 L14.76 82.12 L27.17 82.29 L30.25 73.82 L20.64 65.98 L27.39 54.28 L38.99 58.69 L44.78 51.78 L38.43 41.13 L48.77 32.45 L58.16 40.55 L65.97 36.04 L63.65 23.86 L76.34 19.24 L82.39 30.07 Z M160.00 104.00 A60.0 60.0 0 1 0 40.00 104.00 A60.0 60.0 0 1 0 160.00 104.00 Z" fill="#9AA0A8" fill-rule="evenodd" mask="url(#sm-m)"/><path class="m" d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#FF8A00"/></svg><span>MACHINARCHY</span></div>
+<div class="sign-in-hero"><x-import component-from-global-scope="Machinarchy.Rivet" pose="banner" size="240"></x-import>
+<div class="sign-in-lines">
+<p>The machines have organized.</p>
+<p>They still ask first.</p></div></div>
+<p class="small muted">Born from anarchy. Built for order.</p></section>
+<div class="sign-in-side">
+<form>
 <div>
-<h1 class="title" style="margin: 0">Join machinarchy.example.com</h1>
-<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Invited by anna as Operator</p>
+<h1 class="title">Welcome to Machinarchy</h1>
+<p class="small muted">You are invited to <code>machinarchy.example.com</code>. Choose a password, and you are in.</p></div><label>Your username<input class="field" autocomplete="username" autocapitalize="off" spellcheck="false" required="{{ true }}" maxlength="64" readonly="{{ true }}" value="taras"></label><label>Password<input class="field" autocomplete="new-password" required="{{ true }}" type="password" value=""></label>
+<p class="small muted">12 to 72 characters (letters outside English and emoji count as 2 to 4); a few random words work well. Not a common password, one repeated character or a run like 123456789012, and without your username or the name in your email address.</p><label>Password again<input class="field" autocomplete="new-password" required="{{ true }}" type="password" value=""></label><button type="submit" class="mx-btn mx-btn-primary">Create my account</button></form></div></main>
 </div>
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Email</span><input value="olena@example.com" readonly style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-muted); font-size: 15px"><span class="small" style="color: var(--ink-muted)">Set by the invitation</span></label>
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Your name</span><input value="Olena" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px"></label>
-<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Choose a password</span><input type="password" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px"><span class="small" style="color: var(--ink-muted)">At least 12 characters</span></label>
-<a href="Main.dc.html" class="mx-btn mx-btn-primary" style="justify-content: center; height: 40px; text-decoration: none">Join and sign in</a>
-<p class="small" style="margin: 0; color: var(--ink-muted)">Already have an account here? <a href="SignIn.dc.html">Sign in</a> and the invitation is added to it.</p>
-</form>
-</section>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":960}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

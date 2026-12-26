@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { AddHostSteps } from "./pages/AddHostSteps";
@@ -24,6 +24,8 @@ import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
+import { Join } from "./pages/Join";
+import { Members } from "./pages/Members";
 import { RunPage } from "./pages/RunPage";
 import { Runs } from "./pages/Runs";
 import { ServerDown } from "./pages/ServerDown";
@@ -50,6 +52,7 @@ export function App() {
 function Session() {
   const queries = useQueryClient();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   // Set once the password was changed: the server ended this session with it.
   const [notice, setNotice] = useState("");
   const me = useQuery({
@@ -65,14 +68,14 @@ function Session() {
   if (me.isSuccess && failed) setFailed(null);
   const error = me.error ?? (me.isPending ? failed : null);
 
-  if (notice) {
-    const signedIn = () => {
-      void queries.resetQueries();
-      void navigate("/hosts", { replace: true });
-      setNotice("");
-    };
-    return <SignIn notice={notice} onSignedIn={signedIn} />;
-  }
+  const signedIn = () => {
+    void queries.resetQueries();
+    void navigate("/hosts", { replace: true });
+    setNotice("");
+  };
+  // An invited person has no session, and the page keeps what it read from the link.
+  if (pathname === "/join") return <Join me={me.data} onJoined={signedIn} />;
+  if (notice) return <SignIn notice={notice} onSignedIn={signedIn} />;
   if (error && signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
   // A refetch that fails once signed in keeps the page, and what is typed or
   // running on it.
@@ -92,6 +95,8 @@ function Session() {
         <Route path="start" element={<StartHere />} />
         <Route path="words" element={<Words />} />
         <Route path="hosts" element={<Hosts />} />
+        {/* The frame opens "Get the CLI" over it. */}
+        <Route path="cli" element={<Hosts />} />
         <Route path="hosts/new" element={<AddHostSteps />} />
         <Route path="hosts/:id" element={<HostDetail />} />
         <Route path="runs" element={<Runs />} />
@@ -115,6 +120,7 @@ function Session() {
         <Route path="groups" element={<Groups />} />
         <Route path="account/password" element={<ChangePassword onChanged={setNotice} />} />
         <Route path="settings" element={<SettingsWorkspace />} />
+        <Route path="settings/members" element={<Members />} />
         <Route path="settings/server" element={<SettingsServer />} />
         <Route path="*" element={<NotFound />} />
       </Route>

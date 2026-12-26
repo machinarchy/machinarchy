@@ -35,6 +35,17 @@ export interface HostFacts {
   logicalCpus: number;
   memory?: Capacity;
   rootFs?: Capacity;
+  /** Both missing from an older agent, a container or a system other than Linux. */
+  disks?: (Capacity & { mount: string })[];
+  interfaces?: { name: string; up: boolean; addresses?: string[] }[];
+  /** What an administrator wrote down on the host itself. */
+  custom?: Record<string, string>;
+}
+
+/** What the latest drift checks found on one host, per assignment that matches it. */
+export interface HostDrift {
+  state: string;
+  assignments: { assignmentId: string; assignmentName: string; state: string; checkedAt?: string; errorClass?: string; driftedItems?: string[] }[] | null;
 }
 
 export interface ObservedHostKey {
@@ -80,6 +91,36 @@ export interface Me {
 export interface PasswordChange {
   revokedTokens: number;
   liveTokens: number;
+}
+
+/** Somebody who may sign in. Only an owner reads the list. */
+export interface Member {
+  id: number;
+  username: string;
+  email?: string;
+  role: string;
+  createdAt?: string;
+  /** The person has not used the link yet, so there is no password. */
+  pending?: boolean;
+  environmentRoles?: { environmentId: number; environment: string; role: string }[] | null;
+}
+
+/** A one-time token for a new account. The server shows it once. */
+export interface MemberLink {
+  id: number;
+  username?: string;
+  role?: string;
+  token: string;
+  expiresAt: string;
+}
+
+/** An invitation sent by email that nobody has used yet. */
+export interface Invitation {
+  id: number;
+  email: string;
+  role: string;
+  invitedBy?: string;
+  expiresAt: string;
 }
 
 export interface AccessProfile {
@@ -795,6 +836,8 @@ export const api = {
     return request<{ items: OperationSummary[] | null; nextCursor?: string }>(`/api/v1/managed/operations?${query}`);
   },
   newestRunsLimit: NEWEST_RUNS,
+  /** The latest runs one host took part in. */
+  hostRuns: (id: string) => request<Page<OperationSummary>>(`/api/v1/managed/operations?host=${encodeURIComponent(id)}&limit=5`).then((page) => page.items ?? []),
   newestRuns: () => request<Page<OperationSummary>>(`/api/v1/managed/operations?limit=${NEWEST_RUNS}`).then((page) => page.items ?? []),
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
@@ -804,7 +847,18 @@ export const api = {
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
-  members: () => request<{ id: number; username: string; role: string; createdAt?: string }[]>("/api/v1/members"),
+  members: () => request<Member[]>("/api/v1/members"),
+  /** Creates an account without a password; the link lets the person choose one. */
+  addMember: (username: string, role: string) => request<MemberLink>("/api/v1/members", { method: "POST", body: JSON.stringify({ username, role }) }),
+  /** A new link for an account that has no password yet. The old one stops working. */
+  newMemberLink: (id: number) => request<MemberLink>(`/api/v1/members/${id}/link`, { method: "POST" }),
+  setMemberRole: (id: number, role: string) => request<Member>(`/api/v1/members/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
+  removeMember: (id: number) => request(`/api/v1/members/${id}`, { method: "DELETE" }),
+  invitations: () => request<Invitation[]>("/api/v1/members/invitations"),
+  revokeInvitation: (id: number) => request(`/api/v1/members/invitations/${id}`, { method: "DELETE" }),
+  /** Public: the token is what lets a person in, once. */
+  join: (token: string, username: string, password: string) =>
+    request<{ username: string }>("/api/auth/invitations/accept", { method: "POST", body: JSON.stringify({ token, username, password }) }),
   decideRun: (id: string, decision: "approve" | "reject") =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
@@ -871,6 +925,7 @@ export const api = {
     request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses`, { method: "POST", body: JSON.stringify(body) }),
   resumeAssignment: (assignment: string, pauseId: string) =>
     request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses/${encodeURIComponent(pauseId)}`, { method: "DELETE" }),
+  hostDrift: (id: string) => request<HostDrift>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/drift`),
   assignmentDrift: (id: string) => request<ConfigDrift>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/drift`),
   explainItem: (id: string, item: string) =>
     request<ConfigExplanation>(

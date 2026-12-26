@@ -164,6 +164,7 @@ const I = {
  "environments": { "s": "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", "f": "" },
  "members": { "s": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7.5M22 21c0-3-2-5-5-5.5", "f": "" },
  "rules": { "s": "M5 21V3.5M5 4h15l-2.6 5L20 14H5M9 9.1l1.9 1.9L15 7", "f": "" },
+ "messages": { "s": "M4 5h16v11H11l-4 4v-4H4zM8 9.2h8M8 12.2h5", "f": "" },
  "access": { "s": "M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM10.8 13.2L3 21M6 18l2 2", "f": "" },
  "audit": { "s": "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", "f": "" },
  "back": { "s": "M10 6l-6 6 6 6M4 12h16", "f": "" }
@@ -178,7 +179,7 @@ const mask = (name, size) => {
 // where each row leads, in Play
 const TO = { home: 'Home', hosts: 'Main', runs: 'Runs', approvals: 'Approvals', templates: 'Templates', workflows: 'WorkflowsList', schedules: 'SchedulesRO', groups: 'Groups',
   configuration: 'Configs', assignments: 'Assignments', plans: 'PlansApplies', rollouts: 'RolloutsList', policies: 'Compliance', compliance: 'Compliance',
-  environments: 'Environments', members: 'Members', rules: 'Rules', access: 'Access', audit: 'Audit', agents: 'Agents', server: 'Settings', settings: 'Environments', back: 'Main' };
+  environments: 'Environments', members: 'Members', rules: 'Rules', messages: 'Messages', access: 'Access', audit: 'Audit', agents: 'Agents', server: 'Settings', settings: 'Environments', back: 'Main' };
 
 const yes = (v) => v === true || v === 'true';
 class Component extends DCLogic {
@@ -196,7 +197,7 @@ class Component extends DCLogic {
       pick: () => this.setState({ on: id }), count: false, waiting: false, dot: false, ...o, ...(narrow ? { count: false } : { dot: false }) });
     const V = (sub, state, last) => narrow || phone ? null : ({ sub, h: 30, href: 'Main.dc.html', main: false, head: false, line: false, stem: last ? '15px' : '30px', lamp: 'mx-lamp mx-lamp-' + state, stay: () => this.setState({ on: 'hosts' }) });
         const H = (head) => narrow ? { line: true, h: 17 } : { head, h: 38 };
-    const IN = { automation: ['templates', 'workflows', 'schedules', 'groups'], configuration: ['configuration', 'assignments', 'plans', 'rollouts', 'policies', 'compliance'], settings: ['environments', 'members', 'rules', 'access', 'audit', 'agents', 'server'] };
+    const IN = { automation: ['templates', 'workflows', 'schedules', 'groups'], configuration: ['configuration', 'assignments', 'plans', 'rollouts', 'policies', 'compliance'], settings: ['environments', 'members', 'rules', 'messages', 'access', 'audit', 'agents', 'server'] };
     const home = Object.keys(IN).find((g) => IN[g].includes(on)); // the group of this page is open; without one, Automation is
     const opened = this.state.open || (this.props.open ? this.props.open.split(' ') : [home || 'automation']);
     const G = (id, group, ico, kids, waiting) => { const is = !narrow && opened.includes(id), here = home === id;
@@ -213,7 +214,7 @@ class Component extends DCLogic {
       ...G('configuration', 'Configuration', 'configuration', [['configuration', 'Configurations'], ['assignments', 'Assignments', drift], ['plans', 'Plans'], ['rollouts', 'Rollouts'], ['policies', 'Policies'], ['compliance', 'Compliance']], drift),
     ];
     const inSettings = home === 'settings' || on === 'settings'; // the gear in the top bar leads here: the menu shows only its pages, and the way back
-    if (inSettings) list.splice(0, list.length, phone ? L('back', 'Back to the menu', { href: '#', pick: (e) => { e.preventDefault(); this.setState({ on: 'hosts' }); } }) : L('back', 'Back to Hosts'), H('Workspace'), L('environments', 'Environments'), L('members', 'Members'), L('rules', 'Approval rules'), L('access', 'SSH access'), L('audit', 'Audit log'), H('Server'), L('server', 'Settings of the server'), L('agents', 'Agents'));
+    if (inSettings) list.splice(0, list.length, phone ? L('back', 'Back to the menu', { href: '#', pick: (e) => { e.preventDefault(); this.setState({ on: 'hosts' }); } }) : L('back', 'Back to Hosts'), H('Workspace'), L('environments', 'Environments'), L('members', 'Members'), L('rules', 'Approval rules'), L('messages', 'Messages'), L('access', 'SSH access'), L('audit', 'Audit log'), H('Server'), L('server', 'Settings of the server'), L('agents', 'Agents'));
     const label = inSettings ? 'Settings' : 'Main';
     const rows = list.filter(Boolean);
     let top = 0, at = -1;

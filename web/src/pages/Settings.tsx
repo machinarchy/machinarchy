@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api } from "../api";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
@@ -9,9 +10,8 @@ import { Table } from "../components/Table";
 
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
 // data: nothing here calls an owner-only endpoint (98.2).
-const ownerOnly = [
-  { name: "Members", what: "who can sign in and their roles", cli: "machinarchy members" },
-  { name: "Invitations", what: "pending invitations to join", cli: "machinarchy members invites" },
+const ownerOnly: { name: string; what: string; cli?: string; to?: string }[] = [
+  { name: "Members", what: "who can sign in, their roles, and invitations", to: "/settings/members" },
   { name: "Secrets", what: "stored credentials; values are never shown", cli: "machinarchy secret" },
   { name: "Audit", what: "the record of who changed what", cli: "machinarchy audit" },
 ];
@@ -25,7 +25,7 @@ export function SettingsWorkspace() {
       <header className="page-head">
         <div>
           <h1 className="title">Workspace</h1>
-          <p className="small muted">The workspace you are signed in to. This page only reads; changes are made in the CLI.</p>
+          <p className="small muted">The workspace you are signed in to. This page only reads.</p>
         </div>
       </header>
       <section className="card" aria-label="You">
@@ -90,7 +90,7 @@ export function SettingsWorkspace() {
             <tr className="label">
               <th>Area</th>
               <th>What it holds</th>
-              <th>{owner ? "In the CLI" : "Access"}</th>
+              <th>{owner ? "Where" : "Access"}</th>
             </tr>
           </thead>
           <tbody>
@@ -98,7 +98,7 @@ export function SettingsWorkspace() {
               <tr key={a.name}>
                 <td className="host-name">{a.name}</td>
                 <td className="small">{a.what}</td>
-                <td className="small">{owner ? <span className="mono">{a.cli}</span> : <span className="muted">Owner only. Ask a workspace owner.</span>}</td>
+                <td className="small">{!owner ? <span className="muted">Owner only. Ask a workspace owner.</span> : a.to ? <Link to={a.to}>Open {a.name}</Link> : <span className="mono">{a.cli}</span>}</td>
               </tr>
             ))}
           </tbody>

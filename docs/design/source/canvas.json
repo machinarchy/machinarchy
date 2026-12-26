@@ -94,7 +94,7 @@
    "y": 0,
    "w": 1280,
    "h": 1040,
-   "title": "Accept an email invitation",
+   "title": "The page a link opens",
    "expand": "fill",
    "is_interactive": true,
    "page": "start"
@@ -210,7 +210,7 @@
    "y": 1600,
    "w": 1280,
    "h": 1040,
-   "title": "A host (planned)",
+   "title": "A host",
    "expand": "fill",
    "is_interactive": true,
    "page": "operate"
@@ -219,8 +219,8 @@
    "x": 5440,
    "y": 1600,
    "w": 1280,
-   "h": 1240,
-   "title": "A host that needs help (planned)",
+   "h": 1040,
+   "title": "A host that needs help",
    "expand": "fill",
    "is_interactive": true,
    "page": "operate"
@@ -669,14 +669,14 @@
    "y": 0,
    "w": 1280,
    "h": 1040,
-   "title": "Members and invitations",
+   "title": "Members",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "Access.dc.html": {
-   "x": 1360,
-   "y": 0,
+   "x": 0,
+   "y": 7840,
    "w": 1280,
    "h": 1040,
    "title": "SSH access and secrets",
@@ -685,8 +685,8 @@
    "page": "admin"
   },
   "Audit.dc.html": {
-   "x": 2720,
-   "y": 0,
+   "x": 1360,
+   "y": 7840,
    "w": 1280,
    "h": 1040,
    "title": "Audit log",
@@ -695,12 +695,14 @@
    "page": "admin"
   },
   "NoAccess.dc.html": {
-   "x": 4080,
+   "x": 5910,
    "y": 0,
    "w": 1280,
    "h": 1040,
-   "title": "No permission",
-   "page": "admin"
+   "title": "Not an owner",
+   "page": "admin",
+   "is_interactive": true,
+   "expand": "fill"
   },
   "Settings.dc.html": {
    "x": 0,
@@ -1221,7 +1223,7 @@
    "y": 5840,
    "w": 1280,
    "h": 1040,
-   "title": "Get the CLI: macOS",
+   "title": "Get the CLI: a click on macOS",
    "page": "start",
    "is_interactive": true,
    "expand": "fill"
@@ -1240,7 +1242,7 @@
    "x": 2720,
    "y": 5840,
    "w": 664,
-   "h": 780,
+   "h": 865,
    "title": "Linux",
    "page": "start",
    "is_interactive": true
@@ -1249,22 +1251,22 @@
    "x": 3464,
    "y": 5840,
    "w": 664,
-   "h": 860,
+   "h": 902,
    "title": "Windows",
    "page": "start",
    "is_interactive": true
   },
   "GetCliCopied.dc.html": {
-   "x": 4208,
+   "x": 4952,
    "y": 5840,
    "w": 664,
-   "h": 780,
-   "title": "Copied",
+   "h": 886,
+   "title": "The download has started, the command is copied",
    "page": "start",
    "is_interactive": true
   },
   "GetCliDev.dc.html": {
-   "x": 4952,
+   "x": 5696,
    "y": 5840,
    "w": 664,
    "h": 556,
@@ -1273,7 +1275,7 @@
    "is_interactive": true
   },
   "PhoneGetCli.dc.html": {
-   "x": 5696,
+   "x": 6440,
    "y": 5840,
    "w": 390,
    "h": 844,
@@ -1282,10 +1284,10 @@
    "is_interactive": true
   },
   "GetCliPanel.dc.html": {
-   "x": 6166,
+   "x": 6910,
    "y": 5840,
    "w": 600,
-   "h": 716,
+   "h": 822,
    "title": "The window",
    "page": "start",
    "is_interactive": true
@@ -1294,8 +1296,8 @@
    "x": 0,
    "y": 2728,
    "w": 390,
-   "h": 844,
-   "title": "A host",
+   "h": 1483,
+   "title": "A host, the whole page",
    "page": "phone",
    "is_interactive": true
   },
@@ -1303,7 +1305,7 @@
    "x": 470,
    "y": 2728,
    "w": 390,
-   "h": 844,
+   "h": 1163,
    "title": "A host that needs help",
    "page": "phone",
    "is_interactive": true
@@ -1821,7 +1823,7 @@
   },
   "PhoneRuns.dc.html": {
    "x": 0,
-   "y": 4092,
+   "y": 4732,
    "w": 390,
    "h": 844,
    "title": "Runs",
@@ -1830,7 +1832,7 @@
   },
   "PhonePlan.dc.html": {
    "x": 470,
-   "y": 4092,
+   "y": 4732,
    "w": 390,
    "h": 869,
    "title": "A plan",
@@ -1839,7 +1841,7 @@
   },
   "PhoneList.dc.html": {
    "x": 940,
-   "y": 4092,
+   "y": 4732,
    "w": 390,
    "h": 844,
    "title": "Any other list",
@@ -1913,6 +1915,180 @@
    "title": "What an operator sees",
    "is_interactive": true,
    "page": "runs2"
+  },
+  "GetCliCurl.dc.html": {
+   "page": "start",
+   "is_interactive": true,
+   "x": 4208,
+   "y": 5840,
+   "w": 664,
+   "h": 846,
+   "title": "The other way: curl"
+  },
+  "MessagesFirst.dc.html": {
+   "x": 0,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "Nobody is told yet",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "MessagesSetup.dc.html": {
+   "x": 1360,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "Where to, and when",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "MessagesTested.dc.html": {
+   "x": 2720,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "The test arrived",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "MessagesRefused.dc.html": {
+   "x": 4080,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "The test did not arrive",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "Messages.dc.html": {
+   "x": 5440,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "On",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "MessagesFailing.dc.html": {
+   "x": 6800,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "It stopped working",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "MessagesLight.dc.html": {
+   "x": 8160,
+   "y": 6240,
+   "w": 1280,
+   "h": 1040,
+   "title": "On, Day shift",
+   "is_interactive": true,
+   "page": "admin",
+   "expand": "fill"
+  },
+  "PhoneMessages.dc.html": {
+   "x": 9520,
+   "y": 6240,
+   "w": 390,
+   "h": 1280,
+   "title": "On a phone, the whole page",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "PhoneMessage.dc.html": {
+   "x": 9990,
+   "y": 6240,
+   "w": 390,
+   "h": 844,
+   "title": "The message, on the phone of an owner",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "RunPanelTold.dc.html": {
+   "x": 10460,
+   "y": 6240,
+   "w": 640,
+   "h": 1040,
+   "title": "The Run window says who was told",
+   "is_interactive": true,
+   "page": "admin"
+  },
+  "HostCollect.dc.html": {
+   "x": 6800,
+   "y": 1600,
+   "w": 1280,
+   "h": 1040,
+   "title": "Its details, asked again",
+   "page": "operate",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InviteUsed.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "A link that was used or is too old",
+   "page": "start",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneInvite.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone",
+   "page": "start",
+   "is_interactive": true
+  },
+  "MembersLink.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "The link, shown once",
+   "page": "admin",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "MembersRole.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "A new role is asked back first",
+   "page": "admin",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "MembersRemove.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "Removing somebody",
+   "page": "admin",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneMembers.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 390,
+   "h": 1161,
+   "title": "On a phone, the whole page",
+   "page": "admin",
+   "is_interactive": true
   }
  },
  "order": [
@@ -1920,10 +2096,13 @@
   "ServerDown.dc.html",
   "SignIn.dc.html",
   "Invite.dc.html",
+  "InviteUsed.dc.html",
+  "PhoneInvite.dc.html",
   "GetCli.dc.html",
   "GetCliLight.dc.html",
   "GetCliLinux.dc.html",
   "GetCliWindows.dc.html",
+  "GetCliCurl.dc.html",
   "GetCliCopied.dc.html",
   "GetCliDev.dc.html",
   "PhoneGetCli.dc.html",
@@ -2001,6 +2180,10 @@
   "Compliance.dc.html",
   "PlanMany.dc.html",
   "Members.dc.html",
+  "MembersLink.dc.html",
+  "MembersRole.dc.html",
+  "MembersRemove.dc.html",
+  "PhoneMembers.dc.html",
   "Access.dc.html",
   "Audit.dc.html",
   "NoAccess.dc.html",
@@ -2073,6 +2256,7 @@
   "TrustKey.dc.html",
   "HostDetail.dc.html",
   "HostProblem.dc.html",
+  "HostCollect.dc.html",
   "WorkflowsEmpty.dc.html",
   "SchedulesEmpty.dc.html",
   "GroupsEmpty.dc.html",
@@ -2110,15 +2294,25 @@
   "RulesDraft.dc.html",
   "RulesReview.dc.html",
   "RulesHistory.dc.html",
-  "RulesBroken.dc.html"
+  "RulesBroken.dc.html",
+  "MessagesFirst.dc.html",
+  "MessagesSetup.dc.html",
+  "MessagesTested.dc.html",
+  "MessagesRefused.dc.html",
+  "Messages.dc.html",
+  "MessagesFailing.dc.html",
+  "MessagesLight.dc.html",
+  "PhoneMessages.dc.html",
+  "PhoneMessage.dc.html",
+  "RunPanelTold.dc.html"
  ],
  "notes": {
   "start-row-1": {
    "x": 0,
    "y": -300,
-   "text": "Starting up and signing in",
+   "text": "Starting up, signing in and joining",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 7190,
    "page": "start"
   },
   "start-row-2": {
@@ -2142,7 +2336,7 @@
    "y": 1300,
    "text": "One host",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 8080,
    "page": "operate"
   },
   "operate-row-3": {
@@ -2228,9 +2422,9 @@
   "admin-row-1": {
    "x": 0,
    "y": -300,
-   "text": "Workspace",
+   "text": "Members",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 7190,
    "page": "admin"
   },
   "admin-row-2": {
@@ -2274,7 +2468,7 @@
    "page": "ideas"
   },
   "how": {
-   "x": 5440,
+   "x": 7270,
    "y": 0,
    "w": 300,
    "text": "Press Play on any screen: the tabs, the sidebar and the main buttons lead to the other screens. Begin with “Start here”, which is what a new server shows. All hosts, names and numbers are sample data. “Planned” means the app does not have it yet.",
@@ -2348,9 +2542,9 @@
   "start-row-3": {
    "x": 0,
    "y": 5540,
-   "text": "Getting the CLI (planned)",
+   "text": "Getting the CLI",
    "kind": "title1",
-   "maxW": 6766,
+   "maxW": 7510,
    "page": "start"
   },
   "phone-row-3": {
@@ -2443,7 +2637,7 @@
   },
   "phone-row-4": {
    "x": 0,
-   "y": 3792,
+   "y": 4432,
    "text": "Runs, plans and lists (built)",
    "kind": "title1",
    "maxW": 1330,
@@ -2456,6 +2650,22 @@
    "kind": "title1",
    "maxW": 6300,
    "page": "runs2"
+  },
+  "admin-row-5": {
+   "x": 0,
+   "y": 5940,
+   "text": "A message when somebody is needed (planned)",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "admin"
+  },
+  "admin-row-6": {
+   "x": 0,
+   "y": 7540,
+   "text": "Access and audit log (planned)",
+   "kind": "title1",
+   "maxW": 2640,
+   "page": "admin"
   }
  },
  "designSystems": [

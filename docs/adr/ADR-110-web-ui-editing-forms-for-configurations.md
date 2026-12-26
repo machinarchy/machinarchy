@@ -5,6 +5,7 @@
 **Decides:** stage K D20 (which editing forms come first in K8)
 **Amends:** ADR-102 (§2: Configurations, revisions, assignments, plans and applies may be written from the web UI)
 **Builds on:** ADR-032, ADR-035, ADR-074, ADR-075, ADR-089, ADR-092, ADR-102, ADR-103
+**Amended by:** [ADR-130](ADR-130-members-and-invitations-in-the-web-ui.md) (2026-12-26): §1, members and invitations have forms too
 
 ## Context
 

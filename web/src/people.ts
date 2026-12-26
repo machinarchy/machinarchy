@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, type Member } from "./api";
 import { useShell } from "./components/Frame";
 import { visible } from "./visible";
 
@@ -23,3 +23,14 @@ export function useWho(): (actor?: Actor, start?: boolean) => string {
     return actor.apiTokenId ? `${who}, with an API token` : who;
   };
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** ADR-122 §4: people set up within a day of the server's first account never wait for each other. */
+export function firstDay(members: Member[] = []): boolean {
+  const oldest = Math.min(...members.map((m) => Date.parse(m.createdAt ?? "")).filter((t) => !Number.isNaN(t)));
+  return Date.now() - oldest < DAY;
+}
+
+/** From when somebody who is set up now may approve what the person who does it asks for (ADR-122 §1). */
+export const mayApproveFrom = (now = Date.now()): string => new Date(now + 7 * DAY).toLocaleDateString(undefined, { day: "numeric", month: "long" });

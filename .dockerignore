@@ -16,5 +16,6 @@
 !web/
 web/node_modules/
 web/dist/
+web/dist-demo/
 **/*_test.go
 **/testdata/

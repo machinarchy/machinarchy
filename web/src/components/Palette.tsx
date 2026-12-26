@@ -24,8 +24,10 @@ const pages: { name: string; to: string; text?: string }[] = [
   { name: "Schedules", to: "/schedules" },
   { name: "Groups", to: "/groups" },
   { name: "Settings", to: "/settings" },
+  { name: "Members", to: "/settings/members", text: "Members people invite users roles" },
   { name: "Settings: Server", to: "/settings/server" },
   { name: "Change password", to: "/account/password" },
+  { name: "Get the CLI", to: "/cli", text: "Get the CLI command line download install terminal" },
   { name: "Setup guide", to: "/start", text: "Setup guide help start" },
   { name: "The words used here", to: "/words", text: "The words used here help glossary" },
 ];

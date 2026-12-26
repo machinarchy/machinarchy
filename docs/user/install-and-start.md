@@ -16,8 +16,13 @@ No server yet? On a computer with Docker, do step 1 and run
 
 ## 1. Install the CLI
 
-Copy the whole block. It picks the right file for your computer and checks it
-before installing.
+**Your server runs already?** Open its address with `/cli` at the end, for example
+`https://machinarchy.example.com/cli`. That page has the download for your
+computer, in the version of the server, and the command that puts it in place.
+Then go on with [Tab](#2-turn-on-tab).
+
+Or copy the whole block below. It picks the right file for your computer and
+checks it before installing.
 
 ### macOS and Linux
 

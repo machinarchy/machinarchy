@@ -5,6 +5,7 @@ const pages: Record<string, string> = {
   account: "Change password",
   approvals: "Approvals",
   assignments: "Assignments",
+  cli: "Get the CLI",
   compliance: "Compliance",
   configurations: "Configurations",
   groups: "Groups",
@@ -23,6 +24,6 @@ const pages: Record<string, string> = {
 
 /** "(2) Hosts · Machinarchy". `own` is what the open page says about itself. */
 export function pageTitle(pathname: string, waiting: number, own?: string): string {
-  const page = own ?? (pathname === "/hosts/new" ? "Add a host" : pages[pathname.split("/")[1] ?? ""]);
+  const page = own ?? (pathname === "/hosts/new" ? "Add a host" : pathname === "/settings/members" ? "Members" : pages[pathname.split("/")[1] ?? ""]);
   return `${waiting > 0 ? `(${waiting}) ` : ""}${page ? `${page} · ` : ""}Machinarchy`;
 }

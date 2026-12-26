@@ -271,6 +271,9 @@ type WorkspaceMember struct {
 	Email     string    `json:"email,omitempty"`
 	Role      Role      `json:"role" enums:"owner,operator,reader"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Pending is true until the person has used the activation link and chosen a
+	// password.
+	Pending bool `json:"pending,omitempty"`
 	// EnvironmentRoles are the member's roles in single environments; the higher of
 	// one and Role applies there (ADR-111). Owners have none.
 	EnvironmentRoles []MemberEnvironmentRole `json:"environmentRoles"`

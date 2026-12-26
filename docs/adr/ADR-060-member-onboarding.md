@@ -3,6 +3,7 @@
 **Status:** Accepted and implemented: invitations (step 2.3) and owner-added users (step 2.4), 2026-11-27. Owner chose email delivery and no temporary passwords on 2026-11-27.
 **Date:** 2026-11-27
 **Builds on:** ADR 0001 (production self-registration off), ADR 0003 (shared workspace, owner-managed roles), step 2.1 (member removal)
+**Amended by:** [ADR-130](ADR-130-members-and-invitations-in-the-web-ui.md) (2026-12-26): §5, the page that opens a link is built
 
 ## Context
 
@@ -57,5 +58,6 @@ What was built differs from the text above in these ways; the decisions stand.
 - **Locked account:** `members add` creates the user and membership in one transaction with password hash `!locked`, which is not a bcrypt hash, so no password can match it. The role is `reader` or `operator` (never owner), like invitations. The `member.added` audit event is in the same transaction.
 - **Same token table and endpoint:** the activation token is a `kind = 'add'` row in `member_onboarding` (24 hours, hash only). It is redeemed at `POST /api/auth/invitations/accept` with the username the owner added; the call sets the first password only while the hash is still `!locked` and the account is in the token's workspace, and records `member.joined` (source `onboarding`). A wrong username changes nothing and keeps the token.
 - **Reissue** (`POST /api/v1/members/{id}/link`, `members link`) replaces the token (audit `member.link_reissued`, old token deleted). It is refused with 409 unless the account is a still-locked operator or reader of that workspace, so it can never reset a working account or an owner.
+- **The link of §5 is built since 2026-12-26** ([ADR-130](ADR-130-members-and-invitations-in-the-web-ui.md)): the page `/join` of the web UI opens it, the page Members makes it, and the invitation email has it on its button. The CLI prints the token as before.
 - **Email is only recorded:** the add-user flow never sends mail (the optional "send the link by email" of point 4 is not built); the owner hands the token over.
 - **Removing** a not-yet-activated member removes its membership, so its token can no longer activate anything (the account row is kept, like any removed member).

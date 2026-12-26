@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Removing somebody</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app button, .app input, .app select { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-danger { color: var(--danger); }
+.app .mx-btn-danger:not(:disabled):hover { background: var(--danger); border-color: var(--danger); color: var(--ground); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .nowrap { white-space: nowrap; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .scrim { z-index: 10; position: fixed; inset: 0px; }
+.app .scrim::before { content: ""; background: var(--ground); opacity: 0.65; position: absolute; inset: 0px; }
+.app .modal { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); width: min(600px, 100% - 32px); max-height: 84vh; box-shadow: var(--shadow-raised); padding: var(--space-6); gap: var(--space-4); flex-direction: column; display: flex; position: absolute; top: 8vh; left: 50%; overflow: auto; transform: translate(-50%); }
+.app .modal > * { flex: 0 0 auto; }
+.app .modal-form { gap: var(--space-4); flex-direction: column; display: flex; }
+.app .choice { align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); cursor: pointer; flex-direction: row; font-size: 14px; }
+.app .choice.on { border-color: var(--select); background: var(--select-soft); }
+.app .choice input { width: 16px; height: 16px; accent-color: var(--select); flex: 0 0 auto; margin: 2px 0px 0px; }
+.app .choice > span { flex-direction: column; gap: 2px; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .members { gap: var(--space-6); grid-template-columns: minmax(0px, 1fr) 340px; align-items: start; display: grid; }
+.app .members-main { gap: var(--space-4); flex-direction: column; min-width: 0px; display: flex; }
+.app .people { column-gap: var(--space-3); grid-template-columns: 52px minmax(0px, 1fr) 128px auto; margin: 0px; padding: 0px; list-style: none; display: grid; }
+.app .people li { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: var(--space-1); padding: var(--space-3) var(--space-4); display: grid; }
+.app .people li + li { border-top: 1px solid var(--line); }
+.app .people-who { overflow-wrap: anywhere; min-width: 0px; }
+.app .people-who .small { display: block; }
+.app .people-who .lamp { margin-left: var(--space-3); font-size: 13px; }
+.app .people-do { justify-content: flex-end; gap: var(--space-1); display: flex; }
+.app .invite { gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-6); flex-direction: column; display: flex; }
+.app .invite-roles + .mx-btn { align-self: flex-start; }
+.app .invite-roles { gap: var(--space-2); flex-direction: column; display: flex; }
+.app .invite .choice:has(:disabled) { cursor: default; border-style: dashed; }
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .scrim { position: absolute; }
+.app .modal { top: 72px; max-height: none; }
+.app .drawer { bottom: auto; min-height: 100%; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" settings="{{ true }}" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="members" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Members</h1>
+<p class="small muted">Who can sign in to this server, and what they may do.</p></div></header>
+<div class="members">
+<div class="members-main">
+<ul class="card people" aria-label="Members">
+<li><span class="mx-menu-avatar" aria-hidden="true">M</span>
+<div class="people-who"><strong>maria</strong><span class="small muted">maria@example.com · <span class="nowrap">added <time class="ago" datetime="2026-11-15T01:43:39.190Z" title="Nov 15, 2026, 3:43:39 AM GMT+2">41 d ago<span class="sr">, Nov 15, 2026, 3:43:39 AM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of maria"><option value="owner">Owner</option><option value="reader">Reader</option><option value="operator">Operator</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove maria">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">O</span>
+<div class="people-who"><strong>olena</strong> (you)<span class="small muted">olena@example.com · <span class="nowrap">added <time class="ago" datetime="2026-11-16T01:43:39.190Z" title="Nov 16, 2026, 3:43:39 AM GMT+2">40 d ago<span class="sr">, Nov 16, 2026, 3:43:39 AM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of olena"><option value="owner">Owner</option><option value="reader">Reader</option><option value="operator">Operator</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove olena">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">P</span>
+<div class="people-who"><strong>petro</strong><span class="small muted">petro@example.com · <span class="nowrap">added <time class="ago" datetime="2026-12-14T01:43:39.190Z" title="Dec 14, 2026, 3:43:39 AM GMT+2">12 d ago<span class="sr">, Dec 14, 2026, 3:43:39 AM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of petro"><option value="reader">Reader</option><option value="operator">Operator</option><option value="owner">Owner</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove petro">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">T</span>
+<div class="people-who"><strong>taras</strong><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Has not joined yet</span><span class="small muted"><span class="nowrap">added <time class="ago" datetime="2026-12-26T01:29:15.190Z" title="Dec 26, 2026, 3:29:15 AM GMT+2">14 min ago<span class="sr">, Dec 26, 2026, 3:29:15 AM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of taras"><option value="operator">Operator</option><option value="reader">Reader</option><option value="owner" disabled="{{ true }}">Owner, when they have joined</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-sm" aria-label="New link for taras">New link</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove taras">Remove</button></div></li></ul>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members add NAME --role operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members env NAME ENVIRONMENT operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members invite EMAIL --role operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
+<form class="card invite" aria-label="Invite someone">
+<h2 class="heading">Invite someone</h2><label>Username<input class="field" required="{{ true }}" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="olena" value="" style=""></label>
+<p class="small muted">They sign in with it. No spaces and no @.</p>
+<div class="invite-roles" role="radiogroup" aria-label="Role"><label class="choice"><input type="radio" value="reader" name="_r_0_-role" style=""><span><strong>Reader</strong><span class="small muted">Looks at hosts and runs. Changes nothing.</span></span></label><label class="choice on"><input type="radio" value="operator" checked="{{ true }}" name="_r_0_-role" style=""><span><strong>Operator</strong><span class="small muted">Also runs commands and applies plans.</span></span></label><label class="choice"><input disabled="{{ true }}" type="radio" value="owner" name="_r_0_-role" style=""><span><strong>Owner</strong><span class="small muted">Give it in the list, when they have joined. Only owners say yes to changes.</span></span></label></div><button type="submit" class="mx-btn mx-btn-primary">Make a link</button>
+<p class="small muted">You send the link yourself. They choose their own password.</p></form></div>
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Remove petro?">
+<h2 class="heading">Remove petro?</h2>
+<p>petro can sign in but sees nothing any more, and their API tokens stop working at once. Runs and the audit trail keep the name.</p>
+<form class="modal-form"><label><span>Type <span class="mono">petro</span> to confirm</span><input class="field mono" autocomplete="off" autocapitalize="off" spellcheck="false" value="petro"></label>
+<div class="chips"><button type="submit" class="mx-btn mx-btn-danger">Remove</button><button type="button" class="mx-btn mx-btn-ghost">Cancel</button></div></form>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members remove petro</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div></div></div>
+</main>
+</div>
+<div class="app">
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Remove petro?">
+<h2 class="heading">Remove petro?</h2>
+<p>petro can sign in but sees nothing any more, and their API tokens stop working at once. Runs and the audit trail keep the name.</p>
+<form class="modal-form"><label><span>Type <span class="mono">petro</span> to confirm</span><input class="field mono" autocomplete="off" autocapitalize="off" spellcheck="false" value="petro"></label>
+<div class="chips"><button type="submit" class="mx-btn mx-btn-danger">Remove</button><button type="button" class="mx-btn mx-btn-ghost">Cancel</button></div></form>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members remove petro</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

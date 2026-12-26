@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
@@ -19,6 +19,7 @@ import { Bell } from "./Bell";
 import { Broken } from "./Broken";
 import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
+import { GetCli } from "./GetCli";
 import { Icon } from "./Icon";
 import { Palette } from "./Palette";
 import { ReportProblem } from "./ReportProblem";
@@ -57,6 +58,8 @@ export interface Shell {
   openAddHost: () => void;
   /** Opens the host key check. */
   openTrust: (hostId: string) => void;
+  /** Opens "Get the CLI". */
+  openCli: () => void;
   /** What the open page says about itself in the browser tab. */
   setOwnTitle: (title?: string) => void;
 }
@@ -72,6 +75,7 @@ export function useShell(): Shell {
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
@@ -83,6 +87,7 @@ export function Frame({ me }: { me: Me }) {
   const [trusting, setTrusting] = useState<string | null>(null);
   const [news, setNews] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [cli, setCli] = useState(false);
   const [ownTitle, setOwnTitle] = useState<string>();
   const [quiet, setQuiet] = useQuiet();
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -188,6 +193,7 @@ export function Frame({ me }: { me: Me }) {
     openTemplate: (templateId) => setRun({ hostIds: [], templateId }),
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
+    openCli: () => setCli(true),
     setOwnTitle,
   };
   const closed = !phone && collapsed === "closed";
@@ -238,6 +244,10 @@ export function Frame({ me }: { me: Me }) {
           <Icon name="report" size={18} />
           <span>Report a problem</span>
         </button>
+        <button type="button" className="mx-menu-item" onClick={() => leaveMenu(() => setCli(true))}>
+          <Icon name="terminal" size={18} />
+          <span>Get the CLI</span>
+        </button>
         <Link to="/account/password" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="lock" size={18} />
           <span>Change password</span>
@@ -260,7 +270,7 @@ export function Frame({ me }: { me: Me }) {
   );
   const logo = (
     <Link to="/hosts" className="logo" aria-label="Machinarchy home">
-      <img src="/favicon.svg" alt="" width={28} height={28} />
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} />
       <span>MACHINARCHY</span>
     </Link>
   );
@@ -360,6 +370,14 @@ export function Frame({ me }: { me: Me }) {
         {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} templateId={run.templateId} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
         {reporting && <ReportProblem onClose={() => setReporting(false)} />}
+        {(cli || pathname === "/cli") && (
+          <GetCli
+            onClose={() => {
+              setCli(false);
+              if (pathname === "/cli") navigate("/hosts", { replace: true });
+            }}
+          />
+        )}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {phone && drawer && (
           <Dialog label="Menu" className="phone-menu" onClose={() => setDrawer(false)}>
