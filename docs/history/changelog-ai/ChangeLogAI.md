@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — A plan names the host that has no access entry (157.7b)
+
+- **Fixed:** `assignments plan`, `run` and everything else that reaches a host answered "invalid resource request" when a host had no access entry. It now names the hosts, says what is missing and what to write into an import file. Hosts that were removed are named too. Only hosts that the caller may see are named.
+- **Affects:** `internal/service/managed_operation_targets.go`.
+- **Checks:** service tests on SQLite, the new test failing first; golangci-lint. Not run: PostgreSQL, since no statement changed.
+
 ## 2026-12-27 — `machinarchy import FILE` (157.7; ADR-128 §1, §4, §5 and §9, ADR-132 §1)
 
 - **Added (CLI):** `import FILE` shows what a file adds and changes, asks, saves all of it or nothing, and says what is left to do, with the commands. `--dry-run`, `--fail-on-changes` (exit code 8), `--diff`, `--yes`, `--confirm-env`, `--plan`, and `--example` for a first file. `imports` lists the imports; `imports show NAME` shows the numbers and what belongs to it. Whoever types `apply`, `install` or `upgrade` is told about `import`.

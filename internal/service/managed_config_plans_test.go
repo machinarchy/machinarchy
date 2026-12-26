@@ -222,6 +222,28 @@ func TestConfigPlan(t *testing.T) {
 	})
 }
 
+// A plan names each host that cannot be reached for want of an access entry.
+func TestConfigPlanNamesTheHostWithoutAccess(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		approvalHosts(t, f, 1)
+		for _, name := range []string{"db-01", "db-02"} {
+			if _, err := f.service.CreateHost(context.Background(), f.owner, name, nil, resource.HostSpec{Presence: resource.PresenceManaged,
+				AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.11:22"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
+		_, err := f.service.PlanConfigAssignment(context.Background(), f.operator, "motd")
+		if !errors.Is(err, resource.ErrInvalidResource) || !strings.Contains(err.Error(), "db-01, db-02") || !strings.Contains(err.Error(), "access entry") || strings.Contains(err.Error(), "web-a") {
+			t.Fatalf("plan = %v", err)
+		}
+		if queued := queuedIDs(t, f); len(queued) != 0 {
+			t.Fatalf("queued %v", queued)
+		}
+	})
+}
+
 func TestConfigPlanConflicts(t *testing.T) {
 	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
