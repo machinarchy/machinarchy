@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/machinarchy/machinarchy/compare/v0.60.0...v0.61.0) (2026-12-26)
+
+
+### Features
+
+* **web:** a website with a demo, inviting people in the browser and a better host page ([#248](https://github.com/machinarchy/machinarchy/issues/248)) ([9c83025](https://github.com/machinarchy/machinarchy/commit/9c830254c01c574e4a8b711df61e86747fdaac11))
+
 ## [0.60.0](https://github.com/machinarchy/machinarchy/compare/v0.59.0...v0.60.0) (2026-12-26)
 
 
