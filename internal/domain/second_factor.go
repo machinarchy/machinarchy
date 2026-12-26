@@ -191,6 +191,7 @@ type SecondFactorUse string
 
 // Uses of a code.
 const (
+	SecondFactorForSignIn SecondFactorUse = "sign_in"
 	SecondFactorForSetup  SecondFactorUse = "replace"
 	SecondFactorForRemove SecondFactorUse = "remove"
 )

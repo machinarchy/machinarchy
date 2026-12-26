@@ -110,6 +110,8 @@ func parseCommandLine(args []string) (LoadOptions, error) {
 		"--signup-enabled": "MACHINARCHY_SIGNUP_ENABLED",
 		"--session-ttl":    "MACHINARCHY_SESSION_TTL",
 
+		"--owner-second-factor": "MACHINARCHY_OWNER_SECOND_FACTOR",
+
 		// Paths only: the secrets themselves are never flags.
 		"--session-signing-key-file":      sessionKeySetting + "_FILE",
 		"--session-previous-keys-file":    previousKeysSetting + "_FILE",

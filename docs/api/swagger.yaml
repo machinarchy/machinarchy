@@ -164,6 +164,12 @@ definitions:
     type: object
   auth.LoginRequest:
     properties:
+      code:
+        description: |-
+          Code is a code of the authenticator app or a recovery code, for an owner
+          with a second factor.
+        example: "123456"
+        type: string
       email:
         example: operator@example.com
         type: string
@@ -192,6 +198,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/domain.Role'
         description: Role is the caller's effective role in the workspace.
+      secondFactorSetupRequired:
+        description: |-
+          SecondFactorSetupRequired says that this session can only set up a second
+          factor: the server requires one of its owners.
+        type: boolean
       tokenId:
         type: integer
       tokenName:
@@ -5212,9 +5223,13 @@ paths:
     post:
       consumes:
       - application/json
-      description: Authenticates an account, returns a JWT, and sets the session cookie
-        (__Host-auth_token in production, auth_token in development and on a server
-        that only its own computer can open).
+      description: 'Authenticates an account, returns a JWT, and sets the session
+        cookie (__Host-auth_token in production, auth_token in development and on
+        a server that only its own computer can open). An owner with a second factor
+        also sends a code of the app or a recovery code: after a right password, 401
+        second_factor_required asks for it, 401 second_factor_invalid means wrong
+        or used, and 429 second_factor_locked that only a recovery code works for
+        now.'
       parameters:
       - description: Credentials
         in: body

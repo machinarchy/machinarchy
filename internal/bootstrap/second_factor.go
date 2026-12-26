@@ -35,7 +35,7 @@ func secondFactorOption(stores *store.Stores, cfg bootconfig.Config) (service.Au
 	if err != nil {
 		return nil, err
 	}
-	return service.WithSecondFactor(stores.SecondFactors, mail), nil
+	return service.WithSecondFactor(stores.SecondFactors, stores.Access, mail), nil
 }
 
 // RunResetSecondFactor removes the second factor of the account named by the

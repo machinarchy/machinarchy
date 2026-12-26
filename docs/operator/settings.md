@@ -40,6 +40,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst on `/api`, per signed-in user or API token and otherwise per client network, defaults `20` and `30`. See [rate limits](#rate-limits). |
 | `MACHINARCHY_HTTP_MAX_BODY_BYTES` | Largest request body, default `1048576` (1 MiB). |
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
+| `MACHINARCHY_OWNER_SECOND_FACTOR` | `optional` (default) or `required`: an owner without a second factor can then only set one up. See [login sessions](#login-sessions). |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. See [sessions](#login-sessions). |
 | `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Secret, required: the key that signs login sessions, 32 characters or more. Its old name `MACHINARCHY_OPERATOR_TOKEN` still works; both names together must have the same value. |
@@ -190,6 +191,13 @@ are audited (`auth.session_revoked`, `auth.sessions_revoked`,
 can set one up through `/api/v1/me/second-factor`, with their password and the
 first code; that ends their other sessions and shows 10 recovery codes once.
 Replacing or removing it needs the password and a code or a recovery code.
+An **owner** who has one is asked for a code at sign-in; everybody else is
+not, and API tokens never are. A right password without a code answers 401
+with the code `second_factor_required`, and the web UI and the CLI then ask.
+A wrong code counts as a failed sign-in (`auth.login_failed` with `reason`
+`wrong_code`). With `MACHINARCHY_OWNER_SECOND_FACTOR=required` the session of
+an owner without one answers 403 `second_factor_setup_required` to everything
+but the setup, also a session from before the setting.
 After 10 wrong codes on one account within 24 hours only a recovery code works
 there until the 24 hours are over. The keys are sealed with
 `MACHINARCHY_ENCRYPTION_SECRET` and move with a key rotation. Audited as

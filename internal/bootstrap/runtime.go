@@ -768,6 +768,9 @@ func (r *Runtime) NewAPIServer(
 		},
 	}
 
+	if cfg.OwnerSecondFactorRequired {
+		repositories.OwnerSecondFactor = r.stores.SecondFactors
+	}
 	if r.agentGateway != nil {
 		repositories.AgentGateway = r.agentGateway // only when present: a nil pointer in the interface is not nil
 	}

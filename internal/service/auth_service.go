@@ -32,6 +32,7 @@ type authService struct {
 	logger    *slog.Logger
 	// factors holds the second factors (ADR-123); nil: nobody can have one.
 	factors      domain.SecondFactorStore
+	roles        WorkspaceRoles
 	securityMail domain.SecurityMailer
 }
 
@@ -115,7 +116,8 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 
 // Login checks credentials (AUDIT S-09): an unknown account and a wrong
 // password take the same bcrypt time and give the same error, and repeated
-// failures per account and per client network are throttled.
+// failures per account and per client network are throttled. Only after a right
+// password does the answer say that a code is needed.
 func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*domain.AuthTokenResponse, error) {
 	var user *domain.User
 	var err error
@@ -157,6 +159,10 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 			s.logger.Warn("failed login for an unknown account", "network", failure.Network)
 		}
 		return nil, domain.ErrInvalidCredentials
+	}
+	// Before the failures are forgotten: a wrong code is one of them.
+	if err := s.checkSignInCode(ctx, user, failure.Network, req.Code); err != nil {
+		return nil, err
 	}
 	s.resetFailures(ctx, failure.Account, failure.Network)
 	if renew {

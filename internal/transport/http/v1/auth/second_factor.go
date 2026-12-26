@@ -148,6 +148,18 @@ func (h *Handler) RemoveSecondFactor(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// respondSignInCode writes an error of the code at sign-in: 401, as for a wrong
+// password, because nobody is signed in.
+func respondSignInCode(c echo.Context, err error) error {
+	switch {
+	case errors.Is(err, domain.ErrSecondFactorRequired):
+		return httperr.Write(c, http.StatusUnauthorized, httperr.CodeSecondFactorRequired, err.Error())
+	case errors.Is(err, domain.ErrWrongCode):
+		return httperr.Write(c, http.StatusUnauthorized, httperr.CodeSecondFactorInvalid, err.Error())
+	}
+	return respondSecondFactor(c, err)
+}
+
 // respondSecondFactor writes an error of a route that takes a password or a code.
 func respondSecondFactor(c echo.Context, err error) error {
 	if throttled(c, err) {

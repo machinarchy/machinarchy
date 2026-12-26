@@ -118,6 +118,9 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "you and the person who asked count as one person"):
 		return "Accounts that one person set up in the last 7 days count as one person for an approval.",
 			"Ask another owner to approve it, or approve it yourself from the time above. Rejecting does not wait."
+	case e.Status == http.StatusForbidden && e.Fields["code"] == "second_factor_setup_required":
+		return "This server lets owners in only with a second factor, and your account has none.",
+			"Open the server in a browser, sign in and follow the setup. Then: machinarchy login"
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."

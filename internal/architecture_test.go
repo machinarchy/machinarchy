@@ -382,7 +382,7 @@ const maxFileLines = 600
 // delete its entry. Never add a file or raise a cap.
 var oversizedFiles = map[string]int{
 	"bootstrap/runtime.go":                         967,
-	"cli/commands/account/login.go":                762,
+	"cli/commands/account/login.go":                673,
 	"cli/commands/assignments/assignments.go":      619,
 	"cli/commands/hosts/hostsadd.go":               792,
 	"cli/commands/schedules/schedules.go":          824,

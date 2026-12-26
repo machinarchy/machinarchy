@@ -201,6 +201,8 @@ var contractTests = []struct {
 	{"second factor key rotation", testSecondFactorRotation},
 	{"second factor service setup", testSecondFactorServiceSetup},
 	{"second factor service removal", testSecondFactorServiceRemoval},
+	{"second factor sign-in", testSecondFactorSignIn},
+	{"second factor sign-in throttle", testSecondFactorSignInThrottle},
 	{"second factor service wrong codes", testSecondFactorServiceWrongCodes},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},

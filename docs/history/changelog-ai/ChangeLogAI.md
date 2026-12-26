@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — Owners with a second factor are asked for a code at sign-in (ADR-123 §3 and §4, 104.5)
+
+- **Added (server):** `POST /api/auth/login` takes `code`. An owner with a second factor who sends only a right password gets 401 `second_factor_required`; a wrong or used code 401 `second_factor_invalid`. A wrong password gets the same answer as before, whatever the account has. Operators, readers, API tokens and owners without one sign in as before.
+- **Security:** a wrong code counts as a failed sign-in, and a right password without a code does not clear the count. After 10 wrong codes in 24 hours, over all networks and replicas, codes answer 429 `second_factor_locked` with `Retry-After`; a recovery code still signs in. The person is mailed.
+- **Added (setting):** `MACHINARCHY_OWNER_SECOND_FACTOR=required` (default `optional`): the session of an owner without one can only set one up, also a session from before the setting. Everything else answers 403 `second_factor_setup_required`, and `GET /api/v1/me` has `secondFactorSetupRequired`.
+- **Added (CLI):** `machinarchy login` asks for the code on a terminal, up to three times, and fails with a clear message without one. It has no flag for a code.
+- **Affected scripts:** a script that signs in with an owner's password stops once that owner sets up a second factor; see the upgrade notes.
+- **Affects:** `internal/service/`, `internal/transport/http/`, `internal/platform/bootconfig/`, `internal/cli/`, `.env.example`, `docs/`. In the CLI, the invitation part of `login.go` is a file of its own.
+- **Checks:** build, vet, lint, `make api-compat` and the full race suite passed, and so did the store and HTTP tests on PostgreSQL. In the race run four HTTP tests stopped at their time limits on a busy machine and passed when run alone (`TestPasswordChangeEndToEnd` stops the same way on `main`); the sign-in contract test failed once because more than 30 seconds had passed since its code, was corrected, and passed again with race and on PostgreSQL. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
 ## 2026-12-26 — The server keeps second factors and recovery codes (ADR-123 §1 and §2, 104.3)
 
 A stolen owner password is enough to control every host. This is the first part of the answer: the server can keep a second factor. Signing in does not ask for it yet (104.5).

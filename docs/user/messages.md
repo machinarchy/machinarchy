@@ -78,6 +78,18 @@ machinarchy login {server}
 machinarchy tokens revoke NAME
 ```
 
+### `auth.second_factor_setup`
+
+This server requires a second factor of its owners. Until you set one up, this session can do nothing else.
+
+*Why:* A stolen password is then not enough to control every host.
+
+*Next:*
+
+```text
+Open {server} in a browser, sign in and follow the setup. Then: machinarchy login
+```
+
 ### `config.execution_off`
 
 Execution is off on this server, so nothing runs yet.

@@ -66,7 +66,7 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
 [upgrade notes](docs/operator/upgrade-notes.md).
 
 - Managed hosts are Linux on `amd64` or `arm64`.
-- No two-factor or single sign-on. Put your company login in front of it
+- No single sign-on. Put your company login in front of it
   ([how](docs/operator/deploy.md#company-login-in-front-of-owner-sign-in)).
 - Approval looks at the program and the number of hosts, not yet at the
   environment or the arguments. It also trusts your owners: an owner can make

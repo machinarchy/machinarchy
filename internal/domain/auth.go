@@ -26,7 +26,10 @@ type AuthLoginRequest struct {
 	Username string
 	Email    string
 	Password string
-	Client   ClientInfo
+	// Code is a code of the authenticator app or a recovery code; only an owner
+	// with a second factor is asked for it.
+	Code   string
+	Client ClientInfo
 }
 
 // AuthTokenResponse represents the response payload for authentication tokens.

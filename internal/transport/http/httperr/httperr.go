@@ -46,6 +46,9 @@ const (
 	CodeSecondFactorRequired = "second_factor_required"
 	CodeSecondFactorInvalid  = "second_factor_invalid"
 	CodeSecondFactorLocked   = "second_factor_locked"
+	// CodeSecondFactorSetupRequired: owners need a second factor here, and this
+	// one has none; the session can only set it up.
+	CodeSecondFactorSetupRequired = "second_factor_setup_required"
 	// CodeSecondFactorSetupExpired: no setup of this session waits for a code.
 	CodeSecondFactorSetupExpired = "second_factor_setup_expired"
 	CodeTooManyRequests          = "too_many_requests"

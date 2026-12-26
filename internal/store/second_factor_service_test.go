@@ -50,6 +50,7 @@ const factorPassword = "quiet-orchard-lantern-47"
 // factorService is the auth service over the fixture's store with accounts that
 // have a password and a session.
 type factorService struct {
+	setupCode string // the code of the last setUp, which is used up
 	*fixture
 	domain.AuthService
 	mail *noticeBox
@@ -64,7 +65,7 @@ func newFactorService(t *testing.T, f *fixture) *factorService {
 	mail := &noticeBox{}
 	auth, err := service.NewAuthService(f.stores.Users, f.stores.Sessions, keys, 0,
 		service.WithLoginThrottle(f.stores.LoginThrottle, domain.DefaultLoginThrottlePolicy()),
-		service.WithSecondFactor(f.stores.SecondFactors, mail))
+		service.WithSecondFactor(f.stores.SecondFactors, f.stores.Access, mail))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,8 @@ func (s *factorService) setUp(t *testing.T, p domain.Principal) (key string, rec
 	if err != nil {
 		t.Fatal(err)
 	}
-	recovery, err = s.ConfirmSecondFactor(context.Background(), p, code(t, setup.Key, 0))
+	s.setupCode = code(t, setup.Key, 0)
+	recovery, err = s.ConfirmSecondFactor(context.Background(), p, s.setupCode)
 	if err != nil {
 		t.Fatal(err)
 	}

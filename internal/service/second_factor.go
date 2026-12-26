@@ -15,8 +15,36 @@ const securityMailTimeout = 5 * time.Second
 
 // WithSecondFactor lets people set up a second factor (ADR-123). mailer may be
 // nil: then they are told nothing, and the audit trail still has it.
-func WithSecondFactor(store domain.SecondFactorStore, mailer domain.SecurityMailer) AuthOption {
-	return func(s *authService) { s.factors, s.securityMail = store, mailer }
+func WithSecondFactor(store domain.SecondFactorStore, roles WorkspaceRoles, mailer domain.SecurityMailer) AuthOption {
+	return func(s *authService) { s.factors, s.roles, s.securityMail = store, roles, mailer }
+}
+
+// WorkspaceRoles tells whether an account is an owner.
+type WorkspaceRoles interface {
+	GetWorkspaceRole(ctx context.Context, userID int, workspaceID domain.WorkspaceID) (domain.Role, error)
+}
+
+// checkSignInCode asks an owner who has a second factor for a code. Others may
+// have set one up in advance and are not asked (ADR-123 §1).
+func (s *authService) checkSignInCode(ctx context.Context, user *domain.User, network, code string) error {
+	if s.factors == nil {
+		return nil
+	}
+	state, err := s.factors.GetSecondFactor(ctx, user.ID, s.now())
+	if err != nil {
+		return fmt.Errorf("look up second factor: %w", err)
+	}
+	if !state.Enabled {
+		return nil
+	}
+	role, err := s.roles.GetWorkspaceRole(ctx, user.ID, user.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("look up role at sign-in: %w", err)
+	}
+	if role != domain.RoleOwner {
+		return nil
+	}
+	return s.spendCode(ctx, user, network, code, domain.SecondFactorForSignIn)
 }
 
 // ErrNoticeNotSent says that only the mail about a change failed.

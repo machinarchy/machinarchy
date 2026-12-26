@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // lockedBuffer collects the server's log.
@@ -191,5 +192,85 @@ func TestResetSecondFactorCommand(t *testing.T) {
 	_, events := s.client.call(http.MethodGet, "/api/v1/audit/events", token, nil)
 	if !strings.Contains(string(events), domain.SecondFactorRemovedByCommand) || !strings.Contains(string(events), "server command") {
 		t.Fatalf("the audit trail lacks the command: %s", events)
+	}
+}
+
+// The code at sign-in over HTTP: the answers a client decides by.
+func TestSignInWithASecondFactor(t *testing.T) {
+	log := captureLog(t)
+	s := startSessionServer(t, newDBPath(t), sessionKeyA)
+	c := s.client
+	token, _ := s.login(ownerPassword)
+	key, recovery := setUpFactor(t, c, token, ownerPassword)
+	var created struct{ Token string }
+	c.mustJSON(http.MethodPost, "/api/v1/tokens", token, map[string]string{"name": "script", "role": "operator"}, http.StatusCreated, &created)
+
+	const path = "/api/auth/login"
+	body := func(password, code string) map[string]string {
+		return map[string]string{"username": "admin", "password": password, "code": code}
+	}
+	_, plain := c.call(http.MethodPost, path, "", map[string]string{"username": "nobody", "password": "not-the-password"})
+	_, wrong := c.call(http.MethodPost, path, "", body("not-the-password", ""))
+	if !bytes.Equal(plain, wrong) {
+		t.Fatalf("a wrong password reveals the second factor: %s, %s", plain, wrong)
+	}
+	wantRefusal(t, c, http.MethodPost, path, "", body("not-the-password", totp(t, key, 1)), http.StatusUnauthorized, "unauthorized")
+	wantRefusal(t, c, http.MethodPost, path, "", body(ownerPassword, ""), http.StatusUnauthorized, "second_factor_required")
+	wantRefusal(t, c, http.MethodPost, path, "", body(ownerPassword, totp(t, key, 40)), http.StatusUnauthorized, "second_factor_invalid")
+	c.mustJSON(http.MethodPost, path, "", body(ownerPassword, totp(t, key, 1)), http.StatusOK, nil)
+	c.mustJSON(http.MethodPost, path, "", body(ownerPassword, recovery[0]), http.StatusOK, nil)
+	if s.me(created.Token) != http.StatusOK {
+		t.Fatal("an API token must not need a code")
+	}
+	for range domain.MaxWrongCodes - 1 {
+		wantRefusal(t, c, http.MethodPost, path, "", body(ownerPassword, totp(t, key, 40)), http.StatusUnauthorized, "second_factor_invalid")
+	}
+	wantRefusal(t, c, http.MethodPost, path, "", body(ownerPassword, totp(t, key, 1)), http.StatusTooManyRequests, "second_factor_locked")
+	c.mustJSON(http.MethodPost, path, "", body(ownerPassword, recovery[1]), http.StatusOK, nil)
+	for _, secret := range append(recovery, key, ownerPassword) {
+		if strings.Contains(log.String(), secret) {
+			t.Error("a secret is in the log")
+		}
+	}
+}
+
+// MACHINARCHY_OWNER_SECOND_FACTOR=required: an owner without one can only set
+// one up, also with a session from before the setting.
+func TestOwnerSecondFactorRequired(t *testing.T) {
+	dbPath := newDBPath(t)
+	before := startSessionServer(t, dbPath, sessionKeyA)
+	old, _ := before.login(ownerPassword)
+	var api struct{ Token string }
+	before.client.mustJSON(http.MethodPost, "/api/v1/tokens", old, map[string]string{"name": "script", "role": "operator"}, http.StatusCreated, &api)
+	before.close()
+
+	s := startSessionServerWith(t, dbPath, func(cfg *bootconfig.Config) { cfg.OwnerSecondFactorRequired = true })
+	c := s.client
+	fresh, status := s.login(ownerPassword)
+	if status != http.StatusOK {
+		t.Fatalf("an owner without one must be able to sign in: %d", status)
+	}
+	setupRequired := func(token string) bool {
+		var me struct{ SecondFactorSetupRequired bool }
+		c.mustJSON(http.MethodGet, "/api/v1/me", token, nil, http.StatusOK, &me)
+		return me.SecondFactorSetupRequired
+	}
+	for name, token := range map[string]string{"new session": fresh, "session from before": old} {
+		if !setupRequired(token) {
+			t.Errorf("%s: /me does not say what is asked for", name)
+		}
+		for _, route := range []string{"GET /api/v1/members", "GET /api/v1/environments", "GET /api/v1/managed/hosts", "GET /api/v1/runtime-config",
+			"PUT /api/v1/runtime-config", "GET /api/v1/sessions", "POST /api/v1/tokens", "POST /api/v1/me/password", "POST /api/v1/me/second-factor/remove"} {
+			method, path, _ := strings.Cut(route, " ")
+			wantRefusal(t, c, method, path, token, map[string]string{}, http.StatusForbidden, "second_factor_setup_required")
+		}
+	}
+	if status, _ := c.call(http.MethodGet, "/api/v1/environments", api.Token, nil); status != http.StatusOK {
+		t.Errorf("an API token = %d", status)
+	}
+	setUpFactor(t, c, fresh, ownerPassword)
+	c.mustJSON(http.MethodGet, "/api/v1/members", fresh, nil, http.StatusOK, nil)
+	if setupRequired(fresh) {
+		t.Error("still asked for after the setup")
 	}
 }
