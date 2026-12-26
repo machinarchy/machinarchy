@@ -184,7 +184,7 @@ body{margin:0}
 <sc-if value="{{waiting}}" hint-placeholder-val="{{false}}">
 <div class="box" style="padding: 18px; display: flex; flex-direction: column; gap: 12px; background: var(--attention-soft); border-color: transparent">
 <div style="display: flex; align-items: center; gap: 10px"><span class="mx-lamp mx-lamp-attention" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><strong style="font-weight: 600; font-size: 15px">{{yes}}</strong></div>
-<p style="margin: 0; font-size: 14px; line-height: 21px">Nothing has started. They see this exact command and these hosts on their bell. If nobody answers in 1 hour, it is cancelled.{{mind}}</p>
+<p style="margin: 0; font-size: 14px; line-height: 21px">Nothing has started. {{seen}} If nobody answers in 1 hour, it is cancelled.{{mind}}</p>
 <button type="button" class="mx-btn mx-btn-sm" style="align-self: flex-start">Copy a link for them</button>
 </div>
 </sc-if>
@@ -208,7 +208,7 @@ body{margin:0}
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","ready","careful","hosts","template","waiting","live","done","failed","mixed","nostart","retry"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":640,"height":1040}}'>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","ready","careful","hosts","template","waiting","told","live","done","failed","mixed","nostart","retry"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":640,"height":1040}}'>
 // Sample data
 const HOSTS = [
   ['web-01', 'ok', 'Healthy', 'role=web'], ['web-02', 'ok', 'Healthy', 'role=web'], ['web-03', 'ok', 'Healthy', 'role=web'],
@@ -270,13 +270,13 @@ class Component extends DCLogic {
     const v = props.view || 'start';
     const later = ['live', 'done', 'ask', 'asked', 'free', 'free-info'].includes(v);
     this.state = {
-      text: v === 'careful' ? 'sudo reboot' : later ? 'df -h /var' : ['ready', 'hosts', 'waiting', 'alone', 'reader', 'reader-info', 'reader-wait', 'failed', 'mixed', 'nostart', 'retry'].includes(v) ? 'systemctl restart nginx' : '',
+      text: v === 'careful' ? 'sudo reboot' : later ? 'df -h /var' : ['ready', 'hosts', 'waiting', 'told', 'alone', 'reader', 'reader-info', 'reader-wait', 'failed', 'mixed', 'nostart', 'retry'].includes(v) ? 'systemctl restart nginx' : '',
       open: v === 'start', tpl: v === 'template' ? 0 : -1, param: 'nginx.service',
       end: ENDS[v] || null, again: v === 'retry' ? { from: 3, left: [] } : null, seeFine: false,
       picked: ENDS[v] ? ENDS[v].hosts : v === 'retry' ? ['web-03'] : v === 'hosts' || v === 'careful' ? ['web-01', 'web-02', 'web-03'] : ['web-01', 'web-02'], hostsOpen: v === 'hosts', query: v === 'hosts' ? 'role=web' : '',
       howOpen: v === 'template', pace: '', limit: '60', live: true,
       ask: v === 'ask' || v === 'asked', tip: v.endsWith('-info'), tipHost: v === 'hosts' ? 'web-09' : '',
-      run: v === 'waiting' || v === 'asked' || v === 'reader-wait' ? 'waiting' : v === 'live' ? 1 : v === 'done' || ENDS[v] ? 99 : null,
+      run: v === 'waiting' || v === 'told' || v === 'asked' || v === 'reader-wait' ? 'waiting' : v === 'live' ? 1 : v === 'done' || ENDS[v] ? 99 : null,
     };
     this.timers = [];
   }
@@ -362,7 +362,7 @@ class Component extends DCLogic {
       tipBy: s.tip && !phone, tipIn: s.tip && phone, tipSay: s.tip ? 'true' : 'false', tipOn: () => set({ tip: true }), tipOff: () => set({ tip: false }), tipKey: (e) => { if (e.key === 'Escape') set({ tip: false }); },
       yes: who + ' has to say yes', button: must || s.ask ? 'Ask for approval' : 'Run on ' + plural(n, 'host'), go,
       mind: must ? '' : ' You asked for this yourself, so you can cancel it and run without asking.',
-      waiting, active: !finished, finished, targets, outputs: end ? [] : outputs,
+      seen: this.props.view === 'told' ? 'Your team was told in its chat at 14:02.' : 'They see this exact command and these hosts on their bell.', waiting, active: !finished, finished, targets, outputs: end ? [] : outputs,
       bars: waiting ? false : end ? [...end.bad.flatMap((b) => b.names.map(() => ({ style: 'background: var(' + (b.tone ? '--attention' : '--danger') + ');' }))), ...okNames.map(() => ({ style: 'background: var(--done);' }))] : targets.map((h, i) => ({ style: 'background: var(' + (i < done ? '--done' : '--accent') + ');' })), barsStyle: 'display: grid; grid-template-columns: repeat(' + n + ', minmax(0, 1fr)); gap: 4px;',
       progress: end ? (end.none ? 'Tried on ' + plural(n, 'host') : [failedN + ' failed', unknown.length ? unknown.length + ' unknown' : '', okNames.length ? okNames.length + ' done' : ''].filter(Boolean).join(', ')) + ' · took ' + end.secs : waiting ? 'Asked just now, for ' + plural(n, 'host') : done + ' of ' + plural(n, 'host') + ' done' + (finished ? ', none failed' : ''),
       closing: end ? (unknown.length ? 'Retry leaves out ' + unknown.join(', ') + '.' : '') : waiting ? 'You can close this. The bell tells you the answer.' : finished ? '' : 'You can close this. It keeps running.',

@@ -50,6 +50,22 @@ func testAddMember(t *testing.T, f *fixture) {
 	if err != nil || stored.PasswordHash != domain.LockedPasswordHash || stored.Role != domain.RoleOperator {
 		t.Fatalf("stored = %+v, %v", stored, err)
 	}
+	// The list says who has not chosen a password yet, and only that.
+	pending := func() map[string]bool {
+		t.Helper()
+		members, err := f.stores.Users.ListWorkspaceMembers(ctx, ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]bool{}
+		for _, m := range members {
+			found[m.Username] = m.Pending
+		}
+		return found
+	}
+	if got := pending(); !got["bob"] || got["alice"] || got["carol"] {
+		t.Errorf("pending members = %v, want only bob", got)
+	}
 	// Add tokens are not invitations: they are not listed.
 	if list, _ := inv.ListInvitations(ctx, ws); len(list) != 0 {
 		t.Errorf("an activation token showed up as an invitation: %+v", list)
@@ -76,6 +92,9 @@ func testAddMember(t *testing.T, f *fixture) {
 	}
 	if stored, _ := f.stores.Users.GetUserByUsername(ctx, "bob"); stored.PasswordHash != "newhash" {
 		t.Fatalf("password hash = %q, want the chosen one", stored.PasswordHash)
+	}
+	if pending()["bob"] {
+		t.Error("bob is still pending after choosing a password")
 	}
 	if _, err := inv.AcceptInvitation(ctx, h2, "bob", "evil", time.Now()); !errors.Is(err, domain.ErrInvitationInvalid) {
 		t.Fatalf("reused token error = %v, want ErrInvitationInvalid", err)

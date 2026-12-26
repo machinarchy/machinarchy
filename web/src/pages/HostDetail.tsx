@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError } from "../api";
+import { api, ApiError, type Host, type HostDrift, type HostFacts } from "../api";
+import { Ago } from "../components/Ago";
 import { CheckAnswer } from "../components/CheckSteps";
-import { CopyCommand } from "../components/CopyCommand";
 import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -12,16 +12,21 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { EnvironmentName } from "../components/Where";
+import { driftLook } from "../config/format";
+import { reasonWords } from "../reasons";
 import { rememberHost } from "../recent";
-import { quote } from "../run/shared";
+import { quote, useCanRun } from "../run/shared";
+import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
-import { conditionText, explain, hostProblem, hostState, keyPending, via } from "../status";
-import { Ago } from "../components/Ago";
+import { conditionText, explain, hostProblem, hostState, keyPending, shortReason, via } from "../status";
+import { visible } from "../visible";
+import { CollectDetails } from "./CollectDetails";
 
 export function HostDetail() {
   const { id = "" } = useParams();
   const { hosts, me, environments, openRun, openTrust } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
+  const drift = useQuery({ queryKey: ["host", id, "drift"], queryFn: () => api.hostDrift(id), retry: false });
   const queries = useQueryClient();
   const check = useMutation({
     mutationFn: () => api.checkHost(id),
@@ -45,9 +50,9 @@ export function HostDetail() {
   if (!query.data || missing) {
     return (
       <div className="page">
-        <Link to="/hosts" className="small">
-          Hosts
-        </Link>
+        <nav aria-label="Breadcrumb" className="crumbs small muted">
+          <Link to="/hosts">Hosts</Link>
+        </nav>
         {known && <h1 className="title mono">{known}</h1>}
         {query.isPending ? (
           <>
@@ -67,115 +72,320 @@ export function HostDetail() {
     );
   }
   const host = query.data;
+  const { name } = host.metadata;
   const state = hostState(host);
   const problem = hostProblem(host);
-  const facts = host.facts;
-  const tiles: [string, ReactNode][] = [
-    ["System", facts ? [facts.osName ?? facts.osPlatform, facts.osVersion].filter(Boolean).join(" ") : undefined],
-    ["Kernel", facts?.kernel],
-    ["CPU", facts ? `${facts.logicalCpus} cores · ${facts.architecture}` : undefined],
-    ["Memory", facts?.memory ? gib(facts.memory.totalBytes) : undefined],
-    ["Disk /", used(facts?.rootFs)],
-    ["Address", host.spec.accessTarget?.endpoint],
-    ["Reached", via(host) === "Agent" ? `Agent · ${state.label}` : `SSH · ${state.label}`],
-    ["Last seen", <Ago key="seen" at={host.status.lastObservedAt} />],
-  ];
   const labels = Object.entries(host.metadata.labels ?? {});
   const at = environments.length > 1 ? environments.find((e) => e.id === host.metadata.environmentId) : undefined;
   const ready = state.lamp === "ok";
+  const drifted = (drift.data?.assignments ?? []).filter((a) => a.state === "drift");
 
   return (
     <div className="page">
-      <Link to="/hosts" className="small">
-        Hosts
-      </Link>
+      <nav aria-label="Breadcrumb" className="crumbs small muted">
+        <Link to="/hosts">Hosts</Link> / <span className="mono">{name}</span>
+      </nav>
       <header className="page-head">
-        <div>
+        <div className="host-title">
           <h1 className="title mono">
-            {host.metadata.name} <span className="tag">{via(host)}</span>
+            {name} <span className="tag">{via(host)}</span>
           </h1>
           <Lamp state={state.lamp} label={state.label} />
-          {at && (
+          {host.status.lastObservedAt && (
             <span className="small muted">
-              {" "}
-              · in <EnvironmentName environment={at} />
+              checked <Ago at={host.status.lastObservedAt} />
             </span>
+          )}
+          {(at || labels.length > 0) && (
+            <ul className="label-chips" aria-label="Environment and labels">
+              {at && (
+                <li className="small">
+                  <EnvironmentName environment={at} />
+                </li>
+              )}
+              {labels.map(([k, v]) => (
+                <li key={k} className="mono small">
+                  {k}={v}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         <div className="head-actions">
-          <button type="button" className="btn" disabled={check.isPending} onClick={() => check.mutate()}>
-            Check now
-          </button>
+          {/* With a problem, checking again stands beside what to do about it. */}
+          {!problem && (
+            <button type="button" className="btn" disabled={check.isPending} onClick={() => check.mutate()}>
+              Check now
+            </button>
+          )}
           {/* The main button only where a run can work. */}
           <button type="button" className={ready ? "btn btn-primary" : "btn"} onClick={() => openRun([host.metadata.id])}>
-            Run on this host
+            Run a command
           </button>
         </div>
       </header>
-      <CheckAnswer check={check} said={problem?.explanation?.summary} />
-      {labels.length > 0 && (
-        <ul className="label-chips" aria-label="Labels">
-          {labels.map(([k, v]) => (
-            <li key={k} className="mono small">
-              {k}={v}
-            </li>
-          ))}
-        </ul>
-      )}
       {query.error && <Failure title="Couldn't refresh this host" error={query.error} onRetry={() => void query.refetch()} />}
-      {keyPending(host) ? (
-        <div className="card needs note">
-          <p>This host sent its SSH key for the first time. Compare it once before Machinarchy talks to it.</p>
-          {me.role === "owner" ? (
-            <button type="button" className="btn btn-sm" onClick={() => openTrust(host.metadata.id)}>
-              Check the key
-            </button>
+      <section className={!problem ? "card says" : state.lamp === "danger" ? "card says bad" : "card says needs"} aria-label="How it is">
+        <div>
+          {keyPending(host) ? (
+            <>
+              <h2 className="heading">Its key waits for you</h2>
+              <p>This host sent its SSH key for the first time. Compare it once before Machinarchy talks to it.</p>
+              {me.role === "owner" ? (
+                <button type="button" className="btn btn-primary" onClick={() => openTrust(host.metadata.id)}>
+                  Check the key
+                </button>
+              ) : (
+                <p className="small muted">An owner checks host keys.</p>
+              )}
+            </>
+          ) : problem ? (
+            <>
+              <h2 className="heading">{shortReason(problem.reason) ?? state.label}</h2>
+              {problem.explanation ? (
+                <Explained explanation={problem.explanation} message={problem.reason === "TargetNotAllowed" ? problem.message : undefined} />
+              ) : (
+                <p>{explain(problem)}</p>
+              )}
+              <div className="chips">
+                <button type="button" className="btn btn-primary" disabled={check.isPending} onClick={() => check.mutate()}>
+                  Check again
+                </button>
+                <span className="small muted">Only tests the connection. It runs no command.</span>
+              </div>
+            </>
+          ) : ready ? (
+            <>
+              <h2 className="heading">{name} is working</h2>
+              <p>{via(host) === "Agent" ? "Its agent is online" : "Machinarchy can sign in to it"}, so runs can start here.</p>
+            </>
           ) : (
-            <p className="small muted">An owner checks host keys.</p>
+            <>
+              <h2 className="heading">Checking {name}</h2>
+              <p>The first answer has not come yet. This page changes by itself when it does.</p>
+            </>
           )}
         </div>
-      ) : (
-        state.needsYou && (
-          <div className="card needs note">
-            {problem?.explanation ? (
-              <Explained explanation={problem.explanation} message={problem.reason === "TargetNotAllowed" ? problem.message : undefined} />
-            ) : (
-              <p>{problem && explain(problem)}</p>
-            )}
-          </div>
-        )
-      )}
-      <dl className="tiles">
-        {tiles
-          .filter(([, value]) => facts || value)
-          .map(([name, value]) => (
-            <div key={name} className="card tile">
-              <dt className="muted small">{name}</dt>
-              <dd className="mono small">{value || "—"}</dd>
+        {drifted.map((a) => (
+          <div key={a.assignmentId} className="needs drifted">
+            <div>
+              <Lamp state="attention" label={`${a.driftedItems?.length || "Some"} ${a.driftedItems?.length === 1 ? "item differs" : "items differ"}`} />
+              <p>
+                <span className="mono">{(a.driftedItems ?? []).slice(0, 3).join(", ") || "This host"}</span>
+                {(a.driftedItems?.length ?? 0) > 3 && ` and ${a.driftedItems!.length - 3} more`} {(a.driftedItems?.length ?? 0) > 1 ? "are" : "is"} not as{" "}
+                <span className="mono">{a.assignmentName}</span> says.{" "}
+                {a.checkedAt && (
+                  <span className="small muted">
+                    Checked <Ago at={a.checkedAt} />
+                  </span>
+                )}
+              </p>
             </div>
-          ))}
-      </dl>
-      {!facts && ready && (
-        <section className="card note" aria-label="Details not read yet">
-          <p className="small">System, processor, memory and disk are not known yet. Reading them changes nothing on the machine.</p>
-          <CopyCommand command={`machinarchy run --do system.facts --on ${quote(host.metadata.name)}`} />
-        </section>
-      )}
-      <section className="card">
-        <h2 className="section-title">Conditions</h2>
+            <Link to={`/assignments/${encodeURIComponent(a.assignmentName)}`} className="btn" aria-label={`See how it differs from ${a.assignmentName}`}>
+              See the drift
+            </Link>
+          </div>
+        ))}
+      </section>
+      <CheckAnswer check={check} said={problem?.explanation?.summary} />
+      <div className="host-lanes">
+        <LastRuns host={host} />
+        <OnThisHost drift={drift} />
+      </div>
+      <Details host={host} ready={ready} />
+      <details className="in-terminal">
+        <summary>Conditions</summary>
+        <p className="small muted">What the server stores about this host, as it stands there. It helps in a bug report.</p>
         <ul className="conditions">
           {(host.status.conditions ?? []).map((c) => (
             <li key={c.type}>
               <strong>{c.type}</strong> <span className="mono small">{c.status}</span>
-              <span className="muted small">
-                {conditionText(c)}
-              </span>
+              <span className="muted small">{conditionText(c)}</span>
               {c !== problem && !keyPending(host) && c.explanation && <Explained explanation={c.explanation} />}
             </li>
           ))}
         </ul>
-      </section>
-      <InTerminal commands={[`machinarchy hosts show ${quote(host.metadata.name)}`]} />
+      </details>
+      <InTerminal commands={[`machinarchy hosts show ${quote(name)}`, `machinarchy hosts check ${quote(name)}`]} />
     </div>
   );
+}
+
+/** One part of the page did not load: a line in its place, because the rest is still good. */
+function Missed({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  return (
+    <p className="small">
+      Couldn't load this: {error.message}.{" "}
+      <button type="button" className="link small" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+/** Its latest runs. The state is the whole run's, so the number of hosts stands beside it. */
+function LastRuns({ host }: { host: Host }) {
+  const { id, name } = host.metadata;
+  const query = useQuery({
+    queryKey: ["runs", "host", id],
+    queryFn: () => api.hostRuns(id),
+    refetchInterval: (q) => (q.state.data?.some((run) => runActive(run.state)) ? 3_000 : 15_000),
+  });
+  const runs = query.data ?? [];
+  return (
+    <section className="card" aria-label="Last runs on this host">
+      <header className="lane-head">
+        <h2>Last runs on this host</h2>
+        {runs.length > 0 && (
+          <Link to={`/runs?host=${encodeURIComponent(id)}`} className="small" aria-label={`All runs on ${name}`}>
+            All runs
+          </Link>
+        )}
+      </header>
+      {query.isPending ? (
+        <Skeleton>
+          <div className="skel-block">
+            <Lines widths={[80, 64, 72]} />
+          </div>
+        </Skeleton>
+      ) : query.error && !query.data ? (
+        <Missed error={query.error} onRetry={() => void query.refetch()} />
+      ) : runs.length === 0 ? (
+        <p className="small muted">Nothing has run here yet.</p>
+      ) : (
+        <ul className="lane">
+          {runs.map((run) => {
+            const look = runLook(run.state);
+            const count = Object.values(run.targets ?? {}).reduce((sum, n) => sum + n, 0);
+            return (
+              <li key={run.id}>
+                <Link to={`/runs/${run.id}`}>{runTitle(run)}</Link>
+                <span>
+                  <Lamp state={look.lamp} label={look.label} />
+                  {count > 1 && <span className="small muted"> on {count} hosts</span>}
+                </span>
+                <span className="small muted">
+                  <Ago at={run.createdAt} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The configurations that are meant for it, as the last checks found them. */
+function OnThisHost({ drift }: { drift: UseQueryResult<HostDrift> }) {
+  // Somebody who may not read configurations has nothing to see here.
+  if (drift.error instanceof ApiError && drift.error.status === 403) return null;
+  const list = drift.data?.assignments ?? [];
+  return (
+    <section className="card" aria-label="Configurations on this host">
+      <header className="lane-head">
+        <h2>Configurations on this host</h2>
+        <Link to="/assignments" className="small">
+          Assignments
+        </Link>
+      </header>
+      {drift.isPending ? (
+        <Skeleton>
+          <div className="skel-block">
+            <Lines widths={[70, 58]} />
+          </div>
+        </Skeleton>
+      ) : drift.error && !drift.data ? (
+        <Missed error={drift.error} onRetry={() => void drift.refetch()} />
+      ) : list.length === 0 ? (
+        <p className="small muted">No check of a configuration has included this host yet.</p>
+      ) : (
+        <ul className="lane">
+          {list.map((a) => {
+            const look = driftLook(a.state);
+            return (
+              <li key={a.assignmentId}>
+                <Link to={`/assignments/${encodeURIComponent(a.assignmentName)}`} className="mono">
+                  {a.assignmentName}
+                </Link>
+                <span>
+                  <Lamp state={look.lamp} label={look.label} />
+                  {a.errorClass && <span className="small muted"> {reasonWords(a.errorClass)}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** What the host said about itself the last time it was asked. */
+function Details({ host, ready }: { host: Host; ready: boolean }) {
+  const canRun = useCanRun();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const { facts } = host;
+  const endpoint = host.spec.accessTarget?.endpoint;
+  const disks = facts?.disks?.length ? facts.disks.map((d) => [`Disk ${d.mount}`, used(d)]) : [["Disk /", used(facts?.rootFs)]];
+  const rows = (
+    facts
+      ? [
+          ["System", system(facts)],
+          ["Kernel", facts.kernel],
+          ["CPU", `${facts.logicalCpus} ${facts.logicalCpus === 1 ? "core" : "cores"} · ${facts.architecture}`],
+          ["Memory", facts.memory && gib(facts.memory.totalBytes)],
+          ...disks,
+          ...addresses(facts),
+          ...Object.entries(facts.custom ?? {}),
+        ]
+      : []
+  ) as [string, string | undefined][];
+  if (endpoint) rows.push(["Reached at", endpoint]);
+  return (
+    <section className="card details" aria-label="Details">
+      <header className="lane-head">
+        <h2>Details</h2>
+        {facts && (
+          <span className="small muted">
+            reported <Ago at={facts.collectedAt} />
+          </span>
+        )}
+        {ready && (
+          <button type="button" className="btn btn-sm" disabled={!canRun} title={canRun ? undefined : "An operator or owner can collect them"} onClick={() => setOpen(true)}>
+            Collect details
+          </button>
+        )}
+      </header>
+      {!facts && (
+        <p className="small muted">
+          System, processor, memory and disks are not known yet. {ready ? "Reading them changes no settings on the machine." : "They can be read when the host is ready."}
+        </p>
+      )}
+      <dl>
+        {rows.map(([term, value]) => (
+          <div key={term}>
+            <dt className="small muted">{visible(term)}</dt>
+            <dd className={value ? "mono" : "muted"}>{value ? visible(value) : "not reported"}</dd>
+          </div>
+        ))}
+      </dl>
+      {open && <CollectDetails host={host} onClose={close} />}
+    </section>
+  );
+}
+
+/** The name mostly holds the version already: "Ubuntu 24.04.5 LTS" with "24.04". */
+function system({ osName, osPlatform, osVersion = "" }: HostFacts): string {
+  const name = osName ?? osPlatform;
+  return name.includes(osVersion) ? name : `${name} ${osVersion}`;
+}
+
+/** One row per network card that is up, without what only the machine itself can reach. */
+function addresses(facts: HostFacts): [string, string][] {
+  return (facts.interfaces ?? [])
+    .filter((i) => i.up && i.name !== "lo")
+    .map((i): [string, string] => [`Address (${i.name})`, (i.addresses ?? []).filter((a) => !a.toLowerCase().startsWith("fe80:")).map((a) => a.split("/")[0]).join(", ")])
+    .filter(([, found]) => found);
 }

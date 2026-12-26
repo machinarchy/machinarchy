@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { SignIn } from "../pages/SignIn";
 import { QuietContext } from "../quiet";
@@ -8,9 +9,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 function mount({ quiet = false, onSignedIn = () => {} } = {}) {
   render(
-    <QuietContext.Provider value={[quiet, () => {}]}>
-      <SignIn onSignedIn={onSignedIn} />
-    </QuietContext.Provider>,
+    <MemoryRouter>
+      <QuietContext.Provider value={[quiet, () => {}]}>
+        <SignIn onSignedIn={onSignedIn} />
+      </QuietContext.Provider>
+    </MemoryRouter>,
   );
 }
 const rivet = () => screen.queryByRole("img", { name: "Rivet holding the Machinarchy banner" });

@@ -20,13 +20,13 @@ wait for a second person, and everything is written down. Commands run over SSH;
 configuration also works through an agent. You work in the browser, in the
 terminal or through the API, and the same rules hold in all three.
 
-[Try it](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
+**[Try it in your browser](https://machinarchy.github.io/machinarchy/demo/)** · [Run it on your computer](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/screenshots/hosts-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/demo-light.gif">
-  <img src="docs/brand/screenshots/demo-dark.gif" alt="A run in 24 seconds: olena picks three hosts and types systemctl restart nginx, sees exactly what will run, and it waits; maria opens the bell, checks the same command and approves it; all three hosts report Done.">
+  <img src="docs/brand/screenshots/demo-dark.gif" alt="A run in 26 seconds: olena picks three hosts, types systemctl restart nginx and says why. She sees exactly what will run and where, and it waits; maria reads the same command on her phone and approves it; all three hosts report Done, and the page of the run keeps who asked, who agreed and why.">
 </picture>
 
 ## Why Machinarchy
@@ -57,7 +57,8 @@ terminal or through the API, and the same rules hold in all three.
 | Roll a change out in batches, with a canary and health checks | read, approve | ✓ |
 | Templates, schedules, workflows, groups | read; run a template | ✓ |
 | Policies and compliance reports | read | ✓ |
-| Members, API tokens, secrets, audit | no | ✓ |
+| Members: invite people, change roles, remove them | ✓ | ✓ |
+| API tokens, secrets, audit | no | ✓ |
 
 ## What it can't do yet
 
@@ -76,6 +77,8 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
   and configuration, but it runs no commands.
 - Meant for up to about 500 hosts. The control plane was measured with 100; larger
   fleets and long use on real servers are not proven.
+
+What is planned, and what is not: [What comes next](docs/product/next.md).
 
 ## Run locally
 

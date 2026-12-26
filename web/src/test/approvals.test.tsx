@@ -634,6 +634,27 @@ test("no warning when a second owner exists", async () => {
   expect(screen.queryByText(/has one owner/)).toBeNull();
 });
 
+test("the owner who started a held run copies its link for the other owner", async () => {
+  const user = userEvent.setup();
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "owner" }];
+  replies[RUN] = held(exec, 1);
+  mount();
+  await user.click(await screen.findByRole("button", { name: "Copy the link" }));
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/runs/op-1`);
+});
+
+test("without a clipboard the link of a held run is there to select", async () => {
+  const user = userEvent.setup();
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "owner" }];
+  replies[RUN] = held(exec, 1);
+  mount();
+  const button = await screen.findByRole("button", { name: "Copy the link" });
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+  await user.click(button);
+  expect(await screen.findByText(`${window.location.origin}/runs/op-1`)).toBeInTheDocument();
+});
+
 // Every reason a host that is not ready can carry (internal/hostaccess,
 // internal/controlmanager), except those that only say a check is running.
 test.each([

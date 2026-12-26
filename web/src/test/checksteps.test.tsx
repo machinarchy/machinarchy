@@ -96,7 +96,7 @@ test("Check now shows the steps and the next step on the host's page", async () 
 
 test("the page does not explain the same problem twice", async () => {
   openHost(closedPort, 200, [{ type: "Ready", status: "False", reason: "ConnectionRefused", explanation: refused }]);
-  await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
   const answer = within(await screen.findByRole("region", { name: "This check" }));
   expect(await answer.findByText("Failed")).toBeInTheDocument();
   expect(answer.queryByText(/Check the port/)).toBeNull();

@@ -2,6 +2,7 @@
 // stays disabled until everything it would do is on the page.
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
 import { Fragment } from "react";
+import { Link } from "react-router";
 import { api, type ConfigPlan, type ConfigTaskItem, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Failure } from "../components/Failure";
@@ -14,6 +15,7 @@ import { until } from "../status";
 import { Careful } from "./Careful";
 import { caution, commandOf } from "./caution";
 import { Refusal } from "./Refusal";
+import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
 import { quote } from "./shared";
 import { visible } from "../visible";
@@ -102,9 +104,10 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
           {starter ? "You started this, so another owner must decide it." : "An owner who didn't start this can approve or reject it."}
         </p>
       )}
+      {starter && !alone && <ShareRun id={operation.id} />}
       {starter && alone && (
         <p className="alert" role="alert">
-          This workspace has one owner, so nobody can approve this run and it will be cancelled when the time runs out. Add a second owner (<code>machinarchy members</code>).
+          This workspace has one owner, so nobody can approve this run and it will be cancelled when the time runs out. <Link to="/settings/members">Add a second owner</Link>.
         </p>
       )}
       <InTerminal commands={["--approve", "--reject"].map((flag) => `machinarchy run ${shortRun(operation.id)} ${flag}`)} />

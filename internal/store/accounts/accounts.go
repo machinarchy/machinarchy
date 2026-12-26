@@ -275,9 +275,9 @@ const memberLockClass = 0x4D45
 // ListWorkspaceMembers lists up to domain.MaxWorkspaceMembers members.
 func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.WorkspaceID) ([]domain.WorkspaceMember, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT users.id, users.username, COALESCE(users.email, ''),
-		workspace_memberships.role, users.created_at
+		workspace_memberships.role, users.created_at, CASE WHEN users.password_hash = ? THEN 1 ELSE 0 END
 		FROM workspace_memberships JOIN users ON users.id = workspace_memberships.user_id
-		WHERE workspace_memberships.workspace_id = ? ORDER BY users.id LIMIT ?`), workspaceID, domain.MaxWorkspaceMembers)
+		WHERE workspace_memberships.workspace_id = ? ORDER BY users.id LIMIT ?`), domain.LockedPasswordHash, workspaceID, domain.MaxWorkspaceMembers)
 	if err != nil {
 		return nil, fmt.Errorf("list workspace members: %w", err)
 	}
@@ -286,10 +286,11 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.Wor
 	for rows.Next() {
 		var member domain.WorkspaceMember
 		var role, createdAt string
-		if err := rows.Scan(&member.UserID, &member.Username, &member.Email, &role, &createdAt); err != nil {
+		var locked int
+		if err := rows.Scan(&member.UserID, &member.Username, &member.Email, &role, &createdAt, &locked); err != nil {
 			return nil, fmt.Errorf("scan workspace member: %w", err)
 		}
-		member.Role = domain.Role(role)
+		member.Role, member.Pending = domain.Role(role), locked == 1
 		if member.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 			return nil, err
 		}

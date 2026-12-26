@@ -157,6 +157,14 @@ beside `machinarchy/`.
 failed", or comments on the open one; watch the repository's issues to get it,
 and close it once fixed.
 
+## The website
+
+`site.yml` builds the website and the demo of the web UI (`site/README.md`) on
+pull requests that change `site/`, `web/` or `docs/brand/`. On `main` it also puts
+them on GitHub Pages. An owner turns that on once: Settings → Pages → Source:
+**GitHub Actions**. Until then the run ends green with a notice, and nothing is
+deployed. A pull request that changes only `site/` skips the Go jobs of `ci.yml`.
+
 ## Old branches
 
 A merged pull request removes its own branch. `cleanup-branches.yml` runs on

@@ -63,6 +63,8 @@ To learn the system, read in this order:
 ## Product
 
 - [Status](product/status.md): the record of what has shipped.
+- [What comes next](product/next.md): the short list of what is planned, and what is not.
+- [The website and the demo](../site/README.md): the page at <https://machinarchy.github.io/machinarchy/> and the web UI to click through there.
 - [Product vision](product/product-vision.md): direction and the order of future work.
 - [History](history/README.md): frozen records, not kept up to date.
 

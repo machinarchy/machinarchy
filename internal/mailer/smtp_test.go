@@ -142,8 +142,10 @@ func TestSendInvitationDeliversTheMessage(t *testing.T) {
 			t.Errorf("text or html part lacks %q", want)
 		}
 	}
-	if !strings.Contains(page, `<a href="https://m.example.test"`) {
-		t.Errorf("html part has no button:\n%s", page)
+	// The token is behind "#": a browser never sends that part to a server.
+	const link = "https://m.example.test/join#token=tok_ABC-123"
+	if !strings.Contains(page, `<a href="`+link+`"`) || !strings.Contains(text, link) {
+		t.Errorf("text or html part lacks the link %q:\n%s\n%s", link, text, page)
 	}
 	// Control characters in the inviter's name cannot add a header or line.
 	if strings.Contains(srv.data, "\r\nBcc:") {

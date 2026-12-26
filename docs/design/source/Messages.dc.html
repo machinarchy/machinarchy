@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Messages</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.arx a{color:var(--accent-text)}
+.arx h1{margin:0;font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:600}
+.arx h2,.arx h3{margin:0;font-size:15px;line-height:22px;font-weight:600}
+.arx p{margin:0}
+.arx .q{color:var(--ink-muted)}
+.arx .mono{font-family:var(--font-mono)}
+.arx .card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.arx .g{display:grid;grid-template-columns:minmax(0,1.15fr) 130px minmax(0,1.35fr) 190px 72px;align-items:center;gap:16px;padding:0 20px}
+.arx .th{height:40px;font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--ink-muted)}
+.arx .tr{min-height:62px;padding-top:9px;padding-bottom:9px;box-sizing:border-box;border-top:1px solid var(--line);font-size:14px;line-height:20px}
+.arx .tr.gone .said{text-decoration:line-through;color:var(--ink-muted)}
+.arx .tr .c{display:block;font-family:var(--font-mono);font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.arx .st{display:inline-flex;align-items:center;gap:8px}
+.arx .new{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--select);border-radius:999px;background:var(--select-soft);font-size:11px;line-height:18px;font-weight:600;vertical-align:1px}
+.arx .in{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font:inherit;font-size:14px;min-width:0}
+.arx .in.mono{font-family:var(--font-mono)}
+.arx .in::placeholder{color:var(--ink-muted);opacity:1}
+.arx .in:focus-visible,.arx button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.arx .f{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:20px;font-weight:600}
+.arx .hint{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.arx .note{display:flex;gap:12px;padding:12px 16px;border-radius:10px;background:var(--attention-soft);box-shadow:inset 3px 0 0 var(--attention);font-size:13px;line-height:19px}
+.arx .note.bad{background:var(--danger-soft, var(--surface));box-shadow:inset 3px 0 0 var(--danger)}
+.arx .pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.arx .pill[aria-pressed="true"]{border-color:var(--select);background:var(--select-soft);font-weight:600}
+.arx .cmd{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);font-family:var(--font-mono);font-size:13px}
+.arx .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer}
+.arx .ib.s{width:22px;height:22px;border-radius:6px}
+.arx .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.arx .link{border:0;padding:0;background:none;color:var(--accent-text);font:inherit;text-decoration:underline;cursor:pointer}
+.arx .del{color:var(--danger-text, var(--danger));background:transparent;border:0;font:inherit;font-size:14px;padding:8px 10px;margin-left:-10px;border-radius:8px;cursor:pointer}
+.arx.bar{position:absolute;left:248px;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;padding:14px 32px;border-top:1px solid var(--line-strong);background:var(--surface-raised);font-size:14px;line-height:20px}
+.arx .dl{position:relative;width:640px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised)}
+.arx .dl h2{font-family:var(--font-display);font-size:20px;line-height:26px}
+.arx .dl footer{padding:14px 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 13px 13px}
+.arx .go[disabled]{opacity:.45;cursor:default;filter:none}
+.arx .sum{padding:12px 16px;border-radius:10px;background:var(--ground);border:1px solid var(--line);font-size:14px;line-height:21px}
+.arx .sum .mono{font-size:13px}
+.ar.arph .arx .tr{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 16px}
+.ar.arph .arx .tr>*{grid-column:1/-1}
+.ar.arph .arx .tr>:first-child{grid-column:1}
+.ar.arph .arx .tr>:last-child{grid-column:2;grid-row:1;margin:-6px 0}
+.ar.arph .arx .th{display:none}
+.ar.arph main{padding:20px 16px 28px !important;gap:16px !important}
+.ar.arph .arx h1{font-size:24px;line-height:30px}
+.ar.arph .arx .in{height:44px;font-size:16px}
+.ar.arph .arx .wide{flex:1 0 100% !important}
+.ar.arph .arx .mx-btn{min-height:44px}
+.ar.arph .arx .tr:first-of-type{border-top:0}
+.arx .two{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:20px;align-items:start}
+.arx .mg{display:grid;grid-template-columns:92px minmax(0,1fr) 170px;align-items:center;gap:16px;padding:0 24px}
+.arx .ck{display:flex;align-items:flex-start;gap:10px;font-weight:400;cursor:pointer}
+.arx .ck input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--select);flex:none}
+.arx .card>footer{padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+.arx .card>footer .mx-btn[disabled]{opacity:.45;cursor:default;filter:none}
+.arx .note.good{background:var(--ok-soft, var(--surface));box-shadow:inset 3px 0 0 var(--ok)}
+.ar.arph .arx .two{grid-template-columns:1fr}
+.ar.arph .arx .mg.tr{grid-template-columns:minmax(0,1fr) auto}
+.ar.arph .arx .mg.tr>:nth-child(2){grid-column:1/-1;grid-row:1}
+.ar.arph .arx .mg.tr>:first-child{grid-column:1;grid-row:2}
+.ar.arph .arx .mg.tr>:last-child{grid-column:2;grid-row:2;margin:0}
+.ar.arph .arx .ck{min-height:44px}
+.ar.arph .arx .ck input{width:22px;height:22px}
+</style>
+</helmet>
+<div data-theme="{{theme}}" class="{{frame}}" style="{{size}}">
+<sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><dc-import name="TopBar" settings="{{ true }}" inbox="2" hint-size="100%,56px"></dc-import></sc-if>
+<sc-if value="{{phone}}" hint-placeholder-val="{{false}}"><dc-import name="PhoneBar" hint-size="390px,56px" style="display: block; width: 100%"></dc-import></sc-if>
+<div style="display: flex">
+<sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><div style="flex: 0 0 248px; display: flex"><dc-import name="SidebarNew" active="messages" hint-size="248px,984px" style="width: 100%"></dc-import></div></sc-if>
+<main class="arx ms" style="flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+<div><h1>Messages</h1><p class="q" style="margin-top: 4px; font-size: 14px; line-height: 20px">A short message in your team's chat when somebody is needed.</p></div>
+<sc-if value="{{operator}}" hint-placeholder-val="{{false}}"><p class="card" style="padding: 12px 16px; font-size: 14px; line-height: 20px">Your role can look, but not change this. An owner can.</p></sc-if>
+<div class="two">
+<div style="display: flex; flex-direction: column; gap: 20px; min-width: 0"><sc-if value="{{first}}" hint-placeholder-val="{{false}}"><section class="card" style="padding: 28px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+<x-import component-from-global-scope="Machinarchy.Rivet" pose="wave" size="132"></x-import>
+<div style="flex: 1 1 380px; display: flex; flex-direction: column; gap: 10px"><h2 style="font-family: var(--font-display); font-size: 20px; line-height: 26px">Nobody is told yet</h2><p class="q" style="font-size: 14px; line-height: 21px; max-width: 560px">A run that waits is cancelled after an hour if nobody says yes. An owner finds it at the bell, but only with Machinarchy open. A message in your team's chat reaches them where they are.</p>
+<sc-if value="{{mayChange}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-primary" style="align-self: flex-start" onClick="{{setUp}}">Set it up</button></sc-if><sc-if value="{{operator}}" hint-placeholder-val="{{false}}"><p style="font-size: 14px; line-height: 21px">An owner can set it up.</p></sc-if></div>
+</section></sc-if><sc-if value="{{form}}" hint-placeholder-val="{{false}}"><section class="card" aria-label="Where to" style="overflow: hidden">
+<div style="padding: 20px 24px 22px; display: flex; flex-direction: column; gap: 20px">
+<div class="f"><span id="ms-where">Where to</span><div style="display: flex; flex-wrap: wrap; gap: 8px" role="group" aria-labelledby="ms-where"><sc-for list="{{chats}}" as="c" hint-placeholder-count="5"><button type="button" class="pill" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.say}}</button></sc-for></div></div>
+<label class="f">Address<input class="in mono" value="{{addr}}" placeholder="{{eg}}" spellcheck="false" autocomplete="off" autocapitalize="off" onChange="{{setAddr}}"><span class="hint">{{how}}</span></label>
+<div class="f" role="group" aria-label="Tell the team when"><span>Tell the team when</span>
+<label class="ck"><input type="checkbox" checked="{{tellAsk}}" disabled="{{operator}}" onChange="{{flipAsk}}"><span>something waits for a yes<span class="hint" style="display: block">A run, a plan, a rollout or a step of a workflow</span></span></label>
+<label class="ck"><input type="checkbox" checked="{{tellBad}}" disabled="{{operator}}" onChange="{{flipBad}}"><span>a schedule does not work<span class="hint" style="display: block">It failed, was refused, or was suspended</span></span></label></div>
+<sc-if value="{{said}}" hint-placeholder-val="{{false}}"><div role="status" class="{{saidCls}}"><span style="padding-top: 2px; display: flex"><span class="{{saidLamp}}" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><p><strong style="font-weight: 600">{{saidHead}}</strong> {{said}}</p></div></sc-if>
+</div>
+<footer><span class="q" style="flex: 1 1 auto; font-size: 13px; line-height: 18px">{{foot}}</span><button type="button" class="mx-btn mx-btn-ghost" onClick="{{leave}}">Cancel</button><button type="button" class="{{testCls}}" disabled="{{cannot}}" onClick="{{test}}">{{testSay}}</button><sc-if value="{{works}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn mx-btn-primary" onClick="{{turnOn}}">Turn it on</button></sc-if></footer>
+</section></sc-if><sc-if value="{{on}}" hint-placeholder-val="{{true}}"><sc-if value="{{failing}}" hint-placeholder-val="{{false}}"><div class="note bad" role="alert"><span style="padding-top: 2px; display: flex"><span class="mx-lamp mx-lamp-danger" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></span><div style="flex-grow: 1; min-width: 0"><strong style="font-weight: 600">Your team is not told.</strong><p>The address has answered “404 Not Found” since 14:02, and 3 messages were not delivered. Slack does this when the app was removed from the channel. Make a new address there and put it here.</p></div><sc-if value="{{mayChange}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-sm mx-btn-primary" style="align-self: center; flex: none" onClick="{{change}}">Change the address</button></sc-if></div></sc-if>
+<section class="card" aria-label="Where to" style="padding: 18px 24px 20px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px"><div style="flex: 1 1 300px; min-width: 0"><span class="st" style="font-size: 15px"><span class="{{lamp}}" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><strong style="font-weight: 600">{{state}}</strong></span><p class="mono" style="font-size: 13px; line-height: 20px; overflow-wrap: anywhere; margin-top: 4px">{{short}}</p><p class="q" style="font-size: 13px; line-height: 19px">The rest is a secret and is not shown again.</p></div>
+<sc-if value="{{mayChange}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" class="mx-btn mx-btn-sm" onClick="{{test}}">{{testSay}}</button><sc-if value="{{healthy}}" hint-placeholder-val="{{true}}"><button type="button" class="mx-btn mx-btn-sm" onClick="{{change}}">Change</button></sc-if><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" onClick="{{turnOff}}">Turn off</button></div></sc-if></div>
+<div class="f" role="group" aria-label="Tell the team when"><span>Tell the team when</span>
+<label class="ck"><input type="checkbox" checked="{{tellAsk}}" disabled="{{operator}}" onChange="{{flipAsk}}"><span>something waits for a yes<span class="hint" style="display: block">A run, a plan, a rollout or a step of a workflow</span></span></label>
+<label class="ck"><input type="checkbox" checked="{{tellBad}}" disabled="{{operator}}" onChange="{{flipBad}}"><span>a schedule does not work<span class="hint" style="display: block">It failed, was refused, or was suspended</span></span></label></div>
+</section>
+<section class="card" aria-label="The last messages" style="overflow: hidden">
+<div class="mg th"><span>WHEN</span><span>WHAT</span><span>RESULT</span></div>
+<sc-for list="{{last}}" as="m" hint-placeholder-count="4"><div class="mg tr"><span class="q">{{m.at}}</span><span style="min-width: 0">{{m.what}}</span><span class="st"><span class="{{m.lamp}}" aria-hidden="true" style="flex: none"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span><span>{{m.res}}<sc-if value="{{m.more}}" hint-placeholder-val="{{false}}"><span class="q" style="display: block; font-size: 13px; line-height: 18px">{{m.more}}</span></sc-if></span></span></div></sc-for>
+</section></sc-if></div>
+<section class="card" aria-label="What your team gets" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 16px">
+<h2>What your team gets</h2>
+<sc-if value="{{tellAsk}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 12px"><span style="width: 36px; height: 36px; box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--ground)"><svg width="24" height="24" aria-hidden="true" style="display: block; flex: none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Machinarchy" xmlns:c2pa="http://c2pa.org/manifest"><title>Machinarchy</title><style>@media (prefers-color-scheme: light){.ring{fill:#5F656D}}</style><defs><mask id="sm-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/></mask></defs><path class="ring" d="M91.26 28.50 L93.25 16.26 L106.75 16.26 L108.74 28.50 L117.61 30.07 L123.66 19.24 L136.35 23.86 L134.03 36.04 L141.84 40.55 L151.23 32.45 L161.57 41.13 L155.22 51.78 L161.01 58.69 L172.61 54.28 L179.36 65.98 L169.75 73.82 L172.83 82.29 L185.24 82.12 L187.58 95.41 L175.87 99.49 L175.87 108.51 L187.58 112.59 L185.24 125.88 L172.83 125.71 L169.75 134.18 L179.36 142.02 L172.61 153.72 L161.01 149.31 L155.22 156.22 L161.57 166.87 L151.23 175.55 L141.84 167.45 L134.03 171.96 L136.35 184.14 L123.66 188.76 L117.61 177.93 L108.74 179.50 L106.75 191.74 L93.25 191.74 L91.26 179.50 L82.39 177.93 L76.34 188.76 L63.65 184.14 L65.97 171.96 L58.16 167.45 L48.77 175.55 L38.43 166.87 L44.78 156.22 L38.99 149.31 L27.39 153.72 L20.64 142.02 L30.25 134.18 L27.17 125.71 L14.76 125.88 L12.42 112.59 L24.13 108.51 L24.13 99.49 L12.42 95.41 L14.76 82.12 L27.17 82.29 L30.25 73.82 L20.64 65.98 L27.39 54.28 L38.99 58.69 L44.78 51.78 L38.43 41.13 L48.77 32.45 L58.16 40.55 L65.97 36.04 L63.65 23.86 L76.34 19.24 L82.39 30.07 Z M160.00 104.00 A60.0 60.0 0 1 0 40.00 104.00 A60.0 60.0 0 1 0 160.00 104.00 Z" fill="#9AA0A8" fill-rule="evenodd" mask="url(#sm-m)"/><path class="m" d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#FF8A00"/></svg></span><div style="min-width: 0; font-size: 14px; line-height: 21px"><p><strong style="font-weight: 600">Machinarchy</strong> <span class="q" style="font-size: 12px">14:02</span></p><p>olena asks to run <span class="mono" style="font-size: 13px">systemctl</span> on 3 hosts in production. It is cancelled at 15:02 if nobody says yes.</p><p><a href="PhoneApprove.dc.html">See it and decide</a></p></div></div></sc-if>
+<sc-if value="{{tellBad}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 12px"><span style="width: 36px; height: 36px; box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--ground)"><svg width="24" height="24" aria-hidden="true" style="display: block; flex: none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Machinarchy" xmlns:c2pa="http://c2pa.org/manifest"><title>Machinarchy</title><style>@media (prefers-color-scheme: light){.ring{fill:#5F656D}}</style><defs><mask id="sm-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/></mask></defs><path class="ring" d="M91.26 28.50 L93.25 16.26 L106.75 16.26 L108.74 28.50 L117.61 30.07 L123.66 19.24 L136.35 23.86 L134.03 36.04 L141.84 40.55 L151.23 32.45 L161.57 41.13 L155.22 51.78 L161.01 58.69 L172.61 54.28 L179.36 65.98 L169.75 73.82 L172.83 82.29 L185.24 82.12 L187.58 95.41 L175.87 99.49 L175.87 108.51 L187.58 112.59 L185.24 125.88 L172.83 125.71 L169.75 134.18 L179.36 142.02 L172.61 153.72 L161.01 149.31 L155.22 156.22 L161.57 166.87 L151.23 175.55 L141.84 167.45 L134.03 171.96 L136.35 184.14 L123.66 188.76 L117.61 177.93 L108.74 179.50 L106.75 191.74 L93.25 191.74 L91.26 179.50 L82.39 177.93 L76.34 188.76 L63.65 184.14 L65.97 171.96 L58.16 167.45 L48.77 175.55 L38.43 166.87 L44.78 156.22 L38.99 149.31 L27.39 153.72 L20.64 142.02 L30.25 134.18 L27.17 125.71 L14.76 125.88 L12.42 112.59 L24.13 108.51 L24.13 99.49 L12.42 95.41 L14.76 82.12 L27.17 82.29 L30.25 73.82 L20.64 65.98 L27.39 54.28 L38.99 58.69 L44.78 51.78 L38.43 41.13 L48.77 32.45 L58.16 40.55 L65.97 36.04 L63.65 23.86 L76.34 19.24 L82.39 30.07 Z M160.00 104.00 A60.0 60.0 0 1 0 40.00 104.00 A60.0 60.0 0 1 0 160.00 104.00 Z" fill="#9AA0A8" fill-rule="evenodd" mask="url(#sm-m)"/><path class="m" d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#FF8A00"/></svg></span><div style="min-width: 0; font-size: 14px; line-height: 21px"><p><strong style="font-weight: 600">Machinarchy</strong> <span class="q" style="font-size: 12px">03:00</span></p><p>The schedule nightly-uptime failed on 1 of 8 hosts.</p><p><a href="RunPartlyFailed.dc.html">See the run</a></p></div></div></sc-if>
+<sc-if value="{{tellNone}}" hint-placeholder-val="{{false}}"><p class="q" style="font-size: 14px; line-height: 21px">Nothing: tick at least one of the two.</p></sc-if>
+<p class="q" style="font-size: 13px; line-height: 19px; padding-top: 12px; border-top: 1px solid var(--line)">Arguments, output and reasons are not in it. They stay on your server, behind the link.</p>
+</section>
+</div>
+<p class="q" style="font-size: 13px">Sample data</p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["first","setup","tested","refused","on","failing","operator"],"default":"on"},"phone":{"editor":"boolean","default":false},"light":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1040}}'>
+// Planned (109): one address for the whole workspace. The body is JSON with "text", which Slack, Mattermost and Google Chat take as it is, and Discord at its address with /slack at the end.
+const CHATS = [
+  ['slack', 'Slack', 'https://hooks.slack.com/services/…', 'In Slack: make an app, turn on Incoming Webhooks, add one to your channel and copy its address.'],
+  ['mattermost', 'Mattermost', 'https://chat.example.com/hooks/…', 'In Mattermost: Integrations, Incoming Webhooks, Add. Pick the channel and copy the address.'],
+  ['google', 'Google Chat', 'https://chat.googleapis.com/v1/spaces/…', 'In a space: Apps & integrations, Add webhooks. Copy the address.'],
+  ['discord', 'Discord', 'https://discord.com/api/webhooks/…', 'In the settings of the channel: Integrations, Webhooks, New. The /slack that Discord needs at the end is added for you.'],
+  ['other', 'Something else', 'https://ops.example.com/machinarchy', 'Any program that takes JSON over HTTPS. Each message is signed, so your program can check that it comes from here.'],
+];
+const L = (s) => 'mx-lamp mx-lamp-' + s;
+const FULL = 'https://hooks.slack.com/services/T04EXAMPLE/B07EXAMPLE/exampleexampleexample';
+const GOOD = [['just now', 'A test, by you', 'done', 'Delivered'], ['14:02', 'olena asks to run systemctl on 3 hosts', 'done', 'Delivered'], ['03:00', 'The schedule nightly-uptime failed', 'done', 'Delivered', 'at the second try'], ['yesterday', 'anna asks to apply a plan on 3 hosts', 'done', 'Delivered']];
+const LOST = [['15:20', 'anna asks to apply a plan on 3 hosts', 'danger', 'Not delivered', '404, tried 5 times'], ['14:41', 'The schedule disk-check failed', 'danger', 'Not delivered', '404, tried 5 times'], ['14:02', 'olena asks to run systemctl on 3 hosts', 'danger', 'Not delivered', '404, tried 5 times'], ['yesterday', 'anna asks to apply a plan on 3 hosts', 'done', 'Delivered']];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props); const v = props.view || 'on';
+    this.state = { at: ['setup', 'tested', 'refused'].includes(v) ? 'form' : v === 'first' || v === 'operator' ? 'first' : 'on', chat: 'slack', addr: ['tested', 'refused'].includes(v) ? FULL : '', ask: true, bad: true, said: v === 'tested' ? 'good' : v === 'refused' ? 'bad' : '', failing: v === 'failing', sent: v !== 'failing' };
+  }
+  componentWillUnmount() { clearTimeout(this.timer); }
+  renderVals() {
+    const s = this.state, set = (o) => this.setState(o), phone = this.props.phone === true || this.props.phone === 'true', light = this.props.light === true || this.props.light === 'true', operator = this.props.view === 'operator';
+    const chat = CHATS.find((c) => c[0] === s.chat), host = (/^https:\/\/([^/\s]+)\/\S+/.exec(s.addr) || [])[1], cannot = !host || !(s.ask || s.bad) || s.said === 'wait';
+    const test = () => { set({ said: 'wait' }); clearTimeout(this.timer); this.timer = setTimeout(() => set({ said: 'good', sent: true }), 900); };
+    const good = s.said === 'good';
+    return {
+      theme: light ? 'light' : 'dark', frame: 'ar' + (phone ? ' arph' : ''), phone, desk: !phone, size: 'position: relative; ' + (phone ? 'width: 390px; min-height: 844px' : 'height: 1040px; overflow: hidden') + '; background: var(--ground); color: var(--ink); font-family: var(--font-sans)',
+      first: s.at === 'first', form: s.at === 'form', on: s.at === 'on', operator, mayChange: !operator, setUp: () => set({ at: 'form', said: '', addr: '' }), change: () => set({ at: 'form', said: '', addr: '' }), leave: () => set({ at: this.props.view === 'on' || this.props.view === 'failing' ? 'on' : 'first', said: '' }),
+      chats: CHATS.map(([id, say]) => ({ say, on: s.chat === id ? 'true' : 'false', pick: () => set({ chat: id, said: '' }) })), eg: chat[2], how: chat[3], addr: s.addr, setAddr: (e) => set({ addr: e.target.value.trim(), said: '' }),
+      tellAsk: s.ask, tellBad: s.bad, tellNone: !s.ask && !s.bad, flipAsk: () => set({ ask: !s.ask }), flipBad: () => set({ bad: !s.bad }),
+      cannot, test, testSay: s.said === 'wait' ? 'Sending…' : s.said ? 'Send another test' : 'Send a test', testCls: 'mx-btn' + (good ? '' : ' mx-btn-primary'),
+      said: good ? 'Do you see it in your channel? Then turn it on.' : s.said === 'bad' ? 'Slack does this when a part of the address is missing, or when the app was removed. Copy the address again.' : false, saidHead: good ? (host || 'The address') + ' took the test.' : 'The address answered “404 Not Found”.', saidCls: 'note ' + (good ? 'good' : 'bad'), saidLamp: L(good ? 'ok' : 'danger'), works: good,
+      foot: good ? '' : 'You can turn it on when a test has arrived.', turnOn: () => set({ at: 'on', failing: false, said: '', sent: true }), turnOff: () => set({ at: 'first' }),
+      failing: s.failing, healthy: !s.failing, lamp: L(s.failing ? 'danger' : 'ok'), state: s.failing ? 'Messages do not arrive' : 'On', short: 'hooks.slack.com/…mple',
+      last: (s.failing ? LOST : GOOD).map(([at, what, l, res, more]) => ({ at, what, lamp: L(l), res, more: more || false })),
+    };
+  }
+}
+</script>
+</body>
+</html>

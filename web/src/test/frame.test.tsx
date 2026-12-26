@@ -172,7 +172,7 @@ test("the gear leads to Settings, where the menu shows only its pages and the wa
   expect(gear).not.toHaveAttribute("aria-current");
   await user.click(gear);
   const menu = within(screen.getByRole("navigation", { name: "Settings" }));
-  expect(menu.getAllByRole("link").filter((l) => l.classList.contains("side-item")).map((l) => l.title)).toEqual(["Back to Hosts", "Workspace", "Server"]);
+  expect(menu.getAllByRole("link").filter((l) => l.classList.contains("side-item")).map((l) => l.title)).toEqual(["Back to Hosts", "Workspace", "Members", "Server"]);
   expect(gear).toHaveAttribute("aria-current", "true");
   await user.click(menu.getByRole("link", { name: "Server" }));
   expect(gear).toHaveAttribute("aria-current", "true");

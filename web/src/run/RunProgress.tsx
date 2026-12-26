@@ -4,6 +4,7 @@ import { api, type Operation } from "../api";
 import { useRunEvents } from "../live";
 import { Lamp } from "../components/Lamp";
 import { RunTargets } from "./RunTargets";
+import { ShareRun } from "./ShareRun";
 import { runCancellable, runLook, shortRun } from "./states";
 
 export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation; onAgain: () => void; onLeave: () => void }) {
@@ -30,7 +31,12 @@ export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation;
           From template <span className="mono">{operation.spec.template.name}</span>, revision {operation.spec.template.revision}
         </p>
       )}
-      {waiting && <p className="card needs note">Waiting for another person to approve this run.</p>}
+      {waiting && (
+        <div className="card needs note">
+          <p>Waiting for another person to approve this run.</p>
+          <ShareRun id={operation.id} />
+        </div>
+      )}
       {progress.lost && (
         <p className="alert" role="alert">
           Live updates are paused; trying again. You can also run <code>machinarchy run {operation.id}</code>.

@@ -2,22 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, type PasswordChange } from "../api";
 import { useShell } from "../components/Frame";
+import { passwordRules, passwordSlip } from "../password";
 import { forgetHosts } from "../recent";
-
-// The server's length rule (validPassword): it counts bytes, not characters.
-const MIN_BYTES = 12;
-const MAX_BYTES = 72;
 
 // What can be told without the server. Nothing is sent then, so a slip here is
 // not counted as a failed sign-in. The server checks all of it again.
-function problemWith(current: string, next: string, again: string): string {
-  const bytes = new TextEncoder().encode(next).length;
-  if (bytes < MIN_BYTES) return "The new password needs at least 12 characters.";
-  if (bytes > MAX_BYTES) return "The new password can have at most 72 bytes. Letters outside English and emoji take 2 to 4 each.";
-  if (next !== again) return "The new passwords are not the same.";
-  if (next === current) return "The new password must differ from the current one.";
-  return "";
-}
+const problemWith = (current: string, next: string, again: string): string =>
+  passwordSlip(next, again) || (next === current ? "The new password must differ from the current one." : "");
 
 const tokens = (count: number) => (count === 1 ? "1 API token" : `${count} API tokens`);
 
@@ -111,8 +102,7 @@ export function ChangePassword({ onChanged }: { onChanged: (notice: string) => v
             onChange={(e) => setNext(e.target.value)}
           />
           <p id={`${id}-rules`} className="small muted">
-            12 to 72 characters (letters outside English and emoji count as 2 to 4); a few random words work well. Not a common password, one
-            repeated character or a run like 123456789012, and without your username or the name in your email address.
+            {passwordRules}
           </p>
         </div>
         <div>

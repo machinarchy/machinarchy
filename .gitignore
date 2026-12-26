@@ -71,5 +71,9 @@ go.work.sum
 /web/dist/*
 !/web/dist/.gitkeep
 
+# The website and the demo (site/README.md): build output.
+/web/dist-demo/
+/site/dist/
+
 # Claude Code and other AI working files, local only (rotated change log).
 /docs/ai/

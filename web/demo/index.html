@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Machinarchy: try it in your browser</title>
+    <meta name="description" content="The real web UI of Machinarchy with made-up servers. Ask for a restart and say yes on the other screen, or find out why a server stopped answering. Nothing to install." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Machinarchy: try it in your browser" />
+    <meta property="og:description" content="The real web UI with made-up servers. Ask for a restart, say yes on the phone, and see it run." />
+    <meta property="og:image" content="https://machinarchy.github.io/machinarchy/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="home" href="../" aria-label="Machinarchy, the website"><img src="./favicon.svg" alt="" width="28" height="28" /><b>MACHINARCHY</b></a>
+      <div class="stories" role="group" aria-label="What to try">
+        <button type="button" data-story="ask" aria-pressed="true">Ask and approve</button>
+        <button type="button" data-story="fix" aria-pressed="false">Fix a server</button>
+      </div>
+      <p>Made-up servers. Everything stays in your browser.</p>
+      <button type="button" id="again">Start again</button>
+      <a class="main" href="../#start">Get Machinarchy</a>
+    </header>
+    <ol class="steps" id="steps"></ol>
+    <div class="switch" role="tablist" aria-label="Whose screen">
+      <button type="button" role="tab" id="tab-first" aria-controls="desk" aria-selected="true"><b></b> <span></span> <span class="count" hidden></span></button>
+      <button type="button" role="tab" id="tab-second" aria-controls="phone" aria-selected="false"><b></b> <span></span> <span class="count" hidden></span></button>
+    </div>
+    <main class="stage" data-shown="first">
+      <section class="device desk" id="desk" aria-label="olena's screen">
+        <p class="who"><b>olena</b> at her desk</p>
+        <div class="case"><iframe title="Machinarchy as olena sees it" data-who="olena"></iframe></div>
+      </section>
+      <section class="device phone" id="phone" aria-label="maria's phone">
+        <p class="who"><b>maria</b> on her phone <span class="count" hidden></span></p>
+        <div class="case"><iframe title="Machinarchy as maria sees it" data-who="maria"></iframe></div>
+      </section>
+      <section class="device machine" id="machine" aria-label="The machine itself">
+        <p class="who"><b>edge-kharkiv-02</b> itself, at its own screen</p>
+        <div class="case" data-theme="dark">
+          <pre role="log" aria-label="What the machine shows"></pre>
+          <button type="button" id="enter">Press Enter</button>
+          <button type="button" id="back" hidden>Back to the browser</button>
+        </div>
+        <p class="note">Machinarchy can't start what it can't reach. It tells you what is wrong, and this part is yours.</p>
+        <img class="rivet" src="../../docs/brand/assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy robot, with a banner" width="190" height="190" hidden />
+      </section>
+    </main>
+    <noscript><p class="off">The demo needs JavaScript: the pretend servers live in your browser.</p></noscript>
+    <script type="module" src="../src/demo/stage.ts"></script>
+  </body>
+</html>

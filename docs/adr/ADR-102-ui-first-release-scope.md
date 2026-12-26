@@ -6,6 +6,7 @@
 **Builds on:** ADR-032, ADR-035, ADR-041, ADR-066, ADR-098
 **Amended by:** [ADR-128](ADR-128-one-file-brings-everything-in.md) (2026-12-26, not built yet): §2, importing a file in the web UI
 **Amended by:** [ADR-127](ADR-127-one-switch-stops-new-runs.md) (2026-12-25, proposed): §2, stopping new runs and allowing them again in the web UI
+**Amended by:** [ADR-130](ADR-130-members-and-invitations-in-the-web-ui.md) (2026-12-26): §2, an owner invites people and changes roles in the web UI
 **Amended by:** [ADR-110](ADR-110-web-ui-editing-forms-for-configurations.md) (2026-12-21): §2, Configurations, assignments, plans and applies are editable in the web UI
 **Amended by:** [ADR-108](ADR-108-generate-ssh-keys-for-access-profiles.md) (2026-12-17): §2, one access profile form in the web UI
 **Amended by:** [ADR-107](ADR-107-list-routes-for-approvals-and-configuration-pages.md) (2026-12-17): see its **Amends** line

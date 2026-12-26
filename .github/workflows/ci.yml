@@ -99,6 +99,8 @@ jobs:
               docs/operator/agents.md | docs/operator/execution.md) ;;
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
               deployments/infra.docker-compose.yml) ;;
+              # Built by site.yml.
+              site/*) ;;
               .github/release-please/manifest.*.json) ;;
               CHANGELOG.md) ;;
               *)
@@ -107,7 +109,7 @@ jobs:
                 ;;
             esac
             case "$file" in
-              web/* | internal/cli/* | cmd/machinarchy/* | *.md) ;;
+              web/* | site/* | internal/cli/* | cmd/machinarchy/* | *.md) ;;
               deployments/infra.docker-compose.yml) ;;
               .github/ISSUE_TEMPLATE/*) ;;
               .github/release-please/manifest.*.json) ;;

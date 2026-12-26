@@ -328,7 +328,7 @@ test("a host or list that fails to load is a plain error with Retry", async () =
   expect(rivet()).toBeNull();
   serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run a command" })).toBeInTheDocument();
   detail.unmount();
 
   serve({ [HOSTS]: 500 });
@@ -394,6 +394,8 @@ test("the account menu works by keyboard: arrows change the theme, Esc gives the
   await userEvent.tab();
   expect(screen.getByRole("button", { name: "Report a problem" })).toHaveFocus();
   await userEvent.tab();
+  expect(screen.getByRole("button", { name: "Get the CLI" })).toHaveFocus();
+  await userEvent.tab();
   expect(screen.getByRole("link", { name: "Change password" })).toHaveFocus();
   await userEvent.tab();
   expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
@@ -430,9 +432,9 @@ test("a host's page shows its way in, labels, fact tiles and Check now", async (
     return base(path, init);
   });
   mount("/hosts/1");
-  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run a command" })).toBeInTheDocument();
   expect(screen.getByText("SSH")).toBeInTheDocument();
-  expect(within(screen.getByRole("list", { name: "Labels" })).getByText("role=web")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Environment and labels" })).getByText("role=web")).toBeInTheDocument();
   expect(screen.getByText("16 cores · amd64")).toBeInTheDocument();
   expect(screen.getByText("48% of 200.0 GiB")).toBeInTheDocument();
   expect(screen.getByText("64.0 GiB")).toBeInTheDocument();

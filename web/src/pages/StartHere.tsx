@@ -6,13 +6,12 @@ import { CopyCommand } from "../components/CopyCommand";
 import { useShell } from "../components/Frame";
 import { Icon, type IconName } from "../components/Icon";
 import { Rivet } from "../components/Rivet";
+import { firstDay } from "../people";
 import { usePreference } from "../prefs";
 import { quote, useCanRun } from "../run/shared";
 import { hostState, keyPending } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
-
-const DAY = 24 * 60 * 60 * 1000;
 
 // What the product does, before anything is asked of the person.
 const how: { icon: IconName; title: string; text: string }[] = [
@@ -36,9 +35,6 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
   // Only an owner may read who the members are, and only an owner adds one.
   const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: owner, retry: false });
   const owners = members.data?.filter((m) => m.role === "owner").length ?? 0;
-  // ADR-122 §4: people set up within a day of the first account never wait for each other.
-  const oldest = Math.min(...(members.data ?? []).map((m) => Date.parse(m.createdAt ?? "")).filter((t) => !Number.isNaN(t)));
-  const firstDay = Date.now() - oldest < DAY;
 
   const ready = hosts.filter((h) => hostState(h).lamp === "ok");
   const waiting = hosts.find(keyPending);
@@ -101,18 +97,21 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
         <>
           Approving needs a second owner.{" "}
           {owners < 2 &&
-            (firstDay
+            (firstDay(members.data)
               ? "Do it today: people added on a server's first day can approve each other's changes at once. Later each new one waits 7 days."
               : "Someone you add now can approve your changes in 7 days.")}
         </>
       ),
       done: owners > 1,
+      action: owners < 2 && (
+        <Link to="/settings/members" className={hosts.length > 0 && succeeded ? "btn btn-primary" : "btn"}>
+          Invite someone
+        </Link>
+      ),
       more: owners < 2 && (
         <>
-          <CopyCommand label="Give them an account:" command="machinarchy members add NAME --role operator" />
-          <CopyCommand label="When they have signed in, make them an owner:" command="machinarchy members role NAME owner" />
           <p className="small muted">
-            Nothing waits for a yes until you say what should.{" "}
+            You send them a link, and make them an owner when they have joined. Nothing waits for a yes until you say what should.{" "}
             <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/operator/execution.md#run-approval" target="_blank" rel="noreferrer">
               Choose what needs one
             </a>

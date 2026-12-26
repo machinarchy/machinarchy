@@ -205,6 +205,7 @@ export function SubmitBar({
   hostCount,
   argv,
   cli,
+  label,
   onCancel,
 }: {
   submit: Submit;
@@ -217,6 +218,8 @@ export function SubmitBar({
   argv?: string[];
   // The same run as a CLI line, to copy; without it the footer has no copy button.
   cli?: string;
+  // What the button says, when that is clearer than the number of hosts.
+  label?: string;
   onCancel?: () => void;
 }) {
   const canRun = useCanRun();
@@ -272,7 +275,7 @@ export function SubmitBar({
           </button>
         )}
         <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || (guarded.length > 0 && !confirmation.confirm.trim()) || submit.isPending}>
-          Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
+          {label ?? `Run on ${hostCount} ${hostCount === 1 ? "host" : "hosts"}`}
         </button>
       </footer>
     </>

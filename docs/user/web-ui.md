@@ -5,10 +5,21 @@ The server serves the web UI at the same address as the API, for example
 source includes it only after the UI is built (see [Getting
 Started](../developer/getting-started.md#build-the-web-ui)).
 
+| I want to | |
+|---|---|
+| set up a new server | [Sign in](#sign-in) · [Add your first Host](#add-your-first-host) · [Check a host key](#check-a-host-key) · [Invite people](#invite-people) |
+| find something | [Pick an environment](#pick-an-environment) · [Find a Host](#find-a-host) · [The page of a Host](#the-page-of-a-host) |
+| run a command | [Run a program](#run-a-program) · [Run from a template](#run-from-a-template) · [Follow a run](#follow-a-run) · [Retry failed hosts](#retry-failed-hosts) |
+| say yes or no to a change | [Approve or reject](#approve-or-reject) |
+| change files, packages and services | [Configurations, assignments and plans](#read-configurations-and-assignments) |
+
+The pictures on this page show made-up Hosts. To click through the same UI
+without a server, open the [demo](https://machinarchy.github.io/machinarchy/demo/).
+
 In the UI you add Hosts, run programs and follow them, approve waiting changes,
-and work with configurations, assignments and plans. Workflows, templates,
-schedules, groups, policies and settings can be read there and are changed with
-the [CLI](README.md).
+work with configurations, assignments and plans, and invite people. Workflows,
+templates, schedules, groups, policies and the other settings can be read there
+and are changed with the [CLI](README.md), which the UI also [gives you](#get-the-cli).
 
 ## Sign in
 
@@ -39,6 +50,20 @@ the page**; what runs on your hosts goes on.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
+
+**Somebody sent you a link?** Open it, choose a password (and a username, when the
+link came by email), and you are in. A link works once. When it says that it does
+not work any more, ask the owner who sent it for a new one.
+
+### Get the CLI
+
+**Get the CLI** in your account menu, on the sign-in page and beside the commands
+gives you the CLI for your own computer, in the version of this server: macOS,
+Linux or Windows. **Download** is a file from GitHub and one command that checks
+it and puts it in place; **curl** (**PowerShell** on Windows) is one command that
+does all of it. The last step signs in to this server. The address of the server
+with `/cli` at the end opens the same window, also before you sign in. A server
+that runs no release, such as a development build, links to all releases instead.
 
 ### Change your password
 
@@ -76,10 +101,15 @@ history.
 
 ## Add your first Host
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/welcome-light.png">
+  <img src="pictures/welcome-dark.png" alt="The first page of a new server: how a change goes in four lines, and below it four steps. The first one, Add your first host, is marked." width="720">
+</picture>
+
 A server with no Hosts opens on **Welcome to Machinarchy**. It says in four
 lines how a change goes (you ask, you see it first, someone says yes, it runs)
 and then leads you through it: add a Host, check its key, run a read-only check
-and, for an owner, invite someone who can say yes. The step to do next is marked,
+and, for an owner, [invite someone](#invite-people) who can say yes. The step to do next is marked,
 and a step is done when the server shows it. **Skip the guide** hides it in this
 browser; **Setup guide** in your account menu brings it back. Once the first Host
 is added, the Hosts page shows the list; open **Setup guide** for the other steps.
@@ -94,6 +124,11 @@ host** (in the guide or above the Hosts list), then give a name, an address
 (port 22 unless you add `:port`), a key and, optionally, labels as `key=value`.
 With an environment picked at the top, the Host is added to it. Nothing is
 installed or changed on the machine.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/add-host-light.png">
+  <img src="pictures/add-host-dark.png" alt="The window Add a host: a name, an address, the key deploy-key with its user and fingerprint, labels, the same command for the terminal, and the button Add and test connection." width="720">
+</picture>
 
 **Key** is how Machinarchy signs in (an access profile). Pick one that is there:
 the form says which user it signs in as and, for a key the server made, shows its
@@ -146,6 +181,11 @@ second tap closes it. While a run waits for your decision, **Approve** and
 note, they come after it instead. **In the terminal** and **Copy CLI** are left
 out.
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/search-light.png">
+  <img src="pictures/search-dark.png" alt="The search window with web typed in: three hosts, their state, and the keys to move and open." width="720">
+</picture>
+
 The search window (⌘K, or Ctrl+K) lists, before you type, the three Hosts you
 opened last in this browser (**Recently opened**) and then the pages; Enter goes
 back to the last Host. Typing searches Hosts, runs and pages. Signing out forgets
@@ -171,6 +211,11 @@ approved stays unready until an owner [checks its key](#check-a-host-key). The
 Host stays added when the test fails; **Test again** repeats only the test.
 
 ## Check a host key
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/check-key-light.png">
+  <img src="pictures/check-key-dark.png" alt="The window Is this really build-01?: a command to run on the machine, the fingerprint the server saw with its last 8 characters hidden, and a field to type them." width="720">
+</picture>
 
 The first time a Host answers, an `owner` compares its key once, so no other
 machine can pretend to be it later. Press **Check the key** (after the
@@ -203,6 +248,11 @@ The arrow keys move in the menu, Enter picks and Esc closes it.
 
 ## Find a Host
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/hosts-light.png">
+  <img src="pictures/hosts-dark.png" alt="The Hosts page: a panel Needs you with one host that waits for its key check and one that refuses the connection, each with its button, and the list of all hosts below." width="720">
+</picture>
+
 The **Hosts** page opens with a **Needs you** panel: one row for each Host that
 waits for a key check or can't be reached, with the reason in words and its fix
 button (**Check the key**, **Test connection**). The same Hosts are counted in
@@ -214,21 +264,51 @@ shown, and the bar with **Run on N hosts** stays in view while you scroll. The
 chips narrow the list to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
 Host, a recent run (by task or ID) or a page by name. A page your role may not open says
-"Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, its environment, label chips, tiles
-for system, kernel, CPU, memory, disk and address, and its conditions. While the
-machine's details are not known, the page shows the command that reads them.
-**Check now** tests the connection again and shows the same steps, with what to
-do at the one that failed.
+"Your role can't open this" and has no Retry: ask an owner. Choose a name to open
+the page of the Host.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.
 
+### The page of a Host
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/host-light.png">
+  <img src="pictures/host-dark.png" alt="The page of web-02: it is working, two items differ from the configuration web-nginx, its last runs with their results, the configurations meant for it, and its system, kernel, processor, memory, disk and address." width="720">
+</picture>
+
+The first box says how the Host is. When something is wrong, it says why in
+words, what to do next, and has **Check again**. When an item on the Host is not
+as its configuration says, it names the item, and **See the drift** opens the
+assignment. **Check now** tests the connection and shows each step.
+
+- **Last runs on this host** has the five newest, with a link to all of them. A
+  run on more Hosts says so, because its result is that of all of them together.
+- **Configurations on this host** says for each one whether the Host matches it,
+  as the last check found.
+- **Details** are what the Host said about itself: system, kernel, processor,
+  memory, every disk and address, and [custom
+  facts](../operator/observability.md#custom-facts). **Collect details** asks it
+  again. That is a run like any other (`machinarchy run --do system.facts`), so it
+  needs the `operator` or `owner` role, and it can wait for an approval. Over SSH
+  it uses the same small helper program as every run, and copies it to the Host
+  first when it is not there.
+- **Conditions** is what the server stores about the Host, for a bug report.
+
+To try it, [fix a server in the demo](https://machinarchy.github.io/machinarchy/demo/#fix):
+one stopped answering, and its page leads you to the fix.
+
 ## Run a program
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/run-window-light.png">
+  <img src="pictures/run-window-dark.png" alt="The window Run on hosts: three hosts with their state, the program systemctl restart nginx, safe commands to try, and the button Run on 3 hosts." width="720">
+</picture>
 
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
-1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
+1. Press **Run**, or select Hosts in the list, or press **Run a command** on
    a Host's page.
 2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
    Type a whole command, for example `df -h /var`, or press one of the safe ones
@@ -253,9 +333,11 @@ stops a run that has not finished. The panel also shows the matching
   time limit over 15 minutes.
 - A run on a protected environment names it and asks you to type its name before
   you can press Run.
-- A run that needs a second person waits; another owner approves it with
-  `machinarchy run ID --approve` (see [run
-  approval](../operator/execution.md#run-approval)).
+- A run that needs a second person waits (see [run
+  approval](../operator/execution.md#run-approval)). An owner sees it at the
+  bell. Machinarchy sends no message, so to be quicker press **Copy the link**
+  and send it to them yourself: it opens the page of the run, where they approve
+  or reject it after signing in. In the CLI it is `machinarchy run ID --approve`.
 - If no answer came, the run may have been created all the same. Press **Run on
   N hosts** again without changing anything: it does not run twice. After a
   change, or after closing the panel, it is a new run.
@@ -263,6 +345,11 @@ stops a run that has not finished. The panel also shows the matching
   `machinarchy run ID`.
 
 ## Approve or reject
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/approve-phone-light.png">
+  <img src="pictures/approve-phone-dark.png" alt="Approvals on a phone: olena asks to run systemctl restart nginx on three hosts in production, the reason, and the buttons Approve run and Reject." width="320">
+</picture>
 
 **Approvals** lists the runs and configuration applies that wait for a second
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
@@ -335,6 +422,11 @@ The **Configuration** pages read, and an owner or an operator can create a
 configuration and publish a new revision of one, create and change an assignment,
 and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
 shows the command to copy.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/plan-light.png">
+  <img src="pictures/plan-dark.png" alt="A plan: 4 to change, 5 already right, on 3 hosts. Each row names the item, what it is now and what it would be, and the hosts. Below is the button Apply." width="720">
+</picture>
 
 - **New configuration** and **New revision** take the document as YAML or JSON
   text and send what `machinarchy configs create` and `configs publish` send.
@@ -410,6 +502,11 @@ as the CLI does; the page shows no secret value, only references.
 
 ## Follow a run
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/run-failed-light.png">
+  <img src="pictures/run-failed-dark.png" alt="The page of a run that partly failed: who asked, who approved it and why, the failed host first with what it printed, and the button Retry failed hosts." width="720">
+</picture>
+
 **Runs** in the sidebar lists the workspace's runs, newest first: what ran (the
 template's name or the command), on how many Hosts and their states, who asked
 and how long it took. The bell, Approvals and the search (⌘K) name runs the same
@@ -478,15 +575,46 @@ off, because a watched run cannot retry.
 A `reader` sees each template's name, description and revision, but not what it
 runs, and cannot run it.
 
+## Invite people
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="pictures/members-light.png">
+  <img src="pictures/members-dark.png" alt="The page Members: three people with their roles, and beside them the form Invite someone with a username, the roles Reader and Operator, and the button Make a link." width="720">
+</picture>
+
+An owner opens **Settings** (the gear) and then **Members**: who can sign in, what
+they may do, and who has not joined yet.
+
+1. Under **Invite someone**, give the username and choose **Reader** (looks,
+   changes nothing) or **Operator** (also runs commands and applies plans).
+2. Press **Make a link**, copy it and send it to that person, where only they
+   read it: whoever opens it first gets the account. It works once, for 24 hours,
+   and you see it only now. If it gets lost, **New link** in the list makes another
+   one, and the old one stops working.
+3. They open it and choose their own password. The list then no longer says **Has
+   not joined yet**.
+4. To let them say yes to changes, make them an **Owner** in the list. The page
+   says from when they can approve yours: at once on the server's first day, later
+   after 7 days ([why](../operator/execution.md#run-approval)).
+
+The role in the list can be changed at any time; the page asks once more and says
+what the new role may do. **Remove** takes the access away and stops the person's
+API tokens, after you type the name. The only owner can be neither removed nor
+given a smaller role.
+
+Two things stay in the CLI: sending an invitation by email (`machinarchy members
+invite`, which needs a [mail server](../operator/settings.md)) and a role in one environment only
+(`machinarchy members env`). Invitations sent by email are listed here until they
+are used, and can be taken back.
+
 ## Settings
 
-**Settings** has two read-only pages. **Workspace** shows who you are, your role,
-the number of Hosts and the environments. **Members, Invitations, Secrets and
-Audit** are listed as owner-only: an owner sees the CLI command for each, anyone
-else sees who to ask. The page never asks the server for them, and secret values
-are never sent to the browser. **Server** shows the release and whether the
-server is ready; build details, uptime, queue and database state are not shown
-yet. Nothing in Settings changes anything.
+**Settings** has three pages. **Workspace** shows who you are, your role, the
+number of Hosts and the environments, and where secrets and the audit trail are:
+an owner sees the CLI command, anyone else sees who to ask. Secret values are
+never sent to the browser. **Members** is for owners ([above](#invite-people)).
+**Server** shows the release and whether the server is ready; build details,
+uptime, queue and database state are not shown yet.
 
 ## If a run cannot start
 

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The message on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.arx a{color:var(--accent-text)}
+.arx h1{margin:0;font-family:var(--font-display);font-size:28px;line-height:34px;font-weight:600}
+.arx h2,.arx h3{margin:0;font-size:15px;line-height:22px;font-weight:600}
+.arx p{margin:0}
+.arx .q{color:var(--ink-muted)}
+.arx .mono{font-family:var(--font-mono)}
+.arx .card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.arx .g{display:grid;grid-template-columns:minmax(0,1.15fr) 130px minmax(0,1.35fr) 190px 72px;align-items:center;gap:16px;padding:0 20px}
+.arx .th{height:40px;font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.06em;color:var(--ink-muted)}
+.arx .tr{min-height:62px;padding-top:9px;padding-bottom:9px;box-sizing:border-box;border-top:1px solid var(--line);font-size:14px;line-height:20px}
+.arx .tr.gone .said{text-decoration:line-through;color:var(--ink-muted)}
+.arx .tr .c{display:block;font-family:var(--font-mono);font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.arx .st{display:inline-flex;align-items:center;gap:8px}
+.arx .new{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--select);border-radius:999px;background:var(--select-soft);font-size:11px;line-height:18px;font-weight:600;vertical-align:1px}
+.arx .in{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);color:var(--ink);font:inherit;font-size:14px;min-width:0}
+.arx .in.mono{font-family:var(--font-mono)}
+.arx .in::placeholder{color:var(--ink-muted);opacity:1}
+.arx .in:focus-visible,.arx button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.arx .f{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:20px;font-weight:600}
+.arx .hint{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.arx .note{display:flex;gap:12px;padding:12px 16px;border-radius:10px;background:var(--attention-soft);box-shadow:inset 3px 0 0 var(--attention);font-size:13px;line-height:19px}
+.arx .note.bad{background:var(--danger-soft, var(--surface));box-shadow:inset 3px 0 0 var(--danger)}
+.arx .pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.arx .pill[aria-pressed="true"]{border-color:var(--select);background:var(--select-soft);font-weight:600}
+.arx .cmd{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--ground);font-family:var(--font-mono);font-size:13px}
+.arx .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer}
+.arx .ib.s{width:22px;height:22px;border-radius:6px}
+.arx .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.arx .link{border:0;padding:0;background:none;color:var(--accent-text);font:inherit;text-decoration:underline;cursor:pointer}
+.arx .del{color:var(--danger-text, var(--danger));background:transparent;border:0;font:inherit;font-size:14px;padding:8px 10px;margin-left:-10px;border-radius:8px;cursor:pointer}
+.arx.bar{position:absolute;left:248px;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;padding:14px 32px;border-top:1px solid var(--line-strong);background:var(--surface-raised);font-size:14px;line-height:20px}
+.arx .dl{position:relative;width:640px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised)}
+.arx .dl h2{font-family:var(--font-display);font-size:20px;line-height:26px}
+.arx .dl footer{padding:14px 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 13px 13px}
+.arx .go[disabled]{opacity:.45;cursor:default;filter:none}
+.arx .sum{padding:12px 16px;border-radius:10px;background:var(--ground);border:1px solid var(--line);font-size:14px;line-height:21px}
+.arx .sum .mono{font-size:13px}
+.ar.arph .arx .tr{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 16px}
+.ar.arph .arx .tr>*{grid-column:1/-1}
+.ar.arph .arx .tr>:first-child{grid-column:1}
+.ar.arph .arx .tr>:last-child{grid-column:2;grid-row:1;margin:-6px 0}
+.ar.arph .arx .th{display:none}
+.ar.arph main{padding:20px 16px 28px !important;gap:16px !important}
+.ar.arph .arx h1{font-size:24px;line-height:30px}
+.ar.arph .arx .in{height:44px;font-size:16px}
+.ar.arph .arx .wide{flex:1 0 100% !important}
+.ar.arph .arx .mx-btn{min-height:44px}
+.ar.arph .arx .tr:first-of-type{border-top:0}
+.arx .two{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:20px;align-items:start}
+.arx .mg{display:grid;grid-template-columns:92px minmax(0,1fr) 170px;align-items:center;gap:16px;padding:0 24px}
+.arx .ck{display:flex;align-items:flex-start;gap:10px;font-weight:400;cursor:pointer}
+.arx .ck input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--select);flex:none}
+.arx .card>footer{padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+.arx .card>footer .mx-btn[disabled]{opacity:.45;cursor:default;filter:none}
+.arx .note.good{background:var(--ok-soft, var(--surface));box-shadow:inset 3px 0 0 var(--ok)}
+.ar.arph .arx .two{grid-template-columns:1fr}
+.ar.arph .arx .mg.tr{grid-template-columns:minmax(0,1fr) auto}
+.ar.arph .arx .mg.tr>:nth-child(2){grid-column:1/-1;grid-row:1}
+.ar.arph .arx .mg.tr>:first-child{grid-column:1;grid-row:2}
+.ar.arph .arx .mg.tr>:last-child{grid-column:2;grid-row:2;margin:0}
+.ar.arph .arx .ck{min-height:44px}
+.ar.arph .arx .ck input{width:22px;height:22px}
+</style>
+</helmet>
+<div data-theme="dark" class="arx" style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 92px 16px 28px; display: flex; flex-direction: column; gap: 14px; background: radial-gradient(120% 60% at 50% 100%, #3a2410 0, #12110f 70%); color: var(--ink); font-family: var(--font-sans)">
+<div style="text-align: center; margin-bottom: 26px"><p style="font-size: 17px; line-height: 24px">Saturday, 26 December</p><p style="font-family: var(--font-display); font-size: 76px; line-height: 84px; font-weight: 600">14:02</p></div>
+<a href="PhoneApprove.dc.html" style="display: flex; gap: 12px; padding: 14px; border-radius: 18px; background: rgba(36, 33, 29, .94); border: 1px solid var(--line-strong); color: var(--ink); text-decoration: none">
+<span style="width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--ground)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H11l-4 4v-4H4z"></path></svg></span>
+<span style="min-width: 0; font-size: 15px; line-height: 21px"><span style="display: flex; justify-content: space-between; gap: 12px"><strong style="font-weight: 600">Machinarchy in #ops</strong><span class="q" style="font-size: 13px">now</span></span><span style="display: block; margin-top: 2px">olena asks to run <span class="mono" style="font-size: 14px">systemctl</span> on 3 hosts in production. It is cancelled at 15:02 if nobody says yes.</span><span style="display: block; margin-top: 4px; color: var(--accent-text)">See it and decide</span></span></a>
+<p class="q" style="margin-top: auto; text-align: center; font-size: 13px; line-height: 19px">The link opens the page of the run: the whole command, the hosts, and Approve or Reject.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
