@@ -9,7 +9,6 @@ already there is in the [changelog](../../CHANGELOG.md).
 | What | Why |
 |---|---|
 | **A code at sign-in for owners** ([decision](../adr/ADR-123-second-factor-and-fresh-codes-for-owners.md), [picture](../design/screens/SignInCode.png)) | A stolen password is not enough any more, and allowing more commands asks for a fresh code |
-| **Which tool when** | A page that compares Machinarchy with Ansible, Rundeck and plain SSH, and says what they do better |
 
 ## Then
 

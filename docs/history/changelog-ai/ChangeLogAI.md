@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — A page that says which tool when (156.6, 138.1)
+
+- **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
+- **Changed:** the README, the list of documents and the website lead to it; `docs/product/next.md` no longer lists it as planned.
+- **Affects:** `docs/`, `README.md`, `site/index.html`.
+- **Checks:** the docs tests; every source address answered. The website was looked at in a browser in both themes at 1280 and 390 px.
+
 ## 2026-12-26 — A rejected run says so in the CLI (156.8)
 
 - **Fixed (CLI):** `machinarchy run` and the home screen showed a run that an owner rejected as `FAILED 3 cancelled`. They say `rejected`, or `not decided in time` when the time for a decision ran out. `machinarchy run ID` says "Rejected: nothing ran." and no longer suggests to look at a host. The exit code stays 9.

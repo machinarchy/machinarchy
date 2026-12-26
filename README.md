@@ -79,6 +79,7 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
   fleets and long use on real servers are not proven.
 
 What is planned, and what is not: [What comes next](docs/product/next.md).
+Ansible, Rundeck or plain SSH may fit you better: [Which tool when](docs/user/which-tool.md).
 
 ## Run locally
 

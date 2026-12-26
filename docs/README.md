@@ -21,6 +21,7 @@ New here? [Install and start](user/install-and-start.md) takes you to a first co
 | [API walkthrough](user/api-walkthrough.md) | workflows through the API and CLI |
 | [API reference](api/README.md) | the OpenAPI document |
 | [Troubleshooting](user/troubleshooting.md) and [messages](user/messages.md) | an error or warning from the CLI |
+| [Which tool when](user/which-tool.md) | Machinarchy beside Ansible, Rundeck and plain SSH, and what they do better |
 | [Migrating from the earlier CLI](user/migration.md) | old commands and their replacements |
 
 ## Operator
