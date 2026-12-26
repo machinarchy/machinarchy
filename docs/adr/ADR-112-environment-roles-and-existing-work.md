@@ -4,6 +4,7 @@
 **Date:** 2026-12-22
 **Decides:** what ADR-111 left open: who may change or stop work that already exists, what a limited token is told about other environments, and whether hosts that join later are checked again
 **Amends:** ADR-111 (§4: the refusal names environments for members only; §5: rules of a limited token resolve inside its environments; §6: changing and stopping saved work, and hosts that join later)
+**Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §3, plans, applies and rollouts follow the environments too
 **Builds on:** ADR-066, ADR-073, ADR-088, ADR-111
 
 ## Context

@@ -2,6 +2,7 @@
 
 **Status:** Accepted on the recommended defaults when Phase 8 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-129](ADR-129-new-servers-join-by-themselves.md) (2026-12-26, not built yet): a host key may also come from the server itself, with a join token
 **Amended by:** [ADR-098](ADR-098-tofu-host-keys-in-production.md) (2026-12-11): `tofu` is allowed in production with a startup warning
 
 ## Context

@@ -2,6 +2,7 @@
 
 **Status:** Accepted (owner approved 2026-11-26)
 **Date:** 2026-11-26
+**Amended by:** [ADR-129](ADR-129-new-servers-join-by-themselves.md) (2026-12-26, not built yet): `Register` takes a join token too
 **Amended by:** [ADR-082](ADR-082-agent-delivery-port.md) (2026-12-04): see its §1, §4, §5 and §7
 
 ## Context
