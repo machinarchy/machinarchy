@@ -147,6 +147,9 @@ type ConfigAssignmentSpec struct {
 	LocalConvergence     bool `json:"localConvergence,omitempty" yaml:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty" yaml:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty" yaml:"localWindowSeconds,omitempty"`
+	// WaitForHosts accepts a rule that matches no host yet, for one request.
+	// The server never sends it back.
+	WaitForHosts bool `json:"waitForHosts,omitempty" yaml:"-"`
 }
 
 // AcceptedHost is a host an owner accepted for secret content.
@@ -167,6 +170,8 @@ type ConfigAssignment struct {
 	UpdatedByTokenID     int            `json:"updatedByTokenId,omitempty" yaml:"updatedByTokenId,omitempty"`
 	AcceptanceRequired   []string       `json:"acceptanceRequired,omitempty" yaml:"acceptanceRequired,omitempty"`
 	AcceptedHosts        []AcceptedHost `json:"acceptedHosts,omitempty" yaml:"acceptedHosts,omitempty"`
+	// WaitingForHosts says that the assignment waits for its first host.
+	WaitingForHosts bool `json:"waitingForHosts,omitempty" yaml:"waitingForHosts,omitempty"`
 	// Enforcement is set in enforce mode: whether the assignment acts or waits.
 	Enforcement *EnforcementStatus `json:"enforcement,omitempty" yaml:"enforcement,omitempty"`
 }

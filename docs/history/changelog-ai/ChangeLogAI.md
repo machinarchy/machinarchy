@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — An assignment may wait for its first server (157.4; ADR-128 §3)
+
+A file with an assignment can come before its servers. Until now an assignment was refused while its rule matched no host.
+
+- **Added (API):** `waitForHosts` when an assignment is created or changed. The rule must name one environment; the rights and the name of a protected environment are checked for it, so rights in staging alone are not enough for production. `waitingForHosts` in the answer says that no host matches yet.
+- **Added (CLI):** `assignments create` and `update` with `--wait-for-hosts`; `assignments show` says that no server matches yet.
+- **Changed (drift):** the periodic check leaves a waiting assignment out instead of recording a refusal.
+- **Not changed:** without asking for it, a rule that matches nothing is refused as before.
+- **Known limits:** changing a waiting assignment needs `--wait-for-hosts` again; more than about 200 waiting assignments in one workspace could delay the periodic check of later ones.
+- **Moved:** the assignment part of `managed_configurations.go` and of `assignments.go` into files of their own, without a change.
+- **Affects:** `internal/service/managed_config_assignments.go`, `internal/service/managed_config_drift.go`, `internal/domain/selector.go`, `internal/cli/commands/assignments/`, API description, `docs/user/commands.md`.
+- **Checks:** service, store and CLI tests on SQLite, service and store tests on PostgreSQL 16; negative tests for rights; a security review of the diff by its author.
+
 ## 2026-12-26 — Several kinds of things can be saved in one step, or nothing (157.3; ADR-128)
 
 An import saves an environment, hosts, templates, configurations and assignments together. Each of them had a transaction of its own, so a failure in the middle would have left half of the file behind.

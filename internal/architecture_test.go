@@ -383,7 +383,6 @@ const maxFileLines = 600
 var oversizedFiles = map[string]int{
 	"bootstrap/runtime.go":                         967,
 	"cli/commands/account/login.go":                762,
-	"cli/commands/assignments/assignments.go":      619,
 	"cli/commands/hosts/hostsadd.go":               792,
 	"cli/commands/schedules/schedules.go":          824,
 	"controlmanager/engine.go":                     806,
@@ -443,7 +442,7 @@ var complexFunctions = []string{
 	"internal/broker/brokertest/brokertest.go:Run",
 	"internal/cli/commands/access/accessentries.go:newAccessRotateCommand",
 	"internal/cli/commands/account/account.go:runLogout",
-	"internal/cli/commands/assignments/assignments.go:newAssignmentUpdateCommand",
+	"internal/cli/commands/assignments/assignments_save.go:newAssignmentUpdateCommand",
 	"internal/cli/commands/assignments/assignmentsapply.go:runAssignmentApply",
 	"internal/cli/commands/audit/audit.go:newAuditExportCommand",
 	"internal/cli/commands/compliance/compliancereport.go:printComplianceReport",

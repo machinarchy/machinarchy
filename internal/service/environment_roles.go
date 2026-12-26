@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -115,6 +116,25 @@ func (s *actorDirectory) hostEnvironments(ctx context.Context, workspaceID domai
 		out = append(out, host.Metadata.EnvironmentID)
 	}
 	return out, nil
+}
+
+// environmentNamed returns the ID of the environment with this name, ignoring
+// case, or 0. For a token limited to some environments the others do not exist
+// (ADR-111 §5).
+func (s *targetResolver) environmentNamed(ctx context.Context, principal domain.Principal, name string) (int, error) {
+	if s.environments == nil {
+		return 0, nil
+	}
+	list, err := s.environments.ListEnvironments(ctx, principal.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	for _, environment := range list {
+		if strings.EqualFold(environment.Name, name) && principal.SeesEnvironment(environment.ID) {
+			return environment.ID, nil
+		}
+	}
+	return 0, nil
 }
 
 // ruleEnvironments lists the environments of the hosts rule matches now, over

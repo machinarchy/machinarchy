@@ -478,6 +478,7 @@ machinarchy configs diff motd 2 5                          # between two revisio
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
+machinarchy assignments create new-motd --configuration motd --on tier=new --max-targets 10 --env staging --wait-for-hosts   # no such host yet
 machinarchy assignments show web-motd
 machinarchy assignments update web-motd --revision 2       # what you do not name stays
 machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
@@ -497,6 +498,8 @@ machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "ke
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
+
+**Before the first host.** An assignment whose rule matches no host is refused, because that is mostly a typing mistake. `--wait-for-hosts` on `assignments create` and `update` accepts it: the assignment then waits, and the first drift check after a matching host joins works as for any other. The rule must name one environment (`--env staging`), and you need the same rights there as if a host matched; a protected environment asks for its name. Until a host matches, only whoever saved it, or somebody with the rights in every environment, can change or delete it. A revision with secret references cannot wait, because an owner accepts the exact hosts. `assignments show` says while no host matches, and nothing is written to its drift history until then. When its hosts disappear later, the check is recorded as refused, as before. The API takes `waitForHosts` when you create or update a config assignment; it is asked for in each request and not stored, so an update while no host matches yet needs it again.
 
 **Checking a file.** `configs validate FILE` sends the file to the server, which checks it as `configs create` does and answers with the same refusals, with the lines of the file where they can be found. Nothing is stored and no host is contacted, so it cannot say whether a host would accept the change; a plan does. It needs the same rights as `create`, and a file with secret references the owner's login session. For CI: exit code 0 means that `create` would accept the file, 2 that it would not; any other code means that nothing was checked, for example 3 for missing rights, 4 for a server that cannot be reached and 6 for one that predates the command. The name is not part of the file and is not checked. The API is `POST /api/v1/managed/configurations/validate` with `{"document"}`.
 

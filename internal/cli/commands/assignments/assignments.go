@@ -1,7 +1,6 @@
 package assignments
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +31,7 @@ type assignmentFlags struct {
 	maxTargets, maxBatchSize   int
 	localConvergence           bool
 	localInterval, localWindow time.Duration
+	waitForHosts               bool
 }
 
 func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
@@ -43,6 +43,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
 	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
 	cli.CompleteFlag(command, "mode", cli.CompleteFixed("detect", "enforce"))
+	flags.BoolVar(&o.waitForHosts, "wait-for-hosts", false, "Also accept it when no host matches yet; it then waits for the first one in its env")
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
 	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
@@ -271,6 +272,9 @@ func showAssignment(command *cobra.Command, f *cli.Factory, client api.Client, c
 	row("Config", fmt.Sprintf("%s, revision %d of %d", sanitize.Line(configuration.Name), a.Revision, configuration.LatestRevision))
 	row("Mode", sanitize.Line(a.Mode))
 	row("Targets", fmt.Sprintf("%s (at most %d hosts)", shared.RuleText(a.Targets), a.MaxTargets))
+	if a.WaitingForHosts {
+		row("Hosts", "none matches yet; it waits for the first one")
+	}
 	if a.MaxBatchSize > 0 {
 		row("Batch max", fmt.Sprintf("%d hosts at once", a.MaxBatchSize))
 	}
@@ -310,229 +314,6 @@ func secretRevision(ctx context.Context, client api.ConfigurationClient, configu
 	}
 
 	return shared.RefersToSecrets(document), nil
-}
-
-// saveAssignment previews the hosts of spec's rule, asks for the go-ahead and
-// calls save with the hash that binds the rule to the preview. With secrets it
-// sends the owner's login session.
-func saveAssignment(command *cobra.Command, f *cli.Factory, client api.Client, renv shared.RunEnv, spec api.ConfigAssignmentSpec,
-	envTotal int, secrets bool, prompt string, save func(api.ConfigurationClient, string) error) error {
-	ctx := command.Context()
-	if secrets {
-		f.RequireOwner()
-	}
-	_, writer, err := shared.ConfigurationClient(command, f)
-	if err != nil {
-		return err
-	}
-	set, err := shared.PreviewRule(ctx, client, spec.Targets)
-	if err != nil {
-		return err
-	}
-	if len(set.Hosts) > spec.MaxTargets {
-		return clierr.Usagef("this matches %d hosts now, more than --max-targets %d", len(set.Hosts), spec.MaxTargets)
-	}
-
-	request := &shared.RunRequest{Rule: spec.Targets, Title: "Assign to", EnvName: renv.Scope.Env, EnvTotal: envTotal}
-	protected := shared.ProtectedEnvsOf(f, renv.Index, set.Hosts)
-	shared.ShowPreview(f, renv.Scope, request, set, renv.Index, protected)
-	shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("  Targets   %s: at most %d hosts", shared.RuleText(spec.Targets), spec.MaxTargets))
-	if spec.MaxBatchSize > 0 {
-		shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("  Batch max %d hosts at once", spec.MaxBatchSize))
-	}
-	if spec.Mode == "enforce" {
-		shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      enforce, revision %d: drifted items are applied on their own, at most 3 times each", spec.Revision))
-	} else {
-		shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      detect, revision %d: no host is changed", spec.Revision))
-	}
-	if secrets {
-		shared.WriteLine(f.Streams.ErrOut, "  Secrets   you accept these exact hosts to receive secret content")
-	}
-	for _, env := range protected {
-		shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("Your confirmation of env %q is stored with the assignment.", sanitize.Line(env)))
-	}
-	if f.DryRun() {
-		shared.WriteLine(f.Streams.ErrOut, "Dry run: nothing was saved.")
-
-		return nil
-	}
-	if err := shared.ConfirmRun(f, request, set, protected, prompt); err != nil {
-		return err
-	}
-
-	return save(writer, set.TargetsHash)
-}
-
-func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
-	var o assignmentFlags
-	command := &cobra.Command{
-		Use:   "create NAME --configuration NAME (--on TARGET | --group NAME) --max-targets N",
-		Short: "Assign a configuration revision to hosts",
-		Long: "Shows the hosts that match now and asks before saving. The rule is stored, with the active env as part of it,\n" +
-			"and --max-targets bounds it: a larger match is refused, never cut short. The revision is pinned; publishing a\n" +
-			"new one moves nothing.",
-		Example: "  machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10\n" +
-			"  machinarchy assignments create db-motd --configuration motd --revision 2 --group db --max-targets 3",
-		Args:        cobra.ExactArgs(1),
-		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
-		RunE: func(command *cobra.Command, args []string) error {
-			name := args[0]
-			flags := command.Flags()
-			switch {
-			case !target.GroupRef(name):
-				return clierr.Usagef("%q cannot be an assignment name: use a-z, 0-9, '_', '.' and '-'", sanitize.Line(name))
-			case o.configuration == "":
-				return clierr.Usagef("say which configuration with --configuration")
-			case !flags.Changed("on") && !flags.Changed("group"):
-				return clierr.Usagef("say which hosts with --on or --group")
-			case !flags.Changed("max-targets"):
-				return clierr.Usagef("--max-targets is required: the most hosts the assignment may match")
-			}
-			if err := o.check(command); err != nil {
-				return err
-			}
-			ctx := command.Context()
-			client, configurations, err := shared.ConfigurationClient(command, f)
-			if err != nil {
-				return err
-			}
-			if _, err := configurations.ListConfigAssignments(ctx, ""); err != nil {
-				return shared.ConfigurationError("reach configurations", err)
-			}
-			configuration, err := shared.FindConfiguration(ctx, configurations, o.configuration)
-			if err != nil {
-				return err
-			}
-			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets, MaxBatchSize: o.maxBatchSize}
-			if spec.Revision, err = o.pinned(ctx, configurations, configuration.ID); err != nil {
-				return err
-			}
-			o.applyLocal(command, &spec)
-			if spec.Revision == 0 {
-				spec.Revision = configuration.LatestRevision
-			}
-			secrets, err := secretRevision(ctx, configurations, configuration.ID, spec.Revision)
-			if err != nil {
-				return err
-			}
-			renv, err := shared.NewRunEnv(ctx, f, client)
-			if err != nil {
-				return err
-			}
-			var envTotal int
-			if spec.Targets, envTotal, err = shared.TargetRule(ctx, client, renv, o.on, o.except, o.groups); err != nil {
-				return err
-			}
-
-			return saveAssignment(command, f, client, renv, spec, envTotal, secrets, "Create it?", func(writer api.ConfigurationClient, hash string) error {
-				a, err := writer.CreateConfigAssignment(ctx, name, spec, hash)
-				if err != nil {
-					return shared.ConfigurationError("create assignment", err)
-				}
-
-				return shared.PrintStored(command, f, a, fmt.Sprintf("Created assignment %s of %s revision %d. No host is changed.",
-					sanitize.Line(a.Name), sanitize.Line(configuration.Name), a.Revision))
-			})
-		},
-	}
-	o.register(command, f)
-
-	return command
-}
-
-//nolint:gocognit // predates the limit; split when next reworked
-func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
-	var o assignmentFlags
-	var accept bool
-	command := &cobra.Command{
-		Use:   "update NAME [flags]",
-		Short: "Change an assignment; what you do not name stays as it is",
-		Long: "Changes an assignment and makes you its last editor. --on and --group replace all of its hosts, in the\n" +
-			"active env. --configuration without --revision pins the latest revision of that configuration. --accept saves it\n" +
-			"unchanged, which is how an owner accepts hosts again after they changed. The name cannot change.",
-		Example: "  machinarchy assignments update web-motd --revision 3\n" +
-			"  machinarchy assignments update web-motd --max-targets 20\n" +
-			"  machinarchy assignments update web-motd --accept",
-		Args:        cobra.ExactArgs(1),
-		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
-		RunE: func(command *cobra.Command, args []string) error {
-			flags := command.Flags()
-			if !accept && !slices.ContainsFunc([]string{"configuration", "revision", "on", "group", "except", "max-targets", "max-batch-size", "local-convergence", "local-interval", "local-window"}, flags.Changed) {
-				return clierr.Usagef("say what to change, for example --revision or --on, or --accept")
-			}
-			if err := o.check(command); err != nil {
-				return err
-			}
-			ctx := command.Context()
-			client, configurations, err := shared.ConfigurationClient(command, f)
-			if err != nil {
-				return err
-			}
-			current, err := findAssignment(ctx, configurations, args[0])
-			if err != nil {
-				return err
-			}
-			spec := current.ConfigAssignmentSpec
-			if flags.Changed("configuration") {
-				configuration, err := shared.FindConfiguration(ctx, configurations, o.configuration)
-				if err != nil {
-					return err
-				}
-				spec.ConfigurationID, spec.Revision = configuration.ID, configuration.LatestRevision
-			}
-			if flags.Changed("revision") {
-				if spec.Revision, err = o.pinned(ctx, configurations, spec.ConfigurationID); err != nil {
-					return err
-				}
-			}
-			if flags.Changed("max-targets") {
-				spec.MaxTargets = o.maxTargets
-			}
-			if flags.Changed("max-batch-size") {
-				spec.MaxBatchSize = o.maxBatchSize
-			}
-			if flags.Changed("mode") {
-				spec.Mode = o.mode
-			}
-			o.applyLocal(command, &spec)
-			// Replacing secret content needs the owner as much as adding it.
-			secrets, err := secretRevision(ctx, configurations, spec.ConfigurationID, spec.Revision)
-			if err != nil {
-				return err
-			}
-			replaced, err := secretRevision(ctx, configurations, current.ConfigurationID, current.Revision)
-			if err != nil {
-				return err
-			}
-			renv, err := shared.NewRunEnv(ctx, f, client)
-			if err != nil {
-				return err
-			}
-			var envTotal int
-			if flags.Changed("on") || flags.Changed("group") {
-				if spec.Targets, envTotal, err = shared.TargetRule(ctx, client, renv, o.on, o.except, o.groups); err != nil {
-					return err
-				}
-			} else {
-				// A stored rule is not narrowed by the env of this command.
-				renv.Scope.Env, renv.EnvID = "", 0
-			}
-
-			return saveAssignment(command, f, client, renv, spec, envTotal, secrets || replaced, "Save it?", func(writer api.ConfigurationClient, hash string) error {
-				a, err := writer.UpdateConfigAssignment(ctx, current.ID, current.ResourceVersion, spec, hash)
-				if err != nil {
-					return shared.ConfigurationError("update assignment", err)
-				}
-
-				return shared.PrintStored(command, f, a, fmt.Sprintf("Updated assignment %s, revision %d. No host is changed.",
-					sanitize.Line(a.Name), a.Revision))
-			})
-		},
-	}
-	o.register(command, f)
-	command.Flags().BoolVar(&accept, "accept", false, "Save it unchanged, accepting the hosts shown again")
-
-	return command
 }
 
 func newAssignmentDeleteCommand(f *cli.Factory) *cobra.Command {

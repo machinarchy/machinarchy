@@ -123,7 +123,7 @@ func (s *ConfigPlanService) planAssignment(ctx context.Context, assignment *reso
 	}
 	switch {
 	case len(set.Matched) == 0:
-		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
+		return nil, errRuleMatchesNoHosts
 	case len(set.Matched) > assignment.MaxTargets:
 		return nil, fmt.Errorf("%w: the rule matches %d hosts, more than maxTargets %d", domain.ErrInvalidInput, len(set.Matched), assignment.MaxTargets)
 	}

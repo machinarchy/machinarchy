@@ -2145,7 +2145,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. With waitForHosts it may match none yet: it must then name its environment, as in environment=staging, and the caller needs the same rights there. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14092,6 +14092,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14140,6 +14144,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -15410,6 +15418,10 @@
                 "updatedByTokenId": {
                     "description": "UpdatedByTokenID is the API token of that write, 0 for a session, so\nthat a later Operation cannot act with more than the editor held.",
                     "type": "integer"
+                },
+                "waitingForHosts": {
+                    "description": "WaitingForHosts says that the rule names its environment, matches no Host\nnow and was never checked: it waits for its first server. Computed when\none assignment is read, never stored.",
+                    "type": "boolean"
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"

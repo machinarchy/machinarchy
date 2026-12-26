@@ -62,6 +62,9 @@ func configsServer(t *testing.T) *apiServer {
 			if strings.Contains(body, `"include":["web-01"]`) {
 				hosts = web01
 			}
+			if strings.Contains(body, "tier=new") {
+				hosts = ""
+			}
 			write(200, `{"hosts":[`+hosts+`],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`)
 		case "GET " + configs:
 			write(200, `{"items":[`+motdJSON+`]}`)
@@ -253,6 +256,9 @@ func TestAssignmentsCommands(t *testing.T) {
 		`","revision":2,"mode":"detect","targets":{"selector":"tier=web"},"maxTargets":5,`
 	create := []string{"assignments", "create", "web-motd", "--configuration", "motd", "--on", "tier=web", "--env", "any"}
 	with := func(extra ...string) []string { return append(append([]string(nil), create...), extra...) }
+	fresh := func(extra ...string) []string {
+		return append([]string{"assignments", "create", "new", "--configuration", "motd", "--on", "tier=new", "--max-targets", "5", "--yes"}, extra...)
+	}
 
 	cases := []struct {
 		name   string
@@ -271,6 +277,12 @@ func TestAssignmentsCommands(t *testing.T) {
 		{name: "batch limit out of range", args: with("--max-targets", "5", "--max-batch-size", "-1"), code: 2, want: "--max-batch-size must be"},
 		{name: "yes does not confirm a protected env", args: with("--max-targets", "5", "--yes"), code: 2, want: "production"},
 		{name: "dry run", args: with("--max-targets", "5", "--dry-run"), want: "nothing was saved"},
+		{name: "no host yet", args: fresh("--env", "staging"), code: 6, want: "no hosts match"},
+		{name: "waiting for the first host", args: fresh("--env", "staging", "--wait-for-hosts"), want: `waits for the first one in env "staging"`,
+			writes: []string{`Bearer pat POST config-assignments {"name":"new","configurationId":"` + motdID +
+				`","revision":2,"mode":"detect","targets":{"selector":"environment=staging,tier=new"},"maxTargets":5,"waitForHosts":true,"expectTargetsHash":"abc"}`}},
+		{name: "waiting in a protected env", args: fresh("--env", "production", "--wait-for-hosts"), code: 2, want: "production"},
+		{name: "waiting needs an env", args: fresh("--env", "any", "--wait-for-hosts"), code: 2, want: "say in which env"},
 		{name: "max-targets is required", args: with(), code: 2, want: "--max-targets is required"},
 		{name: "more hosts than max-targets", args: with("--max-targets", "1", "--yes"), code: 2, want: "more than --max-targets 1"},
 		{name: "empty on", args: []string{"assignments", "create", "x", "--configuration", "motd", "--on", "", "--max-targets", "1"},

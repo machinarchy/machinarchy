@@ -61,6 +61,10 @@ type assignmentDefinition struct {
 	LocalConvergence     bool `json:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
+	// WaitForHosts accepts a rule that matches no Host yet, for this request.
+	// The rule must name its environment, as in environment=staging; the rights
+	// of the caller and a protected name are then checked for that one.
+	WaitForHosts bool `json:"waitForHosts,omitempty"`
 }
 
 // revisionRef is how a request names a revision: by number, or by document
@@ -98,7 +102,7 @@ func (h *Handler) assignmentSpec(ctx context.Context, p domain.Principal, d assi
 func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
 	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision.number, Mode: d.Mode,
 		Targets: d.Targets, MaxTargets: d.MaxTargets, MaxBatchSize: d.MaxBatchSize, ConfirmEnvironment: d.ConfirmEnvironment,
-		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds}
+		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds, WaitForHosts: d.WaitForHosts}
 }
 
 type assignmentRequest struct {
@@ -320,7 +324,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 }
 
 // @Summary Create a config assignment
-// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. With waitForHosts it may match none yet: it must then name its environment, as in environment=staging, and the caller needs the same rights there. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
 // @Tags Managed
 // @Produce json
 // @Accept json
