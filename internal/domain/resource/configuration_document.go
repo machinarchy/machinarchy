@@ -97,8 +97,22 @@ func ParseConfigurationDocument(data []byte) (*ParsedConfiguration, error) {
 	} else if err := converted.read(data); err != nil {
 		return nil, err
 	}
-	text := converted.out.Bytes()
+	return converted.parse()
+}
 
+// ParseConfigurationNode is ParseConfigurationDocument for a document that was
+// read as YAML already, for example because files were put in their place.
+func ParseConfigurationNode(root *yaml.Node) (*ParsedConfiguration, error) {
+	converted := &yamlConverter{}
+	if err := converted.write(root, "", configv1.MaxDepth); err != nil {
+		return nil, err
+	}
+	return converted.parse()
+}
+
+// parse validates the converted document.
+func (c *yamlConverter) parse() (*ParsedConfiguration, error) {
+	text := c.out.Bytes()
 	document, err := configv1.DecodeDocument(text)
 	if err == nil {
 		err = document.Validate()
@@ -112,7 +126,7 @@ func ParseConfigurationDocument(data []byte) (*ParsedConfiguration, error) {
 	}
 	// No field takes such a value today. A later one must not receive the
 	// stand-in instead of what was written.
-	if converted.standIn {
+	if c.standIn {
 		return nil, refuseConfiguration("", configv1.CodeInvalidValue)
 	}
 

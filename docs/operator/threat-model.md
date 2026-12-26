@@ -101,6 +101,17 @@ Agents are authenticated by signed messages. A TLS client certificate for the sa
 
 An agent result is stored only while the host binding its command was issued under is current and the agent is not revoked (ADR-069), so a replaced or revoked machine cannot report output or facts for the host. It does not stop an already published command from running there until it expires. The same holds for what an agent reports about a signed catalog (ADR-095): its local runs and its answers are stored only while the host is bound to it, and a queued `catalog.install` is not sent to a replaced agent. `catalog.remove` still is; its answer is not stored, so the removal is repeated until the catalog expires. An agent that ignores it keeps applying the catalog on its own machine until then.
 
+## Import files
+
+`POST /api/v1/managed/imports` reads a file with environments, hosts, run templates, configurations and assignments, and the files that it names (ADR-128, ADR-132 §1). With `validateOnly` it answers what is new and what changes, and saves nothing.
+
+- The file is untrusted input: at most 1 MiB for the request, 100 hosts, 100 other things and 100 files, no aliases, anchors or tags in YAML, a bounded depth, and unknown fields are refused. A file name is only a name: the server opens nothing on its own disk and downloads nothing.
+- Each line needs the right that its own command needs, in its environment, and the answer lists every right that is missing. Only an owner names an access entry or an SSH key for a host, or changes the address of a host that has an access entry, because its credential would go to another machine. Whoever is no owner is not told which access entries exist.
+- The list is made by doing the work in one transaction and undoing it, so it cannot differ from a save. Nothing of it stays: no row, no audit event and no message to a controller.
+- A text that holds a private key is refused, with the way to make a secret of it. Another secret that is typed into a file cannot be detected.
+- The answer holds the changed lines of configurations and templates, only for callers with `runs:execute` in at least one environment. Whoever keeps the answer, such as a CI job, keeps these lines.
+- A token that is limited to some environments cannot use the route.
+
 ## Configurations and config assignments
 
 `/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). A requested plan observes Hosts with `config.observe`; a plan changes no Host. An `enforce` assignment lets the Control Manager apply drifted items on its own (see [observability](observability.md#enforce-mode)); it fails closed: where a policy asks approval or a Host is in a protected environment it acts as detect until an owner other than the last editor approves it (a standing approval bound to the assignment version, the revision's SHA-256, `maxTargets` and, in protected environments, the exact Hosts; any change ends it), it never enforces secret references yet, and the assignment's last editor must still hold `runs:execute`. The plan's fingerprint key is stored only in the encrypted task input and is removed from every Operation response. A result from a Host is accepted only if it answers exactly the items asked. Secret-bearing revisions are planned on SSH Hosts only (see below).

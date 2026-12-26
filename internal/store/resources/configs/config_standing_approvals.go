@@ -16,7 +16,7 @@ import (
 func (s *Store) GetConfigStandingApproval(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) (*resource.ConfigStandingApproval, error) {
 	approval := &resource.ConfigStandingApproval{AssignmentID: assignmentID, WorkspaceID: workspaceID}
 	var hosts, at string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at
+	err := s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at
 		FROM config_standing_approvals WHERE workspace_id=? AND assignment_id=?`), workspaceID, string(assignmentID)).
 		Scan(&approval.AssignmentVersion, &approval.DocumentSHA256, &approval.MaxTargets, &hosts, &approval.ApprovedBy, &at)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -41,6 +41,10 @@ type accessProfileService interface {
 	UpdateAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.AccessProfileSpec) (*resource.AccessProfileRevision, error)
 }
 
+type importService interface {
+	Import(ctx context.Context, principal domain.Principal, request service.ImportRequest) (*service.ImportResult, error)
+}
+
 type hostGroupService interface {
 	CreateHostGroup(ctx context.Context, principal domain.Principal, name string, spec resource.HostGroupSpec) (*resource.HostGroup, error)
 	DeleteHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error
@@ -222,6 +226,7 @@ type Handler struct {
 	workflows      workflowService
 	runTemplates   runTemplateService
 	runs           workflowRunService
+	imports        importService
 	streamState
 	policyTests userLimit
 }
@@ -245,5 +250,6 @@ func NewHandler(application *service.ManagedResourceService) *Handler {
 		workflows:      application.WorkflowService,
 		runTemplates:   application.RunTemplateService,
 		runs:           application.WorkflowRunService,
+		imports:        application.ImportService,
 	}
 }

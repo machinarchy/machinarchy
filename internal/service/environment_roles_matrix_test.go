@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/importfile"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -241,6 +242,23 @@ func envRows() []envRow {
 				result, err := f.service.CreateHostsBatch(ctx, who, []HostCreate{{Name: "batch-host", EnvironmentID: f.environmentIn(scope), Spec: spec}}, false)
 				if err == nil && result.Results[0].Status == BatchForbidden {
 					err = fmt.Errorf("%w: %s", domain.ErrPermissionDenied, result.Results[0].Error)
+				}
+				return asJSON(result), err
+			}},
+		// An import says all that is wrong at once, so its refusal is a list.
+		{name: "import.list", scopes: []envScope{inStaging, inProduction, inBoth}, want: changes,
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				text := "name: x\nhosts:\n"
+				if scope != inProduction {
+					text += "  - {name: imported-a, address: 192.0.2.61, env: staging, access: none}\n"
+				}
+				if scope != inStaging {
+					text += "  - {name: imported-b, address: 192.0.2.62, env: production, access: none}\n"
+				}
+				result, err := f.service.Import(ctx, who, ImportRequest{File: importfile.File{Name: "x.yaml", Text: text}, ValidateOnly: true})
+				var refused *ImportRefusedError
+				if errors.As(err, &refused) && len(refused.Mistakes) == 1 && strings.Contains(refused.Mistakes[0].Message, "anything in production") {
+					err = &domain.EnvironmentRoleError{Names: []string{"production"}}
 				}
 				return asJSON(result), err
 			}},

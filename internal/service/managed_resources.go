@@ -74,6 +74,12 @@ type ManagedResourceDeps struct {
 	// CatalogSigner lets the service issue agent-local convergence catalogs,
 	// signed with the controller's signing key (drift checker).
 	CatalogSigner crypto.Signer
+	// InOneStep runs what it is given in one database transaction, and
+	// EnvironmentStore makes environments: imports need both (API).
+	InOneStep        func(ctx context.Context, what string, run func(context.Context) error) error
+	EnvironmentStore domain.EnvironmentStore
+	// HostKeyPolicy is the policy of access entries that choose none.
+	HostKeyPolicy resource.HostKeyPolicy
 }
 
 func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {

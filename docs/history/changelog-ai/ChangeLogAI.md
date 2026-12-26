@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — The server reads an import file and lists what it changes (157.5; ADR-128 §2, §4 and §9, ADR-132 §1)
+
+- **Added (API):** `POST /api/v1/managed/imports` with `validateOnly` takes a file with environments, hosts, templates, configurations and assignments, and the files that it names (`file:`, `contentFile:`). It answers with what is new, changed and the same, what acts by itself afterwards, and what is left to do. Nothing is saved: the list is made by doing the work in a transaction that is undone.
+- **Mistakes** come all at once, each with its file, line, thing and the right word. A right that is missing is one of them.
+- **Security:** the server opens no file; names must stay in the folder of the import. A text with a private key is refused. Only an owner names an access entry or an SSH key, and nobody else learns which entries exist. The changed lines of texts are only for people who may run commands. A token limited to environments gets no answer here yet.
+- **Known limits:** at most 1 MiB for the whole request, 100 hosts and 100 other things.
+- **Affects:** new `internal/domain/importfile/` and `internal/service/managed_import*.go`, `internal/transport/http/v1/managedresource/imports.go`, API description, `docs/operator/threat-model.md`.
+- **Checks:** unit, service and authorization tests on SQLite; the service and bootstrap tests on PostgreSQL 16; golangci-lint; `FuzzParse` for 30 seconds; a security review of the diff by its author. The largest file took 0.8 seconds on SQLite.
+
 ## 2026-12-26 — Readers no longer see the text of configurations (157.4b; ADR-132 §4)
 
 - **Breaking (API):** the text of a configuration version, also in `explain`, needs `runs:execute` in at least one environment. Without it the answer has `textHidden: true` and `itemNames` (name, type and target of each item) in place of `document`. A token of a reader that read texts needs the role operator.

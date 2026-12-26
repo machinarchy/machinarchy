@@ -7381,6 +7381,87 @@
                 }
             }
         },
+        "/api/v1/managed/imports": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. Nothing is saved and no server is reached; validateOnly must be true. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, and rights that are missing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List what an import file would change",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/operations": {
             "get": {
                 "security": [
@@ -14048,6 +14129,35 @@
                 }
             }
         },
+        "importfile.File": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "importfile.Mistake": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "thing": {
+                    "description": "Thing says what it is about, such as \"hosts, web-01\".",
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.assignmentRequest": {
             "type": "object",
             "properties": {
@@ -14493,6 +14603,42 @@
                 },
                 "spec": {
                     "$ref": "#/definitions/resource.HostSpec"
+                }
+            }
+        },
+        "managedresource.importRefusal": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "mistakes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.Mistake"
+                    }
+                }
+            }
+        },
+        "managedresource.importRequest": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are those that file: and contentFile: name, each with the name\nthat stands there.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and saves nothing.",
+                    "type": "boolean"
                 }
             }
         },
@@ -19944,6 +20090,143 @@
                 },
                 "service": {
                     "type": "string"
+                }
+            }
+        },
+        "service.ImportEffect": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "schedule",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportLine": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "new",
+                        "changed",
+                        "same"
+                    ]
+                },
+                "changes": {
+                    "description": "Changes are the changed lines of a configuration or a template: \"-\" stood\nthere before, \"+\" comes in its place.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changesCut": {
+                    "description": "ChangesCut says that there are more changed lines than are sent.",
+                    "type": "boolean"
+                },
+                "env": {
+                    "description": "Env is the environment of a host or an assignment.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "what": {
+                    "description": "What says in a few words what is new or changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportResult": {
+            "type": "object",
+            "properties": {
+                "afterwards": {
+                    "description": "Afterwards acts by itself, LeftToDo does not.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportEffect"
+                    }
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that the import\ntouches: saving it needs all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hash": {
+                    "description": "Hash stands for the list and for the state that it was made from.",
+                    "type": "string"
+                },
+                "leftToDo": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportTodo"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "validateOnly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportTodo": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Kind is \"access\" (hosts without an access entry), \"trust\" (SSH keys to\napprove), \"prepare\" (hosts that are not prepared for configurations) or\n\"plan\" (assignments whose plan to look at).",
+                    "type": "string",
+                    "enum": [
+                        "access",
+                        "trust",
+                        "prepare",
+                        "plan"
+                    ]
+                },
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

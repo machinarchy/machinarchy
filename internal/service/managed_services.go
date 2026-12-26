@@ -42,6 +42,7 @@ type ManagedResourceService struct {
 	*RunTemplateService
 	*WorkflowRunService
 	*WorkflowStepService
+	*ImportService
 }
 
 // runRules is the policy every way of starting a run obeys.
@@ -373,6 +374,9 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
 		WorkflowStepService:      &WorkflowStepService{configurations: deps.Hosts, identities: deps.Identities, operations: deps.Operations, pauses: deps.Hosts, workflowRuns: deps.Operations, workflows: deps.Operations},
 	}
+	s.ImportService = &ImportService{inOneStep: deps.InOneStep, environments: deps.EnvironmentStore, host: s.HostService, targets: s.targetResolver,
+		scope: s.inventoryScope, reader: s.configReader, secrets: s.ConfigurationService, assignments: s.ConfigAssignmentService,
+		templates: deps.Operations, schedules: deps.Operations, executors: deps.Hosts, hostKeyPolicy: deps.HostKeyPolicy}
 	s.operationBuilder.rules = s.runRules
 	s.OperationService.approvers = s.approverRule
 	s.ConfigRolloutService.approvers = s.approverRule

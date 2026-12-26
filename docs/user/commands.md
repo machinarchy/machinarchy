@@ -397,6 +397,8 @@ targets: {selector: tier=web}
 timeoutSeconds: 120
 ```
 
+A fixed argument may also stand alone: `args: [-h]` means the same as `args: [{value: -h}]`.
+
 ```sh
 machinarchy templates create restart --file restart.yaml
 machinarchy run --template restart --param unit=sshd --on tier=web

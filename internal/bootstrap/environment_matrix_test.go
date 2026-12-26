@@ -116,6 +116,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"POST /api/v1/managed/config-rollouts/{id}/resume":                 {why: workspace},
 	"POST /api/v1/managed/configurations":                              {why: workspace},
 	"POST /api/v1/managed/configurations/validate":                     {why: workspace},
+	"POST /api/v1/managed/imports":                                     {rows: "import.list"},
 	"POST /api/v1/managed/configurations/{id}/revisions":               {why: workspace},
 	"POST /api/v1/managed/groups":                                      {why: workspace},
 	"POST /api/v1/managed/host-relationships":                          {why: workspace},

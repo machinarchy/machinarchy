@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -416,6 +417,40 @@ func (s *targetResolver) resolveVisibleTargets(ctx context.Context, workspaceID 
 		if err := collect(resource.HostListFilter{Lookup: named}, nil); err != nil {
 			return nil, err
 		}
+	}
+	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages, members...)
+}
+
+// resolveAmong resolves rule over the given Hosts alone, which need not be
+// stored as they are given. An include that is none of them is unknown.
+func (s *targetResolver) resolveAmong(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule, hosts []resource.Host, environments map[int]string) (*resource.HostTargetSet, error) {
+	selector, err := rule.ParsedSelector()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkHostSelector(selector); err != nil {
+		return nil, err
+	}
+	var members []*domain.Selector
+	if len(rule.Groups) > 0 {
+		if members, err = s.groupSelectors(ctx, workspaceID, rule.Groups); err != nil {
+			return nil, err
+		}
+	}
+	selectors := append([]*domain.Selector{selector}, members...)
+	facts := map[resource.ID]*resource.HostFacts{}
+	packages := map[resource.ID]*resource.PackageSelection{}
+	for page := range slices.Chunk(hosts, resource.MaxPageSize) {
+		pageFacts, err := s.selectorFacts(ctx, workspaceID, page, selectors...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(facts, pageFacts)
+		pagePackages, err := s.selectorPackages(ctx, workspaceID, page, selectors...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(packages, pagePackages)
 	}
 	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages, members...)
 }

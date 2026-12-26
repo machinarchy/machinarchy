@@ -1,0 +1,242 @@
+package service
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/importfile"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+func (r *importRun) saveHosts() error {
+	for _, host := range r.file.Hosts {
+		environment := r.env(host.Place, host.Env)
+		if environment == nil {
+			continue
+		}
+		current, err := r.hostNamed(environment.ID, host.Name)
+		if err != nil {
+			return err
+		}
+		if current == nil {
+			err = r.newHost(host, environment)
+		} else {
+			err = r.changeHost(host, environment, current)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *importRun) hostNamed(environmentID int, name string) (*resource.Host, error) {
+	filter := resource.HostListFilter{WorkspaceID: r.principal.WorkspaceID, EnvironmentID: environmentID, Lookup: []string{name}, Limit: resource.MaxPageSize}
+	for {
+		page, err := r.host.hosts.ListHosts(r.ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		for i := range page {
+			if strings.EqualFold(page[i].Metadata.Name, name) && page[i].Metadata.EnvironmentID == environmentID {
+				return &page[i], nil
+			}
+		}
+		if len(page) < filter.Limit {
+			return nil, nil
+		}
+		filter.After = page[len(page)-1].Metadata.ID
+	}
+}
+
+// accessOf finds the access entry that a line names, for a host that has
+// current. ok is false after a mistake.
+func (r *importRun) accessOf(host importfile.Host, current resource.ID) (id resource.ID, ok bool) {
+	if host.Access == "" {
+		return current, true
+	}
+	if host.Access != importfile.NoAccess {
+		for _, profile := range r.profiles {
+			if profile.Name == host.Access {
+				id = profile.ID
+			}
+		}
+	}
+	if id == current && (id != "" || host.Access == importfile.NoAccess) {
+		return id, true
+	}
+	// Whoever is no owner does not learn here which entries there are.
+	if !ownsAccess(r.principal) {
+		r.wrong(host.Place, "access", "only an owner can say with which access entry a host is reached")
+		return "", false
+	}
+	if id == "" && host.Access != importfile.NoAccess {
+		names := make([]string, len(r.profiles))
+		for i, profile := range r.profiles {
+			names[i] = profile.Name
+		}
+		r.wrong(host.Place, "access", "there is no access entry %q%s", host.Access, didYouMean(host.Access, names))
+		return "", false
+	}
+	return id, true
+}
+
+func (r *importRun) accessName(id resource.ID) string {
+	for _, profile := range r.profiles {
+		if profile.ID == id {
+			return profile.Name
+		}
+	}
+	return importfile.NoAccess
+}
+
+// mayReach checks the address against the rules of the server.
+func (r *importRun) mayReach(host importfile.Host, spec resource.HostSpec) bool {
+	if err := r.host.checkTarget(r.ctx, r.principal.WorkspaceID, spec); err != nil {
+		r.wrong(host.Place, "address", "%s", importfile.Plain(err))
+		return false
+	}
+	return true
+}
+
+// mayTrust checks the right to say which SSH key a host has: a wrong one hands
+// the credential of an owner to another machine.
+func (r *importRun) mayTrust(host importfile.Host) bool {
+	if ownsAccess(r.principal) {
+		return true
+	}
+	r.wrong(host.Place, "hostKey", "only an owner can say which SSH key a host has; without  hostKey  the key waits for an owner's yes")
+	return false
+}
+
+func (r *importRun) newHost(host importfile.Host, environment *domain.Environment) error {
+	if !r.inEnv(host.Place, environment, domain.PermissionInventoryWrite) {
+		return nil
+	}
+	access, ok := r.accessOf(host, "")
+	if !ok || host.Address == "" {
+		return nil
+	}
+	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: access, AccessTarget: resource.HostAccessTarget{Endpoint: host.Address}}
+	line := ImportLine{Action: ImportNew, Kind: ImportHost, Name: host.Name, Env: environment.Name, What: []string{host.Address}}
+	if access != "" {
+		line.What = append(line.What, "access "+r.accessName(access))
+	}
+	if host.HostKey != "" {
+		if !r.mayTrust(host) {
+			return nil
+		}
+		spec.AccessTarget.Trust = []string{host.HostKey}
+	}
+	created, err := resource.NewHost(r.principal.WorkspaceID, environment.ID, host.Name, host.Tags, spec, r.now)
+	if err != nil {
+		return r.refuse(host.Place, "", err)
+	}
+	if !r.mayReach(host, spec) {
+		return nil
+	}
+	if err := r.host.hosts.CreateHost(r.ctx, created); err != nil {
+		return err
+	}
+	r.hosts = append(r.hosts, importedHost{after: created})
+	r.line(line)
+	return nil
+}
+
+func (r *importRun) changeHost(host importfile.Host, environment *domain.Environment, current *resource.Host) error {
+	line := ImportLine{Kind: ImportHost, Name: current.Metadata.Name, Env: environment.Name, base: fmt.Sprint(current.Metadata.ID, current.Metadata.Generation, current.Metadata.Labels)}
+	spec, before := current.Spec, current.Spec
+	spec.AccessTarget.Trust = slices.Clone(before.AccessTarget.Trust)
+	if host.Address != "" && host.Address != before.AccessTarget.Endpoint {
+		spec.AccessTarget.Endpoint = host.Address
+		// Keys trusted for one address say nothing about another.
+		spec.AccessTarget.Trust = nil
+		line.What = append(line.What, "address "+host.Address)
+	}
+	access, ok := r.accessOf(host, before.AccessProfileID)
+	if !ok {
+		return nil
+	}
+	if access != before.AccessProfileID {
+		spec.AccessProfileID, spec.ProfileRevision = access, 0
+		line.What = append(line.What, "access "+r.accessName(access))
+	}
+	if host.HostKey != "" && !slices.Contains(spec.AccessTarget.Trust, host.HostKey) {
+		if !r.mayTrust(host) {
+			return nil
+		}
+		spec.AccessTarget.Trust = []string{host.HostKey}
+		line.What = append(line.What, "host key "+host.HostKey)
+	}
+	labels := maps.Clone(current.Metadata.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	for _, key := range slices.Sorted(maps.Keys(host.Tags)) {
+		if value, there := labels[key]; !there || value != host.Tags[key] {
+			labels[key] = host.Tags[key]
+			line.What = append(line.What, "tag "+key+"="+host.Tags[key])
+		}
+	}
+	if len(line.What) == 0 {
+		line.Action = ImportSame
+		r.hosts = append(r.hosts, importedHost{before: current, after: current})
+		r.line(line)
+		return nil
+	}
+	if !r.inEnv(host.Place, environment, domain.PermissionInventoryWrite) {
+		return nil
+	}
+	if spec.AccessProfileID != "" && credentialBindingChanged(before, spec) && !ownsAccess(r.principal) {
+		r.wrong(host.Place, "address", "only an owner can change the address or the host key of a host that has an access entry, because its credential then goes to another place")
+		return nil
+	}
+	revision := current.Metadata.Revision
+	if !maps.Equal(labels, current.Metadata.Labels) {
+		next := *current
+		if err := next.UpdateMetadata(revision, next.Metadata.Name, environment.ID, labels, r.now); err != nil {
+			return r.refuse(host.Place, "tags", err)
+		}
+		if err := r.host.hosts.UpdateHostMetadata(r.ctx, resource.UpdateHostMetadataCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
+			ExpectedRevision: revision, Name: current.Metadata.Name, EnvironmentID: environment.ID, Labels: labels, Now: r.now}); err != nil {
+			return err
+		}
+		revision++
+	}
+	if credentialBindingChanged(before, spec) {
+		if err := spec.Validate(); err != nil {
+			return r.refuse(host.Place, "", err)
+		}
+		if !r.mayReach(host, spec) {
+			return nil
+		}
+		if err := r.host.hosts.UpdateHostSpec(r.ctx, resource.UpdateHostSpecCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
+			ExpectedRevision: revision, ExpectedGeneration: current.Metadata.Generation, Spec: spec, Now: r.now}); err != nil {
+			return err
+		}
+	}
+	line.Action = ImportChanged
+	updated, err := r.host.hosts.GetHost(r.ctx, r.principal.WorkspaceID, current.Metadata.ID)
+	if err != nil {
+		return err
+	}
+	r.hosts = append(r.hosts, importedHost{before: current, after: updated})
+	r.line(line)
+	return nil
+}
+
+// refuse is wrong with the words of err. It returns nil: the next line of the
+// file is read as well.
+func (r *importRun) refuse(at importfile.Place, field string, err error) error {
+	r.wrong(at, field, "%s", importfile.Plain(err))
+	return nil
+}
+
+func ownsAccess(principal domain.Principal) bool { return authorizeProfileOwner(principal) == nil }
+
+func maySetSecrets(principal domain.Principal) bool {
+	return authorizeSecretConfiguration(principal) == nil
+}

@@ -27,6 +27,7 @@ import (
 	secretstore "github.com/machinarchy/machinarchy/internal/store/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // Database engine identifiers.
@@ -78,6 +79,7 @@ func (c Config) logger(component string) *slog.Logger {
 // their lifecycle.
 type Stores struct {
 	DB     *sql.DB
+	logger *slog.Logger
 	engine string
 	// Keys is the key provider shared by the Secret Store and Operation data.
 	Keys             secrets.KeyProvider
@@ -211,6 +213,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 
 	// Assemble the Store container
 	stores := &Stores{
+		logger: cfg.logger("store"),
 		DB:     db,
 		engine: engine,
 	}
@@ -297,6 +300,13 @@ func (s *Stores) Close() error {
 		return nil
 	}
 	return s.DB.Close()
+}
+
+// InOneStep runs what it is given in one transaction: each write inside joins
+// it, so all of them are kept or none. run can be called more than once (see
+// txn.Run).
+func (s *Stores) InOneStep(ctx context.Context, what string, run func(context.Context) error) error {
+	return txn.Run(ctx, s.DB, s.logger, what, func(ctx context.Context, _ *sql.Tx) error { return run(ctx) })
 }
 
 // Engine reports the configured database profile used for capability wiring.

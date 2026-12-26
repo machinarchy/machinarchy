@@ -224,6 +224,21 @@ func TestImportFunctionsShareOneTransaction(t *testing.T) {
 						return hosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{WorkspaceID: 1, ID: host.Metadata.ID, ExpectedRevision: host.Metadata.Revision,
 							Fingerprints: []string{"SHA256:" + strings.Repeat("A", 43)}, Source: "owner", Now: now})
 					}},
+					{"ListHostFacts", func() error {
+						_, err := f.stores.ResourceHosts.ListHostFacts(ctx, 1, []resource.ID{host.Metadata.ID})
+						return err
+					}},
+					{"ListPackageSelections", func() error {
+						_, err := f.stores.ResourceHosts.ListPackageSelections(ctx, 1, []resource.ID{host.Metadata.ID}, []string{"openssl"})
+						return err
+					}},
+					{"GetHostRootExecutor", func() error {
+						_, err := f.stores.ResourceHosts.GetHostRootExecutor(ctx, 1, host.Metadata.ID)
+						if !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
+							return fmt.Errorf("want not found, got %w", err)
+						}
+						return nil
+					}},
 					{"ListAccessProfiles", func() error { _, err := access.ListAccessProfiles(ctx, 1, "", 10); return err }},
 					{"GetAccessProfile", func() error { return missing(access.GetAccessProfile(ctx, 1, host.Metadata.ID)) }},
 					{"GetAccessProfileRevision", func() error { return missing(access.GetAccessProfileRevision(ctx, 1, host.Metadata.ID, 1)) }},

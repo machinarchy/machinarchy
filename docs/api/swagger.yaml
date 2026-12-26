@@ -602,6 +602,25 @@ definitions:
       error:
         type: string
     type: object
+  importfile.File:
+    properties:
+      name:
+        type: string
+      text:
+        type: string
+    type: object
+  importfile.Mistake:
+    properties:
+      file:
+        type: string
+      line:
+        type: integer
+      message:
+        type: string
+      thing:
+        description: Thing says what it is about, such as "hosts, web-01".
+        type: string
+    type: object
   managedresource.assignmentRequest:
     properties:
       configurationId:
@@ -937,6 +956,32 @@ definitions:
         type: integer
       spec:
         $ref: '#/definitions/resource.HostSpec'
+    type: object
+  managedresource.importRefusal:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      mistakes:
+        items:
+          $ref: '#/definitions/importfile.Mistake'
+        type: array
+    type: object
+  managedresource.importRequest:
+    properties:
+      file:
+        $ref: '#/definitions/importfile.File'
+      files:
+        description: |-
+          Files are those that file: and contentFile: name, each with the name
+          that stands there.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
+      validateOnly:
+        description: ValidateOnly makes the list and saves nothing.
+        type: boolean
     type: object
   managedresource.labelsRequest:
     properties:
@@ -4876,6 +4921,109 @@ definitions:
         type: string
       service:
         type: string
+    type: object
+  service.ImportEffect:
+    properties:
+      hosts:
+        items:
+          type: string
+        type: array
+      kind:
+        enum:
+        - schedule
+        - assignment
+        type: string
+      name:
+        type: string
+    type: object
+  service.ImportLine:
+    properties:
+      action:
+        enum:
+        - new
+        - changed
+        - same
+        type: string
+      changes:
+        description: |-
+          Changes are the changed lines of a configuration or a template: "-" stood
+          there before, "+" comes in its place.
+        items:
+          type: string
+        type: array
+      changesCut:
+        description: ChangesCut says that there are more changed lines than are sent.
+        type: boolean
+      env:
+        description: Env is the environment of a host or an assignment.
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+      what:
+        description: What says in a few words what is new or changed.
+        items:
+          type: string
+        type: array
+    type: object
+  service.ImportResult:
+    properties:
+      afterwards:
+        description: Afterwards acts by itself, LeftToDo does not.
+        items:
+          $ref: '#/definitions/service.ImportEffect'
+        type: array
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment names the protected environments that the import
+          touches: saving it needs all of them.
+        items:
+          type: string
+        type: array
+      hash:
+        description: Hash stands for the list and for the state that it was made from.
+        type: string
+      leftToDo:
+        items:
+          $ref: '#/definitions/service.ImportTodo'
+        type: array
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportLine'
+        type: array
+      name:
+        type: string
+      notes:
+        items:
+          type: string
+        type: array
+      validateOnly:
+        type: boolean
+    type: object
+  service.ImportTodo:
+    properties:
+      kind:
+        description: |-
+          Kind is "access" (hosts without an access entry), "trust" (SSH keys to
+          approve), "prepare" (hosts that are not prepared for configurations) or
+          "plan" (assignments whose plan to look at).
+        enum:
+        - access
+        - trust
+        - prepare
+        - plan
+        type: string
+      names:
+        items:
+          type: string
+        type: array
     type: object
   service.RunTemplateCheck:
     properties:
@@ -10092,6 +10240,62 @@ paths:
       security:
       - BearerAuth: []
       summary: Watch hosts
+      tags:
+      - Managed
+  /api/v1/managed/imports:
+    post:
+      consumes:
+      - application/json
+      description: 'Reads a file with environments, hosts, run templates, configurations
+        and assignments (ADR-128) together with the files that it names, and compares
+        it with what the server has. Nothing is saved and no server is reached; validateOnly
+        must be true. A 400 lists everything that is wrong at once, each with its
+        file and line: mistakes, unknown names, and rights that are missing.'
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/managedresource.importRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List what an import file would change
       tags:
       - Managed
   /api/v1/managed/operations:
