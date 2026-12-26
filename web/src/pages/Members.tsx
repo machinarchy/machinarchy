@@ -42,7 +42,11 @@ export function Members() {
   const [link, setLink] = useState<MemberLink>();
   const [change, setChange] = useState<{ member: Member; role: string }>();
   const [removing, setRemoving] = useState<Member>();
-  const again = useMutation({ mutationFn: api.newMemberLink, onSuccess: setLink });
+  const again = useMutation({
+    mutationFn: (member: Member) => api.newMemberLink(member.id),
+    // The answer names nobody, and the link works only with this username.
+    onSuccess: (made, { username, role }) => setLink({ ...made, username, role }),
+  });
   const revoke = useMutation({ mutationFn: api.revokeInvitation, onSettled: () => void queries.invalidateQueries({ queryKey: ["invitations"] }) });
 
   const changed = () => {
@@ -128,7 +132,7 @@ export function Members() {
                     </select>
                     <div className="people-do">
                       {m.pending && (
-                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m.id)}>
+                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m)}>
                           New link
                         </button>
                       )}

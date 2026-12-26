@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — What a review of the web UI found (156.3)
+
+- **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
+- **Affects:** `web/src/pages/Members.tsx`.
+- **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
+
 ## 2026-12-26 — A page that says which tool when (156.6, 138.1)
 
 - **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
