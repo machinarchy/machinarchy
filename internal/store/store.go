@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -169,9 +171,35 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	}
 	migrationCtx, cancelMigrations := context.WithTimeout(parent, migrationTimeout)
 	defer cancelMigrations()
+	keys := cfg.Keys
+	if keys == nil {
+		local, err := secrets.NewLocalProvider("", cfg.EncryptionSecret, nil)
+		if err != nil {
+			return fail(fmt.Errorf("initialize key provider: %w", err))
+		}
+		keys = local
+	}
+	cipher, err := resources.NewDataCipher(keys)
+	if err != nil {
+		return fail(err)
+	}
 	migrator := NewMigrator(db, engine, cfg.logger("store-migrations"))
+	dialect := sqldialect.SQLite
+	if engine == EnginePostgres {
+		dialect = sqldialect.PostgreSQL
+	}
+	migrator.steps = map[int]func(context.Context, *sql.Tx) error{
+		sealConfigurationsMigration: func(ctx context.Context, tx *sql.Tx) error {
+			return resources.SealConfigurations(ctx, tx, dialect, cipher)
+		},
+	}
 	if err := migrator.Up(migrationCtx); err != nil {
 		return fail(fmt.Errorf("migrate %s database: %w", engine, err))
+	}
+	if engine == EngineSQLite {
+		rewriteCtx, cancelRewrite := context.WithTimeout(parent, migrationTimeout)
+		defer cancelRewrite()
+		rewriteSQLite(rewriteCtx, db, cfg.SQLitePath, cfg.logger("store-migrations"))
 	}
 
 	// Secure file permissions post-migration/creation for SQLite
@@ -187,27 +215,11 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 		engine: engine,
 	}
 
-	dialect := sqldialect.SQLite
-	if engine == EnginePostgres {
-		dialect = sqldialect.PostgreSQL
-	}
 	accountStore, err := accounts.New(db, dialect, cfg.logger("store-accounts"))
 	if err != nil {
 		return fail(err)
 	}
-	keys := cfg.Keys
-	if keys == nil {
-		local, err := secrets.NewLocalProvider("", cfg.EncryptionSecret, nil)
-		if err != nil {
-			return fail(fmt.Errorf("initialize key provider: %w", err))
-		}
-		keys = local
-	}
 	stores.Keys = keys
-	cipher, err := resources.NewDataCipher(keys)
-	if err != nil {
-		return fail(err)
-	}
 	resourceStore, err := resources.New(db, dialect, cipher, cfg.logger("store-resources"), accountStore.AppendAudit)
 	if err != nil {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
@@ -230,6 +242,40 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	}
 
 	return stores, nil
+}
+
+// sealConfigurationsMigration seals the texts that earlier releases stored as
+// they are.
+const sealConfigurationsMigration = 58
+
+// rewriteSQLite writes the whole file again, once after the migration that
+// seals texts: until then SQLite leaves a replaced text in free pages. The
+// file itself records that it was done (user_version), so a start that was
+// stopped in the middle, or had no room, is made up for by the next one. It
+// needs as much free space as the database has, so a failure is a warning. The
+// copy goes beside the database, because the temporary folder of the released
+// container holds 16 MB.
+func rewriteSQLite(ctx context.Context, db *sql.DB, path string, logger *slog.Logger) {
+	var done int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err == nil && done >= sealConfigurationsMigration {
+		return
+	}
+	const folder = "SQLITE_TMPDIR"
+	if _, chosen := os.LookupEnv(folder); !chosen {
+		if err := os.Setenv(folder, filepath.Dir(path)); err == nil {
+			defer func() { _ = os.Unsetenv(folder) }()
+		}
+	}
+	began := time.Now()
+	for _, statement := range []string{"VACUUM", "PRAGMA wal_checkpoint(TRUNCATE)",
+		fmt.Sprintf("PRAGMA user_version = %d", sealConfigurationsMigration)} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			logger.Warn("configurations are encrypted, but free space in the database file may still hold their old text: "+
+				"make as much room on its disk as the file has, and restart the server; every start tries again", "error", err)
+			return
+		}
+	}
+	logger.Info("rewrote the database file, so that it keeps no replaced text", "took", time.Since(began).Round(time.Millisecond).String())
 }
 
 // warnUnsealedData reports stored Operation data that can no longer be read.

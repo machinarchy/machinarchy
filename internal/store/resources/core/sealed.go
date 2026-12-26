@@ -69,6 +69,12 @@ const (
 	ColumnWorkflow = "workflow"
 	// ColumnRunTemplate is the definition of a run template revision.
 	ColumnRunTemplate = "run-template"
+	// ColumnConfiguration is the document of a Configuration revision.
+	ColumnConfiguration = "configuration"
+	// ColumnCatalog is a signed catalog, which holds the items of a revision.
+	ColumnCatalog = "config-catalog"
+	// ColumnAgentInput is what a command without an Operation carries.
+	ColumnAgentInput = "agent-input"
 )
 
 // DataAAD binds a value to where it is stored.

@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — The text of configurations is stored encrypted (157.4b; ADR-132 §3)
+
+A copy of the database held every configuration file in plain text.
+
+- **Added (schema):** migration `000058` seals the text of every configuration version, signed catalogs, and catalogs that wait for their agent. It runs once, in one transaction: all of them or none. A plain text that is found later is refused.
+- **Added (keys):** `kms rewrap` covers them.
+- **Changed (SQLite):** the first start after the upgrade rewrites the file (`VACUUM`), so that the old texts do not stay in free pages.
+- **Operators:** 1 GB of texts took 11 minutes on a busy machine at the first start, and the file grew by a third. Old backups still hold plain texts. See the upgrade notes.
+- **Affects:** `internal/store/resources/configs/`, `internal/store/resources/operations/agent_delivery.go`, `internal/store/store.go`, `docs/operator/`.
+- **Checks:** upgrade tests on SQLite and PostgreSQL 16 with 450 versions, a key service that stops in the middle, a change of the key, and a search of every column and of the database file for the text; the race suite. The PostgreSQL run found that the upgrade skipped versions there when a configuration had more than 200; fixed before this commit. Not run: e2e with an agent and the root executor.
+
 ## 2026-12-26 — An assignment may wait for its first server (157.4; ADR-128 §3)
 
 A file with an assignment can come before its servers. Until now an assignment was refused while its rule matched no host.

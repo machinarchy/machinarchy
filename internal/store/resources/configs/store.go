@@ -56,5 +56,7 @@ var (
 )
 
 const (
-	columnWorkflow = core.ColumnWorkflow
+	columnWorkflow      = core.ColumnWorkflow
+	columnConfiguration = core.ColumnConfiguration
+	columnCatalog       = core.ColumnCatalog
 )
