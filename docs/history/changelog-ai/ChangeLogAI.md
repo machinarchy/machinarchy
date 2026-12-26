@@ -9,7 +9,8 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
 - **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
 - **Fixed (CLI, web):** `poweroff --reboot` and `halt --reboot` get the hint for a restart; they had none.
-- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`.
+- **Fixed (mail):** the name of the person who invites cannot change the reading order of the invitation email.
+- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`, `internal/mailer/smtp.go`.
 - **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
 
 ## 2026-12-26 — A page that says which tool when (156.6, 138.1)

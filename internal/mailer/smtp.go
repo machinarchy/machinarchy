@@ -148,9 +148,11 @@ Or use the CLI. It asks for the token, then for the username and password you wa
 Nobody at Machinarchy will ask you for this token. If you did not expect this invitation, ignore the message.
 `))
 
+// cleanText removes what could break the message up or change the order in
+// which a mail program shows it.
 func cleanText(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r
