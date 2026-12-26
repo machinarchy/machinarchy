@@ -89,6 +89,9 @@ func TestAssignmentsPlan(t *testing.T) {
 			want: []string{"a (file)  conflict", "also in assignment base, item b"}},
 		{name: "some hosts failed outranks conflict", reads: []string{planJSON("complete", "", conflictHost, failedHost)}, args: read, code: 8,
 			want: []string{"0 to change · 0 already right · 1 not checked, on 2 hosts. No result from 1 host.", "web-03  failed: task_not_allowed_on_host", "machinarchy assignments allow-list a1"}},
+		{name: "says what a code means", reads: []string{planJSON("complete", "", planHostJSON("web-03", "failed", `,"errorClass":"privileged_executor_missing","explanation":{`+
+			`"summary":"The host has no root service.","ran":"no","why":"It is not installed`+hostile+`.","next":"Ask an owner.","command":"machinarchy hosts show web-03"}`))}, args: read, code: 9,
+			want: []string{"web-03  failed: The host has no root service. It is not installed", "Next: Ask an owner.", "    machinarchy hosts show web-03", "(privileged_executor_missing)"}, absent: []string{"Ran:"}},
 		{name: "an item outside the host's list names the command", reads: []string{planJSON("complete", "", okHost, planHostJSON("web-02", "observed", "",
 			`{"id":"a","type":"file","status":"failed","error":{"class":"not_allowed"}}`))}, args: read, code: 8,
 			want: []string{"machinarchy assignments allow-list a1"}},

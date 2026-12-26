@@ -19,6 +19,7 @@ func TestConfigPlanMatchesTheServer(t *testing.T) {
 	served := service.ConfigPlanView{ID: "p", AssignmentID: "a", AssignmentVersion: 1, ConfigurationID: "c", Revision: 2,
 		DocumentSHA256: "d", CreatedBy: resource.ActorRef{UserID: 1, APITokenID: 2}, State: "complete", Hash: "h",
 		Hosts: []service.ConfigPlanHostView{{HostID: "h", Name: "web", OperationID: "o", State: "observed", ErrorClass: "e",
+			Explanation: &resource.Explanation{Summary: "s", Ran: resource.RanNo, Why: "w", Next: "n", Command: "c"},
 			Items: []service.ConfigPlanItemView{{ID: "i", Type: "file", Status: configv1.StatusDrifted, Requires: []string{"j"},
 				Error:   &configv1.ItemError{Class: configv1.ClassConflict, Message: "m"},
 				Changes: []configv1.Change{{Property: "mode", From: "a", To: "b"}}, Truncated: true, Fingerprint: "f",

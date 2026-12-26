@@ -4335,6 +4335,12 @@ definitions:
     properties:
       errorClass:
         type: string
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: |-
+          Explanation says what ErrorClass means and what to do. It is not covered
+          by Hash.
       hostId:
         type: string
       items:

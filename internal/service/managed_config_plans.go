@@ -64,12 +64,15 @@ type ConfigPlanView struct {
 // ConfigPlanHostView is what a plan found on one Host. Items is empty until the
 // Host is observed, except for items in conflict.
 type ConfigPlanHostView struct {
-	HostID      resource.ID          `json:"hostId"`
-	Name        string               `json:"name"`
-	OperationID resource.ID          `json:"operationId,omitempty"`
-	State       string               `json:"state"`
-	ErrorClass  string               `json:"errorClass,omitempty"`
-	Items       []ConfigPlanItemView `json:"items"`
+	HostID      resource.ID `json:"hostId"`
+	Name        string      `json:"name"`
+	OperationID resource.ID `json:"operationId,omitempty"`
+	State       string      `json:"state"`
+	ErrorClass  string      `json:"errorClass,omitempty"`
+	// Explanation says what ErrorClass means and what to do. It is not covered
+	// by Hash.
+	Explanation *resource.Explanation `json:"explanation,omitempty"`
+	Items       []ConfigPlanItemView  `json:"items"`
 }
 
 // ConfigPlanItemView is one item on one Host (item provider contract §4).
@@ -422,6 +425,9 @@ func (s *configReader) configPlanView(ctx context.Context, plan *resource.Config
 	// stored plan stays as it was.
 	for i := range view.Hosts {
 		setPlanDependents(view.Hosts[i].Items)
+		if class := view.Hosts[i].ErrorClass; class != "" {
+			view.Hosts[i].Explanation = resource.ExplainPlanError(resource.ErrorClass(class), view.Hosts[i].Name)
+		}
 	}
 	if !detailed {
 		redactConfigPlan(view)

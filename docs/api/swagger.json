@@ -19565,6 +19565,14 @@
                 "errorClass": {
                     "type": "string"
                 },
+                "explanation": {
+                    "description": "Explanation says what ErrorClass means and what to do. It is not covered\nby Hash.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
                 "hostId": {
                     "type": "string"
                 },

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — A plan says in words why a host gave no result (157.7b)
+
+- **Fixed:** `assignments plan` printed a bare code such as `privileged_executor_missing`. It now prints what happened, why and the next step, from the same words that `run` uses, with the code behind them. The API sends them as `explanation` beside `errorClass`; the hash of a plan does not cover them.
+- **Affects:** `internal/domain/resource/explanation.go`, `internal/service/managed_config_plans.go`, `internal/cli/commands/assignments/assignmentsplan.go`, API description.
+- **Checks:** service and CLI tests on SQLite, the new tests failing first; golangci-lint; the API description was made again. Not run: PostgreSQL, since no statement changed.
+
 ## 2026-12-27 — A plan names the host that has no access entry (157.7b)
 
 - **Fixed:** `assignments plan`, `run` and everything else that reaches a host answered "invalid resource request" when a host had no access entry. It now names the hosts, says what is missing and what to write into an import file. Hosts that were removed are named too. Only hosts that the caller may see are named.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -240,6 +241,41 @@ func TestConfigPlanNamesTheHostWithoutAccess(t *testing.T) {
 		}
 		if queued := queuedIDs(t, f); len(queued) != 0 {
 			t.Fatalf("queued %v", queued)
+		}
+	})
+}
+
+// A code that a host answered with is explained, and the hash of the plan does
+// not depend on the words.
+func TestConfigPlanExplainsAFailedHost(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		approvalHosts(t, f, 1)
+		assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
+		pending, err := f.service.PlanConfigAssignment(ctx, f.operator, "motd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		finishObserve(t, f, pending.Hosts[0].OperationID, func(resource.ID) (resource.TargetState, resource.TargetResult) {
+			return resource.TargetFailed, resource.TargetResult{ErrorClass: "privileged_executor_missing"}
+		})
+		plan, err := f.service.GetConfigPlan(ctx, f.operator, pending.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said := plan.Hosts[0].Explanation
+		if said == nil || said.Summary != "The host has no root service." || said.Command != "machinarchy hosts show web-a" {
+			t.Fatalf("host = %+v, %+v", plan.Hosts[0], said)
+		}
+		stored, err := f.service.configReader.configurations.GetConfigPlan(ctx, f.operator.WorkspaceID, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		without := slices.Clone(plan.Hosts)
+		without[0].Explanation = nil
+		if hash, err := configPlanHash(stored, without); err != nil || hash != plan.Hash {
+			t.Fatalf("hash without the explanation = %q, %v; want %q", hash, err, plan.Hash)
 		}
 	})
 }
