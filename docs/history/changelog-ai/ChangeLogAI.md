@@ -7,7 +7,8 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
 - **Fixed (web):** a second invitation link opened in the same browser tab takes the place of the first. Before, the page kept the old one and the new one stayed in the address bar.
 - **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
-- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`.
+- **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
+- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`.
 - **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
 
 ## 2026-12-26 — A page that says which tool when (156.6, 138.1)
