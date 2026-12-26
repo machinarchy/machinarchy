@@ -1,6 +1,6 @@
 # ADR-133: `hosts prepare` adds the exact lines an assignment needs, shows each host's list before and after, and an owner alone may confirm it with a fresh code
 
-**Status:** Proposed 2026-12-26 (roadmap 151.1). Nothing is built yet.
+**Status:** Accepted 2026-12-26 (owner), as proposed that day. Nothing is built yet.
 **Date:** 2026-12-26
 **Decides:** phase M6 of the [product vision](../product/product-vision.md); how a server with one owner prepares hosts, which ADR-123 §6 left open
 **Amends:** ADR-075 (§4.4: prepare adds to the allow list instead of replacing it), ADR-078 (§2: scope lines may also come from an approved prepare), ADR-123 (§5 and §6: the only owner may confirm a prepare)
@@ -185,11 +185,11 @@ A security review by somebody who did not write the code comes before the merge.
 
 ## Open questions
 
-For the owner, each with the recommendation that the text above follows:
+None. Answered by the owner on 2026-12-26, each as recommended:
 
-1. May the only owner confirm a prepare with a fresh code and the typed name, for at most 10 hosts at once? **Recommended: yes.**
-2. Is each host looked at first, and is nothing written when its list changed since? **Recommended: yes,** at the cost of a second run.
-3. Does `--allow` add from now on, and are folder lines, `exec.run` and `executor.upgrade` left to the host? **Recommended: yes.**
-4. Does taking lines back need the same yes as adding them? **Recommended: yes,** because it uses the same `sudo` login.
-5. Does `--remove` leave the list on the host when it has lines written by hand? **Recommended: yes.**
-6. Does the `sudo` login stay a second access entry, with advice to remove it afterwards? **Recommended: yes.**
+1. May the only owner confirm a prepare with a fresh code and the typed name, for at most 10 hosts at once? **Yes.**
+2. Is each host looked at first, and is nothing written when its list changed since? **Yes,** at the cost of a second run.
+3. Does `--allow` add from now on, and are folder lines, `exec.run` and `executor.upgrade` left to the host? **Yes.**
+4. Does taking lines back need the same yes as adding them? **Yes,** because it uses the same `sudo` login.
+5. Does `--remove` leave the list on the host when it has lines written by hand? **Yes.**
+6. Does the `sudo` login stay a second access entry, with advice to remove it afterwards? **Yes.**
