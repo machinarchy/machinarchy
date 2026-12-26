@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — Proposed: prepare hosts for a configuration from Machinarchy (ADR-133, 151.1)
+
+A configuration does not reach a fresh server today without editing a file there as root, and an owner alone cannot use `hosts prepare` at all.
+
+- **Added (docs):** ADR-133, proposed, for the owner to decide. `hosts prepare --for ASSIGNMENT` would add the exact lines, keep those written by hand, and show each host's list before and after; the only owner would confirm it with the fresh code of ADR-123. It says what this widens, what is audited, what a failure leaves behind and how to take it back.
+- **Changed (docs):** ADR-075, ADR-078 and ADR-123 name it under "Amended by"; the index has its row.
+- **Not changed:** no code. `hosts prepare` still replaces the list and needs a second owner.
+- **Checks:** the docs tests. Not run: anything else, because only documents changed. The design was not tried; it rests on reading the code, the root service of agent v0.12.0 included.
+
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
 - **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.
