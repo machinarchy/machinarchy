@@ -218,7 +218,7 @@ The trail is append-only and hash-chained; it never holds credentials. `audit ve
 
 ```sh
 machinarchy access                            # list: name, how (ssh-key, ssh-password, agent), user, hosts using it
-machinarchy access show deploy-key            # how it works and which hosts use it (never the key)
+machinarchy access show deploy-key            # how it works, which hosts use it, and the public key when the server made it
 machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
 printf '%s' "$PW" | machinarchy access add lab --how ssh-password --user ops --password-stdin
 machinarchy access add agents --how agent

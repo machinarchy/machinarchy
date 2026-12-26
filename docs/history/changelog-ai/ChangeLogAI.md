@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — `access show` prints the public key (157.7b; ADR-108 §2)
+
+- **Fixed:** for a key that the server made, `access show NAME` prints the public half, its fingerprint and the command that installs it, as `access add --generate-key` does once. `-o json` has `publicKey` and `fingerprint`. The API always sent them. The private key is never shown.
+- **Affects:** `internal/cli/commands/access/accessentries.go`, `internal/cli/api/inventory.go`, `docs/user/commands.md`.
+- **Checks:** CLI tests, the new one failing first; golangci-lint.
+
 ## 2026-12-27 — A plan says in words why a host gave no result (157.7b)
 
 - **Fixed:** `assignments plan` printed a bare code such as `privileged_executor_missing`. It now prints what happened, why and the next step, from the same words that `run` uses, with the code behind them. The API sends them as `explanation` beside `errorClass`; the hash of a plan does not cover them.

@@ -32,8 +32,11 @@ type AccessProfileDetail struct {
 	Description     string         `json:"description,omitempty" yaml:"description,omitempty"`
 	CurrentRevision uint64         `json:"currentRevision" yaml:"currentRevision"`
 	Spec            map[string]any `json:"spec,omitempty" yaml:"spec,omitempty"`
-	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`
-	UpdatedAt       time.Time      `json:"updatedAt" yaml:"updatedAt"`
+	// PublicKey and Fingerprint are set when the server generated the key (ADR-108).
+	PublicKey   string    `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
+	Fingerprint string    `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+	CreatedAt   time.Time `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt" yaml:"updatedAt"`
 }
 
 // ControllerKey is the public key(s) an agent must trust. PublicKeys is the

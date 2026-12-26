@@ -123,7 +123,7 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:     "show NAME",
 		Short:   "Show how an access entry works and which hosts use it",
-		Long:    "Shows how an access entry works. The key or password is never shown: it cannot be read back from the server.",
+		Long:    "Shows how an access entry works. The key or password is never shown: it cannot be read back from the server. For a key that the server made, it prints the public half, which goes on each machine.",
 		Example: "  machinarchy access show deploy-key",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -157,9 +157,11 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 			}
 			if printer.Format() != output.FormatTable {
 				return printer.Document(struct {
-					accessRow `yaml:",inline"`
-					HostNames []string `json:"hostNames" yaml:"hostNames"`
-				}{row, nonNil(users)})
+					accessRow   `yaml:",inline"`
+					HostNames   []string `json:"hostNames" yaml:"hostNames"`
+					PublicKey   string   `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
+					Fingerprint string   `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+				}{row, nonNil(users), detail.PublicKey, detail.Fingerprint})
 			}
 
 			out := command.OutOrStdout()
@@ -182,9 +184,11 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 				}
 				lines = append(lines, fmt.Sprintf("Hosts using it (%d): %s", len(users), strings.Join(quoted, ", ")))
 			}
-			_, err = fmt.Fprintln(out, strings.Join(lines, "\n"))
+			if _, err = fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil || detail.PublicKey == "" {
+				return err
+			}
 
-			return err
+			return printPublicKey(command, f, api.GeneratedAccessKey{PublicKey: detail.PublicKey, Fingerprint: detail.Fingerprint}, row.User)
 		},
 	}
 }
