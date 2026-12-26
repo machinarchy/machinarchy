@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -134,4 +134,23 @@ test("somebody who is signed in does not make a second account by accident", asy
   open(joinLink("olena", "tok"));
   expect(await screen.findByRole("heading", { name: "You are signed in as maria" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
+test("a second link opened in the same tab takes the place of the first", async () => {
+  accept = 404;
+  open(joinLink("olena", "old"));
+  await passwords("correct horse battery");
+  expect(await screen.findByRole("heading", { name: "This link does not work any more" })).toBeInTheDocument();
+
+  accept = 201;
+  sent = [];
+  // Only the part behind "#" differs, so the browser does not load the page again.
+  act(() => {
+    window.history.replaceState(null, "", new URL(joinLink("petro", "new")).hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(await screen.findByLabelText("Your username")).toHaveValue("petro");
+  expect(window.location.hash).toBe("");
+  await passwords("correct horse battery");
+  await waitFor(() => expect(sent[0]?.body).toEqual({ token: "new", username: "petro", password: "correct horse battery" }));
 });
