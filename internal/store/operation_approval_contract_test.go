@@ -134,6 +134,17 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	if got, _ = f.stores.Operations.GetOperation(ctx, workspaceID, third.ID); got.Status.State != resource.OperationCancelled || got.Status.Targets[0].State != resource.TargetCancelled {
 		t.Fatalf("rejected run = %+v", got.Status)
 	}
+	listed, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions := map[resource.ID]string{}
+	for _, summary := range listed {
+		decisions[summary.ID] = summary.ApprovalDecision
+	}
+	if decisions[op.ID] != "" || decisions[second.ID] != resource.ApprovalApproved || decisions[third.ID] != resource.ApprovalRejected {
+		t.Fatalf("listed decisions = %v", decisions)
+	}
 	overdue := pending(now.Add(-time.Minute))
 	notYet := pending(now.Add(time.Hour))
 	keys, err := approvals.ListExpiredApprovals(ctx, now, 100)

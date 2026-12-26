@@ -20,7 +20,8 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
 	query := `SELECT o.id, o.task_name, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at, o.schedule_id, o.scheduled_for,
-			CASE WHEN o.task_name = ? THEN o.spec_encrypted ELSE '' END, COALESCE((SELECT u.username FROM users u WHERE u.id = o.actor_user_id), '')
+			CASE WHEN o.task_name = ? THEN o.spec_encrypted ELSE '' END, COALESCE((SELECT u.username FROM users u WHERE u.id = o.actor_user_id), ''),
+			COALESCE((SELECT a.decision FROM operation_approvals a WHERE a.operation_id = o.id), '')
 		FROM operations o WHERE o.workspace_id = ?`
 	args := []any{resource.TaskExecRun, filter.WorkspaceID}
 	if len(filter.States) > 0 {
@@ -73,7 +74,7 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		var started, finished sql.NullString
 		if err := rows.Scan(&summary.ID, &summary.Task, &state, &summary.CreatedBy.UserID, &summary.CreatedBy.APITokenID,
 			&summary.CancelAsked, &created, &started, &finished, &summary.ScheduleID, &scheduledFor,
-			&spec, &summary.CreatedByUsername); err != nil {
+			&spec, &summary.CreatedByUsername, &summary.ApprovalDecision); err != nil {
 			return nil, fmt.Errorf("read Operation summary: %w", err)
 		}
 		if summary.ScheduledFor, err = parseScheduledFor(scheduledFor); err != nil {

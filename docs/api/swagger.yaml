@@ -2708,6 +2708,11 @@ definitions:
     type: object
   resource.OperationSummary:
     properties:
+      approvalDecision:
+        description: |-
+          ApprovalDecision is approved, rejected or expired once a run that needed
+          approval has one; empty while it waits, and for a run that needed none.
+        type: string
       cancelRequested:
         type: boolean
       createdAt:

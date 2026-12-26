@@ -358,7 +358,11 @@ func (r *runFake) ListOperations(_ context.Context, query api.OperationQuery) (a
 		for _, t := range op.Status.Targets {
 			counts[t.State]++
 		}
-		items = append(items, api.OperationSummary{ID: id, State: op.Status.State, CreatedAt: time.Now().Add(-2 * time.Minute), Targets: counts})
+		item := api.OperationSummary{ID: id, State: op.Status.State, CreatedAt: time.Now().Add(-2 * time.Minute), Targets: counts}
+		if op.Status.Approval != nil {
+			item.ApprovalDecision = op.Status.Approval.Decision
+		}
+		items = append(items, item)
 	}
 	if query.Limit > 0 && len(items) > query.Limit {
 		items = items[:query.Limit]

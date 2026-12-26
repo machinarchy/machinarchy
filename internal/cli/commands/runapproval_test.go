@@ -150,3 +150,39 @@ func TestHeldRunWarnsWhenTheWorkspaceHasOneOwner(t *testing.T) {
 		})
 	}
 }
+
+// A run that somebody rejected, or that nobody decided in time, did not fail
+// and was not stopped: nothing ran.
+func TestARunThatWasNotApprovedIsNotShownAsFailed(t *testing.T) {
+	for decision, want := range map[string]struct{ list, one string }{
+		"rejected": {"rejected", "Rejected: nothing ran."},
+		"expired":  {"not decided in time", "Nobody decided in time: nothing ran."},
+	} {
+		fake := newRunFake(fleet("web", 2, 3)...)
+		op := operation(runID("9b58bff4", 1), "Cancelled", target("web-01", "Cancelled", nil, "", ""), target("web-02", "Cancelled", nil, "", ""))
+		op.Status.Approval = &api.OperationApproval{Decision: decision}
+		fake.put(op)
+
+		list := runCLI(t, fake, runCfg{}, "run")
+		if list.code != 0 || !strings.Contains(list.stdout, want.list) || strings.Contains(list.stdout, "FAILED") || strings.Contains(strings.ToLower(list.stdout), "cancelled") {
+			t.Errorf("%s: list = %+v", decision, list)
+		}
+		for _, args := range [][]string{{"run", "r-9b58bff4"}, {"run", "r-9b58bff4", "--no-groups"}} {
+			one := runCLI(t, fake, runCfg{}, args...)
+			if one.code != clierr.ExitAllFailed || !strings.Contains(one.stdout, want.one) || strings.Contains(one.stdout, "failed") || strings.Contains(one.stdout+one.stderr, "--retry-failed") {
+				t.Errorf("%s: %v = %+v", decision, args, one)
+			}
+		}
+	}
+}
+
+// An approved run that was cancelled later is a cancelled run.
+func TestAnApprovedRunKeepsItsResult(t *testing.T) {
+	fake := newRunFake(fleet("web", 1, 3)...)
+	op := operation(runID("9b58bff4", 1), "Cancelled", target("web-01", "Cancelled", nil, "", ""))
+	op.Status.Approval = &api.OperationApproval{Decision: "approved"}
+	fake.put(op)
+	if got := runCLI(t, fake, runCfg{}, "run"); !strings.Contains(got.stdout, "1 cancelled") {
+		t.Errorf("list = %q", got.stdout)
+	}
+}

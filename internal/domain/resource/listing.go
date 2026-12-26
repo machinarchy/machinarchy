@@ -76,6 +76,9 @@ type OperationSummary struct {
 	StartedAt   *time.Time          `json:"startedAt,omitempty"`
 	FinishedAt  *time.Time          `json:"finishedAt,omitempty"`
 	Targets     map[TargetState]int `json:"targets"`
+	// ApprovalDecision is approved, rejected or expired once a run that needed
+	// approval has one; empty while it waits, and for a run that needed none.
+	ApprovalDecision string `json:"approvalDecision,omitempty"`
 	// ScheduleID and ScheduledFor are set on an Operation a schedule created.
 	ScheduleID   ID         `json:"scheduleId,omitempty"`
 	ScheduledFor *time.Time `json:"scheduledFor,omitempty"`
