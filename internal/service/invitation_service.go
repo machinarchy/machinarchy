@@ -207,7 +207,7 @@ func (s *invitationService) accept(ctx context.Context, token, username, passwor
 	if err := s.store.CheckInvitation(ctx, tokenHash, s.now()); err != nil {
 		return nil, err
 	}
-	hash, err := s.hash([]byte(password), bcrypt.DefaultCost)
+	hash, err := s.hash([]byte(password), passwordCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}

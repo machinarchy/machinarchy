@@ -3,8 +3,10 @@ package sshclient
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -87,5 +89,37 @@ func TestSSHCancellationIsReportedAsCancellation(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// endedContext says that it was cancelled from the moment ended is set, but
+// closes nothing, like a cancel that arrives just after the command's exit.
+type endedContext struct {
+	context.Context
+	ended *atomic.Bool
+}
+
+func (c endedContext) Err() error {
+	if c.ended.Load() {
+		return context.Canceled
+	}
+	return c.Context.Err()
+}
+
+func TestACancelAfterTheExitStatusKeepsTheResult(t *testing.T) {
+	for command, code := range map[string]int{"succeed": 0, "fail": 3} {
+		t.Run(command, func(t *testing.T) {
+			var ended atomic.Bool
+			server := sshtest.Start(t, sshtest.Options{Password: serverPassword, Exec: func(_ context.Context, _ string, out io.Writer) int {
+				_, _ = io.WriteString(out, "all done")
+				ended.Store(true)
+				return code
+			}})
+			result, err := ExecuteRemoteCommandDetailed(endedContext{timeout(t, 10*time.Second), &ended}, passwordParams(server), command)
+			got, exited := ExitStatus(err)
+			if result.Stdout != "all done" || got != code || exited != (code != 0) || (code == 0 && err != nil) {
+				t.Fatalf("result = %+v, error = %v", result, err)
+			}
+		})
 	}
 }

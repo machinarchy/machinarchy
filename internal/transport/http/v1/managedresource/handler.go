@@ -431,6 +431,8 @@ func (h *Handler) TrustHostKeys(c echo.Context) error {
 // @Description Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,
 // @Description authentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;
 // @Description a changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).
+// @Description For an SSH Host, steps says how far it came and stops at the first failure. The executor step is the last known
+// @Description state (lastKnownAt), because looking would need a command.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

@@ -102,6 +102,21 @@ func TestRunFromTemplate(t *testing.T) {
 		}
 	}
 
+	limited := echoTemplate()
+	limited.Args[0].Param.Allowed = []string{"hello", "bye"}
+	if _, err := s.PublishRunTemplateRevision(ctx, f.operator, "greet", 2, limited); err != nil {
+		t.Fatal(err)
+	}
+	other := TemplateRunRequest{HostIDs: hosts, Template: TemplateRun{Ref: "greet", Values: map[string]string{"word": "world"}}}
+	if _, err := s.SubmitFromTemplate(ctx, f.operator, other); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Errorf("a value outside the list = %v", err)
+	}
+	// An earlier revision has no list and takes it, as before.
+	other.Template.Revision = 1
+	if _, err := s.SubmitFromTemplate(ctx, f.operator, other); err != nil {
+		t.Errorf("the earlier revision = %v", err)
+	}
+
 	// The template grants nothing: the execution policy still decides.
 	f.execution.Store(&domain.ExecutionPolicy{})
 	if _, err := s.SubmitFromTemplate(ctx, f.operator, TemplateRunRequest{HostIDs: hosts, Template: TemplateRun{Ref: "greet"}}); !errors.Is(err, domain.ErrExecutionNotAllowed) {
@@ -112,5 +127,43 @@ func TestRunFromTemplate(t *testing.T) {
 	}
 	if kept, err := s.GetOperation(ctx, f.operator, operation.ID); err != nil || *kept.Spec.Template != want {
 		t.Fatalf("operation after delete = %+v, %v", kept, err)
+	}
+}
+
+// Checking a template gives the refusals of create, to the same callers, and
+// leaves nothing behind.
+func TestValidateRunTemplate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newManagedFixture(t)
+	s := f.service
+	bad := echoTemplate()
+	bad.Args[0].Param.Allowed = []string{"other"}
+	noProgram := echoTemplate()
+	noProgram.Program = ""
+	for name, tc := range map[string]struct {
+		principal domain.Principal
+		spec      resource.RunTemplateSpec
+	}{
+		"good": {f.operator, echoTemplate()}, "default not allowed": {f.operator, bad}, "no program": {f.operator, noProgram},
+		"reader": {f.reader, echoTemplate()}, "nobody": {domain.Principal{}, echoTemplate()},
+	} {
+		check, refused := s.ValidateRunTemplate(ctx, tc.principal, tc.spec)
+		if page, err := s.ListRunTemplates(ctx, f.owner, "", 10); err != nil || len(page.Items) != 0 {
+			t.Fatalf("%s: the check stored something: %+v, %v", name, page, err)
+		}
+		_, err := s.CreateRunTemplate(ctx, tc.principal, "same-as-create", tc.spec)
+		if (err == nil) != (refused == nil) || err != nil && err.Error() != refused.Error() {
+			t.Errorf("%s: check = %v, create = %v", name, refused, err)
+		}
+		if err != nil {
+			continue
+		}
+		if !slices.Equal(check.Parameters, []string{"word"}) {
+			t.Errorf("%s: check = %+v", name, check)
+		}
+		if err := s.DeleteRunTemplate(ctx, f.owner, "same-as-create"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

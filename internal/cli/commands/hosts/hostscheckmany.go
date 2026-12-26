@@ -44,6 +44,7 @@ type checkedHost struct {
 	Error     string     `json:"error,omitempty" yaml:"error,omitempty"`
 
 	Explanation *api.CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
+	Steps       []api.CheckStep      `json:"steps,omitempty" yaml:"steps,omitempty"`
 }
 
 func checkManyHosts(command *cobra.Command, f *cli.Factory, names []string, selector string) error {
@@ -86,7 +87,7 @@ func checkManyHosts(command *cobra.Command, f *cli.Factory, names []string, sele
 // selectHosts resolves the names, or else lists the hosts with the tags (all
 // hosts for an empty selector). Every name must exist before any is checked.
 func selectHosts(ctx context.Context, f *cli.Factory, client api.Client, names []string, selector string) ([]api.Host, error) {
-	environmentID, err := shared.ResolveEnvironment(ctx, client, f.Config().Environment())
+	environmentID, err := shared.ScopeEnvironment(ctx, client, f.Config().Environment())
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func checkOne(ctx context.Context, client api.Client, host api.Host) (checkedHos
 	}
 	result.Ready, result.Reachable = check.Ready, check.Reachable
 	result.Reason, result.Message, result.CheckedAt = check.Reason, check.Message, &check.CheckedAt
-	result.Explanation = check.Explanation
+	result.Explanation, result.Steps = check.Explanation, check.Steps
 
 	return result, nil
 }

@@ -159,3 +159,36 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusNoContent, "delete")
 	f.expect(f.do(reader, http.MethodGet, one, nil), http.StatusNotFound, "deleted")
 }
+
+func TestManagedAPIValidate(t *testing.T) {
+	f := newAPI(t)
+	const operator, reader = domain.RoleOperator, domain.RoleReader
+	document := "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: hello}\n"
+	for path, tc := range map[string]struct{ good, bad map[string]any }{
+		"/managed/configurations": {map[string]any{"document": document}, map[string]any{"document": strings.Replace(document, "/etc/motd", "secret-value", 1)}},
+		"/managed/run-templates":  {map[string]any{"spec": map[string]any{"program": "uptime"}}, map[string]any{"spec": map[string]any{"program": "uptime", "timeoutSeconds": -1}}},
+	} {
+		check := path + "/validate"
+		f.expect(f.do("", http.MethodPost, check, tc.good), http.StatusUnauthorized, "anonymous")
+		f.expect(f.do(reader, http.MethodPost, check, tc.good), http.StatusForbidden, "reader")
+		f.expect(f.do(operator, http.MethodPost, check, tc.good), http.StatusOK, "valid")
+		refused := f.expect(f.do(operator, http.MethodPost, check, tc.bad), http.StatusBadRequest, "not valid")
+		if strings.Contains(refused.raw, "secret-value") {
+			t.Fatalf("a refusal echoes a value: %s", refused.raw)
+		}
+		tc.bad["name"] = "same"
+		if created := f.expect(f.do(operator, http.MethodPost, path, tc.bad), http.StatusBadRequest, "create"); created.body["error"] != refused.body["error"] {
+			t.Errorf("%s: check says %s, create %s", path, refused.raw, created.raw)
+		}
+		f.expect(f.do(operator, http.MethodPost, check, map[string]any{"extra": 1}), http.StatusBadRequest, "unknown member")
+		if list := f.expect(f.do(operator, http.MethodGet, path, nil), http.StatusOK, "list"); len(items(list)) != 0 {
+			t.Fatalf("%s: the check stored something: %s", path, list.raw)
+		}
+		// The word is also a name somebody may have given.
+		tc.good["name"] = "validate"
+		f.expect(f.do(operator, http.MethodPost, path, tc.good), http.StatusCreated, "create one named validate")
+		if got := f.expect(f.do(reader, http.MethodGet, check, nil), http.StatusOK, "read it"); got.body["name"] != "validate" {
+			t.Fatalf("read by name = %s", got.raw)
+		}
+	}
+}

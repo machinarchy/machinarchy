@@ -10,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 var (
@@ -131,19 +132,11 @@ func (s *Store) ListHostFactsHistory(ctx context.Context, workspaceID domain.Wor
 
 // PruneHostFactsHistory implements resource.HostFactsHistoryRepository.
 func (s *Store) PruneHostFactsHistory(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
-	pruned, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM managed_host_fact_history WHERE (host_id, collected_at_ns) IN
+	return txn.Delete(ctx, s.db, s.dialect, s.logger, "prune Host facts history", `DELETE FROM managed_host_fact_history WHERE (host_id, collected_at_ns) IN
 		(SELECT h.host_id, h.collected_at_ns FROM managed_host_fact_history h
 		WHERE h.collected_at_ns < ? AND h.collected_at_ns <
 			(SELECT MAX(n.collected_at_ns) FROM managed_host_fact_history n WHERE n.host_id = h.host_id)
-		ORDER BY h.collected_at_ns LIMIT ?)`), cutoff.UnixNano(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune Host facts history: %w", err)
-	}
-	n, err := pruned.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("prune Host facts history: %w", err)
-	}
-	return n, nil
+		ORDER BY h.collected_at_ns LIMIT ?)`, cutoff.UnixNano(), limit)
 }
 
 // GetHostFacts implements resource.HostFactsRepository.

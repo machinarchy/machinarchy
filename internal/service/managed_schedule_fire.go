@@ -17,7 +17,7 @@ import (
 // ScheduleIdentities is where a schedule's principal is rebuilt from.
 type ScheduleIdentities interface {
 	GetWorkspaceRole(ctx context.Context, userID int, workspaceID domain.WorkspaceID) (domain.Role, error)
-	ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error)
+	GetAPIToken(ctx context.Context, id, userID int, workspaceID domain.WorkspaceID) (*domain.APIToken, error)
 }
 
 // schedulerSource is the audit source of everything the scheduler writes.
@@ -47,19 +47,12 @@ func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID
 		return principal, "", fmt.Errorf("read the schedule's membership: %w", err)
 	}
 	if principal.APITokenID != 0 {
-		tokens, err := s.identities.ListAPITokens(ctx, principal.UserID, principal.WorkspaceID)
-		if err != nil {
-			return principal, "", fmt.Errorf("read the schedule's API token: %w", err)
-		}
-		var token *domain.APIToken
-		for i := range tokens {
-			if tokens[i].ID == principal.APITokenID {
-				token = &tokens[i]
-			}
-		}
+		token, err := s.identities.GetAPIToken(ctx, principal.APITokenID, principal.UserID, principal.WorkspaceID)
 		switch {
-		case token == nil:
+		case errors.Is(err, domain.ErrAPITokenNotFound):
 			return principal, "token_deleted", nil
+		case err != nil:
+			return principal, "", fmt.Errorf("read the schedule's API token: %w", err)
 		case token.RevokedAt != nil:
 			return principal, "token_revoked", nil
 		case token.ExpiresAt == nil || !token.ExpiresAt.After(now):

@@ -214,6 +214,8 @@ func notLaunched(err error) (resource.ErrorClass, bool) {
 		return resource.ErrorClassLaunchAuthenticationFailed, true
 	case errors.Is(err, resource.ErrSSHRefused):
 		return resource.ErrorClassLaunchConnectionRefused, true
+	case errors.Is(err, resource.ErrSSHNameNotResolved):
+		return resource.ErrorClassHostNameNotResolved, true
 	case errors.Is(err, resource.ErrHostAccessUnavailable):
 		return resource.ErrorClassLaunchAccessUnavailable, true
 	case errors.Is(err, resource.ErrHostAccessCapacity):

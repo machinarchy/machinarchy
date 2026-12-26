@@ -3,6 +3,7 @@ package members_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -151,7 +152,8 @@ func TestSetRoleErrorMapping(t *testing.T) {
 		{"not found", domain.ErrUserNotFound, "/members/2/role", `{"role":"reader"}`, http.StatusNotFound},
 		{"last owner", domain.ErrLastOwner, "/members/1/role", `{"role":"reader"}`, http.StatusConflict},
 		{"denied", domain.ErrPermissionDenied, "/members/2/role", `{"role":"reader"}`, http.StatusForbidden},
-		{"unexpected", context.DeadlineExceeded, "/members/2/role", `{"role":"reader"}`, http.StatusInternalServerError},
+		{"unexpected", errors.New("boom"), "/members/2/role", `{"role":"reader"}`, http.StatusInternalServerError},
+		{"time limit", context.DeadlineExceeded, "/members/2/role", `{"role":"reader"}`, http.StatusGatewayTimeout},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,7 +191,8 @@ func TestRemoveGuardAndErrorMapping(t *testing.T) {
 		{"not found", domain.ErrUserNotFound, "/members/5", http.StatusNotFound},
 		{"last owner", domain.ErrLastOwner, "/members/1", http.StatusConflict},
 		{"denied", domain.ErrPermissionDenied, "/members/5", http.StatusForbidden},
-		{"unexpected", context.DeadlineExceeded, "/members/5", http.StatusInternalServerError},
+		{"unexpected", errors.New("boom"), "/members/5", http.StatusInternalServerError},
+		{"time limit", context.DeadlineExceeded, "/members/5", http.StatusGatewayTimeout},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

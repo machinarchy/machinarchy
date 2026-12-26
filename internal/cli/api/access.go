@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -147,9 +148,7 @@ func (c *HTTPClient) CreateAPIToken(ctx context.Context, name, role string, expi
 }
 
 func (c *HTTPClient) ListAPITokens(ctx context.Context) ([]Token, error) {
-	var tokens []Token
-	err := c.get(ctx, "/api/v1/tokens", &tokens)
-	return tokens, err
+	return everyPage(headerPages[Token](ctx, c, "/api/v1/tokens"))
 }
 
 func (c *HTTPClient) RevokeAPIToken(ctx context.Context, id string) error {
@@ -165,13 +164,9 @@ func (c *HTTPClient) CreateEnrollmentToken(ctx context.Context, input Enrollment
 }
 
 func (c *HTTPClient) ListEnrollmentTokens(ctx context.Context) ([]EnrollmentToken, error) {
-	var page struct {
-		Items []EnrollmentToken `json:"items"`
-	}
-	err := c.get(ctx, "/api/v1/agents/enrollment-tokens", &page)
-	return page.Items, err
+	return everyPage(bodyPages[EnrollmentToken](ctx, c, "/api/v1/agents/enrollment-tokens"))
 }
 
 func (c *HTTPClient) RevokeEnrollmentToken(ctx context.Context, id string) error {
-	return c.request(ctx, http.MethodDelete, "/api/v1/agents/enrollment-tokens/"+id, nil, nil)
+	return c.request(ctx, http.MethodDelete, "/api/v1/agents/enrollment-tokens/"+url.PathEscape(id), nil, nil)
 }

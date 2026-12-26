@@ -45,7 +45,8 @@ beside `machinarchy/`.
 
 - `ci.yml` runs for pushes to `main` and for pull requests:
   - `checks`: tidy, gofmt, vet, build, `make lint-workflows`
-    (actionlint and zizmor, `.github/zizmor.yml`), `make build-cli-cross` (the
+    (actionlint and zizmor, `.github/zizmor.yml`), `make test-alerts` (the
+    Prometheus rules, with promtool), `make build-cli-cross` (the
     CLI for every released platform), `make smoke`, and golangci-lint
     (v2.15.0, includes gosec rules).
   - `test`: `make coverage` (race detector, PostgreSQL contract suites,

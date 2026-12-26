@@ -68,3 +68,22 @@ func TestReconcileKeepsItsLeaseThroughAFailedRenewal(t *testing.T) {
 		})
 	}
 }
+
+// A step writes under its own lease: its fence names the engine as the owner.
+func TestReconcileFenceNamesItsOwner(t *testing.T) {
+	engine := newTestEngine(t, &fakeHostKeys{}, &fakeOutbox{}, 1)
+	engine.deps.Leases = &flakyLeases{}
+	registration := engine.controllers[HostResourceKind]
+	var fence resource.LeaseFence
+	registration.controller = controllerFunc{name: "host", kind: HostResourceKind,
+		run: func(ctx context.Context, _ ResourceKey) (ReconcileResult, error) {
+			fence, _ = resource.LeaseFenceFromContext(ctx)
+			return ReconcileResult{}, nil
+		}}
+	if _, err := engine.reconcile(context.Background(), registration, ResourceKey{Kind: HostResourceKind, WorkspaceID: 1, ID: "h"}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if want := (resource.LeaseFence{Kind: "host", WorkspaceID: 1, ID: "h", Owner: engine.ownerID, Token: 1}); fence != want {
+		t.Fatalf("fence = %+v, want %+v", fence, want)
+	}
+}

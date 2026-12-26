@@ -33,7 +33,7 @@ type Handler struct {
 
 // TokenLookup finds the API token a request was made with, for GET /me.
 type TokenLookup interface {
-	ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error)
+	GetAPIToken(ctx context.Context, id, userID int, workspaceID domain.WorkspaceID) (*domain.APIToken, error)
 }
 
 // SetTokenLookup enables tokenName and expiresAt in GET /api/v1/me.
@@ -276,16 +276,11 @@ func (h *Handler) describeToken(ctx context.Context, principal domain.Principal,
 	if h.tokens == nil {
 		return
 	}
-	tokens, err := h.tokens.ListAPITokens(ctx, principal.UserID, principal.WorkspaceID)
+	token, err := h.tokens.GetAPIToken(ctx, principal.APITokenID, principal.UserID, principal.WorkspaceID)
 	if err != nil {
 		return
 	}
-	for _, token := range tokens {
-		if token.ID == principal.APITokenID {
-			me.TokenName, me.ExpiresAt = token.Name, token.ExpiresAt
-			return
-		}
-	}
+	me.TokenName, me.ExpiresAt = token.Name, token.ExpiresAt
 }
 
 // Logout ends the current session: the session is revoked on the server, so a

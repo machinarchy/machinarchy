@@ -33,6 +33,8 @@ func TestPrivilegedOutcomes(t *testing.T) {
 			state: resource.TargetFailed, class: resource.ErrorClassExecutorInstallFailed},
 		"refused connection": {executor: scriptedExecutor{execErr: resource.ErrSSHRefused},
 			state: resource.TargetFailed, class: resource.ErrorClassConnectionRefused, sent: true},
+		"unknown name": {executor: scriptedExecutor{execErr: resource.ErrSSHNameNotResolved},
+			state: resource.TargetFailed, class: resource.ErrorClassHostNameNotResolved, sent: true},
 		"no reply": {executor: scriptedExecutor{execErr: resource.ErrExecutorNoReply},
 			state: resource.TargetInterrupted, class: resource.ErrorClassOutcomeUnknown, sent: true},
 		"broken connection": {executor: scriptedExecutor{execErr: errors.New("connection reset")},

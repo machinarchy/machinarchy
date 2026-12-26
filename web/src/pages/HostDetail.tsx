@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api";
+import { CheckAnswer } from "../components/CheckSteps";
 import { CopyCommand } from "../components/CopyCommand";
 import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
@@ -111,6 +112,7 @@ export function HostDetail() {
           </button>
         </div>
       </header>
+      <CheckAnswer check={check} said={problem?.explanation?.summary} />
       {labels.length > 0 && (
         <ul className="label-chips" aria-label="Labels">
           {labels.map(([k, v]) => (

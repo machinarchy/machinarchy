@@ -8,6 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
 	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
+	"github.com/machinarchy/machinarchy/internal/transport/http/listpage"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -73,11 +74,15 @@ func (h *Handler) Create(c echo.Context) error {
 
 // List returns token metadata for the authenticated user's workspace.
 // @Summary List API tokens
-// @Description Requires a human workspace owner session. Returns metadata for tokens created by the current user; plaintext secrets are never returned.
+// @Description Requires a human workspace owner session. Returns metadata for tokens created by the current user, newest first; plaintext secrets are never returned. When there are more, the header X-Next-Cursor holds the cursor of the next page. A token is deleted 90 days after it expired or was revoked.
 // @Tags API tokens
 // @Produce json
 // @Security BearerAuth
+// @Param cursor query string false "X-Next-Cursor of the previous page"
+// @Param limit query int false "Page size (default 100, maximum 500)"
 // @Success 200 {array} domain.APIToken
+// @Header 200 {string} X-Next-Cursor "Cursor of the next page; absent on the last"
+// @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
@@ -88,9 +93,16 @@ func (h *Handler) List(c echo.Context) error {
 	if !ok {
 		return httperr.Unauthorized(c)
 	}
-	tokens, err := h.service.List(c.Request().Context(), principal)
+	limit, err := listpage.Limit(c.QueryParam("limit"))
+	if err != nil {
+		return httperr.BadRequest(c, err.Error())
+	}
+	tokens, next, err := h.service.List(c.Request().Context(), principal, c.QueryParam("cursor"), limit)
 	if err != nil {
 		return respondError(c, err)
+	}
+	if next != "" {
+		c.Response().Header().Set(listpage.NextCursorHeader, next)
 	}
 	return c.JSON(http.StatusOK, tokens)
 }

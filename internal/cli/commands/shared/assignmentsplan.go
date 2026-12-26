@@ -22,6 +22,8 @@ const (
 	ItemCompliant = "compliant"
 	ItemDrifted   = "drifted"
 	ItemNotRun    = "not_run"
+	ItemSkipped   = "skipped"
+	ItemUnknown   = "unknown"
 	ItemConflict  = "conflict"
 )
 
@@ -31,8 +33,8 @@ func ItemInConflict(item api.ConfigPlanItem) bool {
 	return item.Status == ItemNotRun && item.Error != nil && item.Error.Class == ItemConflict
 }
 
-// writePlanItem prints one observed item and returns the status it showed.
-func WritePlanItem(out io.Writer, item api.ConfigPlanItem) string {
+// WritePlanItem prints one observed item.
+func WritePlanItem(out io.Writer, item api.ConfigPlanItem) {
 	status := sanitize.Line(item.Status)
 	if ItemInConflict(item) {
 		status = ItemConflict
@@ -55,8 +57,6 @@ func WritePlanItem(out io.Writer, item api.ConfigPlanItem) string {
 		WriteLine(out, fmt.Sprintf("      also in assignment %s, item %s", sanitize.Line(c.AssignmentName), sanitize.Line(c.OtherItemID)))
 	}
 	writeItemChanges(out, item.Changes, item.Truncated)
-
-	return status
 }
 
 func writeItemChanges(out io.Writer, changes []api.ConfigItemChange, truncated bool) {

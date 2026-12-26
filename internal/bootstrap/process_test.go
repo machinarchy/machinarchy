@@ -101,7 +101,7 @@ func TestControlManagerRuntimeUsesDatabaseOutboxWithoutNATS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewControlManager(): %v", err)
 	}
-	if _, err := runtime.NewControlManagerOperationsServer(engine); err != nil {
+	if _, err := runtime.NewControlManagerOperationsServer(engine, bootconfig.Config{}); err != nil {
 		t.Fatalf("create Control Manager health server: %v", err)
 	}
 }

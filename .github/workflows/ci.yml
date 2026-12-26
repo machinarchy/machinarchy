@@ -255,6 +255,9 @@ jobs:
       - name: Workflow files (actionlint, zizmor)
         run: make lint-workflows
 
+      - name: Prometheus alert rules (promtool)
+        run: make test-alerts
+
       - name: Repository hooks
         run: make test-hooks
 

@@ -146,9 +146,10 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 		PostgresURL: cfg.Database.URL, MaxOpenConns: cfg.Database.MaxOpenConns,
 		MaxIdleConns: cfg.Database.MaxIdleConns, ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
 		ConnectTimeout: cfg.Database.ConnectTimeout, MigrationTimeout: cfg.Database.MigrationTimeout, EncryptionSecret: cfg.EncryptionSecret,
-		StatementTimeout: cfg.HTTP.StatementTimeout(),
-		Keys:             keys,
-		Logger:           slog.Default(),
+		StatementTimeout: cfg.HTTP.StatementTimeout(), LockTimeout: cfg.HTTP.LockTimeout(),
+		ConnMaxIdleTime: cfg.Database.ConnMaxIdleTime, IdleTransactionTimeout: bootconfig.DatabaseIdleTransactionTimeout,
+		Keys:   keys,
+		Logger: slog.Default(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open datastore: %w", err)
@@ -462,7 +463,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	}
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
-		DrainTimeout: proberDrainTimeout(r.shutdownTimeout), Metrics: r.dispatchSlots(), Logger: componentLogger("host-prober")})
+		DrainTimeout: proberDrainTimeout(r.shutdownTimeout), Metrics: r.dispatchSlots(), Registerer: r.metrics, Logger: componentLogger("host-prober")})
 	if err != nil {
 		return nil, fmt.Errorf("construct Host prober: %w", err)
 	}
@@ -792,7 +793,7 @@ func (r *Runtime) NewAPIServer(
 // NewControlManagerOperationsServer creates the HTTP surface used for worker
 // health probes and database/process metrics without registering API routes.
 func (r *Runtime) NewControlManagerOperationsServer(
-	engine *controlmanager.Engine,
+	engine *controlmanager.Engine, cfg bootconfig.Config,
 ) (*httpserver.Server, error) {
 	if r == nil || r.stores == nil {
 		return nil, errors.New("runtime is not initialized")
@@ -801,7 +802,7 @@ func (r *Runtime) NewControlManagerOperationsServer(
 	if r.agentGateway != nil {
 		readiness = append(readiness, r.agentGateway)
 	}
-	server, err := httpserver.NewOperationsServer(r.stores, readiness...)
+	server, err := httpserver.NewOperationsServer(r.stores, cfg, readiness...)
 	if err != nil {
 		return nil, err
 	}

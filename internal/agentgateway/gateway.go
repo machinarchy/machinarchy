@@ -18,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 // Config configures the gateway.
@@ -68,6 +69,7 @@ type Gateway struct {
 
 	results atomic.Pointer[ResultHandler]
 	pauses  pauses
+	panics  *telemetry.JobPanics // of watch
 }
 
 // ResultHandler persists an agent's result (ADR-057). The gateway queues
@@ -138,6 +140,7 @@ func New(store resource.AgentStore, cfg Config) (*Gateway, error) {
 	}
 	g := &Gateway{cfg: cfg, store: store, replica: replica, now: time.Now, logger: cfg.Logger.With("component", "agent-gateway"),
 		metrics: newMetrics(cfg.Registerer, cfg.Delivery.Name())}
+	g.panics = telemetry.NewJobPanics(cfg.Registerer, g.logger, "agent-gateway")
 	return g, nil
 }
 
@@ -437,11 +440,6 @@ func (g *Gateway) queueResultAck(ctx context.Context, agentID, agentOperationID 
 
 // CommandLifetime is how long an agent accepts a command after issue.
 func (g *Gateway) CommandLifetime() time.Duration { return g.cfg.CommandLifetime }
-
-// Agents lists enrolled agents.
-func (g *Gateway) Agents(ctx context.Context) ([]resource.Agent, error) {
-	return g.store.ListAgents(ctx)
-}
 
 // Revoke revokes an agent; its next renewal is refused.
 func (g *Gateway) Revoke(ctx context.Context, agentID string) error {

@@ -191,10 +191,33 @@ func EffectiveRole(credential, membership Role) Role {
 type AccessStore interface {
 	GetWorkspaceRole(ctx context.Context, userID int, workspaceID WorkspaceID) (Role, error)
 	ResolveAPIToken(ctx context.Context, tokenHash string) (*Principal, error)
-	ListAPITokens(ctx context.Context, userID int, workspaceID WorkspaceID) ([]APIToken, error)
+	// ListAPITokens returns one page of a user's tokens, newest first, and the
+	// cursor of the next one, "" on the last. A limit of 0 is the default.
+	ListAPITokens(ctx context.Context, userID int, workspaceID WorkspaceID, cursor string, limit int) ([]APIToken, string, error)
+	// GetAPIToken returns one token of a user, also an ended one;
+	// ErrAPITokenNotFound when it was deleted or is somebody else's.
+	GetAPIToken(ctx context.Context, id, userID int, workspaceID WorkspaceID) (*APIToken, error)
 	CreateAPIToken(ctx context.Context, token *APIToken) error
 	RevokeAPIToken(ctx context.Context, id, userID int, workspaceID WorkspaceID) error
 }
+
+// TokenHistory is how long ended API and enrolment tokens are kept before they
+// are deleted. Until then the audit trail names whose token it was when an
+// expired or revoked one is still used; what was issued and revoked stays there.
+const TokenHistory = 90 * 24 * time.Hour
+
+// APITokenPruner removes API tokens that ended long ago, for every user.
+type APITokenPruner interface {
+	// PruneAPITokens deletes up to limit tokens that expired, or were revoked,
+	// before cutoff, and returns how many it deleted.
+	PruneAPITokens(ctx context.Context, cutoff time.Time, limit int) (int, error)
+}
+
+// Bounds of a page of API tokens.
+const (
+	DefaultTokenPage = 100
+	MaxTokenPage     = 500
+)
 
 // APIToken represents an API token associated with a user and workspace.
 type APIToken struct {
@@ -235,7 +258,9 @@ type APITokenService interface {
 	// Create issues a token. A non-empty environments list limits it to those
 	// environments (ADR-111 §5); the scope cannot be changed afterwards.
 	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int, environments ...TokenEnvironment) (*IssuedAPIToken, error)
-	List(ctx context.Context, principal Principal) ([]APIToken, error)
+	// List returns one page of the caller's tokens and the cursor of the next
+	// one, "" on the last.
+	List(ctx context.Context, principal Principal, cursor string, limit int) ([]APIToken, string, error)
 	Revoke(ctx context.Context, principal Principal, id int) error
 }
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type GeneratedProfile, type Host, type HostCheck, type NewHost } from "../api";
+import { CheckSteps } from "../components/CheckSteps";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
@@ -352,6 +353,7 @@ export function ConnectionTest({
             <p>
               <Lamp state={answer.state} label={answer.label} />
             </p>
+            <CheckSteps check={check.data} />
             {!check.data.ready && <p className="small muted">{explain(check.data)}</p>}
             {answer.state === "attention" && (
               <>

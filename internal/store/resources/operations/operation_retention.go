@@ -30,28 +30,33 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 	if cutoff.IsZero() || limit <= 0 {
 		return resource.OutputExpiry{}, fmt.Errorf("%w: a cutoff and a positive limit are required", resource.ErrInvalidResource)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(UnsweptOperationsQuery), sqldialect.Time(cutoff), limit)
-	if err != nil {
-		return resource.OutputExpiry{}, fmt.Errorf("find Operations with expired output: %w", err)
-	}
-	byWorkspace := map[domain.WorkspaceID][]string{}
+	ctx = txn.CleanUp(ctx, s.dialect)
+	var byWorkspace map[domain.WorkspaceID][]string
 	var order []domain.WorkspaceID
-	for rows.Next() {
-		var workspaceID domain.WorkspaceID
-		var id string
-		if err := rows.Scan(&workspaceID, &id); err != nil {
-			sqldialect.CloseRows(rows, s.logger, "expire operation output scan")
-			return resource.OutputExpiry{}, fmt.Errorf("scan Operation with expired output: %w", err)
+	if err := s.inTx(ctx, "search for expired Operation output", func(ctx context.Context, tx *sql.Tx) error {
+		byWorkspace, order = map[domain.WorkspaceID][]string{}, nil
+		rows, err := tx.QueryContext(ctx, s.bind(UnsweptOperationsQuery), sqldialect.Time(cutoff), limit)
+		if err != nil {
+			return fmt.Errorf("find Operations with expired output: %w", err)
 		}
-		if _, seen := byWorkspace[workspaceID]; !seen {
-			order = append(order, workspaceID)
+		defer func() { sqldialect.CloseRows(rows, s.logger, "expire operation output") }()
+		for rows.Next() {
+			var workspaceID domain.WorkspaceID
+			var id string
+			if err := rows.Scan(&workspaceID, &id); err != nil {
+				return fmt.Errorf("scan Operation with expired output: %w", err)
+			}
+			if _, seen := byWorkspace[workspaceID]; !seen {
+				order = append(order, workspaceID)
+			}
+			byWorkspace[workspaceID] = append(byWorkspace[workspaceID], id)
 		}
-		byWorkspace[workspaceID] = append(byWorkspace[workspaceID], id)
-	}
-	err = rows.Err()
-	sqldialect.CloseRows(rows, s.logger, "expire operation output")
-	if err != nil {
-		return resource.OutputExpiry{}, fmt.Errorf("read Operations with expired output: %w", err)
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("read Operations with expired output: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return resource.OutputExpiry{}, err
 	}
 	var total resource.OutputExpiry
 	for _, workspaceID := range order {

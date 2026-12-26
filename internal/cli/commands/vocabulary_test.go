@@ -25,7 +25,8 @@ func TestHelpUsesNoForbiddenWords(t *testing.T) {
 
 	var walk func(*cobra.Command)
 	walk = func(command *cobra.Command) {
-		if command.Hidden {
+		// Cobra's help says "powershell profile": the name of that file.
+		if command.Hidden || command.CommandPath() == "machinarchy completion powershell" {
 			return
 		}
 		texts := []string{command.Use, command.Short, command.Long, command.Example}

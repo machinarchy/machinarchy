@@ -11,6 +11,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // Finished work is deleted after a set age (ADR-119). A batch reads candidates
@@ -90,9 +91,14 @@ func (s *Store) DeleteFinishedWork(ctx context.Context, kind resource.WorkKind, 
 	if !known || cutoff.IsZero() || limit <= 0 {
 		return resource.WorkDeletion{}, fmt.Errorf("%w: deleting work needs its kind, a cutoff and a positive limit", resource.ErrInvalidResource)
 	}
+	ctx = txn.CleanUp(ctx, s.dialect)
 	before := sqldialect.Time(cutoff)
-	found, total, err := s.findOldWork(ctx, query, before, after, limit)
-	if err != nil {
+	var found []oldWork
+	var total resource.WorkDeletion
+	if err := s.inTx(ctx, "search for old work", func(ctx context.Context, tx *sql.Tx) (err error) {
+		found, total, err = s.findOldWork(ctx, tx, query, before, after, limit)
+		return err
+	}); err != nil {
 		return resource.WorkDeletion{Next: after}, err
 	}
 	byWorkspace := map[domain.WorkspaceID][]string{}
@@ -140,9 +146,9 @@ func beforeFirst(found []oldWork, left map[string]bool, after resource.WorkCurso
 }
 
 // findOldWork returns up to limit things to delete, and where to go on.
-func (s *Store) findOldWork(ctx context.Context, query, before string, after resource.WorkCursor, limit int) ([]oldWork, resource.WorkDeletion, error) {
+func (s *Store) findOldWork(ctx context.Context, tx *sql.Tx, query, before string, after resource.WorkCursor, limit int) ([]oldWork, resource.WorkDeletion, error) {
 	scan := limit * workScan
-	rows, err := s.db.QueryContext(ctx, s.bind(query), before, after.At, after.ID, scan)
+	rows, err := tx.QueryContext(ctx, s.bind(query), before, after.At, after.ID, scan)
 	if err != nil {
 		return nil, resource.WorkDeletion{}, fmt.Errorf("find old work: %w", err)
 	}

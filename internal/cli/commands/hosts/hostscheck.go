@@ -2,7 +2,9 @@ package hosts
 
 import (
 	"fmt"
+	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,6 +27,8 @@ func newHostsCheckCommand(f *cli.Factory) *cobra.Command {
 		Short: "Test the SSH connection to hosts now",
 		Long: "Asks the server to connect to the host now and verify the address policy, the trusted SSH host key and the sign-in.\n" +
 			"It runs no command, trusts no key and changes nothing; a changed or unknown key fails closed.\n" +
+			"For one SSH host it shows each step: address, port, host key, sign-in and executor. It stops at the first one that fails.\n" +
+			"The executor, the helper program that starts commands, is shown as the last run left it.\n" +
 			"Give several names, --tagged or --all to get one line per host, those not ready first.\n" +
 			"Exit code 0 when every checked host is ready, 1 when one is not.",
 		Example: "  machinarchy hosts check web-01\n  machinarchy hosts check web-01 web-02\n" +
@@ -79,6 +83,7 @@ func newHostsCheckCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Check the hosts with these tags, for example tier=web")
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
 	command.Flags().BoolVar(&all, "all", false, "Check every host (of the active env, if one is set)")
 
 	return command
@@ -93,6 +98,9 @@ func printCheck(command *cobra.Command, name string, check *api.HostCheck) error
 	if _, err := fmt.Fprintf(out, "%s: %s (%s)\n", sanitize.Line(name), state, sanitize.Line(check.Reason)); err != nil {
 		return err
 	}
+	if err := printCheckSteps(out, check); err != nil {
+		return err
+	}
 	if check.Message != "" {
 		if _, err := fmt.Fprintf(out, "  %s\n", sanitize.Line(check.Message)); err != nil {
 			return err
@@ -102,6 +110,51 @@ func printCheck(command *cobra.Command, name string, check *api.HostCheck) error
 	for _, line := range (*group.Explanation)(check.Explanation).Text() {
 		if _, err := fmt.Fprintf(out, "  %s\n", line); err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+var checkStepNames = map[string]string{
+	"address": "Address", "port": "Port", "hostKey": "Host key", "login": "Sign-in", "executor": "Executor",
+}
+
+// printCheckSteps shows how far the check came, one line per step. A failed
+// step of a ready host (the executor) is explained here; that of any other
+// host is explained with the host.
+func printCheckSteps(out io.Writer, check *api.HostCheck) error {
+	for _, step := range check.Steps {
+		name, state := checkStepNames[step.Name], step.State
+		if name == "" {
+			name = step.Name
+		}
+		if state == "notChecked" {
+			state = "not checked"
+		}
+		line := fmt.Sprintf("  %-11s  %s", sanitize.Line(state), sanitize.Line(name))
+		if step.State == "failed" {
+			line += " (" + sanitize.Line(step.Reason) + ")"
+		}
+		if step.LastKnownAt != nil {
+			line += ", last known " + shared.Ago(time.Now(), *step.LastKnownAt)
+		} else if step.Name == "executor" && check.Ready {
+			line += ", nothing has run on this host yet"
+		}
+		if _, err := fmt.Fprintln(out, line); err != nil {
+			return err
+		}
+		if !check.Ready || step.State != "failed" {
+			continue
+		}
+		explanation := (*group.Explanation)(step.Explanation)
+		for _, line := range append(explanation.Text(), explanation.CommandLine()) {
+			if line == "" {
+				continue
+			}
+			if _, err := fmt.Fprintf(out, "    %s\n", line); err != nil {
+				return err
+			}
 		}
 	}
 

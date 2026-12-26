@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,9 +27,15 @@ type fakeStore struct {
 	tokens    []resource.EnrollmentToken
 	agents    []resource.Agent
 	revokedBy int
+	page      string
+	next      string
+	err       error
 }
 
-func (s *fakeStore) ListAgents(context.Context) ([]resource.Agent, error) { return s.agents, nil }
+func (s *fakeStore) ListAgents(_ context.Context, cursor string, limit int) ([]resource.Agent, string, error) {
+	s.page = cursor + "/" + strconv.Itoa(limit)
+	return s.agents, s.next, s.err
+}
 
 func (s *fakeStore) CreateEnrollmentToken(_ context.Context, token resource.EnrollmentToken) error {
 	s.mu.Lock()
@@ -37,10 +44,11 @@ func (s *fakeStore) CreateEnrollmentToken(_ context.Context, token resource.Enro
 	return nil
 }
 
-func (s *fakeStore) ListEnrollmentTokens(context.Context) ([]resource.EnrollmentToken, error) {
+func (s *fakeStore) ListEnrollmentTokens(_ context.Context, cursor string, limit int) ([]resource.EnrollmentToken, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]resource.EnrollmentToken(nil), s.tokens...), nil
+	s.page = cursor + "/" + strconv.Itoa(limit)
+	return append([]resource.EnrollmentToken(nil), s.tokens...), s.next, s.err
 }
 
 func (s *fakeStore) RevokeEnrollmentToken(_ context.Context, id string, actorID int, _ time.Time) error {
@@ -86,7 +94,7 @@ func TestListAgentsShapeHasNoKeyMaterial(t *testing.T) {
 	revoked := now.Add(-time.Hour)
 	store := &fakeStore{agents: []resource.Agent{
 		{ID: "agent-1", Hostname: "web-01", AgentVersion: "1.2.3", OS: "linux", Architecture: "amd64", Capabilities: []string{"shell.run"},
-			PublicKey: ed25519.PublicKey("PUBLICKEYBYTES"), LeaseID: "LEASEID-SECRET", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now},
+			PublicKey: ed25519.PublicKey("PUBLICKEYBYTES"), LeaseID: "LEASEID-SECRET", BoundHostID: "host-1", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now},
 		{ID: "agent-2", Hostname: "web-02", LeaseExpiresAt: now.Add(time.Minute), RevokedAt: &revoked},
 	}}
 	got := call(router(store), http.MethodGet, "/api/v1/agents", "")
@@ -107,6 +115,9 @@ func TestListAgentsShapeHasNoKeyMaterial(t *testing.T) {
 		if _, ok := response.Items[0][key]; !ok {
 			t.Errorf("agent lacks %q: %s", key, body)
 		}
+	}
+	if _, bound := response.Items[1]["hostId"]; bound || response.Items[0]["hostId"] != "host-1" {
+		t.Errorf("hostId wrong: %s", body)
 	}
 	if response.Items[0]["connected"] != true || response.Items[1]["connected"] != false || response.Items[1]["revokedAt"] == nil {
 		t.Errorf("connected/revokedAt wrong: %s", body)
@@ -273,5 +284,31 @@ func TestSigningKeyEndpoints(t *testing.T) {
 	RegisterRoutes(off.Group("/api/v1", inject), NewHandler(&fakeStore{}, nil, nil))
 	if got := call(off, http.MethodPost, "/api/v1/agents/signing-keys/next", ""); got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("without a gateway = %d", got.Code)
+	}
+}
+
+func TestAgentsAndEnrollmentTokensAreListedInPages(t *testing.T) {
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/enrollment-tokens"} {
+		store := &fakeStore{next: "more"}
+		got := call(router(store), http.MethodGet, path+"?cursor=c1&limit=2", "")
+		var page struct {
+			NextCursor string `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(got.Body.Bytes(), &page); err != nil || got.Code != http.StatusOK || store.page != "c1/2" || page.NextCursor != "more" {
+			t.Errorf("%s = %d %s (%v), the store got %q", path, got.Code, got.Body, err, store.page)
+		}
+		store.next = ""
+		if got := call(router(store), http.MethodGet, path, ""); store.page != "/0" || strings.Contains(got.Body.String(), "nextCursor") {
+			t.Errorf("%s without a page = %s, the store got %q", path, got.Body, store.page)
+		}
+		for _, query := range []string{"limit=x", "limit=-1", "limit=0"} {
+			if got := call(router(store), http.MethodGet, path+"?"+query, ""); got.Code != http.StatusBadRequest {
+				t.Errorf("%s?%s = %d, want 400", path, query, got.Code)
+			}
+		}
+		store.err = fmt.Errorf("%w: invalid cursor", resource.ErrInvalidResource)
+		if got := call(router(store), http.MethodGet, path+"?cursor=x", ""); got.Code != http.StatusBadRequest {
+			t.Errorf("%s with a wrong cursor = %d, want 400", path, got.Code)
+		}
 	}
 }

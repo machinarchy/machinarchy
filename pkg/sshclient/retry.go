@@ -26,6 +26,9 @@ const (
 	failureDropped
 	// failureTimedOut is a TCP connection that was never answered.
 	failureTimedOut
+	// failureCutShort is a try that the caller's deadline ended before the host
+	// key was accepted. It says nothing about the server.
+	failureCutShort
 )
 
 // dropRetryDelays space the tries after a dropped connection; each is spread
@@ -37,8 +40,10 @@ var dropRetryDelays = []time.Duration{500 * time.Millisecond, time.Second, 2 * t
 // connection slot meanwhile.
 const maxTimeoutRetries = 1
 
-func connectFailure(classified error) failure {
+func connectFailure(ctx context.Context, classified error) failure {
 	switch {
+	case isCutShort(ctx, classified):
+		return failureCutShort
 	case errors.Is(classified, domain.ErrConnectionTimeout):
 		return failureTimedOut
 	case errors.Is(classified, syscall.ECONNRESET):
@@ -47,43 +52,58 @@ func connectFailure(classified error) failure {
 	return failureFinal
 }
 
+// isCutShort reports a timeout that is the caller's deadline. The connection
+// has the same deadline and may notice it just before ctx does.
+func isCutShort(ctx context.Context, err error) bool {
+	deadline, ok := ctx.Deadline()
+	return ok && !time.Now().Before(deadline) &&
+		(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, domain.ErrConnectionTimeout))
+}
+
 // isDrop reports a connection that the other side closed or reset.
 func isDrop(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
+// retries counts the ones made, by the failure that led to them.
+type retries struct{ drops, timeouts int }
+
+// next returns the pause before one more try, or false when there is none.
+func (r *retries) next(failed failure) (time.Duration, bool) {
+	switch {
+	case failed == failureDropped && r.drops < len(dropRetryDelays):
+		r.drops++
+		return spread(dropRetryDelays[r.drops-1]), true
+	case failed == failureTimedOut && r.timeouts < maxTimeoutRetries:
+		r.timeouts++
+		return spread(dropRetryDelays[0]), true
+	}
+	return 0, false
+}
+
 // dialWithRetries calls once until it succeeds or a failure is final. It gives
-// up with the last reason when the pause would not end before ctx does.
+// up with the last reason when the pause would not end before ctx does, or when
+// the deadline of ctx ends the pause or the next try.
 func dialWithRetries(ctx context.Context, addr string, once func() (*ssh.Client, func(), failure, error)) (*ssh.Client, func(), error) {
-	drops, timeouts := 0, 0
+	var made retries
+	var reason error // of the last try that the server, not the deadline, ended
 	for {
 		client, cleanup, failed, err := once()
-		tries := drops + timeouts + 1
+		tries := made.drops + made.timeouts + 1
 		if err == nil {
 			if tries > 1 {
 				slog.Info("SSH connection opened after retries", "address", addr, "tries", tries)
 			}
 			return client, cleanup, nil
 		}
-		if ctx.Err() != nil {
+		if failed == failureCutShort && reason != nil {
+			err, failed = reason, failureFinal
+		} else if ctx.Err() != nil {
 			return nil, nil, err
 		}
-		again := false
-		var delay time.Duration
-		switch failed {
-		case failureDropped:
-			if again = drops < len(dropRetryDelays); again {
-				delay = spread(dropRetryDelays[drops])
-				drops++
-			}
-		case failureTimedOut:
-			if again = timeouts < maxTimeoutRetries; again {
-				delay = spread(dropRetryDelays[0])
-				timeouts++
-			}
-		case failureFinal:
-		}
+		reason = err
+		delay, again := made.next(failed)
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
 			again = false
 		}
@@ -93,13 +113,24 @@ func dialWithRetries(ctx context.Context, addr string, once func() (*ssh.Client,
 			}
 			return nil, nil, err
 		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, nil, ctx.Err()
-		case <-timer.C:
+		if !pause(ctx, delay) {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return nil, nil, ctx.Err()
+			}
+			return nil, nil, reason
 		}
+	}
+}
+
+// pause waits for d and reports whether ctx lasted that long.
+func pause(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 

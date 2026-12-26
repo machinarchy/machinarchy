@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -108,15 +109,26 @@ func OperationCursor(createdAt string, id ID) string {
 
 // ParseOperationCursor reverses OperationCursor.
 func ParseOperationCursor(cursor string) (createdAt string, id ID, err error) {
+	createdAt, id, err = ParseTimeCursor(cursor)
+	if err != nil || id.Validate() != nil {
+		return "", "", fmt.Errorf("%w: invalid cursor", ErrInvalidResource)
+	}
+	return createdAt, id, nil
+}
+
+// ParseTimeCursor is ParseOperationCursor for rows whose ID is not a resource
+// ID, such as agents. It carries its sort key, so a row that was deleted since
+// does not end the list.
+func ParseTimeCursor(cursor string) (at string, id ID, err error) {
 	raw, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return "", "", fmt.Errorf("%w: invalid cursor", ErrInvalidResource)
 	}
-	created, rawID, ok := strings.Cut(string(raw), "\x00")
-	if !ok || created == "" || ID(rawID).Validate() != nil {
+	at, rawID, ok := strings.Cut(string(raw), "\x00")
+	if !ok || at == "" || rawID == "" || !utf8.Valid(raw) || strings.Contains(rawID, "\x00") {
 		return "", "", fmt.Errorf("%w: invalid cursor", ErrInvalidResource)
 	}
-	return created, ID(rawID), nil
+	return at, ID(rawID), nil
 }
 
 // Page is one page of a list response.

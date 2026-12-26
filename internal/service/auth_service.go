@@ -2,9 +2,7 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +10,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
@@ -29,9 +26,9 @@ type authService struct {
 	// throttle counts failed logins (AUDIT S-09); nil disables it.
 	throttle domain.LoginThrottleStore
 	policy   domain.LoginThrottlePolicy
-	// dummyHash is compared against when the account does not exist, so an
-	// unknown user costs the same bcrypt time as a wrong password (S-09).
-	dummyHash []byte
+	// passwords makes an unknown user cost the same bcrypt time as a wrong
+	// password (S-09).
+	passwords *passwordChecker
 	logger    *slog.Logger
 }
 
@@ -55,16 +52,12 @@ func NewAuthService(userStore domain.UserStore, sessions domain.SessionStore, ke
 	if tokenTTL <= 0 {
 		tokenTTL = DefaultSessionTTL
 	}
-	var random [32]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return nil, fmt.Errorf("generate dummy password: %w", err)
-	}
-	dummy, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(random[:])[:40]), bcrypt.DefaultCost)
+	passwords, err := newPasswordChecker(passwordCost)
 	if err != nil {
-		return nil, fmt.Errorf("hash dummy password: %w", err)
+		return nil, err
 	}
 	s := &authService{userStore: userStore, sessions: sessions, keys: keys, tokenTTL: tokenTTL, now: time.Now,
-		dummyHash: dummy, logger: slog.Default()}
+		passwords: passwords, logger: slog.Default()}
 	for _, option := range options {
 		option(s)
 	}
@@ -101,12 +94,12 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 		return nil, err
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(req.Password)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process password hashing: %w", err)
 	}
 
-	user, err := s.userStore.CreateUser(ctx, req.Username, req.Email, string(hash))
+	user, err := s.userStore.CreateUser(ctx, req.Username, req.Email, hash)
 	if err != nil {
 		if errors.Is(err, domain.ErrUserAlreadyExists) {
 			return nil, domain.ErrUserAlreadyExists
@@ -141,17 +134,18 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 	}
 
 	failure := domain.LoginFailure{Account: "name:" + identifier, Network: domain.ClientKey(req.Client.IP)}
-	hash := s.dummyHash
+	hash := ""
 	if user != nil {
 		failure.Account, failure.UserID, failure.WorkspaceID = fmt.Sprintf("user:%d", user.ID), user.ID, user.WorkspaceID
-		hash = []byte(user.PasswordHash)
+		hash = user.PasswordHash
 	}
 	release, err := s.admitLogin(ctx, failure.Account, failure.Network)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || user == nil {
+	ok, renew := s.passwords.matches(hash, req.Password)
+	if !ok || user == nil {
 		count := s.recordFailure(ctx, failure)
 		if user == nil && count == 1 {
 			// Unknown accounts have no workspace audit trail. Log the first
@@ -162,7 +156,23 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 		return nil, domain.ErrInvalidCredentials
 	}
 	s.resetFailures(ctx, failure.Account, failure.Network)
+	if renew {
+		s.renewPasswordHash(ctx, user, req.Password)
+	}
 	return s.startSession(ctx, user, req.Client)
+}
+
+// renewPasswordHash replaces a hash that is cheaper than new ones, now that the
+// password is known. A failure is logged and does not stop the sign-in: the
+// next one tries again.
+func (s *authService) renewPasswordHash(ctx context.Context, user *domain.User, password string) {
+	hash, err := hashPassword(password)
+	if err == nil {
+		err = s.userStore.RenewPasswordHash(ctx, user.ID, user.PasswordHash, hash)
+	}
+	if err != nil {
+		s.logger.Warn("the password hash was not renewed", "user_id", user.ID, "error", err)
+	}
 }
 
 // admitLogin refuses an attempt while the network, or the account over all
@@ -300,15 +310,15 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 		return none, err
 	}
 	defer release()
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
+	if ok, _ := s.passwords.matches(user.PasswordHash, currentPassword); !ok {
 		s.recordFailure(ctx, domain.LoginFailure{Account: account, UserID: user.ID, WorkspaceID: user.WorkspaceID})
 		return none, domain.ErrInvalidCredentials
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hash, err := hashPassword(newPassword)
 	if err != nil {
 		return none, fmt.Errorf("hash new password: %w", err)
 	}
-	return s.sessions.ChangePassword(ctx, principal.UserID, string(hash), revokeTokens, s.now())
+	return s.sessions.ChangePassword(ctx, principal.UserID, hash, revokeTokens, s.now())
 }
 
 // requireSessionPrincipal admits a human login session: API tokens manage

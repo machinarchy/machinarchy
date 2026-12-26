@@ -142,7 +142,8 @@ such a connection again, without `--retry`:
 
 Until the host key is accepted no password, key or command was sent, so a new
 try cannot send a password twice or run a command twice. Tries end with the
-time limit of the run or the check. This also holds for Host checks; a scan for
+time limit of the run or the check; what is shown is then the last reason the
+server gave, not the time limit. This also holds for Host checks; a scan for
 host keys has its own rule, above. The log names the number of tries
 (`SSH connection opened after retries`, `SSH connection failed after retries`).
 If the second line shows often for one server, raise its `MaxStartups` or lower
@@ -326,6 +327,11 @@ lingering.
 **Timeouts and cancel** are enforced twice:
 - on the host, by the executor (TERM, then KILL after 10 s) and systemd's `RuntimeMaxSec`;
 - by the poller, which sends a cancel if a detached command is still running 60 s past its deadline.
+
+A cancel does not hide a result. A command that ended before the cancel reached
+it keeps its state, exit code and output, also while a run with `--retry` waits
+for its next try, which then does not start. The run itself ends `Cancelled`.
+For every other host the command may have run in part.
 
 **Lost.** A target ends `Lost` when its outcome cannot be known. It is never retried:
 

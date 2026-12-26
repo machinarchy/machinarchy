@@ -3,8 +3,6 @@ package ssh
 import (
 	"context"
 	"errors"
-	"fmt"
-	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -173,9 +171,7 @@ func (p *poller) isolatePollPanic(host hostKey, targets []resource.DetachedTarge
 	if recovered == nil {
 		return
 	}
-	p.a.sink.Metrics.Panics.Inc()
-	p.a.sink.Logger.Error("detached poll panicked", "host_id", host.host, "targets", len(targets),
-		"panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+	p.a.sink.Panic("detached poll panicked", recovered, "host_id", host.host, "targets", len(targets))
 	now := time.Now()
 	for _, target := range targets {
 		p.schedule(target, now, false)

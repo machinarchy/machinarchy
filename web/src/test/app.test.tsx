@@ -158,7 +158,7 @@ const revision = {
 };
 
 // serveTemplates serves one template and keeps what is posted as a run.
-function serveTemplates(role: string) {
+function serveTemplates(role: string, param: object = {}) {
   const reads: string[] = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     reads.push(path);
@@ -173,7 +173,10 @@ function serveTemplates(role: string) {
       ...replies,
       "/api/v1/me": { id: 3, username: "sam", role },
       [TEMPLATES]: { items: [template] },
-      "/api/v1/managed/run-templates/t1/revisions/3": revision,
+      "/api/v1/managed/run-templates/t1/revisions/3": {
+        ...revision,
+        spec: { ...revision.spec, args: [revision.spec.args[0], { param: { ...revision.spec.args[1].param, ...param } }] },
+      },
     };
     return new Response(JSON.stringify(all[path] ?? {}), { status: path in all ? 200 : 404 });
   });
@@ -199,6 +202,28 @@ test("a template runs its shown revision on its default hosts", async () => {
     targets: { selector: "role=web" },
     expectTargetsHash: "h1",
   });
+});
+
+test("a parameter with allowed values is a list to pick from", async () => {
+  serveTemplates("operator", { allowed: ["nginx", "sshd"] });
+  const drawer = await openDrawer();
+  const list = await drawer.findByRole("combobox", { name: "Service" });
+  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "nginx", "sshd"]);
+  await drawer.findByText("web-14", { selector: "p" });
+  // Nothing is chosen for the person.
+  expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
+  await userEvent.selectOptions(list, "sshd");
+  await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
+  await drawer.findByRole("alert");
+  expect(posted).toMatchObject({ template: { values: { unit: "sshd" } } });
+});
+
+test("a list starts at the parameter's default", async () => {
+  serveTemplates("operator", { allowed: ["nginx", "sshd"], default: "sshd" });
+  const drawer = await openDrawer();
+  const list = await drawer.findByRole("combobox", { name: "Service" });
+  expect(list).toHaveValue("sshd");
+  expect(within(list).getAllByRole("option")).toHaveLength(2);
 });
 
 test("templates are cards and the chosen one is pressed", async () => {

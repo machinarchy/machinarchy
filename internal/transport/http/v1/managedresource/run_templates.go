@@ -9,10 +9,15 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 )
 
 type runTemplateRequest struct {
 	Name string                   `json:"name"`
+	Spec resource.RunTemplateSpec `json:"spec"`
+}
+
+type runTemplateCheckRequest struct {
 	Spec resource.RunTemplateSpec `json:"spec"`
 }
 
@@ -64,6 +69,29 @@ func (h *Handler) CreateRunTemplate(c echo.Context) error {
 	var request runTemplateRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.RunTemplate, error) {
 		return h.runTemplates.CreateRunTemplate(ctx, p, request.Name, request.Spec)
+	})
+}
+
+// @Summary Check a run template
+// @Description Checks a spec as creating a template does and answers with the same refusals. Nothing is stored or run, and the execution setting and allow list are not looked at. Needs runs:execute, as create does.
+// @Tags Managed
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body runTemplateCheckRequest true "Request"
+// @Success 200 {object} service.RunTemplateCheck
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/run-templates/validate [post]
+func (h *Handler) ValidateRunTemplate(c echo.Context) error {
+	var request runTemplateCheckRequest
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.RunTemplateCheck, error) {
+		return h.runTemplates.ValidateRunTemplate(ctx, p, request.Spec)
 	})
 }
 

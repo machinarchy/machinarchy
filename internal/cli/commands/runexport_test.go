@@ -12,7 +12,7 @@ import (
 )
 
 func exportFixture() (*runFake, string) {
-	fake := newRunFake(fleet("web", 2, 1)...)
+	fake := newRunFake(fleet("web", 2, 3)...)
 	id := runID("9a8b7c6d", 1)
 	fake.put(operation(id, "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", "")))
 

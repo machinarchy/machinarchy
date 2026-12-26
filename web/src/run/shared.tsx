@@ -40,7 +40,8 @@ export function useSubmitRun(options: Pick<UseMutationOptions<Operation, Error, 
 }
 
 // No answer at all, or one that does not say whether the run was created.
-const answerLost = (error: Error) => !(error instanceof ApiError) || [500, 502, 504].includes(error.status);
+const answerLost = (error: Error) =>
+  !(error instanceof ApiError) || [500, 502, 504].includes(error.status) || error.code === "database_unavailable";
 
 // quote shows one argument as a POSIX shell would need it typed, for the CLI
 // line only. The server receives the arguments as they are.

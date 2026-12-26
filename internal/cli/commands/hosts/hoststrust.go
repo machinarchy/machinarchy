@@ -82,6 +82,7 @@ func newHostsTrustCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().BoolVar(&replace, "replace", false, "Replace the key the host trusts with the key it presents now")
 	command.Flags().BoolVar(&allPending, "all-pending", false, "Go through every host waiting for key approval (needs a terminal)")
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Narrow --all-pending to hosts with these tags, for example tier=web")
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
 	command.Flags().StringArrayVar(&fingerprints, "fingerprint", nil, "The fingerprint you checked on the machine (repeatable)")
 
 	return command

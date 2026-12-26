@@ -111,7 +111,7 @@ func TestRunRetryFailedOnAnOlderServer(t *testing.T) {
 
 // Nothing failed with a known outcome: it says so and what would add hosts.
 func TestRunRetryFailedHasNothingToRetry(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	id := runID("5d3e0f21", 1)
 	fake.put(operation(id, "PartiallySucceeded",
 		target("web-01", "Succeeded", exit(0), "ok\n", ""), target("web-02", "Lost", nil, "", "outcome_unknown"), target("web-03", "Succeeded", exit(0), "ok\n", "")))
@@ -121,12 +121,12 @@ func TestRunRetryFailedHasNothingToRetry(t *testing.T) {
 	}
 
 	// A run that has not finished cannot be retried; a reader cannot see the command.
-	live := newRunFake(fleet("web", 3, 1)...)
+	live := newRunFake(fleet("web", 3, 3)...)
 	live.put(operation(runID("6e4f1a32", 1), "Running", running(live.hosts)[0].Status.Targets...))
 	if got := runCLI(t, live, runCfg{}, "run", "r-6e4f1a32", "--retry-failed", "--yes"); got.code != clierr.ExitConflict || live.submitCount() != 0 {
 		t.Fatalf("retry of a running run = %+v", got)
 	}
-	hidden := newRunFake(fleet("web", 3, 1)...)
+	hidden := newRunFake(fleet("web", 3, 3)...)
 	op := operation(runID("7f5a2b43", 1), "Failed", target("web-01", "Failed", exit(1), "", ""))
 	op.Spec = api.OperationSpec{}
 	hidden.put(op)
@@ -181,7 +181,7 @@ func cancelling(current api.Operation) []api.Operation {
 // O-12: cancel asks, follows to the final state, never says "stopped" before
 // the controller does, and flags hosts that were unreachable while cancelling.
 func TestRunCancel(t *testing.T) {
-	fake := newRunFake(fleet("web", 4, 1)...)
+	fake := newRunFake(fleet("web", 4, 3)...)
 	id := runID("8a6b3c54", 1)
 	live := running(fake.hosts)
 	live[0].ID = id
@@ -214,7 +214,7 @@ func TestRunCancel(t *testing.T) {
 	}
 
 	// Nobody succeeded: exit 9.
-	none := newRunFake(fleet("web", 2, 1)...)
+	none := newRunFake(fleet("web", 2, 3)...)
 	none.scripts[id] = running(none.hosts)
 	none.scripts[id][0].ID = id
 	none.put(none.scripts[id][0])
@@ -233,7 +233,7 @@ func TestRunCancel(t *testing.T) {
 
 // O-13: --no-wait returns right after the request.
 func TestRunCancelNoWait(t *testing.T) {
-	fake := newRunFake(fleet("web", 4, 1)...)
+	fake := newRunFake(fleet("web", 4, 3)...)
 	id := runID("8a6b3c54", 1)
 	live := running(fake.hosts)
 	live[0].ID = id
@@ -247,7 +247,7 @@ func TestRunCancelNoWait(t *testing.T) {
 	}
 
 	// Declined: nothing is sent. Finished runs cannot be cancelled.
-	fake2 := newRunFake(fleet("web", 4, 1)...)
+	fake2 := newRunFake(fleet("web", 4, 3)...)
 	fake2.scripts[id] = live
 	fake2.put(live[0])
 	if got := runCLI(t, fake2, runCfg{terminal: true, stdin: "n\n"}, "run", "r-8a6b3c54", "--cancel"); got.code != clierr.ExitFailure || len(fake2.cancels) != 0 {
@@ -282,7 +282,7 @@ func TestRunCancelInAProtectedEnv(t *testing.T) {
 // Ctrl+C while a cancel is being followed only stops watching.
 func TestRunCancelCtrlC(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	fake := newRunFake(fleet("web", 4, 1)...)
+	fake := newRunFake(fleet("web", 4, 3)...)
 	id := runID("8a6b3c54", 1)
 	live := running(fake.hosts)
 	live[0].ID = id
@@ -304,7 +304,7 @@ func TestRunCancelCtrlC(t *testing.T) {
 
 // O-31, N-08: listing runs; a reader sees the result but not the command.
 func TestRunList(t *testing.T) {
-	fake := newRunFake(fleet("web", 3, 1)...)
+	fake := newRunFake(fleet("web", 3, 3)...)
 	fake.put(operation(runID("4b2d9e10", 1), "Succeeded", target("web-01", "Succeeded", exit(0), "", ""), target("web-02", "Succeeded", exit(0), "", "")))
 	fake.put(operation(runID("8d1a0b7c", 2), "PartiallySucceeded", target("web-01", "Succeeded", exit(0), "", ""), target("web-02", "Failed", exit(1), "", "")))
 
@@ -342,7 +342,7 @@ func TestRunList(t *testing.T) {
 	}
 
 	// The reader cannot see the command.
-	hidden := newRunFake(fleet("web", 1, 1)...)
+	hidden := newRunFake(fleet("web", 1, 3)...)
 	op := operation(runID("4b2d9e10", 1), "Succeeded", target("web-01", "Succeeded", exit(0), "", ""))
 	op.Spec = api.OperationSpec{}
 	hidden.put(op)
@@ -357,7 +357,7 @@ func TestRunList(t *testing.T) {
 
 // Run IDs: any unique prefix of at least 6 characters, written r-PREFIX or not.
 func TestRunIDResolution(t *testing.T) {
-	fake := newRunFake(fleet("web", 1, 1)...)
+	fake := newRunFake(fleet("web", 1, 3)...)
 	fake.put(operation(runID("4b2d9e10", 1), "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", "")))
 	fake.put(operation(runID("4b2dffff", 2), "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", "")))
 	fake.put(operation(runID("9c0a1b2d", 3), "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", "")))
@@ -390,7 +390,7 @@ func TestRunIDResolution(t *testing.T) {
 
 // run ID: the grouped result of one run, with --groups, --no-groups and drift.
 func TestRunShowResult(t *testing.T) {
-	fake := newRunFake(fleet("web", 14, 1)...)
+	fake := newRunFake(fleet("web", 14, 3)...)
 	id := runID("4b2d9e10", 1)
 	var targets []api.OperationTarget
 	for i := 1; i <= 14; i++ {
@@ -435,7 +435,7 @@ func TestRunShowResult(t *testing.T) {
 		t.Fatalf("json = %q (%v)", got.stdout, err)
 	}
 	// A run that is still going has no result code yet.
-	live := newRunFake(fleet("web", 2, 1)...)
+	live := newRunFake(fleet("web", 2, 3)...)
 	op := running(live.hosts)[0]
 	op.ID = runID("5c3e0f21", 1)
 	live.put(op)
@@ -548,7 +548,7 @@ func TestRunHostOutput(t *testing.T) {
 
 // O-29, O-30: the capability form sends the name and the values as typed.
 func TestRunCapability(t *testing.T) {
-	fake := newRunFake(fleet("db", 2, 1)...)
+	fake := newRunFake(fleet("db", 2, 3)...)
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--do", "service.status", "service=nginx")
 	if got.code != 0 || len(fake.submits) != 1 {
 		t.Fatalf("capability = %+v", got)
@@ -562,12 +562,12 @@ func TestRunCapability(t *testing.T) {
 		t.Errorf("preview:\n%s", got.stderr)
 	}
 
-	fake = newRunFake(fleet("db", 2, 1)...)
+	fake = newRunFake(fleet("db", 2, 3)...)
 	runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--do", "service.control", "--input-json", `{"service":"nginx.service","action":"restart","force":true}`, "--timeout", "30s")
 	if c := fake.submits[0].Task; string(c.Input) != `{"service":"nginx.service","action":"restart","force":true}` || c.TimeoutSeconds != 30 {
 		t.Fatalf("input-json = %+v", c)
 	}
-	fake = newRunFake(fleet("db", 2, 1)...)
+	fake = newRunFake(fleet("db", 2, 3)...)
 	runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--do", "runtime.info")
 	if c := fake.submits[0].Task; c.Input != nil {
 		t.Fatalf("no inputs must send none: %s", c.Input)
@@ -585,7 +585,7 @@ func TestRunCapability(t *testing.T) {
 		{"--input-json", `{"a":1}`},                                  // needs --do
 		{"service=nginx"},                                            // inputs without --do
 	} {
-		fake := newRunFake(fleet("db", 2, 1)...)
+		fake := newRunFake(fleet("db", 2, 3)...)
 		if got := runCLI(t, fake, runCfg{}, append([]string{"run", "--on", "db-01", "--yes"}, args...)...); got.code != clierr.ExitUsage || fake.submitCount() != 0 {
 			t.Errorf("%v = %+v, want a usage error and no submit", args, got)
 		}
@@ -595,7 +595,7 @@ func TestRunCapability(t *testing.T) {
 // O-28: a program on an agent-only host is refused by the controller; the CLI
 // shows the reason with the capability form as the way forward.
 func TestRunProgramOnAnAgentHost(t *testing.T) {
-	fake := newRunFake(fleet("db", 1, 1)...)
+	fake := newRunFake(fleet("db", 1, 3)...)
 	fake.submitErr = &api.Error{Status: 400, Message: "host db-01 is reached through an agent; it runs capabilities, not programs"}
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--", "uptime")
 	if got.code != clierr.ExitUsage || !strings.Contains(got.stderr, "--do runtime.info") || strings.Contains(got.stderr, "{") {
@@ -605,7 +605,7 @@ func TestRunProgramOnAnAgentHost(t *testing.T) {
 
 // O-19: an answer that is not a run is named, not half-shown.
 func TestRunMalformedAnswer(t *testing.T) {
-	fake := newRunFake(fleet("web", 1, 1)...)
+	fake := newRunFake(fleet("web", 1, 3)...)
 	id := runID("4b2d9e10", 1)
 	fake.scripts[id] = []api.Operation{{}} // no ID, no state
 	fake.put(operation(id, "Succeeded"))
@@ -617,7 +617,7 @@ func TestRunMalformedAnswer(t *testing.T) {
 
 // The old forms are gone: they are unknown commands or flags, with no alias.
 func TestRunOldFormsAreGone(t *testing.T) {
-	fake := newRunFake(fleet("web", 1, 1)...)
+	fake := newRunFake(fleet("web", 1, 3)...)
 	for _, args := range [][]string{
 		{"run", "-l", "tier=web", "--", "uptime"}, {"run", "--host", "web-01", "--wait", "--", "uptime"}, {"run", "--all", "--", "uptime"},
 		{"run", "--capability", "runtime.info"}, {"run", "--exclude", "web-01"},

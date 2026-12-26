@@ -163,6 +163,6 @@ security: gosec vuln ## Run gosec and govulncheck
 ##@ Verification
 verify: fmt-check tidy-check vet lint test ## Standard local check before pushing
 
-verify-full: fmt-check tidy-check vet lint test-race test-postgres security shellcheck test-hooks ## Everything, incl. race, PostgreSQL and security
+verify-full: fmt-check tidy-check vet lint test-race test-postgres security shellcheck test-hooks test-alerts ## Everything, incl. race, PostgreSQL and security
 
 ci: verify security ## What CI runs: verify plus security

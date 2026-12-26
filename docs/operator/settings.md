@@ -32,9 +32,9 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. When set (also as `--log-level` or in the bootstrap file), the process logs at this level whatever the runtime configuration's `logging.level` says. Unset: `logging.level` applies and can be changed without a restart. It also seeds `logging.level` of a new database. The `log level` line at start shows the level and its source. |
 | `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies (one exception: [a server for this computer only](#a-server-for-this-computer-only)), explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to a configured broker. |
 | `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
-| `MACHINARCHY_METRICS_LISTEN_ADDR` | Serve `/metrics` only on this address (for example `:9090`), not on the API port. Recommended in production; scrape this port from inside the cluster only. |
+| `MACHINARCHY_METRICS_LISTEN_ADDR` | Where the API and the monolith serve `/metrics`, which needs no sign-in: an address with its own port (for example `:9090`; reach it from inside the cluster only), or `api` for the API port, where everybody who reaches the API can read it. Not set: the API port in development; in production `/metrics` is not served and the start logs a warning. The Control Manager serves `/metrics` on that address too, and only there; not set, or with `api`, it serves it on its own `MACHINARCHY_LISTEN_ADDR`, in production too, next to the health checks. Processes on one machine need a different address each. |
 | `MACHINARCHY_API_DOCS_ENABLED` | Serve `/openapi.json` and the `/scalar` reference. Default `true` in development, `false` in production. |
-| `MACHINARCHY_PPROF_ENABLED` | Serve `/debug/pprof/` on the metrics listener only. Default `false`; requires `MACHINARCHY_METRICS_LISTEN_ADDR`. See [profiling](observability.md#profiling). |
+| `MACHINARCHY_PPROF_ENABLED` | Serve `/debug/pprof/` on the metrics listener only. Default `false`; requires an address in `MACHINARCHY_METRICS_LISTEN_ADDR` (not `api`). The Control Manager does the same. See [profiling](observability.md#profiling). |
 | `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins (`https://console.example.com`). Required in production; in development the console dev server (`http://localhost:5173`, `http://127.0.0.1:5173`). The earlier name `CORS_ALLOWED_ORIGINS` still works. |
 | `MACHINARCHY_TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` is believed: IPs or CIDRs. Empty (default): the TCP peer is the client. See [behind a reverse proxy](#behind-a-reverse-proxy). |
 | `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst on `/api`, per signed-in user or API token and otherwise per client network, defaults `20` and `30`. See [rate limits](#rate-limits). |
@@ -47,6 +47,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_DATABASE_URL` / `_FILE` | PostgreSQL connection URL. |
 | `MACHINARCHY_DATABASE_MAX_OPEN_CONNS` | Most database connections of one server, default `20` for PostgreSQL. PostgreSQL needs at least 2 and the server does not start with 1; SQLite always uses 1. |
 | `MACHINARCHY_DATABASE_CONNECT_TIMEOUT` | Longest wait for a new database connection, default `5s`; on PostgreSQL for each address, at the start and later. A `connect_timeout` in the PostgreSQL URL is used instead for connections opened later. |
+| `MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME` | A PostgreSQL connection that nobody used for this long is closed. Default `5m`; `0s` keeps up to `MACHINARCHY_DATABASE_MAX_IDLE_CONNS` of them open. SQLite: off. |
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
@@ -210,7 +211,11 @@ account's owner does not:
   signing in, window after window, for as long as they keep guessing. Someone
   behind the owner's own network address shares the owner's counts.
 - **Unknown accounts** count exactly like real ones, and cost the same bcrypt
-  time, so neither the timing nor the throttle reveals which usernames exist.
+  time, as do locked accounts and those with an older hash, so neither the
+  timing nor the throttle reveals which usernames exist.
+- **Password hashes** use bcrypt with cost 12. One sign-in, right or wrong,
+  takes about 0.2 s of one CPU, and 0.5 s on half a CPU. An account from before
+  cost 12 gets a new hash at its next sign-in, which takes that time once more.
 - A wrong current password on `POST /api/v1/me/password` counts as a failed
   login. These attempts have their own delay, which failed logins from any
   network do not set; the account limit holds for them too.
@@ -245,7 +250,8 @@ token past its signed expiry or signed with a dropped key,
 line per reason and client network per 15 minutes. Both tables are per process
 and bounded to 4096 entries; once the log table is full, new networks are only
 counted. Requests with no token at all are not recorded. A removed member's API
-tokens are deleted, so they report `api_token_unknown`.
+tokens are deleted, so they report `api_token_unknown`, and so does an API token
+that expired or was revoked more than 90 days ago: the hourly clean-up deletes it.
 
 **Cross-origin requests.** A `POST`, `PUT`, `PATCH` or `DELETE` under
 `/api/v1` that is authenticated by the session cookie must come from the API's
@@ -325,7 +331,9 @@ Publishing a revision that changes one of them succeeds: the revision is stored,
 |---|---|
 | HTTP read header / read / write / idle | 5s / 15s / request timeout + 5s / 60s |
 | API request context (database and gateway calls) | `MACHINARCHY_HTTP_REQUEST_TIMEOUT`, default 25s |
-| One database statement | Request timeout − 5s (at least half of it): 20s by default. PostgreSQL `statement_timeout` on every connection; the SQLite busy timeout. Migrations are exempt and bounded by `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT` |
+| One database statement | Request timeout − 5s (at least half of it): 20s by default. PostgreSQL `statement_timeout` on every connection; the SQLite busy timeout. Migrations are exempt and bounded by `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`; the clean-up jobs have 90s per statement instead |
+| One wait for a database lock (PostgreSQL) | Half the statement limit: 10s by default (`lock_timeout`). A request then answers 504 `timeout`. A `lock_timeout` in the database URL is used instead. Migrations have 10s of their own and wait for another server's migrations as long as `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT` allows |
+| A database transaction in which nothing happens (PostgreSQL) | 1 min, then the database ends it and closes the connection (`idle_in_transaction_session_timeout`, also taken from the URL when it is there) |
 | Agent capability call | `timeoutSeconds` of the Operation (default 60s, max 3600s); no result by command lifetime + timeout + 2 min makes the target `Lost` |
 | Per-host command | `timeoutSeconds` of the Operation: max 900s attached, 86400s detached |
 | Reconcile | runtime configuration `reconciliation.timeoutSeconds` |

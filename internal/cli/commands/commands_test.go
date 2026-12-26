@@ -373,10 +373,10 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"schedules":      {"create", "delete", "disable", "enable", "run", "show", "update"},
 		"explain":        {"host", "item"},
 		"trace":          {"plan", "run"},
-		"configs":        {"create", "delete", "publish", "revisions", "show"},
+		"configs":        {"create", "delete", "diff", "publish", "revisions", "show", "validate"},
 		"compliance":     {"packs", "report"},
 		"policies":       {"create", "delete", "publish", "revisions", "show", "test"},
-		"templates":      {"create", "delete", "publish", "show"},
+		"templates":      {"create", "delete", "diff", "publish", "show", "validate"},
 		"workflows":      {"abort", "approve", "create", "pause", "publish", "reject", "resume", "runs", "show", "start", "status", "versions"},
 		"assignments":    {"allow-list", "apply", "approve", "create", "decisions", "delete", "drift", "pause", "plan", "plans", "promote", "resume", "rollback", "rollout", "show", "update"},
 		"run":            nil,
@@ -391,6 +391,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"runtime-config": {"allow", "get", "history", "publish", "rollback", "status", "validate"},
 		"secret":         {"create", "delete", "list", "retire-version", "rewrap", "rotate", "versions"},
 		"version":        nil,
+		"completion":     {"bash", "fish", "install", "powershell", "zsh"},
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
 		"server":         {"init"},
@@ -545,6 +546,10 @@ func TestVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		short := execute(t, nil, "", "--config", broken, "--version")
+		if first, _, _ := strings.Cut(execute(t, nil, "", "version").stdout, "\n"); short.code != 0 || short.stdout != first+"\n" || short.stderr != "" {
+			t.Fatalf("--version = %+v, want the first line %q", short, first)
+		}
 		got := execute(t, nil, "", "--config", broken, "version")
 		if got.code != 0 {
 			t.Fatalf("version failed on a damaged config: %+v", got)
@@ -552,6 +557,9 @@ func TestVersion(t *testing.T) {
 	})
 
 	t.Run("rejects arguments and bad formats", func(t *testing.T) {
+		if got := execute(t, nil, "", "hosts", "--version"); got.code != clierr.ExitUsage {
+			t.Fatalf("--version belongs to the root only: %+v", got)
+		}
 		if got := execute(t, nil, "", "version", "extra"); got.code != clierr.ExitUsage {
 			t.Errorf("extra argument: exit code = %d", got.code)
 		}

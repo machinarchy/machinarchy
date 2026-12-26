@@ -294,6 +294,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Oldest first, a page at a time, revoked agents too.",
                 "produces": [
                     "application/json"
                 ],
@@ -301,11 +302,31 @@
                     "Agents"
                 ],
                 "summary": "List enrolled agents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/agents.agentList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -390,7 +411,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner only. Secrets are never returned.",
+                "description": "Owner only. Newest first, a page at a time. Secrets are never returned. A token is deleted 90 days after it expired.",
                 "produces": [
                     "application/json"
                 ],
@@ -398,11 +419,31 @@
                     "Agents"
                 ],
                 "summary": "List agent enrolment tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/agents.tokenList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -517,6 +558,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Owner only. Needs the ID, not the secret, so it also ends a token whose secret was lost.",
                 "tags": [
                     "Agents"
                 ],
@@ -5081,6 +5123,87 @@
                 }
             }
         },
+        "/api/v1/managed/configurations/validate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Check a configuration document",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configurationCheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigurationCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/configurations/{id}": {
             "get": {
                 "security": [
@@ -6703,7 +6826,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,\nauthentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;\na changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).",
+                "description": "Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,\nauthentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;\na changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).\nFor an SSH Host, steps says how far it came and stops at the first failure. The executor step is the last known\nstate (lastKnownAt), because looking would need a command.",
                 "produces": [
                     "application/json"
                 ],
@@ -8269,6 +8392,87 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/run-templates/validate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks a spec as creating a template does and answers with the same refusals. Nothing is stored or run, and the execution setting and allow list are not looked at. Needs runs:execute, as create does.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Check a run template",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.runTemplateCheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.RunTemplateCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -12614,7 +12818,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Returns metadata for tokens created by the current user; plaintext secrets are never returned.",
+                "description": "Requires a human workspace owner session. Returns metadata for tokens created by the current user, newest first; plaintext secrets are never returned. When there are more, the header X-Next-Cursor holds the cursor of the next page. A token is deleted 90 days after it expired or was revoked.",
                 "produces": [
                     "application/json"
                 ],
@@ -12622,6 +12826,20 @@
                     "API tokens"
                 ],
                 "summary": "List API tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "X-Next-Cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12630,6 +12848,18 @@
                             "items": {
                                 "$ref": "#/definitions/domain.APIToken"
                             }
+                        },
+                        "headers": {
+                            "X-Next-Cursor": {
+                                "type": "string",
+                                "description": "Cursor of the next page; absent on the last"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
                         }
                     },
                     "401": {
@@ -12966,6 +13196,9 @@
                     "items": {
                         "$ref": "#/definitions/agents.agentView"
                     }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },
@@ -12991,6 +13224,10 @@
                 "connected": {
                     "description": "Connected is true while the agent holds an unexpired, unrevoked lease.",
                     "type": "boolean"
+                },
+                "hostId": {
+                    "description": "HostID is the managed host the agent is bound to.",
+                    "type": "string"
                 },
                 "hostname": {
                     "type": "string"
@@ -13134,6 +13371,9 @@
                     "items": {
                         "$ref": "#/definitions/agents.tokenView"
                     }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },
@@ -14068,6 +14308,14 @@
                 }
             }
         },
+        "managedresource.configurationCheckRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.configurationRequest": {
             "type": "object",
             "properties": {
@@ -14359,6 +14607,14 @@
                 },
                 "to": {
                     "$ref": "#/definitions/service.HostRelationshipEndSpec"
+                }
+            }
+        },
+        "managedresource.runTemplateCheckRequest": {
+            "type": "object",
+            "properties": {
+                "spec": {
+                    "$ref": "#/definitions/resource.RunTemplateSpec"
                 }
             }
         },
@@ -14892,6 +15148,63 @@
                     "type": "integer"
                 }
             }
+        },
+        "resource.CheckStep": {
+            "type": "object",
+            "properties": {
+                "explanation": {
+                    "description": "Explanation says what the reason of a failed step means.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
+                "lastKnownAt": {
+                    "description": "LastKnownAt is set when the check did not look now and shows what was\nseen then: always for the executor, whose test would need a command, and\nfor a Host that waits for approval and whose keys were read shortly before.",
+                    "type": "string"
+                },
+                "name": {
+                    "$ref": "#/definitions/resource.CheckStepName"
+                },
+                "reason": {
+                    "description": "Reason is a Host condition reason: why the step failed, or for the\nexecutor what is known.",
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.CheckStepState"
+                }
+            }
+        },
+        "resource.CheckStepName": {
+            "type": "string",
+            "enum": [
+                "address",
+                "port",
+                "hostKey",
+                "login",
+                "executor"
+            ],
+            "x-enum-varnames": [
+                "CheckStepAddress",
+                "CheckStepPort",
+                "CheckStepHostKey",
+                "CheckStepLogin",
+                "CheckStepExecutor"
+            ]
+        },
+        "resource.CheckStepState": {
+            "type": "string",
+            "enum": [
+                "ok",
+                "failed",
+                "notChecked"
+            ],
+            "x-enum-varnames": [
+                "CheckStepOK",
+                "CheckStepFailed",
+                "CheckStepNotChecked"
+            ]
         },
         "resource.ComplianceCheck": {
             "type": "object",
@@ -15775,6 +16088,7 @@
                 "connection_refused",
                 "connection_failed",
                 "connection_timed_out",
+                "host_name_not_resolved",
                 "remote_execution_failed",
                 "executor_unavailable",
                 "executor_checksum_mismatch",
@@ -15842,6 +16156,7 @@
                 "ErrorClassConnectionRefused",
                 "ErrorClassConnectionFailed",
                 "ErrorClassConnectionTimedOut",
+                "ErrorClassHostNameNotResolved",
                 "ErrorClassRemoteExecutionFailed",
                 "ErrorClassExecutorUnavailable",
                 "ErrorClassExecutorChecksumMismatch",
@@ -17018,6 +17333,13 @@
         "resource.RunTemplateParam": {
             "type": "object",
             "properties": {
+                "allowed": {
+                    "description": "Allowed lists the only values a run may give, compared exactly. Without\nit any value of the type is taken. It limits this template, not a person:\nwhoever may run programs can run the same command without the template.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "default": {
                     "type": "string"
                 },
@@ -19214,6 +19536,22 @@
                 }
             }
         },
+        "service.ConfigurationCheck": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "integer"
+                },
+                "secretReferences": {
+                    "description": "SecretReferences counts the items whose content is a secret.",
+                    "type": "integer"
+                },
+                "sha256": {
+                    "description": "SHA256 is the digest its revision would have.",
+                    "type": "string"
+                }
+            }
+        },
         "service.ExplainApply": {
             "type": "object",
             "properties": {
@@ -19449,6 +19787,13 @@
                 },
                 "reason": {
                     "type": "string"
+                },
+                "steps": {
+                    "description": "Steps says how far the check of an SSH Host came: address, port, hostKey,\nlogin and executor, in this order. The check stops at the first one that\nfailed. An agent Host has none, nor one whose access entry cannot be used.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.CheckStep"
+                    }
                 }
             }
         },
@@ -19548,6 +19893,18 @@
                 },
                 "service": {
                     "type": "string"
+                }
+            }
+        },
+        "service.RunTemplateCheck": {
+            "type": "object",
+            "properties": {
+                "parameters": {
+                    "description": "Parameters are the names a run may give a value for, in argument order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

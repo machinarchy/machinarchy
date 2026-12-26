@@ -77,13 +77,17 @@ test("the same key goes with a run until it is answered, and a changed run gets 
   await press();
   answer = () => json(429, { error: "too many requests" });
   await press();
+  // The database went away, maybe after the run was stored.
+  answer = () => json(503, { error: "no database", code: "database_unavailable" });
+  await press();
+  expect(await dialog.findByRole("alert")).toHaveTextContent(/will not run twice/);
   expect(keys[0]).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
-  expect(keys).toEqual([keys[0], keys[0], keys[0]]);
+  expect(keys).toEqual([keys[0], keys[0], keys[0], keys[0]]);
 
   await userEvent.type(dialog.getByRole("textbox", { name: /^Program/ }), " -p");
   await press();
-  expect(keys[3]).toBeTruthy();
-  expect(keys[3]).not.toBe(keys[0]);
+  expect(keys[4]).toBeTruthy();
+  expect(keys[4]).not.toBe(keys[0]);
 });
 
 test("the same command run once more on purpose is a new run", async () => {

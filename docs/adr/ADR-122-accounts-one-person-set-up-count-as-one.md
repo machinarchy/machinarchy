@@ -28,7 +28,7 @@
 
 ### 1. One rule for all four places
 
-A **grant** is written when an account is added or invited when its workspace role is raised, and when an owner gives out a new activation link for an account that is not activated yet. It holds the account, who did it and when. An invited account gets it when the invitation is accepted, not when it is sent.
+A **grant** is written when an account is added or invited, when its workspace role is raised, and when an owner gives out a new activation link for an account that is not activated yet. It holds the account, who did it and when. An invited account gets it when the invitation is accepted, not when it is sent.
 
 For each of the two accounts, follow the grants of the last 7 days back: who added or raised it, who added or raised that person, and so on. If both trails, each starting with the account itself, share an account, the two count as one person and the approval is refused. This refuses all four rows of the table.
 

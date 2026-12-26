@@ -145,7 +145,7 @@ func printComplianceReport(command *cobra.Command, printer *output.Printer, repo
 			for _, item := range check.Items {
 				observed := "-"
 				if item.ObservedAt != nil {
-					observed = shared.ScheduleTime(*item.ObservedAt)
+					observed = shared.LocalTime(*item.ObservedAt)
 				}
 				status := sanitize.Line(item.Status)
 				if item.Reason != "" {

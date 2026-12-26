@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { api, ApiError, type Operation } from "../api";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -14,13 +14,74 @@ import { NotRetried, RetryFailed } from "../run/RetryFailed";
 import { RunResults } from "../run/RunResults";
 import type { StartCommand } from "../run/command";
 import { CommandPreview, useCanRun } from "../run/shared";
-import { hostCounts, runActive, runCancellable, runFailed, runLook, shortRun, taskName } from "../run/states";
+import { hostCounts, runActive, runCancellable, runFailed, runLook, runTitle as listedTitle, shortRun, shortRunPrefix, taskName } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
 import { Took } from "../components/Took";
 
 export function RunPage() {
   const { id = "" } = useParams();
+  const prefix = shortRunPrefix(id);
+  return prefix === undefined ? <WholeRun id={id} /> : <ShortRun key={prefix} prefix={prefix} />;
+}
+
+/** The fewest characters of an ID that are looked up, as in the CLI. */
+const PREFIX_MIN = 6;
+
+/**
+ * Finds the run a short ID means among the newest runs, as the CLI does. The
+ * list holds only what this person may see, so a run out of sight reads like one
+ * that does not exist.
+ */
+function ShortRun({ prefix }: { prefix: string }) {
+  const whole = prefix.length === 36;
+  const short = `r-${prefix}`;
+  const query = useQuery({
+    queryKey: ["run-prefix", prefix],
+    queryFn: async () => (await api.newestRuns()).filter((run) => run.id.toLowerCase().startsWith(prefix)),
+    enabled: !whole && prefix.length >= PREFIX_MIN,
+  });
+  const found = query.data ?? [];
+  if (whole) return <Navigate to={`/runs/${prefix}`} replace />;
+  if (found.length === 1) return <Navigate to={`/runs/${found[0].id}`} replace />;
+
+  return (
+    <div className="page">
+      <nav aria-label="Breadcrumb" className="crumbs small muted">
+        <Link to="/runs">Runs</Link> / <span className="mono">{short}</span>
+      </nav>
+      <h1 className="title mono">{short}</h1>
+      {query.isLoading ? (
+        <Spinner size="sm" label="Looking up the run…" />
+      ) : query.error ? (
+        <Failure title="Couldn't look up this run" error={query.error} onRetry={() => void query.refetch()} />
+      ) : found.length === 0 ? (
+        <p>
+          There is no run with this ID. A finished run is deleted after its retention, and a short ID is looked up only among the{" "}
+          {api.newestRunsLimit} newest runs.
+        </p>
+      ) : (
+        <>
+          <p>
+            {found.length} runs start with {short}. Choose one:
+          </p>
+          <ul>
+            {found.map((run) => (
+              <li key={run.id}>
+                <Link className="mono" to={`/runs/${run.id}`}>
+                  {run.id}
+                </Link>{" "}
+                {listedTitle(run)}, <Ago at={run.createdAt} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function WholeRun({ id }: { id: string }) {
   const query = useQuery({ queryKey: ["run", id], queryFn: () => api.run(id) });
   const missing = query.error instanceof ApiError && query.error.status === 404;
 

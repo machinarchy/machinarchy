@@ -66,15 +66,31 @@ func (f *fakePruner) calls() int {
 	return len(f.cutoffs)
 }
 
-func TestNewRequiresStore(t *testing.T) {
-	if _, err := New(nil, &fakeLogins{}, &fakeAudit{}, nil, nil); err == nil {
-		t.Fatal("nil session store accepted")
-	}
-	if _, err := New(&fakePruner{}, nil, &fakeAudit{}, nil, nil); err == nil {
-		t.Fatal("nil login failure store accepted")
-	}
-	if _, err := New(&fakePruner{}, &fakeLogins{}, nil, nil, nil); err == nil {
-		t.Fatal("nil audit store accepted")
+// fakeTokens prunes API tokens, or enrolment tokens.
+type fakeTokens struct{ fakePruner }
+
+func (f *fakeTokens) PruneAPITokens(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	return f.PruneSessions(ctx, cutoff, limit)
+}
+
+func (f *fakeTokens) PruneEnrollmentTokens(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	return f.PruneSessions(ctx, cutoff, limit)
+}
+
+func fakeStores() Stores {
+	return Stores{Sessions: &fakePruner{}, Logins: &fakeLogins{}, Audit: &fakeAudit{}, APITokens: &fakeTokens{}, EnrollmentTokens: &fakeTokens{}}
+}
+
+func TestNewRequiresEveryStore(t *testing.T) {
+	for name, without := range map[string]func(*Stores){
+		"sessions": func(s *Stores) { s.Sessions = nil }, "logins": func(s *Stores) { s.Logins = nil }, "audit": func(s *Stores) { s.Audit = nil },
+		"API tokens": func(s *Stores) { s.APITokens = nil }, "enrolment tokens": func(s *Stores) { s.EnrollmentTokens = nil },
+	} {
+		stores := fakeStores()
+		without(&stores)
+		if _, err := New(stores, nil, nil); err == nil {
+			t.Errorf("a missing store for %s was accepted", name)
+		}
 	}
 }
 
@@ -82,7 +98,8 @@ func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	fake := &fakePruner{results: []int{batch, 3}}
 	logins := &fakeLogins{results: []int{batch, 1}}
 	audit := &fakeAudit{results: []int{batch, 0}}
-	s, err := New(fake, logins, audit, nil, nil)
+	apiTokens, enrollment := &fakeTokens{fakePruner{results: []int{batch, 2}}}, &fakeTokens{fakePruner{results: []int{batch, batch, 0}}}
+	s, err := New(Stores{fake, logins, audit, apiTokens, enrollment}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,23 +120,32 @@ func TestOnceUsesCutoffAndDrainsFullBatches(t *testing.T) {
 	if len(audit.limits) != 2 || audit.limits[0] != batch {
 		t.Fatalf("deletions of pruned audit events with limits %v, want 2 bounded ones", audit.limits)
 	}
+	for name, tokens := range map[string]*fakeTokens{"API": apiTokens, "enrolment": enrollment} {
+		want := map[string]int{"API": 2, "enrolment": 3}[name]
+		if len(tokens.cutoffs) != want || tokens.limits[0] != batch || !tokens.cutoffs[0].Equal(now.Add(-90*24*time.Hour)) {
+			t.Fatalf("prunes of %s tokens before %v with limits %v, want %d bounded ones, 90 days back", name, tokens.cutoffs, tokens.limits, want)
+		}
+	}
 }
 
 func TestOnceReportsStoreFailure(t *testing.T) {
 	boom := errors.New("boom")
 	logins, audit := &fakeLogins{}, &fakeAudit{}
-	s, _ := New(&fakePruner{err: boom}, logins, audit, nil, nil)
+	apiTokens, enrollment := &fakeTokens{fakePruner{err: boom}}, &fakeTokens{}
+	s, _ := New(Stores{&fakePruner{err: boom}, logins, audit, apiTokens, enrollment}, nil, nil)
 	if err := s.Once(context.Background()); !errors.Is(err, boom) {
 		t.Fatalf("Once = %v, want the store error", err)
 	}
-	if len(logins.nows) != 1 || len(audit.limits) != 1 {
+	if len(logins.nows) != 1 || len(audit.limits) != 1 || apiTokens.calls() != 1 || enrollment.calls() != 1 {
 		t.Fatal("a failed session prune kept the others from theirs")
 	}
 }
 
 func TestStartStopsWithContext(t *testing.T) {
 	fake := &fakePruner{}
-	s, _ := New(fake, &fakeLogins{}, &fakeAudit{}, nil, nil)
+	stores := fakeStores()
+	stores.Sessions = fake
+	s, _ := New(stores, nil, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.Start(ctx) }()

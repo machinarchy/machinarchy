@@ -23,9 +23,9 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 | Alert | What it means | Do this first |
 |---|---|---|
-| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR`, firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
+| `MachinarchyNotScraped` | Prometheus reads no metrics from any API process for 5 minutes. | Is the server up (`/healthz/live`)? If so, look at the targets page of Prometheus: address, `MACHINARCHY_METRICS_LISTEN_ADDR` (without it a production server does not serve `/metrics` and logs a warning at the start), firewall. A server that nobody asks anything since its start has no request metrics either: let a probe ask `/healthz/ready`. |
 | `MachinarchyNotReady` | A process answers "not ready" for 5 minutes. | [Readiness is failing](#readiness-is-failing) |
-| `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx. | [The API answers 500](#the-api-answers-500) |
+| `MachinarchyRequestsFailing` | More than 1% of the API requests answer 5xx; a database that is away counts too (503). | [The API answers 500](#the-api-answers-500) |
 | `MachinarchyReadsSlow` | A list or page takes over 250 ms (p95) for 10 minutes. | [The API is slow](#the-api-is-slow) |
 | `MachinarchyRunsNotStarting` | A run has waited over 10 minutes. | [Operations stay Queued](#operations-stay-queued) |
 | `MachinarchyEventsNotHandled` | No Control Manager handles changes. | Is one running and ready? Then as in [Operations stay Queued](#operations-stay-queued). |
@@ -92,8 +92,18 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 ## The API answers 500
 
-`machinarchy_http_requests_total{status="500"}` rises. Find the request in the
-API log by its `request_id` field; the entry with level `ERROR` has the cause.
+`machinarchy_http_requests_total{status=~"5.."}` rises. The status says where to
+look, and the `code` in the answer says it too:
+
+| Status and code | Meaning | Do this |
+|---|---|---|
+| 503 `database_unavailable` | The server runs and cannot reach its database. The answer has `Retry-After`. | Look at the database and the network to it; [Readiness is failing](#readiness-is-failing) has the steps. The server connects again by itself. |
+| 504 `timeout` | The request reached `MACHINARCHY_HTTP_REQUEST_TIMEOUT`, or one statement the limit in the database. | [The API is slow](#the-api-is-slow) |
+| 500 `internal` | Something unexpected. Also a change during which the connection to the database broke: it may have been stored, so look before you repeat it. | Read on. |
+
+Find the request in the API log by its `request_id` field; the entry with level
+`ERROR` has the cause. Status 499 (`client_closed_request`) is no error: the
+client left before the answer, and the log says so at level `INFO`.
 `http request panicked` is a bug: only that request failed, and the log has
 the stack under `stack`. File it with the log.
 
@@ -156,7 +166,8 @@ was started unless stated.
 | `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
 | `executor_no_reply` | (`system.facts`) the session ended without a reply |
 | `facts_collection_failed` | The executor ran but could not collect facts |
-| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved`. Also when the database was away for more than a minute while the run started: the server log then says `the database did not answer` |
+| `host_name_not_resolved` | DNS does not know the host's name, as seen from the server: nothing ran, for a detached run and a privileged task too. Correct the address or the server's DNS. `hosts check` names it `HostNameNotResolved` |
+| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. Also when the database was away for more than a minute while the run started: the server log then says `the database did not answer` |
 | `authentication_failed`, `connection_refused`, `host_key_rejected`, `target_not_allowed` | A command run was refused at the connection; these have their own class before and during the launch. Nothing ran |
 | `remote_execution_failed` | A command run lost its session during the launch, with a timeout or other error. The command may or may not have run |
 
@@ -218,12 +229,12 @@ it may have run, in full or in part. After several tries of a run
 | `authentication_failed` | no | The host refused the sign-in. The user name is wrong, or the host does not accept this key or password. | Check the user, and that the key is installed for it, then test it. |
 | `bad_signature` | no | The host's root service did not trust the request. It does not know the server's current key. | Put the server's current key into the service's trusted-keys, then run it again. |
 | `busy` | no | The host is still busy with another request for this run. Only one at a time is allowed. | Look at the run, and try again when it is over. |
-| `cancelled` | unknown | It was cancelled. Someone cancelled the run. A command that had started was told to stop. | Look at the host before you run it again. |
+| `cancelled` | unknown | It was cancelled. Someone cancelled the run. A command that had started was told to stop, so it may have run in part. | Look at the host before you run it again. |
 | `capability_unavailable` | no | The agent does not offer this task. The task is turned off there, or the agent is too old. | See what the host's agent is, then choose another task or upgrade it. |
 | `catalog_stale` | no | The agent already has this configuration or a newer one. An older copy arrived late. | Nothing needs to be done. See what the host has. |
 | `catalog_unusable` | no | The agent cannot use this configuration by itself. It holds something only the server can give, such as a secret. | See which configuration it is, and leave its checks to the server. |
 | `clock_skew` | no | The host's clock is behind the server's. The request looks as if it comes from the future. | Correct the time on the host (NTP), then run it again. |
-| `connection_failed` | no | The server could not connect to the host. The name is not known in DNS, or the network broke before the sign-in. | Test the connection to see which it is. |
+| `connection_failed` | no | The server could not connect to the host. The network broke before the sign-in, or something other than SSH answers there. | Test the connection to see which it is. |
 | `connection_refused` | no | The host refused the connection. Nothing accepts SSH at that address and port. | Check that SSH is running there and the port is right, then test it. |
 | `connection_timed_out` | no | The host did not answer in time. The host is off, the address is wrong, or a firewall drops the connection. | Check the address and the firewall, then test it. |
 | `connector_at_capacity` | no | The server had no free SSH connection. Too many hosts were being worked on at once. | Wait a little, then run it again on the hosts that failed. |
@@ -253,6 +264,7 @@ it may have run, in full or in part. After several tries of a run
 | `facts_not_stored` | yes | The host's details were read, but not saved. The server could not write to its database. Nothing was changed on the host. | Run it again on the hosts that failed. |
 | `failed` | unknown | The agent reported a failure without saying which. The agent sent no code. | Look at the host before you run it again. |
 | `host_key_rejected` | no | The host's SSH key is not the one you trust. The host was reinstalled, or another machine answers at its address. | Ask whoever runs the host about the new key before you trust it. |
+| `host_name_not_resolved` | no | No machine has this name in DNS. The address has a typing mistake, or the server uses another DNS. | Check the address, then test it. |
 | `host_snapshot_stale` | no | The host was changed or removed after the run was started. A run only goes to the host as it was when you confirmed it. | Check the host, then start the run again. |
 | `invalid_facts` | yes | The host's details came back in a form the server cannot use. The host's helper program may be from another release. Nothing was changed. | Check that server and host run matching releases, then report it. |
 | `invalid_input` | no | The input is not valid for this task. A value is missing, or has the wrong form. | Look at what was sent, correct it and start a new run. |
@@ -262,7 +274,7 @@ it may have run, in full or in part. After several tries of a run
 | `items_skipped` | yes | Some items of the configuration were skipped. Something they need was not in place. | See what stopped them. |
 | `launch_access_unavailable` | no | The host's access entry cannot be used. It was deleted or turned off after the run was started. | See which access entry the host uses, and give it one that works. |
 | `launch_authentication_failed` | no | The host refused the sign-in. The user name is wrong, or the host does not accept this key or password. | Check the user, and that the key is installed for it, then test it. |
-| `launch_connection_failed` | no | The server could not connect to the host. The name is not known in DNS, or the network broke before the sign-in. | Test the connection to see which it is. |
+| `launch_connection_failed` | no | The server could not connect to the host. The network broke before the sign-in, or something other than SSH answers there. | Test the connection to see which it is. |
 | `launch_connection_refused` | no | The host refused the connection. Nothing accepts SSH at that address and port. | Check that SSH is running there and the port is right, then test it. |
 | `launch_connector_at_capacity` | no | The server had no free SSH connection. Too many hosts were being worked on at once. | Wait a little, then run it again on the hosts that failed. |
 | `launch_failed` | no | The command never started on the host. The server tried three times and the host never showed it. | Test the connection, then run it again. |
@@ -315,7 +327,7 @@ it may have run, in full or in part. After several tries of a run
 
 - `TimedOut` / `timeout`: the command exceeded `timeoutSeconds`.
 - `Failed` with an exit code: the program ran and failed; read stdout/stderr.
-- `Failed` / `connection_timed_out`, `connection_failed`, `authentication_failed`, `connection_refused`, `host_key_rejected`: SSH could not connect or log in; nothing ran.
+- `Failed` / `connection_timed_out`, `connection_failed`, `host_name_not_resolved`, `authentication_failed`, `connection_refused`, `host_key_rejected`: SSH could not connect or log in; nothing ran.
   `remote_execution_failed` means the session was lost while the command was starting, so it may have run. Check the host's `Ready` condition (`hosts`), its endpoint and
   trusted key, and the Access Profile's secret version.
 - `Failed` / `access_profile_unavailable`: the profile or its pinned revision
@@ -398,6 +410,18 @@ documents it as deprecated. The `message` text is not part of the contract.
 `machinarchy hosts check NAME` (or `POST
 /api/v1/managed/hosts/{id}/check`) runs the same verification once, on
 demand, and returns the reason; it sends no command and trusts nothing.
+It also lists its steps: `address` (the name was found), `port`, `hostKey`,
+`login` and `executor`, each `ok`, `failed` or `notChecked`. It stops at the
+first that fails, and that one names the next step. Three things to know:
+
+- `executor` is not tested, because that needs a command. It shows what the
+  last run on the host found, with the time (`lastKnownAt`), or `notChecked`
+  when nothing has run there. It never makes a host "not ready".
+- Before a key is trusted, a key scan up to 10 minutes old is used again; its
+  steps then have a `lastKnownAt` too.
+- `TargetNotAllowed` fails at `port` and leaves `address` as `notChecked`, so
+  the answer does not tell whether a forbidden name exists. Agent hosts have no
+  steps.
 
 `machinarchy_controlmanager_reconciles_total{outcome="retry"}` rising with a
 growing `queue_depth` means many hosts are failing at once (network outage
@@ -442,7 +466,10 @@ check the host before running it again, then the agent log and version.
 ## Shutdown takes too long or is killed
 
 The process logs `skipping runtime close because a background worker is still
-running` when a worker outlived `MACHINARCHY_SHUTDOWN_TIMEOUT`. Running
+running` when a worker outlived `MACHINARCHY_SHUTDOWN_TIMEOUT`, or when a
+Control Manager worker did not stop within 2 seconds after its cancellation at
+half that time. It then exits with code 1 and leaves the database open for that
+worker until the process ends. Running
 commands are cancelled and their Operations end `Interrupted`. Make sure the
 orchestrator grace period (`stop_grace_period`,
 `terminationGracePeriodSeconds`) is longer than the shutdown timeout.

@@ -18,6 +18,10 @@ func TestUnknownCommandSuggestsTheCorrectedCommandLine(t *testing.T) {
 		{"top level", []string{"host", "add", "web-01"}, "Next:  machinarchy hosts add web-01\n"},
 		{"second level", []string{"hosts", "shwo", "web-01"}, "Next:  machinarchy hosts show web-01\n"},
 		{"after a flag", []string{"-o", "json", "hots"}, "Next:  machinarchy -o json hosts\n"},
+		{"list is the command itself", []string{"hosts", "list", "--env", "staging"}, "Next:  machinarchy hosts --env staging\n"},
+		{"a name after a list", []string{"hosts", "web-01"}, "Next:  machinarchy hosts show web-01\n"},
+		{"a name after another list", []string{"schedules", "nightly", "--env", "lab"}, "Next:  machinarchy schedules show nightly --env lab\n"},
+		{"a group that lists nothing", []string{"secret", "zzzzzz"}, "Next:  machinarchy secret --help\n"},
 		{"nothing close", []string{"zzzzzz"}, "Next:  machinarchy --help\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,7 +39,7 @@ func TestHelpLayout(t *testing.T) {
 	root := execute(t, nil, "", "--help")
 	last := -1
 	for _, title := range []string{"Get started:", "Everyday:", "Account:", "Advanced:", "Flags:",
-		"Run 'machinarchy COMMAND --help' for details.", "Tab completion: machinarchy completion --help", "Examples:"} {
+		"Run 'machinarchy COMMAND --help' for details.", "Tab completion: machinarchy completion install", "Examples:"} {
 		at := strings.Index(root.stdout, title)
 		if at <= last {
 			t.Fatalf("%q is missing or out of order in the root help:\n%s", title, root.stdout)
@@ -63,6 +67,7 @@ func TestRemovedFormsNameTheReplacement(t *testing.T) {
 	for args, want := range map[string]string{
 		"get hosts":                          "machinarchy hosts",
 		"get agent-tokens":                   "machinarchy hosts agent-tokens",
+		"delete agent-token enr-1":           "machinarchy hosts agent-tokens revoke ID",
 		"logs operation 1":                   "machinarchy run ID --follow",
 		"trust host web-01":                  "machinarchy hosts trust NAME",
 		"config set-credentials x --token t": "machinarchy login URL --with-token",

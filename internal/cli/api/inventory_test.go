@@ -26,7 +26,7 @@ func TestInventoryRequests(t *testing.T) {
 		{"get access profile", func() error { _, err := client.GetAccessProfile(ctx, "p 1"); return err },
 			http.MethodGet, "/api/v1/managed/access-profiles/p%201", ""},
 		{"list agents", func() error { _, err := client.ListAgents(ctx); return err },
-			http.MethodGet, "/api/v1/agents", ""},
+			http.MethodGet, "/api/v1/agents?limit=200", ""},
 		{"revoke agent", func() error { return client.RevokeAgent(ctx, "a/b") },
 			http.MethodPost, "/api/v1/agents/a%2Fb/revoke", ""},
 		{"controller key", func() error { _, err := client.ControllerKey(ctx); return err },
@@ -79,7 +79,7 @@ func TestInventoryDecoding(t *testing.T) {
 		}
 	})
 
-	t.Run("agent list is passed through untouched", func(t *testing.T) {
+	t.Run("agents are passed through untouched", func(t *testing.T) {
 		body := `{"items":[{"id":"a1"}]}`
 		client := newClient(t, respond(&recorder{}, http.StatusOK, body, nil))
 		raw, err := client.ListAgents(ctx)
@@ -121,5 +121,41 @@ func TestConfirmedEnvironmentsAreSentOnGuardedCalls(t *testing.T) {
 	_, _ = client.CreateEnvironment(ctx, "prod", "", true)
 	if got := string(rec.last(t).Body); !strings.Contains(got, `"protected":true`) {
 		t.Errorf("create protected body = %s", got)
+	}
+}
+
+// Every list with pages is read to its end, whichever way it names the next one.
+func TestListsAreReadToTheirEnd(t *testing.T) {
+	ctx := context.Background()
+	serve := func(inHeader bool) *HTTPClient {
+		return newClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			first := r.URL.Query().Get("cursor") == ""
+			item, next := `{"name":"b","id":2}`, ""
+			if first {
+				item, next = `{"name":"a","id":1}`, "c1"
+			}
+			if !inHeader {
+				item = strings.NewReplacer(`"id":1`, `"id":"1"`, `"id":2`, `"id":"2"`).Replace(item)
+				_, _ = w.Write([]byte(`{"items":[` + item + `],"nextCursor":"` + next + `"}`))
+				return
+			}
+			if next != "" {
+				w.Header().Set("X-Next-Cursor", next)
+			}
+			_, _ = w.Write([]byte(`[` + item + `]`))
+		}))
+	}
+	if tokens, err := serve(true).ListAPITokens(ctx); err != nil || len(tokens) != 2 || tokens[1].ID != 2 {
+		t.Errorf("API tokens = %+v, %v", tokens, err)
+	}
+	if tokens, err := serve(false).ListEnrollmentTokens(ctx); err != nil || len(tokens) != 2 || tokens[1].ID != "2" {
+		t.Errorf("enrolment tokens = %+v, %v", tokens, err)
+	}
+	if raw, err := serve(false).ListAgents(ctx); err != nil || string(raw) != `{"items":[{"name":"a","id":"1"},{"name":"b","id":"2"}]}` {
+		t.Errorf("agents = %s, %v", raw, err)
+	}
+	stuck := newClient(t, respond(&recorder{}, http.StatusOK, `{"items":[],"nextCursor":"c1"}`, nil))
+	if _, err := stuck.ListEnrollmentTokens(ctx); err == nil {
+		t.Error("a server that repeats its page was followed for ever")
 	}
 }

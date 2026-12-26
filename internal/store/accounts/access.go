@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // ---- workspace roles and API tokens ----------------------------------------
@@ -72,13 +74,66 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	return &principal, nil
 }
 
-// ListAPITokens lists a user's tokens in a workspace, newest first.
-func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error) {
+// #nosec G101 -- column names, no credential.
+const apiTokenColumns = `id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at`
+
+// ListAPITokens implements domain.AccessStore. The cursor is the ID of the last
+// token of the page before; IDs are never used again.
+func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID, cursor string, limit int) ([]domain.APIToken, string, error) {
+	if limit < 0 {
+		return nil, "", fmt.Errorf("%w: limit must not be negative", domain.ErrInvalidInput)
+	}
+	if limit == 0 {
+		limit = domain.DefaultTokenPage
+	}
+	limit = min(limit, domain.MaxTokenPage)
+	where, args := `user_id = ? AND workspace_id = ?`, []any{userID, workspaceID}
+	if cursor != "" {
+		before, err := strconv.Atoi(cursor)
+		if err != nil || before <= 0 {
+			return nil, "", fmt.Errorf("%w: invalid cursor", domain.ErrInvalidInput)
+		}
+		where, args = where+` AND id < ?`, append(args, before)
+	}
+	tokens, err := s.queryAPITokens(ctx, userID, workspaceID, where+` ORDER BY id DESC LIMIT ?`, append(args, limit+1)...)
+	if err != nil || len(tokens) <= limit {
+		return tokens, "", err
+	}
+	return tokens[:limit], strconv.Itoa(tokens[limit-1].ID), nil
+}
+
+// GetAPIToken implements domain.AccessStore.
+func (s *Store) GetAPIToken(ctx context.Context, id, userID int, workspaceID domain.WorkspaceID) (*domain.APIToken, error) {
+	tokens, err := s.queryAPITokens(ctx, userID, workspaceID, `user_id = ? AND workspace_id = ? AND id = ?`, userID, workspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(tokens) == 0 {
+		return nil, domain.ErrAPITokenNotFound
+	}
+	return &tokens[0], nil
+}
+
+// PruneAPITokens implements domain.APITokenPruner: one bounded delete, which
+// takes the tokens' environments with them.
+func (s *Store) PruneAPITokens(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	if limit <= 0 || cutoff.IsZero() || cutoff.After(time.Now()) {
+		return 0, fmt.Errorf("%w: a past cutoff and a positive limit are required", domain.ErrInvalidInput)
+	}
+	at := sqldialect.Time(cutoff)
+	n, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "prune API tokens", `DELETE FROM api_tokens WHERE id IN (
+		SELECT id FROM api_tokens WHERE expires_at < ? OR revoked_at < ? LIMIT ?)`, at, at, limit)
+	return int(n), err
+}
+
+// queryAPITokens reads the tokens of one user that match where, which is a
+// constant of the callers, with their environments.
+func (s *Store) queryAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID, where string, args ...any) ([]domain.APIToken, error) {
 	if userID <= 0 || workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: user and workspace IDs must be positive", domain.ErrInvalidInput)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at
-		FROM api_tokens WHERE user_id = ? AND workspace_id = ? ORDER BY id DESC`), userID, workspaceID)
+	// #nosec G202 -- apiTokenColumns and where are constants; values are bound.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+apiTokenColumns+` FROM api_tokens WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
 	}
@@ -111,8 +166,13 @@ func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domai
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate API tokens: %w", err)
 	}
+	if len(tokens) == 0 {
+		return tokens, nil
+	}
+	// The page is ordered by ID, newest first.
 	scopes, err := s.tokenEnvironmentRows(ctx, `JOIN api_tokens ON api_tokens.id = api_token_environments.token_id
-		WHERE api_tokens.user_id = ? AND api_tokens.workspace_id = ?`, userID, workspaceID)
+		WHERE api_tokens.user_id = ? AND api_tokens.workspace_id = ? AND api_tokens.id BETWEEN ? AND ?`,
+		userID, workspaceID, tokens[len(tokens)-1].ID, tokens[0].ID)
 	if err != nil {
 		return nil, err
 	}

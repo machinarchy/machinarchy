@@ -64,7 +64,7 @@ func testMemberRemoval(t *testing.T, f *fixture) {
 	if _, err := f.stores.Access.GetWorkspaceRole(ctx, bob.ID, ws); err == nil {
 		t.Error("a removed member still has a workspace role")
 	}
-	if tokens, err := f.stores.Access.ListAPITokens(ctx, bob.ID, ws); err != nil || len(tokens) != 0 {
+	if tokens, _, err := f.stores.Access.ListAPITokens(ctx, bob.ID, ws, "", 0); err != nil || len(tokens) != 0 {
 		t.Errorf("tokens after removal = %v, %v; want none", tokens, err)
 	}
 	var accounts int

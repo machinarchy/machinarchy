@@ -45,6 +45,7 @@ func (o *scheduleFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "With tags, groups or all: refuse a run that would reach more hosts than this, 1 to 200")
 	flags.BoolVar(&o.pin, "pin", false, "Keep the hosts shown now instead of working them out every time (host names are always kept)")
 	flags.StringVar(&o.run.Do, "do", "", "Run this agent capability instead of a program; inputs follow as KEY=VALUE")
+	cli.CompleteFlag(command, "do", shared.CompleteCapabilities)
 	flags.StringVar(&o.run.InputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
 	flags.StringVar(&o.run.Timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
 	flags.StringVar(&o.run.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d, %d when watched (default %d, or all hosts when detached)", shared.MaxDetachedConcurrency, shared.MaxConcurrency, shared.DefaultAttachedConcurrency))
@@ -143,26 +144,6 @@ func NewSchedulesCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
-func completeScheduleNames(f *cli.Factory) cobra.CompletionFunc {
-	return func(command *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		ctx, cancel, client := f.CompletionClient(command)
-		defer cancel()
-		var names []string
-		if schedules, ok := client.(api.ScheduleClient); ok {
-			if all, err := allSchedules(ctx, schedules); err == nil {
-				for _, schedule := range all {
-					names = append(names, schedule.Name)
-				}
-			}
-		}
-
-		return cli.CompletionNames(names, toComplete), cobra.ShellCompDirectiveNoFileComp
-	}
-}
-
 func scheduleState(s api.Schedule) string {
 	switch {
 	case s.Enabled:
@@ -179,7 +160,7 @@ func nextFiring(s api.Schedule) string {
 		return "-"
 	}
 
-	return shared.ScheduleTime(*s.Status.NextFireAt)
+	return shared.LocalTime(*s.Status.NextFireAt)
 }
 
 // firingText is what came of the last scheduled time.
@@ -278,12 +259,12 @@ func newScheduleShowCommand(f *cli.Factory) *cobra.Command {
 				return printer.Document(s)
 			}
 
-			return showSchedule(command, client, *s)
+			return showSchedule(command, f, client, *s)
 		},
 	}
 }
 
-func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) error {
+func showSchedule(command *cobra.Command, f *cli.Factory, client api.Client, s api.Schedule) error {
 	spec := s.Spec
 	where := ""
 	if spec.Targets != nil {
@@ -303,7 +284,7 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 		where = fmt.Sprintf("these %s: %s", shared.Plural(len(names), "host"), shared.Summarize(names, 10))
 	}
 
-	runsAs := fmt.Sprintf("user %d", s.RunsAs.UserID)
+	runsAs := shared.NewPeople(command.Context(), f, client).Name(s.RunsAs.UserID)
 	if s.RunsAs.APITokenID != 0 {
 		runsAs += fmt.Sprintf(" with API token %d (stops when it does)", s.RunsAs.APITokenID)
 	}
@@ -322,7 +303,7 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 	row("Next run", nextFiring(s))
 	last := firingText(s)
 	if s.Status.LastFiring != nil {
-		last = shared.ScheduleTime(s.Status.LastFiring.ScheduledFor) + "  " + last
+		last = shared.LocalTime(s.Status.LastFiring.ScheduledFor) + "  " + last
 	}
 	row("Last", last)
 	row("Command", scheduleCommandText(spec))
@@ -364,7 +345,7 @@ func printSchedule(command *cobra.Command, f *cli.Factory, s *api.Schedule, mess
 func printSaved(command *cobra.Command, f *cli.Factory, s *api.Schedule, verb string) error {
 	next := "It is " + scheduleState(*s) + "."
 	if s.Status.NextFireAt != nil {
-		next = "Next run: " + shared.ScheduleTime(*s.Status.NextFireAt) + "."
+		next = "Next run: " + shared.LocalTime(*s.Status.NextFireAt) + "."
 	}
 	if s.Enabled && s.RunsAs.APITokenID != 0 {
 		shared.WriteLine(f.Streams.ErrOut, "Note: it runs with your API token and is suspended when that token expires or is revoked.")

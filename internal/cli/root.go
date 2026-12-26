@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/machinarchy/machinarchy/internal/platform/buildinfo"
 )
 
 // AnnotationSkipConfig marks a command that must run without reading the CLI
@@ -94,6 +96,8 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 		Example: "  machinarchy login https://machinarchy.example.com\n" +
 			"  machinarchy hosts add\n" +
 			"  machinarchy run --on all -- uptime",
+		// Gives the root --version: the first line of `machinarchy version`.
+		Version:       buildinfo.Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -104,6 +108,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 			return options.Home(factory, command)
 		}
 	}
+	root.SetVersionTemplate("machinarchy {{.Version}}\n")
 	root.SetIn(streams.In)
 	root.SetOut(streams.Out)
 	root.SetErr(streams.ErrOut)
@@ -125,9 +130,9 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 	flags.BoolP("yes", "y", false, "Confirm destructive or sensitive actions without prompting")
 	flags.Bool("plain", false, "Plain output: no colour, symbols or flavour text (MACHINARCHY_PLAIN=1)")
 
-	if err := root.RegisterFlagCompletionFunc("env", CompleteEnvNames(factory, false)); err != nil {
-		panic(err.Error()) // the flag was defined above
-	}
+	CompleteFlag(root, "env", CompleteEnvNames(factory, false))
+	CompleteFlag(root, "server", CompleteServers(factory))
+	CompleteFlag(root, "output", CompleteFixed("table", "json", "yaml", "name"))
 
 	// Answers to confirmations and the dry run belong to commands that do not
 	// exist yet; they are accepted and hidden so scripts can be written ahead.
@@ -192,12 +197,24 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 		}
 	}
 
-	normalizeGroupCommands(root)
-	root.SetUsageTemplate(usageTemplate)
 	if root.HasSubCommands() && groupIDs["advanced"] {
 		root.SetHelpCommandGroupID("advanced")
 		root.SetCompletionCommandGroupID("advanced")
 	}
+	// Cobra adds its completion command when a command runs; it is added here
+	// so that install belongs to it and an unknown shell is an error.
+	root.InitDefaultCompletionCmd()
+	for _, child := range root.Commands() {
+		if child.Name() == "completion" {
+			child.AddCommand(newCompletionInstallCommand(factory))
+			child.Short = "Turn on Tab, or print the completion script of a shell"
+			child.Long = "Tab finishes commands, flags, host names, tags and more. `install` sets it up for bash, zsh and fish;\n" +
+				"the other commands print the script of one shell."
+		}
+	}
+	normalizeGroupCommands(root)
+	finishCompletion(root)
+	root.SetUsageTemplate(usageTemplate)
 
 	return root, factory
 }

@@ -27,6 +27,23 @@ const retryPause = 25 * time.Millisecond
 // AuditAppender writes an audit event inside a transaction.
 type AuditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
+// CleanUpLimit is the longest statement of a clean-up job, instead of the limit
+// that requests have. On a large database one of its statements can take longer
+// than a request may, and it would then fail at the same place each time. It
+// stays below the two minutes of the leases that these jobs hold.
+const CleanUpLimit = 90 * time.Second
+
+type cleanUpKey struct{}
+
+// CleanUp returns a context whose transactions, when started by Run, have the
+// limit of a clean-up job. SQLite has no statement limit, so nothing changes.
+func CleanUp(ctx context.Context, dialect sqldialect.Dialect) context.Context {
+	if dialect != sqldialect.PostgreSQL {
+		return ctx
+	}
+	return context.WithValue(ctx, cleanUpKey{}, true)
+}
+
 type queueKey struct{}
 
 // queue holds the audit events of one try of a transaction.
@@ -113,12 +130,34 @@ func Value[T any](ctx context.Context, db *sql.DB, logger *slog.Logger, what str
 	return value, nil
 }
 
+// Delete runs one statement of a clean-up job in a transaction of its own and
+// returns how many rows it changed.
+func Delete(ctx context.Context, db *sql.DB, dialect sqldialect.Dialect, logger *slog.Logger, what, query string, args ...any) (int64, error) {
+	return Value(CleanUp(ctx, dialect), db, logger, what, func(ctx context.Context, tx *sql.Tx) (int64, error) {
+		result, err := tx.ExecContext(ctx, dialect.Bind(query), args...)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", what, err)
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("count rows of %s: %w", what, err)
+		}
+		return n, nil
+	})
+}
+
 func once(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, write func(context.Context, *sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin %s: %w", what, err)
 	}
 	defer sqldialect.Rollback(tx, logger, what)
+	if ctx.Value(cleanUpKey{}) != nil {
+		// Until the end of this transaction only.
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", CleanUpLimit.Milliseconds())); err != nil {
+			return fmt.Errorf("set the time limit of %s: %w", what, err)
+		}
+	}
 	events := &queue{tx: tx}
 	if err := write(context.WithValue(ctx, queueKey{}, events), tx); err != nil {
 		return err

@@ -66,7 +66,7 @@ func newAssignmentPauseCommand(f *cli.Factory) *cobra.Command {
 				return shared.ConfigurationError("pause enforcement", err)
 			}
 			shared.WriteLine(command.OutOrStdout(), fmt.Sprintf("%s of %s from %s until %s (ID %s)", shared.PauseKind(pause.Kind), sanitize.Line(a.Name),
-				shared.ScheduleTime(pause.StartsAt), shared.ScheduleTime(pause.EndsAt), sanitize.Line(pause.ID)))
+				shared.LocalTime(pause.StartsAt), shared.LocalTime(pause.EndsAt), sanitize.Line(pause.ID)))
 
 			return nil
 		},

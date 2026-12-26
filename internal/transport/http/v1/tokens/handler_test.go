@@ -21,6 +21,9 @@ type fakeTokens struct {
 	principal domain.Principal
 	role      domain.Role
 	revoked   int
+	cursor    string
+	limit     int
+	next      string
 	// environments is what the last Create was asked to limit the token to.
 	environments []domain.TokenEnvironment
 }
@@ -33,9 +36,9 @@ func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, 
 	return &domain.IssuedAPIToken{APIToken: domain.APIToken{ID: 1, Name: name, Role: role, TokenHash: "stored-hash"}, Token: "mch_pat_secret"}, nil
 }
 
-func (f *fakeTokens) List(_ context.Context, p domain.Principal) ([]domain.APIToken, error) {
-	f.principal = p
-	return []domain.APIToken{{ID: 1, Name: "ci", Role: domain.RoleReader, TokenHash: "stored-hash"}}, f.err
+func (f *fakeTokens) List(_ context.Context, p domain.Principal, cursor string, limit int) ([]domain.APIToken, string, error) {
+	f.principal, f.cursor, f.limit = p, cursor, limit
+	return []domain.APIToken{{ID: 1, Name: "ci", Role: domain.RoleReader, TokenHash: "stored-hash"}}, f.next, f.err
 }
 
 func (f *fakeTokens) Revoke(_ context.Context, p domain.Principal, id int) error {
@@ -103,5 +106,26 @@ func TestTokenEndpoints(t *testing.T) {
 		if name == "duplicate" && !strings.Contains(got.Body.String(), `"code":"already_exists"`) {
 			t.Errorf("duplicate: body %s, want code already_exists", got.Body)
 		}
+	}
+}
+
+// The body stays a plain list, so the cursor of the next page is in a header.
+func TestListTokensInPages(t *testing.T) {
+	service := &fakeTokens{next: "7"}
+	got := call(service, &owner, http.MethodGet, "/api/v1/tokens?cursor=9&limit=2", "")
+	if got.Code != http.StatusOK || service.cursor != "9" || service.limit != 2 || got.Header().Get("X-Next-Cursor") != "7" {
+		t.Fatalf("page = %d, service got %q and %d, next %q", got.Code, service.cursor, service.limit, got.Header().Get("X-Next-Cursor"))
+	}
+	service = &fakeTokens{}
+	if got := call(service, &owner, http.MethodGet, "/api/v1/tokens", ""); got.Code != http.StatusOK || service.limit != 0 || got.Header().Values("X-Next-Cursor") != nil {
+		t.Fatalf("last page = %d, limit %d, headers %v", got.Code, service.limit, got.Header())
+	}
+	for _, query := range []string{"limit=x", "limit=-1", "limit=0"} {
+		if got := call(service, &owner, http.MethodGet, "/api/v1/tokens?"+query, ""); got.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", query, got.Code)
+		}
+	}
+	if got := call(&fakeTokens{err: domain.ErrInvalidInput}, &owner, http.MethodGet, "/api/v1/tokens?cursor=x", ""); got.Code != http.StatusBadRequest {
+		t.Errorf("wrong cursor = %d, want 400", got.Code)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 var _ domain.PrunedAuditRemover = (*Store)(nil)
@@ -157,15 +158,8 @@ func (s *Store) deletePruned(ctx context.Context, workspaceID domain.WorkspaceID
 	if s.dialect == sqldialect.PostgreSQL {
 		pruned += ` FOR UPDATE SKIP LOCKED`
 	}
-	result, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM audit_events WHERE id IN (`+pruned+`)`), workspaceID, lastID, limit)
-	if err != nil {
-		return 0, fmt.Errorf("delete pruned audit events: %w", err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count pruned audit events: %w", err)
-	}
-	return int(n), nil
+	n, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "delete pruned audit events", `DELETE FROM audit_events WHERE id IN (`+pruned+`)`, workspaceID, lastID, limit)
+	return int(n), err
 }
 
 // RemovePrunedAuditEvents implements domain.PrunedAuditRemover.
@@ -177,10 +171,12 @@ func (s *Store) RemovePrunedAuditEvents(ctx context.Context, limit int) (int, er
 	for total < limit {
 		var workspaceID domain.WorkspaceID
 		var lastID int64
-		err := s.db.QueryRowContext(ctx, `SELECT workspace_id, last_event_id FROM (
+		err := txn.Run(txn.CleanUp(ctx, s.dialect), s.db, s.logger, "search for pruned audit events", func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT workspace_id, last_event_id FROM (
 				SELECT workspace_id, MAX(last_event_id) AS last_event_id FROM audit_checkpoints GROUP BY workspace_id) AS c
 			WHERE EXISTS (SELECT 1 FROM audit_events e WHERE e.workspace_id = c.workspace_id AND e.id <= c.last_event_id)
 			ORDER BY workspace_id LIMIT 1`).Scan(&workspaceID, &lastID)
+		})
 		if errors.Is(err, sql.ErrNoRows) {
 			break
 		}

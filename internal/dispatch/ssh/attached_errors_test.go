@@ -39,6 +39,8 @@ func TestAttachedConnectionFailureClasses(t *testing.T) {
 		"host key before launch":       {scriptedExecutor{ensureErr: resource.ErrSSHHostKey}, resource.ErrorClassHostKeyRejected, false},
 		"denied address before launch": {scriptedExecutor{ensureErr: domain.ErrTargetNotAllowed}, resource.ErrorClassTargetNotAllowed, false},
 		"timeout before launch":        {scriptedExecutor{ensureErr: resource.ErrSSHTimeout}, resource.ErrorClassConnectionTimedOut, true},
+		"unknown name before launch":   {scriptedExecutor{ensureErr: resource.ErrSSHNameNotResolved}, resource.ErrorClassHostNameNotResolved, true},
+		"unknown name at launch":       {scriptedExecutor{execErr: resource.ErrSSHNameNotResolved}, resource.ErrorClassHostNameNotResolved, true},
 		"other error before launch":    {scriptedExecutor{ensureErr: errors.New("reset")}, resource.ErrorClassConnectionFailed, false},
 		"key refused at launch":        {scriptedExecutor{execErr: resource.ErrSSHAuth}, resource.ErrorClassAuthenticationFailed, false},
 		"closed port at launch":        {scriptedExecutor{execErr: resource.ErrSSHRefused}, resource.ErrorClassConnectionRefused, true},

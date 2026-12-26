@@ -12,6 +12,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/platform/leasekeep"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 // Sink is what an adapter reports to and holds leases with. All fields are
@@ -71,10 +72,10 @@ func (s *Sink) WakeOperation(key resource.OperationKey) {
 	}
 }
 
-// Panic counts and logs a recovered panic.
+// Panic counts and logs a recovered panic, without its value.
 func (s *Sink) Panic(message string, recovered any, args ...any) {
 	s.Metrics.Panics.Inc()
-	s.Logger.Error(message, append(args, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))...)
+	s.Logger.Error(message, append(args, "panic", telemetry.PanicCause(recovered), "stack", string(debug.Stack()))...)
 }
 
 // Lease keeps one target's lease while its remote work runs. The returned

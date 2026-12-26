@@ -315,10 +315,11 @@ func isStatus(err error, statuses ...int) bool {
 // NewSwitchCommand lists the saved servers and makes one the active server.
 func NewSwitchCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:     "switch [SERVER]",
-		Short:   "List your servers and choose the active one",
-		Args:    cobra.MaximumNArgs(1),
-		Example: "  machinarchy switch\n  machinarchy switch lab",
+		Use:               "switch [SERVER]",
+		Short:             "List your servers and choose the active one",
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: cli.CompleteFirst(cli.CompleteServers(f)),
+		Example:           "  machinarchy switch\n  machinarchy switch lab",
 		RunE: func(command *cobra.Command, args []string) error {
 			store := f.Config()
 			names := store.ServerNames()

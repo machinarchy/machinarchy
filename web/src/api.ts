@@ -111,6 +111,16 @@ export interface NewKeyProfile {
   generateKey: true;
 }
 
+/** One step of a host check, in the order they happen. */
+export interface CheckStep {
+  name: string;
+  state: "ok" | "failed" | "notChecked";
+  reason?: string;
+  /** Set when the server did not look now. */
+  lastKnownAt?: string;
+  explanation?: Explanation;
+}
+
 export interface HostCheck {
   hostId: string;
   ready: boolean;
@@ -118,6 +128,8 @@ export interface HostCheck {
   reason: string;
   message?: string;
   explanation?: Explanation;
+  /** None for an agent host, nor from an older server. */
+  steps?: CheckStep[];
 }
 
 export interface NewHost {
@@ -153,6 +165,8 @@ export interface RunTemplateParam {
   label?: string;
   type: "unit" | "word" | "int" | "path" | "any";
   default?: string;
+  /** The only values a run may give. */
+  allowed?: string[];
 }
 
 export interface RunTemplateRevision {
@@ -689,6 +703,8 @@ type Page<T> = { items: T[] | null; nextCursor?: string };
 
 // Bounds of the two walks below.
 const WAITING_LIMIT = 50;
+// How far back a short run ID is looked up: the largest page, as in the CLI.
+const NEWEST_RUNS = 500;
 // A workflow run starts nothing, and is aborted, a day after it was created.
 const RUN_LIFETIME_MS = 24 * 3600_000;
 
@@ -778,6 +794,8 @@ export const api = {
     for (const state of states) query.append("state", state);
     return request<{ items: OperationSummary[] | null; nextCursor?: string }>(`/api/v1/managed/operations?${query}`);
   },
+  newestRunsLimit: NEWEST_RUNS,
+  newestRuns: () => request<Page<OperationSummary>>(`/api/v1/managed/operations?limit=${NEWEST_RUNS}`).then((page) => page.items ?? []),
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   /** The key names the run: sent again with the same key it does not run twice. */

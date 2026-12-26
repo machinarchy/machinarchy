@@ -259,8 +259,13 @@ func TestLogoutRevokesTheSessionOfTheTokenSent(t *testing.T) {
 
 type fakeTokens struct{ tokens []domain.APIToken }
 
-func (f fakeTokens) ListAPITokens(context.Context, int, domain.WorkspaceID) ([]domain.APIToken, error) {
-	return f.tokens, nil
+func (f fakeTokens) GetAPIToken(_ context.Context, id, _ int, _ domain.WorkspaceID) (*domain.APIToken, error) {
+	for _, token := range f.tokens {
+		if token.ID == id {
+			return &token, nil
+		}
+	}
+	return nil, domain.ErrAPITokenNotFound
 }
 
 func serveMe(h *Handler, principal *domain.Principal) *httptest.ResponseRecorder {

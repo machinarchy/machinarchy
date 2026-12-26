@@ -3,6 +3,7 @@ package brokered
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/testutil/jobtest"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // relayBroker records publishes; it can panic or refuse first.
@@ -150,6 +153,27 @@ func TestRelaySurvivesAPanic(t *testing.T) {
 	if len(b.published) != 3 {
 		t.Fatalf("published %v after a panic", b.published)
 	}
+}
+
+func TestAPanicInTheRelayDoesNotEndIt(t *testing.T) {
+	jobtest.SurvivesPanic(t, "agent-delivery", func(registerer prometheus.Registerer, logger *slog.Logger, work func()) func(context.Context) error {
+		e, err := New(Config{Name: "test", Broker: &relayBroker{}, Rows: panickingRows{relayRows: rows(), list: work}, Logger: logger})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.RegisterMetrics(registerer)
+		return func(ctx context.Context) error { e.relay(ctx); return nil }
+	})
+}
+
+type panickingRows struct {
+	*relayRows
+	list func()
+}
+
+func (r panickingRows) ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
+	r.list()
+	return r.relayRows.ListDueAgentCommands(ctx, now, limit)
 }
 
 // A message that cannot be a row ID is dropped, not handed to the gateway.

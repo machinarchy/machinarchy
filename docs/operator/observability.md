@@ -4,9 +4,16 @@ Metrics, queues, audit anchors, and the facts and packages reported by hosts.
 
 ## Metrics
 
-Every process serves `/metrics`: on the API port by default, or only on
-`MACHINARCHY_METRICS_LISTEN_ADDR` when that is set (API and monolith). The
-Control Manager's operations listener is never public.
+`/metrics` needs no sign-in. The API and the monolith serve it on
+`MACHINARCHY_METRICS_LISTEN_ADDR`, an address of its own such as `:9090`. When
+that is not set, production does not serve `/metrics` and logs a warning at the
+start; development serves it on the API port. The value `api` keeps it on the
+API port in production too: then block `/metrics` for the outside at your proxy.
+
+The Control Manager serves `/metrics` on that address too, and then only there.
+When it is not set, or `api`, `/metrics` is on the Control Manager's own
+`MACHINARCHY_LISTEN_ADDR`, in production too: that port serves the health checks
+and nothing else. Never make it public.
 
 | Metric | Meaning |
 |---|---|
@@ -27,7 +34,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `error` those that could not be checked or stored because the database did not answer (the agent is told to try again), `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
-| `machinarchy_job_panics_total{job}` | Passes of a background job that ended with a panic, which is a bug. The job runs again at its next interval; the log has the stack. |
+| `machinarchy_job_panics_total{job}` | Passes of a background job that ended with a panic, which is a bug: also steps of a controller (`reconcile`), handled events (`outbox-dispatch`) and Host checks. The job runs again at its next interval. The log has the stack and the type of the value, not the value, which can quote a row or a secret. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 | `machinarchy_agent_delivery_broker_given_up_total{engine="nats"}` | Commands that NATS stopped offering after 20 deliveries that failed on the server, for example because the command could not be signed. Such a command is not sent again and ends as expired. The log names the command and the agent. A server that stops during the last delivery does not count it. |
@@ -210,9 +217,10 @@ Before a release that touches leases, dispatch, the agent gateway or brokers, th
 ## Profiling
 
 `MACHINARCHY_PPROF_ENABLED=true` (default `false`) serves Go's `/debug/pprof/`
-on the metrics listener, next to `/metrics`. It needs
-`MACHINARCHY_METRICS_LISTEN_ADDR`: without it startup fails, and the API
-listener never serves profiles. Off, `/debug/pprof/` is a 404.
+on the metrics listener, next to `/metrics`. It needs an address in
+`MACHINARCHY_METRICS_LISTEN_ADDR`: without one, or with `api`, startup fails,
+and the API listener never serves profiles. The Control Manager does the same
+on its metrics listener. Off, `/debug/pprof/` is a 404.
 
 ```sh
 go tool pprof "http://<metrics-addr>/debug/pprof/profile?seconds=30"   # CPU
@@ -244,7 +252,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
-| `job_panics_total` | `job` | `agent-delivery`, `audit-anchor`, `facts-history`, `output-retention`, `session-prune`, `work-retention`. |
+| `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.

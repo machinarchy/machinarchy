@@ -37,12 +37,16 @@ type HostCheck struct {
 	CheckedAt time.Time   `json:"checkedAt"`
 	// Explanation says what Reason means when the Host is not ready.
 	Explanation *resource.Explanation `json:"explanation,omitempty"`
+	// Steps says how far the check of an SSH Host came: address, port, hostKey,
+	// login and executor, in this order. The check stops at the first one that
+	// failed. An agent Host has none, nor one whose access entry cannot be used.
+	Steps []resource.CheckStep `json:"steps,omitempty"`
 }
 
 // CheckHost verifies a Host now: address policy, host key against the trusted
 // keys, and authentication. It sends no command, trusts nothing and writes
-// nothing. Callers need inventory write, because a check opens an outbound
-// SSH connection.
+// nothing, so the state of the executor is what the last run found. Callers
+// need inventory write, because a check opens an outbound SSH connection.
 func (s *HostService) CheckHost(ctx context.Context, principal domain.Principal, id resource.ID) (*HostCheck, error) {
 	if err := authorizeHostWrite(principal); err != nil {
 		return nil, err
@@ -79,6 +83,17 @@ func (s *HostService) CheckHost(ctx context.Context, principal domain.Principal,
 	}
 	if !result.Ready {
 		result.Explanation = resource.ExplainHostReason(result.Reason, host.Metadata.Name)
+	}
+	result.Steps = observed.Steps
+	for i := range result.Steps {
+		step := &result.Steps[i]
+		if step.State != resource.CheckStepFailed {
+			continue
+		}
+		step.Explanation = resource.ExplainCheckStep(step.Name, step.Reason, host.Metadata.Name)
+		if !result.Ready {
+			result.Explanation = step.Explanation // the step knows more than the reason
+		}
 	}
 	return result, nil
 }

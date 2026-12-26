@@ -69,6 +69,15 @@ func configsServer(t *testing.T) *apiServer {
 			write(200, motdJSON)
 		case "POST " + configs:
 			write(201, motdJSON)
+		case "POST " + configs + "/validate":
+			server.mu.Lock()
+			body := string(server.requests[len(server.requests)-1].Body)
+			server.mu.Unlock()
+			if strings.Contains(body, "relative") {
+				write(400, `{"error":"invalid configuration: \"/items/0/spec/path\" invalid_value (item a)","code":"invalid_request"}`)
+			} else {
+				write(200, `{"items":1,"secretReferences":0,"sha256":"bb"}`)
+			}
 		case "GET " + configs + "/" + motdID + "/revisions":
 			write(200, `{"items":[{"configurationId":"`+motdID+`","number":1,"sha256":"aa","createdAt":"2026-12-01T10:00:00Z","createdBy":7}]}`)
 		case "POST " + configs + "/" + motdID + "/revisions":
@@ -161,6 +170,19 @@ func TestConfigsCommands(t *testing.T) {
 		{name: "an unknown digest", args: []string{"configs", "show", "motd", "--revision", "sha256:" + strings.Repeat("c", 64)}, code: 6, want: "no revision of this configuration has that digest"},
 		{name: "a shortened digest", args: []string{"configs", "show", "motd", "--revision", "sha256:bbbb"}, code: 2, want: "all 64"},
 		{name: "revision zero", args: []string{"configs", "show", "motd", "--revision", "0"}, code: 2, want: "1 or more"},
+		{name: "validate", args: []string{"configs", "validate", documentFile(t, plain)}, want: "is valid: 1 item. Nothing was stored.",
+			writes: []string{"Bearer pat POST configurations/validate {"}},
+		{name: "validate uses the owner session for a secret", args: []string{"configs", "validate", documentFile(t, secret)}, want: "is valid",
+			writes: []string{"Bearer sess POST configurations/validate {"}},
+		{name: "validate names the line", args: []string{"configs", "validate", documentFile(t, "items:\n  - id: a\n    spec:\n      path: relative\n")}, code: 2,
+			want: "see line 4", writes: []string{"Bearer pat POST configurations/validate {"}},
+		{name: "validate without a file", args: []string{"configs", "validate", "/does/not/exist"}, code: 2, want: "open /does/not/exist"},
+		{name: "diff", args: []string{"configs", "diff", "motd"}, want: "2 lines added, 5 lines removed."},
+		{name: "diff names the lines", args: []string{"configs", "diff", "motd", "1", "2"}, want: "-        contentFrom:"},
+		{name: "diff the other way", args: []string{"configs", "diff", "motd", "2", "1"}, want: "+        contentFrom:"},
+		{name: "diff for a script", args: []string{"configs", "diff", "motd", "-o", "json"}, want: `"same": false`},
+		{name: "diff of a revision with itself", args: []string{"configs", "diff", "motd", "2"}, code: 2, want: "two different revisions"},
+		{name: "diff of an unknown revision", args: []string{"configs", "diff", "motd", "9"}, code: 6, want: "revision 9"},
 		{name: "unknown name", args: []string{"configs", "show", "nothing"}, code: 6, want: "no configuration"},
 		{name: "create uses the API token", args: []string{"configs", "create", "motd", "--file", documentFile(t, plain)},
 			want: "revision 2", writes: []string{"Bearer pat POST configurations {"}},

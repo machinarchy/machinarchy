@@ -35,7 +35,7 @@ beforeEach(() => {
       revision: 2,
       hash: "abc",
       createdAt: when,
-      hosts: [{ hostId: "h1", name: "web-01", items: [{ id: "conf", type: "file", status: "drifted", changes: [{ property: "mode", from: "0755", to: "<b>0750</b>" }] }] }],
+      hosts: [{ hostId: "h1", name: "web-01", state: "observed", items: [{ id: "conf", type: "file", status: "drifted", changes: [{ property: "mode", from: "0755", to: "<b>0750</b>" }] }] }],
       impact: { relationships: [{ id: "r1", from: { hostId: "h9", name: "lb-01" }, to: { hostId: "h1", name: "web-01" }, distance: 1 }] },
     },
     "/api/v1/managed/config-plans/p-1/provenance": { revision: { number: 2 }, plan: { id: "p-1" }, applies: [] },
@@ -101,8 +101,8 @@ test("a plan shows what changes as text, who else is affected, and the apply com
   // A changed value is text, never markup.
   expect(await screen.findByText(/<b>0750<\/b>/)).toBeInTheDocument();
   expect(document.querySelector("main b")).toBeNull();
+  expect(screen.getByText("1 to change · 0 already right, on 1 host.")).toBeInTheDocument();
   expect(screen.getByText("lb-01 depends on web-01")).toBeInTheDocument();
-  expect(screen.getByText("1 of 1 host would change: 1 item.")).toBeInTheDocument();
   expect(await screen.findByText(/Nothing has changed yet/)).toBeInTheDocument();
   expect(screen.getByText("machinarchy assignments apply p-1")).toBeInTheDocument();
 });

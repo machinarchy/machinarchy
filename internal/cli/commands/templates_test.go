@@ -12,9 +12,9 @@ func TestTemplates(t *testing.T) {
 	const templates = "/api/v1/managed/run-templates"
 	const operations = "/api/v1/managed/operations"
 	template := `{"id":"t1","name":"restart","description":"restart a unit` + hostile + `","latestRevision":2,"createdAt":"2026-12-02T10:00:00Z","createdBy":7}`
-	revision := func(targets string) string {
+	revision := func(targets, allowed string) string {
 		return `{"templateId":"t1","number":2,"spec":{"program":"systemctl","args":[{"value":"restart"},` +
-			`{"param":{"name":"unit","type":"unit"}}],"timeoutSeconds":90` + targets + `},"createdAt":"2026-12-02T10:00:00Z","createdBy":7}`
+			`{"param":{"name":"unit","type":"unit"` + allowed + `}}],"timeoutSeconds":90` + targets + `},"createdAt":"2026-12-02T10:00:00Z","createdBy":7}`
 	}
 	dir := t.TempDir()
 	write := func(name, content string) string {
@@ -26,10 +26,14 @@ func TestTemplates(t *testing.T) {
 	}
 	file := write("restart.yaml", "program: systemctl\nargs:\n  - value: restart\n  - param: {name: unit, type: unit}\n")
 	misspelt := write("misspelt.yaml", "program: systemctl\ntimeout: 5\n")
+	list := write("list.yaml", "program: systemctl\nargs:\n  - param: {name: unit, type: unit, allowed: [nginx, sshd]}\n")
+	emptyList := write("empty.yaml", "program: systemctl\nargs:\n  - param: {name: unit, type: unit, allowed: []}\n")
 	run := []string{"run", "--template", "restart", "--param", "unit=nginx", "--yes", "--confirm-env", "production", "--detach"}
 	cases := []struct {
 		name    string
 		targets string
+		allowed string
+		older   bool
 		args    []string
 		code    int
 		posts   []string
@@ -37,6 +41,13 @@ func TestTemplates(t *testing.T) {
 	}{
 		{name: "list", args: []string{"templates"}, want: []string{"restart", "REVISION"}},
 		{name: "show", args: []string{"templates", "show", "restart"}, want: []string{"2 of 2", "program: systemctl"}},
+		{name: "diff", args: []string{"templates", "diff", "restart"}, want: []string{"1 line added, 1 line removed.", "-program: service", "+program: systemctl"}},
+		{name: "diff that may not be read", args: []string{"templates", "diff", "restart", "3", "2"}, code: 3, want: []string{"revision 3"}},
+		{name: "validate", args: []string{"templates", "validate", file}, posts: []string{templates + `/validate "program":"systemctl"`},
+			want: []string{"is valid: 1 parameter (unit). Nothing was stored."}},
+		{name: "validate refuses a misspelt key itself", args: []string{"templates", "validate", misspelt}, code: 2, want: []string{"line 2", "timeout"}},
+		{name: "validate with an older server", older: true, args: []string{"templates", "validate", file}, code: 6,
+			posts: []string{templates + "/validate "}, want: []string{"nothing was checked", "upgrade the server"}},
 		{name: "create", args: []string{"templates", "create", "restart", "--file", file},
 			posts: []string{templates + ` "program":"systemctl"`}, want: []string{"Created template restart"}},
 		{name: "a misspelt key is refused", args: []string{"templates", "create", "restart", "--file", misspelt}, code: 2, want: []string{"timeout"}},
@@ -53,6 +64,19 @@ func TestTemplates(t *testing.T) {
 		{name: "an env does not limit the default target", targets: `,"targets":{"all":true}`,
 			args: append(append([]string{}, run...), "--env", "staging"), code: 2, want: []string{"--on"}},
 		{name: "a value is missing", args: []string{"run", "--template", "restart", "--on", "web-01"}, code: 2, want: []string{"--param unit=VALUE"}},
+		{name: "allowed values are sent", args: []string{"templates", "create", "restart", "--file", list},
+			posts: []string{templates + ` "allowed":["nginx","sshd"]`}},
+		{name: "an empty list is sent, for the server to refuse", args: []string{"templates", "create", "restart", "--file", emptyList},
+			posts: []string{templates + ` "allowed":[]`}},
+		{name: "an older server refuses the list", older: true, args: []string{"templates", "create", "restart", "--file", list}, code: 1,
+			posts: []string{templates + ` "allowed":["nginx","sshd"]`}, want: []string{"nothing was stored", "upgrade the server"}},
+		{name: "show has the allowed values", allowed: `,"allowed":["nginx","sshd"]`, args: []string{"templates", "show", "restart"}, want: []string{"- sshd"}},
+		{name: "a value of the list", allowed: `,"allowed":["nginx","sshd"]`, args: append(append([]string{}, run...), "--on", "web-01"),
+			posts: []string{operations + ` "values":{"unit":"nginx"}`}},
+		{name: "another value", allowed: `,"allowed":["cron","sshd` + hostile + `"]`, args: append(append([]string{}, run...), "--on", "web-01"), code: 2,
+			want: []string{"--param unit takes one of", "cron, sshd"}},
+		{name: "a missing value names the list", allowed: `,"allowed":["cron","sshd"]`, args: []string{"run", "--template", "restart", "--on", "web-01"}, code: 2,
+			want: []string{"--param unit=VALUE", "cron, sshd"}},
 		{name: "a program is refused", args: []string{"run", "--template", "restart", "--on", "web-01", "--", "uptime"}, code: 2},
 		{name: "a parameter needs a template", args: []string{"run", "--on", "web-01", "--param", "unit=x", "--", "uptime"}, code: 2},
 	}
@@ -64,11 +88,25 @@ func TestTemplates(t *testing.T) {
 				case "GET " + templates:
 					jsonReply(http.StatusOK, `{"items":[`+template+`]}`)(w, r)
 				case "POST " + templates:
+					if tc.older {
+						jsonReply(http.StatusBadRequest, `{"error":"invalid request","code":"invalid_request"}`)(w, r)
+						return
+					}
 					jsonReply(http.StatusCreated, template)(w, r)
 				case "GET " + templates + "/restart":
 					jsonReply(http.StatusOK, template)(w, r)
 				case "GET " + templates + "/t1/revisions/2":
-					jsonReply(http.StatusOK, revision(tc.targets))(w, r)
+					jsonReply(http.StatusOK, revision(tc.targets, tc.allowed))(w, r)
+				case "POST " + templates + "/validate":
+					if tc.older {
+						jsonReply(http.StatusMethodNotAllowed, `{"error":"method not allowed","code":"invalid_request"}`)(w, r)
+						return
+					}
+					jsonReply(http.StatusOK, `{"parameters":["unit"]}`)(w, r)
+				case "GET " + templates + "/t1/revisions/1":
+					jsonReply(http.StatusOK, strings.Replace(revision(tc.targets, tc.allowed), "systemctl", "service", 1))(w, r)
+				case "GET " + templates + "/t1/revisions/3":
+					jsonReply(http.StatusForbidden, `{"error":"permission denied","code":"permission_denied"}`)(w, r)
 				case "POST " + templates + "/t1/revisions":
 					jsonReply(http.StatusCreated, `{"templateId":"t1","number":3}`)(w, r)
 				case "DELETE " + templates + "/t1":

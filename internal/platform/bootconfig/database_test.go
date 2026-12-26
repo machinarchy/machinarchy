@@ -89,6 +89,30 @@ func TestSQLiteConnectionLifetimeDefaultsToDisabled(t *testing.T) {
 	}
 }
 
+func TestLoadDatabaseConnMaxIdleTime(t *testing.T) {
+	setCommonEnv(t)
+	if cfg, err := Load(); err != nil || cfg.Database.ConnMaxIdleTime != 0 {
+		t.Fatalf("SQLite: idle time %v, %v; want 0", cfg.Database.ConnMaxIdleTime, err)
+	}
+	t.Setenv("MACHINARCHY_DATABASE_ENGINE", "postgres")
+	t.Setenv("MACHINARCHY_DATABASE_URL", "postgres://machinarchy:secret@localhost:5432/machinarchy?sslmode=disable")
+	if cfg, err := Load(); err != nil || cfg.Database.ConnMaxIdleTime != 5*time.Minute {
+		t.Fatalf("PostgreSQL: idle time %v, %v; want 5m", cfg.Database.ConnMaxIdleTime, err)
+	}
+	for value, want := range map[string]time.Duration{"0s": 0, "90s": 90 * time.Second} {
+		t.Setenv("MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME", value)
+		if cfg, err := Load(); err != nil || cfg.Database.ConnMaxIdleTime != want {
+			t.Fatalf("%s: idle time %v, %v", value, cfg.Database.ConnMaxIdleTime, err)
+		}
+	}
+	for _, value := range []string{"-1s", "soon"} {
+		t.Setenv("MACHINARCHY_DATABASE_CONN_MAX_IDLE_TIME", value)
+		if _, err := Load(); err == nil {
+			t.Fatalf("%q was accepted", value)
+		}
+	}
+}
+
 func TestLoadDatabaseMigrationTimeout(t *testing.T) {
 	setCommonEnv(t)
 	cfg, err := Load()

@@ -272,7 +272,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 		"Then delete /etc/machinarchy-agent/enrollment.token%s once the agent has registered.\n"+
 		"An agent release without install.sh is installed as its docs/deployment/systemd.md describes.\n"+
 		"Then: machinarchy hosts show %s\n\n",
-		sanitize.Line(rawName), expires.Format(time.RFC3339), where, paste, installCommand, blobSource, cleanup, shellWord(rawName))
+		sanitize.Line(rawName), shared.LocalTime(expires), where, paste, installCommand, blobSource, cleanup, shellWord(rawName))
 
 	return err
 }
@@ -328,11 +328,29 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
-// agentOfHost finds the agent enrolled for a host: the agent that used one of
-// the host's enrolment tokens (the agent record itself has no host id, C-09).
-// Agents that are already revoked are ignored. It refuses rather than guesses
-// when there is none or more than one.
+// agentOfHost finds the agent enrolled for a host: the one the server says is
+// bound to it. An older server does not say; there it is the agent that used one
+// of the host's enrolment tokens. Agents that are already revoked are ignored.
+// It refuses rather than guesses when there is none or more than one.
 func agentOfHost(ctx context.Context, access api.AccessClient, inventory api.InventoryClient, host api.Host) (string, error) {
+	revoked := map[string]bool{}
+	if raw, err := inventory.ListAgents(ctx); err == nil {
+		var listed struct {
+			Items []struct {
+				ID        string     `json:"id"`
+				HostID    string     `json:"hostId"`
+				RevokedAt *time.Time `json:"revokedAt"`
+			} `json:"items"`
+		}
+		if json.Unmarshal(raw, &listed) == nil {
+			for _, agent := range listed.Items {
+				revoked[agent.ID] = agent.RevokedAt != nil
+				if agent.HostID != "" && agent.HostID == host.Metadata.ID && agent.RevokedAt == nil {
+					return agent.ID, nil
+				}
+			}
+		}
+	}
 	tokens, err := access.ListEnrollmentTokens(ctx)
 	if err != nil {
 		return "", fmt.Errorf("list agent tokens: %w", err)
@@ -340,30 +358,9 @@ func agentOfHost(ctx context.Context, access api.AccessClient, inventory api.Inv
 	var candidates []string
 	seen := map[string]bool{}
 	for _, token := range tokens {
-		if token.HostID == host.Metadata.ID && token.UsedByAgent != "" && !seen[token.UsedByAgent] {
-			seen[token.UsedByAgent] = true
-			candidates = append(candidates, token.UsedByAgent)
-		}
-	}
-	if raw, err := inventory.ListAgents(ctx); err == nil {
-		var listed struct {
-			Items []struct {
-				ID        string     `json:"id"`
-				RevokedAt *time.Time `json:"revokedAt"`
-			} `json:"items"`
-		}
-		if json.Unmarshal(raw, &listed) == nil {
-			revoked := map[string]bool{}
-			for _, agent := range listed.Items {
-				revoked[agent.ID] = agent.RevokedAt != nil
-			}
-			active := candidates[:0:0]
-			for _, id := range candidates {
-				if !revoked[id] {
-					active = append(active, id)
-				}
-			}
-			candidates = active
+		if id := token.UsedByAgent; token.HostID == host.Metadata.ID && id != "" && !seen[id] && !revoked[id] {
+			seen[id] = true
+			candidates = append(candidates, id)
 		}
 	}
 	name := sanitize.Line(host.Metadata.Name)
@@ -392,8 +389,8 @@ func newHostsRevokeAgentCommand(f *cli.Factory) *cobra.Command {
 		Short: "Revoke an agent's identity so it can no longer serve commands (owner)",
 		Long: "Revokes the agent identity, so the agent can no longer serve commands. The host stays in the inventory and the machine is\n" +
 			"not touched. You confirm by typing the host's name (in a script: --confirm NAME); --yes is not enough. A host in a protected\n" +
-			"env also needs the env's name. The agent is found from the host's used enrolment token; if the host has none or several\n" +
-			"active agents, or the server does not report which token belongs to the host, give --agent-id ID (the ID that\n" +
+			"env also needs the env's name. The server says which agent serves the host; if the host has none, or an older server names\n" +
+			"several or none, give --agent-id ID (the ID that\n" +
 			"'machinarchy hosts agent-tokens' shows as 'used by ID').",
 		Example: "  machinarchy hosts revoke-agent web-01\n  machinarchy hosts revoke-agent web-01 --agent-id agent-3f9 --confirm web-01",
 		Args:    cobra.ExactArgs(1),

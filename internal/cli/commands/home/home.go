@@ -20,6 +20,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/target"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -79,6 +80,10 @@ type homeDocument struct {
 
 	// hostList keeps the hosts for the text screen and the suggestion.
 	hostList []api.Host
+	// envNames are the names of the environments, when none is chosen; typedEnv
+	// is the one of this call that the next command would not know.
+	envNames map[int]string
+	typedEnv string
 	runs     []api.OperationSummary
 	// exit is the exit code of the screen.
 	exit int
@@ -112,13 +117,13 @@ func Home(f *cli.Factory, command *cobra.Command) error {
 }
 
 func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
-	target, err := f.ResolveTarget()
+	signedIn, err := f.ResolveTarget()
 	if err != nil {
 		return homeWithoutCredential(f, err)
 	}
 
-	doc := &homeDocument{Server: target.ServerName, URL: target.Server, Environment: target.Environment}
-	client, err := f.ClientFor(target)
+	doc := &homeDocument{Server: signedIn.ServerName, URL: signedIn.Server, Environment: signedIn.Environment}
+	client, err := f.ClientFor(signedIn)
 	if err != nil {
 		return nil, err
 	}
@@ -147,9 +152,10 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 		}()
 	}
 	within(func(c context.Context) { user, userErr = auth.Me(c) })
+	within(func(c context.Context) { doc.readEnvs(c, f, client, signedIn) })
 	within(func(c context.Context) {
 		var id int
-		if id, hostsErr = shared.ResolveEnvironment(c, client, target.Environment); hostsErr != nil {
+		if id, hostsErr = shared.ScopeEnvironment(c, client, signedIn.Environment); hostsErr != nil {
 			return
 		}
 		var page api.Page[api.Host]
@@ -182,13 +188,12 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 	}
 
 	doc.User = user.Label()
-	switch {
-	case target.Kind == cred.KindSession && !target.FromEnv:
-		doc.Role = "owner"
-	default:
-		doc.Role = target.Role
+	// What the server reports wins, as in whoami. An older server says
+	// nothing, and then the role is not guessed.
+	if doc.Role = user.Role; doc.Role == "" {
+		doc.Role = signedIn.Role
 	}
-	doc.ExpiresAt = savedExpiry(f, target.ServerName, target.Kind, target.FromEnv)
+	doc.ExpiresAt = savedExpiry(f, signedIn.ServerName, signedIn.Kind, signedIn.FromEnv)
 
 	if hostsErr != nil {
 		doc.HostsError = sanitize.Line(reasonOf(hostsErr))
@@ -205,8 +210,8 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 		}
 	}
 	// Only an owner who signed in with a password can decide a held run, so
-	// nobody else costs a fourth request.
-	if target.Kind == cred.KindSession && user.Role == "owner" {
+	// nobody else costs one more request.
+	if signedIn.Kind == cred.KindSession && user.Role == "owner" {
 		addWaiting(ctx, client, user.ID, doc)
 	}
 	doc.Next = homeSuggestion(doc)
@@ -267,8 +272,8 @@ func homeWithoutCredential(f *cli.Factory, err error) (*homeDocument, error) {
 }
 
 // savedExpiry is when the saved credential stops working, as far as the CLI
-// knows. The home screen does not ask the server for it (that would be a
-// fourth request).
+// knows. The home screen does not ask the server for it (that would be one
+// more request).
 func savedExpiry(f *cli.Factory, server string, kind cred.Kind, fromEnv bool) *time.Time {
 	if fromEnv || server == "" || f.Credentials() == nil {
 		return nil
@@ -336,50 +341,6 @@ func sortedByUrgency(hosts []api.Host) []api.Host {
 	return sorted
 }
 
-// homeSuggestion is the one next step (03-ux.md section 1): the most urgent
-// problem first, then adding a host, then an example run.
-func homeSuggestion(doc *homeDocument) string {
-	if doc.HostsError != "" {
-		return "machinarchy hosts"
-	}
-	for _, host := range sortedByUrgency(doc.hostList) {
-		status, _ := shared.HostReadiness(host)
-		name := sanitize.Line(host.Metadata.Name)
-		switch status {
-		case shared.StatusKeyChange, shared.StatusNoConnect, shared.StatusAttention:
-			return "machinarchy hosts show " + name
-		case shared.StatusKey:
-			return "machinarchy hosts trust " + name
-		}
-	}
-	if len(doc.hostList) == 0 {
-		return "machinarchy hosts add"
-	}
-	if tag := firstTag(doc.hostList); tag != "" {
-		return "machinarchy run --on " + tag + " -- uptime"
-	}
-
-	return "machinarchy run --on all -- uptime"
-}
-
-// firstTag returns the alphabetically first tag (key=value) that is safe to
-// show in a command, or "".
-func firstTag(hosts []api.Host) string {
-	best := ""
-	for _, host := range hosts {
-		for key, value := range host.Metadata.Labels {
-			if shared.ReservedLabelKeys[key] || value == "" || !shared.LabelKeyPattern.MatchString(key) || !shared.LabelValuePattern.MatchString(value) {
-				continue
-			}
-			if tag := key + "=" + value; best == "" || tag < best {
-				best = tag
-			}
-		}
-	}
-
-	return best
-}
-
 // writeHome prints the text screen to out.
 func writeHome(out io.Writer, f *cli.Factory, doc *homeDocument) error {
 	style := f.StyleFor(out)
@@ -423,8 +384,8 @@ func writeHome(out io.Writer, f *cli.Factory, doc *homeDocument) error {
 
 func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style ui.Style, dot string, doc *homeDocument) {
 	env := doc.Environment
-	if env == "" {
-		env = "none"
+	if env == "" || strings.EqualFold(env, target.AnyEnv) {
+		env = shared.AllEnvironments
 	}
 	left := style.Paint(ui.RoleBold, "machinarchy") + dot + sanitize.Line(displayServer(doc)) + dot + sanitize.Line(env)
 	plainLeft := "machinarchy" + dot + sanitize.Line(displayServer(doc)) + dot + sanitize.Line(env)
@@ -470,7 +431,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 		results := make([]string, len(doc.runs))
 		for i, run := range doc.runs {
 			results[i] = shared.RunResultText(run, style)
-			idWidth = max(idWidth, len([]rune(sanitize.Line(run.ID))))
+			idWidth = max(idWidth, len([]rune(shared.ShortRunID(run.ID))))
 			resultWidth = max(resultWidth, visibleWidth(results[i]))
 		}
 		for i, run := range doc.runs {
@@ -478,7 +439,7 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 			if i == 0 {
 				prefix = fmt.Sprintf("%-*s", label, "Last runs")
 			}
-			id := sanitize.Line(run.ID)
+			id := shared.ShortRunID(run.ID)
 			b.WriteString(prefix + id + strings.Repeat(" ", idWidth-len([]rune(id))+2) + results[i] +
 				strings.Repeat(" ", resultWidth-visibleWidth(results[i])+2) + withTitle(shared.Ago(f.Now(), run.CreatedAt), shared.RunTitle(run)) + "\n")
 		}

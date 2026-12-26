@@ -62,7 +62,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 				return unauthorized(c)
 			}
 			if err != nil {
-				return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
+				return httperr.Unexpected(c, err, "unable to validate authorization")
 			}
 
 			c.Set(cookieAuthKey, viaCookie)
@@ -83,7 +83,7 @@ func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.A
 		return unauthorized(c)
 	}
 	if err != nil {
-		return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
+		return httperr.Unexpected(c, err, "unable to validate authorization")
 	}
 	if principal == nil || principal.UserID <= 0 || principal.WorkspaceID <= 0 || !domain.ValidRole(principal.Role) {
 		rejections.apiToken(c, token)
@@ -106,7 +106,7 @@ func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFu
 			}
 			roles, err := store.MemberEnvironmentRoles(c.Request().Context(), principal.WorkspaceID, principal.UserID)
 			if err != nil {
-				return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
+				return httperr.Unexpected(c, err, "unable to validate authorization")
 			}
 			principal.EnvironmentRoles = roles
 			SetPrincipal(c, principal)

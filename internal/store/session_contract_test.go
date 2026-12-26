@@ -295,3 +295,55 @@ func testPasswordChangeAuditsEveryRevokedToken(t *testing.T, f *fixture) {
 		t.Fatalf("%d tokens revoked, %d audited, %d counted", revoked, audited, got.change.RevokedTokens)
 	}
 }
+
+// A stronger hash of the same password replaces only the hash it was made for,
+// and ends no session (145.18).
+func testRenewPasswordHash(t *testing.T, f *fixture) {
+	ctx, now := context.Background(), time.Now().UTC()
+	user, err := f.stores.Users.CreateUser(ctx, "renew", "", "old-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.stores.Users.CreateUser(ctx, "other", "", "old-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := domain.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: user.ID, WorkspaceID: domain.DefaultWorkspaceID,
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	hash := func(name string) string {
+		t.Helper()
+		found, err := f.stores.Users.GetUserByUsername(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found.PasswordHash
+	}
+	if err := f.stores.Users.RenewPasswordHash(ctx, user.ID, "old-hash", "new-hash"); err != nil || hash("renew") != "new-hash" || hash("other") != "old-hash" {
+		t.Fatalf("renewal = %v, hashes %q and %q", err, hash("renew"), hash("other"))
+	}
+	if active, err := f.stores.Sessions.ListSessions(ctx, user.ID, now); err != nil || len(active) != 1 {
+		t.Fatalf("%d sessions after the renewal, %v; want the one there was", len(active), err)
+	}
+	// The password was changed after the sign-in read the old hash.
+	if _, err := f.stores.Sessions.ChangePassword(ctx, user.ID, "changed-hash", false, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Users.RenewPasswordHash(ctx, user.ID, "new-hash", "late-hash"); err != nil || hash("renew") != "changed-hash" {
+		t.Fatalf("a late renewal = %v and left %q, want the changed password", err, hash("renew"))
+	}
+	for _, wrong := range []func() error{
+		func() error { return f.stores.Users.RenewPasswordHash(ctx, 0, "a", "b") },
+		func() error { return f.stores.Users.RenewPasswordHash(ctx, other.ID, "", "b") },
+		func() error { return f.stores.Users.RenewPasswordHash(ctx, other.ID, "old-hash", "") },
+	} {
+		if err := wrong(); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("an incomplete renewal = %v", err)
+		}
+	}
+}

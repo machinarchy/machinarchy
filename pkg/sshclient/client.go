@@ -87,7 +87,8 @@ func (p DialParams) handshakeLimit() time.Duration {
 // keepaliveMissed is how many intervals a keepalive may stay unanswered.
 const keepaliveMissed = 3
 
-// TestConnection verifies SSH authentication and the pinned host key.
+// TestConnection verifies SSH authentication and the pinned host key. StageOf
+// says how far a failed one came.
 func TestConnection(ctx context.Context, params DialParams) error {
 	client, cleanup, err := dial(ctx, params)
 	if err != nil {
@@ -97,9 +98,12 @@ func TestConnection(ctx context.Context, params DialParams) error {
 
 	session, err := client.NewSession()
 	if err != nil {
-		return preferContextError(ctx, fmt.Errorf("create SSH session: %w", err))
+		return atStage(StageLogin, preferContextError(ctx, fmt.Errorf("create SSH session: %w", err)))
 	}
-	return preferContextError(ctx, session.Close())
+	if err := preferContextError(ctx, session.Close()); err != nil {
+		return atStage(StageLogin, err)
+	}
+	return nil
 }
 
 // ExecuteRemoteCommand executes a command after validating the pinned SSH host
@@ -126,7 +130,8 @@ type ExecutionResult struct {
 const TruncationMarker = "\n[output truncated]"
 
 // ExecuteRemoteCommandDetailed executes a command with strict pinned host-key
-// validation, bounded output, and cancellation that closes an active session.
+// validation, bounded output, and cancellation that closes an active session. A
+// command whose exit status arrived has ended, also when ctx ended meanwhile.
 func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, command string) (ExecutionResult, error) {
 	if strings.TrimSpace(command) == "" {
 		return ExecutionResult{}, fmt.Errorf("%w: command is required", domain.ErrInvalidInput)
@@ -166,10 +171,13 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 	err = session.Run(command)
 	result := ExecutionResult{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.Truncated() || stderr.Truncated(),
 		StdoutTruncated: stdout.Truncated(), StderrTruncated: stderr.Truncated()}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return result, ctxErr
+	if _, exited := ExitStatus(err); err == nil || exited {
+		// The command ended: a cancel that came after its exit status does not
+		// undo that. Output still on its way is lost then, so a caller must be
+		// able to tell a cut reply.
+		return result, err
 	}
-	return result, err
+	return result, preferContextError(ctx, err)
 }
 
 // keepAlive checks the connection until the returned stop is called. It closes
@@ -265,7 +273,7 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 	netConn, err := dialContext(ctx, "tcp", addr)
 	if err != nil {
 		classified := classifyNetworkError(ctx, err)
-		return nil, nil, connectFailure(classified), classified
+		return nil, nil, connectFailure(ctx, classified), atStage(dialStage(err), classified)
 	}
 
 	stopCancellation := context.AfterFunc(ctx, func() { _ = netConn.Close() })
@@ -281,7 +289,11 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 
 	if err := netConn.SetDeadline(deadline); err != nil {
 		cleanupConn()
-		return nil, nil, failureFinal, preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
+		err = preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
+		if isCutShort(ctx, err) {
+			return nil, nil, failureCutShort, atStage(StageHostKey, err)
+		}
+		return nil, nil, failureFinal, atStage(StageHostKey, err)
 	}
 
 	var hostKeyAccepted atomic.Bool
@@ -302,17 +314,23 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 	sshConn, channels, requests, err := ssh.NewClientConn(netConn, addr, clientConfig)
 	if err != nil {
 		cleanupConn()
-		failed := failureFinal
-		if !hostKeyAccepted.Load() && isDrop(err) {
+		reason := handshakeError(ctx, addr, err)
+		failed, stage := failureFinal, StageHostKey
+		switch {
+		case hostKeyAccepted.Load():
+			stage = StageLogin
+		case isCutShort(ctx, reason):
+			failed = failureCutShort
+		case isDrop(err):
 			failed = failureDropped
 		}
-		return nil, nil, failed, handshakeError(ctx, addr, err)
+		return nil, nil, failed, atStage(stage, reason)
 	}
 	// The handshake deadline must not constrain the lifetime of the session.
 	if err := netConn.SetDeadline(time.Time{}); err != nil {
 		_ = sshConn.Close()
 		cleanupConn()
-		return nil, nil, failureFinal, preferContextError(ctx, fmt.Errorf("clear SSH handshake deadline: %w", err))
+		return nil, nil, failureFinal, atStage(StageLogin, preferContextError(ctx, fmt.Errorf("clear SSH handshake deadline: %w", err)))
 	}
 
 	client := ssh.NewClient(sshConn, channels, requests)

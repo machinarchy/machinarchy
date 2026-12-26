@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
 	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
+	"github.com/machinarchy/machinarchy/internal/transport/http/listpage"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -52,9 +53,6 @@ type RewrapCounts struct {
 	Remaining int64 `json:"remaining"`
 }
 
-// nextCursorHeader carries the cursor of a list whose body has no place for it.
-const nextCursorHeader = "X-Next-Cursor"
-
 type rotateRequest struct {
 	ExpectedVersion uint64 `json:"expectedVersion"`
 	Value           string `json:"value"`
@@ -94,7 +92,7 @@ func (h *Handler) List(c echo.Context) error {
 		return respondError(c, err)
 	}
 	if next != "" {
-		c.Response().Header().Set(nextCursorHeader, next)
+		c.Response().Header().Set(listpage.NextCursorHeader, next)
 	}
 	return c.JSON(200, rows)
 }

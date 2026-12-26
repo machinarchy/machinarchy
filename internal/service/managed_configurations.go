@@ -148,6 +148,28 @@ func (s *ConfigurationService) CreateConfiguration(ctx context.Context, principa
 	return configuration, nil
 }
 
+// ConfigurationCheck describes a document that create would accept.
+type ConfigurationCheck struct {
+	Items int `json:"items"`
+	// SecretReferences counts the items whose content is a secret.
+	SecretReferences int `json:"secretReferences"`
+	// SHA256 is the digest its revision would have.
+	SHA256 string `json:"sha256"`
+}
+
+// ValidateConfiguration checks a document as CreateConfiguration does, for the
+// callers who may create one, and stores nothing.
+func (s *ConfigurationService) ValidateConfiguration(ctx context.Context, principal domain.Principal, document []byte) (*ConfigurationCheck, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	parsed, err := s.parseForPublish(ctx, principal, document)
+	if err != nil {
+		return nil, err
+	}
+	return &ConfigurationCheck{Items: len(parsed.Document.Items), SecretReferences: len(parsed.SecretRefs), SHA256: parsed.SHA256}, nil
+}
+
 // PublishConfigurationRevision adds the revision after expected, the latest the
 // caller saw. No Host is affected until an assignment is moved to it. With
 // ifChanged, a document the latest revision already holds publishes nothing and

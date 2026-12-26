@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // BootstrapOwner creates the first owner of the default workspace. It does
@@ -46,7 +45,7 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 		return false, err
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := hashPassword(password)
 	if err != nil {
 		return false, fmt.Errorf("hash bootstrap password: %w", err)
 	}
@@ -58,7 +57,7 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	if owners, ok := users.(ownerCreator); ok {
 		create, atomicOwner = owners.CreateOwner, true
 	}
-	user, err := create(ctx, username, email, string(hash))
+	user, err := create(ctx, username, email, hash)
 	if err != nil {
 		if errors.Is(err, domain.ErrUserAlreadyExists) {
 			// Another process may have won the race; only that case is benign.

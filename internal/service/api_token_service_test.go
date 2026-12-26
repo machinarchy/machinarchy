@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ type memAccess struct {
 	domain.AccessStore
 	created []*domain.APIToken
 	listed  [2]int
+	page    string
 	revoked [3]int
 }
 
@@ -22,9 +24,9 @@ func (s *memAccess) CreateAPIToken(_ context.Context, token *domain.APIToken) er
 	s.created = append(s.created, token)
 	return nil
 }
-func (s *memAccess) ListAPITokens(_ context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error) {
-	s.listed = [2]int{userID, int(workspaceID)}
-	return nil, nil
+func (s *memAccess) ListAPITokens(_ context.Context, userID int, workspaceID domain.WorkspaceID, cursor string, limit int) ([]domain.APIToken, string, error) {
+	s.listed, s.page = [2]int{userID, int(workspaceID)}, cursor+"/"+strconv.Itoa(limit)
+	return nil, "8", nil
 }
 func (s *memAccess) RevokeAPIToken(_ context.Context, id, userID int, workspaceID domain.WorkspaceID) error {
 	s.revoked = [3]int{id, userID, int(workspaceID)}
@@ -88,14 +90,14 @@ func TestAPITokenService(t *testing.T) {
 		}
 	}
 
-	if _, err := tokens.List(ctx, owner); err != nil || store.listed != [2]int{1, 1} {
-		t.Fatalf("List scoped to %v, %v", store.listed, err)
+	if _, next, err := tokens.List(ctx, owner, "9", 5); err != nil || next != "8" || store.listed != [2]int{1, 1} || store.page != "9/5" {
+		t.Fatalf("List scoped to %v, page %q, next %q, %v", store.listed, store.page, next, err)
 	}
 	if err := tokens.Revoke(ctx, owner, 7); err != nil || store.revoked != [3]int{7, 1, 1} {
 		t.Fatalf("Revoke scoped to %v, %v (it must pass the caller's user and workspace)", store.revoked, err)
 	}
 	operator := domain.Principal{UserID: 2, WorkspaceID: 1, Role: domain.RoleOperator}
-	if _, err := tokens.List(ctx, operator); !errors.Is(err, domain.ErrPermissionDenied) {
+	if _, _, err := tokens.List(ctx, operator, "", 0); !errors.Is(err, domain.ErrPermissionDenied) {
 		t.Fatalf("operator List = %v", err)
 	}
 	if err := tokens.Revoke(ctx, operator, 7); !errors.Is(err, domain.ErrPermissionDenied) {

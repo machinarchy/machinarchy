@@ -7,6 +7,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 var _ domain.LoginFailurePruner = (*Store)(nil)
@@ -22,14 +23,7 @@ func (s *Store) PruneLoginFailures(ctx context.Context, now time.Time, limit int
 	if s.dialect == sqldialect.PostgreSQL {
 		finished += ` FOR UPDATE SKIP LOCKED`
 	}
-	result, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE (scope, subject) IN (`+finished+`)`),
+	n, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "prune login failures", `DELETE FROM login_failures WHERE (scope, subject) IN (`+finished+`)`,
 		now.Add(-domain.MaxLoginFailureWindow).UnixNano(), now.UnixNano(), limit)
-	if err != nil {
-		return 0, fmt.Errorf("prune login failures: %w", err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count pruned login failures: %w", err)
-	}
-	return int(n), nil
+	return int(n), err
 }

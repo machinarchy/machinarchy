@@ -86,6 +86,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 		},
 	}
 
+	command.ValidArgsFunction = cli.CompleteFirst(cli.CompleteServers(factory))
 	flags := command.Flags()
 	flags.BoolVar(&o.withToken, "with-token", false, "Sign in with an API token read from a hidden prompt or from stdin")
 	flags.StringVar(&o.name, "name", "", "Name to save the server under (default: derived from its address)")
@@ -368,7 +369,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 
 	now := f.Now()
 	session := cred.Credential{Kind: cred.KindSession, Secret: result.Token, User: user}
-	detail := "Role: not reported by this server."
+	lasts, role := "", notReported
 
 	// The session's expiry comes from the server, not from a guess.
 	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
@@ -376,19 +377,24 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 		return nil, "", err
 	}
 	if auth, ok := authed.(api.AuthClient); ok {
+		// The role comes from where whoami reads it.
+		if me, err := auth.Me(ctx); err == nil && me.Role != "" {
+			role = sanitize.Line(me.Role)
+		}
 		if sessions, err := auth.Sessions(ctx); err == nil {
 			for _, s := range sessions {
 				if s.Current && !s.ExpiresAt.IsZero() {
 					expires := s.ExpiresAt
 					session.ExpiresAt = &expires
-					detail = fmt.Sprintf("The session lasts %s (until %s). %s", humanDuration(expires.Sub(now)),
-						expires.Local().Format("2006-01-02 15:04"), detail)
+					lasts = fmt.Sprintf("The session lasts %s (until %s).", humanDuration(expires.Sub(now)),
+						expires.Local().Format("2006-01-02 15:04"))
 				}
 			}
 		}
 	}
 
 	credentials := []cred.Credential{session}
+	detail := strings.TrimSpace(lasts + " Role: " + role + ".")
 
 	stay, err := wantsToStay(p, o)
 	if err != nil {
@@ -400,9 +406,9 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 			_, _ = fmt.Fprint(command.ErrOrStderr(), ui.Render(warning, f.Style()))
 		} else {
 			credentials = append(credentials, device)
-			// whoami reports the device token's role, so do not claim here that
-			// the role is unknown.
-			detail = strings.TrimSpace(strings.ReplaceAll(detail, "Role: not reported by this server.", ""))
+			// Commands use the device token from now on, and whoami shows its
+			// role; the line about the token names it.
+			detail = lasts
 		}
 	}
 
@@ -533,9 +539,9 @@ func signInWithToken(ctx context.Context, command *cobra.Command, f *cli.Factory
 
 	// An older server does not report the token's role or expiry; they are
 	// then shown as unknown instead of being guessed.
-	role, expires := "not reported by this server", "unknown"
+	role, expires := notReported, "unknown"
 	if user.Role != "" {
-		role = user.Role
+		role = sanitize.Line(user.Role)
 	}
 	if user.ExpiresAt != nil {
 		expires = user.ExpiresAt.Local().Format("2006-01-02 15:04")

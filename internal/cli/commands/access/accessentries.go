@@ -236,11 +236,13 @@ func newAccessAddCommand(f *cli.Factory) *cobra.Command {
 	}
 	flags := command.Flags()
 	flags.StringVar(&o.how, "how", "", "ssh-key, ssh-password or agent")
+	cli.CompleteFlag(command, "how", cli.CompleteFixed("ssh-key", "ssh-password", "agent"))
 	flags.StringVar(&o.user, "user", "", "SSH login user")
 	flags.StringVar(&o.keyFile, "key-file", "", "File with the SSH private key")
 	flags.BoolVar(&o.passwordStdin, "password-stdin", false, "Read the SSH password from stdin")
 	flags.BoolVar(&o.generateKey, "generate-key", false, "Have the server generate the SSH key and print its public half")
 	flags.StringVar(&o.hostKeyPolicy, "host-key-policy", "", "approve (default), tofu (keys only) or pinned")
+	cli.CompleteFlag(command, "host-key-policy", cli.CompleteFixed("approve", "tofu", "pinned"))
 	flags.StringVar(&o.description, "description", "", "What the entry is for")
 
 	return command

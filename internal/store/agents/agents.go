@@ -49,12 +49,13 @@ func (s *Store) inTx(ctx context.Context, what string, write func(context.Contex
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
 	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert`
 
-func scanAgent(row interface{ Scan(...any) error }) (*resource.Agent, error) {
+// scanAgent reads agentColumns and then more.
+func scanAgent(row interface{ Scan(...any) error }, more ...any) (*resource.Agent, error) {
 	var agent resource.Agent
 	var key, capabilities, leaseExpires, registered, lastSeen string
 	var revoked sql.NullString
-	if err := row.Scan(&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
-		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert); err != nil {
+	if err := row.Scan(append([]any{&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
+		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert}, more...)...); err != nil {
 		return nil, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(key)
@@ -223,15 +224,47 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 	return resource.ErrAgentNotFound
 }
 
-// ListAgents returns every agent, oldest first.
-func (s *Store) ListAgents(ctx context.Context) ([]resource.Agent, error) {
-	rows, err := s.db.QueryContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE workspace_id = ? ORDER BY registered_at, id`),
-		domain.DefaultWorkspaceID)
+// ListAgents implements resource.AgentStore.
+func (s *Store) ListAgents(ctx context.Context, cursor string, limit int) ([]resource.Agent, string, error) {
+	limit = resource.PageLimit(limit)
+	where, args := `workspace_id = ?`, []any{domain.DefaultWorkspaceID}
+	if cursor != "" {
+		at, id, err := resource.ParseTimeCursor(cursor)
+		if err != nil {
+			return nil, "", err
+		}
+		where, args = where+` AND (registered_at > ? OR (registered_at = ? AND id > ?))`, append(args, at, at, string(id))
+	}
+	// #nosec G202 -- agentColumns and where are constants; values are bound.
+	rows, err := s.db.QueryContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+`,
+		COALESCE((SELECT b.host_id FROM agent_host_bindings b WHERE b.agent_id = agents.id), '')
+		FROM agents WHERE `+where+` ORDER BY registered_at, id LIMIT ?`), append(args, limit+1)...)
 	if err != nil {
-		return nil, fmt.Errorf("list agents: %w", err)
+		return nil, "", fmt.Errorf("list agents: %w", err)
 	}
 	defer func() { sqldialect.CloseRows(rows, s.logger, "list agents") }()
-	return collect(rows, scanAgent)
+	agents, err := collect(rows, func(row interface{ Scan(...any) error }) (*resource.Agent, error) {
+		var host string
+		agent, err := scanAgent(row, &host)
+		if err != nil {
+			return nil, err
+		}
+		agent.BoundHostID = host
+		return agent, nil
+	})
+	agents, next := cutPage(agents, limit, func(a resource.Agent) string {
+		return resource.OperationCursor(sqldialect.Time(a.RegisteredAt), resource.ID(a.ID))
+	})
+	return agents, next, err
+}
+
+// cutPage drops the row read beyond limit and returns the cursor of the last
+// one kept when there was such a row.
+func cutPage[T any](items []T, limit int, cursor func(T) string) ([]T, string) {
+	if len(items) <= limit {
+		return items, ""
+	}
+	return items[:limit], cursor(items[limit-1])
 }
 
 // collect scans every row with scan.
@@ -436,7 +469,10 @@ func scanToken(row interface{ Scan(...any) error }) (*resource.EnrollmentToken, 
 	return &token, nil
 }
 
-var _ resource.EnrollmentTokenStore = (*Store)(nil)
+var (
+	_ resource.EnrollmentTokenStore  = (*Store)(nil)
+	_ resource.EnrollmentTokenPruner = (*Store)(nil)
+)
 
 // CreateEnrollmentToken stores a new token (its hash only) and audits it.
 func (s *Store) CreateEnrollmentToken(ctx context.Context, token resource.EnrollmentToken) error {
@@ -479,15 +515,41 @@ func (s *Store) CreateEnrollmentToken(ctx context.Context, token resource.Enroll
 	})
 }
 
-// ListEnrollmentTokens returns the workspace's tokens, newest first.
-func (s *Store) ListEnrollmentTokens(ctx context.Context) ([]resource.EnrollmentToken, error) {
+// ListEnrollmentTokens implements resource.EnrollmentTokenStore.
+func (s *Store) ListEnrollmentTokens(ctx context.Context, cursor string, limit int) ([]resource.EnrollmentToken, string, error) {
+	limit = resource.PageLimit(limit)
+	where, args := `workspace_id = ?`, []any{domain.DefaultWorkspaceID}
+	if cursor != "" {
+		at, id, err := resource.ParseTimeCursor(cursor)
+		if err != nil {
+			return nil, "", err
+		}
+		where, args = where+` AND (created_at < ? OR (created_at = ? AND id > ?))`, append(args, at, at, string(id))
+	}
+	// #nosec G202 -- enrollmentColumns and where are constants; values are bound.
 	rows, err := s.db.QueryContext(ctx, s.dialect.Bind(`SELECT `+enrollmentColumns+` FROM agent_enrollment_tokens
-		WHERE workspace_id = ? ORDER BY created_at DESC, id`), domain.DefaultWorkspaceID)
+		WHERE `+where+` ORDER BY created_at DESC, id LIMIT ?`), append(args, limit+1)...)
 	if err != nil {
-		return nil, fmt.Errorf("list enrollment tokens: %w", err)
+		return nil, "", fmt.Errorf("list enrollment tokens: %w", err)
 	}
 	defer func() { sqldialect.CloseRows(rows, s.logger, "list enrollment tokens") }()
-	return collect(rows, scanToken)
+	tokens, err := collect(rows, scanToken)
+	tokens, next := cutPage(tokens, limit, func(t resource.EnrollmentToken) string {
+		return resource.OperationCursor(sqldialect.Time(t.CreatedAt), resource.ID(t.ID))
+	})
+	return tokens, next, err
+}
+
+// PruneEnrollmentTokens implements resource.EnrollmentTokenPruner: one bounded
+// delete. A token lives a day at most, so its expiry also bounds when it was
+// used or revoked, and one that can still enrol an agent never matches.
+func (s *Store) PruneEnrollmentTokens(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	if limit <= 0 || cutoff.IsZero() || cutoff.After(time.Now()) {
+		return 0, fmt.Errorf("%w: a past cutoff and a positive limit are required", domain.ErrInvalidInput)
+	}
+	n, err := txn.Delete(ctx, s.db, s.dialect, s.logger, "prune enrollment tokens", `DELETE FROM agent_enrollment_tokens WHERE id IN (
+		SELECT id FROM agent_enrollment_tokens WHERE expires_at < ? LIMIT ?)`, sqldialect.Time(cutoff), limit)
+	return int(n), err
 }
 
 // RevokeEnrollmentToken revokes an unused, unrevoked token.

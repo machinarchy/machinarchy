@@ -46,7 +46,7 @@ func TestPostgresStatementTimeout(t *testing.T) {
 }
 
 // A replica that starts while another one migrates waits for the lock longer
-// than statement_timeout allows a request query to run.
+// than statement_timeout and lock_timeout allow a request.
 func TestPostgresMigrationLockWaitOutlastsStatementTimeout(t *testing.T) {
 	url := pgtest.URL(t)
 	ctx := context.Background()
@@ -71,7 +71,7 @@ func TestPostgresMigrationLockWaitOutlastsStatementTimeout(t *testing.T) {
 		released <- err
 	}()
 	stores, err := store.Open(ctx, store.Config{Engine: store.EnginePostgres, PostgresURL: url, EncryptionSecret: "statement-timeout-secret-long-enough",
-		StatementTimeout: 300 * time.Millisecond})
+		StatementTimeout: 300 * time.Millisecond, LockTimeout: 300 * time.Millisecond})
 	if unlockErr := <-released; unlockErr != nil {
 		t.Fatal(unlockErr)
 	}

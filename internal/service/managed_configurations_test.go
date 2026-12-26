@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -262,6 +263,65 @@ func TestConfigurationSecretReferences(t *testing.T) {
 
 // An accepted agent Host is planned, and its secrets are allowed only while its
 // agent binding is the accepted one.
+// Checking a document gives the refusals of create, to the same callers, and
+// leaves nothing behind.
+func TestValidateConfiguration(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		item, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "app-key", Purpose: secrets.PurposeConfigurationItem, Value: "never-echoed-value"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := s.ListConfigurations(ctx, f.owner, "", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, tc := range map[string]struct {
+			principal domain.Principal
+			document  []byte
+		}{
+			"plain":                      {f.operator, configDocument("hello")},
+			"plain by a token":           {tokenOf(f.operator), configDocument("hello")},
+			"reader":                     {f.reader, configDocument("hello")},
+			"reader with a bad document": {f.reader, []byte("items: [")},
+			"nobody":                     {domain.Principal{}, configDocument("hello")},
+			"not YAML":                   {f.operator, []byte("items: [")},
+			"empty":                      {f.operator, nil},
+			"an anchor":                  {f.operator, configDocument("&a never-echoed-value")},
+			"a bad path":                 {f.operator, bytes.Replace(configDocument("hello"), []byte("/etc/motd"), []byte("never-echoed-value"), 1)},
+			"secret by the owner":        {f.owner, secretDocument(item.ID, 1)},
+			"secret by an operator":      {f.operator, secretDocument(item.ID, 1)},
+			"secret by an owner token":   {tokenOf(f.owner), secretDocument(item.ID, 1)},
+			"unknown secret version":     {f.owner, secretDocument(item.ID, 2)},
+		} {
+			check, refused := s.ValidateConfiguration(ctx, tc.principal, tc.document)
+			after, err := s.ListConfigurations(ctx, f.owner, "", 10)
+			if err != nil || len(after.Items) != len(before.Items) {
+				t.Fatalf("%s: the check stored something: %+v, %v", name, after, err)
+			}
+			created, err := s.CreateConfiguration(ctx, tc.principal, "same-as-create", tc.document, nil, nil)
+			if fmt.Sprint(err) != fmt.Sprint(refused) {
+				t.Errorf("%s: check = %v, create = %v", name, refused, err)
+			}
+			if refused != nil && strings.Contains(refused.Error(), "never-echoed-value") {
+				t.Errorf("%s: the refusal holds a value: %v", name, refused)
+			}
+			if err != nil {
+				continue
+			}
+			revision, err := s.GetConfigurationRevision(ctx, f.owner, string(created.ID), 1)
+			if err != nil || check.SHA256 != revision.SHA256 || check.Items != 1 {
+				t.Errorf("%s: check = %+v, stored %+v, %v", name, check, revision, err)
+			}
+			if err := s.DeleteConfiguration(ctx, f.owner, created.ID, 1); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
 func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -73,6 +73,7 @@ func newHostsAddCommand(f *cli.Factory) *cobra.Command {
 	flags.StringVar(&o.keyFile, "key-file", "", "File with the SSH private key (creates an access entry)")
 	flags.BoolVar(&o.passwordStdin, "password-stdin", false, "Read the SSH password from stdin (creates an access entry)")
 	flags.StringVar(&o.hostKeyPolicy, "host-key-policy", "", "For a new access entry: approve (default), tofu (keys only) or pinned")
+	cli.CompleteFlag(command, "host-key-policy", cli.CompleteFixed("approve", "tofu", "pinned"))
 	flags.StringArrayVar(&o.tags, "tag", nil, "Tag as KEY=VALUE (repeatable)")
 	flags.StringVar(&o.trustFingerprint, "trust-fingerprint", "", "Trust the host key with this fingerprint, if the server sees it (SHA256:...)")
 	flags.DurationVar(&o.wait, "wait", defaultAddWait, "How long to wait for the host (0 registers it and returns)")

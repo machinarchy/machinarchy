@@ -41,11 +41,20 @@ type LeaseStore interface {
 	ReleaseResourceLease(context.Context, Lease) error
 }
 
+// LeaseFence names the lease a write is made under; build it with Lease.Fence.
+// The owner belongs to it: a released lease starts at the first token again,
+// so the token alone does not tell an expired holder from the present one.
 type LeaseFence struct {
 	Kind        string
 	WorkspaceID domain.WorkspaceID
 	ID          string
+	Owner       string
 	Token       uint64
+}
+
+// Fence is the fence for writes made under l.
+func (l Lease) Fence() LeaseFence {
+	return LeaseFence{Kind: l.Kind, WorkspaceID: l.WorkspaceID, ID: l.ID, Owner: l.Owner, Token: l.Token}
 }
 
 type leaseFenceContextKey struct{}

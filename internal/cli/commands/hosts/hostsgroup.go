@@ -51,7 +51,10 @@ func NewHostsCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().StringVar(&group, "group", "", "Only hosts of this group")
 	shared.RegisterGroupFlagCompletion(command, f, "group")
 	command.AddCommand(newHostsGroupsCommand(f), newHostsRelationshipsCommand(f), newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsDriftCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsPrepareCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
-	shared.CompleteChildren(command, shared.CompleteHostNames(f), "show", "tag", "move", "trust", "check", "enroll", "revoke-agent", "remove")
+	cli.CompleteFlag(command, "status", cli.CompleteFixed("ready", "attention", "all"))
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
+	shared.CompleteChildren(command, shared.CompleteHostNames(f, shared.HasKeyToCheck), "trust")
+	shared.CompleteChildren(command, shared.CompleteHostNames(f), "show", "tag", "move", "check", "enroll", "revoke-agent", "remove")
 
 	return command
 }
@@ -158,7 +161,7 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 			return err
 		}
 	}
-	if query.EnvironmentID, err = shared.ResolveEnvironment(command.Context(), client, f.Config().Environment()); err != nil {
+	if query.EnvironmentID, err = shared.ScopeEnvironment(command.Context(), client, f.Config().Environment()); err != nil {
 		return err
 	}
 	all, err := shared.ListAllHosts(command.Context(), client, query)
@@ -444,11 +447,14 @@ func newHostsRemoveCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// What happens comes before the first question, which is about the env.
+			name := sanitize.Line(host.Metadata.Name)
+			shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("%s  Remove host %s (%s) from the inventory. The machine itself is not touched.",
+				shared.ContextLine(f, env), name, shared.ValueOrDash(sanitize.Line(host.Spec.AccessTarget.Endpoint))))
 			if err := shared.ConfirmProtectedEnv(f, env, protected); err != nil {
 				return err
 			}
-			name := sanitize.Line(host.Metadata.Name)
-			if err := f.ConfirmTyped(fmt.Sprintf("Remove host %q from the inventory? The machine itself is not touched.", name), host.Metadata.Name); err != nil {
+			if err := f.ConfirmTyped(fmt.Sprintf("Remove host %q?", name), host.Metadata.Name); err != nil {
 				return err
 			}
 			if err := client.DeleteHost(command.Context(), host.Metadata.ID, host.Metadata.Revision); err != nil {

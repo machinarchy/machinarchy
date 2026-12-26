@@ -126,7 +126,7 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 		return err
 	}
 	if !status && rollout.BatchSize > 0 {
-		return reportStartedRollout(command, f, configurations, apply)
+		return reportStartedRollout(command, f, client, configurations, apply)
 	}
 	id := sanitize.Line(apply.PlanID)
 	again := "machinarchy assignments apply " + id + " --status"
@@ -359,7 +359,7 @@ func applyExitCode(apply *api.ConfigApply) int {
 func showApply(out io.Writer, apply *api.ConfigApply) {
 	shared.WriteLine(out, fmt.Sprintf("Apply of plan %s: %s", sanitize.Line(apply.PlanID), sanitize.Line(apply.State)))
 	shared.WriteLine(out, fmt.Sprintf("Assignment %s, revision %d, requested %s",
-		sanitize.Line(apply.AssignmentID), apply.Revision, shared.ScheduleTime(apply.CreatedAt)))
+		sanitize.Line(apply.AssignmentID), apply.Revision, shared.LocalTime(apply.CreatedAt)))
 
 	totals := map[string]int{}
 	unknown, refused := false, false

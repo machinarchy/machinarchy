@@ -5,11 +5,16 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/controlmanager"
 )
 
 // errComponentsStillRunning reports that a background worker outlived the
-// shutdown budget. The caller must not close the datastore under it.
-var errComponentsStillRunning = errors.New("background worker did not stop within the shutdown budget")
+// shutdown budget, or the time its component gives it. The caller must not close the datastore under it.
+var errComponentsStillRunning = errors.New("background worker did not stop in time")
+
+// stillRunning reports a component that returned while its own workers go on.
+func stillRunning(err error) bool { return errors.Is(err, controlmanager.ErrWorkersRunning) }
 
 // shutdownBudget is the single time budget for stopping a process (AUDIT
 // Q-01). The clock starts on the first call to context, so every later phase

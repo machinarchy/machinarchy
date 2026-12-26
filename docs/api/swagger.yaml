@@ -13,6 +13,8 @@ definitions:
         items:
           $ref: '#/definitions/agents.agentView'
         type: array
+      nextCursor:
+        type: string
     type: object
   agents.agentView:
     properties:
@@ -33,6 +35,9 @@ definitions:
         description: Connected is true while the agent holds an unexpired, unrevoked
           lease.
         type: boolean
+      hostId:
+        description: HostID is the managed host the agent is bound to.
+        type: string
       hostname:
         type: string
       id:
@@ -133,6 +138,8 @@ definitions:
         items:
           $ref: '#/definitions/agents.tokenView'
         type: array
+      nextCursor:
+        type: string
     type: object
   agents.tokenView:
     properties:
@@ -792,6 +799,11 @@ definitions:
           type: string
         type: array
     type: object
+  managedresource.configurationCheckRequest:
+    properties:
+      document:
+        type: string
+    type: object
   managedresource.configurationRequest:
     properties:
       document:
@@ -1005,6 +1017,11 @@ definitions:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
       to:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
+    type: object
+  managedresource.runTemplateCheckRequest:
+    properties:
+      spec:
+        $ref: '#/definitions/resource.RunTemplateSpec'
     type: object
   managedresource.runTemplateRequest:
     properties:
@@ -1370,6 +1387,52 @@ definitions:
       totalBytes:
         type: integer
     type: object
+  resource.CheckStep:
+    properties:
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: Explanation says what the reason of a failed step means.
+      lastKnownAt:
+        description: |-
+          LastKnownAt is set when the check did not look now and shows what was
+          seen then: always for the executor, whose test would need a command, and
+          for a Host that waits for approval and whose keys were read shortly before.
+        type: string
+      name:
+        $ref: '#/definitions/resource.CheckStepName'
+      reason:
+        description: |-
+          Reason is a Host condition reason: why the step failed, or for the
+          executor what is known.
+        type: string
+      state:
+        $ref: '#/definitions/resource.CheckStepState'
+    type: object
+  resource.CheckStepName:
+    enum:
+    - address
+    - port
+    - hostKey
+    - login
+    - executor
+    type: string
+    x-enum-varnames:
+    - CheckStepAddress
+    - CheckStepPort
+    - CheckStepHostKey
+    - CheckStepLogin
+    - CheckStepExecutor
+  resource.CheckStepState:
+    enum:
+    - ok
+    - failed
+    - notChecked
+    type: string
+    x-enum-varnames:
+    - CheckStepOK
+    - CheckStepFailed
+    - CheckStepNotChecked
   resource.ComplianceCheck:
     properties:
       doesNotProve:
@@ -2014,6 +2077,7 @@ definitions:
     - connection_refused
     - connection_failed
     - connection_timed_out
+    - host_name_not_resolved
     - remote_execution_failed
     - executor_unavailable
     - executor_checksum_mismatch
@@ -2081,6 +2145,7 @@ definitions:
     - ErrorClassConnectionRefused
     - ErrorClassConnectionFailed
     - ErrorClassConnectionTimedOut
+    - ErrorClassHostNameNotResolved
     - ErrorClassRemoteExecutionFailed
     - ErrorClassExecutorUnavailable
     - ErrorClassExecutorChecksumMismatch
@@ -2939,6 +3004,14 @@ definitions:
     type: object
   resource.RunTemplateParam:
     properties:
+      allowed:
+        description: |-
+          Allowed lists the only values a run may give, compared exactly. Without
+          it any value of the type is taken. It limits this template, not a person:
+          whoever may run programs can run the same command without the template.
+        items:
+          type: string
+        type: array
       default:
         type: string
       label:
@@ -4506,6 +4579,17 @@ definitions:
       since:
         type: string
     type: object
+  service.ConfigurationCheck:
+    properties:
+      items:
+        type: integer
+      secretReferences:
+        description: SecretReferences counts the items whose content is a secret.
+        type: integer
+      sha256:
+        description: SHA256 is the digest its revision would have.
+        type: string
+    type: object
   service.ExplainApply:
     properties:
       createdAt:
@@ -4666,6 +4750,14 @@ definitions:
         type: boolean
       reason:
         type: string
+      steps:
+        description: |-
+          Steps says how far the check of an SSH Host came: address, port, hostKey,
+          login and executor, in this order. The check stops at the first one that
+          failed. An agent Host has none, nor one whose access entry cannot be used.
+        items:
+          $ref: '#/definitions/resource.CheckStep'
+        type: array
     type: object
   service.HostDetail:
     properties:
@@ -4732,6 +4824,15 @@ definitions:
         type: string
       service:
         type: string
+    type: object
+  service.RunTemplateCheck:
+    properties:
+      parameters:
+        description: Parameters are the names a run may give a value for, in argument
+          order.
+        items:
+          type: string
+        type: array
     type: object
   service.TemplateRun:
     properties:
@@ -5186,6 +5287,16 @@ paths:
       - Authentication
   /api/v1/agents:
     get:
+      description: Oldest first, a page at a time, revoked agents too.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -5193,6 +5304,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/agents.agentList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:
@@ -5286,7 +5401,17 @@ paths:
       - Agents
   /api/v1/agents/enrollment-tokens:
     get:
-      description: Owner only. Secrets are never returned.
+      description: Owner only. Newest first, a page at a time. Secrets are never returned.
+        A token is deleted 90 days after it expired.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
@@ -5294,6 +5419,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/agents.tokenList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:
@@ -5370,6 +5499,8 @@ paths:
       - Agents
   /api/v1/agents/enrollment-tokens/{id}:
     delete:
+      description: Owner only. Needs the ID, not the secret, so it also ends a token
+        whose secret was lost.
       parameters:
       - description: Token ID
         in: path
@@ -8673,6 +8804,61 @@ paths:
       summary: Get a revision with its canonical document
       tags:
       - Managed
+  /api/v1/managed/configurations/validate:
+    post:
+      consumes:
+      - application/json
+      description: Checks YAML or JSON text as creating a configuration does and answers
+        with the same refusals. Nothing is stored and no host is contacted. Needs
+        inventory:write, as create does; a document with secret references needs an
+        owner session.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configurationCheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigurationCheck'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Check a configuration document
+      tags:
+      - Managed
   /api/v1/managed/groups:
     get:
       parameters:
@@ -9388,6 +9574,8 @@ paths:
         Workspace operator or owner. Verifies the Host the way the controller does (address policy, pinned host key,
         authentication) and answers with the Ready reason. It sends no command, trusts no key and changes nothing;
         a changed or unknown key fails closed (HostKeyChanged, HostKeyPendingApproval, HostKeyNotTrusted).
+        For an SSH Host, steps says how far it came and stops at the first failure. The executor step is the last known
+        state (lastKnownAt), because looking would need a command.
       parameters:
       - description: Host ID
         in: path
@@ -10739,6 +10927,60 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a run template revision
+      tags:
+      - Managed
+  /api/v1/managed/run-templates/validate:
+    post:
+      consumes:
+      - application/json
+      description: Checks a spec as creating a template does and answers with the
+        same refusals. Nothing is stored or run, and the execution setting and allow
+        list are not looked at. Needs runs:execute, as create does.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.runTemplateCheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.RunTemplateCheck'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Check a run template
       tags:
       - Managed
   /api/v1/managed/schedules:
@@ -13403,16 +13645,35 @@ paths:
   /api/v1/tokens:
     get:
       description: Requires a human workspace owner session. Returns metadata for
-        tokens created by the current user; plaintext secrets are never returned.
+        tokens created by the current user, newest first; plaintext secrets are never
+        returned. When there are more, the header X-Next-Cursor holds the cursor of
+        the next page. A token is deleted 90 days after it expired or was revoked.
+      parameters:
+      - description: X-Next-Cursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Next-Cursor:
+              description: Cursor of the next page; absent on the last
+              type: string
           schema:
             items:
               $ref: '#/definitions/domain.APIToken'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
           schema:

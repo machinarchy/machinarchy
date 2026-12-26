@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { api, type Host, type RunTemplate, type RunTemplateRevision } from "../api";
 import { Failure } from "../components/Failure";
 import { Spinner } from "../components/Spinner";
+import { ParamField } from "./ParamField";
 import {
   ATTACHED_MAX_SECONDS,
   CommandPreview,
@@ -183,17 +184,7 @@ function RevisionForm({
       )}
 
       {params.map((p) => (
-        <label key={p.name}>
-          {p.label || p.name}
-          <input
-            className="field mono"
-            inputMode={p.type === "int" ? "numeric" : undefined}
-            spellCheck={false}
-            autoCapitalize="off"
-            value={values[p.name]}
-            onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
-          />
-        </label>
+        <ParamField key={p.name} param={p} value={values[p.name]} onChange={(value) => setValues({ ...values, [p.name]: value })} />
       ))}
 
       <label>

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -339,11 +338,11 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	if assignment == "" {
 		assignment = plan.AssignmentID
 	}
+	shared.WriteLine(out, shared.PlanSummary(plan.Hosts))
 	shared.WriteLine(out, fmt.Sprintf("Plan %s: %s", sanitize.Line(plan.ID), sanitize.Line(plan.State)))
 	shared.WriteLine(out, fmt.Sprintf("Assignment %s, revision %d, requested %s",
-		sanitize.Line(assignment), plan.Revision, shared.ScheduleTime(plan.CreatedAt)))
+		sanitize.Line(assignment), plan.Revision, shared.LocalTime(plan.CreatedAt)))
 
-	totals := map[string]int{}
 	refused := false
 	for _, host := range plan.Hosts {
 		refused = refused || host.ErrorClass == taskNotAllowed
@@ -354,19 +353,12 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		shared.WriteLine(out, "")
 		shared.WriteLine(out, sanitize.Line(host.Name)+"  "+state)
 		for _, item := range host.Items {
-			totals[shared.WritePlanItem(out, item)]++
+			shared.WritePlanItem(out, item)
 			refused = refused || itemNotAllowed(item.Error)
 		}
 	}
 
-	var counts []string
-	for _, status := range []string{shared.ItemCompliant, shared.ItemDrifted, shared.ItemConflict, "failed", shared.ItemNotRun} {
-		if totals[status] > 0 {
-			counts = append(counts, fmt.Sprintf("%d %s", totals[status], status))
-		}
-	}
 	shared.WriteLine(out, "")
-	shared.WriteLine(out, fmt.Sprintf("Hosts: %d. Items: %s.", len(plan.Hosts), shared.ValueOrDash(strings.Join(counts, ", "))))
 	writeAllowListHint(out, refused, assignment)
 	writePlanPolicies(out, plan.ConfigPolicies)
 	writePlanImpact(out, plan.Impact)
@@ -503,7 +495,7 @@ func listPlans(command *cobra.Command, f *cli.Factory, args []string) error {
 			applied = "yes"
 		}
 		rows[i] = []string{sanitize.Line(plan.ID), sanitize.Line(plan.AssignmentID), fmt.Sprint(plan.Revision),
-			fmt.Sprint(plan.Items), fmt.Sprint(plan.Hosts), applied, shared.ScheduleTime(plan.CreatedAt)}
+			fmt.Sprint(plan.Items), fmt.Sprint(plan.Hosts), applied, shared.LocalTime(plan.CreatedAt)}
 	}
 
 	return printer.Table([]string{"PLAN", "ASSIGNMENT", "REVISION", "ITEMS", "HOSTS", "APPLIED", "CREATED"}, rows)

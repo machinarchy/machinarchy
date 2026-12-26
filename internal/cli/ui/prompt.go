@@ -85,8 +85,8 @@ func (p *Prompter) Secret(question string) (string, error) {
 }
 
 // Choice shows a numbered list and returns the index of the option chosen.
-// An empty answer returns def. An answer that is not a number from the list is
-// asked again, up to three times.
+// An empty answer returns def; with a negative def there is no default. An
+// answer that is not a number from the list is asked again, up to three times.
 func (p *Prompter) Choice(question string, options []string, def int) (int, error) {
 	if !p.Interactive {
 		return 0, ErrNoInput
@@ -102,7 +102,11 @@ func (p *Prompter) Choice(question string, options []string, def int) (int, erro
 	}
 
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		if _, err := fmt.Fprintf(p.Out, "Choose [%d]: ", def+1); err != nil {
+		ask := "Choose: "
+		if def >= 0 {
+			ask = fmt.Sprintf("Choose [%d]: ", def+1)
+		}
+		if _, err := fmt.Fprint(p.Out, ask); err != nil {
 			return 0, err
 		}
 		answer, err := p.readLine()
@@ -112,7 +116,7 @@ func (p *Prompter) Choice(question string, options []string, def int) (int, erro
 		if strings.EqualFold(answer, "back") {
 			return 0, ErrBack
 		}
-		if answer == "" {
+		if answer == "" && def >= 0 {
 			return def, nil
 		}
 		if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(options) {

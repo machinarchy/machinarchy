@@ -88,6 +88,7 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 		panic(err.Error()) // the flag was defined just above
 	}
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Prepare the hosts with these tags, for example tier=web")
+	cli.CompleteFlag(command, "tagged", shared.CompleteTags(f))
 	command.Flags().StringSliceVar(&allow, "allow", nil, "Tasks the root executor may run, replacing its list")
 	command.Flags().BoolVar(&remove, "remove", false, "Uninstall the root executor")
 

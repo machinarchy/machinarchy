@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,6 +91,11 @@ func TestConfigApplyResults(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
+		// Every time shown ends in .0644: the mode looked for below must not be
+		// found in a time. Each reading is a second later, so nothing ties.
+		start := time.Now().Truncate(time.Second).Add(64_400 * time.Microsecond)
+		var readings atomic.Int64
+		s.clock = func() time.Time { return start.Add(time.Duration(readings.Add(1)) * time.Second) }
 		hosts := approvalHosts(t, f, 2)
 		assign(t, f, "motd", domain.TargetRule{All: true}, "issue", "motd")
 		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult {
@@ -140,9 +146,20 @@ func TestConfigApplyResults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if shown, err := json.Marshal(redacted); err != nil || strings.Contains(string(shown), "0644") || strings.Contains(string(shown), "changed since") ||
-			!strings.Contains(string(shown), string(configv1.ClassStalePlan)) {
-			t.Errorf("reader sees %s, %v", shown, err)
+		full, fullErr := json.Marshal(read)
+		shown, shownErr := json.Marshal(redacted)
+		if fullErr != nil || shownErr != nil {
+			t.Fatal(fullErr, shownErr)
+		}
+		// Whole JSON values, so that no time or id can hold them. The operator
+		// sees each one, so a reader who does not is refused it.
+		for _, hidden := range []string{`"0600"`, `"0644"`, `"changed since"`} {
+			if !strings.Contains(string(full), hidden) || strings.Contains(string(shown), hidden) {
+				t.Errorf("%s: want it shown to the operator only\noperator sees %s\nreader sees %s", hidden, full, shown)
+			}
+		}
+		if !strings.Contains(string(shown), string(configv1.ClassStalePlan)) {
+			t.Errorf("reader sees %s", shown)
 		}
 		if _, err := s.GetConfigApply(ctx, domain.Principal{}, plan.ID); !errors.Is(err, domain.ErrPermissionDenied) {
 			t.Errorf("nobody = %v", err)

@@ -72,7 +72,8 @@ type Server struct {
 	alive          atomic.Bool
 
 	// metricsServer serves /metrics on its own listener when configured
-	// (AUDIT S-17); /metrics is then absent from the API listener.
+	// (AUDIT S-17). The API listener serves them in development without it, and
+	// in production only when asked.
 	metricsServer *http.Server
 	metricsAddr   string
 	metricsBound  string // actual address once bound, for logs and tests
@@ -141,9 +142,12 @@ func NewServer(
 		}, dependencies...),
 	}
 	s.alive.Store(true)
-	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.MetricsListenAddr == "")
-	if cfg.MetricsListenAddr != "" {
-		s.useMetricsListener(cfg.MetricsListenAddr, cfg.PprofEnabled)
+	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.ServeMetricsOnAPI())
+	if address := cfg.MetricsAddr(); address != "" {
+		s.useMetricsListener(address, cfg.PprofEnabled)
+	} else if !cfg.ServeMetricsOnAPI() {
+		slog.Warn("/metrics is not served: it needs no sign-in, so in production it is not on the API port; set an address for it (for example :9090), or api to serve it on the API port anyway",
+			"setting", "MACHINARCHY_METRICS_LISTEN_ADDR")
 	}
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
@@ -185,8 +189,8 @@ func NewServer(
 }
 
 // registerOperationalRoutes adds the unauthenticated routes of the API
-// listener: health always, metrics unless they have their own listener, and
-// the OpenAPI spec and reference only when API docs are enabled (AUDIT S-17).
+// listener: health always, metrics when the settings put them there, and the
+// OpenAPI spec and reference only when API docs are enabled (AUDIT S-17).
 func (s *Server) registerOperationalRoutes(e *echo.Echo, apiDocs, metrics bool) {
 	e.GET("/healthz", s.liveHandler)
 	e.GET("/healthz/live", s.liveHandler)
@@ -239,77 +243,6 @@ func pprofWriteTimeout(pprofEnabled bool) time.Duration {
 		return 5 * time.Minute
 	}
 	return 30 * time.Second
-}
-
-// NewOperationsServer creates health and metrics endpoints for a background
-// worker process. It deliberately does not register application API routes.
-func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessChecker) (*Server, error) {
-	if database == nil {
-		return nil, errors.New("operations server database dependency is required")
-	}
-
-	readiness := make([]ReadinessChecker, 0, 1+len(dependencies))
-	readiness = append(readiness, readinessCheck{name: "database", check: database.CheckReadiness})
-	readiness = append(readiness, dependencies...)
-	if err := validateReadinessCheckers(readiness); err != nil {
-		return nil, err
-	}
-
-	registry := prometheus.NewRegistry()
-	registry.MustRegister(
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Namespace: "machinarchy", Name: "db_connections_open",
-			Help: "Open database connections.",
-		}, func() float64 { return float64(database.DatabaseStats().OpenConnections) }),
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Namespace: "machinarchy", Name: "db_connections_in_use",
-			Help: "Database connections currently in use.",
-		}, func() float64 { return float64(database.DatabaseStats().InUse) }),
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Namespace: "machinarchy", Name: "db_connections_idle",
-			Help: "Idle database connections.",
-		}, func() float64 { return float64(database.DatabaseStats().Idle) }),
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Namespace: "machinarchy", Name: "db_connections_max_open",
-			Help: "Configured maximum open database connections.",
-		}, func() float64 { return float64(database.DatabaseStats().MaxOpenConnections) }),
-		prometheus.NewCounterFunc(prometheus.CounterOpts{
-			Namespace: "machinarchy", Name: "db_connection_waits_total",
-			Help: "Cumulative waits for an available database connection.",
-		}, func() float64 { return float64(database.DatabaseStats().WaitCount) }),
-	)
-
-	e := echo.New()
-	e.HTTPErrorHandler = httperr.Handler
-	e.HideBanner = true
-	e.IPExtractor = echo.ExtractIPDirect()
-	e.Use(echomw.RequestID())
-	e.Use(custommw.Logging())
-	e.Use(custommw.SecurityHeaders(false))
-	e.Use(custommw.Recover())
-
-	s := &Server{
-		registry:       registry,
-		metricsHandler: promhttp.HandlerFor(registry, promhttp.HandlerOpts{}),
-		readiness:      readiness,
-	}
-	s.alive.Store(true)
-	e.GET("/healthz", s.liveHandler)
-	e.GET("/healthz/live", s.liveHandler)
-	e.GET("/healthz/ready", s.readyHandler)
-	e.GET("/metrics", s.metricsEndpoint)
-	s.httpServer = &http.Server{
-		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
-	}
-	return s, nil
 }
 
 // versionHandler reports the server release and the API generations it serves

@@ -169,3 +169,57 @@ func TestRetriesStopWithTheCaller(t *testing.T) {
 		}
 	})
 }
+
+// The caller's deadline may end a repeat at any point. What the server did
+// before that is the reason, not the repeat that had no time left.
+func TestADeadlineDuringARepeatKeepsTheReason(t *testing.T) {
+	quickRetries(t)
+	// repeatVia sends the first connection to a server that does not speak SSH
+	// and every later one through repeat.
+	repeatVia := func(t *testing.T, repeat func(ctx context.Context) (net.Conn, error)) DialParams {
+		params := passwordParams(sshtest.Start(t, sshtest.Options{Mode: sshtest.ModeGarbage}))
+		tries := 0
+		params.Dialer = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if tries++; tries > 1 {
+				return repeat(ctx)
+			}
+			return loopbackDialer(ctx, network, address)
+		}
+		return params
+	}
+	connectNever := func(ctx context.Context) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	for name, repeat := range map[string]func(t *testing.T) func(context.Context) (net.Conn, error){
+		"while it connects": func(*testing.T) func(context.Context) (net.Conn, error) { return connectNever },
+		"while it waits for the server": func(t *testing.T) func(context.Context) (net.Conn, error) {
+			silent := sshtest.Start(t, sshtest.Options{Mode: sshtest.ModeSilent})
+			return func(ctx context.Context) (net.Conn, error) { return loopbackDialer(ctx, "tcp", silent.Addr()) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := TestConnection(timeout(t, 300*time.Millisecond), repeatVia(t, repeat(t)))
+			if err == nil || !strings.Contains(err.Error(), "negotiate SSH connection") {
+				t.Fatalf("error = %v, want the negotiation failure of the first try", err)
+			}
+		})
+	}
+	t.Run("a cancel stays a cancel", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(timeout(t, 10*time.Second))
+		params := repeatVia(t, func(ctx context.Context) (net.Conn, error) {
+			cancel()
+			return connectNever(ctx)
+		})
+		if err := TestConnection(ctx, params); !errors.Is(err, context.Canceled) {
+			t.Fatalf("error = %v, want context.Canceled", err)
+		}
+	})
+	t.Run("a login that takes too long stays a timeout", func(t *testing.T) {
+		server := sshtest.Start(t, sshtest.Options{Password: serverPassword, DropFirst: 1, LoginDelay: time.Minute})
+		err := TestConnection(timeout(t, time.Second), passwordParams(server))
+		if !errors.Is(err, context.DeadlineExceeded) || server.AuthAttempts() != 1 {
+			t.Fatalf("error = %v after %d logins, want context.DeadlineExceeded after 1", err, server.AuthAttempts())
+		}
+	})
+}
