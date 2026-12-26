@@ -105,7 +105,7 @@ func RegisterRoutes(
 		// Before AuditActor and the denial auditor, which read the principal.
 		chain = append(chain, middleware.EnvironmentRoles(repos.Users))
 	}
-	chain = append(chain, middleware.AuditActor())
+	chain = append(chain, middleware.AuditActor(), middleware.FreshCode())
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}

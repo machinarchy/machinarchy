@@ -121,6 +121,30 @@ func (s *authService) spendCode(ctx context.Context, user *domain.User, network,
 	return err
 }
 
+// SpendFreshCode implements domain.FreshCodes. A recovery code is refused
+// without a look at it, so it tells nobody whether the code is one.
+func (s *authService) SpendFreshCode(ctx context.Context, principal domain.Principal, use domain.SecondFactorUse) error {
+	user, err := s.ownAccount(ctx, principal)
+	if err != nil {
+		return err
+	}
+	state, err := s.factors.GetSecondFactor(ctx, user.ID, s.now())
+	if err != nil {
+		return fmt.Errorf("look up second factor: %w", err)
+	}
+	if !state.Enabled {
+		return domain.ErrFreshCodeNeedsFactor
+	}
+	text := domain.FreshCodeFrom(ctx)
+	if text == "" {
+		return domain.ErrFreshCodeRequired
+	}
+	if domain.ParseSecondFactorCode(text).RecoveryHash != "" {
+		return domain.ErrRecoveryCodeNotFresh
+	}
+	return s.spendCode(ctx, user, "", text, use)
+}
+
 // tell mails the person about their own account. It never fails the request: the
 // change has been made, and the audit trail has it.
 func (s *authService) tell(ctx context.Context, user *domain.User, notice domain.SecurityNotice) {
@@ -259,6 +283,16 @@ func (s *authService) RemoveMemberSecondFactor(ctx context.Context, principal do
 	for _, member := range members {
 		if member.UserID != userID {
 			continue
+		}
+		state, err := s.factors.GetSecondFactor(ctx, userID, s.now())
+		if err != nil {
+			return err
+		}
+		if !state.Enabled {
+			return domain.ErrNoSecondFactor
+		}
+		if err := s.SpendFreshCode(ctx, principal, domain.SecondFactorForMemberFactor); err != nil {
+			return err
 		}
 		if err := s.factors.RemoveSecondFactor(ctx, domain.SecondFactorRemoval{WorkspaceID: principal.WorkspaceID, UserID: userID,
 			By: domain.SecondFactorRemovedByOwner, EndSessions: true}, s.now()); err != nil {

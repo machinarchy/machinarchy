@@ -194,6 +194,10 @@ const (
 	SecondFactorForSignIn SecondFactorUse = "sign_in"
 	SecondFactorForSetup  SecondFactorUse = "replace"
 	SecondFactorForRemove SecondFactorUse = "remove"
+	// The actions of ADR-123 §5 take a code of the app only.
+	SecondFactorForWidening     SecondFactorUse = "widen_configuration"
+	SecondFactorForOwner        SecondFactorUse = "make_owner"
+	SecondFactorForMemberFactor SecondFactorUse = "remove_member_second_factor"
 )
 
 // Who removed a second factor, in audit events.
@@ -241,6 +245,7 @@ type SecondFactorStore interface {
 // SecondFactorService lets a person manage their own second factor, and an
 // owner remove that of somebody else. Only login sessions may use it.
 type SecondFactorService interface {
+	FreshCodes
 	SecondFactor(ctx context.Context, principal Principal) (SecondFactorState, error)
 	// StartSecondFactor needs the password and, to replace a second factor, a
 	// code or a recovery code (ErrSecondFactorRequired without one).
@@ -249,8 +254,8 @@ type SecondFactorService interface {
 	// which are shown once.
 	ConfirmSecondFactor(ctx context.Context, principal Principal, code string) ([]string, error)
 	RemoveSecondFactor(ctx context.Context, principal Principal, password, code string) error
-	// RemoveMemberSecondFactor is for another account than the caller's, and
-	// ends its sessions.
+	// RemoveMemberSecondFactor needs a fresh code (FreshCodes). It is for
+	// another account than the caller's, and ends its sessions.
 	RemoveMemberSecondFactor(ctx context.Context, principal Principal, userID int) error
 }
 

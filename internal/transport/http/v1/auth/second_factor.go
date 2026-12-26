@@ -2,9 +2,7 @@ package auth
 
 import (
 	"errors"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -165,18 +163,12 @@ func respondSecondFactor(c echo.Context, err error) error {
 	if throttled(c, err) {
 		return httperr.Status(c, http.StatusTooManyRequests, err.Error())
 	}
-	var stopped *domain.CodesStoppedError
-	if errors.As(err, &stopped) {
-		c.Response().Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(stopped.RetryAfter.Seconds()))))
-	}
 	return httperr.FromError(c, err, secondFactorMappings...)
 }
 
 var secondFactorMappings = append([]httperr.Mapping{
 	httperr.Map(domain.ErrInvalidCredentials, http.StatusForbidden, "the current password is incorrect"),
 	httperr.Map(domain.ErrNoSecondFactor, http.StatusNotFound, ""),
-	{Target: domain.ErrWrongCode, Status: http.StatusForbidden, Code: httperr.CodeSecondFactorInvalid},
 	{Target: domain.ErrSecondFactorRequired, Status: http.StatusForbidden, Code: httperr.CodeSecondFactorRequired},
 	{Target: domain.ErrSecondFactorSetupExpired, Status: http.StatusConflict, Code: httperr.CodeSecondFactorSetupExpired},
-	{Target: domain.ErrCodesStopped, Status: http.StatusTooManyRequests, Code: httperr.CodeSecondFactorLocked},
 }, errorMappings...)

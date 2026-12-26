@@ -54,6 +54,16 @@ func (e *Error) Error() string {
 // Forbidden reports that the caller is known and may not do this.
 func (e *Error) Forbidden() bool { return e.Status == http.StatusForbidden }
 
+// AboutCode reports that the server wants a fresh code or refused the one sent:
+// the person may make the change, but not like this.
+func (e *Error) AboutCode() bool {
+	switch e.Fields["code"] {
+	case "fresh_code_required", "fresh_code_needs_second_factor", "second_factor_invalid":
+		return true
+	}
+	return false
+}
+
 // Unauthorized reports that the server did not accept the sign-in.
 func (e *Error) Unauthorized() bool { return e.Status == http.StatusUnauthorized }
 
@@ -121,6 +131,18 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && e.Fields["code"] == "second_factor_setup_required":
 		return "This server lets owners in only with a second factor, and your account has none.",
 			"Open the server in a browser, sign in and follow the setup. Then: machinarchy login"
+	case e.Fields["code"] == "fresh_code_required":
+		return "Some changes need a fresh code, also from an owner who is signed in, so that a stolen session cannot make them.",
+			"Run the command yourself at a terminal, where it asks for the code (give a document with --file), or use the web UI."
+	case e.Fields["code"] == "fresh_code_needs_second_factor":
+		return "Some changes need a fresh code, also from an owner who is signed in, so that a stolen session cannot make them.",
+			"Open the server in a browser, choose Two-factor sign-in in your account menu and set it up. Then run the command again."
+	case e.Status == http.StatusForbidden && e.Fields["code"] == "second_factor_invalid":
+		return "Each code works once and for about half a minute; a recovery code only signs you in. Nothing has changed.",
+			"Wait for the next code and run the command again. Check that the clocks of your device and of the server are right."
+	case e.Fields["code"] == "second_factor_locked":
+		return "Codes are stopped after too many wrong ones. If those were not yours, somebody else uses your account.",
+			"Change your password, and try again later."
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."

@@ -498,7 +498,7 @@ it records which account and network.
 In this order:
 
 1. A recovery code works in place of a code from the app.
-2. Another owner removes the second factor: in the web UI under **Settings**, **Members**, **Lost their phone**, or with `DELETE /api/v1/members/{id}/second-factor`. Ask the person in a way that a thief of the password cannot answer. The person's sessions end, and their password alone is enough until they set up a new one.
+2. Another owner removes the second factor: in the web UI under **Settings**, **Members**, **Lost their phone**, or with `DELETE /api/v1/members/{id}/second-factor`. They need a [fresh code](settings.md#a-fresh-code-for-dangerous-changes) from their own app. Ask the person in a way that a thief of the password cannot answer. The person's sessions end, and their password alone is enough until they set up a new one.
 3. When there is no other owner, run the server program on the server, with the settings of the server (its environment, or its flags after the name):
 
    ```bash

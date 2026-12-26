@@ -11709,6 +11709,12 @@
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for the owner role (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
+                    {
                         "description": "New role",
                         "name": "request",
                         "in": "body",
@@ -11801,6 +11807,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for every call (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -11913,6 +11925,12 @@
                 ],
                 "summary": "Publish a new configuration revision",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for a change that allows more: execution on, another program, wider SSH network rules (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
                     {
                         "description": "Request",
                         "name": "request",
@@ -12160,6 +12178,12 @@
                 ],
                 "summary": "Copy an earlier revision into a new one",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for a revision that allows more than the active one (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
                     {
                         "description": "Request",
                         "name": "request",

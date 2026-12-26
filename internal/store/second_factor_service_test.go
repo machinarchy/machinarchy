@@ -201,7 +201,7 @@ func testSecondFactorServiceRemoval(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	s := newFactorService(t, f)
 	ada, grace := s.person(t, "ada", domain.RoleOwner), s.person(t, "grace", domain.RoleOwner)
-	_, recovery := s.setUp(t, ada)
+	key, recovery := s.setUp(t, ada)
 	s.setUp(t, grace)
 	s.mail.events()
 
@@ -221,7 +221,14 @@ func testSecondFactorServiceRemoval(t *testing.T, f *fixture) {
 	wantErr(t, "another workspace", s.RemoveMemberSecondFactor(ctx, elsewhere, grace.UserID), domain.ErrUserNotFound)
 	s.wantMail(t)
 
-	if err := s.RemoveMemberSecondFactor(ctx, ada, grace.UserID); err != nil {
+	// Only a fresh code of the app takes somebody's second factor away.
+	wantErr(t, "no fresh code", s.RemoveMemberSecondFactor(ctx, ada, grace.UserID), domain.ErrFreshCodeRequired)
+	wantErr(t, "a recovery code", s.RemoveMemberSecondFactor(domain.WithFreshCode(ctx, recovery[1]), ada, grace.UserID), domain.ErrRecoveryCodeNotFresh)
+	if !s.works(grace) {
+		t.Fatal("a refused removal ended the member's sessions")
+	}
+	s.wantMail(t)
+	if err := s.RemoveMemberSecondFactor(domain.WithFreshCode(ctx, code(t, key, 1)), ada, grace.UserID); err != nil {
 		t.Fatal(err)
 	}
 	if s.works(grace) || !s.works(ada) {

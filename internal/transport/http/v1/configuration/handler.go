@@ -158,6 +158,7 @@ func (h *Handler) Validate(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, for a change that allows more: execution on, another program, wider SSH network rules (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body publishRequest true "Request"
 // @Success 201 {object} runtimeconfig.Revision
 // @Success 202 {object} pendingRevision "Stored, but this server has not applied it yet"
@@ -197,6 +198,7 @@ func (h *Handler) Publish(c echo.Context) error {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, for a revision that allows more than the active one (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body rollbackRequest true "Request"
 // @Success 201 {object} runtimeconfig.Revision
 // @Success 202 {object} pendingRevision "Stored, but this server has not applied it yet"

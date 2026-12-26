@@ -11,16 +11,18 @@ import (
 
 type memberService struct {
 	users domain.UserStore
+	fresh domain.FreshCodes
 }
 
 var _ domain.MemberService = (*memberService)(nil)
 
-// NewMemberService creates the owner-only member administration service.
-func NewMemberService(users domain.UserStore) (domain.MemberService, error) {
+// NewMemberService creates the owner-only member administration service. fresh
+// checks the code that making somebody an owner needs (ADR-123 §5); nil refuses it.
+func NewMemberService(users domain.UserStore, fresh domain.FreshCodes) (domain.MemberService, error) {
 	if users == nil {
 		return nil, errors.New("member service requires a user store")
 	}
-	return &memberService{users: users}, nil
+	return &memberService{users: users, fresh: fresh}, nil
 }
 
 // authorizeMemberAdmin allows only human sessions whose role carries members:manage. The
@@ -74,6 +76,16 @@ func (s *memberService) SetRole(ctx context.Context, principal domain.Principal,
 	}
 	if target.Role == role {
 		return target, nil // already in the requested state; nothing to change or record
+	}
+
+	// Otherwise a stolen session makes itself a second owner.
+	if role == domain.RoleOwner {
+		if s.fresh == nil {
+			return nil, domain.ErrFreshCodeRequired
+		}
+		if err := s.fresh.SpendFreshCode(ctx, principal, domain.SecondFactorForOwner); err != nil {
+			return nil, err
+		}
 	}
 
 	previous := target.Role

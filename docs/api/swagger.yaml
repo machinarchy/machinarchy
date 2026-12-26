@@ -12853,6 +12853,12 @@ paths:
         name: id
         required: true
         type: integer
+      - description: 'Fresh code of the authenticator app, for the owner role (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: New role
         in: body
         name: request
@@ -12919,6 +12925,12 @@ paths:
         name: id
         required: true
         type: integer
+      - description: 'Fresh code of the authenticator app, for every call (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       responses:
         "204":
           description: Removed
@@ -13136,6 +13148,13 @@ paths:
         lists those settings in `restartRequired`, and `GET /runtime-config/status`
         shows `restartPending` for the processes that started without them.
       parameters:
+      - description: 'Fresh code of the authenticator app, for a change that allows
+          more: execution on, another program, wider SSH network rules (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: Request
         in: body
         name: request
@@ -13297,6 +13316,12 @@ paths:
       description: Workspace owner, human session only. Like publish, it lists changed
         restart-required settings in `restartRequired`.
       parameters:
+      - description: 'Fresh code of the authenticator app, for a revision that allows
+          more than the active one (ADR-123). Without it: 403 fresh_code_required,
+          and nothing has changed. A recovery code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: Request
         in: body
         name: request

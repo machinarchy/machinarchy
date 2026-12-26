@@ -125,6 +125,9 @@ Everywhere else you are signed out. API tokens work as before.
 - **No recovery codes either?** Another owner opens **Settings**, **Members** and
   chooses **Lost their phone** beside your name. The only owner of a server uses
   [a command on the server](../operator/runbook.md#an-owner-lost-their-second-factor).
+- **Some changes ask for a code again**, also when you are signed in: making
+  somebody an owner, and removing somebody's second factor. A recovery code does
+  not work there. [All of them](../operator/settings.md#a-fresh-code-for-dangerous-changes).
 - Only owners are asked for a code. An operator can set one up in advance.
 - A server can [require it of its owners](../operator/settings.md#login-sessions).
   An owner without one then sees only the setup.

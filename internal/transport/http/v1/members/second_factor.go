@@ -34,6 +34,7 @@ func RegisterSecondFactorRoutes(v1 *echo.Group, h *SecondFactorHandler) {
 // @Tags Members
 // @Security BearerAuth
 // @Param id path int true "User ID"
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, for every call (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Success 204 "Removed"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body

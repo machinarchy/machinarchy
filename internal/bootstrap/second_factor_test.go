@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base32"
 	"encoding/json"
 	"fmt"
@@ -272,5 +273,138 @@ func TestOwnerSecondFactorRequired(t *testing.T) {
 	c.mustJSON(http.MethodGet, "/api/v1/members", fresh, nil, http.StatusOK, nil)
 	if setupRequired(fresh) {
 		t.Error("still asked for after the setup")
+	}
+}
+
+// A fresh code for one action over HTTP (ADR-123 §5): every row of the table is
+// refused without one and has changed nothing, and works with one.
+func TestActionsThatNeedAFreshCode(t *testing.T) {
+	log := captureLog(t)
+	s := startSessionServer(t, newDBPath(t), sessionKeyA)
+	c := s.client
+	owner, _ := s.login(ownerPassword)
+	var invited struct {
+		User struct{ ID int }
+	}
+	c.mustJSON(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": "anna", "email": "anna@example.test", "password": ownerPassword}, http.StatusCreated, &invited)
+	anna := fmt.Sprintf("/api/v1/members/%d", invited.User.ID)
+
+	type document struct {
+		Revision struct {
+			Revision uint64
+			Config   map[string]any
+		}
+	}
+	active := func() document {
+		var d document
+		c.mustJSON(http.MethodGet, "/api/v1/runtime-config", owner, nil, http.StatusOK, &d)
+		return d
+	}
+	publish := func(change func(ssh, operations map[string]any)) map[string]any {
+		d := active()
+		change(d.Revision.Config["ssh"].(map[string]any), d.Revision.Config["operations"].(map[string]any))
+		return map[string]any{"expectedRevision": d.Revision.Revision, "config": d.Revision.Config}
+	}
+	const config = "/api/v1/runtime-config"
+	execution := publish(func(_, operations map[string]any) {
+		operations["enabled"], operations["allowedPrograms"] = true, []string{"uptime"}
+	})
+
+	// An owner without a second factor is told where to set one up.
+	wantRefusal(t, c, http.MethodPut, config, owner, execution, http.StatusForbidden, "fresh_code_needs_second_factor")
+	wantRefusal(t, c, http.MethodPut, anna+"/role", owner, map[string]string{"role": "owner"}, http.StatusForbidden, "fresh_code_needs_second_factor")
+	key, recovery := setUpFactor(t, c, owner, ownerPassword)
+
+	refuse := func(method, path string, body any, code string, status int, want string) {
+		t.Helper()
+		got, data := c.callWithCode(method, path, owner, code, body)
+		var answer struct{ Code string }
+		_ = json.Unmarshal(data, &answer)
+		if got != status || answer.Code != want {
+			t.Fatalf("%s %s = %d %s, want %d %s", method, path, got, data, status, want)
+		}
+	}
+	// The code of the step after now works once; the store is told that it was
+	// not used yet, so that the test need not wait half a minute per action.
+	accept := func(method, path string, body any, status int) {
+		t.Helper()
+		refuse(method, path, body, "", http.StatusForbidden, "fresh_code_required")
+		refuse(method, path, body, recovery[0], http.StatusForbidden, "second_factor_invalid")
+		s.forgetUsedCodes(t)
+		code := totp(t, key, 0)
+		if got, data := c.callWithCode(method, path, owner, code, body); got != status {
+			t.Fatalf("%s %s with a code = %d %s, want %d", method, path, got, data, status)
+		}
+	}
+	unchanged := active().Revision.Revision
+	refuse(http.MethodPut, config, execution, "", http.StatusForbidden, "fresh_code_required")
+	refuse(http.MethodPut, config, execution, totp(t, key, 40), http.StatusForbidden, "second_factor_invalid")
+	refuse(http.MethodPut, config, execution, "abc", http.StatusForbidden, "second_factor_invalid")
+	if now := active().Revision.Revision; now != unchanged {
+		t.Fatalf("a refused change published revision %d", now)
+	}
+
+	accept(http.MethodPut, config, execution, http.StatusCreated)
+	wide := active().Revision.Revision
+	// The code that was just used does not make the next change.
+	network := publish(func(ssh, _ map[string]any) { ssh["allowedCIDRs"] = []string{"10.0.0.0/8"}; ssh["allowPrivate"] = true })
+	refuse(http.MethodPut, config, network, totp(t, key, 0), http.StatusForbidden, "second_factor_invalid")
+	accept(http.MethodPut, config, network, http.StatusCreated)
+	accept(http.MethodPut, config, publish(func(_, operations map[string]any) {
+		operations["allowedPrograms"] = []string{"uptime", "df"}
+	}), http.StatusCreated)
+
+	// Narrower needs none; going back to what was allowed does.
+	c.mustJSON(http.MethodPut, config, owner, publish(func(_, operations map[string]any) { operations["enabled"] = false }), http.StatusCreated, nil)
+	accept(http.MethodPost, config+"/rollback", map[string]any{"expectedRevision": active().Revision.Revision, "targetRevision": wide}, http.StatusCreated)
+
+	c.mustJSON(http.MethodPut, anna+"/role", owner, map[string]string{"role": "operator"}, http.StatusOK, nil)
+	accept(http.MethodPut, anna+"/role", map[string]string{"role": "owner"}, http.StatusOK)
+
+	// Removing the second factor of another owner.
+	_, data := c.call(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "anna", "password": ownerPassword})
+	var session struct{ Token string }
+	if err := json.Unmarshal(data, &session); err != nil || session.Token == "" {
+		t.Fatalf("anna signs in: %s", data)
+	}
+	c.mustJSON(http.MethodDelete, anna+"/second-factor", owner, nil, http.StatusNotFound, nil)
+	setUpFactor(t, c, session.Token, ownerPassword)
+	accept(http.MethodDelete, anna+"/second-factor", nil, http.StatusNoContent)
+	if s.me(session.Token) != http.StatusUnauthorized {
+		t.Error("the sessions of the other owner must end")
+	}
+
+	// An API token never gets as far as a code.
+	var created struct{ Token string }
+	c.mustJSON(http.MethodPost, "/api/v1/tokens", owner, map[string]string{"name": "script", "role": "operator"}, http.StatusCreated, &created)
+	s.forgetUsedCodes(t)
+	if status, body := c.callWithCode(http.MethodPut, anna+"/role", created.Token, totp(t, key, 0), map[string]string{"role": "owner"}); status != http.StatusForbidden || !strings.Contains(string(body), "permission_denied") {
+		t.Errorf("an API token with a code = %d %s", status, body)
+	}
+
+	// Too many wrong codes stop them here as at sign-in, and say for how long.
+	loopback := publish(func(ssh, _ map[string]any) { ssh["allowLoopback"] = true })
+	for range domain.MaxWrongCodes {
+		_, _ = c.callWithCode(http.MethodPut, config, owner, totp(t, key, 40), loopback)
+	}
+	refuse(http.MethodPut, config, loopback, totp(t, key, 0), http.StatusTooManyRequests, "second_factor_locked")
+	for _, secret := range append(recovery, key) {
+		if strings.Contains(log.String(), secret) {
+			t.Error("a secret is in the log")
+		}
+	}
+}
+
+// forgetUsedCodes makes the code of this half minute usable again, so that a
+// test need not wait for the next one.
+func (s *sessionServer) forgetUsedCodes(t *testing.T) {
+	t.Helper()
+	db, err := sql.Open("sqlite", s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.ExecContext(context.Background(), `PRAGMA busy_timeout = 5000; UPDATE second_factors SET last_step = 0`); err != nil {
+		t.Fatal(err)
 	}
 }

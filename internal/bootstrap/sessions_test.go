@@ -46,8 +46,10 @@ func testConfig(dbPath string) bootconfig.Config {
 		SessionSigningKey: sessionKeyA, SessionTTL: time.Hour,
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
-		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-owner-secret-phrase"},
+		// A test sends more in a second than a person; the limit has tests of its own.
+		HTTP:           bootconfig.HTTPConfig{RateLimitRPS: 100000, RateLimitBurst: 100000},
+		Database:       bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin: bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-owner-secret-phrase"},
 	}
 }
 

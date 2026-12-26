@@ -201,6 +201,12 @@ type apiClient struct {
 
 func (c apiClient) call(method, path, token string, body any) (int, []byte) {
 	c.t.Helper()
+	return c.callWithCode(method, path, token, "", body)
+}
+
+// callWithCode is call with a fresh code of the authenticator app.
+func (c apiClient) callWithCode(method, path, token, code string, body any) (int, []byte) {
+	c.t.Helper()
 	var reader *bytes.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -226,6 +232,9 @@ func (c apiClient) call(method, path, token string, body any) (int, []byte) {
 	request.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if code != "" {
+		request.Header.Set("Machinarchy-Code", code)
 	}
 	recorder := httptest.NewRecorder()
 	c.handler.ServeHTTP(recorder, request)

@@ -731,6 +731,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return body as T;
 }
 
+// A code of the authenticator app for this one request (ADR-123).
+const fresh = (code?: string): HeadersInit => (code ? { "Machinarchy-Code": code } : {});
+
 // PAGE_LIMIT bounds how many pages a list reads (100 items each).
 const PAGE_LIMIT = 20;
 
@@ -873,13 +876,15 @@ export const api = {
     request<FactorSetup>("/api/v1/me/second-factor", { method: "POST", body: JSON.stringify({ password, code: code || undefined }) }),
   confirmSecondFactor: (code: string) => request<{ recoveryCodes: string[] }>("/api/v1/me/second-factor/confirm", { method: "POST", body: JSON.stringify({ code }) }),
   removeSecondFactor: (password: string, code: string) => request("/api/v1/me/second-factor/remove", { method: "POST", body: JSON.stringify({ password, code }) }),
-  removeMemberSecondFactor: (id: number) => request(`/api/v1/members/${id}/second-factor`, { method: "DELETE" }),
+  removeMemberSecondFactor: (id: number, code?: string) => request(`/api/v1/members/${id}/second-factor`, { method: "DELETE", headers: fresh(code) }),
   members: () => request<Member[]>("/api/v1/members"),
   /** Creates an account without a password; the link lets the person choose one. */
   addMember: (username: string, role: string) => request<MemberLink>("/api/v1/members", { method: "POST", body: JSON.stringify({ username, role }) }),
   /** A new link for an account that has no password yet. The old one stops working. */
   newMemberLink: (id: number) => request<MemberLink>(`/api/v1/members/${id}/link`, { method: "POST" }),
-  setMemberRole: (id: number, role: string) => request<Member>(`/api/v1/members/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
+  /** The owner role needs a fresh code. */
+  setMemberRole: (id: number, role: string, code?: string) =>
+    request<Member>(`/api/v1/members/${id}/role`, { method: "PUT", headers: fresh(code), body: JSON.stringify({ role }) }),
   removeMember: (id: number) => request(`/api/v1/members/${id}`, { method: "DELETE" }),
   invitations: () => request<Invitation[]>("/api/v1/members/invitations"),
   revokeInvitation: (id: number) => request(`/api/v1/members/invitations/${id}`, { method: "DELETE" }),

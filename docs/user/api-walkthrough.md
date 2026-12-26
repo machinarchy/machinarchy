@@ -182,6 +182,8 @@ go run ./cmd/machinarchy runtime-config publish \
   --file runtime-config.json
 ```
 
+A revision that allows more than the active one needs a [fresh code](../operator/settings.md#a-fresh-code-for-dangerous-changes): the command asks for it on a terminal, and an API client sends it in the header `Machinarchy-Code`.
+
 `--expected-revision` is required and prevents overwriting a concurrent update. Publication may return `201` when applied or `202` with application pending. Processes retain their last known good snapshot if applying a new revision fails; check status for per-process applied revisions and failures. Rollback creates a new revision copied from an earlier revision rather than mutating history:
 
 ```sh

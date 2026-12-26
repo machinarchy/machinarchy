@@ -6,6 +6,7 @@ import { Ago } from "../components/Ago";
 import { CopyButton } from "../components/CopyButton";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
+import { FactorNeeded, FreshCode, useFreshCode } from "../components/FreshCode";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
@@ -296,15 +297,16 @@ function SendLink({ link, onClose }: { link: MemberLink; onClose: () => void }) 
 
 function ChangeRole({ member, role, self, early, onChanged, onClose }: { member: Member; role: string; self: boolean; early: boolean; onChanged: () => void; onClose: () => void }) {
   const name = visible(member.username);
-  const set = useMutation({
-    mutationFn: () => api.setMemberRole(member.id, role),
-    onSuccess: () => {
+  const set = useFreshCode(
+    (code) => api.setMemberRole(member.id, role, code),
+    () => {
       onChanged();
       onClose();
     },
-  });
+  );
   const to = roles.find((r) => r.value === role)!;
   const title = self ? `Change your own role to ${role}?` : `Make ${name} ${role === "reader" ? "a reader" : `an ${role}`}?`;
+  if (set.needsFactor) return <FactorNeeded what="Making somebody an owner" onClose={onClose} />;
   return (
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
@@ -319,19 +321,23 @@ function ChangeRole({ member, role, self, early, onChanged, onClose }: { member:
         </p>
       )}
       {self && <p className="alert">You stop being an owner, and only another owner can change that back.</p>}
-      {set.error && (
-        <p className="alert" role="alert">
-          {set.error.message}
-        </p>
-      )}
-      <div className="chips">
-        <button type="button" className="btn btn-primary" data-autofocus disabled={set.isPending} onClick={() => set.mutate()}>
-          Change the role
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          set.send();
+        }}
+      >
+        <FreshCode change={set} />
+        <div className="chips">
+          <button type="submit" className="btn btn-primary" data-autofocus disabled={set.busy || set.waiting}>
+            Change the role
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
       <InTerminal commands={[`machinarchy members role ${quote(member.username)} ${role}`]} />
     </Dialog>
   );
@@ -340,32 +346,37 @@ function ChangeRole({ member, role, self, early, onChanged, onClose }: { member:
 /** For somebody who lost the phone and the recovery codes. */
 function RemoveFactor({ member, onChanged, onClose }: { member: Member; onChanged: () => void; onClose: () => void }) {
   const name = visible(member.username);
-  const remove = useMutation({
-    mutationFn: () => api.removeMemberSecondFactor(member.id),
-    onSuccess: () => {
+  const remove = useFreshCode(
+    (code) => api.removeMemberSecondFactor(member.id, code),
+    () => {
       onChanged();
       onClose();
     },
-  });
+  );
   const title = `Remove the second factor of ${name}?`;
+  if (remove.needsFactor) return <FactorNeeded what="Removing somebody's second factor" onClose={onClose} />;
   return (
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
       <p>For the day the phone and the recovery codes are both gone. {name} is signed out everywhere, and the password alone signs in until they set up a new one.</p>
       <p>Ask {name} in person or by phone first. A message alone may come from somebody who has the password.</p>
-      {remove.error && (
-        <p className="alert" role="alert">
-          {remove.error.message}
-        </p>
-      )}
-      <div className="chips">
-        <button type="button" className="btn btn-danger" data-autofocus disabled={remove.isPending} onClick={() => remove.mutate()}>
-          Remove it
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          remove.send();
+        }}
+      >
+        <FreshCode change={remove} />
+        <div className="chips">
+          <button type="submit" className="btn btn-danger" data-autofocus disabled={remove.busy || remove.waiting}>
+            Remove it
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

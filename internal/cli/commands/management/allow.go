@@ -147,7 +147,7 @@ func (p executionPolicy) with(entry string) (json.RawMessage, error) {
 // askAnOwner says who can do this when the server refuses the caller.
 func askAnOwner(err error, entry string) error {
 	var refused *api.Error
-	if errors.As(err, &refused) && refused.Forbidden() {
+	if errors.As(err, &refused) && refused.Forbidden() && !refused.AboutCode() {
 		// The server's own error is not wrapped: its general advice would win.
 		return clierr.Detailed(clierr.ExitAuth, errors.New(refused.Error()), "Only an owner, signed in as a person, can change the allowed programs.",
 			"Ask an owner to run: machinarchy runtime-config allow "+shared.ShellQuote(entry))

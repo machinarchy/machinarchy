@@ -86,7 +86,7 @@ To allow one more entry on a running deployment, an owner signs in and runs:
 machinarchy runtime-config allow "systemctl is-active {unit}"
 ```
 
-It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
+It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It asks for a [fresh code](#a-fresh-code-for-dangerous-changes) too. It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
@@ -106,7 +106,7 @@ Cloud metadata, multicast, broadcast and unspecified addresses are never allowed
 
 `ssh.allowedCIDRs`, when it is not empty, lists the only public networks Hosts may be reached on; `0.0.0.0/0` and `::/0` together mean every public address. An entry also opens private, loopback or link-local addresses when it lies wholly inside such a range (`10.0.0.0/8` does, `0.0.0.0/0` does not). In production the list cannot be published empty.
 
-The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
+The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once. Wider rules need a [fresh code](#a-fresh-code-for-dangerous-changes).
 
 ### Behind a reverse proxy
 
@@ -205,6 +205,34 @@ there until the 24 hours are over. The keys are sealed with
 `user.recovery_code_used` and `auth.second_factor_stopped`; with mail set up
 (`MACHINARCHY_SMTP_HOST`) the person is mailed too. For a lost device see the
 [runbook](runbook.md#an-owner-lost-their-second-factor).
+
+#### A fresh code for dangerous changes
+
+Some changes need a code from the authenticator app even from an owner who is
+signed in, so that a stolen session cannot make them:
+
+- turning execution on, or allowing a program or an argument template that was
+  not allowed before;
+- wider SSH network rules: a new entry in `ssh.allowedCIDRs` or
+  `ssh.allowedPorts`, one of these lists becoming empty, an entry less in
+  `ssh.deniedCIDRs`, `ssh.allowPrivate` or `ssh.allowLoopback` turned on;
+- going back to a revision that allows more than the active one;
+- giving somebody the owner role;
+- removing another owner's or member's second factor.
+
+A change that only takes something away needs none. The server compares the
+lists as they are written: a smaller network in place of a larger one is a new
+entry and needs a code. The settings of a server's first start need none.
+
+The CLI and the web UI ask for the code and send the request again. Over the
+API it is the header `Machinarchy-Code`; without it the answer is 403
+`fresh_code_required` and nothing has changed. A code covers one request and a
+recovery code is refused. Wrong codes count as at sign-in. **An owner without a
+second factor cannot make these changes** (403
+`fresh_code_needs_second_factor`) until they set one up in the web UI. API
+tokens never could.
+
+#### Limits for failed sign-ins
 
 **Failed logins are throttled**, so that someone who guesses waits and the
 account's owner does not:

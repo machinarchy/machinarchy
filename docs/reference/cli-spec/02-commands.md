@@ -294,7 +294,7 @@ Sends `POST .../cancel` and reports the controller's state, usually `CancelReque
 
 | Command | Maps to | API | Permission |
 |---|---|---|---|
-| `admin settings get\|history\|status\|validate\|publish\|rollback` | `runtime-config ...` | `/api/v1/runtime-config*` | owner session |
+| `admin settings get\|history\|status\|validate\|publish\|rollback` | `runtime-config ...` | `/api/v1/runtime-config*` | owner session; a fresh code on a terminal, asked up to three times, when the change allows more (ADR-123) |
 | `admin secrets list\|create\|versions\|rotate\|rewrap\|delete` | `secret ...` | `/api/v1/secrets*` | owner session |
 
 Behaviour is unchanged from today. Secret values come from stdin only (`--value-stdin`) or a hidden prompt. These commands are not on the beginner path and are never mentioned in the home screen.

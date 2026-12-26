@@ -83,7 +83,7 @@ func TestMemberServiceRequiresAHumanOwner(t *testing.T) {
 	for name, principal := range denied {
 		t.Run(name, func(t *testing.T) {
 			users := newMemberFake()
-			svc, err := NewMemberService(users)
+			svc, err := NewMemberService(users, &freshFake{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +106,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 
 	t.Run("promotes within the caller's workspace", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		member, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleOperator)
 		if err != nil {
 			t.Fatalf("SetRole() error = %v", err)
@@ -124,7 +124,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 
 	t.Run("unchanged role is a no-op", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		member, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleReader)
 		if err != nil || member.Role != domain.RoleReader {
 			t.Fatalf("SetRole() = %+v, %v", member, err)
@@ -135,7 +135,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 	})
 
 	t.Run("unknown user", func(t *testing.T) {
-		svc, _ := NewMemberService(newMemberFake())
+		svc, _ := NewMemberService(newMemberFake(), &freshFake{})
 		if _, err := svc.SetRole(ctx, ownerPrincipal(), 99, domain.RoleOperator); !errors.Is(err, domain.ErrUserNotFound) {
 			t.Errorf("error = %v, want ErrUserNotFound", err)
 		}
@@ -143,7 +143,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 
 	t.Run("invalid input", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		for _, role := range []domain.Role{"", "admin", "OWNER"} {
 			if _, err := svc.SetRole(ctx, ownerPrincipal(), 2, role); !errors.Is(err, domain.ErrInvalidInput) {
 				t.Errorf("role %q error = %v, want ErrInvalidInput", role, err)
@@ -160,7 +160,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 	t.Run("last owner protection comes from the store", func(t *testing.T) {
 		users := newMemberFake()
 		users.updateErr = domain.ErrLastOwner
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if _, err := svc.SetRole(ctx, ownerPrincipal(), 1, domain.RoleReader); !errors.Is(err, domain.ErrLastOwner) {
 			t.Errorf("error = %v, want ErrLastOwner", err)
 		}
@@ -169,7 +169,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 
 func TestMemberServiceListUsesCallerWorkspace(t *testing.T) {
 	t.Parallel()
-	svc, _ := NewMemberService(newMemberFake())
+	svc, _ := NewMemberService(newMemberFake(), &freshFake{})
 	members, err := svc.List(context.Background(), ownerPrincipal())
 	if err != nil || len(members) != 2 {
 		t.Fatalf("List() = %v, %v", members, err)
@@ -185,7 +185,7 @@ func TestMemberServiceRemove(t *testing.T) {
 		"api token": {UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner, APITokenID: 9},
 	} {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if err := svc.Remove(ctx, principal, 2); !errors.Is(err, domain.ErrPermissionDenied) || users.removeCalls != 0 {
 			t.Errorf("%s: err = %v, store calls = %d; want denied and no store call", name, err, users.removeCalls)
 		}
@@ -193,7 +193,7 @@ func TestMemberServiceRemove(t *testing.T) {
 
 	t.Run("removes within the caller's workspace", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if err := svc.Remove(ctx, ownerPrincipal(), 2); err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +203,7 @@ func TestMemberServiceRemove(t *testing.T) {
 	})
 	t.Run("an owner may remove themselves; the store keeps the last owner", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if err := svc.Remove(ctx, ownerPrincipal(), 1); err != nil || users.lastRemove.userID != 1 {
 			t.Fatalf("self-removal err = %v, store user = %d; want it passed to the store", err, users.lastRemove.userID)
 		}
@@ -214,7 +214,7 @@ func TestMemberServiceRemove(t *testing.T) {
 	})
 	t.Run("rejects a non-positive id before the store", func(t *testing.T) {
 		users := newMemberFake()
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if err := svc.Remove(ctx, ownerPrincipal(), 0); !errors.Is(err, domain.ErrInvalidInput) || users.removeCalls != 0 {
 			t.Errorf("err = %v, calls = %d; want ErrInvalidInput and no store call", err, users.removeCalls)
 		}
@@ -222,7 +222,7 @@ func TestMemberServiceRemove(t *testing.T) {
 	t.Run("passes not-found through", func(t *testing.T) {
 		users := newMemberFake()
 		users.removeErr = domain.ErrUserNotFound
-		svc, _ := NewMemberService(users)
+		svc, _ := NewMemberService(users, &freshFake{})
 		if err := svc.Remove(ctx, ownerPrincipal(), 99); !errors.Is(err, domain.ErrUserNotFound) {
 			t.Errorf("err = %v, want ErrUserNotFound", err)
 		}
@@ -233,7 +233,7 @@ func TestSetEnvironmentRole(t *testing.T) {
 	t.Parallel()
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 	svc := func(f *memberFakeUsers) domain.MemberService {
-		s, err := NewMemberService(f)
+		s, err := NewMemberService(f, &freshFake{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -282,5 +282,48 @@ func TestSetEnvironmentRole(t *testing.T) {
 	k := newMemberFake()
 	if _, err := svc(k).ClearEnvironmentRole(ctx, owner, 2, 9); err != nil || len(k.envClears) != 1 {
 		t.Errorf("clear: err = %v, clears = %v", err, k.envClears)
+	}
+}
+
+// freshFake stands in for the check of fresh codes.
+type freshFake struct {
+	err  error
+	uses []domain.SecondFactorUse
+}
+
+func (f *freshFake) SpendFreshCode(_ context.Context, _ domain.Principal, use domain.SecondFactorUse) error {
+	f.uses = append(f.uses, use)
+	return f.err
+}
+
+func TestMakingAnOwnerNeedsAFreshCode(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, refusal := range map[string]error{
+		"no code": domain.ErrFreshCodeRequired, "a wrong code": domain.ErrWrongCode, "no second factor": domain.ErrFreshCodeNeedsFactor,
+	} {
+		users := newMemberFake()
+		svc, _ := NewMemberService(users, &freshFake{err: refusal})
+		if _, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleOwner); !errors.Is(err, refusal) || users.updateCalls != 0 {
+			t.Errorf("%s: error = %v and %d changes, want %v and none", name, err, users.updateCalls, refusal)
+		}
+	}
+	users := newMemberFake()
+	svc, _ := NewMemberService(users, nil)
+	if _, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleOwner); !errors.Is(err, domain.ErrFreshCodeRequired) || users.updateCalls != 0 {
+		t.Errorf("without a check of codes: error = %v and %d changes, want a refusal", err, users.updateCalls)
+	}
+
+	fresh := &freshFake{}
+	svc, _ = NewMemberService(users, fresh)
+	if _, err := svc.SetRole(ctx, ownerPrincipal(), 99, domain.RoleOwner); !errors.Is(err, domain.ErrUserNotFound) || len(fresh.uses) != 0 {
+		t.Errorf("nobody to change: error = %v, codes used %v; want no code used up", err, fresh.uses)
+	}
+	if _, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleOwner); err != nil || users.updateCalls != 1 || len(fresh.uses) != 1 {
+		t.Errorf("with a code: error = %v, %d changes, codes %v", err, users.updateCalls, fresh.uses)
+	}
+	// Taking the role away asks for none.
+	if _, err := svc.SetRole(ctx, ownerPrincipal(), 2, domain.RoleOperator); err != nil || len(fresh.uses) != 1 {
+		t.Errorf("another role: error = %v, codes %v", err, fresh.uses)
 	}
 }

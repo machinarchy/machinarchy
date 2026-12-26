@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — Dangerous changes need a fresh code from the authenticator app (ADR-123 §5, 104.7)
+
+- **Security (server):** turning execution on, allowing a new program or argument template, wider SSH network rules, going back to a revision with either, giving the owner role and removing another member's second factor need a code in the header `Machinarchy-Code`. Without it the answer is 403 `fresh_code_required` and nothing has changed. A code covers one request; a recovery code is refused and not used up; wrong codes count as at sign-in.
+- **How it is decided:** `runtimeconfig.Widens` compares the lists as written. Only an entry less in an allow list that does not become empty, an entry more in the deny list, or a switch turned off is narrower. A test fails when a new setting under `ssh` or `operations` is not listed there. A server part that is started without the check refuses to widen.
+- **Not covered, on purpose:** the settings and the owner of a first start, and `reset-second-factor` on the server.
+- **Changed (CLI):** the commands ask for the code on a terminal, up to three times, and send the request again. Without a terminal they stop with a clear message; there is no flag for a code.
+- **Changed (web UI):** the dialogs for a new owner and for a lost phone ask for the code, or say where to set up a second factor.
+- **Affected owners:** an owner without a second factor cannot make these changes until they set one up; see the upgrade notes.
+- **Affects:** `internal/domain/`, `internal/platform/runtimeconfig/`, `internal/service/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint of the touched packages, `make api-compat`, all 513 web tests, the race suite, and the store and HTTP tests on PostgreSQL passed. In the race run 19 HTTP tests stopped at their time limits while the machine was very busy; each passed when run again. The shared test server no longer limits requests per second: on a fast machine the new test met that limit. The dialog for a new owner was looked at in a browser. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
 ## 2026-12-27 — The web UI sets up a second factor and asks for its code (ADR-123, 104.6)
 
 - **Added (web):** "Two-factor sign-in" in the account menu: a picture to scan, the first code, then 10 recovery codes to copy, save or print. The picture is drawn in the browser. The same page replaces the second factor or turns it off, with the password and a code.

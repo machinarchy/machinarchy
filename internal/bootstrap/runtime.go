@@ -735,6 +735,7 @@ func (r *Runtime) NewAPIServer(
 	if err != nil {
 		return nil, err
 	}
+	r.configuration.UseFreshCodes(authService)
 	if err := r.ensureOwner(ctx, cfg); err != nil {
 		return nil, err
 	}

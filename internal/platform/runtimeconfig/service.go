@@ -15,7 +15,13 @@ type Service struct {
 	// requireCIDRs refuses a configuration that names no allowed network
 	// (production, ADR-099).
 	requireCIDRs bool
+	// fresh checks the code that widening needs; nil refuses to widen.
+	fresh domain.FreshCodes
 }
+
+// UseFreshCodes lets owners widen the configuration with a fresh code (ADR-123
+// §5). Without it every widening is refused. Call it before serving.
+func (s *Service) UseFreshCodes(fresh domain.FreshCodes) { s.fresh = fresh }
 
 // RequireAllowedCIDRs makes Check, Publish and Rollback refuse an empty
 // ssh.allowedCIDRs. Call it before serving.
@@ -105,6 +111,16 @@ func (s *Service) publish(ctx context.Context, actor domain.Principal, expected 
 	}
 	if current.Revision != expected {
 		return Revision{}, ErrConflict
+	}
+	// Compared with the revision that Publish replaces: it is refused when
+	// another one came between.
+	if Widens(current.Config, c) {
+		if s.fresh == nil {
+			return Revision{}, domain.ErrFreshCodeRequired
+		}
+		if err := s.fresh.SpendFreshCode(ctx, actor, domain.SecondFactorForWidening); err != nil {
+			return Revision{}, err
+		}
 	}
 	// A change to a restart-required setting is stored like any other; it
 	// takes effect when each process next starts (Status shows which have not).
