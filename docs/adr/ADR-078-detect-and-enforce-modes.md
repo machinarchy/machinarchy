@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Implemented; see the index row for releases.
 **Date:** 2026-12-03
+**Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §3, planning, applying and seeing the changes with a role in one environment
 **Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): a rollout leaves out a Host that changed instead of refusing the whole apply
 **Decides:** `docs/product/product-vision.md` D5 (enforcement modes)
 **Amends:** ADR-066 (one approval per change), ADR-075 §4.1 (host allow list by task name only)

@@ -2,6 +2,8 @@
 
 **Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Implemented; see the index row for releases.
 **Date:** 2026-12-03
+**Amended by:** [ADR-132](ADR-132-configuration-files.md) (2026-12-26, not built yet): §7, readers do not see the text of an item
+**Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §7, publishing needs the operator role in one environment at least
 **Amended by:** [ADR-084](ADR-084-item-dependencies.md) (2026-12-09): see its **Amends** line
 **Amended by:** [ADR-089](ADR-089-config-policies.md) (2026-12-10): the word "policy" also names this resource, always as "Config Policy"
 **Decides:** `docs/product/product-vision.md` D3 (naming)

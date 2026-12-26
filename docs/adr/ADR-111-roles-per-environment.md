@@ -4,6 +4,8 @@
 **Date:** 2026-12-21
 **Decides:** roadmap phase 103 (roles per environment for members and API tokens)
 **Amends:** none. Accepting it adds environment scope to the role rules of earlier ADRs without changing their text; the owner accepted it on that basis, so no earlier ADR is amended.
+**Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §4, the same rule for plans, applies and output
+**Amended by:** [ADR-128](ADR-128-one-file-brings-everything-in.md) (2026-12-26, not built yet): §5, an API token that can only import
 **Amended by:** [ADR-112](ADR-112-environment-roles-and-existing-work.md) (2026-12-22): §4, §5 and §6, existing work, limited tokens and hosts that join later
 **Builds on:** ADR-066, ADR-075, ADR-092, ADR-102
 

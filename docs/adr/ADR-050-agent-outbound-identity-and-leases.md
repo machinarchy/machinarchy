@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 12 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-129](ADR-129-new-servers-join-by-themselves.md) (2026-12-26, not built yet): beside one-time enrolment, a token for several servers
 **Amended by:** [ADR-100](ADR-100-production-requires-agent-client-certificates.md) (2026-12-11): production defaults to `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required` when the listener is served
 
 ## Context

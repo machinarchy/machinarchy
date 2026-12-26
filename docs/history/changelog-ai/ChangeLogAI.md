@@ -2,6 +2,31 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — Decided: who may do what (ADR-131), and where configuration files live (ADR-132)
+
+The owner asked two things: whether the roles are enough or have to become free ones as in Kubernetes, and how config files should be stored.
+
+- **Decided (owner):** ADR-131. The three roles stay. Whoever is operator in one environment may do all the work there: also plan, apply, go back and read what a command printed, and publish configurations, which changes no server. `machinarchy rights` and the page Members say who may do what, from a list that the authorization test checks. Teams come later, from the sign-in of the company.
+- **Decided (owner):** ADR-132. A config file stays a normal file beside the import (`contentFile: nginx.conf`). The server encrypts the texts, readers see names, paths and versions but not the text, and `machinarchy files` answers where a file comes from. Whoever may run commands in one environment may read all texts, also of files that only production uses: the same rule as for templates.
+- **Found on 0.60.0, with two real servers:** a person with the operator role in staging only cannot plan or apply there, but can switch an assignment to `enforce`, and a minute later the server had changed the file. They do not see what their own command printed, `whoami` calls them a reader, and the web UI switches the buttons off. Every reader can read the text of every configuration, also through `explain`, and it stands readable in the database.
+- **Tried in throwaway copies of `main`:** the rights of ADR-131 §2 on the same two servers, and the encryption with an upgrade from 0.60.0 on SQLite and PostgreSQL 16. SQLite kept a third of the old texts in its file until that was written new.
+- **Not changed:** the code. Nothing of this is built.
+- **Affects:** `docs/adr/`.
+- **Checks:** docs tests. What the ADRs say about today was read in the code or tried.
+
+## 2026-12-26 — Decided: one file brings everything in (ADR-128), and new servers join by themselves (ADR-129)
+
+Today each kind of thing has its own commands, most files work only once, and somebody has to add every new server.
+
+- **Decided (owner):** ADR-128. `machinarchy import shop.yaml` adds what is new and updates what changed: environments, hosts, templates, configurations and assignments. It shows the list first, saves all of it or nothing, changes no server and deletes nothing. Each import has a number and a way back, `export` writes the file again, `--plan` shows what would change on the servers, and ready-made files will have the same form.
+- **Decided (owner):** ADR-129. A join token lets a limited number of new servers in, for a limited time. The token gives them their environment and tags, so runs, schedules and assignments find them. Over SSH first, because free commands and templates do not run over the agent.
+- **Checked from the side of its users:** an admin, a CI job, a developer with few rights and an owner, as a role play with a throwaway version on a real server, not with real people. Because of it the ADRs have a starter file, mistakes answered in plain words and all at once, changed lines in the list, rights checked before saving, an exit code for CI, the fingerprint of a host's SSH key in the file, what is left to do after saving, and a warning before a join token ends. Also decided because of it: a default access entry for an environment and an API token that can only import, so that a CI job can do all of it safely, and `imports remove`, which takes a whole import back.
+- **Found:** a CI token of today cannot add a server with an access entry, and one that is limited to some environments can save nothing of a file. One owner alone cannot get a configuration onto a fresh server before stage M6, so the owner moved M6 up, right behind the import. `access show` leaves out the public key that the API returns. A plan names `privileged_executor_missing` without its explanation.
+- **Found on the way:** an import in one transaction needs two small changes first. Environments open a transaction of their own, and changing a host reads it over a second connection, which waits forever on SQLite.
+- **Not changed:** the code. Nothing of this is built.
+- **Affects:** `docs/adr/`.
+- **Checks:** docs tests. What the ADRs say about today was read in the code or tried. One transaction and both ways to join were tried in a throwaway copy of `main` that is not part of this change.
+
 ## 2026-12-26 — A test of `configs validate` passes on Windows too
 
 - **Fixed (test):** it looked for the words Unix uses for a missing file, so the CI job "CLI on Windows" failed. It now looks for the file the CLI could not open. The CLI itself is unchanged.

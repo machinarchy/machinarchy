@@ -3,6 +3,7 @@
 **Status:** Accepted 2026-12-16 (owner)
 **Date:** 2026-12-16
 **Decides:** stage K D18 (what a run template is)
+**Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §3, who may run a template in one environment may read it in full
 **Builds on:** ADR-041, ADR-066, ADR-072, ADR-076, ADR-077, ADR-081, ADR-102
 
 ## Context
