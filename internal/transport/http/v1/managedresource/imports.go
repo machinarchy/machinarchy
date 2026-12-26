@@ -77,15 +77,23 @@ func (h *Handler) Import(c echo.Context) error {
 
 // importAnswer puts what a refused import has to say into its body.
 func importAnswer(result *service.ImportResult, err error) (any, error) {
-	var refused *service.ImportRefusedError
-	if errors.As(err, &refused) {
-		return withStatus{status: http.StatusBadRequest, body: importRefusal{Error: refused.Error(), Code: httperr.CodeInvalidRequest, Mistakes: refused.Mistakes}}, nil
-	}
 	var changed *service.ImportListChangedError
 	if errors.As(err, &changed) {
 		return withStatus{status: http.StatusConflict, body: importConflict{Error: changed.Error(), Code: httperr.CodeConflict, List: changed.List}}, nil
 	}
-	return result, err
+	if err != nil {
+		return refusedFile(err)
+	}
+	return result, nil
+}
+
+// refusedFile lists everything that is wrong in a file.
+func refusedFile(err error) (any, error) {
+	var refused *service.ImportRefusedError
+	if errors.As(err, &refused) {
+		return withStatus{status: http.StatusBadRequest, body: importRefusal{Error: refused.Error(), Code: httperr.CodeInvalidRequest, Mistakes: refused.Mistakes}}, nil
+	}
+	return nil, err
 }
 
 // @Summary List imports

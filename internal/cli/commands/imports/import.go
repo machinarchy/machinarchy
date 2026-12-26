@@ -112,7 +112,7 @@ func runImport(command *cobra.Command, f *cli.Factory, file string, o importOpti
 	request.ValidateOnly = true
 	list, err := client.Import(command.Context(), request)
 	if err != nil || len(problems) > 0 {
-		return refusal(f.Streams.ErrOut, document, problems, err)
+		return refusal(f, problems, err)
 	}
 
 	out := f.Streams.ErrOut
@@ -141,7 +141,7 @@ func runImport(command *cobra.Command, f *cli.Factory, file string, o importOpti
 	request.ValidateOnly, request.ExpectHash = false, list.Hash
 	saved, err := client.Import(command.Context(), request)
 	if err != nil {
-		return saveError(command.Context(), f, client, request, o.diff, document, err)
+		return saveError(command.Context(), f, client, request, o.diff, err)
 	}
 
 	return afterSave(command, f, printer, saved, out, plan, o)
@@ -221,16 +221,16 @@ func confirm(f *cli.Factory, list *api.ImportResult) ([]string, error) {
 
 // saveError explains a save that was refused. When something changed since the
 // list was made, it shows how it is now.
-func saveError(ctx context.Context, f *cli.Factory, client api.ImportClient, request api.ImportRequest, all, document bool, err error) error {
+func saveError(ctx context.Context, f *cli.Factory, client api.ImportClient, request api.ImportRequest, all bool, err error) error {
 	var refused *api.Error
 	if !errors.As(err, &refused) || refused.Status != 409 || refused.Field("code") != "conflict" {
-		return refusal(f.Streams.ErrOut, document, nil, err)
+		return refusal(f, nil, err)
 	}
 	shared.WriteLine(f.Streams.ErrOut, "\nSomething changed since the list was made, so nothing was saved. This is the list now:\n")
 	request.ValidateOnly, request.ExpectHash = true, ""
 	list, listErr := client.Import(ctx, request)
 	if listErr != nil {
-		return refusal(f.Streams.ErrOut, document, nil, listErr)
+		return refusal(f, nil, listErr)
 	}
 	writeList(f.Streams.ErrOut, list, all)
 

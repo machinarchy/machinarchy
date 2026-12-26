@@ -1,13 +1,12 @@
 package imports
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/beside"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
@@ -178,8 +177,7 @@ func writeTodo(out io.Writer, list *api.ImportResult) {
 
 // refusal shows everything that is wrong with a file at once, as ADR-128 §9
 // prints it: what the server found, and the named files that cannot be sent.
-// With -o json or yaml it is one error, which is printed as a document.
-func refusal(out io.Writer, document bool, problems []beside.Problem, err error) error {
+func refusal(f *cli.Factory, problems []beside.Problem, err error) error {
 	var found *api.ImportMistakes
 	var refused *api.Error
 	switch {
@@ -206,30 +204,6 @@ func refusal(out io.Writer, document bool, problems []beside.Problem, err error)
 			}
 		}
 	}
-	slices.SortStableFunc(mistakes, func(a, b api.ImportMistake) int {
-		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
-	})
-	places, width := make([]string, len(mistakes)), 0
-	for i, one := range mistakes {
-		places[i] = sanitize.Line(one.File)
-		if one.Line > 0 {
-			places[i] += fmt.Sprintf(":%d", one.Line)
-		}
-		width = max(width, len(places[i]))
-	}
-	if document {
-		texts := make([]string, len(mistakes))
-		for i, one := range mistakes {
-			texts[i] = strings.Trim(places[i]+" "+sanitize.Line(one.Thing), " ") + ": " + sanitize.Line(one.Message)
-		}
 
-		return clierr.Usagef("%s to fix. Nothing was saved. %s", shared.Plural(len(mistakes), "thing"), strings.Join(texts, "; "))
-	}
-	shared.WriteLine(out, "Error: "+shared.Plural(len(mistakes), "thing")+" to fix. Nothing was saved.\n")
-	for i, one := range mistakes {
-		shared.WriteLine(out, strings.TrimRight(fmt.Sprintf("  %-*s  %s", width, places[i], sanitize.Line(one.Thing)), " "))
-		shared.WriteLine(out, "      "+sanitize.Line(one.Message))
-	}
-
-	return clierr.Reported(clierr.ExitUsage)
+	return shared.FileMistakes(f, mistakes)
 }

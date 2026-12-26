@@ -9,6 +9,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/importfile"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 )
@@ -79,6 +80,26 @@ func (s *ConfigurationService) parseForPublish(ctx context.Context, principal do
 		}
 	}
 	return parsed, nil
+}
+
+// DocumentWithFiles puts the texts of files where contentFile: names them in
+// the document, by the rules of an import (ADR-132 §1). A document that comes
+// alone stays as it is.
+func (s *ConfigurationService) DocumentWithFiles(principal domain.Principal, document importfile.File, files []importfile.File) ([]byte, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return []byte(document.Text), nil
+	}
+	if document.Name == "" {
+		document.Name = "the document"
+	}
+	parsed, mistakes := importfile.ParseConfiguration(document, files)
+	if len(mistakes) > 0 {
+		return nil, &ImportRefusedError{Mistakes: mistakes}
+	}
+	return parsed.Canonical, nil
 }
 
 func (s *ConfigurationService) checkItemSecret(ctx context.Context, principal domain.Principal, ref configv1.SecretRef) error {

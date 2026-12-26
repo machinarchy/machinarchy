@@ -164,33 +164,38 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 				}{row, nonNil(users), detail.PublicKey, detail.Fingerprint})
 			}
 
-			out := command.OutOrStdout()
-			lines := []string{"Name:  " + sanitize.Line(row.Name), "How:   " + accessHowWords(row.How)}
-			if row.User != "" {
-				lines = append(lines, "User:  "+sanitize.Line(row.User))
-			}
-			if row.How != shared.HowAgent {
-				lines = append(lines, "Host keys: "+policyWords(row.HostKey), "Secret: stored encrypted on the server; it is never shown")
-			}
-			if row.Description != "" {
-				lines = append(lines, "Note:  "+sanitize.Line(row.Description))
-			}
-			if len(users) == 0 {
-				lines = append(lines, "Hosts using it: none")
-			} else {
-				quoted := make([]string, 0, len(users))
-				for _, name := range users {
-					quoted = append(quoted, sanitize.Line(name))
-				}
-				lines = append(lines, fmt.Sprintf("Hosts using it (%d): %s", len(users), strings.Join(quoted, ", ")))
-			}
-			if _, err = fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil || detail.PublicKey == "" {
+			if _, err = fmt.Fprintln(command.OutOrStdout(), strings.Join(accessLines(row, users), "\n")); err != nil || detail.PublicKey == "" {
 				return err
 			}
 
 			return printPublicKey(command, f, api.GeneratedAccessKey{PublicKey: detail.PublicKey, Fingerprint: detail.Fingerprint}, row.User)
 		},
 	}
+}
+
+// accessLines are what `access show` says about an entry and its hosts.
+func accessLines(row accessRow, users []string) []string {
+	lines := []string{"Name:  " + sanitize.Line(row.Name), "How:   " + accessHowWords(row.How)}
+	if row.User != "" {
+		lines = append(lines, "User:  "+sanitize.Line(row.User))
+	}
+	if row.How != shared.HowAgent {
+		lines = append(lines, "Host keys: "+policyWords(row.HostKey), "Secret: stored encrypted on the server; it is never shown")
+	}
+	if row.Description != "" {
+		lines = append(lines, "Note:  "+sanitize.Line(row.Description))
+	}
+	if len(users) == 0 {
+		lines = append(lines, "Hosts using it: none")
+	} else {
+		quoted := make([]string, 0, len(users))
+		for _, name := range users {
+			quoted = append(quoted, sanitize.Line(name))
+		}
+		lines = append(lines, fmt.Sprintf("Hosts using it (%d): %s", len(users), strings.Join(quoted, ", ")))
+	}
+
+	return lines
 }
 
 func nonNil(values []string) []string {

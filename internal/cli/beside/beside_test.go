@@ -82,7 +82,7 @@ func TestRefusesWhatIsNoTextInTheFolder(t *testing.T) {
 	write(t, dir, "logo.png", "\x89PNG\x00")
 	write(t, dir, "latin1.txt", "caf\xe9")
 	write(t, dir, "conf/a", "a")
-	const out = "the file must be in the folder of the import, or below it"
+	const out = "the file must be in the folder of the file you gave, or below it"
 	cases := map[string]string{
 		"/etc/passwd": out, "../id_ed25519": out, "conf/../../id_ed25519": out, "missing.conf": `there is no file "missing.conf"`,
 		"conf": "is a folder", "logo.png": "this is not a text file", "latin1.txt": "this is not a text file",

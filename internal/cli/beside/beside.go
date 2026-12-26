@@ -27,7 +27,7 @@ const (
 	maxFiles    = 100
 )
 
-const outside = "the file must be in the folder of the import, or below it"
+const outside = "the file must be in the folder of the file you gave, or below it"
 
 // File is a text with the name it has beside the import, written with "/".
 type File struct {
@@ -73,7 +73,7 @@ func (f folder) Read(name string, limit int) (string, error) {
 	info, err := f.root.Stat(local)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("there is no file %q beside the import", name)
+		return "", fmt.Errorf("there is no file %q beside the one you gave", name)
 	case errors.Is(err, fs.ErrPermission):
 		return "", fmt.Errorf("%s cannot be read: permission denied", name)
 	case err != nil:
@@ -103,8 +103,19 @@ func (f folder) Read(name string, limit int) (string, error) {
 
 // TooLarge says how large a file is and what to do.
 func TooLarge(name string, size int64, limit int) error {
-	return fmt.Errorf("%s has %d KiB, at most %d KiB fit. Put only your own lines into a file of their own, such as /etc/php/8.3/fpm/conf.d/90-shop.ini",
-		path.Base(name), (size+1023)/1024, limit/1024)
+	return &SizeError{Name: path.Base(name), Size: size, Limit: limit}
+}
+
+// SizeError is a file that is larger than it may be.
+type SizeError struct {
+	Name  string
+	Size  int64
+	Limit int
+}
+
+func (e *SizeError) Error() string {
+	return fmt.Sprintf("%s has %d KiB, at most %d KiB fit. Put only your own lines into a file of their own, such as /etc/php/8.3/fpm/conf.d/90-shop.ini",
+		e.Name, (e.Size+1023)/1024, e.Limit/1024)
 }
 
 type reader struct {
@@ -164,7 +175,7 @@ func (r *reader) take(node *yaml.Node, from, thing string, limit int) (File, boo
 	}
 	switch written := node.Value; {
 	case r.folder == nil:
-		return refuse("standard input has no folder, so it cannot name other files. Give the file itself: machinarchy import FILE")
+		return refuse("standard input has no folder, so it cannot name other files. Give the file itself instead of -")
 	// Windows takes "\" for a folder and "C:" for a disk.
 	case path.IsAbs(written), strings.ContainsAny(written, "\\:"):
 		return refuse(outside + "; write its name with /, such as conf/nginx.conf")
@@ -179,7 +190,7 @@ func (r *reader) take(node *yaml.Node, from, thing string, limit int) (File, boo
 	r.read[name] = true
 	if len(r.read) > maxFiles {
 		if len(r.read) == maxFiles+1 {
-			return refuse(fmt.Sprintf("the import names more than %d files", maxFiles))
+			return refuse(fmt.Sprintf("more than %d files are named", maxFiles))
 		}
 
 		return File{}, false

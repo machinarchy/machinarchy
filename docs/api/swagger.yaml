@@ -839,11 +839,29 @@ definitions:
     properties:
       document:
         type: string
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
     type: object
   managedresource.configurationRequest:
     properties:
       document:
         type: string
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
       name:
         type: string
       review:
@@ -865,6 +883,15 @@ definitions:
       expectedRevision:
         description: ExpectedRevision is the latest revision the caller saw.
         type: integer
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
       ifChanged:
         description: |-
           IfChanged publishes nothing when the latest revision already holds the
@@ -8835,11 +8862,13 @@ paths:
     post:
       consumes:
       - application/json
-      description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
+      description: 'Stores the document, YAML or JSON text, as revision 1 (ADR-076,
         ADR-077). Nothing happens on any host. A document with secret references needs
         an owner session. An optional source (repository, commit, path) is stored
         as the caller states it (ADR-090), as is an optional review (url, approvers),
-        which needs a source (ADR-094).
+        which needs a source (ADR-094). The files that contentFile: names in it come
+        as files; their text takes the place of contentFile, and a mistake is a 400
+        that lists all of them with file and line (ADR-132 §1).'
       parameters:
       - description: Request
         in: body
@@ -9036,13 +9065,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: Revisions are immutable and no assignment moves to a new one by
+      description: 'Revisions are immutable and no assignment moves to a new one by
         itself. A stale expectedRevision is refused with 409; a document with secret
         references needs an owner session. An optional source (repository, commit,
         path) is stored as the caller states it (ADR-090). An optional review (url,
         approvers) needs a source (ADR-094). With ifChanged, a document the latest
         revision already holds answers 200 with that revision, unless the request
-        has a review and that revision has none.
+        has a review and that revision has none. The files that contentFile: names
+        in it come as files; their text takes the place of contentFile, and a mistake
+        is a 400 that lists all of them with file and line (ADR-132 §1).'
       parameters:
       - description: Configuration ID
         in: path
@@ -9167,10 +9198,12 @@ paths:
     post:
       consumes:
       - application/json
-      description: Checks YAML or JSON text as creating a configuration does and answers
-        with the same refusals. Nothing is stored and no host is contacted. Needs
-        inventory:write, as create does; a document with secret references needs an
-        owner session.
+      description: 'Checks YAML or JSON text as creating a configuration does and
+        answers with the same refusals. Nothing is stored and no host is contacted.
+        Needs inventory:write, as create does; a document with secret references needs
+        an owner session. The files that contentFile: names in it come as files; their
+        text takes the place of contentFile, and a mistake is a 400 that lists all
+        of them with file and line (ADR-132 §1).'
       parameters:
       - description: Request
         in: body

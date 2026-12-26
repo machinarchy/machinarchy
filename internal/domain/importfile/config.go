@@ -84,7 +84,7 @@ func ParseConfiguration(document File, others []File) (*resource.ParsedConfigura
 func (r *reader) named(e *entry, field, from, written string) (name, text string, ok bool) {
 	name, ok = fileName(from, written)
 	if !ok {
-		e.wrong(field, "%q must be in the folder of the import or below it, written with / and without ..", shown(written))
+		e.wrong(field, "%q must be in the folder of the file you gave or below it, written with / and without ..", shown(written))
 		return "", "", false
 	}
 	text, ok = r.files[name]

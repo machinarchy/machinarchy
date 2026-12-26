@@ -193,7 +193,7 @@ func (r *reader) add(m Mistake) { r.mistakes = append(r.mistakes, m) }
 func (r *reader) takeFiles(main File, others []File) {
 	total := len(main.Text)
 	if len(others) > maxFiles {
-		r.add(Mistake{File: shown(main.Name), Message: fmt.Sprintf("an import can name at most %d files", maxFiles)})
+		r.add(Mistake{File: shown(main.Name), Message: fmt.Sprintf("at most %d files can be named", maxFiles)})
 		return
 	}
 	for _, file := range others {
@@ -201,7 +201,7 @@ func (r *reader) takeFiles(main File, others []File) {
 		name, ok := fileName("", file.Name)
 		switch {
 		case !ok || name != file.Name:
-			r.add(Mistake{File: shown(file.Name), Message: "the name of a file must lead to the folder of the import or below it, such as conf/nginx.conf"})
+			r.add(Mistake{File: shown(file.Name), Message: "the name of a file must lead to the folder of the file you gave or below it, such as conf/nginx.conf"})
 		case r.files[name] != "" || r.used[name]:
 			r.add(Mistake{File: shown(name), Message: "this file was sent twice"})
 		default:

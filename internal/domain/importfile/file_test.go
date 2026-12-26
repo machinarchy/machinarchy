@@ -145,7 +145,7 @@ func TestMistakes(t *testing.T) {
 		"a text as the items":     {"name: a\nconfigs:\n  - name: x\n    file: nginx.conf\n", []File{{"nginx.conf", "worker_processes 2;\nhttp { }\n"}}, 4, "configs, x", "Did you mean  contentFile  in an item?"},
 		"file not named":          {"name: a\n", []File{{"b.yaml", "x"}}, 0, "", "nothing in the import names it"},
 		"file and items":          {"name: a\nconfigs:\n  - name: x\n    file: a.yaml\n    items: []\n", nil, 4, "configs, x", "either"},
-		"outside the folder":      {file("contentFile: ../a"), nil, 7, "configs, x, item conf", "in the folder of the import or below it"},
+		"outside the folder":      {file("contentFile: ../a"), nil, 7, "configs, x, item conf", "in the folder of the file you gave or below it"},
 		"contentFile and content": {file("contentFile: a, content: b"), []File{{"a", "b"}}, 7, "configs, x, item conf", "only one of"},
 		"a private key":           {file("contentFile: a"), []File{{"a", "-----BEGIN OPENSSH PRIVATE KEY-----\n"}}, 7, "configs, x, item conf", "machinarchy secret create"},
 		"a private key in place":  {file(`content: "-----BEGIN PRIVATE KEY-----"`), nil, 7, "configs, x, item conf", "machinarchy secret create"},

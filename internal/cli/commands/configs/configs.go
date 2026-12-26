@@ -2,6 +2,7 @@ package configs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -26,6 +27,23 @@ func publishClient(command *cobra.Command, f *cli.Factory, document string) (api
 	_, client, err := shared.ConfigurationClient(command, f)
 
 	return client, err
+}
+
+// textError explains a refused document. Everything that is wrong in it and its
+// files comes at once; a server that does not know the files says only that it
+// cannot read the request.
+func textError(f *cli.Factory, action string, document api.ConfigurationText, err error) error {
+	var found *api.ImportMistakes
+	if errors.As(err, &found) {
+		return shared.FileMistakes(f, found.Mistakes)
+	}
+	var refused *api.Error
+	if len(document.Files) > 0 && errors.As(err, &refused) && refused.Status == 400 && refused.Message == "invalid request" {
+		return clierr.Newf(clierr.ExitUsage, "upgrade the server, or write the text itself under  content: ",
+			"this server does not know  contentFile  (it may predate it); nothing was saved")
+	}
+
+	return shared.ConfigurationError(action, err)
 }
 
 // NewConfigsCommand manages desired state documents.
@@ -267,11 +285,11 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			document, source, err := input.read(command)
+			document, source, err := input.read(command, f)
 			if err != nil {
 				return err
 			}
-			client, err := publishClient(command, f, document)
+			client, err := publishClient(command, f, document.Document)
 			if err != nil {
 				return err
 			}
@@ -280,7 +298,7 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			}
 			configuration, err := client.CreateConfiguration(command.Context(), args[0], document, source, review)
 			if err != nil {
-				return shared.ConfigurationError("create configuration", err)
+				return textError(f, "create configuration", document, err)
 			}
 			if review != nil {
 				first, err := client.GetConfigurationRevision(command.Context(), configuration.ID, 1)
@@ -323,11 +341,11 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			document, source, err := input.read(command)
+			document, source, err := input.read(command, f)
 			if err != nil {
 				return err
 			}
-			client, err := publishClient(command, f, document)
+			client, err := publishClient(command, f, document.Document)
 			if err != nil {
 				return err
 			}
@@ -341,7 +359,7 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			}
 			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document, source, review)
 			if err != nil {
-				return shared.ConfigurationError("publish revision", err)
+				return textError(f, "publish revision", document, err)
 			}
 			if review != nil && revision.Review == nil {
 				return reviewDropped(revision.Number)

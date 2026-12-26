@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/importfile"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/service"
 )
@@ -87,6 +88,7 @@ type scheduleService interface {
 }
 
 type configurationService interface {
+	DocumentWithFiles(principal domain.Principal, document importfile.File, files []importfile.File) ([]byte, error)
 	CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
 		source *resource.ConfigSource, review *resource.ConfigReview) (*resource.Configuration, error)
 	DeleteConfiguration(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — `contentFile` works in `configs create`, `publish` and `validate` too (157.7c; ADR-132 §1)
+
+- **Added:** a configuration document can name a normal file beside it, `contentFile: nginx.conf`, by the same rules and with the same answers as in an import. With `--git` the file comes from the same commit. The revision has the digest that it has with the text in place. The API takes the files as `files` in the three requests. An older server is named as the reason when it does not know them.
+- **Security:** only named files in the folder of the document or below it are read; a link that leads out, a link in a commit, a name with `..` and standard input are refused before anything is sent. A named file with a private key is refused by the server. The right to publish is checked before the files are read.
+- **Changed:** the code that runs `git` moved from `internal/cli/commands/configs` to `internal/cli/beside` (ADR-120 names the packages that may start a program). `access show` was split: golangci-lint found it too complex after the entry below was committed.
+- **Affects:** `internal/cli/beside/`, `internal/cli/commands/configs/`, `internal/service/managed_configurations.go`, `internal/transport/http/v1/managedresource/`, API description, `docs/user/commands.md`.
+- **Checks:** tests of the CLI, the service and the API on SQLite, negative ones for each rule; golangci-lint; a security review of the diff by its author. Not run: PostgreSQL, since no statement changed.
+
 ## 2026-12-27 — `access show` prints the public key (157.7b; ADR-108 §2)
 
 - **Fixed:** for a key that the server made, `access show NAME` prints the public half, its fingerprint and the command that installs it, as `access add --generate-key` does once. `-o json` has `publicKey` and `fingerprint`. The API always sent them. The private key is never shown.
