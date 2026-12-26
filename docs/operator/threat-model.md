@@ -107,7 +107,8 @@ An agent result is stored only while the host binding its command was issued und
 
 | Action | Needs |
 |---|---|
-| Read Configurations and revisions | `inventory:read` |
+| Read Configurations and revisions: names, versions, digests, and the name, type and target of each item | `inventory:read` |
+| Read the text of a revision, also in `explain` | the above and `runs:execute` in at least one environment (ADR-132 §4) |
 | Read assignments | `inventory:read`, `operations:read` |
 | Create, publish or delete a Configuration | `inventory:write` |
 | Create, change or delete an assignment | `inventory:write`, `runs:execute` |
@@ -116,7 +117,7 @@ An agent result is stored only while the host binding its command was issued und
 | Publish a revision with a secret reference; create or change an assignment that has or gets one | the above and an owner session (no API token) |
 
 - The text of every version is stored encrypted, bound to its version (AAD), as are the signed catalogs made from it and those that wait for their agent (ADR-132 §3): a copy of the database without the encryption secret holds names, digests and authors, not texts. A text moved to another version does not open, and the digest and the other columns of a version cannot be changed. SQLite is rewritten once after the upgrade, because it keeps replaced texts in free pages; backups, WAL archives and replicas from before the upgrade still hold readable texts.
-- A reference names a version of a secret with purpose `configuration-item`; other purposes are refused. Revisions hold references, never values. A secret typed as ordinary content cannot be detected, and every reader of the Configuration sees it.
+- A reference names a version of a secret with purpose `configuration-item`; other purposes are refused. Revisions hold references, never values. A secret typed as ordinary content cannot be detected, and everybody who may read the text sees it: owners, operators, and operators of a single environment, not readers.
 - An assignment is checked as the rule matches at the write: 1 to `maxTargets` Hosts, never truncated, with every protected environment among them named in its stored `confirmEnvironment`.
 - For a revision with secret references the write needs `expectTargetsHash` from a target preview, and stores those Hosts with a digest of their connector, endpoint, trust material and agent binding. Reading one assignment lists in `acceptanceRequired` the accepted Hosts that are gone or whose digest changed; replacing the assignment accepts again. A plan of such a revision observes only the accepted Hosts whose digest is unchanged; any other matched Host is `failed` with `acceptance_required` and is sent nothing. - At dispatch each value is resolved for one Host and Operation and only while the assignment is unchanged since the plan and the Host's digest still holds; otherwise the target fails with `secret_access_denied`. A retired or unreadable secret is not sent, and the Host refuses that item (`secret_unavailable`).
 - The signed task input holds a fresh salt and `SHA-256(salt || value)` per value; the values travel on the SSH session's standard input. Neither the values nor the salts are stored, and they enter no outbox or broker.

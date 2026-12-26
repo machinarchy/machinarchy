@@ -3,6 +3,7 @@ package configs
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -155,28 +156,17 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if printer.Format() != output.FormatTable {
 				return printer.Document(configurationView{Configuration: *configuration, Revision: revision})
 			}
+			writeRevision(command.OutOrStdout(), configuration, revision, shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy))
+			if revision.TextHidden {
+				shared.WriteHiddenItems(command.OutOrStdout(), revision.Items)
+
+				return nil
+			}
 			document, err := json.MarshalIndent(revision.Document, "", "  ")
 			if err != nil {
 				return err
 			}
-			out := command.OutOrStdout()
-			row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
-			row("Name", sanitize.Line(configuration.Name))
-			row("ID", sanitize.Line(configuration.ID))
-			row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
-			row("SHA-256", sanitize.Line(revision.SHA256))
-			row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy)))
-			if source := revision.Source; source != nil {
-				// What the publisher reported; the server verified none of it.
-				row("Commit", sanitize.Line(source.Commit))
-				row("Path", sanitize.Line(source.Path))
-				row("Repository", sanitize.Line(source.Repository))
-			}
-			if review := revision.Review; review != nil {
-				row("Review", sanitize.Line(review.URL))
-				row("Approvers", sanitize.Line(strings.Join(review.Approvers, ", ")))
-			}
-			shared.WriteLine(out, sanitize.Text(string(document)))
+			shared.WriteLine(command.OutOrStdout(), sanitize.Text(string(document)))
 
 			return nil
 		},
@@ -184,6 +174,26 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().StringVar(&wantedRevision, "revision", "", "Revision to show: a number or sha256:DIGEST (default the latest)")
 
 	return command
+}
+
+// writeRevision writes what is known about a revision, without its document.
+func writeRevision(out io.Writer, configuration *api.Configuration, revision *api.ConfigurationRevision, publisher string) {
+	row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
+	row("Name", sanitize.Line(configuration.Name))
+	row("ID", sanitize.Line(configuration.ID))
+	row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
+	row("SHA-256", sanitize.Line(revision.SHA256))
+	row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), publisher))
+	if source := revision.Source; source != nil {
+		// What the publisher reported; the server verified none of it.
+		row("Commit", sanitize.Line(source.Commit))
+		row("Path", sanitize.Line(source.Path))
+		row("Repository", sanitize.Line(source.Repository))
+	}
+	if review := revision.Review; review != nil {
+		row("Review", sanitize.Line(review.URL))
+		row("Approvers", sanitize.Line(strings.Join(review.Approvers, ", ")))
+	}
 }
 
 func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {

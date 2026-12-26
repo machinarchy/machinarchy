@@ -20,6 +20,8 @@ var plainDigest = "sha256:" + strings.Repeat("b", 64)
 const (
 	motdID   = "11111111-1111-4111-8111-111111111111"
 	motdJSON = `{"id":"` + motdID + `","workspaceId":1,"name":"motd","latestRevision":2,"createdAt":"2026-12-01T10:00:00Z","createdBy":7}`
+	// hidden is a configuration whose text the caller may not read.
+	hiddenID = "44444444-4444-4444-8444-444444444444"
 	// Revision 1 refers to a secret; revision 2 is plain, with content that
 	// tries to drive the terminal.
 	secretRevisionJSON = `{"configurationId":"` + motdID + `","number":1,"sha256":"aa","createdAt":"2026-12-01T10:00:00Z","createdBy":7,` +
@@ -85,6 +87,13 @@ func configsServer(t *testing.T) *apiServer {
 			write(200, `{"items":[{"configurationId":"`+motdID+`","number":1,"sha256":"aa","createdAt":"2026-12-01T10:00:00Z","createdBy":7}]}`)
 		case "POST " + configs + "/" + motdID + "/revisions":
 			write(201, plainRevisionJSON)
+		case "GET " + configs + "/" + hiddenID:
+			write(200, strings.ReplaceAll(strings.ReplaceAll(motdJSON, motdID, hiddenID), `"motd"`, `"hidden"`))
+		case "GET " + configs + "/hidden":
+			write(200, strings.ReplaceAll(strings.ReplaceAll(motdJSON, motdID, hiddenID), `"motd"`, `"hidden"`))
+		case "GET " + configs + "/" + hiddenID + "/revisions/1", "GET " + configs + "/" + hiddenID + "/revisions/2":
+			write(200, `{"configurationId":"`+hiddenID+`","number":2,"sha256":"bb","createdAt":"2026-12-02T10:00:00Z","createdBy":7,`+
+				`"textHidden":true,"itemNames":[{"id":"conf","type":"file","target":"/etc/motd\u001b[2J"}]}`)
 		case "GET " + configs + "/" + motdID + "/revisions/1":
 			write(200, secretRevisionJSON)
 		case "GET " + configs + "/" + motdID + "/revisions/2", "GET " + configs + "/" + motdID + "/revisions/" + plainDigest:
@@ -168,6 +177,9 @@ func TestConfigsCommands(t *testing.T) {
 		{name: "list", args: []string{"configs"}, want: "motd"},
 		{name: "revisions", args: []string{"configs", "revisions", "motd"}, want: "aa"},
 		{name: "show", args: []string{"configs", "show", "motd"}, want: "2 of 2"},
+		{name: "show without the text", args: []string{"configs", "show", "hidden"}, want: "conf  file  /etc/motd"},
+		{name: "who reads the text", args: []string{"configs", "show", "hidden"}, want: "owners and operators only"},
+		{name: "diff without the text", args: []string{"configs", "diff", "hidden"}, code: 3, want: "owners and operators only"},
 		{name: "an earlier revision", args: []string{"configs", "show", "motd", "--revision", "1"}, want: "contentFrom"},
 		{name: "a revision by digest", args: []string{"configs", "show", "motd", "--revision", plainDigest}, want: "2 of 2"},
 		{name: "an unknown digest", args: []string{"configs", "show", "motd", "--revision", "sha256:" + strings.Repeat("c", 64)}, code: 6, want: "no revision of this configuration has that digest"},

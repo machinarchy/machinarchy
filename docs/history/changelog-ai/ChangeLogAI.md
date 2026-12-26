@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — Readers no longer see the text of configurations (157.4b; ADR-132 §4)
+
+- **Breaking (API):** the text of a configuration version, also in `explain`, needs `runs:execute` in at least one environment. Without it the answer has `textHidden: true` and `itemNames` (name, type and target of each item) in place of `document`. A token of a reader that read texts needs the role operator.
+- **Changed (CLI, web UI):** `configs show`, `configs diff`, `explain` and the page of a configuration say that the text is hidden, and show the names.
+- **Affects:** `internal/service/managed_configurations.go`, `internal/service/managed_config_explain.go`, `internal/cli/commands/configs/`, `web/src/pages/Configurations.tsx`, API description, `docs/user/`, `docs/operator/upgrade-notes.md`.
+- **Checks:** negative tests for readers, tokens and members of one environment; service tests on PostgreSQL 16; the race suite; `tsc` and the web tests of the page. A security review of the diff by its author. Not run: a browser.
+
 ## 2026-12-26 — The text of configurations is stored encrypted (157.4b; ADR-132 §3)
 
 A copy of the database held every configuration file in plain text.

@@ -34,7 +34,7 @@ func TestExplain(t *testing.T) {
 		if err != nil || len(view.Entries) != 1 {
 			t.Fatalf("before a plan = %+v, %v", view, err)
 		}
-		if e := view.Entries[0]; !e.Matched || len(e.Desired) != 2 || e.LastPlan != nil || e.LastApply != nil ||
+		if e := view.Entries[0]; !e.Matched || len(e.Items) != 2 || !e.TextHidden || len(e.Desired) != 0 || e.LastPlan != nil || e.LastApply != nil ||
 			e.Revision.Number != 1 || e.Revision.CreatedBy != f.operator.UserID || !hasReason(e, ExplainFromPlan, "", ExplainNotPlanned) {
 			t.Fatalf("before a plan = %+v", e)
 		}

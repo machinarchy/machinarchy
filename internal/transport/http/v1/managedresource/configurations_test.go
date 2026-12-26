@@ -38,8 +38,12 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	if got := f.expect(f.do(reader, http.MethodGet, one+"/revisions?cursor=1", nil), http.StatusOK, "revisions"); len(items(got)) != 1 || strings.Contains(got.raw, "/etc/motd") {
 		t.Fatalf("revisions = %s", got.raw)
 	}
-	if got := f.expect(f.do(reader, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision"); got.body["document"] == nil || got.body["sha256"] == "" {
+	if got := f.expect(f.do(operator, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision"); got.body["document"] == nil || got.body["textHidden"] != nil || got.body["sha256"] == "" {
 		t.Fatalf("revision = %s", got.raw)
+	}
+	if got := f.expect(f.do(reader, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision of a reader"); got.body["document"] != nil ||
+		got.body["textHidden"] != true || strings.Contains(got.raw, "hello") || !strings.Contains(got.raw, `"target":"/etc/motd"`) {
+		t.Fatalf("a reader gets %s", got.raw)
 	}
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/3", nil), http.StatusNotFound, "unknown revision")
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/x", nil), http.StatusBadRequest, "bad revision number")

@@ -467,7 +467,9 @@ shows the command to copy.
   the Git commit and reviewers when the publisher gave them), the canonical
   document, and the assignments that use it. A revision never changes. Under
   **Revisions**, "What changed" shows which lines differ between two of them:
-  `-` is only in the first, `+` only in the second, or "No difference".
+  `-` is only in the first, `+` only in the second, or "No difference". A
+  `reader` sees what each item is about, such as the path of a file, but neither
+  its text nor what changed.
 - **Assignments** lists each assignment with its revision, mode, hosts and the
   state of its latest drift check. Open one to see each host (matches, differs,
   could not check), click an item that differs to see what it should be and what

@@ -251,7 +251,46 @@ func (s *ConfigurationService) GetConfigurationRevision(ctx context.Context, pri
 	if err != nil {
 		return nil, err
 	}
-	return s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, number)
+	revision, err := s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, number)
+	if err != nil {
+		return nil, err
+	}
+	return readableRevision(principal, revision)
+}
+
+// readsConfigTexts reports whether the principal may read the text of
+// Configurations: who may run commands somewhere may (ADR-132 §4, as ADR-106
+// §3 for run templates). It holds a password that somebody typed by mistake.
+func readsConfigTexts(principal domain.Principal) bool {
+	return principal.AllowsSomewhere(domain.PermissionRunsExecute)
+}
+
+// readableRevision is the revision as the principal may see it: without
+// readsConfigTexts, the names of its items take the place of the document.
+func readableRevision(principal domain.Principal, revision *resource.ConfigurationRevision) (*resource.ConfigurationRevision, error) {
+	if readsConfigTexts(principal) {
+		return revision, nil
+	}
+	parsed, err := resource.ParseConfigurationDocument(revision.Document)
+	if err != nil {
+		return nil, errors.New("read stored configuration revision")
+	}
+	shown := *revision
+	shown.Document, shown.TextHidden, shown.Items = nil, true, itemNames(parsed.Document.Items)
+	return &shown, nil
+}
+
+// itemNames says what each item is about. The target comes from the same place
+// as for conflicts, so a new type of item shows nothing by accident.
+func itemNames(items []configv1.Item) []resource.ConfigItemName {
+	names := make([]resource.ConfigItemName, len(items))
+	for i, item := range items {
+		names[i] = resource.ConfigItemName{ID: item.ID, Type: item.Type}
+		if _, target, err := configv1.TargetKey(item); err == nil {
+			names[i].Target = target
+		}
+	}
+	return names
 }
 
 // GetConfigurationRevisionByDigest returns the highest-numbered revision of the
@@ -273,7 +312,7 @@ func (s *ConfigurationService) GetConfigurationRevisionByDigest(ctx context.Cont
 	if err := revision.VerifyDigest(); err != nil {
 		return nil, err
 	}
-	return revision, nil
+	return readableRevision(principal, revision)
 }
 
 // ListConfigurationRevisions lists revisions without their documents.

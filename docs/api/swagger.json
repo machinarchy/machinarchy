@@ -5535,6 +5535,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Needs inventory:read. The document is for callers with runs:execute in at least one environment; for others textHidden is true and itemNames gives the name, type and target of each item (ADR-132 §4).",
                 "produces": [
                     "application/json"
                 ],
@@ -6978,7 +6979,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.",
+                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; the text of the desired items needs it in at least one environment, else textHidden is true and itemNames says what they are about (ADR-132 §4). Audit events need an owner login session.",
                 "produces": [
                     "application/json"
                 ],
@@ -15467,6 +15468,21 @@
                 }
             }
         },
+        "resource.ConfigItemName": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "target": {
+                    "description": "Target is what the item manages: the path of a file, the name of a\npackage, service, user or group.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.ConfigPlanConflict": {
             "type": "object",
             "properties": {
@@ -15996,6 +16012,12 @@
                     "description": "Document is the canonical form; SHA256 is its digest in hexadecimal\n(ADR-077 §4). It holds secret references, never values.",
                     "type": "object"
                 },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
+                },
                 "number": {
                     "type": "integer"
                 },
@@ -16017,6 +16039,10 @@
                             "$ref": "#/definitions/resource.ConfigSource"
                         }
                     ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that there is a document which the caller may not read\n(ADR-132 §4); Items then says what it is about.",
+                    "type": "boolean"
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
@@ -19625,7 +19651,7 @@
                     "$ref": "#/definitions/service.ExplainAssignment"
                 },
                 "desired": {
-                    "description": "Desired are the items of Revision, secret references and never values.",
+                    "description": "Desired are the items of Revision, secret references and never values.\nIt is empty for a caller who may not read the text (ADR-132 §4):\nTextHidden is then set, and Items says what they are about.",
                     "type": "array",
                     "items": {
                         "type": "object"
@@ -19636,6 +19662,12 @@
                 },
                 "hostName": {
                     "type": "string"
+                },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
                 },
                 "lastApply": {
                     "$ref": "#/definitions/service.ExplainApply"
@@ -19665,6 +19697,9 @@
                             "$ref": "#/definitions/service.ExplainRevision"
                         }
                     ]
+                },
+                "textHidden": {
+                    "type": "boolean"
                 }
             }
         },

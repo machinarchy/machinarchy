@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
-import { driftLook, quote, shouldBe } from "../config/format";
+import { TEXT_HIDDEN, driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
@@ -245,7 +245,7 @@ function Explain({ assignment, host, item, onClose }: { assignment: string; host
       {entry && (
         <>
           <p className="label">Should be (r{entry.revision.number})</p>
-          <pre className="mono document">{desired ? shouldBe(desired.spec) : "—"}</pre>
+          {entry.textHidden ? <p className="small muted">{TEXT_HIDDEN}</p> : <pre className="mono document">{desired ? shouldBe(desired.spec) : "—"}</pre>}
           <p className="label">Found on the host</p>
           {found ? (
             <>

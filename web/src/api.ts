@@ -559,6 +559,16 @@ export interface ConfigurationRevision {
   review?: { url: string; approvers: string[] };
   /** The canonical document; the revisions list leaves it out. */
   document?: { items: ConfigTaskItem[] };
+  /** There is a text that this person may not read; items says what it is about. */
+  textHidden?: boolean;
+  itemNames?: ConfigItemName[];
+}
+
+/** What an item is about, without its text. */
+export interface ConfigItemName {
+  id: string;
+  type: string;
+  target?: string;
 }
 
 export interface Configuration {
@@ -590,6 +600,8 @@ export interface ConfigExplanation {
     revision: { number: number };
     matched: boolean;
     desired: ConfigTaskItem[] | null;
+    textHidden?: boolean;
+    itemNames?: ConfigItemName[];
     lastPlan?: { host: { items?: { id: string; status: string; changes?: { property: string; from?: unknown; to?: unknown }[] }[] } };
     reasons: { source: string; itemId?: string; class: string; message?: string; blockedBy?: string[] }[] | null;
   }[];

@@ -272,6 +272,7 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 }
 
 // @Summary Get a revision with its canonical document
+// @Description Needs inventory:read. The document is for callers with runs:execute in at least one environment; for others textHidden is true and itemNames gives the name, type and target of each item (ADR-132 §4).
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

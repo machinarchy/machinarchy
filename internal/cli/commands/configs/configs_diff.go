@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 )
@@ -41,6 +42,9 @@ func newConfigsDiffCommand(f *cli.Factory) *cobra.Command {
 				revision, err := client.GetConfigurationRevision(command.Context(), configuration.ID, number)
 				if err != nil {
 					return fmt.Errorf("read revision %d: %w", number, err)
+				}
+				if revision.TextHidden {
+					return clierr.Newf(clierr.ExitAuth, "ask an owner to run it, or for the role operator", "%s", shared.TextHiddenNote)
 				}
 				documents[i] = revision.Document
 			}

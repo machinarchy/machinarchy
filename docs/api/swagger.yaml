@@ -1643,6 +1643,18 @@ definitions:
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
+  resource.ConfigItemName:
+    properties:
+      id:
+        type: string
+      target:
+        description: |-
+          Target is what the item manages: the path of a file, the name of a
+          package, service, user or group.
+        type: string
+      type:
+        type: string
+    type: object
   resource.ConfigPlanConflict:
     properties:
       assignmentId:
@@ -2019,6 +2031,10 @@ definitions:
           Document is the canonical form; SHA256 is its digest in hexadecimal
           (ADR-077 §4). It holds secret references, never values.
         type: object
+      itemNames:
+        items:
+          $ref: '#/definitions/resource.ConfigItemName'
+        type: array
       number:
         type: integer
       review:
@@ -2035,6 +2051,11 @@ definitions:
         description: |-
           Source is the commit the publisher says the document came from, absent
           for a revision published without one (ADR-090).
+      textHidden:
+        description: |-
+          TextHidden says that there is a document which the caller may not read
+          (ADR-132 §4); Items then says what it is about.
+        type: boolean
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
@@ -4652,8 +4673,10 @@ definitions:
       assignment:
         $ref: '#/definitions/service.ExplainAssignment'
       desired:
-        description: Desired are the items of Revision, secret references and never
-          values.
+        description: |-
+          Desired are the items of Revision, secret references and never values.
+          It is empty for a caller who may not read the text (ADR-132 §4):
+          TextHidden is then set, and Items says what they are about.
         items:
           type: object
         type: array
@@ -4661,6 +4684,10 @@ definitions:
         type: string
       hostName:
         type: string
+      itemNames:
+        items:
+          $ref: '#/definitions/resource.ConfigItemName'
+        type: array
       lastApply:
         $ref: '#/definitions/service.ExplainApply'
       lastPlan:
@@ -4680,6 +4707,8 @@ definitions:
         description: |-
           Revision is the one the assignment pins now; LastPlan and LastApply say
           which one they used.
+      textHidden:
+        type: boolean
     type: object
   service.ExplainPlan:
     properties:
@@ -8778,6 +8807,9 @@ paths:
       - Managed
   /api/v1/managed/configurations/{id}/revisions/{number}:
     get:
+      description: Needs inventory:read. The document is for callers with runs:execute
+        in at least one environment; for others textHidden is true and itemNames gives
+        the name, type and target of each item (ADR-132 §4).
       parameters:
       - description: Configuration ID or name
         in: path
@@ -9703,8 +9735,9 @@ paths:
       description: 'Why the host is as it is, per config assignment that matches it
         or planned or applied on it: desired items, last plan, last apply, who made
         them, and why anything was skipped or failed. Needs inventory:read and operations:read.
-        Changes and messages from the host need runs:execute; audit events need an
-        owner login session.'
+        Changes and messages from the host need runs:execute; the text of the desired
+        items needs it in at least one environment, else textHidden is true and itemNames
+        says what they are about (ADR-132 §4). Audit events need an owner login session.'
       parameters:
       - description: Host ID
         in: path

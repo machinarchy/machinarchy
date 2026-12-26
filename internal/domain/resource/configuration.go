@@ -48,16 +48,30 @@ type ConfigurationRevision struct {
 	Number          uint64             `json:"number"`
 	// Document is the canonical form; SHA256 is its digest in hexadecimal
 	// (ADR-077 §4). It holds secret references, never values.
-	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
-	SHA256    string          `json:"sha256"`
-	CreatedAt time.Time       `json:"createdAt"`
-	CreatedBy int             `json:"createdBy"`
+	Document json.RawMessage `json:"document,omitempty" swaggertype:"object"`
+	// TextHidden says that there is a document which the caller may not read
+	// (ADR-132 §4); Items then says what it is about.
+	TextHidden bool             `json:"textHidden,omitempty"`
+	Items      []ConfigItemName `json:"itemNames,omitempty"`
+	SHA256     string           `json:"sha256"`
+	CreatedAt  time.Time        `json:"createdAt"`
+	CreatedBy  int              `json:"createdBy"`
 	// Source is the commit the publisher says the document came from, absent
 	// for a revision published without one (ADR-090).
 	Source *ConfigSource `json:"source,omitempty"`
 	// Review is who the publisher says reviewed the document, absent for a
 	// revision published without a review (ADR-094).
 	Review *ConfigReview `json:"review,omitempty"`
+}
+
+// ConfigItemName says what an item is about, without its text: everybody who
+// may read Configurations may read it.
+type ConfigItemName struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// Target is what the item manages: the path of a file, the name of a
+	// package, service, user or group.
+	Target string `json:"target,omitempty"`
 }
 
 // ConfigAssignmentSpec binds one Configuration revision to a target rule.

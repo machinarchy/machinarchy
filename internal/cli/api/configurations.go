@@ -97,16 +97,27 @@ type Configuration struct {
 
 // ConfigurationRevision is one version; lists leave Document out.
 type ConfigurationRevision struct {
-	ConfigurationID string    `json:"configurationId" yaml:"configurationId"`
-	Number          uint64    `json:"number" yaml:"number"`
-	Document        any       `json:"document,omitempty" yaml:"document,omitempty"`
-	SHA256          string    `json:"sha256" yaml:"sha256"`
-	CreatedAt       time.Time `json:"createdAt" yaml:"createdAt"`
-	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
+	ConfigurationID string `json:"configurationId" yaml:"configurationId"`
+	Number          uint64 `json:"number" yaml:"number"`
+	Document        any    `json:"document,omitempty" yaml:"document,omitempty"`
+	// TextHidden says that the caller may not read the document; Items then
+	// says what it is about.
+	TextHidden bool             `json:"textHidden,omitempty" yaml:"textHidden,omitempty"`
+	Items      []ConfigItemName `json:"itemNames,omitempty" yaml:"itemNames,omitempty"`
+	SHA256     string           `json:"sha256" yaml:"sha256"`
+	CreatedAt  time.Time        `json:"createdAt" yaml:"createdAt"`
+	CreatedBy  int              `json:"createdBy" yaml:"createdBy"`
 	// Source is the commit the publisher says the document came from.
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
 	// Review is who the publisher says reviewed the document.
 	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
+}
+
+// ConfigItemName says what an item is about, without its text.
+type ConfigItemName struct {
+	ID     string `json:"id" yaml:"id"`
+	Type   string `json:"type" yaml:"type"`
+	Target string `json:"target,omitempty" yaml:"target,omitempty"`
 }
 
 // ConfigurationCheck describes a document that create would accept.

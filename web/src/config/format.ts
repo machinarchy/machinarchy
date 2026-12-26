@@ -15,6 +15,9 @@ export function shouldBe(spec: unknown): string {
     .join(", ");
 }
 
+// Who reads the text of a configuration (ADR-132 §4).
+export const TEXT_HIDDEN = "Its text is shown to owners and operators, also of a single environment.";
+
 // How a drift class reads. Unknown classes read as they are named.
 export function driftLook(state: string): { lamp: LampState; label: string } {
   switch (state) {

@@ -74,7 +74,11 @@ type ExplainEntry struct {
 	// Matched: the assignment's rule matches the Host now.
 	Matched bool `json:"matched"`
 	// Desired are the items of Revision, secret references and never values.
-	Desired []configv1.Item `json:"desired" swaggertype:"array,object"`
+	// It is empty for a caller who may not read the text (ADR-132 §4):
+	// TextHidden is then set, and Items says what they are about.
+	Desired    []configv1.Item           `json:"desired" swaggertype:"array,object"`
+	TextHidden bool                      `json:"textHidden,omitempty"`
+	Items      []resource.ConfigItemName `json:"itemNames,omitempty"`
 	// LastPlan holds what was last observed on the Host.
 	LastPlan  *ExplainPlan    `json:"lastPlan,omitempty"`
 	LastApply *ExplainApply   `json:"lastApply,omitempty"`
@@ -319,6 +323,9 @@ func (s *ConfigReportService) explainEntry(ctx context.Context, principal domain
 		if !other(item.ID) {
 			entry.Desired = append(entry.Desired, item)
 		}
+	}
+	if !readsConfigTexts(principal) {
+		entry.TextHidden, entry.Items, entry.Desired = true, itemNames(entry.Desired), []configv1.Item{}
 	}
 	reason := func(r ExplainReason) { entry.Reasons = append(entry.Reasons, r) }
 	switch {
