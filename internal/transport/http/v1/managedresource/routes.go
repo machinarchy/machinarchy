@@ -25,6 +25,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/imports", h.Import)
 	g.GET("/imports/:id", h.GetImport)
 	g.GET("/imports/:id/numbers", h.ListImportNumbers)
+	g.POST("/imports/:id/rollback", h.RollbackImport)
 	g.GET("/imports/:id/numbers/:number", h.GetImportNumber)
 	g.GET("/access-profiles", h.ListProfiles)
 	g.POST("/access-profiles", h.CreateProfile)

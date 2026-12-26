@@ -120,6 +120,7 @@ func (r *importRun) saveConfig(config importfile.Config) error {
 		if err != nil {
 			return r.refuse(config.Place, "", err)
 		}
+		first.Source = r.request.Source
 		if err := r.reader.configurations.CreateConfiguration(r.ctx, created, first); err != nil {
 			return err
 		}
@@ -155,6 +156,7 @@ func (r *importRun) saveConfig(config importfile.Config) error {
 		return errors.New("read stored configuration revision")
 	}
 	next := resource.NewConfigurationRevision(r.principal.WorkspaceID, current.ID, current.LatestRevision+1, config.Parsed, r.principal.UserID, r.now)
+	next.Source = r.request.Source
 	if err := r.reader.configurations.PublishConfigurationRevision(r.ctx, next); err != nil {
 		return err
 	}

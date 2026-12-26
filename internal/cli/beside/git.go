@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -43,11 +44,21 @@ func OpenCommit(ctx context.Context, dir, rev string) (*Commit, error) {
 // Path is the name of a file in the repository.
 func (c *Commit) Path(name string) string { return c.prefix + name }
 
-// Origin is the address of the origin remote, as Git has it.
-func (c *Commit) Origin() (string, error) {
-	origin, err := c.git("remote", "get-url", "origin")
+// Source says where a file comes from (ADR-090 §2).
+type Source struct{ Repository, Commit, Path string }
 
-	return strings.TrimSpace(origin), err
+// Source is that of a file of the commit. Without a repository it is the origin
+// remote. What may hold a token is taken out of the address.
+func (c *Commit) Source(repository, name string) (*Source, error) {
+	if repository == "" {
+		origin, err := c.git("remote", "get-url", "origin")
+		if err != nil {
+			return nil, errors.New("this checkout has no origin remote; name the repository with --git-repository")
+		}
+		repository = strings.TrimSpace(origin)
+	}
+
+	return &Source{Repository: withoutCredentials(repository), Commit: c.Hash, Path: c.Path(name)}, nil
 }
 
 // Close has nothing to close.
@@ -110,4 +121,31 @@ func (c *Commit) git(args ...string) (string, error) {
 	}
 
 	return out.String(), nil
+}
+
+// withoutCredentials removes user information, a query and a fragment from a
+// repository address, any of which may hold a token. The server refuses an
+// address that still has them.
+func withoutCredentials(repository string) string {
+	if strings.Contains(repository, "://") {
+		parsed, err := url.Parse(repository)
+		if err != nil {
+			return "" // unreadable: send nothing, and let the server refuse it
+		}
+		parsed.User, parsed.RawQuery, parsed.ForceQuery, parsed.Fragment, parsed.RawFragment = nil, "", false, "", ""
+
+		return parsed.String()
+	}
+	// The short SSH form "user@host:path".
+	host, rest, found := strings.Cut(repository, "/")
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		host = host[at+1:]
+	}
+	if found {
+		host += "/" + rest
+	}
+	address, _, _ := strings.Cut(host, "?")
+	address, _, _ = strings.Cut(address, "#")
+
+	return address
 }

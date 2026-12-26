@@ -476,6 +476,8 @@ machinarchy import shop.yaml --dry-run --fail-on-changes      # exit code 8 when
 machinarchy import shop.yaml --plan          # saves it, then plans the changed assignments
 machinarchy imports                          # NAME NUMBER WHEN BY
 machinarchy imports show shop                # its numbers, and what belongs to it
+machinarchy imports rollback shop --to 3     # brings the file of number 3 in again, as a new number, with the same question
+machinarchy import shop.yaml --git           # reads the files from a commit (HEAD, or --git-rev) and records it
 machinarchy export shop > shop.yaml          # writes the file from what the server has now; without a name, everything
 machinarchy export shop --dir shop           # a folder, with the files of configurations as normal files; --force replaces
 ```

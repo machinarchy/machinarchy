@@ -371,7 +371,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 	want := map[string][]string{
 		"envs":           {"add", "remove", "use"},
 		"import":         nil,
-		"imports":        {"show"},
+		"imports":        {"rollback", "show"},
 		"export":         nil,
 		"schedules":      {"create", "delete", "disable", "enable", "run", "show", "update"},
 		"explain":        {"host", "item"},

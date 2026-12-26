@@ -1025,6 +1025,31 @@ definitions:
         items:
           $ref: '#/definitions/importfile.File'
         type: array
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: |-
+          Source is the Git commit that the files came from (ADR-090). The server
+          keeps it as the caller says and never contacts Git.
+      validateOnly:
+        description: ValidateOnly makes the list and saves nothing.
+        type: boolean
+    type: object
+  managedresource.importRollbackRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A save
+          needs it.
+        type: string
+      to:
+        description: To is the number whose file is brought in.
+        type: integer
       validateOnly:
         description: ValidateOnly makes the list and saves nothing.
         type: boolean
@@ -10777,6 +10802,79 @@ paths:
       security:
       - BearerAuth: []
       summary: Get one number of an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/rollback:
+    post:
+      consumes:
+      - application/json
+      description: 'Brings the file of that number in again, as a new number, with
+        the same list and the same rules as an import: first validateOnly, then the
+        hash of the list as expectHash. What was added since then stays, and is listed
+        as "left". The server keeps the last 10 files; an older number is a 409. Needs
+        the right to read that file (runs:execute) and to change each thing.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRollbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The list, or a save that changes nothing
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "201":
+          description: Saved as the next number
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/managedresource.importRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importConflict'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Go back to an earlier number of an import
       tags:
       - Managed
   /api/v1/managed/operations:

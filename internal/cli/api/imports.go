@@ -16,6 +16,8 @@ type ImportClient interface {
 	// Import makes the list of what a file changes, and saves it unless the
 	// request says ValidateOnly. A file with mistakes is an *ImportMistakes.
 	Import(ctx context.Context, request ImportRequest) (*ImportResult, error)
+	// RollbackImport is Import with the file of an earlier number.
+	RollbackImport(ctx context.Context, ref string, request ImportRollback) (*ImportResult, error)
 	ListImports(ctx context.Context, cursor string) (Page[Import], error)
 	// GetImport finds an import by name or ID.
 	GetImport(ctx context.Context, ref string) (*ImportDetail, error)
@@ -54,6 +56,17 @@ type ImportRequest struct {
 	ValidateOnly       bool        `json:"validateOnly,omitempty"`
 	ExpectHash         string      `json:"expectHash,omitempty"`
 	ConfirmEnvironment []string    `json:"confirmEnvironment,omitempty"`
+	// Source is the Git commit that the files came from. An older server
+	// refuses it, so it is only sent when it is known.
+	Source *ConfigSource `json:"source,omitempty"`
+}
+
+// ImportRollback brings the file of an earlier number in again.
+type ImportRollback struct {
+	To                 uint64   `json:"to"`
+	ValidateOnly       bool     `json:"validateOnly,omitempty"`
+	ExpectHash         string   `json:"expectHash,omitempty"`
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 }
 
 // ImportLine is one thing of an import. Action is new, changed, same, taken
@@ -165,6 +178,15 @@ func importMistakes(err error) error {
 func (c *HTTPClient) Import(ctx context.Context, request ImportRequest) (*ImportResult, error) {
 	var result ImportResult
 	if err := c.request(ctx, http.MethodPost, managedPath("imports"), request, &result); err != nil {
+		return nil, importMistakes(err)
+	}
+
+	return &result, nil
+}
+
+func (c *HTTPClient) RollbackImport(ctx context.Context, ref string, request ImportRollback) (*ImportResult, error) {
+	var result ImportResult
+	if err := c.request(ctx, http.MethodPost, managedPath("imports", ref, "rollback"), request, &result); err != nil {
 		return nil, importMistakes(err)
 	}
 

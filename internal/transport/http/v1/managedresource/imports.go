@@ -28,6 +28,21 @@ type importRequest struct {
 	ExpectHash string `json:"expectHash,omitempty"`
 	// ConfirmEnvironment names the protected environments that may be changed.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+	// Source is the Git commit that the files came from (ADR-090). The server
+	// keeps it as the caller says and never contacts Git.
+	Source *resource.ConfigSource `json:"source,omitempty"`
+}
+
+// importRollbackRequest brings the file of an earlier number in again.
+type importRollbackRequest struct {
+	// To is the number whose file is brought in.
+	To uint64 `json:"to"`
+	// ValidateOnly makes the list and saves nothing.
+	ValidateOnly bool `json:"validateOnly,omitempty"`
+	// ExpectHash is the hash of the list that was looked at. A save needs it.
+	ExpectHash string `json:"expectHash,omitempty"`
+	// ConfirmEnvironment names the protected environments that may be changed.
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 }
 
 // importRefusal is an httperr.Body with everything that is wrong in the file.
@@ -67,10 +82,36 @@ func (h *Handler) Import(c echo.Context) error {
 	var request importRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
 		result, err := h.imports.Import(ctx, p, service.ImportRequest{File: request.File, Files: request.Files, ValidateOnly: request.ValidateOnly,
+			ExpectHash: request.ExpectHash, ConfirmEnvironment: request.ConfirmEnvironment, Source: request.Source})
+		return importAnswer(result, err)
+	})
+}
+
+// @Summary Go back to an earlier number of an import
+// @Description Brings the file of that number in again, as a new number, with the same list and the same rules as an import: first validateOnly, then the hash of the list as expectHash. What was added since then stays, and is listed as "left". The server keeps the last 10 files; an older number is a 409. Needs the right to read that file (runs:execute) and to change each thing.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Import ID or name"
+// @Param request body importRollbackRequest true "Request"
+// @Success 200 {object} service.ImportResult "The list, or a save that changes nothing"
+// @Success 201 {object} service.ImportResult "Saved as the next number"
+// @Failure 400 {object} importRefusal
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} importConflict
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports/{id}/rollback [post]
+func (h *Handler) RollbackImport(c echo.Context) error {
+	var request importRollbackRequest
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
+		result, err := h.imports.Rollback(ctx, p, c.Param("id"), request.To, service.ImportRequest{ValidateOnly: request.ValidateOnly,
 			ExpectHash: request.ExpectHash, ConfirmEnvironment: request.ConfirmEnvironment})
-		if err == nil && result.Changes && !result.ValidateOnly {
-			return withStatus{status: http.StatusCreated, body: result}, nil
-		}
 		return importAnswer(result, err)
 	})
 }
@@ -83,6 +124,9 @@ func importAnswer(result *service.ImportResult, err error) (any, error) {
 	}
 	if err != nil {
 		return refusedFile(err)
+	}
+	if result.Changes && !result.ValidateOnly {
+		return withStatus{status: http.StatusCreated, body: result}, nil
 	}
 	return result, nil
 }

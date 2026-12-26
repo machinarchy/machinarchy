@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — An import can go back to an earlier number, and can come from a Git commit (157.9; ADR-128 §6, ADR-090)
+
+- **Added:** `machinarchy imports rollback NAME --to N` and `POST /api/v1/managed/imports/{id}/rollback`. The file of that number is brought in again as a new number, with the list, the question and the rules of an import. What was added since then stays and is named.
+- **Added:** `machinarchy import FILE --git`, with `--git-rev` and `--git-repository`, reads the file and those that it names from a commit. The number and the versions of configurations that it stores record repository, commit and path; a rollback keeps those of the old number. The audit event names the commit and the number that was gone back to.
+- **Security:** a rollback needs the right to read the old file, so nobody learns its text from the list, and every right that an import of it needs now. The address of the repository is sent without user, token and query, and the server refuses one that has them. The code for this moved from `internal/cli/commands/configs` to `internal/cli/beside`.
+- **Limits:** the server keeps the last 10 files; an older number is refused with that reason. What the old file does not say, such as a mode that a later file set, stays as it is.
+- **Affects:** `internal/service/managed_import*.go`, `internal/store/resources/operations/imports.go`, `internal/transport/http/`, `internal/cli/commands/imports/`, `internal/cli/beside/`, API description, `docs/user/import.md`, `docs/user/commands.md`.
+- **Checks:** tests of the service (SQLite and PostgreSQL), the store, the API with the rights of every role, and the CLI with a real Git repository, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e.
+
 ## 2026-12-27 — `machinarchy export` writes an import file from what the server has now (157.8; ADR-128 §6, ADR-132 §1)
 
 - **Added:** `machinarchy export [NAME]` and `GET /api/v1/managed/export`. The file says what the server has now, and bringing it in again says "same" for every line in it. Without a name it holds everything. With `--dir` the texts of configurations are normal files in a folder; files that are there and differ stay without `--force`.

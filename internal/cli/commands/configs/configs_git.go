@@ -3,9 +3,7 @@ package configs
 import (
 	"context"
 	"errors"
-	"net/url"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -135,39 +133,10 @@ func (d *documentFlags) readCommitted(ctx context.Context, f *cli.Factory) (none
 	if err != nil {
 		return none, nil, err
 	}
-	repository := d.repository
-	if repository == "" {
-		if repository, err = commit.Origin(); err != nil {
-			return none, nil, clierr.Usagef("--git: this checkout has no origin remote; name the repository with --git-repository")
-		}
+	source, err := commit.Source(d.repository, main.Name)
+	if err != nil {
+		return none, nil, clierr.Usagef("--git: %v", err)
 	}
 
-	return document, &api.ConfigSource{Repository: withoutCredentials(repository), Commit: commit.Hash, Path: commit.Path(main.Name)}, nil
-}
-
-// withoutCredentials removes user information, a query and a fragment from a
-// repository address, any of which may hold a token. The server refuses an
-// address that still has them.
-func withoutCredentials(repository string) string {
-	if strings.Contains(repository, "://") {
-		parsed, err := url.Parse(repository)
-		if err != nil {
-			return "" // unreadable: send nothing, and let the server refuse it
-		}
-		parsed.User, parsed.RawQuery, parsed.ForceQuery, parsed.Fragment, parsed.RawFragment = nil, "", false, "", ""
-
-		return parsed.String()
-	}
-	// The short SSH form "user@host:path".
-	host, rest, found := strings.Cut(repository, "/")
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if found {
-		host += "/" + rest
-	}
-	address, _, _ := strings.Cut(host, "?")
-	address, _, _ = strings.Cut(address, "#")
-
-	return address
+	return document, &api.ConfigSource{Repository: source.Repository, Commit: source.Commit, Path: source.Path}, nil
 }

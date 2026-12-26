@@ -165,6 +165,27 @@ func (s *ImportService) GetImportNumber(ctx context.Context, principal domain.Pr
 	return detail, nil
 }
 
+// Rollback brings the file of an earlier number in again, as a new number with
+// the same list, question and rules (ADR-128 §6). Only ValidateOnly, ExpectHash
+// and ConfirmEnvironment of the request count. Whoever may not read that file
+// cannot bring it back: the list says what stands in it.
+func (s *ImportService) Rollback(ctx context.Context, principal domain.Principal, ref string, number uint64, request ImportRequest) (*ImportResult, error) {
+	if err := errors.Join(authorizeHostWrite(principal), s.mayRead(principal)); err != nil {
+		return nil, err
+	}
+	old, err := s.GetImportNumber(ctx, principal, ref, number)
+	switch {
+	case err != nil:
+		return nil, err
+	case old.FileGone:
+		return nil, resource.ErrImportFileGone
+	case old.File == nil:
+		return nil, domain.ErrPermissionDenied
+	}
+	return s.Import(ctx, principal, ImportRequest{File: *old.File, Files: old.Files, ValidateOnly: request.ValidateOnly, ExpectHash: request.ExpectHash,
+		ConfirmEnvironment: request.ConfirmEnvironment, Source: old.Source, rollbackTo: number})
+}
+
 func (s *ImportService) readsImport(ctx context.Context, principal domain.Principal, lines []ImportLine) (bool, error) {
 	if principal.Role.Allows(domain.PermissionRunsExecute) {
 		return true, nil

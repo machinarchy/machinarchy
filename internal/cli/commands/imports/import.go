@@ -38,6 +38,9 @@ type importOptions struct {
 	failOnChanges bool
 	diff          bool
 	plan          bool
+	git           bool
+	rev           string
+	repository    string
 }
 
 // Planner makes the plan of an assignment and shows it, as `assignments plan`
@@ -58,11 +61,13 @@ func NewImportCommand(plan Planner) cli.CommandBuilder {
 				"command says what is left to do.\n\n" +
 				"The file may name others with  file:  and  contentFile: . They must be in its folder or below it, and only they\n" +
 				"are read and sent. Without a file yet, start from  machinarchy import --example.\n\n" +
+				"--git reads the file and those that it names from a commit (HEAD, or --git-rev) in place of the folder, and the\n" +
+				"import and its configurations record that commit. Only this computer runs git; the server never does.\n\n" +
 				"Exit code: 0 done, or nothing to do; 2 the file has mistakes; 7 something changed meanwhile, so nothing was saved;\n" +
 				"8 with --fail-on-changes, something would change.",
 			Example: "  machinarchy import --example\n  machinarchy import shop.yaml --dry-run\n  machinarchy import shop.yaml\n" +
 				"  machinarchy import shop.yaml --plan\n  machinarchy import shop.yaml --yes --confirm-env production\n" +
-				"  machinarchy import shop.yaml --dry-run --fail-on-changes",
+				"  machinarchy import shop.yaml --dry-run --fail-on-changes\n  machinarchy import shop.yaml --git",
 			Args:              cobra.MaximumNArgs(1),
 			ValidArgsFunction: shared.CompleteFile,
 			Annotations:       map[string]string{cli.AnnotationDryRun: "true"},
@@ -79,7 +84,11 @@ func NewImportCommand(plan Planner) cli.CommandBuilder {
 				case o.failOnChanges && !f.DryRun():
 					return clierr.Usagef("--fail-on-changes only looks: give --dry-run too")
 				case o.plan && f.DryRun():
-					return clierr.Usagef("--plan makes plans of what was saved, and --dry-run saves nothing: give one of them")
+					return errPlanOrDryRun
+				case !o.git && (command.Flags().Changed("git-rev") || command.Flags().Changed("git-repository")):
+					return clierr.Usagef("--git-rev and --git-repository need --git")
+				case o.git && args[0] == "-":
+					return clierr.Usagef("--git reads a file of the repository, not standard input")
 				}
 
 				return runImport(command, f, args[0], o, plan)
@@ -90,27 +99,41 @@ func NewImportCommand(plan Planner) cli.CommandBuilder {
 		flags.BoolVar(&o.failOnChanges, "fail-on-changes", false, "With --dry-run, exit with 8 when something would change")
 		flags.BoolVar(&o.diff, "diff", false, "Show all changed lines, not only the first of each")
 		flags.BoolVar(&o.plan, "plan", false, "After saving, show what the changed assignments would do to their servers")
+		flags.BoolVar(&o.git, "git", false, "Read the files from a Git commit, not from the folder, and record the commit")
+		flags.StringVar(&o.rev, "git-rev", "HEAD", "Commit to read with --git")
+		flags.StringVar(&o.repository, "git-repository", "", "Repository to record with --git (default the origin remote)")
 
 		return command
 	}
 }
 
+var errPlanOrDryRun = clierr.Usagef("--plan makes plans of what was saved, and --dry-run saves nothing: give one of them")
+
 func runImport(command *cobra.Command, f *cli.Factory, file string, o importOptions, plan Planner) error {
-	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	request, problems, err := readImport(command, file, o)
 	if err != nil {
 		return err
 	}
-	request, problems, err := readImport(command, file)
-	if err != nil {
-		return err
-	}
-	quiet, document := f.Config().Quiet(), printer.Format() != output.FormatTable
 	client, err := importClient(command.Context(), f, request)
 	if err != nil {
 		return err
 	}
+
+	return listThenSave(command, f, client.Import, request, problems, o, plan)
+}
+
+// sender asks the server for a list, or to save what the list says.
+type sender func(ctx context.Context, request api.ImportRequest) (*api.ImportResult, error)
+
+// listThenSave shows what would change, asks and saves.
+func listThenSave(command *cobra.Command, f *cli.Factory, send sender, request api.ImportRequest, problems []beside.Problem, o importOptions, plan Planner) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	quiet, document := f.Config().Quiet(), printer.Format() != output.FormatTable
 	request.ValidateOnly = true
-	list, err := client.Import(command.Context(), request)
+	list, err := send(command.Context(), request)
 	if err != nil || len(problems) > 0 {
 		return refusal(f, problems, err)
 	}
@@ -139,9 +162,9 @@ func runImport(command *cobra.Command, f *cli.Factory, file string, o importOpti
 		return err
 	}
 	request.ValidateOnly, request.ExpectHash = false, list.Hash
-	saved, err := client.Import(command.Context(), request)
+	saved, err := send(command.Context(), request)
 	if err != nil {
-		return saveError(command.Context(), f, client, request, o.diff, err)
+		return saveError(command.Context(), f, send, request, o.diff, err)
 	}
 
 	return afterSave(command, f, printer, saved, out, plan, o)
@@ -221,14 +244,14 @@ func confirm(f *cli.Factory, list *api.ImportResult) ([]string, error) {
 
 // saveError explains a save that was refused. When something changed since the
 // list was made, it shows how it is now.
-func saveError(ctx context.Context, f *cli.Factory, client api.ImportClient, request api.ImportRequest, all bool, err error) error {
+func saveError(ctx context.Context, f *cli.Factory, send sender, request api.ImportRequest, all bool, err error) error {
 	var refused *api.Error
 	if !errors.As(err, &refused) || refused.Status != 409 || refused.Field("code") != "conflict" {
 		return refusal(f, nil, err)
 	}
 	shared.WriteLine(f.Streams.ErrOut, "\nSomething changed since the list was made, so nothing was saved. This is the list now:\n")
 	request.ValidateOnly, request.ExpectHash = true, ""
-	list, listErr := client.Import(ctx, request)
+	list, listErr := send(ctx, request)
 	if listErr != nil {
 		return refusal(f, nil, listErr)
 	}
@@ -241,7 +264,15 @@ func saveError(ctx context.Context, f *cli.Factory, client api.ImportClient, req
 // signed-in owner, so the saved login session is used for them when there is
 // one, unless MACHINARCHY_TOKEN names a credential.
 func importClient(ctx context.Context, f *cli.Factory, request api.ImportRequest) (api.ImportClient, error) {
-	if os.Getenv("MACHINARCHY_TOKEN") == "" && needsOwner(request) {
+	if needsOwner(request) {
+		return ownerImportClient(ctx, f)
+	}
+
+	return newClient(ctx, f)
+}
+
+func ownerImportClient(ctx context.Context, f *cli.Factory) (api.ImportClient, error) {
+	if os.Getenv("MACHINARCHY_TOKEN") == "" {
 		if _, err := f.OwnerClient(); err == nil {
 			f.RequireOwner()
 		}
@@ -278,14 +309,29 @@ func needsOwner(request api.ImportRequest) bool {
 
 // readImport reads the import with the files that it names. Named files that
 // cannot be sent are problems, to be shown with what the server finds.
-func readImport(command *cobra.Command, file string) (request api.ImportRequest, problems []beside.Problem, err error) {
+func readImport(command *cobra.Command, file string, o importOptions) (request api.ImportRequest, problems []beside.Problem, err error) {
 	var folder beside.Folder
 	main := beside.File{Name: "standard input"}
-	if file == "-" {
+	switch {
+	case o.git:
+		commit, err := beside.OpenCommit(command.Context(), filepath.Dir(fsutil.ArgPath(file)), o.rev)
+		if err != nil {
+			return request, nil, clierr.Usagef("--git: %v", err)
+		}
+		folder, main.Name = commit, filepath.Base(fsutil.ArgPath(file))
+		if main.Text, err = commit.Read(main.Name, maxImport); err != nil {
+			return request, nil, gitReadError(err)
+		}
+		source, err := commit.Source(o.repository, main.Name)
+		if err != nil {
+			return request, nil, clierr.Usagef("--git: %v", err)
+		}
+		request.Source = &api.ConfigSource{Repository: source.Repository, Commit: source.Commit, Path: source.Path}
+	case file == "-":
 		if main.Text, err = readAll(shared.Input(command.InOrStdin()), file); err != nil {
 			return request, nil, err
 		}
-	} else {
+	default:
 		path := fsutil.ArgPath(file)
 		// #nosec G304 -- the person names the file to import.
 		opened, err := os.Open(path)
@@ -314,6 +360,15 @@ func readImport(command *cobra.Command, file string) (request api.ImportRequest,
 	}
 
 	return request, problems, nil
+}
+
+func gitReadError(err error) error {
+	var large *beside.SizeError
+	if errors.As(err, &large) {
+		return tooLarge()
+	}
+
+	return clierr.Usagef("--git: %v", err)
 }
 
 func tooLarge() error {

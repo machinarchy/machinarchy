@@ -67,9 +67,15 @@ func (s *Store) SaveImport(ctx context.Context, imported *resource.Import, save 
 		if err := s.replaceImportThings(ctx, tx, imported, save.Things); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, imported.WorkspaceID, domain.AuditImportSaved, domain.AuditTargetImport, string(imported.ID), map[string]string{
-			"name": imported.Name, "number": strconv.FormatUint(number.Number, 10),
-			"new": strconv.Itoa(number.New), "changed": strconv.Itoa(number.Changed)})
+		details := map[string]string{"name": imported.Name, "number": strconv.FormatUint(number.Number, 10),
+			"new": strconv.Itoa(number.New), "changed": strconv.Itoa(number.Changed)}
+		if save.RollbackTo > 0 {
+			details["rollback_to"] = strconv.FormatUint(save.RollbackTo, 10)
+		}
+		if number.Source != nil {
+			details["commit"] = number.Source.Commit
+		}
+		return s.audit(ctx, tx, imported.WorkspaceID, domain.AuditImportSaved, domain.AuditTargetImport, string(imported.ID), details)
 	})
 }
 

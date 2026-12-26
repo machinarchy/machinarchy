@@ -13,7 +13,7 @@ var (
 	// ErrImportNotFound means that no import has this name or number.
 	ErrImportNotFound = errors.New("there is no such import")
 	// ErrImportFileGone means that the file of an old number is no longer kept.
-	ErrImportFileGone = errors.New("the file of this number is no longer kept")
+	ErrImportFileGone = errors.New("the file of this number is no longer kept: the server keeps the last 10")
 )
 
 // KeptImportFiles is how many files the server keeps of one import.
@@ -73,6 +73,9 @@ type ImportSave struct {
 	Content  ImportContent
 	// Things are all that belongs to the import from now on.
 	Things []ImportThing
+	// RollbackTo is the number whose file was brought in again; 0 for a file
+	// that somebody sent.
+	RollbackTo uint64
 }
 
 // ImportRepository stores imports. Its writes belong into the transaction that

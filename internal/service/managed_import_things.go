@@ -168,7 +168,7 @@ func (r *importRun) remember() error {
 	if err != nil {
 		return fmt.Errorf("encode import: %w", err)
 	}
-	number := resource.ImportNumber{Number: r.result.Number, CreatedAt: r.now, CreatedBy: actorOf(r.principal)}
+	number := resource.ImportNumber{Number: r.result.Number, CreatedAt: r.now, CreatedBy: actorOf(r.principal), Source: r.request.Source}
 	for _, line := range r.result.Lines {
 		switch line.Action {
 		case ImportNew:
@@ -177,7 +177,7 @@ func (r *importRun) remember() error {
 			number.Changed++
 		}
 	}
-	return r.imports.SaveImport(r.ctx, r.imported, resource.ImportSave{Number: number, Content: content, Things: r.things})
+	return r.imports.SaveImport(r.ctx, r.imported, resource.ImportSave{Number: number, Content: content, Things: r.things, RollbackTo: r.request.rollbackTo})
 }
 
 // parseEnvironmentID reads the ID of an environment as import_things keeps it.

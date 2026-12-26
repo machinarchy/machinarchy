@@ -59,7 +59,7 @@ func DefaultGroups() []cli.CommandGroup {
 				explain.NewExplainCommand,
 				trace.NewTraceCommand,
 				workflows.NewWorkflowsCommand,
-				imports.NewImportsCommand,
+				imports.NewImportsCommand(assignments.Plan),
 				imports.NewExportCommand,
 				envs.NewEnvsCommand,
 				tokens.NewTokensCommand,

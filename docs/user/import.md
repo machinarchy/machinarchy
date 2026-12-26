@@ -138,6 +138,15 @@ The answer says what is left to do, with the commands: SSH keys to approve, serv
 
 `machinarchy imports` lists the imports, and `machinarchy imports show shop` shows its numbers and what belongs to it. A thing belongs to one import only. The server keeps the last 10 files of an import, encrypted.
 
+## Go back
+
+```sh
+machinarchy imports show shop                    # the numbers: when, by whom, from which commit
+machinarchy imports rollback shop --to 3         # shows what changes, then asks
+```
+
+This brings the file of number 3 in again, as a new number, with the same list, question and rules as an import. What was added since then stays, and the list names it. What the old file does not say stays as it is now. No server is changed: plan and apply as always. The server keeps the last 10 files; an older one comes from your Git repository.
+
 ## Get the file back
 
 ```sh
@@ -153,6 +162,15 @@ The file says what the server has now, also when somebody changed it by hand. Br
 - What a file cannot say is named, with the reason: an assignment whose configuration needs a secret, one with targets in several environments, a server that joined with an agent and has no address.
 - Write a big server down import by import: one file takes 100 hosts and 100 other things.
 - It holds the texts of your configurations and the programs of your templates, so you need the role operator.
+
+## From Git
+
+```sh
+machinarchy import shop.yaml --git                         # the files as the commit holds them, not as they lie in the folder
+machinarchy import shop.yaml --git --git-rev v1.4          # another commit, tag or branch
+```
+
+The import and the configurations that it changes record the commit, so `machinarchy imports show shop` says where each number came from. The address of the repository comes from the `origin` remote, without a name or token in it; `--git-repository` names another one. Only your computer or your CI job runs Git. The server never contacts it, and keeps the commit as you say it.
 
 ## In a script
 

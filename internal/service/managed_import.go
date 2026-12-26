@@ -47,6 +47,10 @@ type ImportRequest struct {
 	ConfirmEnvironment []string
 	// ExpectHash is the hash of the list that was looked at. A save needs it.
 	ExpectHash string
+	// Source is the commit that the files came from, as the caller says (ADR-090).
+	Source *resource.ConfigSource
+	// rollbackTo is the number that the files are taken from.
+	rollbackTo uint64
 }
 
 // What a line of the list says about a thing.
@@ -169,6 +173,11 @@ func (s *ImportService) Import(ctx context.Context, principal domain.Principal, 
 	}
 	if !request.ValidateOnly && request.ExpectHash == "" {
 		return nil, errImportNeedsAList
+	}
+	if request.Source != nil {
+		if err := request.Source.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	result, err := s.run(ctx, principal, request)
 	if request.ValidateOnly || !changedMeanwhile(err) {
