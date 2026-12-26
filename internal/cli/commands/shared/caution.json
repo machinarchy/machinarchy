@@ -14,6 +14,7 @@
   "shells": "sh|bash|dash|zsh|ksh|ash|su",
   "rules": [
     {"kind": "off", "program": "poweroff|halt", "without": "--reboot|--help|-w|--wtmp-only"},
+    {"kind": "restart", "program": "poweroff|halt", "with": ["--reboot"], "without": "--help|-w|--wtmp-only"},
     {"kind": "off", "program": "reboot", "with": ["-p|--poweroff|--halt"]},
     {"kind": "restart", "program": "reboot|kexec", "without": "--help|-w|--wtmp-only"},
     {"kind": "restart", "program": "shutdown", "with": ["-r|--reboot"], "without": "-c|-k"},
