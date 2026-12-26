@@ -37,7 +37,7 @@ func TestImportNumbers(t *testing.T) {
 		// The largest number of kept files, and two more.
 		for i := 2; i <= resource.KeptImportFiles+2; i++ {
 			next := importRequest(importShop)
-			next.Files[1].Text = fmt.Sprint("text ", i, "\n")
+			next.Files[1].Text = fmt.Sprint("the text of number ", i, "\n")
 			if saved := mustImport(t, f, f.operator, next); saved.Number != uint64(i) {
 				t.Fatalf("number %d = %+v", i, saved)
 			}
@@ -58,7 +58,7 @@ func TestImportNumbers(t *testing.T) {
 			if err != nil || detail.FileGone != gone || (detail.File == nil) != gone {
 				t.Fatalf("number %d = %+v, %v", number, detail, err)
 			}
-			if !gone && (detail.File.Text != importShop || detail.Files[1].Text != fmt.Sprint("text ", number, "\n") || len(detail.Lines) != 6) {
+			if !gone && (detail.File.Text != importShop || detail.Files[1].Text != fmt.Sprint("the text of number ", number, "\n") || len(detail.Lines) != 6) {
 				t.Errorf("number %d = %+v", number, detail)
 			}
 		}
@@ -66,7 +66,7 @@ func TestImportNumbers(t *testing.T) {
 		if err != nil || !hidden.TextHidden || hidden.File != nil || hidden.Files != nil || hidden.Lines != nil {
 			t.Errorf("for a reader = %+v, %v", hidden, err)
 		}
-		if found := columnsWith(t, f.stores, "text 12"); len(found) != 0 {
+		if found := columnsWith(t, f.stores, "the text of number 12"); len(found) != 0 {
 			t.Errorf("the text stands in %v", found)
 		}
 

@@ -60,6 +60,7 @@ func DefaultGroups() []cli.CommandGroup {
 				trace.NewTraceCommand,
 				workflows.NewWorkflowsCommand,
 				imports.NewImportsCommand,
+				imports.NewExportCommand,
 				envs.NewEnvsCommand,
 				tokens.NewTokensCommand,
 				members.NewMembersCommand,

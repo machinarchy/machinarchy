@@ -107,6 +107,7 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"POST /api/v1/managed/configurations/validate": writers, // as create
+	"GET /api/v1/managed/export":                   writers, // the file holds programs and texts
 	"GET /api/v1/managed/imports":                  readers, "GET /api/v1/managed/imports/{id}": readers,
 	"GET /api/v1/managed/imports/{id}/numbers": readers, "GET /api/v1/managed/imports/{id}/numbers/{number}": readers, // the file needs runs:execute
 	"POST /api/v1/managed/imports":               writers, // each line is checked again as its own command

@@ -372,6 +372,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"envs":           {"add", "remove", "use"},
 		"import":         nil,
 		"imports":        {"show"},
+		"export":         nil,
 		"schedules":      {"create", "delete", "disable", "enable", "run", "show", "update"},
 		"explain":        {"host", "item"},
 		"trace":          {"plan", "run"},

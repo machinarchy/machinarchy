@@ -189,3 +189,25 @@ func (h *Handler) GetImportNumber(c echo.Context) error {
 		return h.imports.GetImportNumber(ctx, p, c.Param("id"), number)
 	})
 }
+
+// @Summary Export an import file
+// @Description Writes the file of an import from what the server has now, and without a name everything (ADR-128). Bringing it in again changes nothing. With folder, the texts of files stand in files of their own. leftOut names what a file cannot say, with the reason; notes speak of what is never in it, such as secrets and SSH keys. The file holds the programs of templates and the texts of configurations, so it needs runs:execute.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param name query string false "Import ID or name; without it everything"
+// @Param folder query bool false "Put the texts of files into files of their own"
+// @Success 200 {object} service.ImportExport
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/export [get]
+func (h *Handler) Export(c echo.Context) error {
+	var folder bool
+	return call(c, http.StatusOK, queryFlag(c, "folder", &folder), func(ctx context.Context, p domain.Principal) (*service.ImportExport, error) {
+		return h.imports.Export(ctx, p, c.QueryParam("name"), folder)
+	})
+}

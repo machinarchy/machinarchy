@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — `machinarchy export` writes an import file from what the server has now (157.8; ADR-128 §6, ADR-132 §1)
+
+- **Added:** `machinarchy export [NAME]` and `GET /api/v1/managed/export`. The file says what the server has now, and bringing it in again says "same" for every line in it. Without a name it holds everything. With `--dir` the texts of configurations are normal files in a folder; files that are there and differ stay without `--force`.
+- **How it is right:** each entry is read back with the reader of `import` before it is taken, and compared; what does not read back as the same is left out and named.
+- **Security:** no secret value and no SSH key is in it, and a text with a private key is left out; the answer says so. It needs `runs:execute`, as the texts of configurations do, and tokens limited to environments are refused as for the other import routes. The CLI writes only inside the folder, through no link that leads out, and refuses a name of which a part starts with a dot, such as `.git/config`.
+- **Limits:** an assignment whose configuration needs a secret, or whose targets are not in one environment, cannot stand in a file (ADR-079 §2, ADR-128 §2). A server that was not reached by an address is left out. More than 8 MiB of configurations are refused with the advice to export one import.
+- **Affects:** `internal/domain/importfile/write.go`, `internal/service/managed_export.go`, `internal/transport/http/v1/managedresource/`, `internal/cli/commands/imports/`, API description, `docs/user/import.md`, `docs/user/commands.md`.
+- **Checks:** tests of the writer, the service (SQLite and PostgreSQL), the API, the rights of every role and the CLI, with negative ones for file names and rights; `make smoke` with export and import in turn; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run: the race detector and the e2e suite for this step. Not tried on Windows.
+- **Fixed:** `TestImportNumbers` failed about once in some hundred runs: it looked for a text of 7 characters, whose base64 form is 4 characters that encrypted data holds by chance. It looks for a longer one now, and the helper leaves such short forms out. Nothing was stored unencrypted.
+
 ## 2026-12-27 — `contentFile` works in `configs create`, `publish` and `validate` too (157.7c; ADR-132 §1)
 
 - **Added:** a configuration document can name a normal file beside it, `contentFile: nginx.conf`, by the same rules and with the same answers as in an import. With `--git` the file comes from the same commit. The revision has the digest that it has with the text in place. The API takes the files as `files` in the three requests. An older server is named as the reason when it does not know them.

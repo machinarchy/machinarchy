@@ -476,6 +476,8 @@ machinarchy import shop.yaml --dry-run --fail-on-changes      # exit code 8 when
 machinarchy import shop.yaml --plan          # saves it, then plans the changed assignments
 machinarchy imports                          # NAME NUMBER WHEN BY
 machinarchy imports show shop                # its numbers, and what belongs to it
+machinarchy export shop > shop.yaml          # writes the file from what the server has now; without a name, everything
+machinarchy export shop --dir shop           # a folder, with the files of configurations as normal files; --force replaces
 ```
 
 All of it is saved or nothing, and no server is changed. A mistake in the file is exit code 2; when something changed between the list and the save, nothing is saved, the new list is shown, and the exit code is 7. With `-q` a save prints only its number. Lines that only an owner may write (`access`, `hostKey`, a secret) are sent with your saved login session when you have one; `MACHINARCHY_TOKEN` is used as it is.

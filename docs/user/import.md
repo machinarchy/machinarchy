@@ -8,7 +8,7 @@ machinarchy import shop.yaml
 
 It adds what is missing, changes what differs and leaves the rest alone. Before it saves, it shows a list and asks. An import changes no server: it says what is left to do.
 
-## Three ways to a first file
+## Four ways to a first file
 
 **Start from an example.** It has comments, and works after you put in your own addresses:
 
@@ -21,6 +21,12 @@ machinarchy import shop.yaml --dry-run     # shows what it would do, and saves n
 
 ```sh
 machinarchy hosts import ~/.ssh/config
+```
+
+**You have servers in Machinarchy already.** Write down what is there:
+
+```sh
+machinarchy export --dir everything        # everything/everything.yaml, and your configurations as normal files
 ```
 
 **Write it yourself.** Every section may be missing: a name and one host make a whole file.
@@ -131,6 +137,22 @@ Without `--diff` the first 10 changed lines of each thing are shown.
 The answer says what is left to do, with the commands: SSH keys to approve, servers that are not prepared for configurations, the plan to look at. With `--plan` the plans follow at once.
 
 `machinarchy imports` lists the imports, and `machinarchy imports show shop` shows its numbers and what belongs to it. A thing belongs to one import only. The server keeps the last 10 files of an import, encrypted.
+
+## Get the file back
+
+```sh
+machinarchy export shop > shop.yaml        # one file
+machinarchy export shop --dir shop         # a folder: shop/shop.yaml, and each file of a configuration as a normal file
+machinarchy export > everything.yaml       # without a name: everything
+```
+
+The file says what the server has now, also when somebody changed it by hand. Bringing it in again changes nothing.
+
+- With `--dir`, files that are there already and differ stay as they are, unless you add `--force`. Files that the export does not name are never touched.
+- No secret and no SSH key stands in it. A configuration that needs a secret names it by an ID.
+- What a file cannot say is named, with the reason: an assignment whose configuration needs a secret, one with targets in several environments, a server that joined with an agent and has no address.
+- Write a big server down import by import: one file takes 100 hosts and 100 other things.
+- It holds the texts of your configurations and the programs of your templates, so you need the role operator.
 
 ## In a script
 

@@ -16,12 +16,15 @@ import (
 )
 
 // spellings are the ways a text may stand inside another: as it is, in hex, and
-// in base64 at each of the three places it can begin.
+// in base64 at each of the three places it can begin. The base64 of a short text
+// is left out: encrypted data holds a few characters by chance.
 func spellings(text string) []string {
 	out := []string{text, hex.EncodeToString([]byte(text))}
 	for shift := range 3 {
 		encoded := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", shift) + text))
-		out = append(out, encoded[4:len(encoded)-4])
+		if within := encoded[4 : len(encoded)-4]; len(within) >= 12 {
+			out = append(out, within)
+		}
 	}
 	return out
 }

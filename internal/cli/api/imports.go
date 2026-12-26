@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -18,6 +20,25 @@ type ImportClient interface {
 	// GetImport finds an import by name or ID.
 	GetImport(ctx context.Context, ref string) (*ImportDetail, error)
 	ListImportNumbers(ctx context.Context, ref, cursor string) (Page[ImportNumber], error)
+	// Export writes the file of an import from what the server has now; without
+	// a name, everything. With folder, the texts of files are files of their own.
+	Export(ctx context.Context, name string, folder bool) (*ImportExport, error)
+}
+
+// ImportExport is a file made from what the server has now.
+type ImportExport struct {
+	File    NamedFile       `json:"file" yaml:"file"`
+	Files   []NamedFile     `json:"files,omitempty" yaml:"files,omitempty"`
+	LeftOut []ImportLeftOut `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
+	Notes   []string        `json:"notes,omitempty" yaml:"notes,omitempty"`
+}
+
+// ImportLeftOut is a thing that the file cannot say, with the reason.
+type ImportLeftOut struct {
+	Kind string `json:"kind" yaml:"kind"`
+	Name string `json:"name" yaml:"name"`
+	Env  string `json:"env,omitempty" yaml:"env,omitempty"`
+	Why  string `json:"why" yaml:"why"`
 }
 
 // NamedFile is a text with its name beside the file that names it.
@@ -171,4 +192,17 @@ func (c *HTTPClient) ListImportNumbers(ctx context.Context, ref, cursor string) 
 	err := c.get(ctx, cursorPath(managedPath("imports", ref, "numbers"), cursor), &page)
 
 	return page, err
+}
+
+func (c *HTTPClient) Export(ctx context.Context, name string, folder bool) (*ImportExport, error) {
+	var export ImportExport
+	query := url.Values{"folder": {strconv.FormatBool(folder)}}
+	if name != "" {
+		query.Set("name", name)
+	}
+	if err := c.get(ctx, managedPath("export")+"?"+query.Encode(), &export); err != nil {
+		return nil, err
+	}
+
+	return &export, nil
 }

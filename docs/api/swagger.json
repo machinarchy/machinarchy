@@ -5611,6 +5611,81 @@
                 }
             }
         },
+        "/api/v1/managed/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Writes the file of an import from what the server has now, and without a name everything (ADR-128). Bringing it in again changes nothing. With folder, the texts of files stand in files of their own. leftOut names what a file cannot say, with the reason; notes speak of what is never in it, such as secrets and SSH keys. The file holds the programs of templates and the texts of configurations, so it needs runs:execute.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Export an import file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name; without it everything",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Put the texts of files into files of their own",
+                        "name": "folder",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportExport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/groups": {
             "get": {
                 "security": [
@@ -20575,6 +20650,58 @@
                     ]
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportExport": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are the normal files that the file names, when a folder was asked for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "leftOut": {
+                    "description": "LeftOut names the things that the file cannot say, with the reason.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLeftOut"
+                    }
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportLeftOut": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "why": {
                     "type": "string"
                 }
             }

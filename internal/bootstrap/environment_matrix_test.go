@@ -85,6 +85,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"GET /api/v1/managed/operations/{id}/export":                       {rows: "run.export"},
 	"GET /api/v1/managed/operations/{id}/provenance":                   {why: read},
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output":      {rows: "run.output"},
+	"GET /api/v1/managed/export":                                       {why: read},
 	"GET /api/v1/managed/imports":                                      {why: read},
 	"GET /api/v1/managed/imports/{id}":                                 {why: read},
 	"GET /api/v1/managed/imports/{id}/numbers":                         {why: read},
