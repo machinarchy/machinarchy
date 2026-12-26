@@ -463,6 +463,23 @@ machinarchy schedules delete check                         # past runs stay
 
 **Whom it runs as.** Whoever last created, changed or enabled it. With an API token (for example the device token that `login` saves to stay signed in) the schedule is suspended when the token expires or is revoked; `enable` lifts a suspension. Readers can list and show, without the arguments. A server older than schedules answers "this server has no scheduled runs" (exit 6).
 
+## Importing a file
+
+One file with environments, hosts, templates, configurations and assignments; the same command brings it in and updates it ([ADR-128](../adr/ADR-128-one-file-brings-everything-in.md)). [Import a file](import.md) starts from the beginning.
+
+```sh
+machinarchy import --example > shop.yaml     # a small file with comments to start from
+machinarchy import shop.yaml                 # shows what is new and what changes, then asks
+machinarchy import shop.yaml --dry-run       # only shows it; --diff shows all changed lines
+machinarchy import shop.yaml --yes --confirm-env production   # in a script
+machinarchy import shop.yaml --dry-run --fail-on-changes      # exit code 8 when something would change
+machinarchy import shop.yaml --plan          # saves it, then plans the changed assignments
+machinarchy imports                          # NAME NUMBER WHEN BY
+machinarchy imports show shop                # its numbers, and what belongs to it
+```
+
+All of it is saved or nothing, and no server is changed. A mistake in the file is exit code 2; when something changed between the list and the save, nothing is saved, the new list is shown, and the exit code is 7. With `-q` a save prints only its number. Lines that only an owner may write (`access`, `hostKey`, a secret) are sent with your saved login session when you have one; `MACHINARCHY_TOKEN` is used as it is.
+
 ## Configurations and assignments
 
 A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. Nothing changes a host from them. A [plan](#planning-an-assignment) observes the hosts and shows how they differ.
@@ -935,7 +952,7 @@ Next:  <the exact command or action>
 | 5 | A local wait deadline (`--wait-timeout` of `run`, `assignments plan` or `assignments apply`) elapsed while the work it was watching is still running. |
 | 6 | Not found (HTTP 404, or a named host or environment that does not exist) |
 | 7 | Conflict or failed precondition (HTTP 409, 412), for example a stale `--expected-revision`; a plan with conflicting items |
-| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed. |
+| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed; `import --dry-run --fail-on-changes` when something would change |
 | 9 | A run finished with every host failed (`run`), or a plan with every host failed. |
 | 10 | A run was accepted but waits for an owner's approval and has not started (`run`, `assignments plan`, `assignments apply`; ADR-066) |
 | 130 | Interrupted (Ctrl-C or SIGTERM) |

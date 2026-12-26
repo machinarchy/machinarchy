@@ -1,0 +1,43 @@
+# One file for a few servers and what should be on them.
+#
+#   machinarchy import shop.yaml --dry-run    shows what it would do
+#   machinarchy import shop.yaml              shows it, asks, and saves
+#
+# Change it and import it again: only what differs is changed.
+# An import changes no server. It says what is left to do.
+
+name: shop                      # the name of this import; keep it
+
+envs:
+  - name: staging               # made when it is not there yet
+
+hosts:
+  - name: web-01
+    address: 203.0.113.11       # put yours here; with a port: "203.0.113.11:2222"
+    env: staging
+    tags: {tier: web}
+    # access: deploy            # the name of an access entry: machinarchy access
+
+templates:                      # commands to run again later
+  - name: disk-space
+    program: df
+    args: [-h]
+
+configs:                        # what should be on a server
+  - name: motd
+    items:
+      - id: motd
+        type: file
+        spec:
+          path: /etc/motd
+          content: |
+            Welcome to the shop.
+          # contentFile: motd.txt   # in place of content: a file beside this one
+          mode: "0644"
+
+assignments:                    # which servers get it
+  - name: web-motd
+    config: motd
+    env: staging
+    targets: tier=web           # as after --on
+    maxTargets: 10              # never more servers than this

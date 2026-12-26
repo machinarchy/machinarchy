@@ -4,10 +4,10 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2026-12-26",
+  id: "2026-12-27",
   lines: [
+    "One file brings hosts, templates and configurations in, and updates them: `machinarchy import shop.yaml`.",
+    "It shows what is new and what changes before it saves. Start with `machinarchy import --example`.",
     "Owners invite people in the browser: Settings, then Members. They open your link and choose a password.",
-    "Your account menu gives you the CLI for your computer: a download with a click, or one command.",
-    "Your run waits for a yes? “Copy the link” is beside it: send it to the owner who decides.",
   ],
 };

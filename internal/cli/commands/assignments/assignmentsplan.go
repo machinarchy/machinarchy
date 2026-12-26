@@ -53,6 +53,12 @@ func newAssignmentPlanCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
+// Plan requests a plan of an assignment, waits and shows it, for a command that
+// changed one.
+func Plan(command *cobra.Command, f *cli.Factory, assignment string) error {
+	return runAssignmentPlan(command, f, []string{assignment}, "", 0)
+}
+
 func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, planID string, waitTimeout time.Duration) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {

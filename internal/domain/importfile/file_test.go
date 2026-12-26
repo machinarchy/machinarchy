@@ -142,6 +142,7 @@ func TestMistakes(t *testing.T) {
 		"two documents":           {"name: a\n---\nname: b\n", nil, 2, "", "a second document"},
 		"empty":                   {"", nil, 0, "", "the file is empty"},
 		"file not there":          {shop, nil, 16, "configs, nginx", `there is no file "nginx.yaml" beside shop.yaml`},
+		"a text as the items":     {"name: a\nconfigs:\n  - name: x\n    file: nginx.conf\n", []File{{"nginx.conf", "worker_processes 2;\nhttp { }\n"}}, 4, "configs, x", "Did you mean  contentFile  in an item?"},
 		"file not named":          {"name: a\n", []File{{"b.yaml", "x"}}, 0, "", "nothing in the import names it"},
 		"file and items":          {"name: a\nconfigs:\n  - name: x\n    file: a.yaml\n    items: []\n", nil, 4, "configs, x", "either"},
 		"outside the folder":      {file("contentFile: ../a"), nil, 7, "configs, x, item conf", "in the folder of the import or below it"},
@@ -176,7 +177,7 @@ func TestAllMistakesAtOnce(t *testing.T) {
 	for _, m := range mistakes {
 		got = append(got, fmt.Sprintf("%s:%d %s", m.File, m.Line, m.Thing))
 	}
-	want := []string{"nginx.yaml:8 configs, nginx, item run", "shop.yaml:5 hosts, web-01", "shop.yaml:6 hosts, web-01", "shop.yaml:18 assignments, web-nginx"}
+	want := []string{"nginx.yaml:8 configs, nginx, item run", "shop.yaml:6 hosts, web-01", "shop.yaml:18 assignments, web-nginx"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q\nwant %q\n%+v", got, want, mistakes)
 	}

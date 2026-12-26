@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/commands/explain"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/home"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/hosts"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/imports"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/management"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/members"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/policies"
@@ -39,6 +40,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Commands: []cli.CommandBuilder{
 				account.NewLoginCommand,
 				owner(hosts.NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
+				imports.NewImportCommand(assignments.Plan),
 				runs.NewRunCommand,
 				server.NewServerCommand,
 			},
@@ -57,6 +59,7 @@ func DefaultGroups() []cli.CommandGroup {
 				explain.NewExplainCommand,
 				trace.NewTraceCommand,
 				workflows.NewWorkflowsCommand,
+				imports.NewImportsCommand,
 				envs.NewEnvsCommand,
 				tokens.NewTokensCommand,
 				members.NewMembersCommand,

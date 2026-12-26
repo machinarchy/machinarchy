@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -373,5 +374,38 @@ func TestChangedLines(t *testing.T) {
 	}
 	if changes, cut := changedLines(long, []string{"x"}); len(changes) != maxChangedLines || !cut {
 		t.Errorf("long: %d, %v", len(changes), cut)
+	}
+}
+
+// The files that people start from work as they are printed, and a second time
+// change nothing.
+func TestImportFilesOfTheDocuments(t *testing.T) {
+	t.Parallel()
+	example, err := os.ReadFile("../cli/commands/imports/example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adr, err := os.ReadFile("../../docs/adr/ADR-128-one-file-brings-everything-in.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, shop, _ := strings.Cut(string(adr), "### 2. ")
+	_, shop, _ = strings.Cut(shop, "```yaml\n")
+	shop, _, _ = strings.Cut(shop, "```")
+	for name, request := range map[string]ImportRequest{
+		"--example": {File: importfile.File{Name: "shop.yaml", Text: string(example)}},
+		"ADR-128":   importRequest(shop),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newManagedFixture(t)
+			importProfile(t, f, "deploy")
+			first := mustImport(t, f, f.owner, request)
+			if len(first.Lines) < 5 || slices.ContainsFunc(first.Lines, func(line ImportLine) bool { return line.Action != ImportNew }) {
+				t.Fatalf("lines = %v", actions(first))
+			}
+			if again := mustImport(t, f, f.owner, request); again.Changes {
+				t.Fatalf("a second time = %v", actions(again))
+			}
+		})
 	}
 }

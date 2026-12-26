@@ -40,8 +40,16 @@ func (r *reader) config(e *entry, file string) *resource.ParsedConfiguration {
 	if !ok {
 		return nil
 	}
+	if text != "" && !itemsWord.MatchString(text) {
+		e.wrong("file", "%q is not a list of items. Did you mean  contentFile  in an item?", shown(written))
+		return nil
+	}
 	return r.configDocument(File{Name: name, Text: text}, e.Thing)
 }
+
+// itemsWord finds the word that every configuration has, also one with a
+// mistake in its form, which gets its line.
+var itemsWord = regexp.MustCompile(`(?m)(^|[{,"'\s])items["']?\s*:`)
 
 func (r *reader) configDocument(file File, thing string) *resource.ParsedConfiguration {
 	root := r.document(file)

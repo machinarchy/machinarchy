@@ -36,6 +36,9 @@ type Error struct {
 	// Fields holds the top-level string fields of the JSON error body, for
 	// callers that need structured details such as a host-key fingerprint.
 	Fields map[string]string
+	// Body is the error body as it came, at most 64 KiB of it, for a caller that
+	// reads a list in it. Clean what is shown of it.
+	Body []byte
 	// Method and Path identify the failed request. Query strings are omitted.
 	Method string
 	Path   string
@@ -189,6 +192,7 @@ func newError(response *http.Response, method, path string, body []byte) *Error 
 		Location:  sanitize(response.Header.Get("Location")),
 		Method:    method,
 		Path:      path,
+		Body:      body,
 	}
 
 	if seconds, err := strconv.Atoi(strings.TrimSpace(response.Header.Get("Retry-After"))); err == nil && seconds > 0 {

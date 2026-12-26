@@ -145,6 +145,9 @@ func (r *reader) entry(node *yaml.Node, place Place, allowed []string) *entry {
 		switch {
 		case allowed != nil && !slices.Contains(allowed, key.Value):
 			r.add(at.Mistake("", "%s", unknownWord(key.Value, allowed)))
+			if near := nearest(key.Value, allowed); near != "" && !e.Has(near) {
+				e.fields[near] = key.Line // so it is not called missing as well
+			}
 		case e.nodes[key.Value] != nil:
 			r.add(at.Mistake("", "%q stands here twice", shown(key.Value)))
 		case value.Tag == "!!null" && value.Kind == yaml.ScalarNode:

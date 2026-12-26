@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — `machinarchy import FILE` (157.7; ADR-128 §1, §4, §5 and §9, ADR-132 §1)
+
+- **Added (CLI):** `import FILE` shows what a file adds and changes, asks, saves all of it or nothing, and says what is left to do, with the commands. `--dry-run`, `--fail-on-changes` (exit code 8), `--diff`, `--yes`, `--confirm-env`, `--plan`, and `--example` for a first file. `imports` lists the imports; `imports show NAME` shows the numbers and what belongs to it. Whoever types `apply`, `install` or `upgrade` is told about `import`.
+- **Security:** the CLI reads only the files that the import names, and only in its folder or below it. A link that leads out, a pipe, a file over 32 KiB and a file that is no text are refused before anything is sent. From standard input no file can be named. The login session is used for a file with lines that only an owner may write, unless `MACHINARCHY_TOKEN` is set.
+- **Changed (server):** a normal file under `file:` is answered with "Did you mean contentFile in an item?"; a misspelled field is no longer called missing as well.
+- **Affects:** new `internal/cli/commands/imports/`, `internal/cli/beside/`, `internal/cli/api/imports.go`; `internal/cli/suggest.go`, `internal/domain/importfile/`, `scripts/smoke.sh`, new `docs/user/import.md`, `docs/user/commands.md`, `web/src/news.ts`.
+- **Checks:** tests of the CLI, the import files and the documentation links; `make smoke` with a new import step; golangci-lint; by hand on a server with default settings, with the printed example: the question answered with no and with yes, a second run, `--dry-run --fail-on-changes`, `--plan` and `imports show`; a security review of the diff by its author. Not run: on Windows.
+
 ## 2026-12-27 — An import is saved, all of it or nothing, and has a number (157.6; ADR-128 §4 and §6)
 
 - **Added (API):** `POST /api/v1/managed/imports` saves a file. It needs the hash of the list that was looked at: when anything changed since, nothing is saved and the answer (409) has the new list. `GET /api/v1/managed/imports`, `/{id}`, `/{id}/numbers` and `/{id}/numbers/{number}` show the imports, what belongs to them, and who saved which number.
