@@ -791,3 +791,29 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .invite { padding: var(--space-4); }
   .invite .btn-primary { align-self: stretch; }
 }
+
+/* Two-factor sign-in: the setup, the recovery codes and the code at sign-in. */
+.password-form > .chips { flex-direction: row; }
+.factor-steps h2 { font-size: 14px; font-weight: 600; }
+.factor-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 360px; }
+.factor-form label { width: 100%; display: flex; flex-direction: column; gap: var(--space-1); }
+.factor-scan { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; }
+.factor-scan > div { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.factor-scan .get-command { white-space: normal; overflow: visible; }
+.qr { width: 190px; height: 190px; flex: none; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.factor-code { font-size: 18px; letter-spacing: 0.12em; }
+.sign-in .factor-code { font-size: 18px; }
+.factor-notes { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.factor-notes ul { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.factor-codes > * { padding: var(--space-4) var(--space-6); }
+.factor-codes > * + * { border-top: 1px solid var(--line); }
+.factor-codes ol { margin: 0; padding-left: calc(var(--space-6) + 28px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-8); }
+.factor-codes ol li::marker { color: var(--ink-muted); }
+.factor-codes > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.must-set-up { max-width: 1100px; margin: 0 auto; }
+.must-set-up > .alert { margin: var(--space-6) var(--space-8) 0; }
+@media (max-width: 899px) { .must-set-up > .alert { margin: var(--space-4) var(--space-4) 0; } }
+@media (max-width: 640px) { .factor-codes ol { grid-template-columns: 1fr; } }
+@media print {
+  .no-print, .topbar, .sidebar, nav { display: none !important; }
+}

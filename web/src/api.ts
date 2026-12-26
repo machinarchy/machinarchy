@@ -85,6 +85,23 @@ export interface Me {
   username: string;
   email?: string;
   role?: string;
+  /** The server requires a second factor of its owners, and this one has none: the session can only set it up. */
+  secondFactorSetupRequired?: boolean;
+}
+
+/** Whether the caller has a second factor. Never the key or a code. */
+export interface FactorState {
+  enabled: boolean;
+  since?: string;
+  recoveryCodesLeft: number;
+  codesStoppedUntil?: string;
+}
+
+/** A new key, which waits for its first code. The server shows it once. */
+export interface FactorSetup {
+  key: string;
+  uri: string;
+  expiresAt: string;
 }
 
 /** What a password change left of the caller's API tokens. */
@@ -102,6 +119,8 @@ export interface Member {
   createdAt?: string;
   /** The person has not used the link yet, so there is no password. */
   pending?: boolean;
+  /** Missing from an older server. */
+  secondFactor?: boolean;
   environmentRoles?: { environmentId: number; environment: string; role: string }[] | null;
 }
 
@@ -795,10 +814,11 @@ export const api = {
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
   ready: () => fetch("/healthz/ready").then((response) => response.ok),
-  login: (login: string, password: string) =>
+  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. */
+  login: (login: string, password: string, code?: string) =>
     request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify(login.includes("@") ? { email: login, password } : { username: login, password }),
+      body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
   /** Ends every login session of the caller, this one included. */
@@ -847,6 +867,13 @@ export const api = {
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
+  secondFactor: () => request<FactorState>("/api/v1/me/second-factor"),
+  /** The code is for an account that has a second factor already. */
+  startSecondFactor: (password: string, code: string) =>
+    request<FactorSetup>("/api/v1/me/second-factor", { method: "POST", body: JSON.stringify({ password, code: code || undefined }) }),
+  confirmSecondFactor: (code: string) => request<{ recoveryCodes: string[] }>("/api/v1/me/second-factor/confirm", { method: "POST", body: JSON.stringify({ code }) }),
+  removeSecondFactor: (password: string, code: string) => request("/api/v1/me/second-factor/remove", { method: "POST", body: JSON.stringify({ password, code }) }),
+  removeMemberSecondFactor: (id: number) => request(`/api/v1/members/${id}/second-factor`, { method: "DELETE" }),
   members: () => request<Member[]>("/api/v1/members"),
   /** Creates an account without a password; the link lets the person choose one. */
   addMember: (username: string, role: string) => request<MemberLink>("/api/v1/members", { method: "POST", body: JSON.stringify({ username, role }) }),

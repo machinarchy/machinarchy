@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — The web UI sets up a second factor and asks for its code (ADR-123, 104.6)
+
+- **Added (web):** "Two-factor sign-in" in the account menu: a picture to scan, the first code, then 10 recovery codes to copy, save or print. The picture is drawn in the browser. The same page replaces the second factor or turns it off, with the password and a code.
+- **Added (web):** sign-in asks an owner for the code, or for a recovery code, and says what to do when codes are stopped. On a server's first day an owner without a second factor is asked once to set one up; where the server requires it, the page is all that the session can open.
+- **Added (web):** Members shows owners without a second factor, and an owner can remove the one of somebody who lost the phone.
+- **Affects:** `web/src/` (`qr.ts`, `components/QrCode.tsx`, `pages/TwoFactor.tsx`, `pages/SignIn.tsx`, `pages/Members.tsx`, the demo), `docs/`.
+- **Checks:** type check, the architecture and docs tests, and a look at each new page in a browser at desktop width on a local server; the print view was not looked at. On a very busy machine a few web tests, different ones each run, stopped at the test library's one-second wait; with a longer wait all 510 passed. A security review of the diff found nothing to change.
+
 ## 2026-12-26 — Owners with a second factor are asked for a code at sign-in (ADR-123 §3 and §4, 104.5)
 
 - **Added (server):** `POST /api/auth/login` takes `code`. An owner with a second factor who sends only a right password gets 401 `second_factor_required`; a wrong or used code 401 `second_factor_invalid`. A wrong password gets the same answer as before, whatever the account has. Operators, readers, API tokens and owners without one sign in as before.

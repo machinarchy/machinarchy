@@ -4,10 +4,9 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2026-12-26",
+  id: "2026-12-27",
   lines: [
-    "Owners invite people in the browser: Settings, then Members. They open your link and choose a password.",
-    "Your account menu gives you the CLI for your computer: a download with a click, or one command.",
-    "Your run waits for a yes? “Copy the link” is beside it: send it to the owner who decides.",
+    "Owners: protect your account with a code from your phone. Account menu, then Two-factor sign-in.",
+    "Lost the phone? A recovery code signs you in, and another owner can help under Settings, Members.",
   ],
 };

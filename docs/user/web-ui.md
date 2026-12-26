@@ -99,6 +99,36 @@ run ended (**Failed: r-1a2b3c4d**), so you can wait in another tab. No command,
 argument or name you typed is in a title, because titles stay in the browser's
 history.
 
+### Set up two-factor sign-in
+
+With a second factor, a stolen password alone does not let anybody in: signing in
+as an owner also asks for a code from your phone. A new server asks its owner to
+set one up at the first sign-in; **Not now** skips it. You find it again in the
+account menu under **Two-factor sign-in**.
+
+1. Enter your password and choose **Show the picture to scan**.
+2. Scan the picture with an authenticator app, or type the key into it. Any app
+   for time-based codes works. The picture is drawn in your browser.
+3. Type the 6 digits the app shows and choose **Turn it on**.
+4. Keep the 10 recovery codes: copy, save or print them. They are shown only now,
+   and each signs you in once. Keep them where you also have them without this
+   computer and without the phone.
+
+Everywhere else you are signed out. API tokens work as before.
+
+- **Signing in** asks for the code after the password. A code works once and
+  changes every 30 seconds. If a right-looking code is refused, check the clock of
+  the phone. After 10 wrong codes in 24 hours only a recovery code works.
+- **Lost the phone?** Choose **Use a recovery code** at sign-in. Then open
+  **Two-factor sign-in** and choose **New phone or new recovery codes**; it asks
+  for the password and another recovery code. The old phone and codes stop.
+- **No recovery codes either?** Another owner opens **Settings**, **Members** and
+  chooses **Lost their phone** beside your name. The only owner of a server uses
+  [a command on the server](../operator/runbook.md#an-owner-lost-their-second-factor).
+- Only owners are asked for a code. An operator can set one up in advance.
+- A server can [require it of its owners](../operator/settings.md#login-sessions).
+  An owner without one then sees only the setup.
+
 ## Add your first Host
 
 <picture>

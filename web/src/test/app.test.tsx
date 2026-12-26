@@ -398,6 +398,8 @@ test("the account menu works by keyboard: arrows change the theme, Esc gives the
   await userEvent.tab();
   expect(screen.getByRole("link", { name: "Change password" })).toHaveFocus();
   await userEvent.tab();
+  expect(screen.getByRole("link", { name: "Two-factor sign-in" })).toHaveFocus();
+  await userEvent.tab();
   expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("region", { name: "Your account" })).toBeNull();

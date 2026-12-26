@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, ApiError, type Member, type MemberLink } from "../api";
 import { Ago } from "../components/Ago";
 import { CopyButton } from "../components/CopyButton";
@@ -42,6 +43,7 @@ export function Members() {
   const [link, setLink] = useState<MemberLink>();
   const [change, setChange] = useState<{ member: Member; role: string }>();
   const [removing, setRemoving] = useState<Member>();
+  const [helping, setHelping] = useState<Member>();
   const again = useMutation({ mutationFn: api.newMemberLink, onSuccess: setLink });
   const revoke = useMutation({ mutationFn: api.revokeInvitation, onSettled: () => void queries.invalidateQueries({ queryKey: ["invitations"] }) });
 
@@ -102,6 +104,7 @@ export function Members() {
                       <strong>{name}</strong>
                       {m.id === me.id && " (you)"}
                       {m.pending && <Lamp state="attention" label="Has not joined yet" />}
+                      {m.role === "owner" && !m.pending && m.secondFactor === false && <Lamp state="attention" label="No two-factor sign-in" />}
                       <span className="small muted">
                         {[m.email && visible(m.email), ...(m.environmentRoles ?? []).map((r) => `${r.role} in ${visible(r.environment)}`)].filter(Boolean).map((about) => `${about} · `)}
                         {m.createdAt && (
@@ -131,6 +134,16 @@ export function Members() {
                         <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m.id)}>
                           New link
                         </button>
+                      )}
+                      {m.secondFactor && m.id !== me.id && (
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove the second factor of ${name}`} onClick={() => setHelping(m)}>
+                          Lost their phone
+                        </button>
+                      )}
+                      {m.role === "owner" && m.id === me.id && m.secondFactor === false && (
+                        <Link to="/account/two-factor" className="btn btn-sm">
+                          Set it up
+                        </Link>
                       )}
                       {!last && (
                         <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove ${name}`} onClick={() => setRemoving(m)}>
@@ -181,6 +194,7 @@ export function Members() {
       </div>
       {link && <SendLink link={link} onClose={() => setLink(undefined)} />}
       {change && <ChangeRole {...change} self={change.member.id === me.id} early={firstDay(list)} onChanged={changed} onClose={() => setChange(undefined)} />}
+      {helping && <RemoveFactor member={helping} onChanged={changed} onClose={() => setHelping(undefined)} />}
       {removing && <Remove member={removing} self={removing.id === me.id} onChanged={changed} onClose={() => setRemoving(undefined)} />}
     </div>
   );
@@ -319,6 +333,39 @@ function ChangeRole({ member, role, self, early, onChanged, onClose }: { member:
         </button>
       </div>
       <InTerminal commands={[`machinarchy members role ${quote(member.username)} ${role}`]} />
+    </Dialog>
+  );
+}
+
+/** For somebody who lost the phone and the recovery codes. */
+function RemoveFactor({ member, onChanged, onClose }: { member: Member; onChanged: () => void; onClose: () => void }) {
+  const name = visible(member.username);
+  const remove = useMutation({
+    mutationFn: () => api.removeMemberSecondFactor(member.id),
+    onSuccess: () => {
+      onChanged();
+      onClose();
+    },
+  });
+  const title = `Remove the second factor of ${name}?`;
+  return (
+    <Dialog label={title} className="modal" onClose={onClose}>
+      <h2 className="heading">{title}</h2>
+      <p>For the day the phone and the recovery codes are both gone. {name} is signed out everywhere, and the password alone signs in until they set up a new one.</p>
+      <p>Ask {name} in person or by phone first. A message alone may come from somebody who has the password.</p>
+      {remove.error && (
+        <p className="alert" role="alert">
+          {remove.error.message}
+        </p>
+      )}
+      <div className="chips">
+        <button type="button" className="btn btn-danger" data-autofocus disabled={remove.isPending} onClick={() => remove.mutate()}>
+          Remove it
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
     </Dialog>
   );
 }

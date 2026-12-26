@@ -252,6 +252,10 @@ export function Frame({ me }: { me: Me }) {
           <Icon name="lock" size={18} />
           <span>Change password</span>
         </Link>
+        <Link to="/account/two-factor" className="mx-menu-item" onClick={() => setMenu(null)}>
+          <Icon name="policies" size={18} />
+          <span>Two-factor sign-in</span>
+        </Link>
       </div>
       <div className="mx-menu-group">
         <button
