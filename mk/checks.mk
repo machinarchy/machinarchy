@@ -27,9 +27,9 @@ lint: ## Run golangci-lint (.golangci.yml; includes gosec and gofmt)
 	$(call require_tool,$(GOLANGCI_LINT),See https://golangci-lint.run/welcome/install/.)
 	$(GOLANGCI_LINT) run --timeout=5m ./...
 
-shellcheck: ## Lint shell scripts under scripts/, .claude/hooks/ and .githooks/
+shellcheck: ## Lint shell scripts under scripts/, site/, .claude/hooks/ and .githooks/
 	$(call require_tool,$(SHELLCHECK),Install shellcheck from your package manager.)
-	find scripts .claude/hooks -type f -name '*.sh' -exec $(SHELLCHECK) {} +
+	find scripts site .claude/hooks -type f -name '*.sh' -exec $(SHELLCHECK) {} +
 	$(SHELLCHECK) .githooks/*
 
 # The platforms release.yml publishes, built the way it builds them, so a change

@@ -1,5 +1,6 @@
-# The website and the demo of the web UI (site/README.md). A pull request only
-# builds them; main also puts them on GitHub Pages.
+# The website and the demo of the web UI (site/README.md). Builds them on
+# main and puts them on GitHub Pages. The job site of ci.yml builds them on a
+# pull request, so that ci-gate waits for it; keep the build steps the same.
 name: Website
 
 on:
@@ -7,16 +8,14 @@ on:
     branches: [main]
     # The demo names the newest release, for the CLI that a visitor can download.
     paths: [site/**, web/**, docs/brand/**, .github/workflows/site.yml, .github/release-please/manifest.stable.json]
-  pull_request:
-    paths: [site/**, web/**, docs/brand/**, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: site-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -49,7 +48,6 @@ jobs:
       # Until the owner turns Pages on, main stays green and nothing is deployed.
       - name: Look if GitHub Pages is on
         id: pages
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

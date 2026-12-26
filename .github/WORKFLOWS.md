@@ -98,11 +98,13 @@ beside `machinarchy/`.
     `real-hosts` are skipped. The list: `deployments/infra.docker-compose.yml`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
-    `docs/developer/`, `docs/product/` and `docs/operator/` except
-    `runbook.md`. Any other file runs them all, as does a failed
+    `docs/developer/`, `docs/product/`, `docs/operator/` except
+    `runbook.md`, `docs/design/`, `docs/brand/` except `tokens.css`, and
+    `site/` except its shell scripts. Any other file runs them all, as does a failed
     detection. Other pushes always run everything.
     A pull request that changes only web UI files (`web/` except Go files, and
-    `docs/user/web-ui.md`, plus anything on the list) is `web_only`: `test`,
+    `docs/user/web-ui.md`, `docs/brand/tokens.css` and `site/*.sh`, plus
+    anything on the list) is `web_only`: `test`,
     `cli-windows`, `coverage`, `security`, `ha` and `real-hosts` are skipped, and `docs`, `checks`
     (web tests, audit, build, lint) and `images` still run. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
@@ -110,6 +112,9 @@ beside `machinarchy/`.
   - `docs`: only on those pull requests, runs
     `go test ./docs/` (broken relative links and anchors, and pages that
     `docs/README.md` does not lead to). Otherwise `test` runs it.
+  - `site`: on a pull request that changes `site/`, `web/`, `docs/brand/`,
+    `ci.yml` or `site.yml`, builds the website and the demo. It gates `ci-gate`.
+    On `main`, `site.yml` does it (see "The website").
   - `api-compat`: on every pull request, `make api-compat` compares
     `docs/api/swagger.json` with the last release. A removed route, parameter,
     field or status code fails unless the pull request title has `!` before the
@@ -159,11 +164,12 @@ and close it once fixed.
 
 ## The website
 
-`site.yml` builds the website and the demo of the web UI (`site/README.md`) on
-pull requests that change `site/`, `web/` or `docs/brand/`. On `main` it also puts
-them on GitHub Pages. An owner turns that on once: Settings → Pages → Source:
+On a pull request, the job `site` of `ci.yml` builds the website and the demo of
+the web UI (`site/README.md`). On `main`, `site.yml` builds them and puts them on
+GitHub Pages; keep the build steps of the two the same. An owner turns that on once: Settings → Pages → Source:
 **GitHub Actions**. Until then the run ends green with a notice, and nothing is
-deployed. A pull request that changes only `site/` skips the Go jobs of `ci.yml`.
+deployed. A pull request that changes only `site/` skips the Go jobs of `ci.yml`;
+a change to one of its shell scripts still runs `checks`, for shellcheck.
 
 ## Old branches
 
@@ -186,7 +192,7 @@ to bring them back, revert the commit "ci: remove the alpha and beta release
 channels" and create both branches from `main`.
 
 **Set up once:** protect `main` (one required, up-to-date check, `ci-gate`,
-which needs `changes`, `docs`, `api-compat`, `checks`, `test`, `cli-windows`,
+which needs `changes`, `docs`, `site`, `api-compat`, `checks`, `test`, `cli-windows`,
 `coverage`, `security`, `ha`, `images` and `real-hosts`; no force pushes). Never require a job that runs only
 on a push (release, image publish, scan, sign) or only on some pull
 requests: it would never report and block every pull request. A job added to the

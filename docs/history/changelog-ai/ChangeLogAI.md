@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
+
+- **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.
+- **Changed (CI):** the job `site` of `ci.yml` builds the website and the demo on a pull request, and `ci-gate` needs it. Before, `site.yml` did, which the gate did not wait for, so a website that did not build could be merged. `site.yml` now runs only on `main` and by hand.
+- **Fixed (CI):** `make shellcheck` reads `site/` too; it had left out `site/build.sh`. A change to a script there runs `checks`.
+- **Not changed:** a push to `main` runs every check, because a release relies on them.
+- **Affects:** `.github/workflows/ci.yml`, `.github/workflows/site.yml`, `.github/WORKFLOWS.md`, `mk/checks.mk`.
+- **Checks:** the detection script against 12 sets of changed files, `make shellcheck`, actionlint, the docs tests and `site/build.sh`. Not run: zizmor (not installed here; CI runs it) and the workflows on GitHub.
+
 ## 2026-12-26 — The demo has a second story: a server stops answering (owner)
 
 The demo showed how a change waits for a yes. What Machinarchy does when a server is away, visitors could only read about.

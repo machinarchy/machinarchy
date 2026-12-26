@@ -51,6 +51,8 @@ jobs:
     outputs:
       untested_only: ${{ steps.detect.outputs.untested_only }}
       web_only: ${{ steps.detect.outputs.web_only }}
+      # Empty on a push: site.yml builds the website there.
+      site: ${{ steps.detect.outputs.site }}
       # Empty on a push, so test for != 'false'.
       real_hosts: ${{ steps.detect.outputs.real_hosts }}
     steps:
@@ -80,11 +82,19 @@ jobs:
           [ -n "$files" ] || web_only=false
           real_hosts=false
           [ -n "$files" ] || real_hosts=true
+          # site: something the website or its demo is built from changed.
+          site=false
           while IFS= read -r file; do
+            case "$file" in
+              site/* | web/* | docs/brand/*) site=true ;;
+              .github/workflows/ci.yml | .github/workflows/site.yml) site=true ;;
+            esac
             case "$file" in
               # Go files under web/ (the embed package) are Go changes.
               web/*.go) web_only=false ;;
-              web/* | docs/user/web-ui.md)
+              # tokens.css is built into the web UI. checks runs shellcheck on
+              # the scripts of the website.
+              web/* | docs/user/web-ui.md | docs/brand/tokens.css | site/*.sh)
                 untested_only=false
                 continue
                 ;;
@@ -99,8 +109,9 @@ jobs:
               docs/operator/agents.md | docs/operator/execution.md) ;;
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
               deployments/infra.docker-compose.yml) ;;
-              # Built by site.yml.
-              site/*) ;;
+              # The job site builds the website from these.
+              site/* | docs/brand/*) ;;
+              docs/design/*) ;;
               .github/release-please/manifest.*.json) ;;
               CHANGELOG.md) ;;
               *)
@@ -109,7 +120,8 @@ jobs:
                 ;;
             esac
             case "$file" in
-              web/* | site/* | internal/cli/* | cmd/machinarchy/* | *.md) ;;
+              web/* | site/* | docs/brand/* | docs/design/*) ;;
+              internal/cli/* | cmd/machinarchy/* | *.md) ;;
               deployments/infra.docker-compose.yml) ;;
               .github/ISSUE_TEMPLATE/*) ;;
               .github/release-please/manifest.*.json) ;;
@@ -120,6 +132,7 @@ jobs:
           echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
           echo "real_hosts=$real_hosts" | tee -a "$GITHUB_OUTPUT"
           echo "web_only=$web_only" | tee -a "$GITHUB_OUTPUT"
+          echo "site=$site" | tee -a "$GITHUB_OUTPUT"
 
   # test runs the link check with the other tests; a pull request that skips
   # test still gets the check (standard library only) here.
@@ -145,6 +158,32 @@ jobs:
 
       - name: Check Markdown links
         run: go test ./docs/
+
+  # A website that cannot be built must not be merged. On main site.yml builds
+  # it again and deploys it; keep the build steps of the two the same.
+  site:
+    name: Build the website and the demo
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+
+      - name: Install the packages of the web UI
+        run: npm ci --prefix web
+
+      - name: Build
+        run: site/build.sh
 
   # A change that breaks clients of the last release must say so in its title
   # (ADR-101). The title is read when the job runs, so after a new title it is
@@ -819,7 +858,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [changes, docs, api-compat, checks, test, cli-windows, coverage, security, ha, images, real-hosts]
+    needs: [changes, docs, site, api-compat, checks, test, cli-windows, coverage, security, ha, images, real-hosts]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
