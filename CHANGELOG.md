@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.60.0](https://github.com/machinarchy/machinarchy/compare/v0.59.0...v0.60.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* clearer CLI and failures, templates with allowed values, safer server limits ([#244](https://github.com/machinarchy/machinarchy/issues/244))
+
+### Features
+
+* clearer CLI and failures, templates with allowed values, safer server limits ([#244](https://github.com/machinarchy/machinarchy/issues/244)) ([b79ac44](https://github.com/machinarchy/machinarchy/commit/b79ac44317d4e50e5b811fb0a7262e1b02217a10))
+
 ## [0.59.0](https://github.com/machinarchy/machinarchy/compare/v0.58.0...v0.59.0) (2026-12-25)
 
 
