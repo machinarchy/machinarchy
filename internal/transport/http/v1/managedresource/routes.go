@@ -20,6 +20,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.PATCH("/hosts/:id/labels", h.SetHostLabels)
 	g.POST("/hosts/:id/trust", h.TrustHostKeys)
 	g.POST("/hosts/:id/check", h.CheckHost)
+	g.POST("/host-preparations", h.PrepareHosts)
 	g.GET("/access-profiles", h.ListProfiles)
 	g.POST("/access-profiles", h.CreateProfile)
 	g.GET("/access-profiles/:id", h.GetProfile)

@@ -891,6 +891,54 @@ definitions:
       validateOnly:
         type: boolean
     type: object
+  managedresource.hostPreparationRequest:
+    properties:
+      accessProfileId:
+        description: AccessProfileID is a second Access Profile, whose login has sudo.
+        type: string
+      allow:
+        description: 'Allow adds lines: a task name, or a configuration task for one
+          exact target.'
+        items:
+          type: string
+        type: array
+      assignments:
+        description: Assignments (IDs or names) whose lines are added.
+        items:
+          type: string
+        type: array
+      confirmEnvironment:
+        description: ConfirmEnvironment names every protected environment the Hosts
+          are in.
+        items:
+          type: string
+        type: array
+      drop:
+        description: Drop takes out lines that an earlier preparation added.
+        items:
+          type: string
+        type: array
+      dropUnused:
+        description: DropUnused takes out the lines that no assignment needs any more.
+        type: boolean
+      hostIds:
+        description: HostIDs are some of its Hosts; without them it is all.
+        items:
+          type: string
+        type: array
+      lookId:
+        description: 'LookID is a finished executor.look: it read the list of each
+          Host.'
+        type: string
+      reason:
+        type: string
+      remove:
+        description: Remove uninstalls the root executor.
+        type: boolean
+      validateOnly:
+        description: ValidateOnly says what would happen and stores nothing.
+        type: boolean
+    type: object
   managedresource.hostRequest:
     properties:
       environmentId:
@@ -1376,6 +1424,21 @@ definitions:
         type: integer
       userId:
         type: integer
+    type: object
+  resource.AllowLine:
+    properties:
+      from:
+        description: |-
+          From says why a line is added: assignment or allow. For a line that
+          stays it is hand or machinarchy.
+        type: string
+      line:
+        type: string
+      root:
+        description: |-
+          Root says that the line is known to amount to root. It helps the reader;
+          other lines can lead there too.
+        type: boolean
     type: object
   resource.AuthenticationMethod:
     enum:
@@ -2130,6 +2193,8 @@ definitions:
     - login_user_unknown
     - agent_installed
     - prepare_failed
+    - allow_list_changed
+    - allow_list_unreadable
     type: string
     x-enum-varnames:
     - ErrorClassCancelled
@@ -2198,6 +2263,8 @@ definitions:
     - ErrorClassLoginUserUnknown
     - ErrorClassAgentInstalled
     - ErrorClassPrepareFailed
+    - ErrorClassAllowListChanged
+    - ErrorClassAllowListUnreadable
   resource.ExecutionSettings:
     properties:
       maxOutputFileBytes:
@@ -2959,6 +3026,48 @@ definitions:
         type: array
       nextCursor:
         type: string
+    type: object
+  resource.PrepareAssignment:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      revision:
+        type: integer
+    type: object
+  resource.PrepareList:
+    properties:
+      add:
+        items:
+          $ref: '#/definitions/resource.AllowLine'
+        type: array
+      afterSha256:
+        description: AfterSum names the list that will be written, NoAllowFile for
+          none.
+        type: string
+      before:
+        description: |-
+          Before is the list that was read, with BeforeSum; the Host refuses the
+          change when it has another one by now.
+        type: string
+      beforeSha256:
+        type: string
+      drop:
+        items:
+          type: string
+        type: array
+      hosts:
+        items:
+          type: string
+        type: array
+      keep:
+        items:
+          $ref: '#/definitions/resource.AllowLine'
+        type: array
+      service:
+        description: Service says the root service was there when the list was read.
+        type: boolean
     type: object
   resource.Ran:
     enum:
@@ -4822,6 +4931,40 @@ definitions:
     properties:
       inventory:
         $ref: '#/definitions/resource.HostPackages'
+    type: object
+  service.HostPreparation:
+    properties:
+      assignments:
+        description: Assignments are those the lines come from.
+        items:
+          $ref: '#/definitions/resource.PrepareAssignment'
+        type: array
+      lists:
+        description: Lists holds each Host once. Hosts with the same list share an
+          entry.
+        items:
+          $ref: '#/definitions/resource.PrepareList'
+        type: array
+      look:
+        description: Look is the Operation that read the lists.
+        type: string
+      operation:
+        $ref: '#/definitions/resource.Operation'
+      profile:
+        description: |-
+          Profile is the Access Profile whose login has sudo. It is used for this
+          task only and is not the Host's own profile.
+        type: string
+      remove:
+        description: Remove uninstalls the root executor.
+        type: boolean
+      usersWithUnknownGroups:
+        description: |-
+          UsersWithUnknownGroups are accounts that may lose groups only the Host
+          knows. Each such group also needs a line: config.apply group NAME.
+        items:
+          type: string
+        type: array
     type: object
   service.HostRelationshipEndSpec:
     properties:
@@ -9122,6 +9265,76 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a Host Group definition
+      tags:
+      - Managed
+  /api/v1/managed/host-preparations:
+    post:
+      consumes:
+      - application/json
+      description: 'Owner login session only. Makes an executor.prepare run from a
+        finished executor.look: it installs or updates the root executor service and
+        adds the exact lines to each host''s allow list; lines written by hand stay.
+        The answer holds, for each host, the lines that stay, are added and are taken
+        out. The run waits for another owner, whatever the approval settings say,
+        and a host whose list changed since the look refuses it (allow_list_changed).
+        With validateOnly nothing is stored and the answer has status 200.'
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.hostPreparationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: validateOnly
+          schema:
+            $ref: '#/definitions/service.HostPreparation'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/service.HostPreparation'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Prepare hosts for tasks that need root
       tags:
       - Managed
   /api/v1/managed/host-relationships:

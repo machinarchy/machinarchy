@@ -14,6 +14,7 @@ import { HostNames, itemWords } from "../config/PlanChanges";
 import { until } from "../status";
 import { Careful } from "./Careful";
 import { caution, commandOf } from "./caution";
+import { PREPARE, Preparation } from "./Preparation";
 import { Refusal } from "./Refusal";
 import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
@@ -50,7 +51,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner", retry: false });
   const asker = members.data?.find((member) => member.id === operation.createdBy?.userId)?.username;
   const alone = members.data?.filter((member) => member.role === "owner").length === 1;
-  const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
+  const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || (task.name !== "exec.run" && task.name !== PREPARE));
   const about = canSee && caution(commandOf(task));
   const expires = operation.status.approval?.expiresAt;
   const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
@@ -81,6 +82,8 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         <p className="small muted">What would run is shown to operators and owners.</p>
       ) : task?.name === APPLY ? (
         <Changes operation={operation} apply={apply} />
+      ) : task?.name === PREPARE && task.input?.lists ? (
+        <Preparation operation={operation} />
       ) : (
         task && <Task operation={operation} task={task} />
       )}

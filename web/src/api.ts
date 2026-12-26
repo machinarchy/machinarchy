@@ -252,6 +252,35 @@ export interface OperationSummary {
 }
 
 /** One item a config.apply sends; spec is what the Host should have. */
+/** One line of a host's allow list, as hosts prepare shows it. */
+export interface AllowLine {
+  line: string;
+  /** Why it is added (assignment, allow) or who wrote it (hand, machinarchy). */
+  from: string;
+  /** A known way to all of root. */
+  root?: boolean;
+}
+
+/** What hosts prepare changes on every host that has the same list. */
+export interface PrepareList {
+  hosts: string[];
+  service: boolean;
+  keep: AllowLine[];
+  add: AllowLine[];
+  drop: string[];
+  afterSha256: string;
+}
+
+export interface TaskInput {
+  argv?: string[];
+  detach?: boolean;
+  items?: ConfigTaskItem[];
+  /** Of executor.prepare. */
+  lists?: PrepareList[];
+  assignments?: { id: string; name: string; revision: number }[];
+  remove?: boolean;
+}
+
 export interface ConfigTaskItem {
   id: string;
   type: string;
@@ -339,7 +368,7 @@ export interface Operation {
   spec?: {
     template?: { id: string; name: string; revision: number };
     /** The input is left out for a reader. */
-    task?: { name: string; input?: { argv?: string[]; detach?: boolean; items?: ConfigTaskItem[] }; timeoutSeconds: number };
+    task?: { name: string; input?: TaskInput; timeoutSeconds: number };
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;

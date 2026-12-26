@@ -49,6 +49,10 @@ type hostGroupService interface {
 	UpdateHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.HostGroupSpec) (*resource.HostGroup, error)
 }
 
+type hostPrepareService interface {
+	PrepareHosts(ctx context.Context, principal domain.Principal, request service.HostPrepareRequest, validateOnly bool) (*service.HostPreparation, error)
+}
+
 type operationService interface {
 	ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
@@ -208,6 +212,7 @@ type Handler struct {
 	hosts          hostService
 	profiles       accessProfileService
 	groups         hostGroupService
+	preparations   hostPrepareService
 	operations     operationService
 	schedules      scheduleService
 	configurations configurationService
@@ -231,6 +236,7 @@ func NewHandler(application *service.ManagedResourceService) *Handler {
 		hosts:          application.HostService,
 		profiles:       application.AccessProfileService,
 		groups:         application.HostGroupService,
+		preparations:   application.HostPrepareService,
 		operations:     application.OperationService,
 		schedules:      application.ScheduleService,
 		configurations: application.ConfigurationService,

@@ -280,7 +280,7 @@ Without `--access` it asks for an access entry once for each login that the file
 
 **Agent hosts.** `hosts add NAME --agent` (no address) reuses or creates the access entry `agents`, registers the host and issues a one-time token; `hosts enroll NAME` issues a new one later. The install blob goes to standard output only, as one base64 line holding the server URL, the controller public key and the token (shown once, valid `--ttl` 1m-24h); the instructions go to standard error and never repeat it. `--agent-url URL` puts the agent gateway's address in the blob when it differs from the server URL (also on `hosts add --agent`); `--token-out FILE` writes the blob to a new file (mode 0600, never overwrites); `--revoke-old` revokes this host's earlier unused tokens. Agents reach the controller only through its gateway (ADR-059), so there is no broker address or credential to give. The instructions give one command that downloads the agent release's `install.sh` and enrols the host; see "Installing the agent" under [enrolling a host](../operator/agents.md#enrolling-a-host). The old `--nats-url`, `--nats-creds-file` and `--remember` are removed: using one is refused (exit 2, nothing sent) and names `machinarchy hosts enroll NAME`. `hosts revoke-agent` revokes the agent identity only (the host stays, the machine is untouched); the server says which agent serves the host (an older one does not: there the agent is found from the host's used enrolment token), and with none, or more than one to choose from, it refuses and asks for `--agent-id ID`. `hosts agent-tokens revoke ID` ends an unused token by its ID, for example when its secret was lost. A server without an agent gateway answers "this server has no agent gateway".
 
-**Root executor.** `hosts prepare NAME... | -l TAGS --access ENTRY (--allow TASK,... | --remove)` (owner) installs, updates or removes the [root executor service](../operator/execution.md#preparing-an-ssh-host) on SSH hosts with a login that can use `sudo`. `ENTRY` must not be the host's own access entry. `--allow` takes no `config.observe` or `config.apply`: [those need lines of their own](#what-a-host-must-allow). It shows the hosts and asks to confirm, then waits for another owner: the exit code is the one for "waiting for approval", and `run ID --approve` starts it.
+**Root executor.** `hosts prepare [NAME... | -l TAGS] --access ENTRY [--for ASSIGNMENT] [--allow LINE] [--drop LINE | --drop-unused | --remove]` (owner) installs, updates or removes the [root executor service](../operator/execution.md#preparing-an-ssh-host) on SSH hosts with a login that can use `sudo`, and adds the exact lines to [what the host allows](#what-a-host-must-allow). `ENTRY` must not be the host's own access entry. Without names it takes the hosts of the assignment. It first looks at each host's list, which changes nothing, and shows what stays, what is added and what is taken out; `--dry-run` stops there. Lines written by hand always stay. It then asks to confirm and waits for another owner: the exit code is the one for "waiting for approval", and `run ID --approve` starts it.
 
 Binding a host to an access entry needs the workspace owner. Hosts on an `agent` entry are reached through their enrolled agent (see [enrolling a host](../operator/agents.md#enrolling-a-host)). The older `hosts|profiles`, `create host|profile|agent-token`, `delete host|profile|agent-token`, `label host` and `trust host` commands are removed, without aliases: use `hosts`, `hosts show`, `hosts add`, `hosts remove`, `hosts tag`, `hosts trust`, `hosts enroll` and `access`.
 
@@ -525,12 +525,13 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 
 ### What a host must allow
 
-A host checks and changes nothing that its own list, `/etc/machinarchy/executor/allow`, does not name. The server cannot change that list for a configuration, so somebody with root on the host adds the lines. `machinarchy assignments allow-list NAME` prints them:
+A host checks and changes nothing that its own list, `/etc/machinarchy/executor/allow`, does not name. On SSH hosts an owner adds what an assignment needs with `machinarchy hosts prepare --for NAME --access ENTRY`, and another owner approves it. On a host with the agent, or to do it yourself, add the lines as root; `machinarchy assignments allow-list NAME` prints them:
 
 ```console
 $ machinarchy assignments allow-list web-motd
 Assignment web-motd, revision 1, matches 2 hosts: web-01, web-02.
-Add these lines as root to /etc/machinarchy/executor/allow on each host:
+An owner adds them to SSH hosts with: machinarchy hosts prepare --for web-motd --access ENTRY
+Or add these lines as root to /etc/machinarchy/executor/allow on each host:
 
 config.observe file /etc/motd
 config.apply file /etc/motd
@@ -540,7 +541,7 @@ config.apply file /etc/motd
 - Only the lines go to standard output, so they can be piped to a host. `-o json` adds the hosts by ID.
 - The command names each item exactly. A line for a whole directory, such as `config.apply file /etc/myapp/`, also works and allows more.
 - A `user` item with `group` or `groups`, or one that removes the account, may also take groups away that only the host knows. The command says so; each of those groups needs its own `config.apply group NAME`.
-- Run it again when the assignment moves to a revision with other items. A plan or apply that a host refuses names the command. `hosts prepare` replaces the whole list, so add the lines again after it.
+- Run it again when the assignment moves to a revision with other items. A plan or apply that a host refuses names the command. `hosts prepare` keeps the lines you added by hand.
 - It sends nothing to a host and needs `inventory:read` and `operations:read`. The API is `GET /api/v1/managed/config-assignments/{id}/allow-list`.
 
 ### Planning an assignment

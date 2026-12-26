@@ -1,19 +1,141 @@
 package commands_test
 
 import (
+	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
 
-// A host allows a configuration task per item, so its name alone would allow
-// nothing. It is refused before the server is asked for anything.
-func TestHostsPrepareRefusesConfigurationTasks(t *testing.T) {
+const (
+	lookRunID    = "0a0a0a0a-1111-4111-8111-111111111111"
+	prepareRunID = "0b0b0b0b-1111-4111-8111-111111111111"
+	prepareInput = `"profile":"prof-2","look":"` + lookRunID + `","assignments":[{"id":"a1","name":"web-motd","revision":2}],"lists":[` +
+		`{"hosts":["h1"],"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"}],` +
+		`"add":[{"line":"config.apply file /etc/motd","from":"assignment"},{"line":"config.apply group sudo\u001b[2J","from":"allow","root":true}],` +
+		`"drop":["config.apply file /etc/old"],"afterSha256":"bb"}]`
+	heldPrepare = `{"id":"` + prepareRunID + `","spec":{"task":{"name":"executor.prepare","input":{` + prepareInput + `},"timeoutSeconds":300}},` +
+		`"status":{"state":"PendingApproval","approval":{"expiresAt":"2026-12-26T12:00:00Z"},"targets":[{"spec":{"hostId":"h1","displayName":"web-01"},"state":"Pending"}]}}`
+)
+
+// prepareServer has web-01, whose look ends as target says.
+func prepareServer(t *testing.T, target string) *apiServer {
+	t.Helper()
+	web01 := hostJSON("h1", "web-01", 2, "prof-1", "Active", "True", "Ready", `{"tier":"web"}`)
+
+	return newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		answer := map[string]string{
+			"GET /api/v1/environments":                                   `[{"id":2,"name":"staging","description":""}]`,
+			"GET /api/v1/managed/access-profiles":                        `{"items":[{"id":"prof-1","name":"deploy","currentRevision":1},{"id":"prof-2","name":"sudo-admin","currentRevision":1}]}`,
+			"GET /api/v1/managed/hosts":                                  `{"items":[` + web01 + `]}`,
+			"POST /api/v1/managed/operations/preview":                    `{"hosts":[` + web01 + `],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`,
+			"GET /api/v1/managed/config-assignments/web-motd/allow-list": `{"assignmentId":"a1","name":"web-motd","revision":2,"hosts":[{"hostId":"h1","name":"web-01"}],"lines":[]}`,
+			"POST /api/v1/managed/operations":                            `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},"status":{"state":"Queued","targets":[]}}`,
+			"GET /api/v1/managed/operations/" + lookRunID: `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},` +
+				`"status":{"state":"Succeeded","targets":[{"spec":{"hostId":"h1","displayName":"web-01"},` + target + `}]}}`,
+			"POST /api/v1/managed/host-preparations":         `{` + prepareInput + `,"operation":` + heldPrepare + `}`,
+			"GET /api/v1/managed/operations/" + prepareRunID: heldPrepare,
+		}[r.Method+" "+r.URL.Path]
+		if answer == "" {
+			w.WriteHeader(http.StatusNotFound)
+			answer = `{"error":"not found"}`
+		}
+		_, _ = w.Write([]byte(answer))
+	})
+}
+
+func (s *apiServer) preparations(t *testing.T) []map[string]any {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []map[string]any
+	for _, request := range s.requests {
+		if strings.HasSuffix(request.Path, "/host-preparations") {
+			var body map[string]any
+			if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, body)
+		}
+	}
+	return out
+}
+
+const lookedAt = `"state":"Succeeded","result":{"output":"{}"}`
+
+// The lists are shown before anything is asked, and one yes stores one run.
+func TestHostsPrepare(t *testing.T) {
+	server := prepareServer(t, lookedAt)
+	config := writeConfig(t, server.URL, "tok")
+	args := []string{"--config", config, "hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--allow", "config.apply group sudo"}
+	shown := []string{"web-01   prepared", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
+		"with --allow, amounts to root", "drop   config.apply file /etc/old", "web-motd, revision 2", "These lines stay."}
+
+	dry := execute(t, nil, "", append(args, "--dry-run")...)
+	for _, want := range shown {
+		if !strings.Contains(dry.stderr, want) {
+			t.Errorf("--dry-run does not say %q:\n%s", want, dry.stderr)
+		}
+	}
+	if dry.code != 0 || strings.Contains(dry.stderr, "\x1b[2J") {
+		t.Errorf("--dry-run = %+v", dry)
+	}
+	if sent := server.preparations(t); len(sent) != 1 || sent[0]["validateOnly"] != true {
+		t.Fatalf("--dry-run sent %v", sent)
+	}
+	if got := execute(t, nil, "", args...); got.code == 0 || len(server.preparations(t)) != 2 {
+		t.Fatalf("without a yes: %+v", got)
+	}
+	got := execute(t, nil, "", append(args, "--yes")...)
+	sent := server.preparations(t)
+	if len(sent) != 4 || sent[3]["validateOnly"] != nil || sent[3]["lookId"] != lookRunID || sent[3]["accessProfileId"] != "prof-2" {
+		t.Fatalf("sent %v", sent)
+	}
+	if !strings.Contains(got.stderr, "--approve") || !strings.Contains(got.stderr, "machinarchy access remove sudo-admin") || got.code == 0 {
+		t.Errorf("held = %+v", got)
+	}
+}
+
+func TestHostsPrepareStopsWhenALookFails(t *testing.T) {
+	server := prepareServer(t, `"state":"Failed","result":{"errorClass":"allow_list_unreadable","explanation":{"summary":"It cannot be read.","next":"Correct it."}}`)
+	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "hosts", "prepare", "web-01", "--access", "sudo-admin", "--yes")
+	if got.code == 0 || !strings.Contains(got.stderr, "web-01   allow_list_unreadable: It cannot be read. Correct it.") || len(server.preparations(t)) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Whoever approves sees the same lines.
+func TestApprovingAPreparationShowsItsLines(t *testing.T) {
+	server := prepareServer(t, lookedAt)
+	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "run", prepareRunID, "--approve", "--dry-run")
+	for _, want := range []string{"keep   executor.probe", "add    config.apply file /etc/motd", "amounts to root", "drop   config.apply file /etc/old", "Hosts (1): web-01"} {
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("does not say %q:\n%s", want, got.stderr)
+		}
+	}
+}
+
+// What cannot work is refused before the server is asked for anything.
+func TestHostsPrepareRefuses(t *testing.T) {
 	server := configsServer(t)
 	config := writeConfig(t, server.URL, "tok")
-	for _, allow := range []string{"config.apply", "executor.probe,config.observe", "config.apply file /etc/myapp/"} {
-		got := execute(t, nil, "", "--config", config, "hosts", "prepare", "web-01", "--access", "sudo-admin", "--allow", allow)
-		if got.code != 2 || !strings.Contains(got.stderr, "for each item") || !strings.Contains(got.stderr, "machinarchy assignments allow-list") {
-			t.Errorf("--allow %q = %+v", allow, got)
+	for _, tc := range []struct {
+		says string
+		args []string
+	}{
+		{"for each item", []string{"web-01", "--access", "x", "--allow", "config.apply"}},
+		{"for each item", []string{"web-01", "--access", "x", "--allow", "executor.probe,config.observe"}},
+		{"--drop", []string{"web-01", "--access", "x", "--allow", ""}},
+		{"--access is required", []string{"web-01"}},
+		{"host names", []string{"--access", "x"}},
+		{"-l TAGS", []string{"web-01", "-l", "tier=web", "--access", "x"}},
+		{"--remove takes no lines", []string{"web-01", "--access", "x", "--remove", "--for", "web-motd"}},
+		{"--remove takes no lines", []string{"web-01", "--access", "x", "--remove", "--allow", "executor.probe"}},
+	} {
+		got := execute(t, nil, "", append([]string{"--config", config, "hosts", "prepare"}, tc.args...)...)
+		if got.code != 2 || !strings.Contains(got.stderr, tc.says) {
+			t.Errorf("%q = %+v", tc.args, got)
 		}
 	}
 	server.mu.Lock()

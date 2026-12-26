@@ -180,6 +180,12 @@ var errorExplanations = map[ErrorClass]Explanation{
 	ErrorClassPrepareFailed: {Summary: "Preparing the host stopped halfway.", Ran: RanUnknown,
 		Why: "A step as root failed. Some files may already be there.", Next: "Correct what the output names, then prepare the host again.", Command: showOutput},
 
+	ErrorClassAllowListChanged: {Summary: "The host's allow list changed after it was shown.", Ran: RanNo,
+		Why: "Somebody edited /etc/machinarchy/executor/allow, or another run prepared the host. Nothing was written.", Next: "Start hosts prepare again: it reads the list anew.", Command: showOutput},
+	ErrorClassAllowListUnreadable: {Summary: "The host's allow list cannot be read.", Ran: RanNo,
+		Why:  "The sign-in user may not read /etc/machinarchy/executor/allow, or it is not a plain text file of at most 48 KiB that belongs to root and that nobody else can write.",
+		Next: "Correct the file as root on the host, for example with chmod 0644, then try again.", Command: showHost},
+
 	// Requests the executor on an SSH Host refused.
 	"executor_no_reply": {Summary: "The host ended the connection without an answer.", Ran: RanUnknown,
 		Why: "The connection or the helper program broke off.", Next: "Test the connection, then look at the host before you run it again.", Command: checkHost},
@@ -192,7 +198,7 @@ var errorExplanations = map[ErrorClass]Explanation{
 	"privileged_executor_denied": {Summary: "The host's root service does not accept this user.", Ran: RanNo,
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, sign it in again, then run it again.", Command: retryFailed},
 	"task_not_allowed_on_host": {Summary: "The host does not allow this task.", Ran: RanNo,
-		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Add the task to that list on the host, then run it again. For a configuration, assignments allow-list prints the lines.", Command: retryFailed},
+		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Ask an owner to add it with hosts prepare (--for ASSIGNMENT, or --allow TASK), or add it to that list on the host. Then run it again.", Command: retryFailed},
 	"privileged_reply_lost": {Summary: "The host's root service did not answer.", Ran: RanUnknown,
 		Why: "The task was handed over, and no result came back.", Next: lookFirst, Command: showOutput},
 	"unavailable": {Summary: "The host's root service could not start the task.", Ran: RanNo,

@@ -452,7 +452,7 @@ func (s WorkflowStep) validateTask(at string) error {
 	if err != nil {
 		return invalidWorkflow("%s names an unknown or reserved task", at)
 	}
-	if s.Kind == StepCapability && (definition.Command || definition.Internal || definition.Elevation) {
+	if s.Kind == StepCapability && (definition.Command || definition.Internal || definition.OwnerOnly) {
 		return invalidWorkflow("%s: this task cannot be a %s step", at, StepCapability)
 	}
 	normalized, err := task.Normalized()

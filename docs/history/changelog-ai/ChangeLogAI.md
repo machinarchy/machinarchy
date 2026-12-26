@@ -2,6 +2,18 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)
+
+A configuration can now reach a fresh SSH host without anybody editing a file on it, when the workspace has two owners.
+
+- **Added:** `hosts prepare --for ASSIGNMENT`, `--drop`, `--drop-unused` and `--dry-run`. It first looks at each host's allow list (new read-only task `executor.look`, owner only) and shows every line that stays, is added or is taken out; `run ID --approve` and the web UI show the same.
+- **Added (API):** `POST /api/v1/managed/host-preparations`, for an owner's login session. New error classes `allow_list_changed` and `allow_list_unreadable`, and an audit event `executor.prepared` with the outcome.
+- **Changed (breaking for scripts):** `--allow` adds a line and no longer replaces the list. `exec.run`, `executor.upgrade`, folders and an empty `--allow` are refused. `executor.prepare` cannot be submitted as a task any more; an older CLI is told to update.
+- **Changed:** the host writes the list last, and only when it is still the one that was shown. `--remove` keeps the file when it has lines written by hand.
+- **Fixed while testing:** the script on the host reads the upload to its end before it answers. Before, a host that refused could be shown as `outcome_unknown` instead of `allow_list_changed`.
+- **Not built yet:** the only owner's confirmation with a fresh code (needs phase 104), the last list seen per host, and the hint after an import (needs phase 157).
+- **Checks:** passed: the container test on systemd hosts (SSH, agent, prepared; agent v0.13.4) on SQLite and PostgreSQL, from an assignment to a compliant host with two owners; the store, `service` and `bootstrap` on PostgreSQL; 502 web tests; lint, `api-compat`, govulncheck, docs tests. The race detector found no race, but no full run of it was clean: on a busy machine `bootstrap` tests, and once `store`, ran into time limits; each passed in another run. gosec reports 3 findings in files this change does not touch. Not run: a real server, and the security review by another session, which must come before the merge.
+
 ## 2026-12-26 — Decided: prepare hosts for a configuration from Machinarchy (ADR-133, 151.1, 151.2)
 
 A configuration does not reach a fresh server today without editing a file there as root, and an owner alone cannot use `hosts prepare` at all.

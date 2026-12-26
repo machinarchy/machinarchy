@@ -21,8 +21,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
+
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
+	"github.com/machinarchy/machinarchy/internal/service"
 )
 
 // rootExecutorHost is one systemd container with sshd and the agent's files.
@@ -451,23 +454,32 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	}
 	second := &api{base: client.base, token: session.Token}
 
-	prepare := func(input map[string]any, state, class string) {
+	// change runs between the look and the approval.
+	change := func() {}
+	prepare := func(request map[string]any, state, class string) {
 		t.Helper()
-		var op operationView
-		if status := client.do(t, http.MethodPost, "/api/v1/managed/operations", map[string]any{"hostIds": []string{id},
-			"task": map[string]any{"name": "executor.prepare", "input": input}}, &op); status != http.StatusAccepted || op.Status.State != "PendingApproval" {
-			t.Fatalf("submit executor.prepare: %d %+v", status, op)
+		look := runCapability(t, client, "executor.look", id)
+		if gotState, output, gotClass := look.target(id); gotState != "Succeeded" {
+			t.Fatalf("look: %s %s %q", gotState, gotClass, output)
 		}
-		path := "/api/v1/managed/operations/" + op.ID + "/approve"
+		request["lookId"] = look.ID
+		var made struct {
+			Operation operationView `json:"operation"`
+		}
+		if status := client.do(t, http.MethodPost, "/api/v1/managed/host-preparations", request, &made); status != http.StatusCreated || made.Operation.Status.State != "PendingApproval" {
+			t.Fatalf("prepare %v: %d %+v", request, status, made)
+		}
+		change()
+		path := "/api/v1/managed/operations/" + made.Operation.ID + "/approve"
 		if status := client.do(t, http.MethodPost, path, nil, nil); status != http.StatusForbidden {
 			t.Fatalf("self-approval: %d", status)
 		}
 		if status := second.do(t, http.MethodPost, path, nil, nil); status != http.StatusOK {
 			t.Fatalf("approval: %d", status)
 		}
-		got := waitOperation(t, client, op.ID)
+		got := waitOperation(t, client, made.Operation.ID)
 		if gotState, output, gotClass := got.target(id); gotState != state || gotClass != class {
-			t.Fatalf("executor.prepare %v: %s %s %q, want %s %s", input, gotState, gotClass, output, state, class)
+			t.Fatalf("executor.prepare %v: %s %s %q, want %s %s", request, gotState, gotClass, output, state, class)
 		}
 	}
 	probe := func(state, class string) {
@@ -480,19 +492,71 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	untouched := "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! getent group machinarchy-exec"
 
 	// A login without sudo changes nothing.
-	prepare(map[string]any{"profile": noSudo, "allow": []string{"executor.probe"}}, "Failed", "sudo_unavailable")
+	prepare(map[string]any{"accessProfileId": noSudo, "allow": []string{"executor.probe"}}, "Failed", "sudo_unavailable")
 	host.sh(t, untouched)
 
-	prepare(map[string]any{"profile": sudo, "allow": []string{"executor.probe"}}, "Succeeded", "")
+	prepare(map[string]any{"accessProfileId": sudo, "allow": []string{"executor.probe"}}, "Succeeded", "")
 	probe("Succeeded", "")
 	host.sh(t, "test \"$(stat -c '%U %a' /usr/local/libexec/machinarchy/executor)\" = 'root 755'")
 	host.sh(t, "id -nG app | grep -qw machinarchy-exec && ! id -nG app | grep -qw sudo && systemctl is-enabled machinarchy-executor.socket")
 
-	// Running again replaces the allow list.
-	prepare(map[string]any{"profile": sudo, "allow": []string{}}, "Succeeded", "")
+	// What somebody writes by hand stays, byte for byte.
+	const allow = "/etc/machinarchy/executor/allow"
+	host.sh(t, "printf '# mine\\n system.facts \\n\\n' >/tmp/mine; cat /tmp/mine "+allow+" >/tmp/both; cat /tmp/both >"+allow)
+	mine := func() {
+		t.Helper()
+		host.sh(t, "head -c $(wc -c </tmp/mine) "+allow+" | cmp - /tmp/mine")
+	}
+
+	// From an assignment to a compliant host without editing a file on it.
+	var configuration, assignment struct{ ID string }
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/configurations", map[string]any{"name": "e2e-prepared", "document": "apiVersion: " + configv1.APIVersion + `
+items:
+  - {id: file, type: file, spec: {path: /etc/prepared.conf, content: prepared}}
+`}, &configuration); status != http.StatusCreated {
+		t.Fatalf("create configuration: %d", status)
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/config-assignments", map[string]any{"name": "e2e-prepared", "configurationId": configuration.ID,
+		"revision": 1, "targets": map[string]any{"include": []string{id}}, "maxTargets": 1}, &assignment); status != http.StatusCreated {
+		t.Fatalf("create assignment: %d", status)
+	}
+	prepare(map[string]any{"accessProfileId": sudo, "assignments": []string{"e2e-prepared"}}, "Succeeded", "")
+	mine()
+	plan := planOf(t, client, assignment.ID)
+	var applied service.ConfigApplyView
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", map[string]any{"hash": plan.Hash}, &applied); status != http.StatusCreated {
+		t.Fatalf("apply: %d", status)
+	}
+	waitFor(t, time.Minute, "the apply", func() bool {
+		return client.do(t, http.MethodGet, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", nil, &applied) == http.StatusOK && applied.State != service.ConfigApplyPending
+	})
+	if again := planOf(t, client, assignment.ID); len(again.Hosts) != 1 || len(again.Hosts[0].Items) != 1 || again.Hosts[0].Items[0].Status != configv1.StatusCompliant {
+		t.Fatalf("after the apply: %+v", again)
+	}
+	host.sh(t, "grep -qx prepared /etc/prepared.conf")
+	if status := client.do(t, http.MethodDelete, "/api/v1/managed/config-assignments/"+assignment.ID+"?resourceVersion=1", nil, nil); status >= 300 {
+		t.Fatalf("delete assignment: %d", status)
+	}
+
+	// A list that somebody changed after the look is not touched.
+	change = func() { host.sh(t, "echo '# later' >>"+allow+"; sha256sum "+allow+" >/tmp/later") }
+	prepare(map[string]any{"accessProfileId": sudo, "dropUnused": true}, "Failed", "allow_list_changed")
+	host.sh(t, "sha256sum -c /tmp/later")
+	change = func() {}
+
+	// Nothing needs the lines of the assignment now; then the probe goes too.
+	prepare(map[string]any{"accessProfileId": sudo, "dropUnused": true}, "Succeeded", "")
+	host.sh(t, "! grep -q prepared.conf "+allow)
+	probe("Succeeded", "")
+	prepare(map[string]any{"accessProfileId": sudo, "drop": []string{"executor.probe"}}, "Succeeded", "")
+	mine()
 	probe("Failed", "task_not_allowed_on_host")
 
-	prepare(map[string]any{"profile": sudo, "remove": true}, "Succeeded", "")
+	// The service goes; the file stays while it has lines by hand.
+	prepare(map[string]any{"accessProfileId": sudo, "remove": true}, "Succeeded", "")
+	mine()
+	host.sh(t, "test ! -e /usr/local/libexec/machinarchy && ! grep -q 'machinarchy: begin' "+allow+" && rm "+allow)
+	prepare(map[string]any{"accessProfileId": sudo, "remove": true}, "Succeeded", "")
 	probe("Failed", "privileged_executor_missing")
 	host.sh(t, "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! id -nG app | grep -qw machinarchy-exec")
 }

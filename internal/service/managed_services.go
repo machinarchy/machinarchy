@@ -26,6 +26,7 @@ type ManagedResourceService struct {
 	*HostService
 	*AccessProfileService
 	*HostGroupService
+	*HostPrepareService
 	*OperationService
 	*ScheduleService
 	*ConfigurationService
@@ -356,6 +357,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
+		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},
 		OperationService:         &OperationService{operations: deps.Operations},
 		ScheduleService:          &ScheduleService{identities: deps.Identities, schedules: deps.Operations},
 		ConfigurationService:     &ConfigurationService{configurations: deps.Hosts, secretReader: deps.Secrets},
@@ -384,6 +386,10 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
 	s.HostGroupService.targets = s.targetResolver
+	s.HostPrepareService.rules = s.runRules
+	s.HostPrepareService.targets = s.targetResolver
+	s.HostPrepareService.builder = s.operationBuilder
+	s.HostPrepareService.reader = s.configReader
 	s.OperationService.targets = s.targetResolver
 	s.OperationService.builder = s.operationBuilder
 	s.OperationService.applyService = s.ConfigApplyService

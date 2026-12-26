@@ -31,8 +31,8 @@ func newAssignmentAllowListCommand(f *cli.Factory) *cobra.Command {
 		Use:   "allow-list NAME",
 		Short: "Print what the hosts of an assignment must allow",
 		Long: "A host changes nothing that its own list, " + allowListFile + ", does not name. This prints the lines the\n" +
-			"assignment needs there: one for each item it may check (config.observe) and change (config.apply). Add them as root on\n" +
-			"each host; the server cannot. Without the config.apply lines a host can be checked but not changed.\n" +
+			"assignment needs there: one for each item it may check (config.observe) and change (config.apply). hosts prepare\n" +
+			"--for NAME adds them to SSH hosts; on a host with the agent add them as root by hand. Without the config.apply lines a host can be checked but not changed.\n" +
 			"Run it again after the assignment moves to another revision. Nothing is sent to a host.",
 		Example: "  machinarchy assignments allow-list web-motd\n  machinarchy assignments allow-list web-motd -o json",
 		Args:    cobra.ExactArgs(1),
@@ -93,7 +93,8 @@ func writeAllowListNotes(out io.Writer, list *api.ConfigAllowList) {
 		shared.WriteLine(out, fmt.Sprintf("A host may have to take other groups away from %s. Each of those groups needs one more line: config.apply group NAME.",
 			shared.Summarize(list.UsersWithUnknownGroups, maxAllowListHosts)))
 	}
-	shared.WriteLine(out, "Add these lines as root to "+allowListFile+" on each host:")
+	shared.WriteLine(out, "An owner adds them to SSH hosts with: machinarchy hosts prepare --for "+sanitize.Line(list.Name)+" --access ENTRY")
+	shared.WriteLine(out, "Or add these lines as root to "+allowListFile+" on each host:")
 	shared.WriteLine(out, "")
 }
 
@@ -105,6 +106,7 @@ func itemNotAllowed(err *api.ConfigItemError) bool {
 // A host refuses some items whatever its list says, so it promises no more.
 func writeAllowListHint(out io.Writer, refused bool, assignment string) {
 	if refused {
-		shared.WriteLine(out, "Some hosts do not allow all of this. The lines their list needs: machinarchy assignments allow-list "+sanitize.Line(assignment))
+		shared.WriteLine(out, "Some hosts do not allow all of this. An owner adds the lines their list needs with: machinarchy hosts prepare --for "+sanitize.Line(assignment)+" --access ENTRY")
+		shared.WriteLine(out, "To add them by hand instead: machinarchy assignments allow-list "+sanitize.Line(assignment))
 	}
 }

@@ -1,6 +1,6 @@
 # ADR-133: `hosts prepare` adds the exact lines an assignment needs, shows each host's list before and after, and an owner alone may confirm it with a fresh code
 
-**Status:** Accepted 2026-12-26 (owner), as proposed that day. Nothing is built yet.
+**Status:** Accepted 2026-12-26 (owner), as proposed that day. Built in part: see "Implementation notes".
 **Date:** 2026-12-26
 **Decides:** phase M6 of the [product vision](../product/product-vision.md); how a server with one owner prepares hosts, which ADR-123 §6 left open
 **Amends:** ADR-075 (§4.4: prepare adds to the allow list instead of replacing it), ADR-078 (§2: scope lines may also come from an approved prepare), ADR-123 (§5 and §6: the only owner may confirm a prepare)
@@ -157,6 +157,18 @@ Preparing again completes a half-finished host. There is no automatic way back.
 6. A break at every step of the root script leaves the old list or the finished one, never a part.
 
 A security review by somebody who did not write the code comes before the merge.
+
+## Implementation notes
+
+2026-12-26 (151.3, first part). Built: the look, the marked block, `--for`, `--allow`, `--drop`, `--drop-unused`, `--remove`, `--dry-run`, the lists in the CLI, the web UI and the API, both audit events, and the approval by a second owner. **Not built:** the confirmation by the only owner (it needs phase 104), so also its limits of 10 hosts, the typed name and the mail; the last list seen for each host (§8); the command after an import (it needs phase 157).
+
+Different from the text above:
+
+- A list may be at most 48 KiB, not 64: a look has to fit into the result of a run.
+- `POST /api/v1/managed/host-preparations` makes the run from a look. `executor.prepare` can no longer be submitted as a task.
+- The text of a host that is not prepared yet does not name the version and the key; the audit event does.
+- With `--for` a named host that no assignment matches refuses the whole request.
+- `executor.probe` and `system.facts` are the only bare task names that can be added.
 
 ## Consequences
 
