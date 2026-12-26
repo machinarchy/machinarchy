@@ -95,6 +95,12 @@ type RowsQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
+// Reader is the transaction that ctx is part of (InTx), or else the database.
+// A read that a larger write may need, such as an import, goes through it: a
+// read over the database would wait forever on SQLite, which has one connection,
+// and would not see what the write has done so far.
+func (c *Core) Reader(ctx context.Context) txn.Queryer { return txn.Reader(ctx, c.DB) }
+
 // InTx runs write in one transaction, again after a deadlock (txn.Run). Rows
 // are locked in one order: what owns the work (a schedule, an assignment, a
 // rollout, an enrollment token), Hosts by ID, Access Profiles by ID, the lease

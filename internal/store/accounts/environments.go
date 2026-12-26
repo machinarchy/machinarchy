@@ -10,9 +10,16 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // ---- environments ----------------------------------------------------------
+
+// auditLast records an event after everything else that txn.Run writes, also
+// when the change of an environment is one part of an import.
+func (s *Store) auditLast(ctx context.Context, tx *sql.Tx, event domain.AuditEvent) error {
+	return txn.AuditLast(s.appendAudit)(ctx, tx, event)
+}
 
 // CreateEnvironment inserts an environment; names are unique per workspace
 // ignoring case.
@@ -21,29 +28,23 @@ func (s *Store) CreateEnvironment(ctx context.Context, environment *domain.Envir
 		return fmt.Errorf("%w: environment and workspace are required", domain.ErrInvalidInput)
 	}
 	now := time.Now().UTC()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin create environment transaction: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "create environment")
-	id, err := insertID(ctx, tx, s.bind(`INSERT INTO environments (workspace_id, name, description, protected, created_at) VALUES (?, ?, ?, ?, ?)`),
-		environment.WorkspaceID, environment.Name, environment.Description, environment.Protected, sqldialect.Time(now))
-	if err != nil {
-		if sqldialect.IsUniqueViolation(err) {
-			return fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
+	return txn.Run(ctx, s.db, s.logger, "create environment", func(ctx context.Context, tx *sql.Tx) error {
+		id, err := insertID(ctx, tx, s.bind(`INSERT INTO environments (workspace_id, name, description, protected, created_at) VALUES (?, ?, ?, ?, ?)`),
+			environment.WorkspaceID, environment.Name, environment.Description, environment.Protected, sqldialect.Time(now))
+		if err != nil {
+			if sqldialect.IsUniqueViolation(err) {
+				return fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
+			}
+			return fmt.Errorf("insert environment: %w", err)
 		}
-		return fmt.Errorf("insert environment: %w", err)
-	}
-	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentCreated,
-		TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(id),
-		Details: map[string]string{"name": environment.Name, "protected": fmt.Sprint(environment.Protected)}}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit create environment transaction: %w", err)
-	}
-	environment.ID, environment.CreatedAt = id, now
-	return nil
+		if err := s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentCreated,
+			TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(id),
+			Details: map[string]string{"name": environment.Name, "protected": fmt.Sprint(environment.Protected)}}); err != nil {
+			return err
+		}
+		environment.ID, environment.CreatedAt = id, now
+		return nil
+	})
 }
 
 func scanEnvironment(row interface{ Scan(...any) error }) (*domain.Environment, error) {
@@ -64,7 +65,7 @@ func (s *Store) GetEnvironmentByID(ctx context.Context, workspaceID domain.Works
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	environment, err := scanEnvironment(s.db.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
+	environment, err := scanEnvironment(txn.Reader(ctx, s.db).QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
 		FROM environments WHERE id = ? AND workspace_id = ?`), id, workspaceID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrEnvironmentNotFound
@@ -80,7 +81,7 @@ func (s *Store) ListEnvironments(ctx context.Context, workspaceID domain.Workspa
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
+	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
 		FROM environments WHERE workspace_id = ? ORDER BY id`), workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
@@ -108,11 +109,12 @@ func (s *Store) UpdateEnvironment(ctx context.Context, change domain.Environment
 	if change.WorkspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin update environment transaction: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "update environment")
+	return txn.Value(ctx, s.db, s.logger, "update environment", func(ctx context.Context, tx *sql.Tx) (*domain.Environment, error) {
+		return s.updateEnvironment(ctx, tx, change)
+	})
+}
+
+func (s *Store) updateEnvironment(ctx context.Context, tx *sql.Tx, change domain.EnvironmentChange) (*domain.Environment, error) {
 	query := `SELECT id, workspace_id, name, description, protected, created_at FROM environments WHERE id = ? AND workspace_id = ?`
 	if s.dialect == sqldialect.PostgreSQL { // SQLite has one writer at a time
 		query += ` FOR UPDATE`
@@ -146,14 +148,11 @@ func (s *Store) UpdateEnvironment(ctx context.Context, change domain.Environment
 		return nil, err
 	}
 	if wasProtected != environment.Protected {
-		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentProtection,
+		if err := s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentProtection,
 			TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(environment.ID),
 			Details: map[string]string{"name": environment.Name, "protected": fmt.Sprint(environment.Protected)}}); err != nil {
 			return nil, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit update environment transaction: %w", err)
 	}
 	return environment, nil
 }
@@ -167,11 +166,12 @@ func (s *Store) DeleteEnvironment(ctx context.Context, workspaceID domain.Worksp
 	if workspaceID <= 0 {
 		return fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin delete environment transaction: %w", err)
-	}
-	defer sqldialect.Rollback(tx, s.logger, "delete environment")
+	return txn.Run(ctx, s.db, s.logger, "delete environment", func(ctx context.Context, tx *sql.Tx) error {
+		return s.deleteEnvironment(ctx, tx, workspaceID, id)
+	})
+}
+
+func (s *Store) deleteEnvironment(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id int) error {
 	var name string
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT name FROM environments WHERE id = ? AND workspace_id = ?`),
 		id, workspaceID).Scan(&name); errors.Is(err, sql.ErrNoRows) {
@@ -208,13 +208,7 @@ func (s *Store) DeleteEnvironment(ctx context.Context, workspaceID domain.Worksp
 	if err := sqldialect.RowsAffected(result, domain.ErrEnvironmentNotFound); err != nil {
 		return err
 	}
-	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditEnvironmentDeleted,
+	return s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditEnvironmentDeleted,
 		TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(id),
-		Details: map[string]string{"name": name, "member_roles_removed": fmt.Sprint(roles), "token_scopes_removed": fmt.Sprint(scopes)}}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit delete environment transaction: %w", err)
-	}
-	return nil
+		Details: map[string]string{"name": name, "member_roles_removed": fmt.Sprint(roles), "token_scopes_removed": fmt.Sprint(scopes)}})
 }

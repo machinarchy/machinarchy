@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-26 — Several kinds of things can be saved in one step, or nothing (157.3; ADR-128)
+
+An import saves an environment, hosts, templates, configurations and assignments together. Each of them had a transaction of its own, so a failure in the middle would have left half of the file behind.
+
+- **Changed (store):** `txn.Run` inside another `txn.Run` on the same database is part of it. Everything commits together, or nothing does, and the audit events of all of them come last in the one transaction. An error inside must be returned by the outer one.
+- **Changed (store):** creating, changing and deleting an environment goes through `txn` as well, and the reads that an import needs between its writes see what it wrote (`txn.Reader`, `Core.Reader`). On SQLite, with its one connection, such a read used to wait forever.
+- **Not changed:** what one save by itself does, the API, the schema.
+- **Affects:** `internal/store/txn/`, `internal/store/accounts/environments.go`, reads in `internal/store/resources/`, `internal/store/import_one_step_contract_test.go`.
+- **Checks:** the contract test on SQLite and PostgreSQL 16. With the next three entries: the race suite, golangci-lint, and `make test-ha` on all three delivery engines (its load profile failed once while other suites ran, and passed when it was run again alone).
+
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
 - **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.

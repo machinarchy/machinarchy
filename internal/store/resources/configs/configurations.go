@@ -176,7 +176,7 @@ func (s *Store) ListConfigurations(ctx context.Context, workspaceID domain.Works
 
 func (s *Store) queryConfigurations(ctx context.Context, where string, args ...any) ([]resource.Configuration, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+configurationColumns+` FROM configurations WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+configurationColumns+` FROM configurations WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query configurations: %w", err)
 	}
@@ -229,7 +229,7 @@ func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID doma
 
 func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) ([]resource.ConfigurationRevision, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+revisionColumns+` FROM configuration_revisions WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+revisionColumns+` FROM configuration_revisions WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query configuration revisions: %w", err)
 	}
@@ -470,7 +470,7 @@ func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID domain.Work
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
 	}
-	found, err := s.queryAssignments(ctx, s.db, where, workspaceID, value)
+	found, err := s.queryAssignments(ctx, s.core.Reader(ctx), where, workspaceID, value)
 	if err != nil {
 		return nil, err
 	}
@@ -481,7 +481,7 @@ func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID domain.Work
 }
 
 func (s *Store) ListConfigAssignments(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
-	return s.queryAssignments(ctx, s.db, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
+	return s.queryAssignments(ctx, s.core.Reader(ctx), `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
 func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where string, args ...any) ([]resource.ConfigAssignment, error) {

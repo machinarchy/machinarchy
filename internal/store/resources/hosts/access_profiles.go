@@ -76,7 +76,7 @@ func (s *Store) GetAccessProfile(ctx context.Context, workspaceID domain.Workspa
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, resource.ErrAccessProfileNotFound
 	}
-	p, err := scanAccessProfile(s.db.QueryRowContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles WHERE workspace_id=? AND id=?`), workspaceID, string(id)))
+	p, err := scanAccessProfile(s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles WHERE workspace_id=? AND id=?`), workspaceID, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrAccessProfileNotFound
 	}
@@ -88,7 +88,7 @@ func (s *Store) ListAccessProfiles(ctx context.Context, workspaceID domain.Works
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles
 		WHERE workspace_id=? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`), workspaceID, string(after), resource.PageLimit(limit))
 	if err != nil {
 		return nil, fmt.Errorf("list Access Profiles: %w", err)
@@ -138,7 +138,7 @@ func scanAccessProfile(row rowScanner) (*resource.AccessProfile, error) {
 func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
 	var r resource.AccessProfileRevision
 	var doc, created string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT profile_id,workspace_id,revision,document,checksum,created_at,created_by FROM access_profile_revisions WHERE workspace_id=? AND profile_id=? AND revision=?`), workspaceID, string(id), revision).Scan(&r.ProfileID, &r.WorkspaceID, &r.Revision, &doc, &r.Checksum, &created, &r.CreatedBy)
+	err := s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT profile_id,workspace_id,revision,document,checksum,created_at,created_by FROM access_profile_revisions WHERE workspace_id=? AND profile_id=? AND revision=?`), workspaceID, string(id), revision).Scan(&r.ProfileID, &r.WorkspaceID, &r.Revision, &doc, &r.Checksum, &created, &r.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrAccessProfileNotFound
 	}
