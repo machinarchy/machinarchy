@@ -169,10 +169,3 @@ func changedLines(before, after []string) (changes []string, cut bool) {
 	}
 	return changes, cut
 }
-
-func countItems(n int) string {
-	if n == 1 {
-		return "1 item"
-	}
-	return fmt.Sprintf("%d items", n)
-}

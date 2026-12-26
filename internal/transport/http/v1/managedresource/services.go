@@ -43,6 +43,10 @@ type accessProfileService interface {
 
 type importService interface {
 	Import(ctx context.Context, principal domain.Principal, request service.ImportRequest) (*service.ImportResult, error)
+	GetImport(ctx context.Context, principal domain.Principal, ref string) (*service.ImportDetail, error)
+	GetImportNumber(ctx context.Context, principal domain.Principal, ref string, number uint64) (*service.ImportNumberDetail, error)
+	ListImportNumbers(ctx context.Context, principal domain.Principal, ref string, before uint64, limit int) (*resource.Page[resource.ImportNumber], error)
+	ListImports(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Import], error)
 }
 
 type hostGroupService interface {

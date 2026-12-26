@@ -75,7 +75,9 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	// Undo everything after the baseline, as a database of release 0.8.0 is.
-	for _, statement := range []string{`DROP TABLE member_grants`, `DROP TABLE api_token_environments`, `ALTER TABLE api_tokens DROP COLUMN environment_scoped`, `DROP TABLE member_environment_roles`, `DROP TABLE config_policy_decisions`, `DROP TABLE host_relationships`, `DROP TABLE config_plan_policy_results`, `DROP TABLE config_policy_revisions`, `DROP TABLE config_policies`, `DROP TABLE config_apply_history`, `DROP TABLE config_plan_history`, `DROP TABLE configuration_revision_history`, `DROP TABLE workflow_run_plans`, `DROP TABLE workflow_run_claims`, `DROP TABLE workflow_run_results`, `DROP TABLE workflow_run_hosts`, `DROP TABLE workflow_runs`, `DROP TABLE run_template_revisions`, `DROP TABLE run_templates`, `DROP TABLE workflow_versions`, `DROP TABLE workflows`, `DROP TABLE config_rollout_hosts`, `DROP TABLE config_rollouts`, `DROP TABLE config_host_events`, `DROP TABLE config_local_runs`, `DROP TABLE config_catalogs`, `DROP TABLE config_enforcement_pauses`, `DROP TABLE config_standing_approvals`, `DROP TABLE config_enforcement_attempts`, `DROP TABLE config_enforcements`, `DROP TABLE config_reconciliations`, `DROP TABLE config_apply_operations`, `DROP TABLE config_plan_operations`, `DROP TABLE config_plans`, `DROP TABLE config_assignments`, `DROP TABLE configuration_revisions`, `DROP TABLE configurations`,
+	for _, statement := range []string{sqliteOnly(f, `DROP TRIGGER environments_leave_import`), sqliteOnly(f, `DROP TRIGGER managed_hosts_leave_import`),
+		sqliteOnly(f, `DROP TRIGGER run_templates_leave_import`), sqliteOnly(f, `DROP TRIGGER configurations_leave_import`), sqliteOnly(f, `DROP TRIGGER config_assignments_leave_import`),
+		postgresOnly(f, `DROP FUNCTION leave_import() CASCADE`), `DROP TABLE import_things`, `DROP TABLE import_numbers`, `DROP TABLE imports`, `DROP TABLE member_grants`, `DROP TABLE api_token_environments`, `ALTER TABLE api_tokens DROP COLUMN environment_scoped`, `DROP TABLE member_environment_roles`, `DROP TABLE config_policy_decisions`, `DROP TABLE host_relationships`, `DROP TABLE config_plan_policy_results`, `DROP TABLE config_policy_revisions`, `DROP TABLE config_policies`, `DROP TABLE config_apply_history`, `DROP TABLE config_plan_history`, `DROP TABLE configuration_revision_history`, `DROP TABLE workflow_run_plans`, `DROP TABLE workflow_run_claims`, `DROP TABLE workflow_run_results`, `DROP TABLE workflow_run_hosts`, `DROP TABLE workflow_runs`, `DROP TABLE run_template_revisions`, `DROP TABLE run_templates`, `DROP TABLE workflow_versions`, `DROP TABLE workflows`, `DROP TABLE config_rollout_hosts`, `DROP TABLE config_rollouts`, `DROP TABLE config_host_events`, `DROP TABLE config_local_runs`, `DROP TABLE config_catalogs`, `DROP TABLE config_enforcement_pauses`, `DROP TABLE config_standing_approvals`, `DROP TABLE config_enforcement_attempts`, `DROP TABLE config_enforcements`, `DROP TABLE config_reconciliations`, `DROP TABLE config_apply_operations`, `DROP TABLE config_plan_operations`, `DROP TABLE config_plans`, `DROP TABLE config_assignments`, `DROP TABLE configuration_revisions`, `DROP TABLE configurations`,
 		postgresOnly(f, `DROP FUNCTION configuration_revisions_immutable()`),
 		`DROP TABLE managed_host_root_executors`,
 		`DROP TABLE database_defaults`, `DROP INDEX idx_operations_finished`, `DROP INDEX idx_operations_owner`,
@@ -104,6 +106,14 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	if _, err := upgraded.Secrets.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
 		t.Fatalf("a secret after the upgrade belongs to the default workspace: %v", err)
 	}
+}
+
+// sqliteOnly returns statement on SQLite and a no-op elsewhere.
+func sqliteOnly(f *fixture, statement string) string {
+	if f.engine == store.EnginePostgres {
+		return `SELECT 1`
+	}
+	return statement
 }
 
 // postgresOnly returns statement on PostgreSQL and a no-op elsewhere.

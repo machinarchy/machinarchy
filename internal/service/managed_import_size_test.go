@@ -50,7 +50,7 @@ func TestImportOfTheLargestFile(t *testing.T) {
 		result := mustImport(t, f, f.owner, request)
 		took := time.Since(start)
 		t.Logf("a list of %d lines took %s", len(result.Lines), took)
-		if len(result.Lines) != importfile.MaxHosts+importfile.MaxOthers || len(result.Afterwards) != 100 || took > 20*time.Second {
+		if len(result.Lines) != importfile.MaxHosts+importfile.MaxOthers || len(result.Afterwards) != 100 || took > 20*time.Second && !raceEnabled {
 			t.Errorf("%d lines, %d effects, %s", len(result.Lines), len(result.Afterwards), took)
 		}
 	})

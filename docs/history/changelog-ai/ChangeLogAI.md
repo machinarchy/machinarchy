@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — An import is saved, all of it or nothing, and has a number (157.6; ADR-128 §4 and §6)
+
+- **Added (API):** `POST /api/v1/managed/imports` saves a file. It needs the hash of the list that was looked at: when anything changed since, nothing is saved and the answer (409) has the new list. `GET /api/v1/managed/imports`, `/{id}`, `/{id}/numbers` and `/{id}/numbers/{number}` show the imports, what belongs to them, and who saved which number.
+- **Added (schema):** migration `000059` with imports, their numbers and their things. A thing belongs to one import; a file with a thing of another import is refused. What is no longer in the file stays and is listed. Number 57 is left for roadmap phase 104, which has to be merged first.
+- **Security:** the files of the last 10 numbers are kept, encrypted, also under `kms rewrap`; only people who may run commands read them. Each event in the audit trail names the import and its number, and the import has an event of its own (`import.saved`).
+- **Affects:** `internal/service/managed_import*.go`, `internal/store/resources/operations/imports.go`, `internal/store/txn/txn.go`, `internal/transport/http/v1/managedresource/`, API description, `docs/operator/maintenance.md`, `docs/operator/threat-model.md`.
+- **Checks:** unit, service, store and authorization tests on SQLite; the import, sealing and store contract tests with the race detector; golangci-lint; a security review of the diff by its author. With the race detector the largest file took 13 seconds instead of 0.8 and once missed the limit of its test on a busy machine, so that limit counts only without the detector. The store and bootstrap tests on PostgreSQL 16 were still running at the time of the commit.
+
 ## 2026-12-27 — The server reads an import file and lists what it changes (157.5; ADR-128 §2, §4 and §9, ADR-132 §1)
 
 - **Added (API):** `POST /api/v1/managed/imports` with `validateOnly` takes a file with environments, hosts, templates, configurations and assignments, and the files that it names (`file:`, `contentFile:`). It answers with what is new, changed and the same, what acts by itself afterwards, and what is left to do. Nothing is saved: the list is made by doing the work in a transaction that is undone.

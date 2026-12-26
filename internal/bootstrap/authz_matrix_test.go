@@ -107,11 +107,13 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"POST /api/v1/managed/configurations/validate": writers, // as create
-	"POST /api/v1/managed/imports":                 writers, // each line is checked again as its own command
-	"DELETE /api/v1/managed/configurations/{id}":   writers,
-	"GET /api/v1/managed/compliance-packs":         readers,
-	"GET /api/v1/managed/compliance-report":        readers,
-	"GET /api/v1/managed/config-policies":          readers, "GET /api/v1/managed/config-policies/{id}": readers,
+	"GET /api/v1/managed/imports":                  readers, "GET /api/v1/managed/imports/{id}": readers,
+	"GET /api/v1/managed/imports/{id}/numbers": readers, "GET /api/v1/managed/imports/{id}/numbers/{number}": readers, // the file needs runs:execute
+	"POST /api/v1/managed/imports":               writers, // each line is checked again as its own command
+	"DELETE /api/v1/managed/configurations/{id}": writers,
+	"GET /api/v1/managed/compliance-packs":       readers,
+	"GET /api/v1/managed/compliance-report":      readers,
+	"GET /api/v1/managed/config-policies":        readers, "GET /api/v1/managed/config-policies/{id}": readers,
 	"GET /api/v1/managed/config-policies/{id}/revisions": readers, "GET /api/v1/managed/config-policies/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/config-policies": ownerHuman, "POST /api/v1/managed/config-policies/{id}/revisions": ownerHuman,
 	"DELETE /api/v1/managed/config-policies/{id}":           ownerHuman,
@@ -358,6 +360,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/config-rollouts/{id}":        string(missingOperation),
 		"/api/v1/managed/workflows/{id}":              string(missingOperation),
 		"/api/v1/managed/run-templates/{id}":          string(missingOperation),
+		"/api/v1/managed/imports/{id}":                string(missingOperation),
 		"/api/v1/managed/workflow-runs/{id}":          string(missingOperation),
 		"/api/v1/managed/host-relationships/{id}":     string(missingOperation),
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),

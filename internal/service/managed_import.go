@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type ImportService struct {
 	assignments  *ConfigAssignmentService
 	templates    resource.RunTemplateRepository
 	schedules    scheduleStore
+	imports      resource.ImportRepository
 	executors    resource.HostRootExecutorRepository
 	// hostKeyPolicy is that of access entries that choose none.
 	hostKeyPolicy resource.HostKeyPolicy
@@ -43,6 +45,8 @@ type ImportRequest struct {
 	ValidateOnly bool
 	// ConfirmEnvironment names the protected environments that may be changed.
 	ConfirmEnvironment []string
+	// ExpectHash is the hash of the list that was looked at. A save needs it.
+	ExpectHash string
 }
 
 // What a line of the list says about a thing.
@@ -50,20 +54,24 @@ const (
 	ImportNew     = "new"
 	ImportChanged = "changed"
 	ImportSame    = "same"
+	// ImportTaken is as the file says already, and becomes a part of the import.
+	ImportTaken = "taken"
+	// ImportLeft is not in the file any more. It stays, outside the import.
+	ImportLeft = "left"
 )
 
 // The kinds of things in an import.
 const (
-	ImportEnv        = "env"
-	ImportHost       = "host"
-	ImportTemplate   = "template"
-	ImportConfig     = "config"
-	ImportAssignment = "assignment"
+	ImportEnv        = resource.ImportKindEnv
+	ImportHost       = resource.ImportKindHost
+	ImportTemplate   = resource.ImportKindTemplate
+	ImportConfig     = resource.ImportKindConfig
+	ImportAssignment = resource.ImportKindAssignment
 )
 
 // ImportLine is one thing of the file.
 type ImportLine struct {
-	Action string `json:"action" enums:"new,changed,same"`
+	Action string `json:"action" enums:"new,changed,same,taken,left"`
 	Kind   string `json:"kind" enums:"env,host,template,config,assignment"`
 	Name   string `json:"name"`
 	// Env is the environment of a host or an assignment.
@@ -99,9 +107,14 @@ type ImportTodo struct {
 
 // ImportResult is the list of an import.
 type ImportResult struct {
-	Name         string       `json:"name"`
-	ValidateOnly bool         `json:"validateOnly"`
-	Lines        []ImportLine `json:"lines"`
+	Name         string `json:"name"`
+	ValidateOnly bool   `json:"validateOnly"`
+	// Number is the one that a save gets, or the latest one when there is
+	// nothing to save.
+	Number uint64 `json:"number"`
+	// Changes says that there is something to save: a line that is not "same".
+	Changes bool         `json:"changes"`
+	Lines   []ImportLine `json:"lines"`
 	// Afterwards acts by itself, LeftToDo does not.
 	Afterwards []ImportEffect `json:"afterwards,omitempty"`
 	LeftToDo   []ImportTodo   `json:"leftToDo,omitempty"`
@@ -127,10 +140,24 @@ func (e *ImportRefusedError) Error() string {
 // Unwrap marks the refusal as invalid input.
 func (e *ImportRefusedError) Unwrap() error { return domain.ErrInvalidInput }
 
+// ImportListChangedError refuses a save because something changed since the list
+// was made. Nothing was saved. List is how it is now.
+type ImportListChangedError struct{ List *ImportResult }
+
+func (e *ImportListChangedError) Error() string {
+	return "something changed since the list was made, so nothing was saved; look at the new list"
+}
+
+// Unwrap marks the refusal as a conflict.
+func (e *ImportListChangedError) Unwrap() error { return resource.ErrConflict }
+
 // errOnlyLooked undoes the transaction of a list.
 var errOnlyLooked = errors.New("only the list was asked for")
 
-var errNoImports = errors.New("this server cannot import files")
+var (
+	errNoImports        = errors.New("this server cannot import files")
+	errImportNeedsAList = fmt.Errorf("%w: ask for the list first (validateOnly), and send its hash as expectHash", domain.ErrInvalidInput)
+)
 
 // Import makes the list of a file and, unless ValidateOnly, saves it.
 func (s *ImportService) Import(ctx context.Context, principal domain.Principal, request ImportRequest) (*ImportResult, error) {
@@ -140,6 +167,29 @@ func (s *ImportService) Import(ctx context.Context, principal domain.Principal, 
 	if s.inOneStep == nil || s.environments == nil || s.reader.configurations == nil {
 		return nil, errNoImports
 	}
+	if !request.ValidateOnly && request.ExpectHash == "" {
+		return nil, errImportNeedsAList
+	}
+	result, err := s.run(ctx, principal, request)
+	if request.ValidateOnly || !changedMeanwhile(err) {
+		return result, err
+	}
+	// Somebody was faster. The new list says what there is now.
+	request.ValidateOnly = true
+	if result, err = s.run(ctx, principal, request); err != nil {
+		return nil, err
+	}
+	result.ValidateOnly = false
+	return nil, &ImportListChangedError{List: result}
+}
+
+// changedMeanwhile reports whether a save met the work of somebody else.
+func changedMeanwhile(err error) bool {
+	return slices.ContainsFunc([]error{resource.ErrConflict, resource.ErrAlreadyExists, resource.ErrHostNotFound, domain.ErrEnvironmentAlreadyExists},
+		func(known error) bool { return errors.Is(err, known) })
+}
+
+func (s *ImportService) run(ctx context.Context, principal domain.Principal, request ImportRequest) (*ImportResult, error) {
 	file, mistakes := importfile.Parse(request.File, request.Files)
 	problems, err := s.secretProblems(ctx, principal, file)
 	if err != nil {
@@ -150,7 +200,7 @@ func (s *ImportService) Import(ctx context.Context, principal domain.Principal, 
 	// that the names of the server are looked at too.
 	err = s.inOneStep(ctx, "import", func(ctx context.Context) error {
 		run := &importRun{ImportService: s, ctx: ctx, principal: principal, file: file, now: time.Now().UTC(), secretProblems: problems,
-			mistakes: slices.Clone(mistakes), result: &ImportResult{Name: file.Name, ValidateOnly: request.ValidateOnly, Lines: []ImportLine{}, Notes: file.Notes}}
+			mistakes: slices.Clone(mistakes), request: request, result: &ImportResult{Name: file.Name, ValidateOnly: request.ValidateOnly, Lines: []ImportLine{}, Notes: file.Notes}}
 		if err := run.all(); err != nil {
 			return err
 		}
@@ -158,11 +208,19 @@ func (s *ImportService) Import(ctx context.Context, principal domain.Principal, 
 			return &ImportRefusedError{Mistakes: importfile.Sorted(run.mistakes)}
 		}
 		result = run.result
-		if request.ValidateOnly {
-			return errOnlyLooked
+		if !request.ValidateOnly {
+			if result.Hash != request.ExpectHash {
+				return resource.ErrConflict
+			}
+			if missing := without(result.ConfirmEnvironment, request.ConfirmEnvironment); len(missing) > 0 {
+				return &domain.ProtectedEnvironmentError{Names: missing}
+			}
 		}
-		if missing := without(result.ConfirmEnvironment, request.ConfirmEnvironment); len(missing) > 0 {
-			return &domain.ProtectedEnvironmentError{Names: missing}
+		if err := run.remember(); err != nil {
+			return err
+		}
+		if request.ValidateOnly || !result.Changes {
+			return errOnlyLooked
 		}
 		return nil
 	})
@@ -192,8 +250,12 @@ type importRun struct {
 	// secretProblems says why a configuration cannot name its secrets. The
 	// secrets are not part of the transaction, so this was looked at before it.
 	secretProblems map[string]error
-	hosts          []importedHost // of this file
-	rules          []importedRule // of the assignments of this file
+	request        ImportRequest
+	imported       *resource.Import                  // the import of this name
+	held           map[thingKey]resource.ImportThing // what belonged to it before
+	things         []resource.ImportThing            // what belongs to it from now on
+	hosts          []importedHost                    // of this file
+	rules          []importedRule                    // of the assignments of this file
 }
 
 type importedConfig struct {
@@ -211,35 +273,53 @@ type importedRule struct {
 	rule    domain.TargetRule
 	mode    string
 	changed bool
+	// waiting says that no host matches yet, so there is nothing to plan.
+	waiting bool
 }
 
 func (r *importRun) wrong(at importfile.Place, field, format string, args ...any) {
 	r.mistakes = append(r.mistakes, at.Mistake(field, format, args...))
 }
 
+// refuse is wrong with the words of err. It returns nil: the next line of the
+// file is read as well.
+func (r *importRun) refuse(at importfile.Place, field string, err error) error {
+	r.wrong(at, field, "%s", importfile.Plain(err))
+	return nil
+}
+
+func ownsAccess(principal domain.Principal) bool { return authorizeProfileOwner(principal) == nil }
+
+func maySetSecrets(principal domain.Principal) bool {
+	return authorizeSecretConfiguration(principal) == nil
+}
+
 func (r *importRun) line(line ImportLine) { r.result.Lines = append(r.result.Lines, line) }
 
 func (r *importRun) all() error {
-	list, err := r.environments.ListEnvironments(r.ctx, r.principal.WorkspaceID)
-	if err != nil {
+	if err := r.start(); err != nil {
 		return err
 	}
-	r.envs, r.configs = map[string]*domain.Environment{}, map[string]*importedConfig{}
-	for _, environment := range list {
-		if r.principal.SeesEnvironment(environment.ID) {
-			r.envs[strings.ToLower(environment.Name)] = environment
-		}
+	var err error
+	if r.envs, err = r.environmentsByName(r.ctx, r.principal); err != nil {
+		return err
 	}
+	r.configs = map[string]*importedConfig{}
 	if r.profiles, err = r.accessProfiles(); err != nil {
 		return err
 	}
-	for _, step := range []func() error{r.saveEnvs, r.saveHosts, r.saveTemplates, r.saveConfigs, r.saveAssignments, r.afterwards, r.leftToDo} {
+	for _, step := range []func() error{r.mayChangeImport, r.saveEnvs, r.saveHosts, r.saveTemplates, r.saveConfigs, r.saveAssignments, r.leave, r.afterwards, r.leftToDo} {
 		if err := step(); err != nil {
 			return err
 		}
 	}
 	slices.Sort(r.result.ConfirmEnvironment)
-	r.result.Hash = r.result.digest()
+	r.result.Changes = slices.ContainsFunc(r.result.Lines, func(line ImportLine) bool { return line.Action != ImportSame })
+	r.result.Number = r.imported.Latest.Number
+	if r.result.Changes {
+		r.result.Number++
+	}
+	r.result.Hash = r.digest()
 	return nil
 }
 
@@ -338,12 +418,20 @@ func (r *importRun) saveEnv(env importfile.Env) error {
 			line.What = append(line.What, "protected")
 		}
 		r.envs[strings.ToLower(env.Name)] = created
+		r.join(ImportEnv, strconv.Itoa(created.ID), nil)
 		r.line(line)
 		return nil
 	}
 	change := domain.EnvironmentChange{ID: current.ID, WorkspaceID: current.WorkspaceID, Name: current.Name, Description: current.Description,
 		MayUnprotect: r.principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)}
 	line.Name = current.Name
+	taken, ok, err := r.belongs(at, ImportEnv, strconv.Itoa(current.ID), nil, r.principal.Role.Allows(domain.PermissionInventoryWrite))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
 	if description := strings.TrimSpace(env.Description); at.Has("description") && description != current.Description {
 		change.Description = description
 		line.What = append(line.What, "description")
@@ -353,8 +441,7 @@ func (r *importRun) saveEnv(env importfile.Env) error {
 		line.What = append(line.What, map[bool]string{true: "protected", false: "no longer protected"}[env.Protected])
 	}
 	if len(line.What) == 0 {
-		line.Action = ImportSame
-		r.line(line)
+		r.unchanged(line, taken)
 		return nil
 	}
 	if !r.inWorkspace(at, domain.PermissionInventoryWrite) {
@@ -370,226 +457,30 @@ func (r *importRun) saveEnv(env importfile.Env) error {
 		return err
 	}
 	line.Action, line.base = ImportChanged, fmt.Sprint(current.Description, current.Protected)
+	line.What = append(line.What, taken...)
 	r.envs[strings.ToLower(env.Name)] = updated
 	r.line(line)
 	return nil
 }
 
-func (r *importRun) saveTemplates() error {
-	for _, template := range r.file.Templates {
-		if err := r.saveTemplate(template); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *importRun) saveTemplate(template importfile.Template) error {
-	line := ImportLine{Kind: ImportTemplate, Name: template.Name}
-	current, err := r.templates.GetRunTemplate(r.ctx, r.principal.WorkspaceID, template.Name)
-	switch {
-	case errors.Is(err, resource.ErrRunTemplateNotFound):
-		current = nil
-	case err != nil:
-		return err
-	}
-	if template.Spec.TimeoutSeconds == 0 {
-		return nil // it was not read whole, which is said already
-	}
-	if current == nil {
-		if !r.inWorkspace(template.Place, domain.PermissionRunsExecute) {
-			return nil
-		}
-		created, first, err := resource.NewRunTemplate(r.principal.WorkspaceID, template.Name, template.Spec, r.principal.UserID, r.now)
-		if err != nil {
-			return r.refuse(template.Place, "", err)
-		}
-		if err := r.templates.CreateRunTemplate(r.ctx, created, first); err != nil {
-			return err
-		}
-		line.Action, line.What = ImportNew, []string{"runs " + template.Spec.Program}
-		r.line(line)
-		return nil
-	}
-	latest, err := r.templates.GetRunTemplateRevision(r.ctx, r.principal.WorkspaceID, current.ID, current.LatestRevision)
-	if err != nil {
-		return err
-	}
-	before, err := valueLines(latest.Spec)
-	if err != nil {
-		return err
-	}
-	after, err := valueLines(template.Spec)
-	if err != nil {
-		return err
-	}
-	if slices.Equal(before, after) {
-		line.Action = ImportSame
-		r.line(line)
-		return nil
-	}
-	if !r.inWorkspace(template.Place, domain.PermissionRunsExecute) {
-		return nil
-	}
-	next, err := resource.NewRunTemplateRevision(r.principal.WorkspaceID, current.ID, current.LatestRevision+1, template.Spec, r.principal.UserID, r.now)
-	if err != nil {
-		return r.refuse(template.Place, "", err)
-	}
-	if err := r.templates.PublishRunTemplateRevision(r.ctx, next); err != nil {
-		return err
-	}
-	line.Action, line.base = ImportChanged, fmt.Sprint(current.LatestRevision)
-	line.What = []string{fmt.Sprintf("version %d", next.Number)}
-	if readsConfigTexts(r.principal) {
-		line.Changes, line.ChangesCut = changedLines(before, after)
-	}
-	r.line(line)
-	return nil
-}
-
-func (r *importRun) saveConfigs() error {
-	for _, config := range r.file.Configs {
-		if err := r.saveConfig(config); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *importRun) saveConfig(config importfile.Config) error {
-	if config.Parsed == nil {
-		return nil // its mistakes are said already
-	}
-	line := ImportLine{Kind: ImportConfig, Name: config.Name}
-	current, err := r.reader.configurations.GetConfiguration(r.ctx, r.principal.WorkspaceID, config.Name)
-	switch {
-	case errors.Is(err, resource.ErrConfigurationNotFound):
-		current = nil
-	case err != nil:
-		return err
-	}
-	imported := &importedConfig{secrets: len(config.Parsed.SecretRefs) > 0}
-	if current == nil {
-		if !r.mayPublish(config) {
-			return nil
-		}
-		created, first, err := resource.NewConfiguration(r.principal.WorkspaceID, config.Name, config.Parsed, r.principal.UserID, r.now)
-		if err != nil {
-			return r.refuse(config.Place, "", err)
-		}
-		if err := r.reader.configurations.CreateConfiguration(r.ctx, created, first); err != nil {
-			return err
-		}
-		imported.id, imported.latest = created.ID, 1
-		r.configs[config.Name] = imported
-		line.Action, line.What = ImportNew, []string{countItems(len(config.Parsed.Document.Items))}
-		r.line(line)
-		return nil
-	}
-	imported.id, imported.latest = current.ID, current.LatestRevision
-	r.configs[config.Name] = imported
-	latest, err := r.reader.configurations.GetConfigurationRevision(r.ctx, r.principal.WorkspaceID, current.ID, current.LatestRevision)
-	if err != nil {
-		return err
-	}
-	if latest.SHA256 == config.Parsed.SHA256 {
-		line.Action = ImportSame
-		r.line(line)
-		return nil
-	}
-	if !r.mayPublish(config) {
-		return nil
-	}
-	stored, err := resource.ParseConfigurationDocument(latest.Document)
-	if err != nil {
-		return errors.New("read stored configuration revision")
-	}
-	next := resource.NewConfigurationRevision(r.principal.WorkspaceID, current.ID, current.LatestRevision+1, config.Parsed, r.principal.UserID, r.now)
-	if err := r.reader.configurations.PublishConfigurationRevision(r.ctx, next); err != nil {
-		return err
-	}
-	imported.latest = next.Number
-	line.Action, line.base = ImportChanged, fmt.Sprint(current.LatestRevision)
-	before, err := itemTexts(stored)
-	if err != nil {
-		return err
-	}
-	after, err := itemTexts(config.Parsed)
-	if err != nil {
-		return err
-	}
-	for _, id := range changedItems(before, after) {
-		line.What = append(line.What, "item "+id)
-	}
-	if len(line.What) == 0 {
-		line.What = []string{"the order of the items"}
-	}
-	if readsConfigTexts(r.principal) {
-		line.Changes, line.ChangesCut = changedLines(allLines(before), allLines(after))
-	}
-	r.line(line)
-	return nil
-}
-
-// secretProblems checks the secrets that the configurations name, for who may
-// name any.
-func (s *ImportService) secretProblems(ctx context.Context, principal domain.Principal, file *importfile.Import) (map[string]error, error) {
-	problems := map[string]error{}
-	if !maySetSecrets(principal) {
-		return problems, nil
-	}
-	for _, config := range file.Configs {
-		if config.Parsed == nil {
-			continue
-		}
-		for _, ref := range config.Parsed.SecretRefs {
-			err := s.secrets.checkItemSecret(ctx, principal, ref)
-			if err != nil && !errors.Is(err, domain.ErrInvalidInput) {
-				return nil, err
-			}
-			if err != nil {
-				problems[config.Name] = err
-			}
-		}
-	}
-	return problems, nil
-}
-
-// mayPublish checks the right to store a version.
-func (r *importRun) mayPublish(config importfile.Config) bool {
-	if !r.inWorkspace(config.Place, domain.PermissionInventoryWrite) {
-		return false
-	}
-	if len(config.Parsed.SecretRefs) == 0 {
-		return true
-	}
-	if !maySetSecrets(r.principal) {
-		r.wrong(config.Place, "", "it names a secret, so only a signed-in owner can bring it in, not a token")
-		return false
-	}
-	if err := r.secretProblems[config.Name]; err != nil {
-		r.wrong(config.Place, "", "%s", importfile.Plain(err))
-		return false
-	}
-	return true
-}
-
 // digest is the same for the same list made from the same state.
-func (r *ImportResult) digest() string {
+func (r *importRun) digest() string {
 	type based struct {
 		ImportLine
 		Base string
 	}
-	lines := make([]based, len(r.Lines))
-	for i, line := range r.Lines {
+	lines := make([]based, len(r.result.Lines))
+	for i, line := range r.result.Lines {
 		lines[i] = based{line, line.base}
 	}
 	raw, _ := json.Marshal(struct { //nolint:errcheck // strings, numbers and lists only
-		Name    string
+		File    importfile.File
+		Files   []importfile.File
+		Latest  uint64
 		Lines   []based
 		Effects []ImportEffect
 		Confirm []string
-	}{r.Name, lines, r.Afterwards, r.ConfirmEnvironment})
+	}{r.request.File, r.request.Files, r.imported.Latest.Number, lines, r.result.Afterwards, r.result.ConfirmEnvironment})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

@@ -7382,13 +7382,80 @@
             }
         },
         "/api/v1/managed/imports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Names with the last number, who saved it and when. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List imports",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_Import"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. Nothing is saved and no server is reached; validateOnly must be true. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, and rights that are missing.",
+                "description": "Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. With validateOnly it answers with the list of what is new and changed, and saves nothing. A save sends the hash of that list as expectHash and is all or nothing: when anything changed since, it is a 409 with the new list. It gets the next number of the import. What is not in the file any more is listed as \"left\" and stays; no server is reached. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, things of another import, and rights that are missing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7398,7 +7465,7 @@
                 "tags": [
                     "Managed"
                 ],
-                "summary": "List what an import file would change",
+                "summary": "Import a file",
                 "parameters": [
                     {
                         "description": "Request",
@@ -7412,7 +7479,13 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "The list, or a save that changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Saved as the next number",
                         "schema": {
                             "$ref": "#/definitions/service.ImportResult"
                         }
@@ -7435,6 +7508,12 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importConflict"
+                        }
+                    },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
@@ -7443,6 +7522,229 @@
                     },
                     "415": {
                         "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The last number and everything that belongs to the import now. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first: who saved it, when, and how many things were new and changed. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the numbers of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_ImportNumber"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers/{number}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "With the file, the files beside it and the list, as long as they are kept: the last 10 numbers. The file holds the programs of templates, so it needs runs:execute; without it, textHidden is true. Who may run commands in some environments only sees it when everything in it stands in them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get one number of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportNumberDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -14606,6 +14908,20 @@
                 }
             }
         },
+        "managedresource.importConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "list": {
+                    "$ref": "#/definitions/service.ImportResult"
+                }
+            }
+        },
         "managedresource.importRefusal": {
             "type": "object",
             "properties": {
@@ -14626,6 +14942,17 @@
         "managedresource.importRequest": {
             "type": "object",
             "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A save needs it.",
+                    "type": "string"
+                },
                 "file": {
                     "$ref": "#/definitions/importfile.File"
                 },
@@ -16836,6 +17163,53 @@
                 }
             }
         },
+        "resource.Import": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ImportNumber": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                }
+            }
+        },
         "resource.LaunchHandle": {
             "type": "object",
             "properties": {
@@ -17363,6 +17737,34 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.HostRelationship"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_Import": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Import"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_ImportNumber": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ImportNumber"
                     }
                 },
                 "nextCursor": {
@@ -20093,6 +20495,31 @@
                 }
             }
         },
+        "service.ImportDetail": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "things": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportMember"
+                    }
+                }
+            }
+        },
         "service.ImportEffect": {
             "type": "object",
             "properties": {
@@ -20122,7 +20549,9 @@
                     "enum": [
                         "new",
                         "changed",
-                        "same"
+                        "same",
+                        "taken",
+                        "left"
                     ]
                 },
                 "changes": {
@@ -20162,6 +20591,88 @@
                 }
             }
         },
+        "service.ImportMember": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "existed": {
+                    "description": "Existed says that it was there before the import.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportNumberDetail": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "fileGone": {
+                    "description": "FileGone says that the file is no longer kept.",
+                    "type": "boolean"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that the caller may not read the file.",
+                    "type": "boolean"
+                }
+            }
+        },
         "service.ImportResult": {
             "type": "object",
             "properties": {
@@ -20171,6 +20682,10 @@
                     "items": {
                         "$ref": "#/definitions/service.ImportEffect"
                     }
+                },
+                "changes": {
+                    "description": "Changes says that there is something to save: a line that is not \"same\".",
+                    "type": "boolean"
                 },
                 "confirmEnvironment": {
                     "description": "ConfirmEnvironment names the protected environments that the import\ntouches: saving it needs all of them.",
@@ -20203,6 +20718,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "number": {
+                    "description": "Number is the one that a save gets, or the latest one when there is\nnothing to save.",
+                    "type": "integer"
                 },
                 "validateOnly": {
                     "type": "boolean"

@@ -141,6 +141,7 @@ func (r *importRun) newHost(host importfile.Host, environment *domain.Environmen
 	if err := r.host.hosts.CreateHost(r.ctx, created); err != nil {
 		return err
 	}
+	r.join(ImportHost, string(created.Metadata.ID), slices.Sorted(maps.Keys(host.Tags)))
 	r.hosts = append(r.hosts, importedHost{after: created})
 	r.line(line)
 	return nil
@@ -148,6 +149,21 @@ func (r *importRun) newHost(host importfile.Host, environment *domain.Environmen
 
 func (r *importRun) changeHost(host importfile.Host, environment *domain.Environment, current *resource.Host) error {
 	line := ImportLine{Kind: ImportHost, Name: current.Metadata.Name, Env: environment.Name, base: fmt.Sprint(current.Metadata.ID, current.Metadata.Generation, current.Metadata.Labels)}
+	labels := maps.Clone(current.Metadata.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	mine := r.held[thingKey{ImportHost, string(current.Metadata.ID)}].Tags
+	var brought []string
+	for _, key := range slices.Sorted(maps.Keys(host.Tags)) {
+		if value, there := labels[key]; !there || value != host.Tags[key] || slices.Contains(mine, key) {
+			brought = append(brought, key)
+		}
+	}
+	taken, ok, err := r.belongs(host.Place, ImportHost, string(current.Metadata.ID), brought, r.principal.AllowsIn(domain.PermissionInventoryWrite, environment.ID))
+	if err != nil || !ok {
+		return err
+	}
 	spec, before := current.Spec, current.Spec
 	spec.AccessTarget.Trust = slices.Clone(before.AccessTarget.Trust)
 	if host.Address != "" && host.Address != before.AccessTarget.Endpoint {
@@ -171,20 +187,10 @@ func (r *importRun) changeHost(host importfile.Host, environment *domain.Environ
 		spec.AccessTarget.Trust = []string{host.HostKey}
 		line.What = append(line.What, "host key "+host.HostKey)
 	}
-	labels := maps.Clone(current.Metadata.Labels)
-	if labels == nil {
-		labels = map[string]string{}
-	}
-	for _, key := range slices.Sorted(maps.Keys(host.Tags)) {
-		if value, there := labels[key]; !there || value != host.Tags[key] {
-			labels[key] = host.Tags[key]
-			line.What = append(line.What, "tag "+key+"="+host.Tags[key])
-		}
-	}
+	line.What = append(line.What, changeTags(labels, host.Tags, mine)...)
 	if len(line.What) == 0 {
-		line.Action = ImportSame
 		r.hosts = append(r.hosts, importedHost{before: current, after: current})
-		r.line(line)
+		r.unchanged(line, taken)
 		return nil
 	}
 	if !r.inEnv(host.Place, environment, domain.PermissionInventoryWrite) {
@@ -194,31 +200,11 @@ func (r *importRun) changeHost(host importfile.Host, environment *domain.Environ
 		r.wrong(host.Place, "address", "only an owner can change the address or the host key of a host that has an access entry, because its credential then goes to another place")
 		return nil
 	}
-	revision := current.Metadata.Revision
-	if !maps.Equal(labels, current.Metadata.Labels) {
-		next := *current
-		if err := next.UpdateMetadata(revision, next.Metadata.Name, environment.ID, labels, r.now); err != nil {
-			return r.refuse(host.Place, "tags", err)
-		}
-		if err := r.host.hosts.UpdateHostMetadata(r.ctx, resource.UpdateHostMetadataCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
-			ExpectedRevision: revision, Name: current.Metadata.Name, EnvironmentID: environment.ID, Labels: labels, Now: r.now}); err != nil {
-			return err
-		}
-		revision++
-	}
-	if credentialBindingChanged(before, spec) {
-		if err := spec.Validate(); err != nil {
-			return r.refuse(host.Place, "", err)
-		}
-		if !r.mayReach(host, spec) {
-			return nil
-		}
-		if err := r.host.hosts.UpdateHostSpec(r.ctx, resource.UpdateHostSpecCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
-			ExpectedRevision: revision, ExpectedGeneration: current.Metadata.Generation, Spec: spec, Now: r.now}); err != nil {
-			return err
-		}
+	if stored, err := r.storeHost(host, environment, current, labels, spec); err != nil || !stored {
+		return err
 	}
 	line.Action = ImportChanged
+	line.What = append(line.What, taken...)
 	updated, err := r.host.hosts.GetHost(r.ctx, r.principal.WorkspaceID, current.Metadata.ID)
 	if err != nil {
 		return err
@@ -228,15 +214,51 @@ func (r *importRun) changeHost(host importfile.Host, environment *domain.Environ
 	return nil
 }
 
-// refuse is wrong with the words of err. It returns nil: the next line of the
-// file is read as well.
-func (r *importRun) refuse(at importfile.Place, field string, err error) error {
-	r.wrong(at, field, "%s", importfile.Plain(err))
-	return nil
+// changeTags puts the tags of the file into labels and says what changed. Only
+// what an earlier number of this import brought (mine) goes away with its line.
+func changeTags(labels, wanted map[string]string, mine []string) (what []string) {
+	for _, key := range mine {
+		_, there := labels[key]
+		if _, stays := wanted[key]; there && !stays {
+			delete(labels, key)
+			what = append(what, "without tag "+key)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(wanted)) {
+		if value, there := labels[key]; !there || value != wanted[key] {
+			labels[key] = wanted[key]
+			what = append(what, "tag "+key+"="+wanted[key])
+		}
+	}
+	return what
 }
 
-func ownsAccess(principal domain.Principal) bool { return authorizeProfileOwner(principal) == nil }
-
-func maySetSecrets(principal domain.Principal) bool {
-	return authorizeSecretConfiguration(principal) == nil
+// storeHost writes the tags and the way to a host. stored is false after a
+// mistake.
+func (r *importRun) storeHost(host importfile.Host, environment *domain.Environment, current *resource.Host, labels map[string]string, spec resource.HostSpec) (stored bool, err error) {
+	revision := current.Metadata.Revision
+	if !maps.Equal(labels, current.Metadata.Labels) {
+		next := *current
+		if err := next.UpdateMetadata(revision, next.Metadata.Name, environment.ID, labels, r.now); err != nil {
+			return false, r.refuse(host.Place, "tags", err)
+		}
+		if err := r.host.hosts.UpdateHostMetadata(r.ctx, resource.UpdateHostMetadataCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
+			ExpectedRevision: revision, Name: current.Metadata.Name, EnvironmentID: environment.ID, Labels: labels, Now: r.now}); err != nil {
+			return false, err
+		}
+		revision++
+	}
+	if credentialBindingChanged(current.Spec, spec) {
+		if err := spec.Validate(); err != nil {
+			return false, r.refuse(host.Place, "", err)
+		}
+		if !r.mayReach(host, spec) {
+			return false, nil
+		}
+		if err := r.host.hosts.UpdateHostSpec(r.ctx, resource.UpdateHostSpecCommand{WorkspaceID: r.principal.WorkspaceID, ID: current.Metadata.ID,
+			ExpectedRevision: revision, ExpectedGeneration: current.Metadata.Generation, Spec: spec, Now: r.now}); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

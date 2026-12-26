@@ -25,7 +25,36 @@ func TestImportRoute(t *testing.T) {
 		t.Errorf("the list saved a host: %s", hosts.raw)
 	}
 	if got := f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", body(right, false)); got.status != http.StatusBadRequest || !strings.Contains(got.raw, "validateOnly") {
-		t.Errorf("a save = %d %s", got.status, got.raw)
+		t.Errorf("a save without a list = %d %s", got.status, got.raw)
+	}
+	save := body(right, false)
+	save["expectHash"] = "another list"
+	if got := f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", save); got.status != http.StatusConflict || got.body["code"] != "conflict" || got.body["list"] == nil {
+		t.Errorf("another list = %d %s", got.status, got.raw)
+	}
+	save["expectHash"] = got.body["hash"]
+	if got := f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", save); got.status != http.StatusCreated || got.body["number"] != float64(1) {
+		t.Fatalf("save = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports", nil); got.status != http.StatusOK || !strings.Contains(got.raw, `"name":"shop"`) {
+		t.Errorf("imports = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports/shop", nil); got.status != http.StatusOK || !strings.Contains(got.raw, `"name":"web-01"`) {
+		t.Errorf("import = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports/shop/numbers", nil); got.status != http.StatusOK || !strings.Contains(got.raw, `"new":2`) {
+		t.Errorf("numbers = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports/shop/numbers/1", nil); got.status != http.StatusOK || got.body["textHidden"] != true || strings.Contains(got.raw, "192.0.2.1") {
+		t.Errorf("a reader's number = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleOperator, http.MethodGet, "/managed/imports/shop/numbers/1", nil); got.status != http.StatusOK || !strings.Contains(got.raw, "192.0.2.1") {
+		t.Errorf("an operator's number = %d %s", got.status, got.raw)
+	}
+	for path, want := range map[string]int{"/managed/imports/none": 404, "/managed/imports/shop/numbers/9": 404, "/managed/imports/shop/numbers/x": 400, "/managed/imports/shop/numbers?cursor=x": 400} {
+		if got := f.do(domain.RoleOwner, http.MethodGet, path, nil); got.status != want {
+			t.Errorf("%s = %d %s", path, got.status, got.raw)
+		}
 	}
 
 	wrong := "name: shop\nhosts:\n  - {name: web-01, adddress: 192.0.2.1, env: stagin, access: deplo}\n"

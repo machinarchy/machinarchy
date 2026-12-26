@@ -957,6 +957,15 @@ definitions:
       spec:
         $ref: '#/definitions/resource.HostSpec'
     type: object
+  managedresource.importConflict:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      list:
+        $ref: '#/definitions/service.ImportResult'
+    type: object
   managedresource.importRefusal:
     properties:
       code:
@@ -970,6 +979,16 @@ definitions:
     type: object
   managedresource.importRequest:
     properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A save
+          needs it.
+        type: string
       file:
         $ref: '#/definitions/importfile.File'
       files:
@@ -2599,6 +2618,35 @@ definitions:
           type: string
         type: array
     type: object
+  resource.Import:
+    properties:
+      id:
+        type: string
+      latest:
+        allOf:
+        - $ref: '#/definitions/resource.ImportNumber'
+        description: Latest is the last number that was saved.
+      name:
+        type: string
+    type: object
+  resource.ImportNumber:
+    properties:
+      changed:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      new:
+        type: integer
+      number:
+        type: integer
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the commit that the file came from, as whoever imported
+          it says.
+    type: object
   resource.LaunchHandle:
     properties:
       attempt:
@@ -2986,6 +3034,24 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.HostRelationship'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_Import:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.Import'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ImportNumber:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ImportNumber'
         type: array
       nextCursor:
         type: string
@@ -4922,6 +4988,21 @@ definitions:
       service:
         type: string
     type: object
+  service.ImportDetail:
+    properties:
+      id:
+        type: string
+      latest:
+        allOf:
+        - $ref: '#/definitions/resource.ImportNumber'
+        description: Latest is the last number that was saved.
+      name:
+        type: string
+      things:
+        items:
+          $ref: '#/definitions/service.ImportMember'
+        type: array
+    type: object
   service.ImportEffect:
     properties:
       hosts:
@@ -4943,6 +5024,8 @@ definitions:
         - new
         - changed
         - same
+        - taken
+        - left
         type: string
       changes:
         description: |-
@@ -4973,6 +5056,62 @@ definitions:
           type: string
         type: array
     type: object
+  service.ImportMember:
+    properties:
+      env:
+        type: string
+      existed:
+        description: Existed says that it was there before the import.
+        type: boolean
+      id:
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+    type: object
+  service.ImportNumberDetail:
+    properties:
+      changed:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      file:
+        $ref: '#/definitions/importfile.File'
+      fileGone:
+        description: FileGone says that the file is no longer kept.
+        type: boolean
+      files:
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportLine'
+        type: array
+      name:
+        type: string
+      new:
+        type: integer
+      number:
+        type: integer
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the commit that the file came from, as whoever imported
+          it says.
+      textHidden:
+        description: TextHidden says that the caller may not read the file.
+        type: boolean
+    type: object
   service.ImportResult:
     properties:
       afterwards:
@@ -4980,6 +5119,10 @@ definitions:
         items:
           $ref: '#/definitions/service.ImportEffect'
         type: array
+      changes:
+        description: 'Changes says that there is something to save: a line that is
+          not "same".'
+        type: boolean
       confirmEnvironment:
         description: |-
           ConfirmEnvironment names the protected environments that the import
@@ -5004,6 +5147,11 @@ definitions:
         items:
           type: string
         type: array
+      number:
+        description: |-
+          Number is the one that a save gets, or the latest one when there is
+          nothing to save.
+        type: integer
       validateOnly:
         type: boolean
     type: object
@@ -10243,14 +10391,61 @@ paths:
       tags:
       - Managed
   /api/v1/managed/imports:
+    get:
+      description: Names with the last number, who saved it and when. Needs inventory:read.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_Import'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List imports
+      tags:
+      - Managed
     post:
       consumes:
       - application/json
       description: 'Reads a file with environments, hosts, run templates, configurations
         and assignments (ADR-128) together with the files that it names, and compares
-        it with what the server has. Nothing is saved and no server is reached; validateOnly
-        must be true. A 400 lists everything that is wrong at once, each with its
-        file and line: mistakes, unknown names, and rights that are missing.'
+        it with what the server has. With validateOnly it answers with the list of
+        what is new and changed, and saves nothing. A save sends the hash of that
+        list as expectHash and is all or nothing: when anything changed since, it
+        is a 409 with the new list. It gets the next number of the import. What is
+        not in the file any more is listed as "left" and stays; no server is reached.
+        A 400 lists everything that is wrong at once, each with its file and line:
+        mistakes, unknown names, things of another import, and rights that are missing.'
       parameters:
       - description: Request
         in: body
@@ -10262,7 +10457,11 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: The list, or a save that changes nothing
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "201":
+          description: Saved as the next number
           schema:
             $ref: '#/definitions/service.ImportResult'
         "400":
@@ -10277,6 +10476,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importConflict'
         "413":
           description: Request Entity Too Large
           schema:
@@ -10295,7 +10498,156 @@ paths:
             $ref: '#/definitions/httperr.Body'
       security:
       - BearerAuth: []
-      summary: List what an import file would change
+      summary: Import a file
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}:
+    get:
+      description: The last number and everything that belongs to the import now.
+        Needs inventory:read.
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/numbers:
+    get:
+      description: 'Newest first: who saved it, when, and how many things were new
+        and changed. Needs inventory:read.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ImportNumber'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the numbers of an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/numbers/{number}:
+    get:
+      description: 'With the file, the files beside it and the list, as long as they
+        are kept: the last 10 numbers. The file holds the programs of templates, so
+        it needs runs:execute; without it, textHidden is true. Who may run commands
+        in some environments only sees it when everything in it stands in them.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportNumberDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get one number of an import
       tags:
       - Managed
   /api/v1/managed/operations:

@@ -103,14 +103,17 @@ An agent result is stored only while the host binding its command was issued und
 
 ## Import files
 
-`POST /api/v1/managed/imports` reads a file with environments, hosts, run templates, configurations and assignments, and the files that it names (ADR-128, ADR-132 §1). With `validateOnly` it answers what is new and what changes, and saves nothing.
+`POST /api/v1/managed/imports` reads a file with environments, hosts, run templates, configurations and assignments, and the files that it names (ADR-128, ADR-132 §1). With `validateOnly` it answers what is new and what changes, and saves nothing. A save names the hash of that list and is one transaction: when anything changed since, or two save at once, nothing is saved.
 
 - The file is untrusted input: at most 1 MiB for the request, 100 hosts, 100 other things and 100 files, no aliases, anchors or tags in YAML, a bounded depth, and unknown fields are refused. A file name is only a name: the server opens nothing on its own disk and downloads nothing.
 - Each line needs the right that its own command needs, in its environment, and the answer lists every right that is missing. Only an owner names an access entry or an SSH key for a host, or changes the address of a host that has an access entry, because its credential would go to another machine. Whoever is no owner is not told which access entries exist.
 - The list is made by doing the work in one transaction and undoing it, so it cannot differ from a save. Nothing of it stays: no row, no audit event and no message to a controller.
 - A text that holds a private key is refused, with the way to make a secret of it. Another secret that is typed into a file cannot be detected.
 - The answer holds the changed lines of configurations and templates, only for callers with `runs:execute` in at least one environment. Whoever keeps the answer, such as a CI job, keeps these lines.
-- A token that is limited to some environments cannot use the route.
+- A thing belongs to one import at most. A file cannot change a thing of another import, and who may not change everything that an import holds cannot save under its name. A line that is gone deletes nothing.
+- The server keeps the files of the last 10 numbers of an import, encrypted (`import_numbers`). They hold the programs of templates, so reading them needs `runs:execute`; who has it in some environments only reads a file whose things all stand in them. Everybody with `inventory:read` sees the names, the numbers, who saved them and when, and what belongs to an import.
+- Every changed thing has its usual audit event, which also names the import and its number (`import`, `import_number`), and the import has `import.saved`.
+- A token that is limited to some environments cannot use the routes.
 
 ## Configurations and config assignments
 

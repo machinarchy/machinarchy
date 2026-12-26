@@ -149,7 +149,7 @@ func (r *importRun) leftToDo() error {
 		for id := range reached {
 			configured[id] = true
 		}
-		if rule.changed && rule.mode == resource.ModeDetect {
+		if rule.changed && !rule.waiting && rule.mode == resource.ModeDetect {
 			todo["plan"] = append(todo["plan"], rule.name)
 		}
 	}

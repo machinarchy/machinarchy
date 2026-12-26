@@ -14,6 +14,7 @@ trust) wraps that data key under a named root key. Covered:
 | The agent-gateway signing key | Secret Store (system secret) |
 | Operation specs, per-host output, live progress of detached runs | `operations`, `operation_targets` |
 | Schedules, workflows and run templates | `schedules`, `workflow_versions`, `run_template_revisions` |
+| Import files, the last 10 of each import | `import_numbers` |
 | The text of every configuration version | `configuration_revisions` |
 | Signed catalogs for local convergence, and those that wait for their agent | `config_catalogs`, `agent_result_acks` |
 

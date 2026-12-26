@@ -104,6 +104,7 @@ const (
 	AuditRunTemplateCreated   = "run_template.created"
 	AuditRunTemplatePublished = "run_template.published"
 	AuditRunTemplateDeleted   = "run_template.deleted"
+	AuditImportSaved          = "import.saved"
 	// Workflow runs; the target is the workflow and the details name the run.
 	AuditWorkflowRunCreated             = "workflow.run_created"
 	AuditWorkflowRunBatchStarted        = "workflow.run_batch_started"
@@ -226,6 +227,7 @@ const (
 	AuditTargetAssignment    = "config_assignment"
 	AuditTargetWorkflow      = "workflow"
 	AuditTargetRunTemplate   = "run_template"
+	AuditTargetImport        = "import"
 	AuditTargetConfigPolicy  = "config_policy"
 	// AuditTargetHostRelationship is a declared Host Relationship.
 	AuditTargetHostRelationship = "host_relationship"

@@ -70,7 +70,14 @@ func (r *importRun) saveAssignment(assignment importfile.Assignment) error {
 	}
 
 	var spec resource.ConfigAssignmentSpec
+	var taken []string
 	if current != nil {
+		var ok bool
+		taken, ok, err = r.belongs(at, ImportAssignment, string(current.ID), nil,
+			r.principal.AllowsIn(domain.PermissionInventoryWrite, environment.ID) && r.principal.AllowsIn(domain.PermissionRunsExecute, environment.ID))
+		if err != nil || !ok {
+			return err
+		}
 		spec = current.ConfigAssignmentSpec
 		spec.ConfirmEnvironment = slices.Clone(spec.ConfirmEnvironment)
 	}
@@ -119,11 +126,11 @@ func (r *importRun) saveAssignment(assignment importfile.Assignment) error {
 		line.base = fmt.Sprint(current.ID, current.ResourceVersion)
 		line.What = assignmentChanges(current.ConfigAssignmentSpec, spec, assignment)
 		if len(line.What) == 0 {
-			line.Action = ImportSame
 			r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode})
-			r.line(line)
+			r.unchanged(line, taken)
 			return nil
 		}
+		line.What = append(line.What, taken...)
 	}
 	return r.storeAssignment(assignment, environment, current, spec, line)
 }
@@ -186,7 +193,10 @@ func (r *importRun) storeAssignment(assignment importfile.Assignment, environmen
 	}
 	spec.WaitForHosts = true
 	if current == nil {
-		_, err = r.assignments.CreateConfigAssignment(r.ctx, r.principal, assignment.Name, spec, "")
+		var created *resource.ConfigAssignment
+		if created, err = r.assignments.CreateConfigAssignment(r.ctx, r.principal, assignment.Name, spec, ""); err == nil {
+			r.join(ImportAssignment, string(created.ID), nil)
+		}
 		line.Action, line.What = ImportNew, []string{fmt.Sprintf("%s version %d", assignment.Config, spec.Revision)}
 	} else {
 		_, err = r.assignments.UpdateConfigAssignment(r.ctx, r.principal, current.ID, current.ResourceVersion, spec, "")
@@ -208,7 +218,7 @@ func (r *importRun) storeAssignment(assignment importfile.Assignment, environmen
 	if len(set.Matched) == 0 {
 		line.What = append(line.What, "no server matches yet")
 	}
-	r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode, changed: true})
+	r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode, changed: true, waiting: len(set.Matched) == 0})
 	r.line(line)
 	return nil
 }

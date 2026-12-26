@@ -79,9 +79,24 @@ func actions(result *ImportResult) []string {
 	return out
 }
 
+// saveImport asks for the list first, as the CLI does, unless the request has
+// a hash.
+func saveImport(f *managedFixture, principal domain.Principal, request ImportRequest) (*ImportResult, error) {
+	if !request.ValidateOnly && request.ExpectHash == "" {
+		look := request
+		look.ValidateOnly = true
+		list, err := f.service.Import(context.Background(), principal, look)
+		if err != nil {
+			return nil, err
+		}
+		request.ExpectHash = list.Hash
+	}
+	return f.service.Import(context.Background(), principal, request)
+}
+
 func mustImport(t *testing.T, f *managedFixture, principal domain.Principal, request ImportRequest) *ImportResult {
 	t.Helper()
-	result, err := f.service.Import(context.Background(), principal, request)
+	result, err := saveImport(f, principal, request)
 	var refused *ImportRefusedError
 	if errors.As(err, &refused) {
 		t.Fatalf("refused: %+v", refused.Mistakes)
@@ -94,7 +109,7 @@ func mustImport(t *testing.T, f *managedFixture, principal domain.Principal, req
 
 func refusedImport(t *testing.T, f *managedFixture, principal domain.Principal, request ImportRequest) []importfile.Mistake {
 	t.Helper()
-	_, err := f.service.Import(context.Background(), principal, request)
+	_, err := saveImport(f, principal, request)
 	var refused *ImportRefusedError
 	if !errors.As(err, &refused) || !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("err = %v, want a refusal", err)
@@ -225,7 +240,7 @@ func TestImportKnowsWhatIsThere(t *testing.T) {
 	}
 	text := "name: x\nassignments:\n  - {name: by-hand, config: motd, env: staging, targets: STAGING-1, maxTargets: 1}\n"
 	result := mustImport(t, f.managedFixture, f.member, ImportRequest{File: importfile.File{Name: "x.yaml", Text: text}})
-	if got := actions(result); !slices.Equal(got, []string{"same assignment by-hand"}) {
+	if got := actions(result); !slices.Equal(got, []string{"taken assignment by-hand"}) {
 		t.Errorf("lines = %+v", result.Lines)
 	}
 }
@@ -317,7 +332,7 @@ configs: [{name: nginx, file: nginx.yaml}]
 		t.Errorf("list = %+v", list)
 	}
 	request.ValidateOnly = false
-	if _, err := f.service.Import(ctx, f.operator, request); !errors.Is(err, domain.ErrProtectedEnvironmentConfirmation) {
+	if _, err := saveImport(f.managedFixture, f.operator, request); !errors.Is(err, domain.ErrProtectedEnvironmentConfirmation) {
 		t.Errorf("without the name = %v", err)
 	}
 	request.ConfirmEnvironment = []string{"production"}

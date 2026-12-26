@@ -3,13 +3,14 @@ package managedresource
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/importfile"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
 )
@@ -23,6 +24,10 @@ type importRequest struct {
 	Files []importfile.File `json:"files,omitempty"`
 	// ValidateOnly makes the list and saves nothing.
 	ValidateOnly bool `json:"validateOnly,omitempty"`
+	// ExpectHash is the hash of the list that was looked at. A save needs it.
+	ExpectHash string `json:"expectHash,omitempty"`
+	// ConfirmEnvironment names the protected environments that may be changed.
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 }
 
 // importRefusal is an httperr.Body with everything that is wrong in the file.
@@ -32,19 +37,27 @@ type importRefusal struct {
 	Mistakes []importfile.Mistake `json:"mistakes"`
 }
 
-var errImportOnlyLists = fmt.Errorf("%w: this server makes the list of an import and cannot save one yet; send validateOnly: true", domain.ErrInvalidInput)
+// importConflict is an httperr.Body with the list as it is now. It has none
+// when only the name of a protected environment is missing.
+type importConflict struct {
+	Error string                `json:"error"`
+	Code  string                `json:"code"`
+	List  *service.ImportResult `json:"list,omitempty"`
+}
 
-// @Summary List what an import file would change
-// @Description Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. Nothing is saved and no server is reached; validateOnly must be true. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, and rights that are missing.
+// @Summary Import a file
+// @Description Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. With validateOnly it answers with the list of what is new and changed, and saves nothing. A save sends the hash of that list as expectHash and is all or nothing: when anything changed since, it is a 409 with the new list. It gets the next number of the import. What is not in the file any more is listed as "left" and stays; no server is reached. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, things of another import, and rights that are missing.
 // @Tags Managed
 // @Produce json
 // @Accept json
 // @Security BearerAuth
 // @Param request body importRequest true "Request"
-// @Success 200 {object} service.ImportResult
+// @Success 200 {object} service.ImportResult "The list, or a save that changes nothing"
+// @Success 201 {object} service.ImportResult "Saved as the next number"
 // @Failure 400 {object} importRefusal
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
+// @Failure 409 {object} importConflict
 // @Failure 413 {object} httperr.Body
 // @Failure 415 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
@@ -53,14 +66,118 @@ var errImportOnlyLists = fmt.Errorf("%w: this server makes the list of an import
 func (h *Handler) Import(c echo.Context) error {
 	var request importRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
-		if !request.ValidateOnly {
-			return nil, errImportOnlyLists
+		result, err := h.imports.Import(ctx, p, service.ImportRequest{File: request.File, Files: request.Files, ValidateOnly: request.ValidateOnly,
+			ExpectHash: request.ExpectHash, ConfirmEnvironment: request.ConfirmEnvironment})
+		if err == nil && result.Changes && !result.ValidateOnly {
+			return withStatus{status: http.StatusCreated, body: result}, nil
 		}
-		result, err := h.imports.Import(ctx, p, service.ImportRequest{File: request.File, Files: request.Files, ValidateOnly: true})
-		var refused *service.ImportRefusedError
-		if errors.As(err, &refused) {
-			return withStatus{http.StatusBadRequest, importRefusal{Error: refused.Error(), Code: httperr.CodeInvalidRequest, Mistakes: refused.Mistakes}}, nil
+		return importAnswer(result, err)
+	})
+}
+
+// importAnswer puts what a refused import has to say into its body.
+func importAnswer(result *service.ImportResult, err error) (any, error) {
+	var refused *service.ImportRefusedError
+	if errors.As(err, &refused) {
+		return withStatus{status: http.StatusBadRequest, body: importRefusal{Error: refused.Error(), Code: httperr.CodeInvalidRequest, Mistakes: refused.Mistakes}}, nil
+	}
+	var changed *service.ImportListChangedError
+	if errors.As(err, &changed) {
+		return withStatus{status: http.StatusConflict, body: importConflict{Error: changed.Error(), Code: httperr.CodeConflict, List: changed.List}}, nil
+	}
+	return result, err
+}
+
+// @Summary List imports
+// @Description Names with the last number, who saved it and when. Needs inventory:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.Import]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports [get]
+func (h *Handler) ListImports(c echo.Context) error {
+	var limit int
+	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Import], error) {
+		return h.imports.ListImports(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+	})
+}
+
+// @Summary Get an import
+// @Description The last number and everything that belongs to the import now. Needs inventory:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Import ID or name"
+// @Success 200 {object} service.ImportDetail
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports/{id} [get]
+func (h *Handler) GetImport(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.ImportDetail, error) {
+		return h.imports.GetImport(ctx, p, c.Param("id"))
+	})
+}
+
+// @Summary List the numbers of an import
+// @Description Newest first: who saved it, when, and how many things were new and changed. Needs inventory:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Import ID or name"
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.ImportNumber]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports/{id}/numbers [get]
+func (h *Handler) ListImportNumbers(c echo.Context) error {
+	var limit int
+	var before uint64
+	return call(c, http.StatusOK, all(queryInt(c, "limit", &limit), func() (err error) {
+		if cursor := c.QueryParam("cursor"); cursor != "" {
+			before, err = strconv.ParseUint(cursor, 10, 63)
 		}
-		return result, err
+		return err
+	}), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ImportNumber], error) {
+		return h.imports.ListImportNumbers(ctx, p, c.Param("id"), before, limit)
+	})
+}
+
+// @Summary Get one number of an import
+// @Description With the file, the files beside it and the list, as long as they are kept: the last 10 numbers. The file holds the programs of templates, so it needs runs:execute; without it, textHidden is true. Who may run commands in some environments only sees it when everything in it stands in them.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Import ID or name"
+// @Param number path int true "Number"
+// @Success 200 {object} service.ImportNumberDetail
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports/{id}/numbers/{number} [get]
+func (h *Handler) GetImportNumber(c echo.Context) error {
+	var number uint64
+	return call(c, http.StatusOK, func() (err error) {
+		number, err = strconv.ParseUint(c.Param("number"), 10, 63)
+		return err
+	}, func(ctx context.Context, p domain.Principal) (*service.ImportNumberDetail, error) {
+		return h.imports.GetImportNumber(ctx, p, c.Param("id"), number)
 	})
 }

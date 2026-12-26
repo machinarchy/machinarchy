@@ -51,6 +51,12 @@ var sealedColumns = []sealedColumn{
 		count:  `SELECT COUNT(*) FROM run_template_revisions WHERE %s`,
 	},
 	{
+		name:   core.ColumnImport,
+		query:  `SELECT workspace_id, import_id, CAST(number AS TEXT), content_sealed FROM import_numbers WHERE %s LIMIT ?`,
+		update: `UPDATE import_numbers SET content_sealed = ? WHERE workspace_id = ? AND import_id = ? AND number = CAST(? AS BIGINT) AND content_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM import_numbers WHERE %s`,
+	},
+	{
 		name:   core.ColumnConfiguration,
 		query:  `SELECT workspace_id, configuration_id, CAST(number AS TEXT), document_sealed FROM configuration_revisions WHERE %s LIMIT ?`,
 		update: `UPDATE configuration_revisions SET document_sealed = ? WHERE workspace_id = ? AND configuration_id = ? AND number = CAST(? AS BIGINT) AND document_sealed = ?`,
@@ -87,7 +93,7 @@ var sealedColumns = []sealedColumn{
 // sealedValueColumns names each column as its queries refer to it.
 var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
 	columnSchedule: "definition_sealed", columnWorkflow: "definition_sealed",
-	columnRunTemplate: "definition_sealed", core.ColumnConfiguration: "document_sealed", core.ColumnCatalog: "envelope_sealed", core.ColumnAgentInput: "input", columnOutput: "t.output", columnLive: "t.live"}
+	columnRunTemplate: "definition_sealed", core.ColumnImport: "content_sealed", core.ColumnConfiguration: "document_sealed", core.ColumnCatalog: "envelope_sealed", core.ColumnAgentInput: "input", columnOutput: "t.output", columnLive: "t.live"}
 
 // likeEscape quotes a literal for LIKE ... ESCAPE '!'.
 var likeEscape = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
@@ -179,7 +185,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 			switch col.name {
 			case columnSpec, columnRequest, columnSchedule:
 				args = append(args, c.workspaceID, c.operationID, c.old)
-			case core.ColumnConfiguration:
+			case core.ColumnConfiguration, core.ColumnImport:
 				args = append(args, c.workspaceID, c.operationID, c.hostID, c.old)
 			default:
 				args = append(args, c.operationID, c.hostID, c.old)

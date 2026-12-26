@@ -206,6 +206,7 @@ var common = []Mapping{
 	// The message says what does not hold.
 	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrImportNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrRunTemplateRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowVersionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},

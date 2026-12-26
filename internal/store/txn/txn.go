@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -70,6 +71,12 @@ func AuditLast(appendAudit AuditAppender) AuditAppender {
 			return appendAudit(ctx, tx, event)
 		}
 		event.Details = maps.Clone(event.Details)
+		if name, number := domain.AuditImport(ctx); name != "" {
+			if event.Details == nil {
+				event.Details = map[string]string{}
+			}
+			event.Details["import"], event.Details["import_number"] = name, strconv.FormatUint(number, 10)
+		}
 		// The context names the event's actor, which can differ per event.
 		q.events = append(q.events, queuedEvent{event.WorkspaceID, func() error { return appendAudit(ctx, tx, event) }})
 		return nil

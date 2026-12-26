@@ -69,6 +69,8 @@ const (
 	ColumnWorkflow = "workflow"
 	// ColumnRunTemplate is the definition of a run template revision.
 	ColumnRunTemplate = "run-template"
+	// ColumnImport is the file of an import with its list.
+	ColumnImport = "import"
 	// ColumnConfiguration is the document of a Configuration revision.
 	ColumnConfiguration = "configuration"
 	// ColumnCatalog is a signed catalog, which holds the items of a revision.
