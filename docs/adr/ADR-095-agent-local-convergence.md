@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-22 (owner, roadmap 120.1). Proposed 2026-12-11 (roadmap 87.1). Records what shipped as agent-local convergence (vision F4; #115, v0.22.0) and checks it rule by rule against ADR-080 §2. The owner chose D17 (b): a controller ceiling of 4 h (§3, implemented 2026-12-22, roadmap 120.9b).
 **Date:** 2026-12-11
+**Amended by:** [ADR-134](ADR-134-one-agent-identity-one-machine.md) (2026-12-27, not built yet): §1, a replaced agent stops, it is not sent `catalog.remove`
 **Decides:** `docs/product/product-vision.md` D17 (how long an agent may apply a catalog without contact): (b), a controller ceiling of 4 h
 **Builds on:** ADR-080 (§2: the rules any local convergence must keep), ADR-078 (enforce mode, standing approval, flapping limits), ADR-079 (secrets), ADR-092 (Config Policy), agent ADR-0015 (the agent side)
 

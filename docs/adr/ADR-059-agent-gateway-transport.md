@@ -2,6 +2,7 @@
 
 **Status:** Accepted (owner approved 2026-11-26)
 **Date:** 2026-11-26
+**Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §2 and §6, the server makes the certificate of the agent port itself, and knows the address for agents
 **Amended by:** [ADR-129](ADR-129-new-servers-join-by-themselves.md) (2026-12-26, not built yet): `Register` takes a join token too
 **Amended by:** [ADR-082](ADR-082-agent-delivery-port.md) (2026-12-04): see its §1, §4, §5 and §7
 

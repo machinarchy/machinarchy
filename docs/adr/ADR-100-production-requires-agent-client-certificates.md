@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-11 (owner confirmed the option, roadmap 87.6; recorded in roadmap 120.9). Proposed 2026-12-11. Decides D16 as the owner confirmed it (option (a)).
 **Date:** 2026-12-11
+**Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §3, `required` works without certificate files
 **Decides:** `docs/product/product-vision.md` D16 (should production require agent client certificates?): the default becomes `required` in production
 **Amends:** ADR-069 (Decision §1: enforcement was off unless `required` was set; the default is now `required` in production, and the status text "no released agent presents a certificate" is corrected), ADR-050 (the note that the controller side is "enforced only with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`"), ADR-079 (Consequences: "No released agent presents one yet")
 **Builds on:** ADR-050, ADR-059, ADR-069, ADR-079

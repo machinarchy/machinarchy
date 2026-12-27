@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — Decided: one agent identity for one machine (ADR-134), and joining with one paste (ADR-135)
+
+The owner asked how the server and the agent work together, what is missing for good practice, and whether files that the server sends should be packed.
+
+- **Decided (owner):** ADR-134. When a machine is copied with its agent, both machines use one identity and nobody notices. The server will notice it within seconds and give neither of them work until an owner has settled it. When the other machine is gone, an owner lets the host go on by typing its name. Removing or replacing a host ends the identity of its agent, and whoever joins gets a new key.
+- **Decided (owner):** ADR-135. The server makes the certificate of the agent port itself, signed with the key that agents know already, knows the address for agents, and hands out the installer and the agent. One paste brings a machine in, says how it ended, and can bring the lines for the root service, without a second owner. New installations have agents on, at port 9443.
+- **Found on 0.60.0 with agents 0.13.5:** a copy of a server got 10 of 12 jobs and an approved change, and the record named the original. An agent goes on after `hosts remove`, and the CLI cannot revoke it then. After `revoke-agent` a new token does not bring a machine back.
+- **Measured:** the agent has 13.2 MB, 5.3 MB as released with gzip and 4.4 MB with zstd; from 0.13.4 to 0.13.5 only 0.3 MB differ. Hosts over SSH get it packed already. Of eight fresh Linux systems six can unpack gzip and one zstd. The files of the web UI are not packed: 645 KB, 180 KB with gzip.
+- **Added (docs):** `docs/product/next.md` has a line for each.
+- **Tried in throwaway copies of `main`:** both parts together, with agents in containers, an agent 0.13.5 and a server 0.60.0. The rule for copied machines also with 500 agents on a very bad network: no false alarm.
+- **Not changed:** the code. Nothing of this is built.
+- **Affects:** `docs/adr/`, `docs/product/next.md`.
+- **Checks:** docs tests. What the ADRs say about today was read in the code or tried. Not tried: a real cloud, arm64, SELinux, several servers at once.
+
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
 - **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.

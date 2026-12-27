@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.2, amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). See the implementation notes for what exists.
 **Date:** 2026-12-03
+**Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §2, SSH hosts and agents get the same release
 **Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): host allow list by task name only
 **Decides:** `docs/product/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)
