@@ -71,3 +71,34 @@ func TestImportRoute(t *testing.T) {
 		t.Errorf("a reader = %d %s", got.status, got.raw)
 	}
 }
+
+func TestImportRemoveRoute(t *testing.T) {
+	t.Parallel()
+	f := newAPI(t)
+	request := map[string]any{"file": map[string]any{"name": "shop.yaml", "text": "name: shop\nenvs: [{name: staging}]\n"}, "validateOnly": true}
+	list := f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", request)
+	request["validateOnly"], request["expectHash"] = false, list.body["hash"]
+	if got := f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", request); got.status != http.StatusCreated {
+		t.Fatalf("save = %d %s", got.status, got.raw)
+	}
+	const path = "/managed/imports/shop/remove"
+	list = f.do(domain.RoleOperator, http.MethodPost, path, map[string]any{"validateOnly": true})
+	if list.status != http.StatusOK || !strings.Contains(list.raw, `"action":"goes","kind":"env","name":"staging"`) || list.body["validateOnly"] != true {
+		t.Fatalf("list = %d %s", list.status, list.raw)
+	}
+	if got := f.do(domain.RoleOperator, http.MethodPost, path, map[string]any{}); got.status != http.StatusBadRequest {
+		t.Errorf("without a list = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleOperator, http.MethodPost, path, map[string]any{"expectHash": "another"}); got.status != http.StatusConflict || got.body["code"] != "conflict" || got.body["list"] == nil {
+		t.Errorf("another list = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodPost, path, map[string]any{"validateOnly": true}); got.status != http.StatusForbidden {
+		t.Errorf("a reader = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleOperator, http.MethodPost, path, map[string]any{"expectHash": list.body["hash"]}); got.status != http.StatusOK || got.body["validateOnly"] != false {
+		t.Errorf("removal = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleOwner, http.MethodPost, path, map[string]any{"validateOnly": true}); got.status != http.StatusNotFound {
+		t.Errorf("a second time = %d %s", got.status, got.raw)
+	}
+}

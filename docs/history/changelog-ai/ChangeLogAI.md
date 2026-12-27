@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — `imports remove` takes a whole import back (157.9d; ADR-128 §6)
+
+- **Added:** `machinarchy imports remove NAME` and `POST /api/v1/managed/imports/{id}/remove`. It lists what goes, what stays and why, and asks for the name of the import (`--confirm NAME` in a script; `--yes` is not enough). Then everything goes in one transaction, or nothing. The import goes too, with its numbers and files.
+- **What stays:** what was there before the import, and what something else uses: a host that an assignment, schedule or workflow names or that another host depends on, a configuration of another assignment, an assignment of a workflow, an environment with hosts, roles, tokens or a rule that names it.
+- **Limits:** each thing needs the right to delete it, a protected environment its name, and a run that has not ended on a host stops the removal. A token that can only import, or that is limited to environments, is refused. No server is reached. Audit: `import.removed`.
+- **Affects:** `internal/service/managed_import_remove.go`, `internal/store/resources/operations/imports.go`, `EnvironmentUse` in `internal/store/accounts/environments.go`, `internal/cli/commands/imports/`, API description, `docs/user/`, `docs/operator/threat-model.md`.
+- **Checks:** tests of the service on SQLite and PostgreSQL, of the rights, the routes and the CLI, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e.
+- **Tests of 157.9c:** one more, for an assignment that belongs to no import and that a limited token may not see.
+
 ## 2026-12-27 — A token that can only import, and imports with a token of one environment (157.9c; ADR-128 §7, ADR-111, ADR-112)
 
 - **Added:** `machinarchy tokens create NAME --only import`, and `only` in `POST` and `GET /api/v1/tokens`. The token makes the list of an import, saves it and reads imports, with the rights of an operator for each line. Every other route answers 403, a new one too. It cannot go back to an earlier number, nor export.

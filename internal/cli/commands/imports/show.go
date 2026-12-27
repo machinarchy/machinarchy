@@ -103,17 +103,27 @@ func what(one api.ImportLine) string {
 	if one.Action != "left" {
 		return sanitize.Line(strings.Join(one.What, ", "))
 	}
-	remove := map[string]string{"env": "envs remove ", "host": "hosts remove ", "template": "templates delete ",
-		"config": "configs delete ", "assignment": "assignments delete "}[one.Kind]
-	if remove == "" {
-		return "not in the file any more, stays"
-	}
-	command := "machinarchy " + remove + shared.ShellQuote(sanitize.Line(one.Name))
-	if one.Kind == "host" && one.Env != "" {
-		command += " --env " + shared.ShellQuote(sanitize.Line(one.Env))
+	if command := removeCommand(one.Kind, one.Name, one.Env); command != "" {
+		return "not in the file any more, stays: " + command
 	}
 
-	return "not in the file any more, stays: " + command
+	return "not in the file any more, stays"
+}
+
+// removeCommand is the command that removes one thing; empty for a kind that
+// this version does not know.
+func removeCommand(kind, name, env string) string {
+	remove := map[string]string{"env": "envs remove ", "host": "hosts remove ", "template": "templates delete ",
+		"config": "configs delete ", "assignment": "assignments delete "}[kind]
+	if remove == "" {
+		return ""
+	}
+	command := "machinarchy " + remove + shared.ShellQuote(sanitize.Line(name))
+	if kind == "host" && env != "" {
+		command += " --env " + shared.ShellQuote(sanitize.Line(env))
+	}
+
+	return command
 }
 
 func effectText(effect api.ImportEffect) string {

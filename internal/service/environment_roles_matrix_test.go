@@ -316,6 +316,12 @@ func envRows() []envRow {
 				}
 				return asJSON(number), err
 			}},
+		{name: "import.remove", scopes: []envScope{inStaging, inProduction, inBoth}, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				mustImport(t, f.managedFixture, f.owner, ImportRequest{File: importIn(scope)})
+				result, err := f.service.Remove(ctx, who, "x", ImportRemovalRequest{ValidateOnly: true})
+				return asJSON(result), err
+			}},
 		{name: "import.rollback", scopes: []envScope{inStaging, inProduction, inBoth}, want: func(caller string, scope envScope) envOutcome {
 			switch {
 			case caller == callerToken:

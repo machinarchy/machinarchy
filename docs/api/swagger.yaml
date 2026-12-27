@@ -1030,6 +1030,31 @@ definitions:
           $ref: '#/definitions/importfile.Mistake'
         type: array
     type: object
+  managedresource.importRemovalConflict:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      list:
+        $ref: '#/definitions/service.ImportRemoval'
+    type: object
+  managedresource.importRemoveRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A removal
+          needs it.
+        type: string
+      validateOnly:
+        description: ValidateOnly makes the list and removes nothing.
+        type: boolean
+    type: object
   managedresource.importRequest:
     properties:
       confirmEnvironment:
@@ -5232,6 +5257,51 @@ definitions:
       textHidden:
         description: TextHidden says that the caller may not read the file.
         type: boolean
+    type: object
+  service.ImportRemoval:
+    properties:
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment names the protected environments that things go from:
+          the removal needs all of them.
+        items:
+          type: string
+        type: array
+      hash:
+        description: Hash stands for the list and for the state that it was made from.
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportRemovalLine'
+        type: array
+      name:
+        type: string
+      validateOnly:
+        type: boolean
+    type: object
+  service.ImportRemovalLine:
+    properties:
+      action:
+        enum:
+        - goes
+        - stays
+        type: string
+      env:
+        description: Env is the environment of a host or an assignment.
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+      why:
+        description: Why says why a thing stays.
+        type: string
     type: object
   service.ImportResult:
     properties:
@@ -10848,6 +10918,77 @@ paths:
       security:
       - BearerAuth: []
       summary: Get one number of an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/remove:
+    post:
+      consumes:
+      - application/json
+      description: 'Deletes what the import brought, and the import with its numbers
+        and files. What was there before the import stays, and so does what something
+        else uses: a line with "stays" says why. With validateOnly it answers with
+        that list and deletes nothing. A removal sends the hash of the list as expectHash
+        and is all or nothing: when anything changed since, or a run on one of the
+        hosts has not ended, it is a 409. It needs the right to delete each thing.
+        No server is reached: files and programs stay on it.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRemoveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The list, or what was removed
+          schema:
+            $ref: '#/definitions/service.ImportRemoval'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importRemovalConflict'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Take an import back
       tags:
       - Managed
   /api/v1/managed/imports/{id}/rollback:

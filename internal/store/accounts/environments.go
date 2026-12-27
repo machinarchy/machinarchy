@@ -219,21 +219,12 @@ func (s *Store) deleteEnvironment(ctx context.Context, tx *sql.Tx, workspaceID d
 	if strings.EqualFold(name, domain.DefaultEnvironmentName) {
 		return domain.ErrDefaultEnvironment
 	}
-	var hosts, roles, scopes int
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM managed_hosts WHERE workspace_id = ? AND environment_id = ?`),
-		workspaceID, id).Scan(&hosts); err != nil {
-		return fmt.Errorf("count hosts of environment %d: %w", id, err)
+	use, err := s.environmentUse(ctx, tx, workspaceID, id)
+	if err != nil {
+		return err
 	}
-	if hosts > 0 {
+	if use.Hosts > 0 {
 		return domain.ErrEnvironmentInUse
-	}
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM member_environment_roles WHERE workspace_id = ? AND environment_id = ?`),
-		workspaceID, id).Scan(&roles); err != nil {
-		return fmt.Errorf("count member roles of environment %d: %w", id, err)
-	}
-	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM api_token_environments WHERE environment_id = ?`),
-		id).Scan(&scopes); err != nil {
-		return fmt.Errorf("count token scopes of environment %d: %w", id, err)
 	}
 	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM environments WHERE id = ? AND workspace_id = ?`), id, workspaceID)
 	if err != nil {
@@ -247,5 +238,24 @@ func (s *Store) deleteEnvironment(ctx context.Context, tx *sql.Tx, workspaceID d
 	}
 	return s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditEnvironmentDeleted,
 		TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(id),
-		Details: map[string]string{"name": name, "member_roles_removed": fmt.Sprint(roles), "token_scopes_removed": fmt.Sprint(scopes)}})
+		Details: map[string]string{"name": name, "member_roles_removed": fmt.Sprint(use.Members), "token_scopes_removed": fmt.Sprint(use.Tokens)}})
+}
+
+// EnvironmentUse implements domain.EnvironmentStore.
+func (s *Store) EnvironmentUse(ctx context.Context, workspaceID domain.WorkspaceID, id int) (domain.EnvironmentUse, error) {
+	return s.environmentUse(ctx, txn.Reader(ctx, s.db), workspaceID, id)
+}
+
+func (s *Store) environmentUse(ctx context.Context, reader interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, workspaceID domain.WorkspaceID, id int) (domain.EnvironmentUse, error) {
+	var use domain.EnvironmentUse
+	if err := reader.QueryRowContext(ctx, s.bind(`SELECT
+		(SELECT COUNT(*) FROM managed_hosts WHERE workspace_id = ? AND environment_id = ?),
+		(SELECT COUNT(*) FROM member_environment_roles WHERE workspace_id = ? AND environment_id = ?),
+		(SELECT COUNT(*) FROM api_token_environments WHERE environment_id = ?)`),
+		workspaceID, id, workspaceID, id, id).Scan(&use.Hosts, &use.Members, &use.Tokens); err != nil {
+		return use, fmt.Errorf("count what uses environment %d: %w", id, err)
+	}
+	return use, nil
 }

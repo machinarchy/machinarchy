@@ -148,6 +148,24 @@ machinarchy imports rollback shop --to 3         # shows what changes, then asks
 
 This brings the file of number 3 in again, as a new number, with the same list, question and rules as an import. What was added since then stays, and the list names it. What the old file does not say stays as it is now. No server is changed: plan and apply as always. The server keeps the last 10 files; an older one comes from your Git repository.
 
+## Take an import back
+
+```sh
+machinarchy imports remove shop --dry-run      # what goes, what stays, and why
+machinarchy imports remove shop                # asks for the name; in a script: --confirm shop
+```
+
+This removes from Machinarchy what the import brought, for example after trying things out, and the import with its numbers and files. All of it goes, or nothing.
+
+These things stay, and the list says why, with the command that removes them:
+
+- what was there before the import; what the import changed on it stays changed
+- a host that an assignment, a schedule or a workflow names, or that another host depends on
+- a configuration that another assignment uses, and an assignment that a workflow uses
+- an environment that still has hosts, that a rule or a group names, that somebody has a role in, or that an API token is limited to
+
+You need the right to delete each thing. A run that has not ended on one of the hosts stops the removal. No server is changed: files and programs stay on it. A token that can only import cannot do this.
+
 ## Get the file back
 
 ```sh

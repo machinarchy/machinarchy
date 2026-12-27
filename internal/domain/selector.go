@@ -138,6 +138,19 @@ func (s *Selector) Only(key string) string {
 	return ""
 }
 
+// Names reports whether a requirement compares key with value, whichever way.
+func (s *Selector) Names(key, value string) bool {
+	if s == nil {
+		return false
+	}
+	for _, req := range s.reqs {
+		if req.key == key && slices.ContainsFunc(req.values, func(known string) bool { return strings.EqualFold(known, value) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // SelectorField returns a field's value, whether it is present, and whether
 // comparisons on it ignore case.
 type SelectorField func(key string) (value string, present, fold bool)

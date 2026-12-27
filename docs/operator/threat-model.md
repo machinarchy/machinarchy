@@ -112,8 +112,9 @@ An agent result is stored only while the host binding its command was issued und
 - The answer holds the changed lines of configurations and templates, only for callers with `runs:execute` in at least one environment. Whoever keeps the answer, such as a CI job, keeps these lines.
 - A thing belongs to one import at most. A file cannot change a thing of another import, and who may not change everything that an import holds cannot save under its name. A line that is gone deletes nothing.
 - The server keeps the files of the last 10 numbers of an import, encrypted (`import_numbers`). They hold the programs of templates, so reading them needs `runs:execute`; who has it in some environments only reads a file whose things all stand in them. Everybody with `inventory:read` sees the names, the numbers, who saved them and when, and what belongs to an import.
-- Every changed thing has its usual audit event, which also names the import and its number (`import`, `import_number`), and the import has `import.saved`.
-- A token that is limited to some environments cannot use the routes.
+- Every changed thing has its usual audit event, which also names the import and its number (`import`, `import_number`), and the import has `import.saved`. A removal has `import.removed` with how many things went and stayed; the usual event of each deleted thing names the import too.
+- A token that is limited to some environments, or that can only import, makes, saves and reads imports, and can neither go back to a number, nor take an import back, nor export.
+- Taking an import back needs the right to delete each thing, the name of each protected environment that something goes from, and the hash of the list. It is one transaction as well.
 
 ## Configurations and config assignments
 

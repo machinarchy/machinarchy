@@ -73,7 +73,13 @@ type EnvironmentStore interface {
 	// that moment, when the change would unprotect it without MayUnprotect.
 	UpdateEnvironment(ctx context.Context, change EnvironmentChange) (*Environment, error)
 	DeleteEnvironment(ctx context.Context, workspaceID WorkspaceID, id int) error
+	// EnvironmentUse counts what would go or be left without the environment.
+	EnvironmentUse(ctx context.Context, workspaceID WorkspaceID, id int) (EnvironmentUse, error)
 }
+
+// EnvironmentUse says how many hosts are in an environment, how many members
+// have a role in it, and how many API tokens are limited to it.
+type EnvironmentUse struct{ Hosts, Members, Tokens int }
 
 // ProtectedEnvironmentError names the protected environments a call touched
 // without confirming them.

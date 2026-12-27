@@ -79,6 +79,22 @@ func (s *Store) SaveImport(ctx context.Context, imported *resource.Import, save 
 	})
 }
 
+// RemoveImport implements resource.ImportRepository.
+func (s *Store) RemoveImport(ctx context.Context, imported *resource.Import, went, stayed int) error {
+	return s.core.InTx(ctx, "import removal", func(ctx context.Context, tx *sql.Tx) error {
+		deleted, err := tx.ExecContext(ctx, s.bind(`DELETE FROM imports WHERE workspace_id=? AND id=? AND latest_number=?`),
+			imported.WorkspaceID, string(imported.ID), imported.Latest.Number)
+		if err != nil {
+			return fmt.Errorf("delete import: %w", err)
+		}
+		if err := sqldialect.RowsAffected(deleted, resource.ErrConflict); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, imported.WorkspaceID, domain.AuditImportRemoved, domain.AuditTargetImport, string(imported.ID), map[string]string{
+			"name": imported.Name, "number": strconv.FormatUint(imported.Latest.Number, 10), "removed": strconv.Itoa(went), "stayed": strconv.Itoa(stayed)})
+	})
+}
+
 func (s *Store) nextImportNumber(ctx context.Context, tx *sql.Tx, imported *resource.Import, number resource.ImportNumber, sealed string) error {
 	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE imports SET latest_number=? WHERE workspace_id=? AND id=? AND latest_number=?`),
 		number.Number, imported.WorkspaceID, string(imported.ID), imported.Latest.Number)

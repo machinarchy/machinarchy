@@ -89,6 +89,11 @@ type ImportRepository interface {
 	// the import, and lets go of files beyond KeptImportFiles. A thing of
 	// another import is ErrConflict. It is audited.
 	SaveImport(ctx context.Context, imported *Import, save ImportSave) error
+	// RemoveImport deletes the import with its numbers and files; what still
+	// belongs to it belongs to nothing afterwards. ErrConflict when it has
+	// another latest number by now. It is audited with how many things went
+	// with it and how many stayed.
+	RemoveImport(ctx context.Context, imported *Import, went, stayed int) error
 	// GetImport finds an import by ID or name.
 	GetImport(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*Import, error)
 	// ListImports returns imports ordered by ID, after the given ID.

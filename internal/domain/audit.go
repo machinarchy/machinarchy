@@ -107,6 +107,7 @@ const (
 	AuditRunTemplatePublished = "run_template.published"
 	AuditRunTemplateDeleted   = "run_template.deleted"
 	AuditImportSaved          = "import.saved"
+	AuditImportRemoved        = "import.removed"
 	// Workflow runs; the target is the workflow and the details name the run.
 	AuditWorkflowRunCreated             = "workflow.run_created"
 	AuditWorkflowRunBatchStarted        = "workflow.run_batch_started"

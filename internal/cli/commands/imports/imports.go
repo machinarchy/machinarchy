@@ -18,8 +18,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
-// NewImportsCommand lists what was imported, shows one import and goes back to
-// an earlier number.
+// NewImportsCommand lists what was imported, shows one import, goes back to an
+// earlier number and takes an import back.
 func NewImportsCommand(plan Planner) cli.CommandBuilder {
 	return func(f *cli.Factory) *cobra.Command { return newImportsCommand(f, plan) }
 }
@@ -30,7 +30,7 @@ func newImportsCommand(f *cli.Factory, plan Planner) *cobra.Command {
 		Short: "List what was imported, and when",
 		Long: "An import has the name that stands in its file, and a number that goes up by one with every save. The server\n" +
 			"remembers what belongs to it. A file is brought in with  machinarchy import FILE.",
-		Example: "  machinarchy imports\n  machinarchy imports show shop\n  machinarchy imports rollback shop --to 3",
+		Example: "  machinarchy imports\n  machinarchy imports show shop\n  machinarchy imports rollback shop --to 3\n  machinarchy imports remove shop",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			client, err := newClient(command.Context(), f)
@@ -54,8 +54,8 @@ func newImportsCommand(f *cli.Factory, plan Planner) *cobra.Command {
 			return shared.PrintList(command, f, imports, names, []string{"NAME", "NUMBER", "WHEN", "BY"}, rows)
 		},
 	}
-	command.AddCommand(newImportsShowCommand(f), newImportsRollbackCommand(f, plan))
-	shared.CompleteChildren(command, completeImportNames(f), "show", "rollback")
+	command.AddCommand(newImportsShowCommand(f), newImportsRollbackCommand(f, plan), newImportsRemoveCommand(f))
+	shared.CompleteChildren(command, completeImportNames(f), "show", "rollback", "remove")
 
 	return command
 }

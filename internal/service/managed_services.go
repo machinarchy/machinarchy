@@ -376,7 +376,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	}
 	s.ImportService = &ImportService{inOneStep: deps.InOneStep, environments: deps.EnvironmentStore, host: s.HostService, targets: s.targetResolver,
 		scope: s.inventoryScope, reader: s.configReader, secrets: s.ConfigurationService, assignments: s.ConfigAssignmentService,
-		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, hostKeyPolicy: deps.HostKeyPolicy}
+		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
 	s.operationBuilder.rules = s.runRules
 	s.OperationService.approvers = s.approverRule
 	s.ConfigRolloutService.approvers = s.approverRule

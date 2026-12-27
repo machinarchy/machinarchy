@@ -463,7 +463,7 @@ func (s *Store) requireIdleHost(ctx context.Context, tx *sql.Tx, workspaceID dom
 		return fmt.Errorf("check active Operations before Host deletion: %w", err)
 	}
 	if activeOperations > 0 {
-		return resource.ErrConflict
+		return resource.ErrHostHasRuns
 	}
 	return nil
 }

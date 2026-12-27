@@ -33,6 +33,7 @@ type ImportService struct {
 	schedules    scheduleStore
 	imports      resource.ImportRepository
 	executors    resource.HostRootExecutorRepository
+	workflows    resource.WorkflowRepository
 	// hostKeyPolicy is that of access entries that choose none.
 	hostKeyPolicy resource.HostKeyPolicy
 }

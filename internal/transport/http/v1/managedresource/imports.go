@@ -116,6 +116,62 @@ func (h *Handler) RollbackImport(c echo.Context) error {
 	})
 }
 
+// importRemoveRequest takes an import back.
+type importRemoveRequest struct {
+	// ValidateOnly makes the list and removes nothing.
+	ValidateOnly bool `json:"validateOnly,omitempty"`
+	// ExpectHash is the hash of the list that was looked at. A removal needs it.
+	ExpectHash string `json:"expectHash,omitempty"`
+	// ConfirmEnvironment names the protected environments that may be changed.
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+}
+
+// importRemovalConflict is an httperr.Body with the list as it is now. It has
+// none when a run has not ended or the name of a protected environment is missing.
+type importRemovalConflict struct {
+	Error string                 `json:"error"`
+	Code  string                 `json:"code"`
+	List  *service.ImportRemoval `json:"list,omitempty"`
+}
+
+// @Summary Take an import back
+// @Description Deletes what the import brought, and the import with its numbers and files. What was there before the import stays, and so does what something else uses: a line with "stays" says why. With validateOnly it answers with that list and deletes nothing. A removal sends the hash of the list as expectHash and is all or nothing: when anything changed since, or a run on one of the hosts has not ended, it is a 409. It needs the right to delete each thing. No server is reached: files and programs stay on it.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Import ID or name"
+// @Param request body importRemoveRequest true "Request"
+// @Success 200 {object} service.ImportRemoval "The list, or what was removed"
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} importRemovalConflict
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/imports/{id}/remove [post]
+func (h *Handler) RemoveImport(c echo.Context) error {
+	var request importRemoveRequest
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
+		result, err := h.imports.Remove(ctx, p, c.Param("id"), service.ImportRemovalRequest{ValidateOnly: request.ValidateOnly,
+			ExpectHash: request.ExpectHash, ConfirmEnvironment: request.ConfirmEnvironment})
+		var changed *service.ImportRemovalChangedError
+		var running *service.ImportRunningError
+		switch {
+		case errors.As(err, &changed):
+			return withStatus{status: http.StatusConflict, body: importRemovalConflict{Error: changed.Error(), Code: httperr.CodeConflict, List: changed.List}}, nil
+		case errors.As(err, &running):
+			return withStatus{status: http.StatusConflict, body: importRemovalConflict{Error: running.Error(), Code: httperr.CodeConflict}}, nil
+		case err != nil:
+			return nil, err
+		}
+		return result, nil
+	})
+}
+
 // importAnswer puts what a refused import has to say into its body.
 func importAnswer(result *service.ImportResult, err error) (any, error) {
 	var changed *service.ImportListChangedError

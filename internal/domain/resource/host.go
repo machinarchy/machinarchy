@@ -95,6 +95,8 @@ var (
 	ErrHostNotFound      = errors.New("managed host not found")
 	ErrOperationNotFound = errors.New("operation not found")
 	ErrConflict          = errors.New("resource revision conflict")
+	// ErrHostHasRuns is the ErrConflict of deleting a Host with a run that has not ended.
+	ErrHostHasRuns       = fmt.Errorf("%w: a run on this host has not ended", ErrConflict)
 	ErrAlreadyExists     = errors.New("a resource with this name already exists")
 	ErrInvalidTransition = errors.New("invalid resource lifecycle transition")
 	ErrOperationFinished = errors.New("operation is already terminal")

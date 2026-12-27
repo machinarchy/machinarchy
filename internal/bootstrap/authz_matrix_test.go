@@ -111,6 +111,7 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/imports":                  readers, "GET /api/v1/managed/imports/{id}": readers,
 	"GET /api/v1/managed/imports/{id}/numbers": readers, "GET /api/v1/managed/imports/{id}/numbers/{number}": readers, // the file needs runs:execute
 	"POST /api/v1/managed/imports/{id}/rollback": writers,
+	"POST /api/v1/managed/imports/{id}/remove":   writers,
 	"POST /api/v1/managed/imports":               writers, // each line is checked again as its own command
 	"DELETE /api/v1/managed/configurations/{id}": writers,
 	"GET /api/v1/managed/compliance-packs":       readers,
@@ -426,6 +427,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"POST /api/v1/managed/configurations/validate": map[string]any{
 			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
 		"POST /api/v1/managed/imports/{id}/rollback":  map[string]any{"to": 1, "validateOnly": true},
+		"POST /api/v1/managed/imports/{id}/remove":    map[string]any{"validateOnly": true},
 		"POST /api/v1/managed/imports":                map[string]any{"validateOnly": true, "file": map[string]any{"name": "matrix.yaml", "text": "name: matrix\nenvs: [{name: matrix-new}]\n"}},
 		"POST /api/v1/managed/run-templates/validate": map[string]any{"spec": map[string]any{"program": "uptime"}},
 		"POST /api/v1/managed/config-policies": map[string]any{"name": "matrix-policy",

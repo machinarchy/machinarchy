@@ -18,6 +18,8 @@ type ImportClient interface {
 	Import(ctx context.Context, request ImportRequest) (*ImportResult, error)
 	// RollbackImport is Import with the file of an earlier number.
 	RollbackImport(ctx context.Context, ref string, request ImportRollback) (*ImportResult, error)
+	// RemoveImport takes an import back, or lists what would go and what stays.
+	RemoveImport(ctx context.Context, ref string, request ImportRemovalRequest) (*ImportRemoval, error)
 	ListImports(ctx context.Context, cursor string) (Page[Import], error)
 	// GetImport finds an import by name or ID.
 	GetImport(ctx context.Context, ref string) (*ImportDetail, error)
@@ -67,6 +69,32 @@ type ImportRollback struct {
 	ValidateOnly       bool     `json:"validateOnly,omitempty"`
 	ExpectHash         string   `json:"expectHash,omitempty"`
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+}
+
+// ImportRemovalRequest takes an import back.
+type ImportRemovalRequest struct {
+	ValidateOnly       bool     `json:"validateOnly,omitempty"`
+	ExpectHash         string   `json:"expectHash,omitempty"`
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+}
+
+// ImportRemovalLine is one thing of the import: it goes, or it stays for the
+// reason in Why.
+type ImportRemovalLine struct {
+	Action string `json:"action" yaml:"action"`
+	Kind   string `json:"kind" yaml:"kind"`
+	Name   string `json:"name" yaml:"name"`
+	Env    string `json:"env,omitempty" yaml:"env,omitempty"`
+	Why    string `json:"why,omitempty" yaml:"why,omitempty"`
+}
+
+// ImportRemoval is the list of a removal, and what it did.
+type ImportRemoval struct {
+	Name               string              `json:"name" yaml:"name"`
+	ValidateOnly       bool                `json:"validateOnly" yaml:"validateOnly"`
+	Lines              []ImportRemovalLine `json:"lines" yaml:"lines"`
+	ConfirmEnvironment []string            `json:"confirmEnvironment,omitempty" yaml:"confirmEnvironment,omitempty"`
+	Hash               string              `json:"hash" yaml:"hash"`
 }
 
 // ImportLine is one thing of an import. Action is new, changed, same, taken
@@ -188,6 +216,15 @@ func (c *HTTPClient) RollbackImport(ctx context.Context, ref string, request Imp
 	var result ImportResult
 	if err := c.request(ctx, http.MethodPost, managedPath("imports", ref, "rollback"), request, &result); err != nil {
 		return nil, importMistakes(err)
+	}
+
+	return &result, nil
+}
+
+func (c *HTTPClient) RemoveImport(ctx context.Context, ref string, request ImportRemovalRequest) (*ImportRemoval, error) {
+	var result ImportRemoval
+	if err := c.request(ctx, http.MethodPost, managedPath("imports", ref, "remove"), request, &result); err != nil {
+		return nil, err
 	}
 
 	return &result, nil

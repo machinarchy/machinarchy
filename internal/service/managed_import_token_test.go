@@ -20,6 +20,16 @@ func (f *envFixture) stagingToken(id int) domain.Principal {
 	return token
 }
 
+// hostedConfiguration is the ID of the configuration that the owner's file brought.
+func hostedConfiguration(t *testing.T, f *envFixture) resource.ID {
+	t.Helper()
+	configuration, err := f.service.GetConfiguration(context.Background(), f.owner, "hidden-config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return configuration.ID
+}
+
 // wantSilence fails when a text names something outside staging.
 func wantSilence(t *testing.T, what string, answer any, err error) {
 	t.Helper()
@@ -53,6 +63,12 @@ configs: [{name: hidden-config, file: nginx.yaml}]
 assignments: [{name: hidden-assignment, config: hidden-config, env: production, targets: tier=web, maxTargets: 5}]
 `))
 	mustImport(t, f.managedFixture, f.owner, oneFile("name: hidden-env\nenvs: [{name: hidden-place}]\n"))
+	// This one was made by hand, so it belongs to no import.
+	loose := detect(hostedConfiguration(t, f), 1, 5)
+	loose.Targets = domain.TargetRule{Selector: "environment=production"}
+	if _, err := f.service.CreateConfigAssignment(ctx, f.operator, "hidden-loose", loose, ""); err != nil {
+		t.Fatal(err)
+	}
 	schedule := scheduleSpec([]string{"uptime"})
 	schedule.Targets, schedule.MaxTargets = &domain.TargetRule{Selector: "environment=staging"}, 50
 	if _, err := f.service.CreateSchedule(ctx, f.operator, "hidden-schedule", schedule, ""); err != nil {
@@ -115,6 +131,8 @@ assignments: [{name: hidden-assignment, config: hidden-config, env: production, 
 		wantSilence(t, what, nil, err)
 	}
 
+	wantMistake(t, refusedImport(t, f.managedFixture, token, oneFile("name: x\nassignments: [{name: hidden-loose, config: hidden-config, env: staging, targets: tier=web, maxTargets: 7}]\n")),
+		2, "this name is taken")
 	taken := oneFile("name: x\nhosts: [{name: hidden-host, address: 192.0.2.72, env: staging}]\n")
 	wantMistake(t, refusedImport(t, f.managedFixture, token, taken), 2, "this name is taken")
 	wantMistake(t, refusedImport(t, f.managedFixture, f.owner, taken), 2, "there is a host with this name in production")
