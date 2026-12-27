@@ -21,6 +21,35 @@ func (s *Store) auditLast(ctx context.Context, tx *sql.Tx, event domain.AuditEve
 	return txn.AuditLast(s.appendAudit)(ctx, tx, event)
 }
 
+const environmentColumns = `id, workspace_id, name, description, protected, COALESCE(access_profile_id, ''), created_at`
+
+// setDefaultAccess changes the default access entry of an environment. The entry
+// is held meanwhile, so that it is not removed at the same moment.
+func (s *Store) setDefaultAccess(ctx context.Context, tx *sql.Tx, environment *domain.Environment, profileID string) error {
+	var stored any
+	if profileID != "" {
+		query := `SELECT id FROM access_profiles WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`
+		if s.dialect == sqldialect.PostgreSQL {
+			query += ` FOR SHARE`
+		}
+		var found string
+		if err := tx.QueryRowContext(ctx, s.bind(query), environment.WorkspaceID, profileID).Scan(&found); errors.Is(err, sql.ErrNoRows) {
+			return domain.ErrDefaultAccessGone
+		} else if err != nil {
+			return fmt.Errorf("read access entry: %w", err)
+		}
+		stored = found
+	}
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE environments SET access_profile_id = ? WHERE id = ? AND workspace_id = ?`),
+		stored, environment.ID, environment.WorkspaceID); err != nil {
+		return fmt.Errorf("set default access of environment %d: %w", environment.ID, err)
+	}
+	environment.AccessProfileID = profileID
+	return s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentAccess,
+		TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(environment.ID),
+		Details: map[string]string{"name": environment.Name, "access_profile_id": profileID}})
+}
+
 // CreateEnvironment inserts an environment; names are unique per workspace
 // ignoring case.
 func (s *Store) CreateEnvironment(ctx context.Context, environment *domain.Environment) error {
@@ -43,14 +72,17 @@ func (s *Store) CreateEnvironment(ctx context.Context, environment *domain.Envir
 			return err
 		}
 		environment.ID, environment.CreatedAt = id, now
-		return nil
+		if environment.AccessProfileID == "" {
+			return nil
+		}
+		return s.setDefaultAccess(ctx, tx, environment, environment.AccessProfileID)
 	})
 }
 
 func scanEnvironment(row interface{ Scan(...any) error }) (*domain.Environment, error) {
 	environment := new(domain.Environment)
 	var createdAt string
-	if err := row.Scan(&environment.ID, &environment.WorkspaceID, &environment.Name, &environment.Description, &environment.Protected, &createdAt); err != nil {
+	if err := row.Scan(&environment.ID, &environment.WorkspaceID, &environment.Name, &environment.Description, &environment.Protected, &environment.AccessProfileID, &createdAt); err != nil {
 		return nil, err
 	}
 	var err error
@@ -65,7 +97,7 @@ func (s *Store) GetEnvironmentByID(ctx context.Context, workspaceID domain.Works
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	environment, err := scanEnvironment(txn.Reader(ctx, s.db).QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
+	environment, err := scanEnvironment(txn.Reader(ctx, s.db).QueryRowContext(ctx, s.bind(`SELECT `+environmentColumns+`
 		FROM environments WHERE id = ? AND workspace_id = ?`), id, workspaceID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrEnvironmentNotFound
@@ -81,7 +113,7 @@ func (s *Store) ListEnvironments(ctx context.Context, workspaceID domain.Workspa
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
-	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.bind(`SELECT id, workspace_id, name, description, protected, created_at
+	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.bind(`SELECT `+environmentColumns+`
 		FROM environments WHERE workspace_id = ? ORDER BY id`), workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
@@ -115,7 +147,7 @@ func (s *Store) UpdateEnvironment(ctx context.Context, change domain.Environment
 }
 
 func (s *Store) updateEnvironment(ctx context.Context, tx *sql.Tx, change domain.EnvironmentChange) (*domain.Environment, error) {
-	query := `SELECT id, workspace_id, name, description, protected, created_at FROM environments WHERE id = ? AND workspace_id = ?`
+	query := `SELECT ` + environmentColumns + ` FROM environments WHERE id = ? AND workspace_id = ?`
 	if s.dialect == sqldialect.PostgreSQL { // SQLite has one writer at a time
 		query += ` FOR UPDATE`
 	}
@@ -151,6 +183,11 @@ func (s *Store) updateEnvironment(ctx context.Context, tx *sql.Tx, change domain
 		if err := s.auditLast(ctx, tx, domain.AuditEvent{WorkspaceID: environment.WorkspaceID, Action: domain.AuditEnvironmentProtection,
 			TargetType: domain.AuditTargetEnvironment, TargetID: fmt.Sprint(environment.ID),
 			Details: map[string]string{"name": environment.Name, "protected": fmt.Sprint(environment.Protected)}}); err != nil {
+			return nil, err
+		}
+	}
+	if change.AccessProfileID != nil && *change.AccessProfileID != environment.AccessProfileID {
+		if err := s.setDefaultAccess(ctx, tx, environment, *change.AccessProfileID); err != nil {
 			return nil, err
 		}
 	}

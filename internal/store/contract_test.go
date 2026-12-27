@@ -272,6 +272,7 @@ var contractTests = []struct {
 	{"a refused audit event undoes the configuration or secret change", testManagementAuditFailureRollsBack},
 	{"environments", testEnvironments},
 	{"environments leave an audit trail", testEnvironmentAudit},
+	{"the access entry of new hosts", testEnvironmentAccess},
 	{"deleting an environment races a new Host", testEnvironmentDeleteRacesHost},
 	{"only an owner's change unprotects an environment", testEnvironmentUnprotect},
 	{"a change of an environment waits for a protection", testEnvironmentProtectRacesChange},

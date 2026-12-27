@@ -24,6 +24,7 @@ var mutating = [][]string{
 	{"hosts", "enroll", "web-01"},
 	{"hosts", "revoke-agent", "web-01", "--agent-id", "a1", "--yes"},
 	{"envs", "add", "qa"},
+	{"envs", "update", "qa", "--access", "deploy"},
 	{"envs", "remove", "qa", "--confirm", "qa"},
 	{"tokens", "create", "ci", "--role", "reader"},
 	{"tokens", "revoke", "ci", "--confirm", "ci"},

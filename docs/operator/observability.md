@@ -263,6 +263,7 @@ No label carries a host, user, account, workspace, token, command, address or er
 |---|---|---|
 | `environment.created` | `environment` (its ID) | `name`, `protected` |
 | `environment.protection_changed` | `environment` | `name`, `protected` |
+| `environment.default_access_changed` | `environment` | `name`, `access_profile_id` (empty: none) |
 | `environment.deleted` | `environment` | `name`, `member_roles_removed`, `token_scopes_removed` (rows that went with it) |
 | `access_profile.created`, `access_profile.revised` | `access-profile` | `revision`, `checksum` |
 | `access_profile.deleted` | `access-profile` | `action` (`tombstoned`) |

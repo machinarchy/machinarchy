@@ -19,6 +19,8 @@ const (
 	AuditUserCreated = "user.created"
 	// AuditEnvironmentProtection records an environment protected or unprotected.
 	AuditEnvironmentProtection = "environment.protection_changed"
+	// AuditEnvironmentAccess records another default access entry, or none.
+	AuditEnvironmentAccess = "environment.default_access_changed"
 	// AuditEnvironmentCreated and AuditEnvironmentDeleted record an environment
 	// made or removed; a delete names how many member roles and token scopes went with it.
 	AuditEnvironmentCreated = "environment.created"

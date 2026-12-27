@@ -179,6 +179,8 @@ var common = []Mapping{
 	{secrets.ErrNameTaken, http.StatusConflict, CodeAlreadyExists, ""},
 	{resource.ErrHostNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "there is no such run" + deletedByAge},
+	{resource.ErrDefaultAccessInUse, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrDefaultAccessNeedsKey, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrAccessProfileNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostRelationshipNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},

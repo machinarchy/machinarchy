@@ -1235,6 +1235,18 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -1324,6 +1336,12 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -14320,6 +14338,10 @@
         "domain.Environment": {
             "type": "object",
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is the access entry that a new host gets when an import\nnames none for it (ADR-128 §7). Only an owner sets it.",
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -14587,6 +14609,10 @@
                 "name"
             ],
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is optional: the access entry that a new host gets when an\nimport names none for it. Absent keeps the current one, \"\" takes it away.\nOnly an owner in a login session may send it, and never for an entry with a\npassword.",
+                    "type": "string"
+                },
                 "description": {
                     "type": "string",
                     "example": "Primary cluster management environment"

@@ -82,6 +82,7 @@ assignments:                # which servers get a configuration
 ```
 
 - A host and an assignment name their environment. Your active one plays no part, so the file means the same for everybody.
+- A new host whose line has no `access` gets the entry that an owner gave its environment with `machinarchy envs update staging --access deploy`, if there is one. `access: none` leaves it out. The list shows it, and hosts that exist stay as they are.
 - An environment must exist or stand under `envs`. A typing mistake makes no new one.
 - At most 1 MiB, 100 hosts and 100 other things. There are no variables, loops or conditions.
 - No secret stands in the file. A text that holds a private key is refused.
@@ -187,4 +188,4 @@ machinarchy import shop.yaml --dry-run --fail-on-changes            # every nigh
 | 7 | something changed meanwhile, so nothing was saved |
 | 8 | with `--fail-on-changes`: something would change |
 
-The list shows the changed lines of your files, so they stand in the log of the job. A token can import what it may change today; only a signed-in owner can name an access entry or an SSH key for a host.
+The list shows the changed lines of your files, so they stand in the log of the job. A token can import what it may change today; only a signed-in owner can name an access entry or an SSH key for a host. For new hosts from a script, an owner gives the environment an access entry once: `machinarchy envs update staging --access deploy`.

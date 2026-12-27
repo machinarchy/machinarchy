@@ -81,10 +81,11 @@ type exportRun struct {
 	export *ImportExport
 	bytes  int
 	// What the notes speak of.
-	keys    int
-	pinned  []string
-	secrets []string
-	fixed   []string
+	keys     int
+	pinned   []string
+	secrets  []string
+	fixed    []string
+	defaults []string
 }
 
 func (r *exportRun) leave(kind, name, env, why string) {
@@ -212,6 +213,9 @@ func each[T any](list func(after resource.ID, limit int) ([]T, error), id func(*
 }
 
 func (r *exportRun) env(environment *domain.Environment) {
+	if environment.AccessProfileID != "" {
+		r.defaults = append(r.defaults, environment.Name)
+	}
 	r.out.Envs = append(r.out.Envs, importfile.Env{Name: environment.Name, Description: environment.Description, Protected: environment.Protected})
 }
 
@@ -327,6 +331,9 @@ func (r *exportRun) write(folder bool) *ImportExport {
 
 	if r.keys > 0 {
 		r.note("The approved SSH keys of %s are not in the file. This server keeps them; another one asks for them again.", countHosts(r.keys))
+	}
+	if len(r.defaults) > 0 {
+		r.note("Only an owner gives an environment an access entry for its new hosts, so the file does not say it for: %s", someNames(r.defaults))
 	}
 	if len(r.secrets) > 0 {
 		r.note("Secrets are not in the file. These configurations name some, by an ID that only this server knows: %s", someNames(r.secrets))

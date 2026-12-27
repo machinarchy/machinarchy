@@ -369,7 +369,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 	root := cli.NewRootCommand(cli.Options{Groups: commands.DefaultGroups()})
 
 	want := map[string][]string{
-		"envs":           {"add", "remove", "use"},
+		"envs":           {"add", "remove", "update", "use"},
 		"import":         nil,
 		"imports":        {"rollback", "show"},
 		"export":         nil,

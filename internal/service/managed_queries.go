@@ -232,6 +232,45 @@ func (s *AccessProfileService) ListAccessProfiles(ctx context.Context, principal
 	return page, nil
 }
 
+// CheckDefaultAccess checks that the principal may make id the access entry that
+// new hosts of an environment get (ADR-128 §7), and that the entry may be one.
+// "" takes a default away. It hands a credential of an owner to hosts that others
+// bring in, so it needs an owner in a login session, never a token.
+func (s *AccessProfileService) CheckDefaultAccess(ctx context.Context, principal domain.Principal, id string) error {
+	if err := authorizeProfileOwner(principal); err != nil {
+		return err
+	}
+	if principal.APITokenID != 0 {
+		return ErrAccessProfileOwnerRequired
+	}
+	if id == "" {
+		return nil
+	}
+	spec, err := defaultAccessSpec(ctx, s.profiles, principal.WorkspaceID, resource.ID(id))
+	if err != nil {
+		return err
+	}
+	if !spec.MayBeDefault() {
+		return resource.ErrDefaultAccessNeedsKey
+	}
+	return nil
+}
+
+func defaultAccessSpec(ctx context.Context, profiles resource.AccessProfileRepository, workspaceID domain.WorkspaceID, id resource.ID) (*resource.AccessProfileSpec, error) {
+	profile, err := profiles.GetAccessProfile(ctx, workspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if profile.DeletedAt != nil {
+		return nil, resource.ErrAccessProfileNotFound
+	}
+	revision, err := profiles.GetAccessProfileRevision(ctx, workspaceID, id, profile.CurrentRevision)
+	if err != nil {
+		return nil, err
+	}
+	return &revision.Spec, nil
+}
+
 // DeleteAccessProfile tombstones an unused profile. It fails with ErrConflict
 // while any Host is bound to it.
 func (s *AccessProfileService) DeleteAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) error {

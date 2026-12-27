@@ -232,13 +232,16 @@ machinarchy access remove deploy-key          # type the name; in a script: --co
 ## Environments
 
 ```sh
-machinarchy envs                              # list: env, host count, protected, active
+machinarchy envs                              # list: env, host count, protected, active, access of new hosts
 machinarchy envs add staging --description "pre-production"
 machinarchy envs add production --protected   # the server then enforces the env's name
+machinarchy envs update staging --access deploy   # owner: what new hosts of an import get; --no-access: nothing
 machinarchy envs use staging                  # the active env for this server (local only)
 machinarchy envs use any                      # clear it
 machinarchy envs remove old-lab               # type the name; in a script: --confirm old-lab
 ```
+
+`--access ENTRY` of `envs add` and `envs update` names the access entry that a new host gets when an [import](import.md) names none for it, also when an API token imports. Only the workspace owner chooses it, in a login session, and never an entry with a password, because that would go to whatever answers at the address in a file. Hosts that exist stay as they are. An entry that is chosen somewhere cannot be removed, nor get a password; take it away first with `envs update NAME --no-access`.
 
 `envs use` only changes the CLI config; the env must exist on the server. `--protected` is held by the **server**: it refuses host changes (`hosts remove`, `move`, `trust`, a spec update) and runs in a protected env unless the call carries `confirmEnvironment` with the env's name (HTTP 409 `protected_environment_confirmation_required` otherwise), for every client including `curl`. A run that touches several protected envs needs every name. Only the workspace owner can unprotect an env (`PUT /api/v1/environments/{id}` with `"protected": false`; the change is audited). `envs` shows it as `yes`. Against a server that predates this the old **local guard** remains: it lives in the CLI config of this computer, protects you from your own typing mistakes only, asks for a yes first and is shown as `yes (local)`. `envs remove` is confirmed by typing the env's name (`--confirm NAME` in a script, `--yes` is not enough); a protected env also needs `--confirm-env NAME` in a script (the flag repeats, one name for each protected env a call touches). Removing an env clears it as the active env and drops its local guard; this command deletes no host. Every host is in exactly one env: a new server has an env called `default` (it cannot be deleted or renamed), and a host added without `--env` or an active env joins it. The server refuses to delete an env that still has hosts (move or remove them first); `hosts move` moves a host.
 

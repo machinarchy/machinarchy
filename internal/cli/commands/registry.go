@@ -61,7 +61,7 @@ func DefaultGroups() []cli.CommandGroup {
 				workflows.NewWorkflowsCommand,
 				imports.NewImportsCommand(assignments.Plan),
 				imports.NewExportCommand,
-				envs.NewEnvsCommand,
+				owner(envs.NewEnvsCommand, "update"),
 				tokens.NewTokensCommand,
 				members.NewMembersCommand,
 				audit.NewAuditCommand,

@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — An environment can give its new hosts an access entry (157.9b; ADR-128 §7, ADR-054)
+
+- **Added:** `machinarchy envs update NAME --access ENTRY` and `--no-access`, `envs add --access ENTRY`, and `accessProfileId` in `POST` and `PUT /api/v1/environments`. A new host of an import whose line names no access entry gets this one, also when an API token imports. `access: none` leaves it out. The list of the import and `machinarchy envs` show it. Hosts that exist stay as they are.
+- **Security:** only an owner in a login session chooses it; a token of an owner is refused. An entry with a password is refused, and an entry that is chosen somewhere can neither get a password nor be removed. The import looks at the entry again, and a list made before a change of it is refused. The choice has its audit event, `environment.default_access_changed`.
+- **Database:** migration 60 adds a column to `environments`.
+- **Affects:** `internal/store/accounts/environments.go`, `internal/store/resources/hosts/access_profiles.go`, `internal/service/`, `internal/transport/http/v1/environments/`, `internal/cli/commands/envs/`, API description, `docs/user/`, `docs/operator/observability.md`.
+- **Checks:** tests of the store and the service on SQLite and PostgreSQL, of the API and the CLI, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e, the web tests (nothing in `web/` changed).
+
 ## 2026-12-27 — An import can go back to an earlier number, and can come from a Git commit (157.9; ADR-128 §6, ADR-090)
 
 - **Added:** `machinarchy imports rollback NAME --to N` and `POST /api/v1/managed/imports/{id}/rollback`. The file of that number is brought in again as a new number, with the list, the question and the rules of an import. What was added since then stays and is named.

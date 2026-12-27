@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -84,6 +85,24 @@ func (r *importRun) accessOf(host importfile.Host, current resource.ID) (id reso
 	return id, true
 }
 
+// defaultAccess is the access entry that an owner gave the environment for its
+// new hosts (ADR-128 §7); "" for none. The entry is looked at again here: one with
+// a password goes to no host without an owner's word.
+func (r *importRun) defaultAccess(environment *domain.Environment) (resource.ID, error) {
+	id := resource.ID(environment.AccessProfileID)
+	if id == "" {
+		return "", nil
+	}
+	spec, err := defaultAccessSpec(r.ctx, r.host.profiles, r.principal.WorkspaceID, id)
+	if errors.Is(err, resource.ErrAccessProfileNotFound) {
+		return "", nil
+	}
+	if err != nil || !spec.MayBeDefault() {
+		return "", err
+	}
+	return id, nil
+}
+
 func (r *importRun) accessName(id resource.ID) string {
 	for _, profile := range r.profiles {
 		if profile.ID == id {
@@ -120,10 +139,18 @@ func (r *importRun) newHost(host importfile.Host, environment *domain.Environmen
 	if !ok || host.Address == "" {
 		return nil
 	}
+	said := ""
+	if host.Access == "" {
+		var err error
+		if access, err = r.defaultAccess(environment); err != nil {
+			return err
+		}
+		said = ", the default of " + environment.Name
+	}
 	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: access, AccessTarget: resource.HostAccessTarget{Endpoint: host.Address}}
 	line := ImportLine{Action: ImportNew, Kind: ImportHost, Name: host.Name, Env: environment.Name, What: []string{host.Address}}
 	if access != "" {
-		line.What = append(line.What, "access "+r.accessName(access))
+		line.What = append(line.What, "access "+r.accessName(access)+said)
 	}
 	if host.HostKey != "" {
 		if !r.mayTrust(host) {
