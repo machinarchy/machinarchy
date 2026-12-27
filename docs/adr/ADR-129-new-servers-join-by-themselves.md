@@ -2,6 +2,8 @@
 
 **Status:** Accepted 2026-12-26 (owner), as proposed that day. What a check from the side of its users showed is written in. Nothing is built yet.
 **Date:** 2026-12-26
+**Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §2 and §6, the installer finds out the ID of the host by itself, and can prepare the server for configurations
+**Amended by:** [ADR-134](ADR-134-one-agent-identity-one-machine.md) (2026-12-27, not built yet): Consequences, a copied server that has a join token becomes a host of its own
 **Decides:** how a server that was just created appears in Machinarchy without anybody adding it
 **Amends:** ADR-029 (a host key may also come from the server itself, with a join token), ADR-050 (beside one-time enrolment, a token for several servers), ADR-059 (`Register` takes a join token too)
 **Builds on:** ADR-055, ADR-069, ADR-073, ADR-076, ADR-078, ADR-079, ADR-096, ADR-108, ADR-111, ADR-112, ADR-116, ADR-126, ADR-128

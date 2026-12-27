@@ -15,6 +15,8 @@ already there is in the [changelog](../../CHANGELOG.md).
 
 | What | Why |
 |---|---|
+| **A copied server is noticed** ([decision](../adr/ADR-134-one-agent-identity-one-machine.md)) | A clone with the same agent gets no work in the name of the real server, so the record stays true |
+| **The agent comes with one paste** ([decision](../adr/ADR-135-agents-join-with-one-paste.md)) | No certificate to make, and a host does not need the internet for it |
 | **Approval rules that know the environment and the command** ([picture](../design/screens/Rules.png)) | In production, `systemctl status` starts at once and `systemctl restart` waits for a second person |
 | **People who may approve but not run,** and a message when a change waits | The right person decides in time |
 | **Hosts prepared from Machinarchy** | The list of what a host allows is filled in without editing a file on it |
