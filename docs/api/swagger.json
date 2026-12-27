@@ -13477,7 +13477,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
+                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments or to imports (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14200,6 +14200,13 @@
                 "name": {
                     "type": "string"
                 },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
                 "revokedAt": {
                     "type": "string"
                 },
@@ -14416,6 +14423,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "revokedAt": {
                     "type": "string"
@@ -21419,6 +21433,13 @@
                 "name": {
                     "type": "string",
                     "example": "ci-deploy"
+                },
+                "only": {
+                    "description": "Only limits the token to one kind of work: \"import\" makes the list of an\nimport, saves it and reads imports, with the rights of an operator, and can\ncall no other route. It needs the role operator. Cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "role": {
                     "type": "string",

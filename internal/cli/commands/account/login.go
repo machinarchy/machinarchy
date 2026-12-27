@@ -474,7 +474,7 @@ func createDeviceToken(ctx context.Context, f *cli.Factory, client api.Client, u
 	}
 	name := deviceTokenName(host, now)
 
-	issued, err := access.CreateAPIToken(ctx, name, deviceTokenRole, deviceTokenDays*24)
+	issued, err := access.CreateAPIToken(ctx, api.TokenInput{Name: name, Role: deviceTokenRole, ExpiresInHours: deviceTokenDays * 24})
 	if err != nil {
 		return cred.Credential{}, err
 	}

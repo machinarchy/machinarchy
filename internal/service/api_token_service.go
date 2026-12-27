@@ -40,20 +40,26 @@ func NewAPITokenService(store domain.AccessStore) (domain.APITokenService, error
 	return &apiTokenService{store: store, now: time.Now}, nil
 }
 
-func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal, name string, role domain.Role, expiresInHours int, environments ...domain.TokenEnvironment) (*domain.IssuedAPIToken, error) {
+func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal, request domain.NewAPIToken) (*domain.IssuedAPIToken, error) {
 	if ctx == nil {
 		return nil, errors.New("API token context is required")
 	}
 	if !principal.Role.Allows(domain.PermissionTokenManage) || principal.UserID <= 0 || principal.WorkspaceID <= 0 {
 		return nil, domain.ErrPermissionDenied
 	}
-	name = strings.TrimSpace(name)
+	name, role, expiresInHours, environments := strings.TrimSpace(request.Name), request.Role, request.ExpiresInHours, request.Environments
 	if name == "" || len(name) > 100 {
 		return nil, fmt.Errorf("%w: token name must contain 1 to 100 characters", domain.ErrInvalidInput)
 	}
 	// API tokens are deliberately unable to mint owner-equivalent credentials.
 	if role != domain.RoleOperator && role != domain.RoleReader {
 		return nil, fmt.Errorf("%w: API token role must be operator or reader", domain.ErrInvalidInput)
+	}
+	if request.Only != "" && request.Only != domain.TokenOnlyImport {
+		return nil, fmt.Errorf("%w: a token can only be limited to \"import\"", domain.ErrInvalidInput)
+	}
+	if request.Only == domain.TokenOnlyImport && role != domain.RoleOperator {
+		return nil, fmt.Errorf("%w: a token that can only import needs the role operator", domain.ErrInvalidInput)
 	}
 	if expiresInHours < 0 || expiresInHours > int(maxAPITokenLifetime/time.Hour) {
 		return nil, fmt.Errorf("%w: token lifetime must be 0 (default) or between 1 hour and 365 days", domain.ErrInvalidInput)
@@ -93,6 +99,7 @@ func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal
 		ExpiresAt:   &expires,
 		// The store checks the names and roles and keeps them by ID.
 		Environments: scope,
+		Only:         request.Only,
 	}
 	if err := s.store.CreateAPIToken(ctx, token); err != nil {
 		return nil, fmt.Errorf("create API token: %w", err)

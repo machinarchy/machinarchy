@@ -86,10 +86,10 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"GET /api/v1/managed/operations/{id}/provenance":                   {why: read},
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output":      {rows: "run.output"},
 	"GET /api/v1/managed/export":                                       {why: read},
-	"GET /api/v1/managed/imports":                                      {why: read},
-	"GET /api/v1/managed/imports/{id}":                                 {why: read},
-	"GET /api/v1/managed/imports/{id}/numbers":                         {why: read},
-	"GET /api/v1/managed/imports/{id}/numbers/{number}":                {why: read}, // TestImportFileIsForWhoRuns
+	"GET /api/v1/managed/imports":                                      {rows: "import.read"},
+	"GET /api/v1/managed/imports/{id}":                                 {rows: "import.read"},
+	"GET /api/v1/managed/imports/{id}/numbers":                         {rows: "import.read"},
+	"GET /api/v1/managed/imports/{id}/numbers/{number}":                {rows: "import.file"},
 	"GET /api/v1/managed/run-templates":                                {why: read},
 	"GET /api/v1/managed/run-templates/{id}":                           {why: read},
 	"GET /api/v1/managed/run-templates/{id}/revisions/{number}":        {why: read},
@@ -121,7 +121,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"POST /api/v1/managed/config-rollouts/{id}/resume":                 {why: workspace},
 	"POST /api/v1/managed/configurations":                              {why: workspace},
 	"POST /api/v1/managed/configurations/validate":                     {why: workspace},
-	"POST /api/v1/managed/imports/{id}/rollback":                       {rows: "import.list"}, // the same work with an older file
+	"POST /api/v1/managed/imports/{id}/rollback":                       {rows: "import.rollback"},
 	"POST /api/v1/managed/imports":                                     {rows: "import.list"},
 	"POST /api/v1/managed/configurations/{id}/revisions":               {why: workspace},
 	"POST /api/v1/managed/groups":                                      {why: workspace},

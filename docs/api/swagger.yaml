@@ -304,6 +304,13 @@ definitions:
         type: string
       name:
         type: string
+      only:
+        description: |-
+          Only is what the token is made for; empty means everything that its role
+          allows. It cannot be changed later.
+        enum:
+        - import
+        type: string
       revokedAt:
         type: string
       role:
@@ -456,6 +463,13 @@ definitions:
           the minute; nil if never.
         type: string
       name:
+        type: string
+      only:
+        description: |-
+          Only is what the token is made for; empty means everything that its role
+          allows. It cannot be changed later.
+        enum:
+        - import
         type: string
       revokedAt:
         type: string
@@ -5532,6 +5546,14 @@ definitions:
         type: integer
       name:
         example: ci-deploy
+        type: string
+      only:
+        description: |-
+          Only limits the token to one kind of work: "import" makes the list of an
+          import, saves it and reads imports, with the rights of an operator, and can
+          call no other route. It needs the role operator. Cannot be changed later.
+        enum:
+        - import
         type: string
       role:
         enum:
@@ -14564,9 +14586,9 @@ paths:
       consumes:
       - application/json
       description: Requires a human workspace owner session. Tokens are limited to
-        operator or reader, may be limited to a list of environments (fixed after
-        creation), and their effective access cannot exceed the owner's current workspace
-        membership role. Plaintext is returned only in this response.
+        operator or reader, may be limited to a list of environments or to imports
+        (fixed after creation), and their effective access cannot exceed the owner's
+        current workspace membership role. Plaintext is returned only in this response.
       parameters:
       - description: Token name, role, and lifetime
         in: body

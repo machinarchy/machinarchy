@@ -44,7 +44,7 @@ var errExportTooLarge = fmt.Errorf("%w: this is too much for one file; export on
 // name, everything. It holds the programs of templates and the texts of
 // configurations, so it is for who may run commands (ADR-128 §7).
 func (s *ImportService) Export(ctx context.Context, principal domain.Principal, name string, folder bool) (*ImportExport, error) {
-	if err := s.mayRead(principal); err != nil {
+	if err := errors.Join(s.mayRead(principal), notLimited(principal)); err != nil {
 		return nil, err
 	}
 	if !readsConfigTexts(principal) {

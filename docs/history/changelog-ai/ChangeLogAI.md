@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — A token that can only import, and imports with a token of one environment (157.9c; ADR-128 §7, ADR-111, ADR-112)
+
+- **Added:** `machinarchy tokens create NAME --only import`, and `only` in `POST` and `GET /api/v1/tokens`. The token makes the list of an import, saves it and reads imports, with the rights of an operator for each line. Every other route answers 403, a new one too. It cannot go back to an earlier number, nor export.
+- **Changed:** a token limited to environments, with or without `--only import`, can now import. It saves hosts and assignments there, but no environments, templates and configurations. It sees only imports that hold nothing outside of its environments, and an old file only when all of it stands in them. What it may not see is not named: no "Did you mean", no schedule, no other import or assignment.
+- **Fixed:** a new host whose name a host of another environment has is a mistake with its line, no longer a bare "already exists".
+- **Database:** migration 61 adds a column to `api_tokens`.
+- **Affects:** `internal/transport/http/middleware/auth.go`, `internal/service/api_token_service.go`, `internal/service/managed_import*.go`, `internal/store/accounts/access.go`, `internal/cli/commands/tokens/`, API description, `docs/user/`, `docs/operator/`.
+- **Checks:** the authorization test calls every route with three limited tokens; the environment test has rows for reading, the file and going back; tests of the store on SQLite and PostgreSQL, of the service on SQLite and of the CLI, negative ones included; `make api-docs`; golangci-lint; a first security review of the diff by its author. Still open: the security review in a fresh session that this step asks for, race detector, e2e.
+- **Correction to the entry of 157.9b:** its new service tests ran on SQLite only; the store tests ran on both.
+
 ## 2026-12-27 — An environment can give its new hosts an access entry (157.9b; ADR-128 §7, ADR-054)
 
 - **Added:** `machinarchy envs update NAME --access ENTRY` and `--no-access`, `envs add --access ENTRY`, and `accessProfileId` in `POST` and `PUT /api/v1/environments`. A new host of an import whose line names no access entry gets this one, also when an API token imports. `access: none` leaves it out. The list of the import and `machinarchy envs` show it. Hosts that exist stay as they are.

@@ -92,11 +92,12 @@ type ImportLine struct {
 }
 
 // ImportEffect is something that acts by itself after the save: a schedule, or
-// an assignment that is enforced. Hosts are those that it reaches now and did
+// an assignment that is enforced. Name is empty for a token limited to some
+// environments, unless the file names it. Hosts are those that it reaches now and did
 // not before; without any, the assignment itself changed.
 type ImportEffect struct {
 	Kind  string   `json:"kind" enums:"schedule,assignment"`
-	Name  string   `json:"name"`
+	Name  string   `json:"name,omitempty"`
 	Hosts []string `json:"hosts,omitempty"`
 }
 
@@ -434,7 +435,7 @@ func (r *importRun) saveEnv(env importfile.Env) error {
 	change := domain.EnvironmentChange{ID: current.ID, WorkspaceID: current.WorkspaceID, Name: current.Name, Description: current.Description,
 		MayUnprotect: r.principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)}
 	line.Name = current.Name
-	taken, ok, err := r.belongs(at, ImportEnv, strconv.Itoa(current.ID), nil, r.principal.Role.Allows(domain.PermissionInventoryWrite))
+	taken, ok, err := r.belongs(at, ImportEnv, strconv.Itoa(current.ID), nil, r.principal.Role.Allows(domain.PermissionInventoryWrite) && !r.principal.Scoped())
 	if err != nil {
 		return err
 	}

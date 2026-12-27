@@ -119,6 +119,10 @@ func what(one api.ImportLine) string {
 func effectText(effect api.ImportEffect) string {
 	name := sanitize.Line(effect.Name)
 	switch hosts := shared.Summarize(effect.Hosts, 5); {
+	case name == "" && effect.Kind == "schedule":
+		return "a schedule that this token may not see also runs on " + hosts
+	case name == "":
+		return "an assignment that this token may not see also changes " + hosts + " (mode enforce)"
 	case effect.Kind == "schedule":
 		return "the schedule " + name + " also runs on " + hosts
 	case hosts != "":

@@ -67,6 +67,8 @@ func (r *importRun) mayChangeImport() error {
 type thingNow struct {
 	name        string
 	environment int // 0 for a thing of the whole workspace, or of several environments
+	// outside marks an environment that the principal may not know of.
+	outside bool
 }
 
 // thingNow finds a thing of an import; nil when it is gone.

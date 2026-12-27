@@ -70,6 +70,9 @@ func (r *importRun) newlyReached(rule domain.TargetRule) ([]string, error) {
 func (r *importRun) afterwards() error {
 	add := func(kind, name string, rule domain.TargetRule) error {
 		hosts, err := r.newlyReached(rule)
+		if r.principal.Scoped() {
+			name = "" // it may belong to an environment that the token does not see
+		}
 		if err == nil && len(hosts) > 0 {
 			r.result.Afterwards = append(r.result.Afterwards, ImportEffect{Kind: kind, Name: name, Hosts: hosts})
 		}

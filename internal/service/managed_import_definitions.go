@@ -21,6 +21,12 @@ func (r *importRun) saveTemplates() error {
 }
 
 func (r *importRun) saveTemplate(template importfile.Template) error {
+	// Before anything is looked up: a token limited to some environments hears
+	// nothing about what belongs to none, not even that it is there.
+	if r.principal.Scoped() {
+		r.inWorkspace(template.Place, domain.PermissionRunsExecute)
+		return nil
+	}
 	line := ImportLine{Kind: ImportTemplate, Name: template.Name}
 	current, err := r.templates.GetRunTemplate(r.ctx, r.principal.WorkspaceID, template.Name)
 	switch {
@@ -102,6 +108,10 @@ func (r *importRun) saveConfigs() error {
 func (r *importRun) saveConfig(config importfile.Config) error {
 	if config.Parsed == nil {
 		return nil // its mistakes are said already
+	}
+	if r.principal.Scoped() { // as in saveTemplate
+		r.inWorkspace(config.Place, domain.PermissionInventoryWrite)
+		return nil
 	}
 	line := ImportLine{Kind: ImportConfig, Name: config.Name}
 	current, err := r.reader.configurations.GetConfiguration(r.ctx, r.principal.WorkspaceID, config.Name)

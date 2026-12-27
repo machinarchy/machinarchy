@@ -33,12 +33,14 @@ func (r *importRun) configNamed(assignment importfile.Assignment) (*importedConf
 	for _, config := range r.file.Configs {
 		names = append(names, config.Name)
 	}
-	page, err := r.reader.configurations.ListConfigurations(r.ctx, r.principal.WorkspaceID, "", resource.MaxPageSize)
-	if err != nil {
-		return nil, err
-	}
-	for _, there := range page {
-		names = append(names, there.Name)
+	if !r.principal.Scoped() { // such a token does not learn which there are
+		page, err := r.reader.configurations.ListConfigurations(r.ctx, r.principal.WorkspaceID, "", resource.MaxPageSize)
+		if err != nil {
+			return nil, err
+		}
+		for _, there := range page {
+			names = append(names, there.Name)
+		}
 	}
 	r.wrong(assignment.Place, "config", "there is no configuration %q%s", name, didYouMean(name, names))
 	return nil, nil
@@ -73,8 +75,7 @@ func (r *importRun) saveAssignment(assignment importfile.Assignment) error {
 	var taken []string
 	if current != nil {
 		var ok bool
-		taken, ok, err = r.belongs(at, ImportAssignment, string(current.ID), nil,
-			r.principal.AllowsIn(domain.PermissionInventoryWrite, environment.ID) && r.principal.AllowsIn(domain.PermissionRunsExecute, environment.ID))
+		taken, ok, err = r.assignmentBelongs(at, environment, current)
 		if err != nil || !ok {
 			return err
 		}
@@ -133,6 +134,28 @@ func (r *importRun) saveAssignment(assignment importfile.Assignment) error {
 		line.What = append(line.What, taken...)
 	}
 	return r.storeAssignment(assignment, environment, current, spec, line)
+}
+
+// assignmentBelongs is belongs for an assignment that is there.
+func (r *importRun) assignmentBelongs(at importfile.Place, environment *domain.Environment, current *resource.ConfigAssignment) (taken []string, ok bool, err error) {
+	if seen, err := r.seesAssignment(current); err != nil {
+		return nil, false, err
+	} else if !seen {
+		r.wrong(at, "name", "this name is taken; use another")
+		return nil, false, nil
+	}
+	return r.belongs(at, ImportAssignment, string(current.ID), nil,
+		r.principal.AllowsIn(domain.PermissionInventoryWrite, environment.ID) && r.principal.AllowsIn(domain.PermissionRunsExecute, environment.ID))
+}
+
+// seesAssignment reports whether the principal may hear how an assignment is now.
+// A token limited to some environments may when it stands in one of them.
+func (r *importRun) seesAssignment(current *resource.ConfigAssignment) (bool, error) {
+	if !r.principal.Scoped() {
+		return true, nil
+	}
+	env, _, _, ok, err := r.readRule(current.Targets)
+	return err == nil && ok && r.envs[strings.ToLower(env)] != nil, err
 }
 
 // assignmentChanges says in a few words what differs.
@@ -204,6 +227,9 @@ func (r *importRun) storeAssignment(assignment importfile.Assignment, environmen
 	}
 	var environmentRole *domain.EnvironmentRoleError
 	switch {
+	case errors.As(err, &environmentRole) && r.principal.Scoped():
+		r.wrong(at, "", "you may not change this assignment: it also reaches other environments")
+		return nil
 	case errors.As(err, &environmentRole):
 		r.wrong(at, "", "you may not change this assignment: it also reaches %s", strings.Join(environmentRole.Names, ", "))
 		return nil

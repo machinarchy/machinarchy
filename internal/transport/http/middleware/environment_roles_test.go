@@ -79,6 +79,8 @@ func TestScopedTokenRoutes(t *testing.T) {
 	scoped := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 3, TokenEnvironments: map[int]domain.Role{1: domain.RoleOperator}}
 	open := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 3}
 	session := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOwner}
+	importer, scopedImporter, unknown := open, scoped, open
+	importer.TokenOnly, scopedImporter.TokenOnly, unknown.TokenOnly = "import", "import", "something newer"
 	cases := []struct {
 		principal     domain.Principal
 		method, route string
@@ -104,6 +106,21 @@ func TestScopedTokenRoutes(t *testing.T) {
 		{scoped, http.MethodGet, "/api/v1/managed/groups", http.StatusForbidden},
 		{scoped, http.MethodGet, "/api/v1/audit", http.StatusForbidden},
 		{scoped, http.MethodGet, "/api/v1/unknown-route", http.StatusForbidden},
+		// What a token may do that can only import. With environments it needs both.
+		{scoped, http.MethodPost, "/api/v1/managed/imports", http.StatusNoContent},
+		{scoped, http.MethodPost, "/api/v1/managed/imports/:id/rollback", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/export", http.StatusForbidden},
+		{importer, http.MethodPost, "/api/v1/managed/imports", http.StatusNoContent},
+		{importer, http.MethodGet, "/api/v1/managed/imports/:id/numbers/:number", http.StatusNoContent},
+		{importer, http.MethodDelete, "/api/v1/managed/imports", http.StatusForbidden},
+		{importer, http.MethodPost, "/api/v1/managed/imports/:id/rollback", http.StatusForbidden},
+		{importer, http.MethodGet, "/api/v1/managed/hosts", http.StatusForbidden},
+		{importer, http.MethodPost, "/api/v1/managed/operations", http.StatusForbidden},
+		{importer, http.MethodGet, "/api/v1/unknown-route", http.StatusForbidden},
+		{scopedImporter, http.MethodPost, "/api/v1/managed/imports", http.StatusNoContent},
+		{scopedImporter, http.MethodGet, "/api/v1/managed/hosts", http.StatusForbidden},
+		{unknown, http.MethodGet, "/api/v1/managed/hosts", http.StatusForbidden},
+		{unknown, http.MethodPost, "/api/v1/managed/imports", http.StatusForbidden},
 		// A token without an allow-list, and a person, are not limited.
 		{open, http.MethodGet, "/api/v1/managed/groups", http.StatusNoContent},
 		{session, http.MethodGet, "/api/v1/managed/groups", http.StatusNoContent},

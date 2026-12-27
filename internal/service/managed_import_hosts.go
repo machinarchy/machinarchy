@@ -34,6 +34,7 @@ func (r *importRun) saveHosts() error {
 	return nil
 }
 
+// hostNamed finds a host by its name, in one environment or, with 0, in any.
 func (r *importRun) hostNamed(environmentID int, name string) (*resource.Host, error) {
 	filter := resource.HostListFilter{WorkspaceID: r.principal.WorkspaceID, EnvironmentID: environmentID, Lookup: []string{name}, Limit: resource.MaxPageSize}
 	for {
@@ -42,7 +43,7 @@ func (r *importRun) hostNamed(environmentID int, name string) (*resource.Host, e
 			return nil, err
 		}
 		for i := range page {
-			if strings.EqualFold(page[i].Metadata.Name, name) && page[i].Metadata.EnvironmentID == environmentID {
+			if strings.EqualFold(page[i].Metadata.Name, name) && (environmentID == 0 || page[i].Metadata.EnvironmentID == environmentID) {
 				return &page[i], nil
 			}
 		}
@@ -131,6 +132,22 @@ func (r *importRun) mayTrust(host importfile.Host) bool {
 	return false
 }
 
+// nameIsFree says so when a host of another environment has the name.
+func (r *importRun) nameIsFree(host importfile.Host) (bool, error) {
+	other, err := r.hostNamed(0, host.Name)
+	if err != nil || other == nil {
+		return err == nil, err
+	}
+	for _, environment := range r.envs {
+		if environment.ID == other.Metadata.EnvironmentID {
+			r.wrong(host.Place, "name", "there is a host with this name in %s; move it with  machinarchy hosts move, or use another name", environment.Name)
+			return false, nil
+		}
+	}
+	r.wrong(host.Place, "name", "this name is taken; use another")
+	return false, nil
+}
+
 func (r *importRun) newHost(host importfile.Host, environment *domain.Environment) error {
 	if !r.inEnv(host.Place, environment, domain.PermissionInventoryWrite) {
 		return nil
@@ -164,6 +181,9 @@ func (r *importRun) newHost(host importfile.Host, environment *domain.Environmen
 	}
 	if !r.mayReach(host, spec) {
 		return nil
+	}
+	if free, err := r.nameIsFree(host); err != nil || !free {
+		return err
 	}
 	if err := r.host.hosts.CreateHost(r.ctx, created); err != nil {
 		return err

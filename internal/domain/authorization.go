@@ -79,7 +79,15 @@ type Principal struct {
 	// means the token is not scoped. A scoped token has no role in an unlisted
 	// environment, which it must not see.
 	TokenEnvironments map[int]Role `json:"-"`
+	// TokenOnly is what an API token is made for, such as TokenOnlyImport; ""
+	// means everything that its role allows. The HTTP middleware refuses every
+	// route that is not named for it, and all of them for a word it does not know.
+	TokenOnly string `json:"-"`
 }
+
+// TokenOnlyImport is a token that can only bring files in (ADR-128 §7): it makes
+// the list of an import, saves it and reads imports.
+const TokenOnlyImport = "import"
 
 // Scoped reports whether the principal is an API token limited to a list of
 // environments (ADR-111 §5).
@@ -236,6 +244,21 @@ type APIToken struct {
 	// environment. On creation only Environment (the name) and Role are needed:
 	// the store fills EnvironmentID, which is what is kept.
 	Environments []TokenEnvironment `json:"environments,omitempty"`
+	// Only is what the token is made for; empty means everything that its role
+	// allows. It cannot be changed later.
+	Only string `json:"only,omitempty" enums:"import"`
+}
+
+// NewAPIToken is a request for an API token.
+type NewAPIToken struct {
+	Name string
+	Role Role
+	// ExpiresInHours 0 means the default lifetime.
+	ExpiresInHours int
+	// Environments, when there are any, limits the token to them (ADR-111 §5).
+	Environments []TokenEnvironment
+	// Only is TokenOnlyImport, or empty.
+	Only string
 }
 
 // TokenEnvironment is one entry of an API token's environment allow-list.
@@ -255,9 +278,8 @@ type IssuedAPIToken struct {
 
 // APITokenService defines the interface for managing API tokens, including creation, listing, and revocation.
 type APITokenService interface {
-	// Create issues a token. A non-empty environments list limits it to those
-	// environments (ADR-111 §5); the scope cannot be changed afterwards.
-	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int, environments ...TokenEnvironment) (*IssuedAPIToken, error)
+	// Create issues a token. What it is limited to cannot be changed afterwards.
+	Create(ctx context.Context, principal Principal, request NewAPIToken) (*IssuedAPIToken, error)
 	// List returns one page of the caller's tokens and the cursor of the next
 	// one, "" on the last.
 	List(ctx context.Context, principal Principal, cursor string, limit int) ([]APIToken, string, error)

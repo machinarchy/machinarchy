@@ -144,6 +144,41 @@ var (
 	hostScopes = []envScope{inStaging, inProduction}
 )
 
+// importIn is a file with a host in each environment of the scope.
+func importIn(scope envScope) importfile.File {
+	text := "name: x\nhosts:\n"
+	if scope != inProduction {
+		text += "  - {name: imported-a, address: 192.0.2.61, env: staging, access: none}\n"
+	}
+	if scope != inStaging {
+		text += "  - {name: imported-b, address: 192.0.2.62, env: production, access: none}\n"
+	}
+	return importfile.File{Name: "x.yaml", Text: text}
+}
+
+// importChanges is changes for an import, which is open to a limited token.
+func importChanges(caller string, scope envScope) envOutcome {
+	if caller == callerToken {
+		return reads(caller, scope)
+	}
+	return changes(caller, scope)
+}
+
+// importRefusal turns the one mistake of an import into the error that another
+// call would give.
+func importRefusal(err error) error {
+	var refused *ImportRefusedError
+	if errors.As(err, &refused) && len(refused.Mistakes) == 1 {
+		switch message := refused.Mistakes[0].Message; {
+		case strings.Contains(message, "anything in production"):
+			return &domain.EnvironmentRoleError{Names: []string{"production"}}
+		case strings.HasPrefix(message, `there is no environment "production"`):
+			return resource.ErrHostNotFound
+		}
+	}
+	return err
+}
+
 func newHostSpec() resource.HostSpec {
 	return resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.20:22"}}
 }
@@ -246,20 +281,53 @@ func envRows() []envRow {
 				return asJSON(result), err
 			}},
 		// An import says all that is wrong at once, so its refusal is a list.
-		{name: "import.list", scopes: []envScope{inStaging, inProduction, inBoth}, want: changes,
+		{name: "import.list", scopes: []envScope{inStaging, inProduction, inBoth}, want: importChanges,
 			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
-				text := "name: x\nhosts:\n"
-				if scope != inProduction {
-					text += "  - {name: imported-a, address: 192.0.2.61, env: staging, access: none}\n"
+				result, err := f.service.Import(ctx, who, ImportRequest{File: importIn(scope), ValidateOnly: true})
+				return asJSON(result), importRefusal(err)
+			}},
+		{name: "import.read", scopes: []envScope{inStaging, inProduction, inBoth}, want: reads,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				mustImport(t, f.managedFixture, f.owner, ImportRequest{File: importIn(scope)})
+				page, err := f.service.ListImports(ctx, who, "", 0)
+				if err != nil {
+					return "", err
 				}
-				if scope != inStaging {
-					text += "  - {name: imported-b, address: 192.0.2.62, env: production, access: none}\n"
+				_, numbersErr := f.service.ListImportNumbers(ctx, who, "x", 0, 0)
+				detail, err := f.service.GetImport(ctx, who, "x")
+				if !errors.Is(numbersErr, err) {
+					t.Errorf("its numbers = %v, itself = %v", numbersErr, err)
 				}
-				result, err := f.service.Import(ctx, who, ImportRequest{File: importfile.File{Name: "x.yaml", Text: text}, ValidateOnly: true})
-				var refused *ImportRefusedError
-				if errors.As(err, &refused) && len(refused.Mistakes) == 1 && strings.Contains(refused.Mistakes[0].Message, "anything in production") {
-					err = &domain.EnvironmentRoleError{Names: []string{"production"}}
+				return asJSON(page) + asJSON(detail), err
+			}},
+		// The file holds programs, so a member sees it only when all of it stands
+		// where that member may run commands.
+		{name: "import.file", scopes: []envScope{inStaging, inProduction, inBoth}, want: func(caller string, scope envScope) envOutcome {
+			if caller == callerMember && scope != inStaging {
+				return outcomeDenied
+			}
+			return reads(caller, scope)
+		},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				mustImport(t, f.managedFixture, f.owner, ImportRequest{File: importIn(scope)})
+				number, err := f.service.GetImportNumber(ctx, who, "x", 1)
+				if err == nil && number.TextHidden {
+					err = domain.ErrPermissionDenied
 				}
+				return asJSON(number), err
+			}},
+		{name: "import.rollback", scopes: []envScope{inStaging, inProduction, inBoth}, want: func(caller string, scope envScope) envOutcome {
+			switch {
+			case caller == callerToken:
+				return outcomeNotTested
+			case caller == callerMember && scope != inStaging:
+				return outcomeDenied // the old file is not for this member either
+			}
+			return outcomeOK
+		},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				mustImport(t, f.managedFixture, f.owner, ImportRequest{File: importIn(scope)})
+				result, err := f.service.Rollback(ctx, who, "x", 1, ImportRequest{ValidateOnly: true})
 				return asJSON(result), err
 			}},
 		{name: "host.update", scopes: hostScopes, want: changes,
@@ -486,7 +554,7 @@ func classify(err error, benign []error) envOutcome {
 		return outcomeNamed // a batch result carries its refusal as text
 	case errors.Is(err, domain.ErrPermissionDenied):
 		return outcomeDenied
-	case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrOperationNotFound):
+	case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrOperationNotFound), errors.Is(err, resource.ErrImportNotFound):
 		return outcomeNotFound
 	}
 	for _, ok := range benign {

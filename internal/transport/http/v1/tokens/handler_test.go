@@ -26,14 +26,15 @@ type fakeTokens struct {
 	next      string
 	// environments is what the last Create was asked to limit the token to.
 	environments []domain.TokenEnvironment
+	only         string
 }
 
-func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, role domain.Role, _ int, environments ...domain.TokenEnvironment) (*domain.IssuedAPIToken, error) {
-	f.principal, f.role, f.environments = p, role, environments
+func (f *fakeTokens) Create(_ context.Context, p domain.Principal, request domain.NewAPIToken) (*domain.IssuedAPIToken, error) {
+	f.principal, f.role, f.environments, f.only = p, request.Role, request.Environments, request.Only
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &domain.IssuedAPIToken{APIToken: domain.APIToken{ID: 1, Name: name, Role: role, TokenHash: "stored-hash"}, Token: "mch_pat_secret"}, nil
+	return &domain.IssuedAPIToken{APIToken: domain.APIToken{ID: 1, Name: request.Name, Role: request.Role, Only: request.Only, TokenHash: "stored-hash"}, Token: "mch_pat_secret"}, nil
 }
 
 func (f *fakeTokens) List(_ context.Context, p domain.Principal, cursor string, limit int) ([]domain.APIToken, string, error) {
@@ -127,5 +128,13 @@ func TestListTokensInPages(t *testing.T) {
 	}
 	if got := call(&fakeTokens{err: domain.ErrInvalidInput}, &owner, http.MethodGet, "/api/v1/tokens?cursor=x", ""); got.Code != http.StatusBadRequest {
 		t.Errorf("wrong cursor = %d, want 400", got.Code)
+	}
+}
+
+func TestCreatePassesWhatTheTokenIsFor(t *testing.T) {
+	service := &fakeTokens{}
+	got := call(service, &owner, http.MethodPost, "/api/v1/tokens", `{"name":"ci","role":"operator","only":"import"}`)
+	if got.Code != http.StatusCreated || service.only != "import" || !strings.Contains(got.Body.String(), `"only":"import"`) {
+		t.Errorf("answer %d %s, asked for %q", got.Code, got.Body, service.only)
 	}
 }

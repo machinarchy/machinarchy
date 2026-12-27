@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,22 @@ func testAPITokenEnvironments(t *testing.T, f *fixture) {
 	principal, err := access.ResolveAPIToken(ctx, plain.TokenHash)
 	if err != nil || principal.Scoped() || principal.TokenEnvironments != nil || !principal.SeesEnvironment(production.ID) {
 		t.Fatalf("unscoped principal = %+v, %v", principal, err)
+	}
+
+	// A token that can only import keeps that, in the list as well.
+	importer := newToken("importer", hash("9"), domain.RoleOperator)
+	importer.Only = domain.TokenOnlyImport
+	if err := access.CreateAPIToken(ctx, importer); err != nil {
+		t.Fatal(err)
+	}
+	if limited, err := access.ResolveAPIToken(ctx, importer.TokenHash); err != nil || limited.TokenOnly != domain.TokenOnlyImport || principal.TokenOnly != "" {
+		t.Fatalf("a token that can only import = %+v, %v; a plain one = %+v", limited, err, principal)
+	}
+	if stored, err := access.GetAPIToken(ctx, importer.ID, owner.ID, ws); err != nil || stored.Only != domain.TokenOnlyImport {
+		t.Fatalf("stored = %+v, %v", stored, err)
+	}
+	if events := actionEvents(t, f, ws, domain.AuditAPITokenCreated); !slices.ContainsFunc(events, func(e domain.AuditEvent) bool { return e.Details["only"] == "import" }) {
+		t.Errorf("no event says what the token is for: %+v", events)
 	}
 
 	// A scoped token: the role defaults to the token's, a listed role may be lower.

@@ -44,13 +44,13 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	var tokenRole, memberRole string
 	var scoped, useDue bool
 	now := time.Now()
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role, t.environment_scoped,
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role, t.environment_scoped, t.only_for,
 			(t.last_used_at IS NULL OR t.last_used_at < ?)
 		FROM api_tokens AS t
 		JOIN users AS u ON u.id = t.user_id
 		JOIN workspace_memberships AS m ON m.user_id = t.user_id AND m.workspace_id = t.workspace_id
 		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), sqldialect.Time(now.Add(-apiTokenTouchInterval)), tokenHash, sqldialect.Time(now)).
-		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole, &scoped, &useDue)
+		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole, &scoped, &principal.TokenOnly, &useDue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrAPITokenNotFound
 	}
@@ -75,7 +75,7 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 }
 
 // #nosec G101 -- column names, no credential.
-const apiTokenColumns = `id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at`
+const apiTokenColumns = `id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at, only_for`
 
 // ListAPITokens implements domain.AccessStore. The cursor is the ID of the last
 // token of the page before; IDs are never used again.
@@ -143,7 +143,7 @@ func (s *Store) queryAPITokens(ctx context.Context, userID int, workspaceID doma
 		var token domain.APIToken
 		var role, createdAt, expiresAt string
 		var revokedAt, lastUsedAt sql.NullString
-		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt, &lastUsedAt); err != nil {
+		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt, &lastUsedAt, &token.Only); err != nil {
 			return nil, fmt.Errorf("scan API token: %w", err)
 		}
 		token.Role = domain.Role(role)
@@ -201,9 +201,9 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 	if err != nil {
 		return err
 	}
-	id, err := insertID(ctx, tx, s.bind(`INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at, environment_scoped)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`), token.UserID, token.WorkspaceID, token.Name, string(token.Role), token.TokenHash,
-		sqldialect.Time(token.CreatedAt), sqldialect.Time(*token.ExpiresAt), len(scope) > 0)
+	id, err := insertID(ctx, tx, s.bind(`INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at, environment_scoped, only_for)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.UserID, token.WorkspaceID, token.Name, string(token.Role), token.TokenHash,
+		sqldialect.Time(token.CreatedAt), sqldialect.Time(*token.ExpiresAt), len(scope) > 0, token.Only)
 	if err != nil {
 		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", domain.ErrAPITokenAlreadyExists, err)
@@ -224,6 +224,9 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 			parts[i] = grant.Environment + "=" + string(grant.Role)
 		}
 		details["environments"] = strings.Join(parts, ",")
+	}
+	if token.Only != "" {
+		details["only"] = token.Only
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: token.WorkspaceID, Action: domain.AuditAPITokenCreated,

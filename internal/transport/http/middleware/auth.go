@@ -130,26 +130,51 @@ var scopedTokenRoutes = map[string]bool{
 	"GET /managed/operations":                            true, // the service lists only runs whose Hosts are all in listed environments
 	"GET /managed/operations/:id":                        true, // another environment answers not found
 	"GET /managed/operations/:id/targets/:hostId/output": true, // as the run it belongs to
+	"POST /managed/imports":                              true, // each line is checked in its environment; what has none is refused
+	"GET /managed/imports":                               true, // the service lists only imports that hold nothing outside them
+	"GET /managed/imports/:id":                           true, // any other answers not found
+	"GET /managed/imports/:id/numbers":                   true,
+	"GET /managed/imports/:id/numbers/:number":           true, // the file only when every line of it is in them
+}
+
+// limitedTokenRoutes are the only routes that a token made for one kind of work
+// may call, by that kind (ADR-128 §7). A new route stays closed to it until it is
+// added here. Going back to an earlier number and exporting are not among them.
+var limitedTokenRoutes = map[string]map[string]bool{
+	domain.TokenOnlyImport: {
+		"POST /managed/imports":                    true,
+		"GET /managed/imports":                     true,
+		"GET /managed/imports/:id":                 true,
+		"GET /managed/imports/:id/numbers":         true,
+		"GET /managed/imports/:id/numbers/:number": true,
+	},
 }
 
 // ScopedTokenRoutes refuses a token limited to some environments on every
-// route not listed in scopedTokenRoutes. Place it after JWTAuth.
+// route not listed in scopedTokenRoutes, and a token made for one kind of work on
+// every route not listed for it. A token that is both needs both. Place it after
+// JWTAuth.
 func ScopedTokenRoutes() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			principal, ok := Principal(c)
-			if !ok || !principal.Scoped() {
+			if !ok {
 				return next(c)
 			}
 			route := c.Path()
 			if i := strings.Index(route, "/v1/"); i >= 0 {
 				route = route[i+len("/v1"):]
 			}
-			if scopedTokenRoutes[c.Request().Method+" "+route] {
-				return next(c)
+			route = c.Request().Method + " " + route
+			if principal.TokenOnly != "" && !limitedTokenRoutes[principal.TokenOnly][route] {
+				markDenied(c, DeniedLimitedToken)
+				return httperr.Status(c, http.StatusForbidden, "this token can only "+principal.TokenOnly+" and cannot use this route")
 			}
-			markDenied(c, DeniedScopedToken)
-			return httperr.Status(c, http.StatusForbidden, "this token is limited to some environments and cannot use this route")
+			if principal.Scoped() && !scopedTokenRoutes[route] {
+				markDenied(c, DeniedScopedToken)
+				return httperr.Status(c, http.StatusForbidden, "this token is limited to some environments and cannot use this route")
+			}
+			return next(c)
 		}
 	}
 }

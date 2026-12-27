@@ -175,6 +175,23 @@ type principal struct {
 	token string
 	role  domain.Role
 	api   bool // an API token rather than a session
+	// only are the routes that a limited token may call; nil for one that is not
+	// limited. Every other route, a new one too, must refuse it.
+	only map[string]bool
+}
+
+var (
+	importRoutes = map[string]bool{"POST /api/v1/managed/imports": true, "GET /api/v1/managed/imports": true, "GET /api/v1/managed/imports/{id}": true,
+		"GET /api/v1/managed/imports/{id}/numbers": true, "GET /api/v1/managed/imports/{id}/numbers/{number}": true}
+	environmentRoutes = map[string]bool{"GET /api/v1/me": true, "GET /api/v1/environments": true, "GET /api/v1/managed/hosts": true, "GET /api/v1/managed/hosts/{id}": true,
+		"POST /api/v1/managed/operations": true, "POST /api/v1/managed/operations/preview": true, "GET /api/v1/managed/operations": true,
+		"GET /api/v1/managed/operations/{id}": true, "GET /api/v1/managed/operations/{id}/targets/{hostId}/output": true,
+		"POST /api/v1/managed/imports": true, "GET /api/v1/managed/imports": true, "GET /api/v1/managed/imports/{id}": true,
+		"GET /api/v1/managed/imports/{id}/numbers": true, "GET /api/v1/managed/imports/{id}/numbers/{number}": true}
+)
+
+func (p principal) allowedOn(route string, a access) bool {
+	return p.allowed(a) && (p.only == nil || a == public || p.only[route])
 }
 
 func (p principal) allowed(a access) bool {
@@ -286,17 +303,24 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "matrixoperator", "password": "quiet-orchard-lantern-47"}, http.StatusOK, &session)
 	operator := principal{name: "operator", token: session.Token, role: domain.RoleOperator}
 	reader := principal{name: "reader", token: readerToken, role: domain.RoleReader}
-	apiToken := func(role string) string {
+	createToken := func(name string, request map[string]any) string {
 		var created struct {
 			Token string `json:"token"`
 		}
-		c.mustJSON(http.MethodPost, "/api/v1/tokens", owner.token, map[string]string{"name": "matrix-" + role, "role": role}, http.StatusCreated, &created)
+		request["name"] = "matrix-" + name
+		c.mustJSON(http.MethodPost, "/api/v1/tokens", owner.token, request, http.StatusCreated, &created)
 		return created.Token
 	}
+	apiToken := func(role string) string { return createToken(role, map[string]any{"role": role}) }
+	inDefault := []map[string]string{{"environment": "default"}}
 	principals := []principal{
 		{name: "anonymous"},
 		{name: "reader token", token: apiToken("reader"), role: domain.RoleReader, api: true},
 		reader,
+		{name: "token that can only import", token: createToken("import", map[string]any{"role": "operator", "only": "import"}), role: domain.RoleOperator, api: true, only: importRoutes},
+		{name: "token that can only import in one environment", token: createToken("import-env", map[string]any{"role": "operator", "only": "import", "environments": inDefault}),
+			role: domain.RoleOperator, api: true, only: importRoutes},
+		{name: "operator token of one environment", token: createToken("env", map[string]any{"role": "operator", "environments": inDefault}), role: domain.RoleOperator, api: true, only: environmentRoutes},
 		{name: "operator token", token: apiToken("operator"), role: domain.RoleOperator, api: true},
 		operator,
 		owner, // last, so destructive owner calls cannot hide another principal's result
@@ -485,11 +509,11 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			status, body := c.call(method, target, p.token, bodies[route])
 			denied := status == http.StatusUnauthorized || status == http.StatusForbidden
 			switch {
-			case p.allowed(want) && denied:
+			case p.allowedOn(route, want) && denied:
 				t.Errorf("%s as %s: denied with %d %s, want access", route, p.name, status, body)
-			case !p.allowed(want) && p.token == "" && status != http.StatusUnauthorized:
+			case !p.allowedOn(route, want) && p.token == "" && status != http.StatusUnauthorized:
 				t.Errorf("%s as %s: %d, want 401", route, p.name, status)
-			case !p.allowed(want) && p.token != "" && status != http.StatusForbidden:
+			case !p.allowedOn(route, want) && p.token != "" && status != http.StatusForbidden:
 				t.Errorf("%s as %s: %d %s, want 403", route, p.name, status, body)
 			}
 		}

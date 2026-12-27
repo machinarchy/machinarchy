@@ -48,23 +48,84 @@ func (s *ImportService) ListImports(ctx context.Context, principal domain.Princi
 		return nil, err
 	}
 	limit = resource.PageLimit(limit)
-	found, err := s.imports.ListImports(ctx, principal.WorkspaceID, after, limit)
+	page := &resource.Page[resource.Import]{Items: []resource.Import{}}
+	for {
+		found, err := s.imports.ListImports(ctx, principal.WorkspaceID, after, limit)
+		if err != nil {
+			return nil, err
+		}
+		for i := range found {
+			after = found[i].ID
+			seen, err := s.seesImport(ctx, principal, &found[i])
+			if err != nil {
+				return nil, err
+			}
+			if !seen {
+				continue
+			}
+			// The cursor names an import that the principal sees.
+			if page.Items = append(page.Items, found[i]); len(page.Items) == limit {
+				page.NextCursor = string(after)
+				return page, nil
+			}
+		}
+		if len(found) < limit {
+			return page, nil
+		}
+	}
+}
+
+// seesImport reports whether the principal learns that there is this import. A
+// token limited to some environments sees one that holds nothing outside them
+// (ADR-128 §7), and one that holds nothing any more only when it saved it.
+func (s *ImportService) seesImport(ctx context.Context, principal domain.Principal, imported *resource.Import) (bool, error) {
+	if !principal.Scoped() {
+		return true, nil
+	}
+	things, err := s.imports.ListImportThings(ctx, principal.WorkspaceID, imported.ID)
+	if err != nil {
+		return false, err
+	}
+	environments, err := s.environmentsByName(ctx, principal)
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for _, thing := range things {
+		now, err := s.findThing(ctx, principal, environments, thingKey{thing.Kind, thing.ID})
+		if err != nil {
+			return false, err
+		}
+		if now == nil {
+			continue
+		}
+		if now.outside || (thing.Kind != ImportEnv && (now.environment == 0 || !principal.SeesEnvironment(now.environment))) {
+			return false, nil
+		}
+		found = true
+	}
+	return found || imported.Latest.CreatedBy.APITokenID == principal.APITokenID, nil
+}
+
+// getImport finds an import that the principal sees; any other is not there.
+func (s *ImportService) getImport(ctx context.Context, principal domain.Principal, ref string) (*resource.Import, error) {
+	imported, err := s.imports.GetImport(ctx, principal.WorkspaceID, ref)
 	if err != nil {
 		return nil, err
 	}
-	page := &resource.Page[resource.Import]{Items: found}
-	if len(found) == limit {
-		page.NextCursor = string(found[len(found)-1].ID)
+	seen, err := s.seesImport(ctx, principal, imported)
+	if err == nil && !seen {
+		err = resource.ErrImportNotFound
 	}
-	return page, nil
+	if err != nil {
+		return nil, err
+	}
+	return imported, nil
 }
 
 func (s *ImportService) mayRead(principal domain.Principal) error {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return err
-	}
-	if principal.Scoped() {
-		return domain.ErrPermissionDenied // the routes are closed to such a token
 	}
 	if s.imports == nil || s.environments == nil {
 		return errNoImports
@@ -77,7 +138,7 @@ func (s *ImportService) GetImport(ctx context.Context, principal domain.Principa
 	if err := s.mayRead(principal); err != nil {
 		return nil, err
 	}
-	imported, err := s.imports.GetImport(ctx, principal.WorkspaceID, ref)
+	imported, err := s.getImport(ctx, principal, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +175,7 @@ func (s *ImportService) ListImportNumbers(ctx context.Context, principal domain.
 	if err := s.mayRead(principal); err != nil {
 		return nil, err
 	}
-	imported, err := s.imports.GetImport(ctx, principal.WorkspaceID, ref)
+	imported, err := s.getImport(ctx, principal, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +198,7 @@ func (s *ImportService) GetImportNumber(ctx context.Context, principal domain.Pr
 	if err := s.mayRead(principal); err != nil {
 		return nil, err
 	}
-	imported, err := s.imports.GetImport(ctx, principal.WorkspaceID, ref)
+	imported, err := s.getImport(ctx, principal, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +231,7 @@ func (s *ImportService) GetImportNumber(ctx context.Context, principal domain.Pr
 // and ConfirmEnvironment of the request count. Whoever may not read that file
 // cannot bring it back: the list says what stands in it.
 func (s *ImportService) Rollback(ctx context.Context, principal domain.Principal, ref string, number uint64, request ImportRequest) (*ImportResult, error) {
-	if err := errors.Join(authorizeHostWrite(principal), s.mayRead(principal)); err != nil {
+	if err := errors.Join(authorizeHostWrite(principal), s.mayRead(principal), notLimited(principal)); err != nil {
 		return nil, err
 	}
 	old, err := s.GetImportNumber(ctx, principal, ref, number)
@@ -186,8 +247,17 @@ func (s *ImportService) Rollback(ctx context.Context, principal domain.Principal
 		ConfirmEnvironment: request.ConfirmEnvironment, Source: old.Source, rollbackTo: number})
 }
 
+// notLimited refuses a token limited to some environments or to one kind of work.
+// Its routes are closed as well.
+func notLimited(principal domain.Principal) error {
+	if principal.Scoped() || principal.TokenOnly != "" {
+		return domain.ErrPermissionDenied
+	}
+	return nil
+}
+
 func (s *ImportService) readsImport(ctx context.Context, principal domain.Principal, lines []ImportLine) (bool, error) {
-	if principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.Role.Allows(domain.PermissionRunsExecute) && !principal.Scoped() {
 		return true, nil
 	}
 	environments, err := s.environmentsByName(ctx, principal)
@@ -195,7 +265,11 @@ func (s *ImportService) readsImport(ctx context.Context, principal domain.Princi
 		return false, err
 	}
 	for _, line := range lines {
-		if environment := environments[strings.ToLower(line.Env)]; environment == nil || !principal.AllowsIn(domain.PermissionRunsExecute, environment.ID) {
+		name := line.Env
+		if line.Kind == ImportEnv {
+			name = line.Name
+		}
+		if environment := environments[strings.ToLower(name)]; environment == nil || !principal.AllowsIn(domain.PermissionRunsExecute, environment.ID) {
 			return false, nil
 		}
 	}
@@ -229,11 +303,14 @@ func (s *ImportService) findThing(ctx context.Context, principal domain.Principa
 				return &thingNow{name: environment.Name}, nil
 			}
 		}
+		if principal.Scoped() {
+			return &thingNow{outside: true}, nil // one that this token does not see
+		}
 		return nil, nil
 	case ImportHost:
 		var host *resource.Host
 		if host, err = s.host.hosts.GetHost(ctx, principal.WorkspaceID, resource.ID(key.id)); err == nil {
-			found = thingNow{host.Metadata.Name, host.Metadata.EnvironmentID}
+			found = thingNow{name: host.Metadata.Name, environment: host.Metadata.EnvironmentID}
 		}
 	case ImportTemplate:
 		var template *resource.RunTemplate
