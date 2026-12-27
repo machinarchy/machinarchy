@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — The only owner confirms a held change with a fresh code (ADR-123 §6, 104.3b)
+
+- **Added (server):** in a workspace with one owner, that owner can release a held run, rollout stage, workflow run or step, or enforcement with a code in `Machinarchy-Code`: their own change, or one of an account they set up in the last 7 days. It uses the existing approve routes. A second owner, an API token, a recovery code or no second factor: refused as before.
+- **Security:** for 7 days after an owner was removed or lost the role the only one left cannot confirm. The server knows only the losses since this version. The code is used up after every other check has passed.
+- **Never called an approval:** the decision is `confirmed`, with a note that says why it was theirs to make, in the run, the API, the CLI and the web UI, and the audit events are `operation.confirmed`, `workflow.run_confirmed`, `config_assignment.rollout_confirmed` and `config_assignment.enforcement_confirmed`. A rule that asks for a second person does not accept it.
+- **`hosts prepare` stays with a second person:** the service refuses to confirm it, and the dispatcher and the credential check refuse a confirmed one (ADR-133).
+- **Changed (CLI, web UI):** both ask for the code where the only owner has a change to confirm. The web UI also lets them cancel their own waiting run there.
+- **Schema:** migration 57 also gets the decision `confirmed` and its note, for both databases.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint, `make api-docs`, `make api-compat`, all 521 web tests, the race suite, the store and HTTP tests on PostgreSQL, and `make test-ha` with all three engines passed. In the race run seven tests stopped at time limits or measured times on a busy machine; each passed when run again. Confirming a run was looked at in a browser, also on a phone-sized screen; the forms for rollouts, workflow runs and enforcement only by their tests. A security review of the diff found nothing to change. Not run: end-to-end tests.
+
 ## 2026-12-27 — Dangerous changes need a fresh code from the authenticator app (ADR-123 §5, 104.7)
 
 - **Security (server):** turning execution on, allowing a new program or argument template, wider SSH network rules, going back to a revision with either, giving the owner role and removing another member's second factor need a code in the header `Machinarchy-Code`. Without it the answer is 403 `fresh_code_required` and nothing has changed. A code covers one request; a recovery code is refused and not used up; wrong codes count as at sign-in.

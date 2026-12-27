@@ -341,12 +341,13 @@ func (h *Handler) AbortWorkflowRun(c echo.Context) error {
 }
 
 // @Summary Approve a workflow run
-// @Description Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run; audited. 409 when it waits for something else.
+// @Description Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run, or by the only owner with a fresh code; audited. 409 when it waits for something else.
 // @Tags Managed
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Workflow run ID"
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body workflowRunDecisionRequest false "Step"
 // @Success 200 {object} service.WorkflowRunView
 // @Failure 400 {object} httperr.Body

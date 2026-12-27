@@ -366,6 +366,8 @@ stops a run that has not finished. The panel also shows the matching
   time limit over 15 minutes.
 - A run on a protected environment names it and asks you to type its name before
   you can press Run.
+- If you are the only owner, the panel leads to the page of a waiting run, where you
+  confirm it with a fresh code.
 - A run that needs a second person waits (see [run
   approval](../operator/execution.md#run-approval)). An owner sees it at the
   bell. Machinarchy sends no message, so to be quicker press **Copy the link**
@@ -402,6 +404,14 @@ the canary has run. Rejecting at stage 1 ends it with nothing sent; at stage 2
 the canary Hosts stay changed. Whoever started or last resumed a rollout cannot
 decide it. If the plan's results are no longer all there, it can only be
 rejected.
+
+**If you are the only owner**, nobody else can say yes. What you asked for then waits
+for you, with a field for a code from your authenticator app and **Confirm and run**
+in place of **Approve run**. The history says *confirmed by the only owner*, not
+approved. As soon as there is a second owner, they decide. For 7 days after an owner
+was removed or lost the role, you cannot confirm; the page says from when. Preparing
+a host always needs a second person
+([details](../operator/execution.md#a-workspace-with-one-owner)).
 
 It also lists two more kinds, checked once a minute:
 

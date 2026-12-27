@@ -166,7 +166,7 @@ func runWorkflowStart(command *cobra.Command, f *cli.Factory, ref string, o work
 		return err
 	}
 	if run.State == workflowPendingApproval {
-		shared.WriteLine(f.Streams.ErrOut, "The run waits for approval; nothing is sent yet. An owner other than the person who started it decides:")
+		shared.WriteLine(f.Streams.ErrOut, "The run waits for approval; nothing is sent yet. An owner other than the person who started it decides, or the only owner with a fresh code:")
 		shared.WriteLine(f.Streams.ErrOut, "  "+approveCommand(run))
 
 		return clierr.Reported(clierr.ExitApprovalPending)
@@ -368,6 +368,14 @@ func showWorkflowRun(out io.Writer, r *api.WorkflowRun) {
 	shared.WriteLine(out, fmt.Sprintf("Failed hosts: %d (%d since the last resume).", r.TotalFailures, r.Failures))
 	if r.State == workflowPendingApproval {
 		shared.WriteLine(out, "Approve with: "+approveCommand(r))
+	}
+	if r.Approval != nil && r.Approval.Note != "" {
+		shared.WriteLine(out, "Before the first step: "+sanitize.Line(r.Approval.Note))
+	}
+	for _, step := range r.StepApprovals {
+		if step.Approval.Note != "" {
+			shared.WriteLine(out, fmt.Sprintf("At step %s: %s", sanitize.Line(step.StepID), sanitize.Line(step.Approval.Note)))
+		}
 	}
 	shared.WriteLine(out, "")
 	names := map[string]string{}

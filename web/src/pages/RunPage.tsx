@@ -221,10 +221,11 @@ function Follow({ initial }: { initial: Operation }) {
           {operation.createdBy && operation.status.state !== "PendingApproval" && (
             <p className="small muted">
               Asked by <span className="ink">{operation.scheduleId ? "a schedule" : who(operation.createdBy)}</span>
-              {(held === "approved" || held === "rejected") && approval?.decidedByUserId && (
+              {(held === "approved" || held === "confirmed" || held === "rejected") && approval?.decidedByUserId && (
                 <>
                   {" · "}
                   {held} by <span className="ink">{who({ userId: approval.decidedByUserId })}</span> <Ago at={approval.decidedAt} />
+                  {approval.note && <> ({visible(approval.note)})</>}
                 </>
               )}
               {where.length > 0 && (

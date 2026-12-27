@@ -106,7 +106,7 @@ export function Frame({ me }: { me: Me }) {
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
   // Shared with the Approvals page.
-  const waitingNow = useWaiting(me.id);
+  const waitingNow = useWaiting(me);
   const held = waitingNow.forYou;
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 60_000 });
   const brokenSchedules = (schedules.data ?? []).filter(scheduleProblem).length;

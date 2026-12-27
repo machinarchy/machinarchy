@@ -218,7 +218,8 @@ signed in, so that a stolen session cannot make them:
   `ssh.deniedCIDRs`, `ssh.allowPrivate` or `ssh.allowLoopback` turned on;
 - going back to a revision that allows more than the active one;
 - giving somebody the owner role;
-- removing another owner's or member's second factor.
+- removing another owner's or member's second factor;
+- confirming a held change as the [only owner](execution.md#a-workspace-with-one-owner).
 
 A change that only takes something away needs none. The server compares the
 lists as they are written: a smaller network in place of a larger one is a new

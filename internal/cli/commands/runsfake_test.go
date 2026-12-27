@@ -67,6 +67,7 @@ type runFake struct {
 	summaries    []api.OperationSummary
 	decisions    []string
 	decideErr    error
+	confirmNote  string // set: the server records a confirmation by the only owner
 	cancelScript func(op api.Operation) []api.Operation
 	outputByHost map[string]string // "runID/hostID/stream"
 }
@@ -468,6 +469,9 @@ func (r *runFake) decide(id, verb, state string) (*api.Operation, error) {
 		return nil, &api.Error{Status: 404, Message: "resource not found"}
 	}
 	op.Status.State = state
+	if r.confirmNote != "" {
+		op.Status.Approval = &api.OperationApproval{Decision: "confirmed", DecidedByUserID: 1, Note: r.confirmNote}
+	}
 	copyOf := *op
 
 	return &copyOf, nil

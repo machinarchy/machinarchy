@@ -121,6 +121,21 @@ func testOperationApproval(t *testing.T, f *fixture) {
 		t.Fatal("an approved run is not queued")
 	}
 
+	// A confirmation by the only owner is kept as one, with its reason.
+	confirmed := pending(now.Add(time.Hour))
+	expected = confirmed.Revision
+	const note = "confirmed by the only owner, who also asked for it"
+	if err = confirmed.Release(9, now, note); err != nil {
+		t.Fatal(err)
+	}
+	if err = approvals.DecideOperationApproval(ctx, confirmed, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.stores.Operations.GetOperation(ctx, workspaceID, confirmed.ID)
+	if err != nil || got.Status.Approval.Decision != resource.ApprovalConfirmed || got.Status.Approval.Note != note || got.ApprovedBySecondPerson() || !queued()[confirmed.ID] {
+		t.Fatalf("confirmed run = %+v, %v", got.Status, err)
+	}
+
 	// Rejection cancels the targets; expiry lists only runs still pending.
 	third := pending(now.Add(time.Hour))
 	rejected, _ := f.stores.Operations.GetOperation(ctx, workspaceID, third.ID)

@@ -7,11 +7,11 @@ import { Dialog } from "./Dialog";
 /**
  * A change that the server makes only with a fresh code (ADR-123). It is sent
  * without one first: the refusal says whether a code is needed, and nothing has
- * happened then. A code goes with one request and is kept nowhere else.
+ * happened then. Where it is known that one is needed, it is asked for at once. A code goes with one request and is kept nowhere else.
  */
-export function useFreshCode(change: (code?: string) => Promise<unknown>, onDone: () => void) {
+export function useFreshCode(change: (code?: string) => Promise<unknown>, onDone: () => void, known = false) {
   const [code, setCode] = useState("");
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState(known);
   const send = useMutation({
     mutationFn: () => change(code.trim() || undefined),
     onSuccess: onDone,
@@ -23,6 +23,8 @@ export function useFreshCode(change: (code?: string) => Promise<unknown>, onDone
   const reason = why(send.error);
   return {
     asked,
+    /** Asked after a click, the field is what comes next. On a page that shows it from the start, it leaves the focus alone. */
+    focus: !known,
     code,
     setCode,
     /** The account has nothing that shows codes: show <FactorNeeded> instead. */
@@ -55,7 +57,7 @@ export function FreshCode({ change }: { change: ReturnType<typeof useFreshCode> 
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={12}
-              autoFocus
+              autoFocus={change.focus}
               aria-describedby={id}
               value={change.code}
               onChange={(e) => change.setCode(e.target.value)}

@@ -198,6 +198,7 @@ const (
 	SecondFactorForWidening     SecondFactorUse = "widen_configuration"
 	SecondFactorForOwner        SecondFactorUse = "make_owner"
 	SecondFactorForMemberFactor SecondFactorUse = "remove_member_second_factor"
+	SecondFactorForConfirm      SecondFactorUse = "confirm_held_change"
 )
 
 // Who removed a second factor, in audit events.

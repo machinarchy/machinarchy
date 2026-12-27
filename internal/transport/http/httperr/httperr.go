@@ -195,6 +195,8 @@ var common = []Mapping{
 	{resource.ErrNotPendingApproval, http.StatusConflict, CodeConflict, resource.ErrNotPendingApproval.Error()},
 	{resource.ErrApprovalExpired, http.StatusConflict, CodeConflict, resource.ErrApprovalExpired.Error()},
 	{resource.ErrSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrSelfApproval.Error()},
+	{resource.ErrPrepareNeedsApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrPrepareNeedsApproval.Error()},
+	{domain.ErrOnlyOwnerWait, http.StatusForbidden, CodePermissionDenied, ""},
 	{resource.ErrEnforceSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrEnforceSelfApproval.Error()},
 	// The text says who set up which account and when the wait ends (ADR-122).
 	// Only an owner gets this far, and owners may list the members.

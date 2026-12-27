@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
@@ -406,5 +407,81 @@ func (s *sessionServer) forgetUsedCodes(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	if _, err := db.ExecContext(context.Background(), `PRAGMA busy_timeout = 5000; UPDATE second_factors SET last_step = 0`); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A held run of a server with one owner, over HTTP: confirmed with a fresh code,
+// and recorded as that and not as an approval (ADR-123 §6).
+func TestTheOnlyOwnerConfirmsARun(t *testing.T) {
+	s := startSessionServerWith(t, newDBPath(t), func(cfg *bootconfig.Config) {
+		cfg.RunApproval = domain.RunApprovalPolicy{Programs: []string{"uptime"}, TTL: time.Hour}
+	})
+	c := s.client
+	owner, _ := s.login(ownerPassword)
+	key, _ := setUpFactor(t, c, owner, ownerPassword)
+	withCode := func(method, path string, body any) (int, []byte) {
+		t.Helper()
+		s.forgetUsedCodes(t)
+		return c.callWithCode(method, path, owner, totp(t, key, 0), body)
+	}
+
+	var active struct {
+		Revision struct {
+			Revision uint64
+			Config   map[string]any
+		}
+	}
+	c.mustJSON(http.MethodGet, "/api/v1/runtime-config", owner, nil, http.StatusOK, &active)
+	operations := active.Revision.Config["operations"].(map[string]any)
+	operations["enabled"], operations["allowedPrograms"] = true, []string{"uptime"}
+	ssh := active.Revision.Config["ssh"].(map[string]any)
+	ssh["allowedPorts"], ssh["allowedCIDRs"] = []int{22}, []string{"192.0.2.0/24"}
+	if status, data := withCode(http.MethodPut, "/api/v1/runtime-config", map[string]any{"expectedRevision": active.Revision.Revision, "config": active.Revision.Config}); status != http.StatusCreated {
+		t.Fatalf("turning execution on = %d %s", status, data)
+	}
+	var secret struct {
+		ID      string
+		Version int
+	}
+	c.mustJSON(http.MethodPost, "/api/v1/secrets", owner, map[string]string{"name": "key", "purpose": "ssh-credential", "value": matrixKey(t)}, http.StatusCreated, &secret)
+	var profile struct{ ID string }
+	var host struct{ Metadata struct{ ID string } }
+	c.mustJSON(http.MethodPost, "/api/v1/managed/access-profiles", owner, map[string]any{"name": "web", "spec": map[string]any{"connectorKind": "ssh",
+		"authenticationMethod": "private-key", "username": "deploy", "enabled": true, "credential": map[string]any{"id": secret.ID, "version": max(secret.Version, 1)}}}, http.StatusCreated, &profile)
+	c.mustJSON(http.MethodPost, "/api/v1/managed/hosts", owner, map[string]any{"name": "web-01", "spec": map[string]any{"presence": "Managed",
+		"accessProfileId": profile.ID, "accessTarget": map[string]any{"endpoint": "192.0.2.10:22", "trust": []string{"SHA256:test"}}}}, http.StatusCreated, &host)
+
+	type operation struct {
+		ID     string
+		Status struct {
+			State    string
+			Approval struct{ Decision, Note string }
+		}
+	}
+	var held operation
+	c.mustJSON(http.MethodPost, "/api/v1/managed/operations", owner, map[string]any{"hostIds": []string{host.Metadata.ID},
+		"task": resource.ExecTask([]string{"uptime"}, false, 30), "concurrency": 1}, http.StatusAccepted, &held)
+	if held.Status.State != "PendingApproval" {
+		t.Fatalf("the run is not held: %+v", held)
+	}
+	path := "/api/v1/managed/operations/" + held.ID
+	wantRefusal(t, c, http.MethodPost, path+"/approve", owner, nil, http.StatusForbidden, "fresh_code_required")
+	if status, data := c.callWithCode(http.MethodPost, path+"/approve", owner, totp(t, key, 40), nil); status != http.StatusForbidden || !strings.Contains(string(data), "second_factor_invalid") {
+		t.Fatalf("with a wrong code = %d %s", status, data)
+	}
+	c.mustJSON(http.MethodGet, path, owner, nil, http.StatusOK, &held)
+	if held.Status.State != "PendingApproval" || held.Status.Approval.Decision != "" {
+		t.Fatalf("a refused confirmation changed the run: %+v", held.Status)
+	}
+	if status, data := withCode(http.MethodPost, path+"/approve", nil); status != http.StatusOK {
+		t.Fatalf("with a code = %d %s", status, data)
+	}
+	c.mustJSON(http.MethodGet, path, owner, nil, http.StatusOK, &held)
+	if held.Status.Approval.Decision != "confirmed" || held.Status.Approval.Note != "confirmed by the only owner, who also asked for it" {
+		t.Fatalf("recorded as %+v", held.Status.Approval)
+	}
+	_, events := c.call(http.MethodGet, "/api/v1/audit/events?limit=100", owner, nil)
+	if !strings.Contains(string(events), "operation.confirmed") || strings.Contains(string(events), "operation.approved") {
+		t.Fatalf("audit trail: %s", events)
 	}
 }

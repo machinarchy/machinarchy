@@ -159,7 +159,7 @@ export function Members() {
           )}
           {owners === 1 && (
             <p className="small muted">
-              You are the only owner, so nobody can say yes to a change you ask for. Invite someone, and make them an owner when they have joined
+              You are the only owner, so nobody else can say yes to a change you ask for: you confirm it with a fresh code. Invite someone, and make them an owner when they have joined
               {firstDay(list) ? ". People added on a server's first day can approve each other's changes at once; later each new one waits 7 days." : "."}
             </p>
           )}

@@ -91,7 +91,7 @@ test("on a phone the host and the days of the Runs list are folded away until on
   phone();
   const run = { id: "op-1", task: "exec.run", state: "Succeeded", createdAt: new Date().toISOString(), targets: { Succeeded: 1 } };
   vi.stubGlobal("fetch", async (path: string) => {
-    const reply = path === "/api/v1/me" ? { id: 1, username: "maria", role: "owner" } : path === "/api/v1/environments" ? [] : path.includes("/operations?limit") ? { items: [run] } : { items: [] };
+    const reply = path === "/api/v1/me" ? { id: 1, username: "maria", role: "owner" } : path === "/api/v1/environments" || path === "/api/v1/members" ? [] : path.includes("/operations?limit") ? { items: [run] } : { items: [] };
     return new Response(JSON.stringify(reply));
   });
   const open = (path: string) =>

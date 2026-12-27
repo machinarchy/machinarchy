@@ -49,12 +49,15 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		remove bool
 		err    error
 		away   int
+		note   string // confirmed by the only owner instead of approved
 		state  resource.TargetState
 		class  resource.ErrorClass
 		record resource.RootExecutorState
 	}{
-		"install":       {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
-		"remove":        {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		"install": {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"remove":  {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		// Nobody may let this through alone, so one that got this far still changes nothing (ADR-133).
+		"confirmed":     {note: "the only owner", state: failed, class: resource.ErrorClassApprovalMissing},
 		"no sudo":       {err: executor.ErrSudoUnavailable, state: failed, class: "sudo_unavailable"},
 		"systemd":       {err: executor.ErrNoSystemd, state: failed, class: "systemd_unavailable"},
 		"checksum":      {err: executor.ErrChecksumMismatch, state: failed, class: "executor_checksum_mismatch"},
@@ -111,7 +114,7 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			expected := op.Revision
-			if err := op.Approve(2, time.Now()); err != nil {
+			if err := op.Release(2, time.Now(), tc.note); err != nil {
 				t.Fatal(err)
 			}
 			if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
@@ -125,6 +128,12 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			e.stop()
 			fake.mu.Lock()
 			defer fake.mu.Unlock()
+			if tc.note != "" {
+				if len(fake.got) != 0 || len(fake.profiles) != 0 {
+					t.Fatalf("a confirmed prepare logged in: %+v with %v", fake.got, fake.profiles)
+				}
+				return
+			}
 			if len(fake.got) != 1 || fake.got[0].LoginUser != "deploy" || fake.got[0].Remove != tc.remove {
 				t.Fatalf("requests %+v", fake.got)
 			}

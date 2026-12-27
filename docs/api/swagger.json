@@ -2564,6 +2564,12 @@
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a change of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
+                    {
                         "description": "Request",
                         "name": "request",
                         "in": "body",
@@ -4603,7 +4609,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it, or by the only owner with a fresh code; audited. 409 when it does not wait for that stage.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4621,6 +4627,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a rollout of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     },
                     {
                         "description": "Stage",
@@ -7744,7 +7756,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
                 "produces": [
                     "application/json"
                 ],
@@ -7759,6 +7771,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -9554,7 +9572,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run; audited. 409 when it waits for something else.",
+                "description": "Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run, or by the only owner with a fresh code; audited. 409 when it waits for something else.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9572,6 +9590,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     },
                     {
                         "description": "Step",
@@ -16536,6 +16560,16 @@
                     "description": "ApprovedBy and ApprovedAt describe the standing approval, when it holds.",
                     "type": "integer"
                 },
+                "confirmedAt": {
+                    "type": "string"
+                },
+                "confirmedBy": {
+                    "description": "ConfirmedBy, ConfirmedAt and ConfirmedNote stand instead of them when the\nonly owner confirmed it with a fresh code (ADR-123 §6).",
+                    "type": "integer"
+                },
+                "confirmedNote": {
+                    "type": "string"
+                },
                 "message": {
                     "type": "string"
                 },
@@ -17250,11 +17284,15 @@
                     "type": "integer"
                 },
                 "decision": {
-                    "description": "Decision is empty while pending, then approved, rejected or expired.",
+                    "description": "Decision is empty while pending, then approved, confirmed (by the only\nowner, with a fresh code), rejected or expired.",
                     "type": "string"
                 },
                 "expiresAt": {
                     "description": "ExpiresAt is when a pending run is cancelled if nobody decided.",
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note says of a confirmed change why the only owner could confirm it.",
                     "type": "string"
                 }
             }

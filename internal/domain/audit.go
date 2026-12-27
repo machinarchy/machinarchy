@@ -118,6 +118,7 @@ const (
 	AuditWorkflowRunBatchStarted        = "workflow.run_batch_started"
 	AuditWorkflowRunApprovalRequested   = "workflow.run_approval_requested"
 	AuditWorkflowRunApproved            = "workflow.run_approved"
+	AuditWorkflowRunConfirmed           = "workflow.run_confirmed" // by the only owner (ADR-123 §6), as the three others
 	AuditWorkflowRunRejected            = "workflow.run_rejected"
 	AuditWorkflowRunPaused              = "workflow.run_paused"
 	AuditWorkflowRunResumed             = "workflow.run_resumed"
@@ -138,15 +139,17 @@ const (
 	AuditConfigAssignmentRolloutAborted   = "config_assignment.rollout_aborted"
 	AuditConfigAssignmentRolloutCompleted = "config_assignment.rollout_completed"
 	AuditConfigAssignmentRolloutApproved  = "config_assignment.rollout_approved"
+	AuditConfigAssignmentRolloutConfirmed = "config_assignment.rollout_confirmed"
 	AuditConfigAssignmentRolloutRejected  = "config_assignment.rollout_rejected"
 	AuditConfigAssignmentRolloutResumed   = "config_assignment.rollout_resumed"
 	// The canary finished and the other Hosts need a second approval (ADR-087 §4).
 	AuditConfigAssignmentRolloutApprovalRequested = "config_assignment.rollout_approval_requested"
 	// A health gate between batches (ADR-086 §5).
-	AuditConfigAssignmentRolloutGateStarted  = "config_assignment.rollout_gate_started"
-	AuditConfigAssignmentRolloutGatePassed   = "config_assignment.rollout_gate_passed" // #nosec G101 -- an audit action name, not a credential
-	AuditConfigAssignmentRolloutGateFailed   = "config_assignment.rollout_gate_failed"
-	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
+	AuditConfigAssignmentRolloutGateStarted   = "config_assignment.rollout_gate_started"
+	AuditConfigAssignmentRolloutGatePassed    = "config_assignment.rollout_gate_passed" // #nosec G101 -- an audit action name, not a credential
+	AuditConfigAssignmentRolloutGateFailed    = "config_assignment.rollout_gate_failed"
+	AuditConfigAssignmentEnforcementApproved  = "config_assignment.enforcement_approved"
+	AuditConfigAssignmentEnforcementConfirmed = "config_assignment.enforcement_confirmed"
 	// A maintenance window or suppression was set or ended early (vision F3).
 	AuditConfigAssignmentEnforcementPaused  = "config_assignment.enforcement_paused"
 	AuditConfigAssignmentEnforcementResumed = "config_assignment.enforcement_resumed"
@@ -176,6 +179,7 @@ const (
 	AuditOperationExported = "operation.exported"
 	// Run approval decisions (ADR-066): who decided is the audit actor; expiry is the system's.
 	AuditOperationApproved        = "operation.approved"
+	AuditOperationConfirmed       = "operation.confirmed"
 	AuditOperationRejected        = "operation.rejected"
 	AuditOperationApprovalExpired = "operation.approval_expired"
 	// AuditExecutorPrepare records what an approved executor.prepare run is

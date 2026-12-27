@@ -207,6 +207,11 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 			return err
 		}
 	}
+	if previous == string(domain.RoleOwner) && role != domain.RoleOwner {
+		if err := s.recordOwnerLost(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+	}
 	if previous != string(role) {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 			WorkspaceID: workspaceID, Action: domain.AuditMemberRoleChanged,
@@ -265,6 +270,11 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 	}
 	if err := sqldialect.RowsAffected(result, domain.ErrLastOwner); err != nil {
 		return err
+	}
+	if previous == string(domain.RoleOwner) {
+		if err := s.recordOwnerLost(ctx, tx, workspaceID); err != nil {
+			return err
+		}
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: workspaceID, Action: domain.AuditMemberRemoved,

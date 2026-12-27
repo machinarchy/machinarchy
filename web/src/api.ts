@@ -367,7 +367,7 @@ export interface Operation {
   };
   status: {
     state: string;
-    approval?: { expiresAt: string; decision?: string; decidedByUserId?: number; decidedAt?: string };
+    approval?: { expiresAt: string; decision?: string; decidedByUserId?: number; decidedAt?: string; note?: string };
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
@@ -891,8 +891,9 @@ export const api = {
   /** Public: the token is what lets a person in, once. */
   join: (token: string, username: string, password: string) =>
     request<{ username: string }>("/api/auth/invitations/accept", { method: "POST", body: JSON.stringify({ token, username, password }) }),
-  decideRun: (id: string, decision: "approve" | "reject") =>
-    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  // Here and in the three others like it, a code confirms the change as the only owner.
+  decideRun: (id: string, decision: "approve" | "reject", code?: string) =>
+    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST", headers: fresh(code) }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
   provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
   // One page at a time, newest first: a workspace keeps many plans and rollouts.
@@ -913,18 +914,20 @@ export const api = {
   workflowVersion: (id: string, number: number) =>
     request<WorkflowVersion>(`/api/v1/managed/workflows/${encodeURIComponent(id)}/versions/${number}`),
   // An empty step is the approval before the first one.
-  decideWorkflowRun: (id: string, decision: "approve" | "reject", stepId: string) =>
+  decideWorkflowRun: (id: string, decision: "approve" | "reject", stepId: string, code?: string) =>
     request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}/${decision}`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify(stepId ? { stepId } : {}),
     }),
   waitingEnforcement,
   pendingRollouts: () => list<RolloutSummary>("/api/v1/managed/config-rollouts", { state: "pending_approval" }),
   rollout: (id: string) => request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}`),
   // Refused when the rollout no longer waits for that stage.
-  decideRollout: (id: string, decision: "approve" | "reject", stage: number) =>
+  decideRollout: (id: string, decision: "approve" | "reject", stage: number, code?: string) =>
     request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}/${decision}`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify({ stage }),
     }),
   workflows: () => list<Workflow>("/api/v1/managed/workflows"),
@@ -967,9 +970,10 @@ export const api = {
   configurationRevision: (id: string, number: number) =>
     request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
   // Refused when the assignment changed since it was read.
-  approveEnforcement: (id: string, expectedResourceVersion: number) =>
+  approveEnforcement: (id: string, expectedResourceVersion: number, code?: string) =>
     request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/approval`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify({ expectedResourceVersion }),
     }),
   configPolicies: () => list<ConfigPolicy>("/api/v1/managed/config-policies"),

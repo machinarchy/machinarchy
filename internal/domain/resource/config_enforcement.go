@@ -103,6 +103,9 @@ type ConfigStandingApproval struct {
 	ProtectedHosts    []ID               `json:"protectedHosts,omitempty"`
 	ApprovedBy        int                `json:"approvedBy"`
 	ApprovedAt        time.Time          `json:"approvedAt"`
+	// ConfirmedNote is set when the only owner confirmed it with a fresh code
+	// (ADR-123 §6), and says why they could. Nobody approved it then.
+	ConfirmedNote string `json:"confirmedNote,omitempty"`
 }
 
 // Validate checks an approval before it is stored.

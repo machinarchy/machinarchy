@@ -817,3 +817,18 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 @media print {
   .no-print, .topbar, .sidebar, nav { display: none !important; }
 }
+
+/* The only owner confirms a held change, in place of the approve buttons. */
+.only-owner {
+  display: grid;
+  gap: 0.75rem;
+}
+.only-owner > *,
+.only-owner p {
+  margin: 0;
+}
+.only-owner .field {
+  display: block;
+  max-width: 14rem;
+  margin: 0.25rem 0;
+}

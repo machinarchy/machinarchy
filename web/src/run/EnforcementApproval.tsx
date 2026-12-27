@@ -7,16 +7,17 @@ import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { visible } from "./Approval";
+import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { quote } from "./shared";
 
-type Vars = { id: string; version: number };
+type Vars = { id: string; version: number; code?: string };
 export type EnforcementDecision = UseMutationResult<ConfigAssignment, Error, Vars>;
 
 export function useEnforcementApproval(): EnforcementDecision {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, version }: Vars) => api.approveEnforcement(id, version),
+    mutationFn: ({ id, version, code }: Vars) => api.approveEnforcement(id, version, code),
     onSettled: () => queries.invalidateQueries({ queryKey: ["approvals-enforcement"] }),
   });
 }
@@ -26,6 +27,7 @@ export function EnforcementApproval({ assignment, decision }: { assignment: Conf
   const canSee = me.role === "owner" || me.role === "operator";
   const editor = assignment.updatedBy === me.id;
   const owner = me.role === "owner" && !editor;
+  const { confirms } = useOnlyOwner(assignment.id, editor, decision);
   const environments = useQuery({ queryKey: ["environments"], queryFn: api.environments });
   const revision = useQuery({
     queryKey: ["revision", assignment.configurationId, assignment.revision],
@@ -86,20 +88,29 @@ export function EnforcementApproval({ assignment, decision }: { assignment: Conf
           ))}
         </>
       )}
-      <Refusal id={assignment.id} decision={decision} />
-      <div className={owner ? "chips decide" : "chips"}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!owner || !seen || decision.isPending}
-          onClick={() => decision.mutate({ id: assignment.id, version: assignment.resourceVersion })}
-        >
-          Approve enforcement
-        </button>
-      </div>
+      {!confirms && <Refusal id={assignment.id} decision={decision} />}
+      {confirms ? (
+        <OnlyOwner
+          mine={editor}
+          disabled={!seen}
+          action="Confirm enforcement"
+          confirm={(code) => decision.mutateAsync({ id: assignment.id, version: assignment.resourceVersion, code })}
+        />
+      ) : (
+        <div className={owner ? "chips decide" : "chips"}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!owner || !seen || decision.isPending}
+            onClick={() => decision.mutate({ id: assignment.id, version: assignment.resourceVersion })}
+          >
+            Approve enforcement
+          </button>
+        </div>
+      )}
       <p className="small muted">
-        {!owner && (editor ? "You last changed this, so another owner must approve it. " : "An owner who didn't last change it can approve it. ")}
-        Until approved it only records drift. There is nothing to reject.
+        {!owner && !confirms && (editor ? "You last changed this, so another owner must approve it. " : "An owner who didn't last change it can approve it. ")}
+        {confirms ? "Until then it only records drift." : "Until approved it only records drift. There is nothing to reject."}
       </p>
       <InTerminal commands={[`machinarchy assignments approve ${quote(assignment.name)}`]} />
     </>
