@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-27 — A ready GitHub Actions file for imports (157.9e; ADR-128 §8)
+
+- **Added:** `docs/user/import.md` has a workflow that shows the list for a pull request, imports after the merge and looks every night whether something was changed by hand, with a token that can only import. It says that the changed lines of the files stand in the log of the job, and who can use the token.
+- **Checks:** actionlint 1.7.12 on the workflow; its three commands, `imports remove` and the refusals of the token against a local server built from this code. Not run: the workflow on GitHub, which this step asks for; zizmor.
+
 ## 2026-12-27 — `imports remove` takes a whole import back (157.9d; ADR-128 §6)
 
 - **Added:** `machinarchy imports remove NAME` and `POST /api/v1/managed/imports/{id}/remove`. It lists what goes, what stays and why, and asks for the name of the import (`--confirm NAME` in a script; `--yes` is not enough). Then everything goes in one transaction, or nothing. The import goes too, with its numbers and files.

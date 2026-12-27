@@ -207,3 +207,71 @@ machinarchy import shop.yaml --dry-run --fail-on-changes            # every nigh
 | 8 | with `--fail-on-changes`: something would change |
 
 The list shows the changed lines of your files, so they stand in the log of the job. A job needs no more than a token that can only import: `machinarchy tokens create ci --only import`, or with `--env staging` for the hosts and assignments of one environment ([what it may do](commands.md#api-tokens-owner)). Any other token can import what it may change today; only a signed-in owner can name an access entry or an SSH key for a host. For new hosts from a script, an owner gives the environment an access entry once: `machinarchy envs update staging --access deploy`.
+
+## With GitHub Actions
+
+This workflow shows the list for a pull request, imports after the merge, and looks every night whether somebody changed something by hand. Put your import file into the folder `machinarchy/` of the repository, and this file into `.github/workflows/import.yml`:
+
+```yaml
+name: Import
+on:
+  pull_request:
+    paths: ["machinarchy/**"]
+  push:
+    branches: [main]
+    paths: ["machinarchy/**"]
+  schedule:
+    - cron: "17 3 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: import-${{ github.ref }}
+jobs:
+  import:
+    # A pull request from a fork gets no secrets, so it has nothing to ask with.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MACHINARCHY_SERVER: https://machinarchy.example.com
+      MACHINARCHY_NO_INPUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          file=machinarchy-linux-amd64
+          url=https://github.com/machinarchy/machinarchy/releases/latest/download
+          curl -fsSLO "$url/$file"
+          curl -fsSLO "$url/checksums.txt"
+          grep "  $file\$" checksums.txt | sha256sum -c -
+          sudo install -m 0755 "$file" /usr/local/bin/machinarchy
+      - name: Show what the pull request would change
+        if: github.event_name == 'pull_request'
+        run: machinarchy import machinarchy/shop.yaml --dry-run
+        env:
+          MACHINARCHY_TOKEN: ${{ secrets.MACHINARCHY_IMPORT_TOKEN }}
+      - name: Import
+        if: github.event_name == 'push'
+        run: machinarchy import machinarchy/shop.yaml --git --yes
+        env:
+          MACHINARCHY_TOKEN: ${{ secrets.MACHINARCHY_IMPORT_TOKEN }}
+      - name: Is everything as the file says?
+        if: github.event_name == 'schedule'
+        run: machinarchy import machinarchy/shop.yaml --dry-run --fail-on-changes
+        env:
+          MACHINARCHY_TOKEN: ${{ secrets.MACHINARCHY_IMPORT_TOKEN }}
+```
+
+1. Make the token, signed in as an owner: `machinarchy tokens create github --only import --expires 90d`.
+2. Save it in the repository as the secret `MACHINARCHY_IMPORT_TOKEN`: Settings, Secrets and variables, Actions.
+3. Put in the address of your server. GitHub must reach it; for a server in your own network, use a runner of your own there.
+4. When the import touches a protected environment, add `--confirm-env production` to the step `Import`.
+
+Before you use it, know this:
+
+- **The changed lines of your files stand in the log of the job.** In a public repository everybody can read that log.
+- Whoever can push a branch to the repository can change this workflow and import with the token. The token can only import, but `mode: enforce` in a file changes servers by itself. For a token that is only for `main`, use a GitHub environment with a rule for that branch, and leave the step for pull requests out.
+- An import changes no server otherwise. After the merge somebody looks at the plans and applies them, as the end of the list says.
