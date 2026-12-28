@@ -114,7 +114,7 @@ func followPlan(command *cobra.Command, f *cli.Factory, printer *output.Printer,
 
 	if plan.State == shared.PlanPending {
 		if held := heldRuns(ctx, client, planRunIDs(plan)); len(held) > 0 {
-			shared.WriteLine(f.Streams.ErrOut, "The plan waits for approval and has not observed these hosts. An owner other than the person who requested it decides:")
+			shared.WriteLine(f.Streams.ErrOut, "The plan waits for approval and has not observed these hosts. An owner other than the person who requested it decides, or the only owner with a fresh code:")
 			for _, run := range held {
 				shared.WriteLine(f.Streams.ErrOut, "  machinarchy run "+run+" --approve")
 			}

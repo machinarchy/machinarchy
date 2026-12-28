@@ -79,23 +79,31 @@ type WorkflowRun struct {
 	Version      uint64 `json:"workflowVersion" yaml:"workflowVersion"`
 	State        string `json:"state" yaml:"state"`
 	// IdempotencyKey echoes the key the run was started with.
-	IdempotencyKey   string          `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
-	Reason           string          `json:"reason,omitempty" yaml:"reason,omitempty"`
-	BatchSize        int             `json:"batchSize" yaml:"batchSize"`
-	FailureThreshold int             `json:"failureThreshold" yaml:"failureThreshold"`
-	Batch            int             `json:"batch" yaml:"batch"`
-	Failures         int             `json:"failures" yaml:"failures"`
-	TotalFailures    int             `json:"totalFailures" yaml:"totalFailures"`
-	Actor            PlanActor       `json:"actor" yaml:"actor"`
-	CreatedByUserID  int             `json:"createdByUserId" yaml:"createdByUserId"`
-	CreatedAt        time.Time       `json:"createdAt" yaml:"createdAt"`
-	UpdatedAt        time.Time       `json:"updatedAt" yaml:"updatedAt"`
-	ExpiresAt        time.Time       `json:"expiresAt" yaml:"expiresAt"`
-	WaitingStep      *string         `json:"waitingStep,omitempty" yaml:"waitingStep,omitempty"`
-	Plans            []WorkflowPlan  `json:"plans,omitempty" yaml:"plans,omitempty"`
-	Batches          []WorkflowBatch `json:"batches" yaml:"batches"`
-	Hosts            []WorkflowHost  `json:"hosts" yaml:"hosts"`
-	Stages           []WorkflowStage `json:"stages" yaml:"stages"`
+	IdempotencyKey   string    `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
+	Reason           string    `json:"reason,omitempty" yaml:"reason,omitempty"`
+	BatchSize        int       `json:"batchSize" yaml:"batchSize"`
+	FailureThreshold int       `json:"failureThreshold" yaml:"failureThreshold"`
+	Batch            int       `json:"batch" yaml:"batch"`
+	Failures         int       `json:"failures" yaml:"failures"`
+	TotalFailures    int       `json:"totalFailures" yaml:"totalFailures"`
+	Actor            PlanActor `json:"actor" yaml:"actor"`
+	CreatedByUserID  int       `json:"createdByUserId" yaml:"createdByUserId"`
+	CreatedAt        time.Time `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt" yaml:"updatedAt"`
+	ExpiresAt        time.Time `json:"expiresAt" yaml:"expiresAt"`
+	WaitingStep      *string   `json:"waitingStep,omitempty" yaml:"waitingStep,omitempty"`
+	// Approval is the one before the first step.
+	Approval      *RolloutApproval       `json:"approval,omitempty" yaml:"approval,omitempty"`
+	StepApprovals []WorkflowStepApproval `json:"stepApprovals,omitempty" yaml:"stepApprovals,omitempty"`
+	Plans         []WorkflowPlan         `json:"plans,omitempty" yaml:"plans,omitempty"`
+	Batches       []WorkflowBatch        `json:"batches" yaml:"batches"`
+	Hosts         []WorkflowHost         `json:"hosts" yaml:"hosts"`
+	Stages        []WorkflowStage        `json:"stages" yaml:"stages"`
+}
+
+type WorkflowStepApproval struct {
+	StepID   string          `json:"stepId" yaml:"stepId"`
+	Approval RolloutApproval `json:"approval" yaml:"approval"`
 }
 
 type WorkflowPlan struct {

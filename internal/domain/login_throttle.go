@@ -93,7 +93,15 @@ type LoginFailure struct {
 	// the account first enters backoff; 0 for no audit.
 	WorkspaceID WorkspaceID
 	UserID      int
+	// Reason is one of the LoginFailed constants; "" is a wrong password.
+	Reason string
 }
+
+// Why a sign-in failed, in audit events.
+const (
+	LoginFailedCredentials = "invalid_credentials" // #nosec G101 -- a reason, not a credential
+	LoginFailedWrongCode   = "wrong_code"
+)
 
 // LoginThrottleStore counts failures, and the attempts still being checked.
 type LoginThrottleStore interface {

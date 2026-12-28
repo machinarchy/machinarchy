@@ -42,6 +42,9 @@ const (
 	SessionRevokedAll             = "logout_everywhere"
 	SessionRevokedPasswordChanged = "password_changed"
 	SessionRevokedLimit           = "session_limit"
+	// SessionRevokedSecondFactor: a second factor was set up, or taken away by
+	// somebody else.
+	SessionRevokedSecondFactor = "second_factor"
 )
 
 // SessionStore persists sessions.

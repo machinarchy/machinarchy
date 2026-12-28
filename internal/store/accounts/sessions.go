@@ -170,7 +170,7 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int, reason strin
 		return 0, fmt.Errorf("begin revoke sessions: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "revoke sessions")
-	revoked, workspaceID, err := s.revokeAll(ctx, tx, userID, reason, now)
+	revoked, workspaceID, err := s.revokeAll(ctx, tx, userID, "", reason, now)
 	if err != nil {
 		return 0, err
 	}
@@ -219,7 +219,7 @@ func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash str
 	if err := sqldialect.RowsAffected(result, domain.ErrUserNotFound); err != nil {
 		return none, err
 	}
-	revoked, _, err := s.revokeAll(ctx, tx, userID, domain.SessionRevokedPasswordChanged, now)
+	revoked, _, err := s.revokeAll(ctx, tx, userID, "", domain.SessionRevokedPasswordChanged, now)
 	if err != nil {
 		return none, err
 	}
@@ -292,9 +292,9 @@ func (s *Store) revokeAPITokens(ctx context.Context, tx *sql.Tx, userID int, now
 	return len(tokens), nil
 }
 
-// revokeAll ends every active session of userID and returns the count and
-// the workspace of one of them (for the audit event).
-func (s *Store) revokeAll(ctx context.Context, tx *sql.Tx, userID int, reason string, now time.Time) (int, domain.WorkspaceID, error) {
+// revokeAll ends every active session of userID except keep ("" keeps none) and
+// returns the count and the workspace of one of them (for the audit event).
+func (s *Store) revokeAll(ctx context.Context, tx *sql.Tx, userID int, keep, reason string, now time.Time) (int, domain.WorkspaceID, error) {
 	var workspaceID domain.WorkspaceID
 	err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM user_sessions
 		WHERE user_id = ? AND revoked_at_ns = 0 ORDER BY created_at_ns DESC LIMIT 1`), userID).Scan(&workspaceID)
@@ -302,7 +302,7 @@ func (s *Store) revokeAll(ctx context.Context, tx *sql.Tx, userID int, reason st
 		return 0, 0, fmt.Errorf("read sessions before revoke: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE user_sessions SET revoked_at_ns = ?, revoke_reason = ?
-		WHERE user_id = ? AND revoked_at_ns = 0 AND expires_at_ns > ?`), now.UnixNano(), reason, userID, now.UnixNano())
+		WHERE user_id = ? AND revoked_at_ns = 0 AND expires_at_ns > ? AND id <> ?`), now.UnixNano(), reason, userID, now.UnixNano(), keep)
 	if err != nil {
 		return 0, 0, fmt.Errorf("revoke sessions: %w", err)
 	}

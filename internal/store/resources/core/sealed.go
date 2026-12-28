@@ -69,6 +69,11 @@ const (
 	ColumnWorkflow = "workflow"
 	// ColumnRunTemplate is the definition of a run template revision.
 	ColumnRunTemplate = "run-template"
+	// ColumnSecondFactor is the key of an account's second factor, and
+	// ColumnSecondFactorSetup one that waits for its first code. The account's
+	// ID takes the place of the Operation's.
+	ColumnSecondFactor      = "second-factor"
+	ColumnSecondFactorSetup = "second-factor-setup"
 )
 
 // DataAAD binds a value to where it is stored.

@@ -85,6 +85,7 @@ type Stores struct {
 	MemberGrants     domain.MemberGrantStore
 	Sessions         domain.SessionStore
 	LoginThrottle    domain.LoginThrottleStore
+	SecondFactors    domain.SecondFactorStore
 	Environments     domain.EnvironmentStore
 	Audit            domain.AuditStore
 	AuthzDenials     domain.AuthzDenialStore
@@ -208,6 +209,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if err != nil {
 		return fail(err)
 	}
+	accountStore.SealWith(cipher)
 	resourceStore, err := resources.New(db, dialect, cipher, cfg.logger("store-resources"), accountStore.AppendAudit)
 	if err != nil {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
@@ -215,7 +217,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	warnUnsealedData(migrationCtx, resourceStore, cfg.logger("store-resources"))
 	stores.Users, stores.Access, stores.Environments, stores.Audit = accountStore, accountStore, accountStore, accountStore
 	stores.Invitations, stores.AuthzDenials, stores.AuditAnchors = accountStore, accountStore, accountStore
-	stores.Sessions, stores.LoginThrottle = accountStore, accountStore
+	stores.Sessions, stores.LoginThrottle, stores.SecondFactors = accountStore, accountStore, accountStore
 	stores.TokenRejections, stores.MemberGrants = accountStore, accountStore
 	stores.ResourceHosts, stores.ResourceProfiles, stores.Operations = resourceStore, resourceStore, resourceStore
 	stores.Outbox, stores.ResourceLeases = resourceStore, resourceStore

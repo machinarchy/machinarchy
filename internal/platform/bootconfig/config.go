@@ -50,6 +50,9 @@ type Config struct {
 	// SessionPreviousKeys are earlier values of SessionSigningKey,
 	// accepted only to verify sessions signed before a rotation (S-08).
 	SessionPreviousKeys []string
+	// OwnerSecondFactorRequired limits an owner without a second factor to
+	// setting one up (MACHINARCHY_OWNER_SECOND_FACTOR, ADR-123).
+	OwnerSecondFactorRequired bool
 	// LoginThrottle limits failed logins (MACHINARCHY_LOGIN_*, AUDIT S-09).
 	LoginThrottle domain.LoginThrottlePolicy
 	// KMSProvider is the Secret Store's root of trust
@@ -221,6 +224,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, errors.New("MACHINARCHY_SESSION_TTL must be between 5m and 168h")
 	}
 	cfg.SessionTTL = sessionTTL
+	if cfg.OwnerSecondFactorRequired, err = loadOwnerSecondFactorRequired(get); err != nil {
+		return Config{}, err
+	}
 	throttle := domain.DefaultLoginThrottlePolicy()
 	if throttle.FreeFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_FREE_FAILURES", strconv.Itoa(throttle.FreeFailures))); err != nil {
 		return Config{}, errors.New("MACHINARCHY_LOGIN_FREE_FAILURES must be a number")

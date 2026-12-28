@@ -64,6 +64,17 @@ func TestApproveAndRejectDecideAPendingRun(t *testing.T) {
 	}
 }
 
+// The only owner uses the same command, and is told what is recorded.
+func TestAConfirmedRunIsNotCalledApproved(t *testing.T) {
+	fake := approvalFake()
+	fake.confirmNote = "confirmed by the only owner, who also asked for it"
+	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+	got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve", "--yes")
+	if got.code != 0 || !strings.Contains(got.stderr, "Run r-9a8b7c6d: "+fake.confirmNote) || strings.Contains(got.stderr, "Approved") {
+		t.Fatalf("exit %d\n%s", got.code, got.stderr)
+	}
+}
+
 func TestDecisionNeedsConfirmationAndAPendingRun(t *testing.T) {
 	fake := approvalFake()
 	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
@@ -129,8 +140,8 @@ func TestHeldRunTellsTheApproverWhatCannotBeUndone(t *testing.T) {
 	}
 }
 
-func TestHeldRunWarnsWhenTheWorkspaceHasOneOwner(t *testing.T) {
-	const note = "this workspace has one owner"
+func TestHeldRunTellsTheOnlyOwnerToConfirmIt(t *testing.T) {
+	const note = "You are the only owner, so nobody else can approve it. The same command confirms it"
 	one := []api.Member{{ID: 1, Username: "ann", Role: "owner"}, {ID: 2, Username: "bob", Role: "operator"}}
 	two := append([]api.Member{{ID: 3, Username: "cy", Role: "owner"}}, one...)
 	for name, tc := range map[string]struct {

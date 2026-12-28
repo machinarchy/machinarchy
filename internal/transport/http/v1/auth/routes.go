@@ -2,6 +2,8 @@ package auth
 
 import (
 	"github.com/labstack/echo/v4"
+
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
 // RegisterRoutes mounts the public /auth routes on the API group (no
@@ -15,11 +17,16 @@ func RegisterRoutes(api *echo.Group, h *Handler, logoutChecks ...echo.Middleware
 }
 
 // RegisterSessionRoutes mounts the authenticated self-service routes (the
-// caller's profile, sessions and password) on the v1 group.
+// caller's profile, sessions, password and second factor) on the v1 group.
 func RegisterSessionRoutes(v1 *echo.Group, h *Handler) {
 	v1.GET("/me", h.GetMe)
 	v1.GET("/sessions", h.ListSessions)
 	v1.DELETE("/sessions", h.RevokeAllSessions)
 	v1.DELETE("/sessions/:id", h.RevokeSession)
 	v1.POST("/me/password", h.ChangePassword)
+	factor := v1.Group("/me/second-factor", middleware.RequireHuman())
+	factor.GET("", h.GetSecondFactor)
+	factor.POST("", h.StartSecondFactor)
+	factor.POST("/confirm", h.ConfirmSecondFactor)
+	factor.POST("/remove", h.RemoveSecondFactor)
 }

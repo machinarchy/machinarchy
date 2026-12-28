@@ -178,6 +178,10 @@ type EnforcementStatus struct {
 	Message    string     `json:"message,omitempty" yaml:"message,omitempty"`
 	ApprovedBy int        `json:"approvedBy,omitempty" yaml:"approvedBy,omitempty"`
 	ApprovedAt *time.Time `json:"approvedAt,omitempty" yaml:"approvedAt,omitempty"`
+	// Instead of them, when the only owner confirmed it with a fresh code.
+	ConfirmedBy   int        `json:"confirmedBy,omitempty" yaml:"confirmedBy,omitempty"`
+	ConfirmedAt   *time.Time `json:"confirmedAt,omitempty" yaml:"confirmedAt,omitempty"`
+	ConfirmedNote string     `json:"confirmedNote,omitempty" yaml:"confirmedNote,omitempty"`
 }
 
 func cursorPath(path, cursor string) string {

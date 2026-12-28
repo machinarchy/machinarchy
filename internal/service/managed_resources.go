@@ -58,6 +58,9 @@ type ManagedResourceDeps struct {
 	// MemberGrants says who set up which account (ADR-122). Without it nothing
 	// can be approved.
 	MemberGrants domain.MemberGrantStore
+	// FreshCodes lets the only owner confirm a held change (ADR-123 §6); nil:
+	// nobody can.
+	FreshCodes domain.FreshCodes
 	// MemberRoles gives a stored member's environment roles (ADR-111 §6); nil
 	// means none, so stored work is judged by the workspace role alone.
 	MemberRoles domain.MemberEnvironmentRoleStore
@@ -683,24 +686,36 @@ func (s *OperationService) shownTo(ctx context.Context, principal domain.Princip
 }
 
 // ApproveOperation releases a run that waits for approval to the queue
-// (ADR-066). Only an owner other than the run's initiator may decide; the
-// decision is audited with the decider as actor.
+// (ADR-066). Only an owner other than the run's initiator may decide, or the
+// only owner with a fresh code (ADR-123 §6); the decision is audited with the
+// decider as actor.
 func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
-		if err := s.approvers.checkApprover(ctx, principal.WorkspaceID, principal.UserID, now, op.CreatedBy.UserID); err != nil {
+		note, err := s.approvers.mayRelease(ctx, principal, now, resource.ErrSelfApproval, op.CreatedBy.UserID)
+		if err != nil {
 			return nil, err
+		}
+		// Preparing a host gives root on it: only a second person allows that.
+		if note != "" && op.Spec.Task.Name == resource.TaskExecutorPrepare {
+			return nil, resource.ErrPrepareNeedsApproval
 		}
 		decision, err := s.applyService.checkApplyApproval(ctx, principal, op)
 		if err != nil {
 			return nil, err
 		}
-		return decision, op.Approve(principal.UserID, now)
+		if err := s.approvers.spendConfirmation(ctx, principal, note, new(bool)); err != nil {
+			return nil, err
+		}
+		return decision, op.Release(principal.UserID, now, note)
 	})
 }
 
 // RejectOperation cancels a run that waits for approval; nothing has run.
 func (s *OperationService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
+		if op.CreatedBy.UserID == principal.UserID {
+			return nil, resource.ErrSelfApproval
+		}
 		return nil, op.Reject(principal.UserID, now)
 	})
 }
@@ -716,9 +731,6 @@ func (s *OperationService) decideApproval(ctx context.Context, principal domain.
 	}
 	if op.Status.State != resource.OperationPendingApproval || op.Status.Approval == nil {
 		return nil, resource.ErrNotPendingApproval
-	}
-	if op.CreatedBy.UserID == principal.UserID {
-		return nil, resource.ErrSelfApproval
 	}
 	now := s.builder.rules.now()
 	expected := op.Revision

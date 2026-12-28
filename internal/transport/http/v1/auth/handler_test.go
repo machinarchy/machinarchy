@@ -33,6 +33,7 @@ func TestSignUpDisabled(t *testing.T) {
 }
 
 type fakeAuth struct {
+	domain.SecondFactorService
 	signUp    func(domain.AuthSignUpRequest) (*domain.AuthTokenResponse, error)
 	login     func(domain.AuthLoginRequest) (*domain.AuthTokenResponse, error)
 	verify    func(string) (*domain.UserResponse, error)

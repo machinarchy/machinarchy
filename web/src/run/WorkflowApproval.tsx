@@ -7,16 +7,17 @@ import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
+import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { quote } from "./shared";
 
-type Vars = { id: string; decision: "approve" | "reject"; stepId: string };
+type Vars = { id: string; decision: "approve" | "reject"; stepId: string; code?: string };
 export type WorkflowDecision = UseMutationResult<WorkflowRun, Error, Vars>;
 
 export function useWorkflowDecision(): WorkflowDecision {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision, stepId }: Vars) => api.decideWorkflowRun(id, decision, stepId),
+    mutationFn: ({ id, decision, code, stepId }: Vars) => api.decideWorkflowRun(id, decision, stepId, code),
     onSettled: (_run, _error, { id }) =>
       Promise.all([["approvals-workflows"], ["workflow-run", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
   });
@@ -32,6 +33,7 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
   const canSee = me.role === "owner" || me.role === "operator";
   const starter = run.actor.userId === me.id || run.createdByUserId === me.id;
   const owner = me.role === "owner" && !starter;
+  const { confirms } = useOnlyOwner(run.id, starter, decision);
   const version = useQuery({
     queryKey: ["workflow-version", run.workflowId, run.workflowVersion],
     queryFn: () => api.workflowVersion(run.workflowId, run.workflowVersion),
@@ -133,19 +135,31 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
           ))}
         </>
       )}
-      <Refusal id={run.id} decision={decision} />
-      <div className={owner ? "chips decide" : "chips"}>
-        <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          Approve step
-        </button>
-        <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
-          Reject
-        </button>
-      </div>
+      {(!confirms || decision.variables?.decision === "reject") && <Refusal id={run.id} decision={decision} />}
+      {confirms ? (
+        <OnlyOwner
+          mine={starter}
+          disabled={!seen}
+          action={"Confirm and run"}
+          confirm={(code) => decision.mutateAsync({ id: run.id, decision: "approve", stepId: waitingStep, code })}
+          onReject={starter ? undefined : () => send("reject")}
+          rejectLabel="Reject"
+        />
+      ) : (
+        <div className={owner ? "chips decide" : "chips"}>
+          <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
+            Approve step
+          </button>
+          <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
+            Reject
+          </button>
+        </div>
+      )}
       <p className="small muted">
         {!owner &&
+          !confirms &&
           (starter ? "You started or resumed this, so another owner must decide it. " : "An owner who didn't start this can approve or reject it. ")}
-        Rejecting ends the run; what it already changed stays.
+        {confirms && starter ? `To drop it instead: machinarchy workflows abort ${run.id}` : "Rejecting ends the run; what it already changed stays."}
       </p>
       <InTerminal commands={["approve", "reject"].map((verb) => `machinarchy workflows ${verb} ${run.id}${waitingStep ? ` --step ${quote(waitingStep)}` : ""}`)} />
     </>

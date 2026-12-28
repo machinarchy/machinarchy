@@ -99,6 +99,39 @@ run ended (**Failed: r-1a2b3c4d**), so you can wait in another tab. No command,
 argument or name you typed is in a title, because titles stay in the browser's
 history.
 
+### Set up two-factor sign-in
+
+With a second factor, a stolen password alone does not let anybody in: signing in
+as an owner also asks for a code from your phone. A new server asks its owner to
+set one up at the first sign-in; **Not now** skips it. You find it again in the
+account menu under **Two-factor sign-in**.
+
+1. Enter your password and choose **Show the picture to scan**.
+2. Scan the picture with an authenticator app, or type the key into it. Any app
+   for time-based codes works. The picture is drawn in your browser.
+3. Type the 6 digits the app shows and choose **Turn it on**.
+4. Keep the 10 recovery codes: copy, save or print them. They are shown only now,
+   and each signs you in once. Keep them where you also have them without this
+   computer and without the phone.
+
+Everywhere else you are signed out. API tokens work as before.
+
+- **Signing in** asks for the code after the password. A code works once and
+  changes every 30 seconds. If a right-looking code is refused, check the clock of
+  the phone. After 10 wrong codes in 24 hours only a recovery code works.
+- **Lost the phone?** Choose **Use a recovery code** at sign-in. Then open
+  **Two-factor sign-in** and choose **New phone or new recovery codes**; it asks
+  for the password and another recovery code. The old phone and codes stop.
+- **No recovery codes either?** Another owner opens **Settings**, **Members** and
+  chooses **Lost their phone** beside your name. The only owner of a server uses
+  [a command on the server](../operator/runbook.md#an-owner-lost-their-second-factor).
+- **Some changes ask for a code again**, also when you are signed in: making
+  somebody an owner, and removing somebody's second factor. A recovery code does
+  not work there. [All of them](../operator/settings.md#a-fresh-code-for-dangerous-changes).
+- Only owners are asked for a code. An operator can set one up in advance.
+- A server can [require it of its owners](../operator/settings.md#login-sessions).
+  An owner without one then sees only the setup.
+
 ## Add your first Host
 
 <picture>
@@ -333,6 +366,8 @@ stops a run that has not finished. The panel also shows the matching
   time limit over 15 minutes.
 - A run on a protected environment names it and asks you to type its name before
   you can press Run.
+- If you are the only owner, the panel leads to the page of a waiting run, where you
+  confirm it with a fresh code.
 - A run that needs a second person waits (see [run
   approval](../operator/execution.md#run-approval)). An owner sees it at the
   bell. Machinarchy sends no message, so to be quicker press **Copy the link**
@@ -369,6 +404,14 @@ the canary has run. Rejecting at stage 1 ends it with nothing sent; at stage 2
 the canary Hosts stay changed. Whoever started or last resumed a rollout cannot
 decide it. If the plan's results are no longer all there, it can only be
 rejected.
+
+**If you are the only owner**, nobody else can say yes. What you asked for then waits
+for you, with a field for a code from your authenticator app and **Confirm and run**
+in place of **Approve run**. The history says *confirmed by the only owner*, not
+approved. As soon as there is a second owner, they decide. For 7 days after an owner
+was removed or lost the role, you cannot confirm; the page says from when. Preparing
+a host always needs a second person
+([details](../operator/execution.md#a-workspace-with-one-owner)).
 
 It also lists two more kinds, checked once a minute:
 

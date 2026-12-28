@@ -568,10 +568,7 @@ func newAssignmentDeleteCommand(f *cli.Factory) *cobra.Command {
 func enforcementText(people *shared.People, e *api.EnforcementStatus) string {
 	switch e.State {
 	case "active":
-		if e.ApprovedBy != 0 {
-			return "active, approved by " + people.Name(e.ApprovedBy)
-		}
-		return "active"
+		return enforcementReleased(people, e)
 	case "awaiting_approval", "approval_outdated", "held", "paused":
 		return sanitize.Line(e.State) + ": " + sanitize.Line(e.Message)
 	}
@@ -586,7 +583,8 @@ func newAssignmentApproveCommand(f *cli.Factory) *cobra.Command {
 		Long: "Where applying needs approval under the run approval policy, or a matched host is in a protected environment, an\n" +
 			"enforce assignment acts as detect until an owner other than the one who last changed it approves it here. The\n" +
 			"approval covers exactly the version shown, its revision and maxTargets, and, in protected environments, the hosts\n" +
-			"that match now. Any change to the assignment, or a protected host that newly matches, needs approval again.",
+			"that match now. Any change to the assignment, or a protected host that newly matches, needs approval again. The\n" +
+			"only owner confirms their own change instead, with a code from their authenticator app.",
 		Example: "  machinarchy assignments show web-motd\n  machinarchy assignments approve web-motd",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {

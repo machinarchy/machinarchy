@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store/resources/core"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -24,9 +25,15 @@ type Store struct {
 	db      *sql.DB
 	dialect sqldialect.Dialect
 	logger  *slog.Logger
+	// cipher seals the keys of second factors; nil refuses to store or use one.
+	cipher *core.DataCipher
 
 	tokenUses tokenUses
 }
+
+// SealWith sets the cipher for the keys of second factors. Call it before the
+// store is used.
+func (s *Store) SealWith(cipher *core.DataCipher) { s.cipher = cipher }
 
 var (
 	_ domain.UserStore        = (*Store)(nil)
@@ -200,6 +207,11 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 			return err
 		}
 	}
+	if previous == string(domain.RoleOwner) && role != domain.RoleOwner {
+		if err := s.recordOwnerLost(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+	}
 	if previous != string(role) {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 			WorkspaceID: workspaceID, Action: domain.AuditMemberRoleChanged,
@@ -242,6 +254,9 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 		return fmt.Errorf("read workspace membership: %w", err)
 	}
 	// Rolled back with the rest when the member is the last owner.
+	if err := s.dropSecondFactor(ctx, tx, userID); err != nil {
+		return err
+	}
 	if err := s.dropOnboarding(ctx, tx, workspaceID, userID); err != nil {
 		return err
 	}
@@ -255,6 +270,11 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 	}
 	if err := sqldialect.RowsAffected(result, domain.ErrLastOwner); err != nil {
 		return err
+	}
+	if previous == string(domain.RoleOwner) {
+		if err := s.recordOwnerLost(ctx, tx, workspaceID); err != nil {
+			return err
+		}
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: workspaceID, Action: domain.AuditMemberRemoved,
@@ -275,7 +295,8 @@ const memberLockClass = 0x4D45
 // ListWorkspaceMembers lists up to domain.MaxWorkspaceMembers members.
 func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.WorkspaceID) ([]domain.WorkspaceMember, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT users.id, users.username, COALESCE(users.email, ''),
-		workspace_memberships.role, users.created_at, CASE WHEN users.password_hash = ? THEN 1 ELSE 0 END
+		workspace_memberships.role, users.created_at, CASE WHEN users.password_hash = ? THEN 1 ELSE 0 END,
+		CASE WHEN EXISTS (SELECT 1 FROM second_factors f WHERE f.user_id = users.id) THEN 1 ELSE 0 END
 		FROM workspace_memberships JOIN users ON users.id = workspace_memberships.user_id
 		WHERE workspace_memberships.workspace_id = ? ORDER BY users.id LIMIT ?`), domain.LockedPasswordHash, workspaceID, domain.MaxWorkspaceMembers)
 	if err != nil {
@@ -286,11 +307,11 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.Wor
 	for rows.Next() {
 		var member domain.WorkspaceMember
 		var role, createdAt string
-		var locked int
-		if err := rows.Scan(&member.UserID, &member.Username, &member.Email, &role, &createdAt, &locked); err != nil {
+		var locked, factor int
+		if err := rows.Scan(&member.UserID, &member.Username, &member.Email, &role, &createdAt, &locked, &factor); err != nil {
 			return nil, fmt.Errorf("scan workspace member: %w", err)
 		}
-		member.Role, member.Pending = domain.Role(role), locked == 1
+		member.Role, member.Pending, member.SecondFactor = domain.Role(role), locked == 1, factor == 1
 		if member.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 			return nil, err
 		}

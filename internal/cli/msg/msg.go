@@ -197,6 +197,10 @@ func init() {
 		Primary: "Could not create a device token, so you stay signed in for this session only.",
 		Why:     "{why}",
 		Next:    "machinarchy login"})
+	register(Message{ID: "auth.second_factor_setup", Kind: KindWarning,
+		Primary: "This server requires a second factor of its owners. Until you set one up, this session can do nothing else.",
+		Why:     "A stolen password is then not enough to control every host.",
+		Next:    "Open {server} in a browser, sign in and follow the setup. Then: machinarchy login"})
 	register(Message{ID: "auth.logged_out", Kind: KindSuccess,
 		Primary: "Signed out of {server}.",
 		Why:     "{detail}"})

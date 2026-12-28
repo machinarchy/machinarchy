@@ -493,6 +493,24 @@ it records which account and network.
 - An invitation answers 429: the same number of refused tokens came from that
   network. Accept it from another network, or wait until the window ends.
 
+## An owner lost their second factor
+
+In this order:
+
+1. A recovery code works in place of a code from the app.
+2. Another owner removes the second factor: in the web UI under **Settings**, **Members**, **Lost their phone**, or with `DELETE /api/v1/members/{id}/second-factor`. They need a [fresh code](settings.md#a-fresh-code-for-dangerous-changes) from their own app. Ask the person in a way that a thief of the password cannot answer. The person's sessions end, and their password alone is enough until they set up a new one.
+3. When there is no other owner, run the server program on the server, with the settings of the server (its environment, or its flags after the name):
+
+   ```bash
+   docker compose run --rm --no-deps machinarchy reset-second-factor USERNAME
+   ```
+
+   With the binaries: `machinarchy-monolith reset-second-factor USERNAME`, or `machinarchy-api` where the parts run apart. The server may keep running. The command opens the database with the encryption secret, removes the second factor, ends the person's sessions and prints what it did. It exits 1 and changes nothing when the name is unknown.
+
+Each is in the audit trail (`user.second_factor_removed`, with who did it), and the person is mailed when mail is set up.
+
+`auth.second_factor_stopped` in the audit trail means that 10 wrong codes were entered for the account within 24 hours. Whoever did that knows the password or uses a session. Ask the person; if it was not them, let them change the password with a recovery code at hand, and end their sessions.
+
 ## Secrets and keys
 
 - `decrypt` errors after a restart (secrets or Operations): `MACHINARCHY_ENCRYPTION_SECRET`

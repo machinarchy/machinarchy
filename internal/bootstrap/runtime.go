@@ -135,24 +135,9 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 		return nil, fmt.Errorf("runtime startup canceled: %w", err)
 	}
 
-	// The root of trust (MACHINARCHY_KMS_PROVIDER=local): the Secret Store and
-	// the Operation data store share it, so one rewrap covers both.
-	keys, err := secrets.NewLocalProvider(cfg.EncryptionKeyID, cfg.EncryptionSecret, cfg.EncryptionPreviousKeys)
+	stores, err := openStores(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("initialize key provider: %w", err)
-	}
-	stores, err := store.Open(ctx, store.Config{
-		Engine: string(cfg.Database.Engine), SQLitePath: cfg.Database.Path,
-		PostgresURL: cfg.Database.URL, MaxOpenConns: cfg.Database.MaxOpenConns,
-		MaxIdleConns: cfg.Database.MaxIdleConns, ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
-		ConnectTimeout: cfg.Database.ConnectTimeout, MigrationTimeout: cfg.Database.MigrationTimeout, EncryptionSecret: cfg.EncryptionSecret,
-		StatementTimeout: cfg.HTTP.StatementTimeout(), LockTimeout: cfg.HTTP.LockTimeout(),
-		ConnMaxIdleTime: cfg.Database.ConnMaxIdleTime, IdleTransactionTimeout: bootconfig.DatabaseIdleTransactionTimeout,
-		Keys:   keys,
-		Logger: slog.Default(),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("open datastore: %w", err)
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(fmt.Errorf("runtime startup canceled: %w", err),
@@ -741,11 +726,16 @@ func (r *Runtime) NewAPIServer(
 	if throttle == (domain.LoginThrottlePolicy{}) {
 		throttle = domain.DefaultLoginThrottlePolicy()
 	}
-	authService, err := service.NewAuthService(r.stores.Users, r.stores.Sessions, sessionKeys, sessionTTL,
-		service.WithLoginThrottle(r.stores.LoginThrottle, throttle))
+	secondFactor, err := secondFactorOption(r.stores, cfg)
 	if err != nil {
 		return nil, err
 	}
+	authService, err := service.NewAuthService(r.stores.Users, r.stores.Sessions, sessionKeys, sessionTTL,
+		service.WithLoginThrottle(r.stores.LoginThrottle, throttle), secondFactor)
+	if err != nil {
+		return nil, err
+	}
+	r.configuration.UseFreshCodes(authService)
 	if err := r.ensureOwner(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -755,7 +745,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 	managedResources, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) {
-		deps.HostChecker, deps.AuditTrail = hostChecker, r.stores.Audit
+		deps.HostChecker, deps.AuditTrail, deps.FreshCodes = hostChecker, r.stores.Audit, authService
 	})
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)
@@ -779,6 +769,9 @@ func (r *Runtime) NewAPIServer(
 		},
 	}
 
+	if cfg.OwnerSecondFactorRequired {
+		repositories.OwnerSecondFactor = r.stores.SecondFactors
+	}
 	if r.agentGateway != nil {
 		repositories.AgentGateway = r.agentGateway // only when present: a nil pointer in the interface is not nil
 	}

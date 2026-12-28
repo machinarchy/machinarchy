@@ -49,6 +49,20 @@ var sealedColumns = []sealedColumn{
 		update: `UPDATE run_template_revisions SET definition_sealed = ? WHERE template_id = ? AND number = CAST(? AS BIGINT) AND definition_sealed = ?`,
 		count:  `SELECT COUNT(*) FROM run_template_revisions WHERE %s`,
 	},
+	// The keys of second factors rotate with the rest, so that a finished
+	// rotation leaves nothing under the old key. The second key is always empty.
+	{
+		name:   columnSecondFactor,
+		query:  `SELECT workspace_id, CAST(user_id AS TEXT), '', key_sealed FROM second_factors WHERE %s LIMIT ?`,
+		update: `UPDATE second_factors SET key_sealed = ? WHERE user_id = CAST(? AS BIGINT) AND CAST(? AS TEXT) = '' AND key_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM second_factors WHERE %s`,
+	},
+	{
+		name:   columnSecondFactorSetup,
+		query:  `SELECT workspace_id, CAST(user_id AS TEXT), '', key_sealed FROM second_factor_setups WHERE %s LIMIT ?`,
+		update: `UPDATE second_factor_setups SET key_sealed = ? WHERE user_id = CAST(? AS BIGINT) AND CAST(? AS TEXT) = '' AND key_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM second_factor_setups WHERE %s`,
+	},
 	{
 		name: columnOutput,
 		query: `SELECT o.workspace_id, t.operation_id, t.host_id, t.output FROM operation_targets t
@@ -68,7 +82,8 @@ var sealedColumns = []sealedColumn{
 // sealedValueColumns names each column as its queries refer to it.
 var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
 	columnSchedule: "definition_sealed", columnWorkflow: "definition_sealed",
-	columnRunTemplate: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
+	columnRunTemplate: "definition_sealed", columnOutput: "t.output", columnLive: "t.live",
+	columnSecondFactor: "key_sealed", columnSecondFactorSetup: "key_sealed"}
 
 // likeEscape quotes a literal for LIKE ... ESCAPE '!'.
 var likeEscape = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)

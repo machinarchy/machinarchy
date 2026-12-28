@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api, type Operation } from "../api";
 import { useRunEvents } from "../live";
 import { Lamp } from "../components/Lamp";
+import { useOnlyOwner } from "./OnlyOwner";
 import { RunTargets } from "./RunTargets";
 import { ShareRun } from "./ShareRun";
 import { runCancellable, runLook, shortRun } from "./states";
@@ -13,6 +14,7 @@ export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation;
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const state = runLook(operation.status.state);
   const waiting = operation.status.state === "PendingApproval";
+  const { confirms } = useOnlyOwner(operation.id, waiting, { error: null, variables: undefined });
   const active = runCancellable(operation.status.state);
 
   return (
@@ -33,8 +35,16 @@ export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation;
       )}
       {waiting && (
         <div className="card needs note">
-          <p>Waiting for another person to approve this run.</p>
-          <ShareRun id={operation.id} />
+          {confirms ? (
+            <p>
+              You are the only owner, so nobody else can say yes. <Link to={`/runs/${operation.id}`} onClick={onLeave}>Confirm it with a fresh code</Link>.
+            </p>
+          ) : (
+            <>
+              <p>Waiting for another person to approve this run.</p>
+              <ShareRun id={operation.id} />
+            </>
+          )}
         </div>
       )}
       {progress.lost && (

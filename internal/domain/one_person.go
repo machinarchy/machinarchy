@@ -36,7 +36,7 @@ type OnePersonError struct {
 func (e *OnePersonError) Error() string {
 	links := make([]string, len(e.Grants))
 	for i, grant := range e.Grants {
-		links[i] = fmt.Sprintf("%s set up %s on %s", grant.GrantedByName, grant.Username, grant.GrantedAt.UTC().Format(time.DateOnly))
+		links[i] = grantText(grant)
 	}
 	// Rounded up: at the minute shown the approval works.
 	from := e.From.UTC().Add(time.Minute - time.Nanosecond).Truncate(time.Minute)

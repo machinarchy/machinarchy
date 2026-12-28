@@ -1,7 +1,6 @@
 package account
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -338,16 +337,9 @@ func chooseMethod(p *ui.Prompter, o loginOptions) (signInMethod, error) {
 // optionally creates a device token. It returns the credentials to save: the
 // session first, then the device token when there is one.
 func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Factory, p *ui.Prompter, endpoint api.Endpoint, o loginOptions) ([]cred.Credential, string, error) {
-	identifier := strings.TrimSpace(o.email)
-	if identifier == "" {
-		answer, err := p.Line("Email or username", "")
-		if errors.Is(err, ui.ErrNoInput) {
-			return nil, "", shared.InputRequired("--email", "machinarchy login SERVER --email you@example.com --password-stdin")
-		}
-		if err != nil {
-			return nil, "", err
-		}
-		identifier = answer
+	identifier, err := askIdentifier(p, o)
+	if err != nil {
+		return nil, "", err
 	}
 
 	password, err := readPassword(command, p, o)
@@ -358,7 +350,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 		return nil, "", clierr.Usagef("the password is empty")
 	}
 
-	result, err := api.Login(ctx, endpoint, identifier, password)
+	result, err := signIn(ctx, p, endpoint, identifier, password)
 	if err != nil {
 		return nil, "", loginFailed(err)
 	}
@@ -378,8 +370,16 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	}
 	if auth, ok := authed.(api.AuthClient); ok {
 		// The role comes from where whoami reads it.
-		if me, err := auth.Me(ctx); err == nil && me.Role != "" {
-			role = sanitize.Line(me.Role)
+		if me, err := auth.Me(ctx); err == nil {
+			if me.Role != "" {
+				role = sanitize.Line(me.Role)
+			}
+			if me.SecondFactorSetupRequired {
+				// Such a session cannot create a device token either.
+				o.stay, o.noStay = false, true
+				warning := msg.Get("auth.second_factor_setup").With(msg.Vars{"server": endpoint.URL})
+				_, _ = fmt.Fprint(command.ErrOrStderr(), ui.Render(warning, f.Style()))
+			}
 		}
 		if sessions, err := auth.Sessions(ctx); err == nil {
 			for _, s := range sessions {
@@ -413,6 +413,19 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	}
 
 	return credentials, detail, nil
+}
+
+// askIdentifier takes the email address or username from --email or asks for it.
+func askIdentifier(p *ui.Prompter, o loginOptions) (string, error) {
+	if identifier := strings.TrimSpace(o.email); identifier != "" {
+		return identifier, nil
+	}
+	answer, err := p.Line("Email or username", "")
+	if errors.Is(err, ui.ErrNoInput) {
+		return "", shared.InputRequired("--email", "machinarchy login SERVER --email you@example.com --password-stdin")
+	}
+
+	return answer, err
 }
 
 // readPassword reads the password from stdin (--password-stdin) or from a
@@ -624,10 +637,16 @@ func loginFailed(err error) error {
 		return err
 	}
 
-	switch apiErr.Status {
-	case 401:
+	switch {
+	case apiErr.Fields["code"] == "second_factor_invalid":
+		return clierr.Detailed(clierr.ExitAuth, errors.New("sign-in failed: the code is wrong or was already used"),
+			"each code works once; check that the clocks of your device and of the server are right", "machinarchy login")
+	case apiErr.Fields["code"] == "second_factor_locked":
+		return clierr.Detailed(clierr.ExitUnavailable, errors.New("codes from the authenticator app are stopped after too many wrong ones"),
+			"somebody knows the password; codes work again in "+humanDuration(apiErr.RetryAfter), "Sign in with a recovery code, then change the password.")
+	case apiErr.Status == 401:
 		return clierr.Detailed(clierr.ExitAuth, errors.New("sign-in failed: the email or password is not right"), "", "machinarchy login")
-	case 429:
+	case apiErr.Status == 429:
 		wait := "a moment"
 		if apiErr.RetryAfter > 0 {
 			wait = humanDuration(apiErr.RetryAfter)
@@ -651,97 +670,4 @@ func humanDuration(d time.Duration) string {
 	default:
 		return shared.Plural(max(int(d.Round(time.Second)/time.Second), 0), "second")
 	}
-}
-
-// acceptInvite redeems an emailed invitation: it reads the token, the
-// username to choose and the new password (twice), creates the account, and
-// returns the options for the sign-in that follows. On a terminal everything
-// is asked, the token and the passwords hidden. Without one, stdin carries the
-// token on its first line and the password on its second, and --username
-// names the account, so no secret is ever a flag:
-//
-//	printf '%s\n%s\n' "$TOKEN" "$PASSWORD" | machinarchy login SERVER --invite --username alice
-func acceptInvite(ctx context.Context, command *cobra.Command, f *cli.Factory, p *ui.Prompter, endpoint api.Endpoint, o loginOptions) (loginOptions, error) {
-	var token, password string
-	username := strings.TrimSpace(o.username)
-
-	if p.Interactive {
-		var err error
-		if token, err = p.Secret("Invitation token"); err != nil {
-			return o, err
-		}
-		if username == "" {
-			if username, err = p.Line("Choose a username", ""); err != nil {
-				return o, err
-			}
-		}
-		if password, err = p.Secret("Choose a password (12 to 72 characters)"); err != nil {
-			return o, err
-		}
-		again, err := p.Secret("Repeat the password")
-		if err != nil {
-			return o, err
-		}
-		if again != password {
-			return o, clierr.Usagef("the two passwords differ; nothing was created")
-		}
-	} else {
-		if username == "" {
-			return o, shared.InputRequired("--username", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
-		}
-		reader := bufio.NewReader(io.LimitReader(shared.Input(command.InOrStdin()), profile.MaxTokenBytes+maxPasswordInput+4))
-		var err error
-		if token, err = readLine(reader); err != nil || token == "" {
-			return o, shared.InputRequired("the invitation token on the first line of stdin", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
-		}
-		if password, err = readLine(reader); err != nil || password == "" {
-			return o, shared.InputRequired("the new password on the second line of stdin", shell.Pipe("machinarchy login SERVER --invite --username alice", "TOKEN", "PASSWORD"))
-		}
-	}
-	token = strings.TrimSpace(token)
-	username = strings.TrimSpace(username)
-	if token == "" || username == "" || password == "" {
-		return o, clierr.Usagef("the token, the username and the password are all required")
-	}
-
-	accepted, err := api.AcceptInvitation(ctx, endpoint, token, username, password)
-	if err != nil {
-		return o, inviteFailed(err)
-	}
-	message := msg.Get("auth.invite_accepted").With(msg.Vars{"user": sanitize.Line(accepted.Username), "role": accepted.Role})
-	if _, err := fmt.Fprint(command.OutOrStdout(), ui.Render(message, f.StyleFor(command.OutOrStdout()))); err != nil {
-		return o, err
-	}
-	o.email, o.presetPassword = accepted.Username, password
-
-	return o, nil
-}
-
-func readLine(r *bufio.Reader) (string, error) {
-	line, err := r.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-
-	return strings.TrimRight(line, "\r\n"), nil
-}
-
-// inviteFailed explains an invitation the server refused, without saying more
-// than the server does about why a token is not valid.
-func inviteFailed(err error) error {
-	var apiErr *api.Error
-	if !errors.As(err, &apiErr) {
-		return err
-	}
-	switch apiErr.Status {
-	case 404:
-		return clierr.Detailed(clierr.ExitAuth, errors.New("the invitation is invalid or has expired"),
-			"the token may be mistyped, already used, replaced by a newer one, or revoked; for a person added by an owner, the username must be the one the owner gave you",
-			"Ask the person who invited or added you for a new invitation or token.")
-	case 409:
-		return clierr.Detailed(clierr.ExitUsage, errors.New("that username or email is already registered"),
-			"the invitation is still valid", "Run it again with another --username.")
-	}
-
-	return err
 }

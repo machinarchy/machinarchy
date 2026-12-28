@@ -269,16 +269,23 @@ func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal do
 // is "" for the approval before the first step, so that a decision about one
 // never covers another.
 func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
+	spent := false
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, false, func(r *resource.WorkflowRun, now time.Time) error {
-		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalApproved); err != nil {
+		approval, err := waitingRunApproval(r, stepID, now)
+		if err != nil {
 			return err
 		}
-		if err := s.approvers.checkApprover(ctx, r.WorkspaceID, principal.UserID, now, r.CreatedByUserID, r.Actor.UserID); err != nil {
+		note, err := s.approvers.mayRelease(ctx, principal, now, resource.ErrSelfApproval, r.CreatedByUserID, r.Actor.UserID)
+		if err != nil {
 			return err
 		}
 		if !now.Before(r.ExpiresAt) {
 			return workflowRunRefused("it is older than its lifetime; start a new one")
 		}
+		if err := s.approvers.spendConfirmation(ctx, principal, note, &spent); err != nil {
+			return err
+		}
+		approval.Release(principal.UserID, now, note)
 		r.State, r.Reason = resource.WorkflowRunRunning, ""
 		return nil
 	})
@@ -287,32 +294,34 @@ func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal d
 // RejectWorkflowRun ends a run that waits for approval.
 func (s *WorkflowRunService) RejectWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, false, func(r *resource.WorkflowRun, now time.Time) error {
-		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalRejected); err != nil {
+		approval, err := waitingRunApproval(r, stepID, now)
+		if err != nil {
 			return err
 		}
+		if principal.UserID == r.Actor.UserID || principal.UserID == r.CreatedByUserID {
+			return resource.ErrSelfApproval
+		}
+		approval.Decision, approval.DecidedByUserID, approval.DecidedAt = resource.ApprovalRejected, principal.UserID, &now
 		r.State, r.Reason = resource.WorkflowRunAborted, "the run was rejected"
 		return nil
 	})
 }
 
-// decideWorkflowRun records a decision. Neither whoever created the run nor
-// whoever last resumed it may make it.
-func decideWorkflowRun(r *resource.WorkflowRun, stepID string, by int, now time.Time, decision string) error {
+// waitingRunApproval returns what the run waits for, when it is stepID. Neither
+// whoever created the run nor whoever last resumed it may decide it, except the
+// only owner, who may confirm it.
+func waitingRunApproval(r *resource.WorkflowRun, stepID string, now time.Time) (*resource.OperationApproval, error) {
 	approval, waiting := r.WaitingApproval()
 	if approval == nil {
-		return resource.ErrNotPendingApproval
+		return nil, resource.ErrNotPendingApproval
 	}
 	if stepID != waiting {
-		return workflowRunRefused("it waits for another approval")
-	}
-	if by == r.Actor.UserID || by == r.CreatedByUserID {
-		return resource.ErrSelfApproval
+		return nil, workflowRunRefused("it waits for another approval")
 	}
 	if !now.Before(approval.ExpiresAt) {
-		return resource.ErrApprovalExpired
+		return nil, resource.ErrApprovalExpired
 	}
-	approval.Decision, approval.DecidedByUserID, approval.DecidedAt = decision, by, &now
-	return nil
+	return approval, nil
 }
 
 // changeWorkflowRun authorizes, then writes what change did against the

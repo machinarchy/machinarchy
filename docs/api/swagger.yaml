@@ -164,6 +164,12 @@ definitions:
     type: object
   auth.LoginRequest:
     properties:
+      code:
+        description: |-
+          Code is a code of the authenticator app or a recovery code, for an owner
+          with a second factor.
+        example: "123456"
+        type: string
       email:
         example: operator@example.com
         type: string
@@ -192,6 +198,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/domain.Role'
         description: Role is the caller's effective role in the workspace.
+      secondFactorSetupRequired:
+        description: |-
+          SecondFactorSetupRequired says that this session can only set up a second
+          factor: the server requires one of its owners.
+        type: boolean
       tokenId:
         type: integer
       tokenName:
@@ -225,10 +236,48 @@ definitions:
         description: RevokedTokens is how many API tokens this change ended.
         type: integer
     type: object
+  auth.RecoveryCodesResponse:
+    properties:
+      recoveryCodes:
+        items:
+          type: string
+        type: array
+    type: object
   auth.RevokedResponse:
     properties:
       revoked:
         type: integer
+    type: object
+  auth.SecondFactorConfirmRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+    required:
+    - code
+    type: object
+  auth.SecondFactorRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      password:
+        example: account-password
+        type: string
+    required:
+    - password
+    type: object
+  auth.SecondFactorSetupResponse:
+    properties:
+      expiresAt:
+        description: ExpiresAt is until when the setup can be confirmed.
+        type: string
+      key:
+        description: Key is the key as text, for an app that cannot read a QR code.
+        type: string
+      uri:
+        description: URI is what the QR code holds (otpauth).
+        type: string
     type: object
   auth.SessionsResponse:
     properties:
@@ -482,6 +531,21 @@ definitions:
     - RoleOwner
     - RoleOperator
     - RoleReader
+  domain.SecondFactorState:
+    properties:
+      codesStoppedUntil:
+        description: CodesStoppedUntil is set while codes are refused after too many
+          wrong ones.
+        type: string
+      enabled:
+        type: boolean
+      recoveryCodesLeft:
+        description: RecoveryCodesLeft is how many recovery codes are not used yet.
+        type: integer
+      since:
+        description: Since is when it was set up.
+        type: string
+    type: object
   domain.Session:
     properties:
       clientIp:
@@ -576,6 +640,10 @@ definitions:
         - owner
         - operator
         - reader
+      secondFactor:
+        description: SecondFactor is true when the person has set up a second factor
+          (ADR-123).
+        type: boolean
       username:
         type: string
     type: object
@@ -2057,6 +2125,15 @@ definitions:
         description: ApprovedBy and ApprovedAt describe the standing approval, when
           it holds.
         type: integer
+      confirmedAt:
+        type: string
+      confirmedBy:
+        description: |-
+          ConfirmedBy, ConfirmedAt and ConfirmedNote stand instead of them when the
+          only owner confirmed it with a fresh code (ADR-123 §6).
+        type: integer
+      confirmedNote:
+        type: string
       message:
         type: string
       state:
@@ -2615,10 +2692,16 @@ definitions:
       decidedByUserId:
         type: integer
       decision:
-        description: Decision is empty while pending, then approved, rejected or expired.
+        description: |-
+          Decision is empty while pending, then approved, confirmed (by the only
+          owner, with a fresh code), rejected or expired.
         type: string
       expiresAt:
         description: ExpiresAt is when a pending run is cancelled if nobody decided.
+        type: string
+      note:
+        description: Note says of a confirmed change why the only owner could confirm
+          it.
         type: string
     type: object
   resource.OperationExport:
@@ -5160,9 +5243,13 @@ paths:
     post:
       consumes:
       - application/json
-      description: Authenticates an account, returns a JWT, and sets the session cookie
-        (__Host-auth_token in production, auth_token in development and on a server
-        that only its own computer can open).
+      description: 'Authenticates an account, returns a JWT, and sets the session
+        cookie (__Host-auth_token in production, auth_token in development and on
+        a server that only its own computer can open). An owner with a second factor
+        also sends a code of the app or a recovery code: after a right password, 401
+        second_factor_required asks for it, 401 second_factor_invalid means wrong
+        or used, and 429 second_factor_locked that only a recovery code works for
+        now.'
       parameters:
       - description: Credentials
         in: body
@@ -6801,6 +6888,13 @@ paths:
         name: id
         required: true
         type: string
+      - description: 'Fresh code of the authenticator app, only for the only owner,
+          who confirms a change of their own or of an account they set up (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: Request
         in: body
         name: request
@@ -8196,13 +8290,20 @@ paths:
       description: 'Approves the stage a rollout waits for: 1 (the default; the whole
         rollout, or only the canary when it has two stages) or 2 (the other Hosts,
         after the canary). Needs runs:approve, by someone other than whoever started
-        the rollout or last resumed it; audited. 409 when it does not wait for that
-        stage.'
+        the rollout or last resumed it, or by the only owner with a fresh code; audited.
+        409 when it does not wait for that stage.'
       parameters:
       - description: Rollout ID
         in: path
         name: id
         required: true
+        type: string
+      - description: 'Fresh code of the authenticator app, only for the only owner,
+          who confirms a rollout of their own or of an account they set up (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
         type: string
       - description: Stage
         in: body
@@ -10233,14 +10334,22 @@ paths:
       - Managed
   /api/v1/managed/operations/{id}/approve:
     post:
-      description: Owner-only. The owner who started the run cannot approve it. The
-        run is queued and executes as submitted. 409 when the run is not waiting or
-        its window closed (it is then cancelled).
+      description: Owner-only. The owner who started the run cannot approve it; the
+        only owner can confirm it with a fresh code, except the preparation of a host.
+        The run is queued and executes as submitted. 409 when the run is not waiting
+        or its window closed (it is then cancelled).
       parameters:
       - description: Operation ID
         in: path
         name: id
         required: true
+        type: string
+      - description: 'Fresh code of the authenticator app, only for the only owner,
+          who confirms a run of their own or of an account they set up (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
         type: string
       produces:
       - application/json
@@ -11490,13 +11599,20 @@ paths:
       - application/json
       description: 'Approves what the run waits for: before its first step (no stepId),
         or the named approval step. Needs runs:approve, by someone other than whoever
-        created or last resumed the run; audited. 409 when it waits for something
-        else.'
+        created or last resumed the run, or by the only owner with a fresh code; audited.
+        409 when it waits for something else.'
       parameters:
       - description: Workflow run ID
         in: path
         name: id
         required: true
+        type: string
+      - description: 'Fresh code of the authenticator app, only for the only owner,
+          who confirms a run of their own or of an account they set up (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
         type: string
       - description: Step
         in: body
@@ -12261,6 +12377,205 @@ paths:
       summary: Change my password
       tags:
       - Authentication
+  /api/v1/me/second-factor:
+    get:
+      description: Whether the caller has a second factor, since when, and how many
+        recovery codes are left. Never the key or a code. Needs a login session (API
+        tokens are refused).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.SecondFactorState'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get my second factor
+      tags:
+      - Authentication
+    post:
+      consumes:
+      - application/json
+      description: Makes a new key for an authenticator app (RFC 6238, 6 digits, 30
+        seconds). Nothing changes until a code of it is confirmed within 10 minutes,
+        in the same session. Replacing a second factor also needs a code of the old
+        one or a recovery code (403 second_factor_required without it, second_factor_invalid
+        when wrong). The key is shown once.
+      parameters:
+      - description: Password, and a code to replace a second factor
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.SecondFactorSetupResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Set up my second factor
+      tags:
+      - Authentication
+  /api/v1/me/second-factor/confirm:
+    post:
+      consumes:
+      - application/json
+      description: Takes the first code of the new key, turns the second factor on
+        and ends the caller's other sessions. Returns 10 recovery codes, shown once;
+        earlier ones stop working. 409 when no setup of this session waits.
+      parameters:
+      - description: The code the app shows
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorConfirmRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.RecoveryCodesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Confirm my second factor
+      tags:
+      - Authentication
+  /api/v1/me/second-factor/remove:
+    post:
+      consumes:
+      - application/json
+      description: Needs the password and a code of the app or a recovery code. The
+        password alone signs in afterwards.
+      parameters:
+      - description: Password and code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.SecondFactorRequest'
+      responses:
+        "204":
+          description: Removed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Remove my second factor
+      tags:
+      - Authentication
   /api/v1/members:
     get:
       description: Requires a human workspace owner session. API tokens are refused.
@@ -12587,6 +12902,12 @@ paths:
         name: id
         required: true
         type: integer
+      - description: 'Fresh code of the authenticator app, for the owner role (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: New role
         in: body
         name: request
@@ -12639,6 +12960,56 @@ paths:
       security:
       - BearerAuth: []
       summary: Change a member's role
+      tags:
+      - Members
+  /api/v1/members/{id}/second-factor:
+    delete:
+      description: For a member who lost the device and the recovery codes. Requires
+        a human workspace owner session, and another account than the caller's (400).
+        Ends every session of that member; the password alone signs in until they
+        set up a new one. The member is mailed when mail is set up.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 'Fresh code of the authenticator app, for every call (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
+      responses:
+        "204":
+          description: Removed
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Remove a member's second factor
       tags:
       - Members
   /api/v1/members/invitations:
@@ -12826,6 +13197,13 @@ paths:
         lists those settings in `restartRequired`, and `GET /runtime-config/status`
         shows `restartPending` for the processes that started without them.
       parameters:
+      - description: 'Fresh code of the authenticator app, for a change that allows
+          more: execution on, another program, wider SSH network rules (ADR-123).
+          Without it: 403 fresh_code_required, and nothing has changed. A recovery
+          code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: Request
         in: body
         name: request
@@ -12987,6 +13365,12 @@ paths:
       description: Workspace owner, human session only. Like publish, it lists changed
         restart-required settings in `restartRequired`.
       parameters:
+      - description: 'Fresh code of the authenticator app, for a revision that allows
+          more than the active one (ADR-123). Without it: 403 fresh_code_required,
+          and nothing has changed. A recovery code is refused.'
+        in: header
+        name: Machinarchy-Code
+        type: string
       - description: Request
         in: body
         name: request

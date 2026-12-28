@@ -469,6 +469,7 @@ last editor, rebuilt from storage each time; if that member left, lost
   (`MACHINARCHY_RUN_APPROVAL_*`, counted at the assignment's `maxTargets`), or a
   matched Host is in a protected environment, an `enforce` assignment is saved
   but acts as `detect` until an owner other than the one who last changed it
+  (or the [only owner](execution.md#a-workspace-with-one-owner), with a fresh code)
   runs `assignments approve NAME` (`POST
   /api/v1/managed/config-assignments/{id}/approval`, owner login session only).
   The approval is bound to the assignment's `resourceVersion`, the revision's
@@ -480,7 +481,8 @@ last editor, rebuilt from storage each time; if that member left, lost
   enforced until an owner approves again. `assignments show` and the API's
   `enforcement` field say whether the assignment acts (`active`,
   `awaiting_approval`, `approval_outdated`, `held`). Each approval is a
-  `config_assignment.enforcement_approved` audit event; the row is in
+  `config_assignment.enforcement_approved` audit event
+  (`enforcement_confirmed` for the only owner); the row is in
   `config_standing_approvals`.
 - **Fails closed.** Without a valid approval the check is recorded as `held`
   with the reason and the assignment acts as `detect`. A revision with secret

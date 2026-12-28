@@ -44,7 +44,8 @@ func TestCORSPreflightRejectsUnlistedOrigins(t *testing.T) {
 	}
 }
 
-// A page on an allowed other origin sends Idempotency-Key when it starts a run;
+// A page on an allowed other origin sends Idempotency-Key when it starts a run,
+// and Machinarchy-Code with a change that needs a fresh code;
 // the preflight must allow that header or the browser blocks the call.
 func TestCORSPreflightAllowsTheIdempotencyKeyHeader(t *testing.T) {
 	e := echo.New()
@@ -53,11 +54,11 @@ func TestCORSPreflightAllowsTheIdempotencyKeyHeader(t *testing.T) {
 	req := httptest.NewRequest(http.MethodOptions, "/runs", nil)
 	req.Header.Set(echo.HeaderOrigin, "https://console.example.test")
 	req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodPost)
-	req.Header.Set(echo.HeaderAccessControlRequestHeaders, "authorization,content-type,idempotency-key")
+	req.Header.Set(echo.HeaderAccessControlRequestHeaders, "authorization,content-type,idempotency-key,machinarchy-code")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	if allowed := strings.ToLower(rec.Header().Get(echo.HeaderAccessControlAllowHeaders)); !strings.Contains(allowed, "idempotency-key") {
-		t.Errorf("allow-headers = %q; browsers would block Idempotency-Key", allowed)
+	if allowed := strings.ToLower(rec.Header().Get(echo.HeaderAccessControlAllowHeaders)); !strings.Contains(allowed, "idempotency-key") || !strings.Contains(allowed, "machinarchy-code") {
+		t.Errorf("allow-headers = %q; browsers would block Idempotency-Key or Machinarchy-Code", allowed)
 	}
 }
 

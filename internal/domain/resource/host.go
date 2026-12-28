@@ -107,6 +107,8 @@ var (
 	ErrApprovalExpired = errors.New("the approval window has closed and the run was cancelled")
 	// ErrSelfApproval refuses a decision by the person who started the run.
 	ErrSelfApproval = errors.New("the person who started a run cannot decide its approval")
+	// ErrPrepareNeedsApproval refuses the only owner to confirm it alone.
+	ErrPrepareNeedsApproval = errors.New("preparing a host gives root on it, so a second owner must approve it; the only owner cannot confirm it")
 )
 
 func NewHost(workspaceID domain.WorkspaceID, environmentID int, name string, labels map[string]string, spec HostSpec, now time.Time) (*Host, error) {

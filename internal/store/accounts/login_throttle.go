@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -196,7 +197,7 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 	if accountFailures == 1 && failure.WorkspaceID > 0 {
 		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: failure.WorkspaceID, Action: domain.AuditLoginFailed,
 			TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(failure.UserID), Outcome: domain.AuditOutcomeDenied,
-			Details: map[string]string{"network": failure.Network, "reason": "invalid_credentials"}}); err != nil {
+			Details: map[string]string{"network": failure.Network, "reason": cmp.Or(failure.Reason, domain.LoginFailedCredentials)}}); err != nil {
 			return 0, err
 		}
 	}

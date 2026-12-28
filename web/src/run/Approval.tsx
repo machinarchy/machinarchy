@@ -14,6 +14,7 @@ import { HostNames, itemWords } from "../config/PlanChanges";
 import { until } from "../status";
 import { Careful } from "./Careful";
 import { caution, commandOf } from "./caution";
+import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
@@ -21,15 +22,16 @@ import { quote } from "./shared";
 import { visible } from "../visible";
 
 const APPLY = "config.apply";
+const PREPARE = "executor.prepare";
 
-type Decision = UseMutationResult<Operation, Error, { id: string; decision: "approve" | "reject" }>;
+type Decision = UseMutationResult<Operation, Error, { id: string; decision: "approve" | "reject"; code?: string }>;
 
 // The page keeps the decision, so a refusal stays shown after the run has left
 // the waiting state.
 export function useDecision(): Decision {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "reject" }) => api.decideRun(id, decision),
+    mutationFn: ({ id, decision, code }: { id: string; decision: "approve" | "reject"; code?: string }) => api.decideRun(id, decision, code),
     // Also after a refusal: someone else decided, or the window closed.
     onSettled: (_run, _error, { id }) =>
       Promise.all([["approvals"], ["runs"], ["run", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
@@ -47,9 +49,15 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const apply = useApply(operation, canSee);
   const owner = me.role === "owner" && !starter;
   // An owner may read who the members are: who asked, and whether another owner exists.
-  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner", retry: false });
-  const asker = members.data?.find((member) => member.id === operation.createdBy?.userId)?.username;
-  const alone = members.data?.filter((member) => member.role === "owner").length === 1;
+  const { members, alone, confirms: codeAsked } = useOnlyOwner(operation.id, starter, decision);
+  const asker = members?.find((member) => member.id === operation.createdBy?.userId)?.username;
+  // Root on a host needs a second person, so nobody confirms that alone.
+  const confirms = codeAsked && task?.name !== PREPARE;
+  const queries = useQueryClient();
+  const withdraw = useMutation({
+    mutationFn: () => api.cancelRun(operation.id),
+    onSettled: () => Promise.all([["approvals"], ["runs"], ["run", operation.id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
+  });
   const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
   const about = canSee && caution(commandOf(task));
   const expires = operation.status.approval?.expiresAt;
@@ -85,29 +93,44 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         task && <Task operation={operation} task={task} />
       )}
       {about && <Careful about={about} hosts={hosts} environments={where} />}
-      <Refusal id={operation.id} decision={decision} />
-      <div className={owner ? "chips decide" : "chips"}>
-        <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          {task?.name === APPLY ? "Approve changes" : "Approve run"}
-        </button>
-        <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
-          Reject
-        </button>
-        {expires && (
-          <span className="small muted" title={new Date(expires).toLocaleString()}>
-            Cancelled {left || "soon"} if nobody decides.
-          </span>
-        )}
-      </div>
-      {!owner && (
+      {(!confirms || decision.variables?.decision === "reject") && <Refusal id={operation.id} decision={decision} />}
+      {confirms ? (
+        <OnlyOwner
+          mine={starter}
+          disabled={!seen}
+          confirm={(code) => decision.mutateAsync({ id: operation.id, decision: "approve", code })}
+          onReject={() => (starter ? withdraw.mutate() : send("reject"))}
+          rejectLabel={starter ? "Cancel the request" : "Reject"}
+        />
+      ) : (
+        <div className={owner ? "chips decide" : "chips"}>
+          <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
+            {task?.name === APPLY ? "Approve changes" : "Approve run"}
+          </button>
+          <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
+            Reject
+          </button>
+        </div>
+      )}
+      {withdraw.error && (
+        <p className="alert" role="alert">
+          {visible(withdraw.error.message)}
+        </p>
+      )}
+      {expires && (
+        <p className="small muted" title={new Date(expires).toLocaleString()}>
+          Cancelled {left || "soon"} if nobody decides.
+        </p>
+      )}
+      {!owner && !confirms && (
         <p className="small muted">
           {starter ? "You started this, so another owner must decide it." : "An owner who didn't start this can approve or reject it."}
         </p>
       )}
       {starter && !alone && <ShareRun id={operation.id} />}
-      {starter && alone && (
+      {starter && alone && !confirms && (
         <p className="alert" role="alert">
-          This workspace has one owner, so nobody can approve this run and it will be cancelled when the time runs out. <Link to="/settings/members">Add a second owner</Link>.
+          This workspace has one owner, and preparing a host needs a second one to approve it, so it will be cancelled when the time runs out. <Link to="/settings/members">Add a second owner</Link>.
         </p>
       )}
       <InTerminal commands={["--approve", "--reject"].map((flag) => `machinarchy run ${shortRun(operation.id)} ${flag}`)} />

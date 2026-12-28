@@ -87,6 +87,8 @@ type RolloutApproval struct {
 	Decision        string     `json:"decision,omitempty" yaml:"decision,omitempty"`
 	DecidedByUserID int        `json:"decidedByUserId,omitempty" yaml:"decidedByUserId,omitempty"`
 	DecidedAt       *time.Time `json:"decidedAt,omitempty" yaml:"decidedAt,omitempty"`
+	// Note says of a decision "confirmed" why the only owner could make it.
+	Note string `json:"note,omitempty" yaml:"note,omitempty"`
 }
 
 type ConfigRolloutBatch struct {

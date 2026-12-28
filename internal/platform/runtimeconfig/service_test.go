@@ -64,7 +64,73 @@ func newService(t *testing.T, repo runtimeconfig.Repository, appliers ...runtime
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.UseFreshCodes(&freshCodes{})
 	return service, snapshots
+}
+
+// freshCodes stands in for the check of fresh codes.
+type freshCodes struct {
+	err   error
+	asked int
+}
+
+func (f *freshCodes) SpendFreshCode(_ context.Context, _ domain.Principal, _ domain.SecondFactorUse) error {
+	f.asked++
+	return f.err
+}
+
+// Publishing and going back need a fresh code when they widen, and only then;
+// a refusal changes nothing (ADR-123 §5).
+func TestWideningNeedsAFreshCode(t *testing.T) {
+	ctx := context.Background()
+	service, _ := newService(t, repository(t))
+	codes := &freshCodes{}
+	service.UseFreshCodes(codes)
+	defaults := runtimeconfig.Defaults()
+	// The settings of the first start need none: nobody is there to ask.
+	defaults.Operations.Enabled, defaults.Operations.AllowedPrograms = true, []string{"uptime", "df"}
+	if err := service.Bootstrap(ctx, defaults); err != nil || codes.asked != 0 {
+		t.Fatalf("bootstrap = %v, asked %d times", err, codes.asked)
+	}
+	narrow := defaults
+	narrow.Operations.AllowedPrograms = []string{"uptime"}
+	if _, err := service.Publish(ctx, owner, 1, narrow, ""); err != nil || codes.asked != 0 {
+		t.Fatalf("narrower = %v, asked %d times", err, codes.asked)
+	}
+	unchanged := func(t *testing.T, err, want error) {
+		t.Helper()
+		if !errors.Is(err, want) {
+			t.Fatalf("error = %v, want %v", err, want)
+		}
+		if current, err := service.Current(ctx); err != nil || current.Revision != 2 {
+			t.Fatalf("revision %d, %v; want nothing changed", current.Revision, err)
+		}
+	}
+	codes.err = domain.ErrFreshCodeRequired
+	_, err := service.Publish(ctx, owner, 2, defaults, "")
+	unchanged(t, err, domain.ErrFreshCodeRequired)
+	_, err = service.Rollback(ctx, owner, 2, 1, "")
+	unchanged(t, err, domain.ErrFreshCodeRequired)
+
+	// What is refused anyway uses up no code.
+	codes.asked, codes.err = 0, nil
+	_, err = service.Publish(ctx, owner, 1, defaults, "")
+	unchanged(t, err, runtimeconfig.ErrConflict)
+	broken := defaults
+	broken.SSH.AllowedPorts = []int{0}
+	_, err = service.Publish(ctx, owner, 2, broken, "")
+	unchanged(t, err, runtimeconfig.ErrInvalid)
+	if codes.asked != 0 {
+		t.Fatalf("a refused change asked for %d codes", codes.asked)
+	}
+	service.UseFreshCodes(nil)
+	_, err = service.Publish(ctx, owner, 2, defaults, "")
+	unchanged(t, err, domain.ErrFreshCodeRequired)
+
+	service.UseFreshCodes(codes)
+	if rolled, err := service.Rollback(ctx, owner, 2, 1, ""); err != nil || rolled.Revision != 3 || codes.asked != 1 {
+		t.Fatalf("rollback with a code = %+v, %v, asked %d times", rolled, err, codes.asked)
+	}
 }
 
 func TestPublishAndRollback(t *testing.T) {

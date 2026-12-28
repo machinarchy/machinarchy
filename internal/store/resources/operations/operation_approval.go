@@ -18,18 +18,18 @@ type queryer interface {
 
 // readApproval returns the approval record of an Operation, nil when it needed none.
 func (s *Store) readApproval(ctx context.Context, q queryer, id resource.ID) (*resource.OperationApproval, error) {
-	var expires, decision string
+	var expires, decision, note string
 	var decidedBy int
 	var decidedAt sql.NullString
-	err := q.QueryRowContext(ctx, s.bind(`SELECT expires_at, decision, decided_by_user_id, decided_at FROM operation_approvals WHERE operation_id = ?`),
-		string(id)).Scan(&expires, &decision, &decidedBy, &decidedAt)
+	err := q.QueryRowContext(ctx, s.bind(`SELECT expires_at, decision, decided_by_user_id, decided_at, note FROM operation_approvals WHERE operation_id = ?`),
+		string(id)).Scan(&expires, &decision, &decidedBy, &decidedAt, &note)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read Operation approval: %w", err)
 	}
-	approval := &resource.OperationApproval{Decision: decision, DecidedByUserID: decidedBy}
+	approval := &resource.OperationApproval{Decision: decision, DecidedByUserID: decidedBy, Note: note}
 	if approval.ExpiresAt, err = sqldialect.ParseTime(expires); err != nil {
 		return nil, err
 	}
@@ -56,6 +56,8 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 	switch approval.Decision {
 	case resource.ApprovalApproved:
 		action = domain.AuditOperationApproved
+	case resource.ApprovalConfirmed:
+		action = domain.AuditOperationConfirmed
 	case resource.ApprovalRejected:
 		action = domain.AuditOperationRejected
 	case resource.ApprovalExpired:
@@ -79,8 +81,8 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 				return fmt.Errorf("cancel targets of an undecided Operation: %w", err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ? WHERE operation_id = ?`),
-			approval.Decision, approval.DecidedByUserID, sqldialect.Time(*approval.DecidedAt), string(op.ID)); err != nil {
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ?, note = ? WHERE operation_id = ?`),
+			approval.Decision, approval.DecidedByUserID, sqldialect.Time(*approval.DecidedAt), approval.Note, string(op.ID)); err != nil {
 			return fmt.Errorf("record Operation approval: %w", err)
 		}
 		if op.IsTerminal() {
@@ -95,8 +97,11 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
 			return err
 		}
-		if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID),
-			map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}); err != nil {
+		details := map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}
+		if approval.Note != "" {
+			details["note"] = approval.Note
+		}
+		if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID), details); err != nil {
 			return err
 		}
 		return nil

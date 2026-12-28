@@ -133,8 +133,8 @@ Next:  machinarchy login
 |---|---|
 | Purpose | Add a server, sign in, and make it active. |
 | Usage | `login [SERVER-URL] [--with-token] [--name NAME] [--email EMAIL] [--password-stdin] [--stay-signed-in\|--no-stay-signed-in]` |
-| Interactive | Asks, in order: server URL (if not given), name for this server (default derived from the host name), "Email and password" or "API token", then the credentials. Password and token are read without echo. After a password sign-in on a terminal it asks "Stay signed in on this computer?" (default yes). `Ctrl+C` or `back` on an empty line returns to the previous question. |
-| Non-interactive | `SERVER-URL` required. Password: `--email` plus `--password-stdin`. Token: `--with-token` reads the token from stdin. No question is ever asked; a missing value names the flag. `--stay-signed-in` is off unless given. |
+| Interactive | Asks, in order: server URL (if not given), name for this server (default derived from the host name), "Email and password" or "API token", then the credentials. Password and token are read without echo. When the server answers `second_factor_required`, it asks for a code from the authenticator app or a recovery code, up to three times (ADR-123). After a password sign-in on a terminal it asks "Stay signed in on this computer?" (default yes). `Ctrl+C` or `back` on an empty line returns to the previous question. |
+| Non-interactive | `SERVER-URL` required. Password: `--email` plus `--password-stdin`. Token: `--with-token` reads the token from stdin. No question is ever asked; a missing value names the flag. An account that needs a code cannot sign in here: the error names `--with-token`. `--stay-signed-in` is off unless given. |
 | Validation | Token: `GET /api/v1/me` with the token before anything is saved (it accepts both session and API tokens, `middleware/auth.go:32`). Password: `POST /api/auth/login` (`email` or `username`). |
 | Saved | Server name and URL, and the credential in the credential store (`05-architecture.md`). The device token (see below) is saved too. The password is never saved. |
 | Shows | User, role, and expiry. Session expiry comes from `GET /api/v1/sessions` (the item with `current: true`, field `expiresAt`). Token role and expiry are **not** returned by `/me`; until C-03 ships the CLI shows `role: not reported by this server` and `expires: unknown` for a token rather than guessing. |
@@ -294,7 +294,7 @@ Sends `POST .../cancel` and reports the controller's state, usually `CancelReque
 
 | Command | Maps to | API | Permission |
 |---|---|---|---|
-| `admin settings get\|history\|status\|validate\|publish\|rollback` | `runtime-config ...` | `/api/v1/runtime-config*` | owner session |
+| `admin settings get\|history\|status\|validate\|publish\|rollback` | `runtime-config ...` | `/api/v1/runtime-config*` | owner session; a fresh code on a terminal, asked up to three times, when the change allows more (ADR-123) |
 | `admin secrets list\|create\|versions\|rotate\|rewrap\|delete` | `secret ...` | `/api/v1/secrets*` | owner session |
 
 Behaviour is unchanged from today. Secret values come from stdin only (`--value-stdin`) or a hidden prompt. These commands are not on the beginner path and are never mentioned in the home screen.

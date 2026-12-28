@@ -154,8 +154,9 @@ Look at `server.env` before the first start. It says what the server may do:
 
 Later, an owner changes both with `machinarchy runtime-config`
 ([execution policy](settings.md#execution-policy),
-[network rules](settings.md#network-rules-for-ssh)); these lines do nothing
-then. Every other [setting](settings.md) can stand in this file too, but no
+[network rules](settings.md#network-rules-for-ssh)); allowing more needs a
+[code from an authenticator app](settings.md#a-fresh-code-for-dangerous-changes).
+These lines do nothing then. Every other [setting](settings.md) can stand in this file too, but no
 secret.
 
 A name in your own network that does not end in `.local`, `.internal` or

@@ -147,6 +147,11 @@ type EnforcementStatus struct {
 	// ApprovedBy and ApprovedAt describe the standing approval, when it holds.
 	ApprovedBy int        `json:"approvedBy,omitempty"`
 	ApprovedAt *time.Time `json:"approvedAt,omitempty"`
+	// ConfirmedBy, ConfirmedAt and ConfirmedNote stand instead of them when the
+	// only owner confirmed it with a fresh code (ADR-123 §6).
+	ConfirmedBy   int        `json:"confirmedBy,omitempty"`
+	ConfirmedAt   *time.Time `json:"confirmedAt,omitempty"`
+	ConfirmedNote string     `json:"confirmedNote,omitempty"`
 }
 
 // AcceptedHost is one accepted Host. Binding identifies its connector,

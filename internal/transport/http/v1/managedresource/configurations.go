@@ -455,6 +455,7 @@ type enforcementApprovalRequest struct {
 // @Accept json
 // @Security BearerAuth
 // @Param id path string true "Assignment ID or name"
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, only for the only owner, who confirms a change of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body enforcementApprovalRequest true "Request"
 // @Success 200 {object} resource.ConfigAssignment
 // @Failure 400 {object} httperr.Body
