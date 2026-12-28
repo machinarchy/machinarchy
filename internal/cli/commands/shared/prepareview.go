@@ -10,7 +10,7 @@ import (
 )
 
 // WritePreparation prints what hosts prepare changes: every line of every host,
-// none shortened or only counted. names maps a host ID to its name.
+// none shortened or only counted, and characters nobody sees spelled out. names maps a host ID to its name.
 func WritePreparation(out io.Writer, input api.PrepareInput, names map[string]string) {
 	if len(input.Assignments) > 0 {
 		from := make([]string, len(input.Assignments))
@@ -33,7 +33,7 @@ func WritePreparation(out io.Writer, input api.PrepareInput, names map[string]st
 		if input.Remove {
 			access = "may no longer use the root service"
 		}
-		WriteLine(out, fmt.Sprintf("      login %s %s (access entry of the host, revision %d)", sanitize.Line(list.Login.User), access, list.Login.Revision))
+		WriteLine(out, fmt.Sprintf("      login %s %s (access entry of the host, revision %d)", sanitize.Visible(list.Login.User), access, list.Login.Revision))
 		rows := prepareRows(list)
 		width := 0
 		for _, row := range rows {
@@ -80,7 +80,7 @@ func prepareRows(list api.PrepareList) [][3]string {
 		if line.Root {
 			about += ", amounts to root"
 		}
-		rows = append(rows, [3]string{what, sanitize.Line(line.Line), about})
+		rows = append(rows, [3]string{what, sanitize.Visible(line.Line), about})
 	}
 	for _, line := range list.Keep {
 		if line.From == "hand" {
@@ -97,7 +97,7 @@ func prepareRows(list api.PrepareList) [][3]string {
 		}
 	}
 	for _, line := range list.Drop {
-		rows = append(rows, [3]string{"drop", sanitize.Line(line), ""})
+		rows = append(rows, [3]string{"drop", sanitize.Visible(line), ""})
 	}
 
 	return rows

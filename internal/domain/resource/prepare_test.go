@@ -110,7 +110,8 @@ func TestCheckAllowLine(t *testing.T) {
 		"config.apply", "config.observe", "exec.run", "executor.upgrade", "executor.prepare", "executor.look", "executor.probe now",
 		"config.apply file", "config.apply file ", "config.apply file /etc/", "config.apply file /", "config.apply directory /etc/x/",
 		"config.apply file etc/motd", "config.apply file /etc/../root/x", "config.apply file /etc//motd", "config.apply  file /etc/motd",
-		"config.apply cron x", "config.apply service nginx", "config.apply group a b", "config.apply file /" + strings.Repeat("a", 5000)} {
+		"config.apply cron x", "config.apply service nginx", "config.apply group a b", "config.apply file /etc/mo\u200btd", "config.apply file /etc/\u202emotd",
+		"config.apply file /etc/mo\u2028td", "config.apply file /etc/mo\u2029td", "config.apply file /etc/mo\U000e0041td", "config.apply file /" + strings.Repeat("a", 5000)} {
 		if err := CheckAllowLine(line); !errors.Is(err, ErrInvalidResource) {
 			t.Errorf("%q: %v", line, err)
 		}

@@ -13,7 +13,9 @@
 package sanitize
 
 import (
+	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -98,6 +100,22 @@ func Line(s string) string {
 	}
 
 	return strings.NewReplacer("\n", " ", "\t", "    ").Replace(out)
+}
+
+// Visible returns s as one line in which every character that cannot be seen is
+// spelled out, such as \u{200b}. It is for text somebody decides about, where Line
+// would hide that it is not what it looks like.
+func Visible(s string) string {
+	var out strings.Builder
+	for _, r := range strings.ToValidUTF8(s, string(replacement)) {
+		if unicode.IsPrint(r) {
+			out.WriteRune(r)
+		} else {
+			fmt.Fprintf(&out, `\u{%x}`, r)
+		}
+	}
+
+	return out.String()
 }
 
 // Bounded is Line cut to at most maxRunes runes, with "..." marking the cut.

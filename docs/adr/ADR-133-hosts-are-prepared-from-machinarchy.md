@@ -172,6 +172,7 @@ Different from the text above:
 - `executor.probe` and `system.facts` are the only bare task names that can be added.
 - The approval also holds the host's own login and the revision of its access entry. When either is another one by the time of the run, the host ends with `login_user_changed` and nothing is written. New credentials for the same login need a new approval too.
 - The list is checked twice: before anything is written, and right before it is replaced. The second check has an answer of its own, `allow_list_changed_late`, because other parts are written by then (§4 and §6 knew only the first).
+- A line with characters that cannot be seen is never added. In lines that a host has already, such characters are shown spelled out.
 - The audit event always holds the SHA-256 of the lines, not only when they are too long. An event keeps 256 characters of a text, so longer lines are left out of it and not cut.
 
 ## Consequences

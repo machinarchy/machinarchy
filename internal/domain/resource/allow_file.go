@@ -182,6 +182,10 @@ type AllowLine struct {
 	Root bool `json:"root,omitempty"`
 }
 
+// unprintable says that r cannot be seen: a control or formatting character, or a
+// space other than the plain one. Whoever approves a line could not tell.
+func unprintable(r rune) bool { return !unicode.IsPrint(r) }
+
 // CheckAllowLine refuses a line that hosts prepare never adds (ADR-133 §3): one
 // the executor would not read as written, a folder, and the tasks that would
 // give whoever holds the signing key all of root.
@@ -190,8 +194,8 @@ func CheckAllowLine(line string) error {
 	if len(line) > maxAllowLineBytes {
 		return fmt.Errorf("%w: a line of the allow list is at most %d bytes", ErrInvalidResource, maxAllowLineBytes)
 	}
-	if line == "" || line != strings.TrimSpace(line) || !utf8.ValidString(line) || strings.ContainsFunc(line, unicode.IsControl) {
-		return refuse("is empty, or has a control character or a space at its start or end")
+	if line == "" || line != strings.TrimSpace(line) || !utf8.ValidString(line) || strings.ContainsFunc(line, unprintable) {
+		return refuse("is empty, or has an invisible character or a space at its start or end")
 	}
 	task, target, scoped := strings.Cut(line, " ")
 	if !scoped {

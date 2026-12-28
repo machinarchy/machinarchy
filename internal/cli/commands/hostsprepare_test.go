@@ -11,9 +11,9 @@ const (
 	lookRunID    = "0a0a0a0a-1111-4111-8111-111111111111"
 	prepareRunID = "0b0b0b0b-1111-4111-8111-111111111111"
 	prepareInput = `"profile":"prof-2","look":"` + lookRunID + `","assignments":[{"id":"a1","name":"web-motd","revision":2}],"lists":[` +
-		`{"hosts":["h1"],"login":{"user":"deploy","profile":"prof-1","revision":3},"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"}],` +
+		`{"hosts":["h1"],"login":{"user":"deploy","profile":"prof-1","revision":3},"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"},{"line":"config.apply file /etc/mo\u200btd\u202e","from":"hand"}],` +
 		`"add":[{"line":"config.apply file /etc/motd","from":"assignment"},{"line":"config.apply group sudo\u001b[2J","from":"allow","root":true}],` +
-		`"drop":["config.apply file /etc/old"],"afterSha256":"bb"}]`
+		`"drop":["config.apply file /etc/old","config.apply file /etc/o\u2028ld"],"afterSha256":"bb"}]`
 	heldPrepare = `{"id":"` + prepareRunID + `","spec":{"task":{"name":"executor.prepare","input":{` + prepareInput + `},"timeoutSeconds":300}},` +
 		`"status":{"state":"PendingApproval","approval":{"expiresAt":"2026-12-26T12:00:00Z"},"targets":[{"spec":{"hostId":"h1","displayName":"web-01"},"state":"Pending"}]}}`
 )
@@ -69,7 +69,7 @@ func TestHostsPrepare(t *testing.T) {
 	server := prepareServer(t, lookedAt)
 	config := writeConfig(t, server.URL, "tok")
 	args := []string{"--config", config, "hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--allow", "config.apply group sudo"}
-	shown := []string{"web-01   prepared", "login deploy may use the root service (access entry of the host, revision 3)", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
+	shown := []string{`keep   config.apply file /etc/mo\u{200b}td\u{202e}`, `drop   config.apply file /etc/o\u{2028}ld`, `sudo\u{1b}[2J`, "web-01   prepared", "login deploy may use the root service (access entry of the host, revision 3)", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
 		"with --allow, amounts to root", "drop   config.apply file /etc/old", "web-motd, revision 2", "These lines stay."}
 
 	dry := execute(t, nil, "", append(args, "--dry-run")...)
