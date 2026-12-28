@@ -443,17 +443,12 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 	if err = task.CheckPolicy(s.rules.policy()); err != nil {
 		return nil, err
 	}
-	if definition.Elevation && !principal.Role.Allows(domain.PermissionRunsElevate) {
+	if definition.OwnerOnly && !principal.Role.Allows(domain.PermissionRunsElevate) {
 		return nil, domain.ErrPermissionDenied
 	}
 	targets, err := s.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
 	if err != nil {
 		return nil, err
-	}
-	if definition.Elevation {
-		if err = s.elevateTargets(ctx, principal.WorkspaceID, task, targets); err != nil {
-			return nil, err
-		}
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
 		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())

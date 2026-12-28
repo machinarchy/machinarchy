@@ -101,6 +101,49 @@ test("an owner sees the command unambiguously and approves it", async () => {
   expect(posted).toEqual([`${RUN}/approve`]);
 });
 
+test("hosts prepare shows every line of every host before Approve", async () => {
+  const run = held({
+    name: "executor.prepare",
+    timeoutSeconds: 300,
+    input: {
+      assignments: [{ id: "a", name: "web-nginx", revision: 4 }],
+      lists: [
+        {
+          hosts: ["1"],
+          login: { user: "deploy\u200b", revision: 3 },
+          service: true,
+          keep: [{ line: "executor.probe", from: "hand" }],
+          add: [
+            { line: "config.apply file /etc/motd\u202e", from: "assignment" },
+            { line: "config.apply group sudo", from: "allow", root: true },
+          ],
+          drop: ["config.apply file /etc/old"],
+          afterSha256: "aa",
+        },
+      ],
+    },
+  });
+  replies[RUN] = run;
+  replies[LIST] = { items: [{ id: "op-1", task: "executor.prepare", state: "PendingApproval", createdAt: new Date().toISOString(), targets: {} }] };
+  mount();
+  const list = within(await screen.findByRole("region", { name: "List of web-01" }));
+  expect(list.getByRole("list", { name: "Stays" })).toHaveTextContent("executor.probe written by hand");
+  expect(list.getByText(/^Login/)).toHaveTextContent("Login deploy\\u{200b} may use the root service (access entry of the host, revision 3)");
+  const added = within(list.getByRole("list", { name: "Is added" })).getAllByRole("listitem");
+  expect(added).toHaveLength(2);
+  expect(added[0]).not.toHaveTextContent("\u202e");
+  expect(added[1]).toHaveTextContent("config.apply group sudo with --allow amounts to root");
+  expect(list.getByRole("list", { name: "Is taken out" })).toHaveTextContent("config.apply file /etc/old");
+  expect(screen.getByText("For web-nginx, revision 4")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve run" })).toBeEnabled();
+});
+
+test("hosts prepare cannot be approved while its lines are not shown", async () => {
+  replies[RUN] = held({ name: "executor.prepare", timeoutSeconds: 300 });
+  mount();
+  expect(await screen.findByRole("button", { name: "Approve run" })).toBeDisabled();
+});
+
 test("a run card links to its page as View details", async () => {
   mount();
   expect((await card()).getByRole("link", { name: "View details" })).toHaveAttribute("href", "/runs/op-1");

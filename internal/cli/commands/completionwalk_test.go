@@ -41,6 +41,7 @@ var nothingForFlags = map[string]string{
 // nothingFor are single places where Tab offers nothing.
 var nothingFor = map[string]string{
 	"hosts import --access":       asksMore,
+	"hosts prepare --drop":        asksMore,
 	"tokens create --env":         asksMore,
 	"assignments create --on":     asksMore,
 	"assignments update --on":     asksMore,

@@ -276,6 +276,7 @@ type taskRunner func(*ssh.Adapter, context.Context, resource.OperationKey, resou
 // which decides what exists.
 var taskRunners = map[taskID]taskRunner{
 	{resource.ConnectorSSH, resource.TaskExecutorPrepare}:  (*ssh.Adapter).PrepareExecutor,
+	{resource.ConnectorSSH, resource.TaskExecutorLook}:     (*ssh.Adapter).LookAtExecutor,
 	{resource.ConnectorSSH, agentv1.CapabilitySystemFacts}: (*ssh.Adapter).CollectFacts,
 	{resource.ConnectorSSH, agentv1.TaskExecutorProbe}:     (*ssh.Adapter).RunPrivileged,
 	{resource.ConnectorSSH, agentv1.TaskConfigObserve}:     (*ssh.Adapter).RunPrivileged,

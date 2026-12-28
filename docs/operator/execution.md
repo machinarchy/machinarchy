@@ -273,45 +273,77 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
 (`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
+`hosts prepare --for ASSIGNMENT` adds them to an SSH host, and
 `machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
-`hosts prepare` cannot write such lines, refuses the bare names `config.observe`
-and `config.apply`, and replaces the list on every run: add the lines after it.
 
 #### Preparing an SSH host
 
-`hosts prepare` installs the service over SSH without the agent (ADR-075 §4.4):
+`hosts prepare` installs the service over SSH without the agent and adds the
+exact lines to the host's allow list (ADR-133):
 
 ```sh
-machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe
-machinarchy run ID --approve   # another owner
+machinarchy hosts prepare --for web-nginx --access sudo-admin --dry-run  # look and show
+machinarchy hosts prepare --for web-nginx --access sudo-admin
+machinarchy run ID --approve                                             # another owner
+machinarchy access remove sudo-admin                                     # when it is done
 ```
+
+**First a look.** The task `executor.look` reads the allow list with the host's
+own login. It changes nothing and needs no approval; only an owner can start it.
+The server then works out each host's new list. The command shows every line that
+stays, is added or is taken out, and the approver sees the same in the CLI and
+the web UI. If the login cannot read the list, or the list is over 48 KiB, the
+look ends with `allow_list_unreadable` and nothing goes on.
+
+**What it adds.** `--for` adds the lines an assignment needs, at the revision it
+uses now. `--allow` adds one line: `executor.probe`, `system.facts`, or
+`config.observe` or `config.apply` for one exact target. It never adds a folder
+(a path that ends in `/`), `exec.run` or `executor.upgrade`: write those by hand
+if they are wanted. Its lines stand in a block between two marks. Everything
+outside that block stays as it is, byte for byte. A list from an older
+`hosts prepare` counts as written by hand.
+
+**Taking lines back.** `--drop-unused` takes out the lines from assignments that
+no assignment of the host needs any more, `--drop LINE` one line of the block. A
+line written by hand is removed by hand. `--remove` takes the service away; the
+file stays when it has lines written by hand.
 
 `--access` names a second SSH access entry whose login can run `sudo -n`
 (passwordless `sudo` for `sh`, which is full root). It must not be the host's own
 entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
 The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 
-- is submitted by an owner and **always** waits for another owner, whatever the
-  approval settings say, so a workspace with one owner cannot use it;
-- cannot be scheduled or retried;
+- is made by the server for an owner in a login session, from a look. It
+  **always** waits for another owner, whatever the approval settings say, so a
+  workspace with one owner cannot use it yet;
+- cannot be scheduled or retried, and prepares at most 50 hosts;
+- changes nothing when the host's list is not the one that was shown
+  (`allow_list_changed`): run `hosts prepare` again;
+- leaves the list alone also when it changes while the host is being prepared. The
+  program, key or service may be changed by then (`allow_list_changed_late`): look
+  at the host and run `hosts prepare` again;
+- is for the login that was shown. If the host's access entry was changed or got
+  new credentials since, nothing is written (`login_user_changed`): ask again;
 - sends the pinned build straight into a root-owned directory, checks its
-  SHA-256 there, then writes the host ID, the controller's current public key,
-  the allow list and the unit files, and enables the socket;
-- **replaces** the allow list on every run (`--allow ''` allows nothing), and
-  upgrades the build and key at the same time. Run it again after a signing key
-  rotation;
+  SHA-256 there, then writes the host ID, the controller's current public key
+  and the unit files, the allow list last, and enables the socket;
+- upgrades the build and key at the same time. Run it without any lines after a
+  signing key rotation: the list stays;
 - with `--remove`, stops and deletes the service and takes the login out of
   `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
   group are kept;
 - refuses a host that has the `machinarchy-agent` unit: use the agent's
   installer there;
-- records an `executor.prepare` audit event (host, version, key fingerprint,
-  allow list, login user, requester, approver) before it changes anything.
+- records an `executor.prepare` audit event (host, version, key fingerprint, lines
+  added and taken out with their SHA-256, SHA-256 of the list before and after,
+  assignments, login user, requester, approver) before it changes anything, and
+  `executor.prepared` with the outcome after it. Lines of more than 256 characters
+  together are in the run only, and the event has their SHA-256.
 
 Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
 supported. A failure before the root step changes nothing. One during it can
-leave some files written; the socket is enabled last, and running the task again
-completes the change. Error classes are in the
+leave some files written, but the allow list is the old one or the whole new one.
+`hosts prepare` again completes the change. Error classes are in the
 [runbook](runbook.md#privileged-task-errors).
 
 **Host condition.** `RootExecutor` shows what the last privileged task found

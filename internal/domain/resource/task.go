@@ -91,12 +91,14 @@ type TaskDefinition struct {
 	// Retry says an attached Operation may be marked for retry.
 	Retry bool
 	// Elevation tasks log in with an Access Profile named in their input, not
-	// the Host's own. Only an owner may submit one, a second owner always
-	// approves it and it cannot be scheduled (ADR-075 §4.4).
+	// the Host's own. The controller makes them from a look for an owner, a
+	// second owner always approves them and they cannot be scheduled (ADR-133).
 	Elevation bool
 	// Internal tasks are created by the controller only: no submission or
 	// schedule may name one (ADR-081 §2).
 	Internal bool
+	// OwnerOnly tasks are started by an owner and cannot be scheduled.
+	OwnerOnly bool
 	// ConfigItems says the input is a configv1.TaskInput.
 	ConfigItems bool
 }
@@ -132,8 +134,12 @@ func taskDefinition(name string) (TaskDefinition, error) {
 		definition := capabilityDefinition(name == agentv1.TaskConfigObserve, ConnectorAgent, ConnectorSSH)
 		definition.Privileged, definition.Internal, definition.ConfigItems = true, true, true
 		return definition, nil
+	case TaskExecutorLook:
+		definition := capabilityDefinition(true, ConnectorSSH)
+		definition.OwnerOnly = true
+		return definition, nil
 	case TaskExecutorPrepare:
-		return TaskDefinition{Connectors: []ConnectorKind{ConnectorSSH}, Elevation: true,
+		return TaskDefinition{Connectors: []ConnectorKind{ConnectorSSH}, Elevation: true, Internal: true, OwnerOnly: true,
 			DefaultTimeoutSeconds: defaultPrepareTimeoutSeconds, MaxTimeoutSeconds: maxPrepareTimeoutSeconds}, nil
 	}
 	if !validTaskName(name) {
@@ -287,10 +293,6 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 		if err != nil {
 			return t, err
 		}
-		// Only here, so an input stored before this rule stays readable.
-		if err := refuseConfigNames(input.Allow); err != nil {
-			return t, err
-		}
 		if out.Input, err = json.Marshal(input); err != nil {
 			return t, fmt.Errorf("encode %s input: %w", t.Name, err)
 		}
@@ -368,7 +370,8 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 			maxTimeout = definition.MaxDetachedTimeoutSeconds
 		}
 	case definition.Elevation:
-		if _, err := decodePrepareInput(t.Input); err != nil {
+		// A run from before ADR-133 stays readable; the dispatcher refuses it.
+		if _, err := decodePrepareInput(t.Input); err != nil && !errors.Is(err, ErrPrepareOutdated) {
 			return err
 		}
 	case definition.ConfigItems:

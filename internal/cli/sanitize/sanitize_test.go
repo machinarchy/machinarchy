@@ -250,3 +250,18 @@ func FuzzStream(f *testing.F) {
 		assertTerminalSafe(t, out.String())
 	})
 }
+
+func TestVisible(t *testing.T) {
+	for in, want := range map[string]string{
+		"config.apply file /etc/motd": "config.apply file /etc/motd",
+		"/etc/größe 文":                "/etc/größe 文",
+		"a\u200bb\u202ec":             `a\u{200b}b\u{202e}c`,
+		"a\nb\tc\x1b[2J":              `a\u{a}b\u{9}c\u{1b}[2J`,
+		"a\u2028b\u00a0c":             `a\u{2028}b\u{a0}c`,
+		"a\xffb":                      "a�b",
+	} {
+		if got := Visible(in); got != want {
+			t.Errorf("Visible(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

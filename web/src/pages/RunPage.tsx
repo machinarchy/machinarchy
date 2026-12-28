@@ -10,6 +10,7 @@ import { useWhere, Where } from "../components/Where";
 import { useRunEvents } from "../live";
 import { useWho } from "../people";
 import { Approval, useDecision } from "../run/Approval";
+import { PREPARE, Preparation } from "../run/Preparation";
 import { NotRetried, RetryFailed } from "../run/RetryFailed";
 import { RunResults } from "../run/RunResults";
 import type { StartCommand } from "../run/command";
@@ -282,6 +283,12 @@ function Follow({ initial }: { initial: Operation }) {
       </header>
       {/* While it waits, the card below shows it. */}
       {operation.status.state !== "PendingApproval" && <WhatRan operation={operation} />}
+      {operation.status.state !== "PendingApproval" && operation.spec?.task?.name === PREPARE && operation.spec.task.input?.lists && (
+        <details className="in-terminal what-ran">
+          <summary>What it was to change</summary>
+          <Preparation operation={operation} />
+        </details>
+      )}
       <ResultBar targets={operation.status.targets} />
       {/* While it waits, the card below says it. */}
       {decision.error && operation.status.state !== "PendingApproval" && (

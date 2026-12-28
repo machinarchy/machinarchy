@@ -187,7 +187,12 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.host.Spec.AccessProfileID = own // the fixture's profile is the sudo one
-	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Allow: []string{}})
+	list, err := resource.NewPrepareList(resource.NewExecutorLook(false, false, ""), nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Hosts, list.Login = []resource.ID{fixture.host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own, Revision: 1}
+	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Look: own, Lists: []resource.PrepareList{list}})
 	if err != nil {
 		t.Fatal(err)
 	}

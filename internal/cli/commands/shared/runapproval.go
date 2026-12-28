@@ -58,9 +58,9 @@ func SoleOwnerNote(ctx context.Context, client api.Client, op *api.Operation) st
 	return "You are the only owner, so nobody else can approve it. The same command confirms it, with a code from your authenticator app. With a second owner, they decide:  machinarchy members"
 }
 
-// reportPendingApproval ends `run` for a run the server accepted but holds for
+// ReportPendingApproval ends `run` for a run the server accepted but holds for
 // approval: nothing ran, so it is not a success, and the exit code says so.
-func reportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Client, op *api.Operation, quiet bool) error {
+func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Client, op *api.Operation, quiet bool) error {
 	if quiet {
 		WriteLine(command.OutOrStdout(), op.ID) // a script keeps the ID to approve later
 	} else {

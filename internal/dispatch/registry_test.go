@@ -13,7 +13,7 @@ import (
 // without one its targets fail as not_an_agent_host.
 func TestTaskRunnersMatchTaskDefinitions(t *testing.T) {
 	t.Parallel()
-	names := []string{resource.TaskExecutorPrepare, agentv1.CapabilitySystemFacts, agentv1.TaskExecutorProbe,
+	names := []string{resource.TaskExecutorPrepare, resource.TaskExecutorLook, agentv1.CapabilitySystemFacts, agentv1.TaskExecutorProbe,
 		agentv1.TaskConfigObserve, agentv1.TaskConfigApply, agentv1.CapabilityRuntimeInfo, agentv1.CapabilityServiceStatus,
 		agentv1.CapabilityServiceControl, agentv1.CapabilitySystemPackages}
 	registered := 0

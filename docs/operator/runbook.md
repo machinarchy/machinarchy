@@ -222,6 +222,9 @@ it may have run, in full or in part. After several tries of a run
 | `agent_restarted_during_execution` | unknown | The agent restarted while the task was going on. The agent cannot tell how the task ended. | Look at the host before you run it again. |
 | `agent_shutdown` | unknown | The agent was stopped while it had this task. Someone stopped the agent, or the machine shut down. | Look at the host before you run it again. |
 | `agent_version_unsupported` | no | The host's agent is too old for this task. The task needs a newer release of the agent. | Upgrade the agent on the host, then run it again. |
+| `allow_list_changed` | no | The host's allow list changed after it was shown. Somebody edited /etc/machinarchy/executor/allow, or another run prepared the host. Nothing was written. | Start hosts prepare again: it reads the list anew. |
+| `allow_list_changed_late` | unknown | The host's allow list changed while the host was being prepared. The list is as somebody left it. The program, the key and the units of the root service were already replaced, or the service was already taken away. | Look at the host, then start hosts prepare again: it reads the list anew and completes the change. |
+| `allow_list_unreadable` | no | The host's allow list cannot be read. The sign-in user may not read /etc/machinarchy/executor/allow, or it is not a plain text file of at most 48 KiB that belongs to root and that nobody else can write. | Correct the file as root on the host, for example with chmod 0644, then try again. |
 | `approval_missing` | no | Nobody approved this run. It changes the host as root, so a second person has to agree. | Start it again and ask another owner to approve it. |
 | `assignment_superseded` | unknown | The host got another agent before the command was done. The command belonged to the agent that was replaced. | Look at the host before you run it again. |
 | `audit_failed` | no | The server could not write to its audit trail. This is only done when it can be recorded. | Ask whoever runs the server to check its database, then run it again. |
@@ -282,6 +285,7 @@ it may have run, in full or in part. After several tries of a run
 | `launch_invalid` | no | The command could not be sent as it is written. The program or an argument has a form the server refuses. | Look at the command, correct it and start a new run. |
 | `launch_target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
 | `local_convergence_disabled` | no | The agent does not keep configurations by itself. This is off on the agent unless someone turns it on. | Turn it on in the agent's settings, or leave the checks to the server. |
+| `login_user_changed` | no | The host's access entry changed after it was shown. The approval is for the sign-in user and the version of the access entry that were shown. Nothing was written. | Start hosts prepare again, and have it approved again. |
 | `login_user_unknown` | no | The host's sign-in user does not exist there. The access entry names a user the host does not have. | Create the user, or correct the host's access entry. |
 | `login_user_unsupported` | no | The host's sign-in name cannot be used for this. It has to be a plain lowercase Unix name. | Give the host an access entry with a plain user name. |
 | `no_result` | unknown | The agent never answered. It got the command, then the machine or the agent stopped. | Look at the host before you run it again. |
@@ -307,7 +311,7 @@ it may have run, in full or in part. After several tries of a run
 | `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
 | `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
 | `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
-| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Add the task to that list on the host, then run it again. For a configuration, assignments allow-list prints the lines. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Ask an owner to add it with hosts prepare (--for ASSIGNMENT, or --allow TASK), or add it to that list on the host. Then run it again. |
 | `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
 | `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
 | `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/secrets"
 )
 
 // confirmations are the audit events of approvalPlaces, by how somebody let the
@@ -198,20 +196,12 @@ func heldPrepare(t *testing.T, f *managedFixture) *resource.Operation {
 	t.Helper()
 	ctx := context.Background()
 	hosts := approvalHosts(t, f, 1)
-	secret, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "admin-key", Purpose: secrets.PurposeSSHCredential, Value: "admin material"})
+	made, err := f.service.PrepareHosts(ctx, f.owner, HostPrepareRequest{LookID: lookAt(t, f, hosts, map[resource.ID]string{hosts[0]: ""}),
+		HostIDs: hosts, AccessProfileID: sudoProfile(t, f), Allow: []string{"executor.probe"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sudo, err := f.service.CreateAccessProfile(ctx, f.owner, "sudo", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
-		Authentication: resource.AuthenticationPrivateKey, Username: "admin", Enabled: true, Credential: resource.SecretReference{ID: secret.ID, Version: 1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	input, err := json.Marshal(resource.PrepareInput{Profile: sudo.ID, Allow: []string{"executor.probe"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	op, err := f.service.SubmitOperation(ctx, f.owner, hosts, TaskRequest{Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: input}})
+	op, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, made.Operation.ID)
 	if err != nil || op.Status.State != resource.OperationPendingApproval {
 		t.Fatalf("prepare = %+v, %v", op, err)
 	}

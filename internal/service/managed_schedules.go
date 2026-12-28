@@ -48,7 +48,7 @@ func (s *ScheduleService) checkSchedule(ctx context.Context, principal domain.Pr
 	if definition.Internal {
 		return errInternalTask(spec.Task.Name)
 	}
-	if definition.Elevation {
+	if definition.OwnerOnly {
 		return fmt.Errorf("%w: %s cannot be scheduled", domain.ErrInvalidInput, spec.Task.Name)
 	}
 	if definition.ExecutionPolicy {

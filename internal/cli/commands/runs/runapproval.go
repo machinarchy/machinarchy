@@ -81,7 +81,11 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	short := shared.ShortRunID(op.ID)
 	run, capability := op.Spec.Program(), op.Spec.Capability()
 	writeReason(f, op)
+	preparation, prepares := capability.PrepareInput()
 	switch {
+	case prepares:
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: prepare hosts for tasks that need root, with sudo", short))
+		shared.WritePreparation(out, preparation, shared.PrepareHostNames(op))
 	case run != nil && len(run.Argv) > 0:
 		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
 	case capability != nil:

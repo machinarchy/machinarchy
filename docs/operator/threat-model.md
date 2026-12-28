@@ -250,18 +250,35 @@ the controller accordingly.
 - Replies are the host's claim, as for other tasks. The `RootExecutor` condition
   is derived from them.
 
-**`executor.prepare` uses `sudo` once (ADR-075 §4.4).** It runs a fixed script as
+**`executor.prepare` uses `sudo` once (ADR-075 §4.4, ADR-133).** It runs a fixed script as
 root over SSH with a separate access entry, so that login is root on the hosts it
-is prepared for, and an owner who can submit and another who approves can install
-the service with any allow list.
+is prepared for, and an owner who asks and another who approves can add lines to
+the host's allow list.
+
+- **What becomes wider.** A line says which file, package, service or account may
+  be changed as root, not with what content. Everybody who may apply there can use
+  it afterwards, and approval of applies is off by default. The command and the
+  approval say so.
+- **The veto of the host.** The signing key alone cannot change the list. Whoever
+  controls the server can, for as long as an access entry with `sudo` is stored.
+  Remove it after preparing (`machinarchy access remove`).
+- The run carries the whole lists and is checked again wherever it is read, so
+  what is shown, approved and written is the same. The host writes only when the
+  SHA-256 of its list is the one that was looked at. A login that lies in the look
+  is caught by that.
+- The host's own login that joins `machinarchy-exec` is shown and approved, with the
+  revision of its access entry; a changed entry refuses the host.
+- Known ways to root (the group `sudo`, files below `/etc/systemd` and others) are
+  marked. This is a help and not a guarantee.
+- Folder lines, `exec.run` and `executor.upgrade` are never added.
 
 - Owner only, always approved by a second owner. The submission service, the
   store, the credential authorizer and the dispatcher each check it.
 - The credential authorizer releases an Access Profile that is not the Host's own
   only to the dispatcher, for a running, approved `executor.prepare` that
   names that profile and captured that Host generation.
-- Only validated task names, the host ID, the login user name and the
-  controller's public key reach the command line. The build is read from standard
+- Only the list (as base64) and its SHA-256, the host ID, the login user name and
+  the controller's public key reach the command line. The build is read from standard
   input into a root-owned file and checksummed there.
 - The audit event holds no credential. The host's `sudo` log shows the script,
   which holds no secret.

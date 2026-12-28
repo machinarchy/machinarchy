@@ -2,98 +2,6 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
-## 2026-12-27 — Decided: one agent identity for one machine (ADR-134), and joining with one paste (ADR-135)
-
-The owner asked how the server and the agent work together, what is missing for good practice, and whether files that the server sends should be packed.
-
-- **Decided (owner):** ADR-134. When a machine is copied with its agent, both machines use one identity and nobody notices. The server will notice it within seconds and give neither of them work until an owner has settled it. When the other machine is gone, an owner lets the host go on by typing its name. Removing or replacing a host ends the identity of its agent, and whoever joins gets a new key.
-- **Decided (owner):** ADR-135. The server makes the certificate of the agent port itself, signed with the key that agents know already, knows the address for agents, and hands out the installer and the agent. One paste brings a machine in, says how it ended, and can bring the lines for the root service, without a second owner. New installations have agents on, at port 9443.
-- **Found on 0.60.0 with agents 0.13.5:** a copy of a server got 10 of 12 jobs and an approved change, and the record named the original. An agent goes on after `hosts remove`, and the CLI cannot revoke it then. After `revoke-agent` a new token does not bring a machine back.
-- **Measured:** the agent has 13.2 MB, 5.3 MB as released with gzip and 4.4 MB with zstd; from 0.13.4 to 0.13.5 only 0.3 MB differ. Hosts over SSH get it packed already. Of eight fresh Linux systems six can unpack gzip and one zstd. The files of the web UI are not packed: 645 KB, 180 KB with gzip.
-- **Added (docs):** `docs/product/next.md` has a line for each.
-- **Tried in throwaway copies of `main`:** both parts together, with agents in containers, an agent 0.13.5 and a server 0.60.0. The rule for copied machines also with 500 agents on a very bad network: no false alarm.
-- **Not changed:** the code. Nothing of this is built.
-- **Affects:** `docs/adr/`, `docs/product/next.md`.
-- **Checks:** docs tests. What the ADRs say about today was read in the code or tried. Not tried: a real cloud, arm64, SELinux, several servers at once.
-
-## 2026-12-26 — What a review of the web UI found (156.3)
-
-- **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
-- **Fixed (web):** a second invitation link opened in the same browser tab takes the place of the first. Before, the page kept the old one and the new one stayed in the address bar.
-- **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
-- **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
-- **Fixed (CLI, web):** `poweroff --reboot` and `halt --reboot` get the hint for a restart; they had none.
-- **Fixed (mail):** the name of the person who invites cannot change the reading order of the invitation email.
-- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`, `internal/mailer/smtp.go`.
-- **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
-
-## 2026-12-26 — A page that says which tool when (156.6, 138.1)
-
-- **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
-- **Changed:** the README, the list of documents and the website lead to it; `docs/product/next.md` no longer lists it as planned.
-- **Affects:** `docs/`, `README.md`, `site/index.html`.
-- **Checks:** the docs tests; every source address answered. The website was looked at in a browser in both themes at 1280 and 390 px.
-
-## 2026-12-26 — A rejected run says so in the CLI (156.8)
-
-- **Fixed (CLI):** `machinarchy run` and the home screen showed a run that an owner rejected as `FAILED 3 cancelled`. They say `rejected`, or `not decided in time` when the time for a decision ran out. `machinarchy run ID` says "Rejected: nothing ran." and no longer suggests to look at a host. The exit code stays 9.
-- **Added (API):** `approvalDecision` (`approved`, `rejected` or `expired`) in each run of `GET /api/v1/managed/operations`. With an older server the CLI shows what it showed before.
-- **Affects:** `internal/cli/commands/shared/`, `internal/store/resources/operations/`, `internal/domain/resource/`, `docs/api/`, `docs/user/commands.md`.
-- **Checks:** tests of `internal/cli`, `domain`, `store` (SQLite), `service`, `transport`, `bootstrap` and `docs`; golangci-lint on the changed packages; `make api-compat`. The store tests also on PostgreSQL 16, in two runs because the database container was stopped during the first; the restore exercise on PostgreSQL 15, because `pg_dump` here is version 15.
-
-## 2026-12-27 — The only owner confirms a held change with a fresh code (ADR-123 §6, 104.3b)
-
-- **Added (server):** in a workspace with one owner, that owner can release a held run, rollout stage, workflow run or step, or enforcement with a code in `Machinarchy-Code`: their own change, or one of an account they set up in the last 7 days. It uses the existing approve routes. A second owner, an API token, a recovery code or no second factor: refused as before.
-- **Security:** for 7 days after an owner was removed or lost the role the only one left cannot confirm. The server knows only the losses since this version. The code is used up after every other check has passed.
-- **Never called an approval:** the decision is `confirmed`, with a note that says why it was theirs to make, in the run, the API, the CLI and the web UI, and the audit events are `operation.confirmed`, `workflow.run_confirmed`, `config_assignment.rollout_confirmed` and `config_assignment.enforcement_confirmed`. A rule that asks for a second person does not accept it.
-- **`hosts prepare` stays with a second person:** the service refuses to confirm it, and the dispatcher and the credential check refuse a confirmed one (ADR-133).
-- **Changed (CLI, web UI):** both ask for the code where the only owner has a change to confirm. The web UI also lets them cancel their own waiting run there.
-- **Schema:** migration 57 also gets the decision `confirmed` and its note, for both databases.
-- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
-- **Checks:** build, vet, lint, `make api-docs`, `make api-compat`, all 521 web tests, the race suite, the store and HTTP tests on PostgreSQL, and `make test-ha` with all three engines passed. In the race run seven tests stopped at time limits or measured times on a busy machine; each passed when run again. Confirming a run was looked at in a browser, also on a phone-sized screen; the forms for rollouts, workflow runs and enforcement only by their tests. A security review of the diff found nothing to change. Not run: end-to-end tests.
-
-## 2026-12-27 — Dangerous changes need a fresh code from the authenticator app (ADR-123 §5, 104.7)
-
-- **Security (server):** turning execution on, allowing a new program or argument template, wider SSH network rules, going back to a revision with either, giving the owner role and removing another member's second factor need a code in the header `Machinarchy-Code`. Without it the answer is 403 `fresh_code_required` and nothing has changed. A code covers one request; a recovery code is refused and not used up; wrong codes count as at sign-in.
-- **How it is decided:** `runtimeconfig.Widens` compares the lists as written. Only an entry less in an allow list that does not become empty, an entry more in the deny list, or a switch turned off is narrower. A test fails when a new setting under `ssh` or `operations` is not listed there. A server part that is started without the check refuses to widen.
-- **Not covered, on purpose:** the settings and the owner of a first start, and `reset-second-factor` on the server.
-- **Changed (CLI):** the commands ask for the code on a terminal, up to three times, and send the request again. Without a terminal they stop with a clear message; there is no flag for a code.
-- **Changed (web UI):** the dialogs for a new owner and for a lost phone ask for the code, or say where to set up a second factor.
-- **Affected owners:** an owner without a second factor cannot make these changes until they set one up; see the upgrade notes.
-- **Affects:** `internal/domain/`, `internal/platform/runtimeconfig/`, `internal/service/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
-- **Checks:** build, vet, lint of the touched packages, `make api-compat`, all 513 web tests, the race suite, and the store and HTTP tests on PostgreSQL passed. In the race run 19 HTTP tests stopped at their time limits while the machine was very busy; each passed when run again. The shared test server no longer limits requests per second: on a fast machine the new test met that limit. The dialog for a new owner was looked at in a browser. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
-
-## 2026-12-27 — The web UI sets up a second factor and asks for its code (ADR-123, 104.6)
-
-- **Added (web):** "Two-factor sign-in" in the account menu: a picture to scan, the first code, then 10 recovery codes to copy, save or print. The picture is drawn in the browser. The same page replaces the second factor or turns it off, with the password and a code.
-- **Added (web):** sign-in asks an owner for the code, or for a recovery code, and says what to do when codes are stopped. On a server's first day an owner without a second factor is asked once to set one up; where the server requires it, the page is all that the session can open.
-- **Added (web):** Members shows owners without a second factor, and an owner can remove the one of somebody who lost the phone.
-- **Affects:** `web/src/` (`qr.ts`, `components/QrCode.tsx`, `pages/TwoFactor.tsx`, `pages/SignIn.tsx`, `pages/Members.tsx`, the demo), `docs/`.
-- **Checks:** type check, the architecture and docs tests, and a look at each new page in a browser at desktop width on a local server; the print view was not looked at. On a very busy machine a few web tests, different ones each run, stopped at the test library's one-second wait; with a longer wait all 510 passed. A security review of the diff found nothing to change.
-
-## 2026-12-26 — Owners with a second factor are asked for a code at sign-in (ADR-123 §3 and §4, 104.5)
-
-- **Added (server):** `POST /api/auth/login` takes `code`. An owner with a second factor who sends only a right password gets 401 `second_factor_required`; a wrong or used code 401 `second_factor_invalid`. A wrong password gets the same answer as before, whatever the account has. Operators, readers, API tokens and owners without one sign in as before.
-- **Security:** a wrong code counts as a failed sign-in, and a right password without a code does not clear the count. After 10 wrong codes in 24 hours, over all networks and replicas, codes answer 429 `second_factor_locked` with `Retry-After`; a recovery code still signs in. The person is mailed.
-- **Added (setting):** `MACHINARCHY_OWNER_SECOND_FACTOR=required` (default `optional`): the session of an owner without one can only set one up, also a session from before the setting. Everything else answers 403 `second_factor_setup_required`, and `GET /api/v1/me` has `secondFactorSetupRequired`.
-- **Added (CLI):** `machinarchy login` asks for the code on a terminal, up to three times, and fails with a clear message without one. It has no flag for a code.
-- **Affected scripts:** a script that signs in with an owner's password stops once that owner sets up a second factor; see the upgrade notes.
-- **Affects:** `internal/service/`, `internal/transport/http/`, `internal/platform/bootconfig/`, `internal/cli/`, `.env.example`, `docs/`. In the CLI, the invitation part of `login.go` is a file of its own.
-- **Checks:** build, vet, lint, `make api-compat` and the full race suite passed, and so did the store and HTTP tests on PostgreSQL. In the race run four HTTP tests stopped at their time limits on a busy machine and passed when run alone (`TestPasswordChangeEndToEnd` stops the same way on `main`); the sign-in contract test failed once because more than 30 seconds had passed since its code, was corrected, and passed again with race and on PostgreSQL. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
-
-## 2026-12-26 — The server keeps second factors and recovery codes (ADR-123 §1 and §2, 104.3)
-
-A stolen owner password is enough to control every host. This is the first part of the answer: the server can keep a second factor. Signing in does not ask for it yet (104.5).
-
-- **Added (server):** `GET` and `POST /api/v1/me/second-factor`, `POST …/confirm` and `POST …/remove`: a person sets up, replaces or removes a code from an authenticator app (RFC 6238). Setting it up needs the password and the first code, ends the other sessions and shows 10 recovery codes once. Replacing or removing it needs the password and a code or a recovery code. API tokens are refused.
-- **Added (server):** `DELETE /api/v1/members/{id}/second-factor`: an owner removes that of another member, whose sessions end. It refuses the caller's own account. `GET /api/v1/members` says who has one (`secondFactor`).
-- **Added (server programs):** `reset-second-factor USERNAME` for the only owner who lost device and codes. It has no route and works while the server runs.
-- **Security:** a code works once, also when it is sent to two replicas at the same time; 10 wrong codes in 24 hours stop codes for the account, not recovery codes; keys are sealed like run output and move with a key rotation; recovery codes are stored as hashes. Each change is audited in the same transaction and mailed when mail is set up.
-- **Added (database):** migration 57 with three tables, and the column `workspaces.owner_lost_at`, which nothing uses yet (for 104.3b).
-- **Changed (docs):** the runbook (an owner lost their second factor), settings, threat model, ADR-123 and its index row. The upgrade notes that said "next after 0.58.0" name 0.60.0; the product vision says that M1 is released and that M5 is built before the trial.
-- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/mailer/`, `internal/bootstrap/`, `cmd/api`, `cmd/monolith`, `docs/`.
-- **Checks:** `go test -race ./...`: 87 packages pass; in `internal/bootstrap` four tests ran into the 15-second limit for making the first owner while the machine was overloaded, and pass when run alone, as on `origin/main`. PostgreSQL store and bootstrap tests pass (six store tests after a restart of Docker that ended their database). `make api-docs`, `go vet`, `golangci-lint` pass. Negative tests and a security review of the diff: done, no open finding. Not run: `make test-ha`.
-
 ## 2026-12-28 — An import looks for similar names only for its first mistakes (157.9c; ADR-128 §9)
 
 - **Fixed:** "Did you mean" after an unknown name under `requires`, and after an unknown environment, access entry or configuration, is looked for at most 50 times for one file, as many as an answer lists. Further mistakes come without the suggestion. The comparison itself stops where two words are too different, with the same answers as before.
@@ -124,6 +32,58 @@ A stolen owner password is enough to control every host. This is the first part 
 - **Unchanged:** a drift check still judges the person and not the token (ADR-112 §4); it changes no server.
 - **Affects:** `internal/service/managed_schedule_fire.go`, `internal/domain/authorization.go`, `internal/store/accounts/`, `docs/operator/threat-model.md`.
 - **Checks:** failing tests first, with a member and a token side by side; tests of the changed packages on SQLite; golangci-lint. PostgreSQL and the race detector run after the next fix, on both together.
+
+## 2026-12-28 — `hosts prepare`: findings of the security review (ADR-133, 151.3)
+
+- **Fixed:** the audit event of `executor.prepare` always holds the SHA-256 of the added lines, the dropped lines and the assignments (`added_sha256`, `dropped_sha256`, `assignments_sha256`). It holds the text too when that fits whole; it is no longer cut.
+- **Fixed:** the login that gets or loses the root service is part of what is approved. The run stores it with the revision of the host's access entry, and the CLI and the web UI show it. A host whose access entry changed since is refused with the new error class `login_user_changed`, before anything is sent. A preparation made by an earlier build of 151.3 cannot run any more.
+- **Fixed:** when a host's list changes while the host is being prepared, the run ends with the new error class `allow_list_changed_late`. It says that the list was left alone and that the program, the key or the service may already be changed. Before, it said that nothing was written.
+- **Fixed:** a new line with invisible characters is refused, such as zero-width or right-to-left marks. In lines that a host has already, the CLI shows them as `\u{200b}` instead of leaving them out, as the web UI does.
+- **Checks:** each fix has a test that failed before it. Passed: the container test on systemd hosts on SQLite and PostgreSQL, now also with a list that changes during a preparation; `service`, `bootstrap` and `dispatch` on PostgreSQL; the race detector on the changed packages (of `service` only the tests of preparing and approving); 502 web tests; lint, `api-compat`, govulncheck. Not run: a real server, the whole Go suite with the race detector, gosec on its own.
+
+## 2026-12-27 — Decided: one agent identity for one machine (ADR-134), and joining with one paste (ADR-135)
+
+The owner asked how the server and the agent work together, what is missing for good practice, and whether files that the server sends should be packed.
+
+- **Decided (owner):** ADR-134. When a machine is copied with its agent, both machines use one identity and nobody notices. The server will notice it within seconds and give neither of them work until an owner has settled it. When the other machine is gone, an owner lets the host go on by typing its name. Removing or replacing a host ends the identity of its agent, and whoever joins gets a new key.
+- **Decided (owner):** ADR-135. The server makes the certificate of the agent port itself, signed with the key that agents know already, knows the address for agents, and hands out the installer and the agent. One paste brings a machine in, says how it ended, and can bring the lines for the root service, without a second owner. New installations have agents on, at port 9443.
+- **Found on 0.60.0 with agents 0.13.5:** a copy of a server got 10 of 12 jobs and an approved change, and the record named the original. An agent goes on after `hosts remove`, and the CLI cannot revoke it then. After `revoke-agent` a new token does not bring a machine back.
+- **Measured:** the agent has 13.2 MB, 5.3 MB as released with gzip and 4.4 MB with zstd; from 0.13.4 to 0.13.5 only 0.3 MB differ. Hosts over SSH get it packed already. Of eight fresh Linux systems six can unpack gzip and one zstd. The files of the web UI are not packed: 645 KB, 180 KB with gzip.
+- **Added (docs):** `docs/product/next.md` has a line for each.
+- **Tried in throwaway copies of `main`:** both parts together, with agents in containers, an agent 0.13.5 and a server 0.60.0. The rule for copied machines also with 500 agents on a very bad network: no false alarm.
+- **Not changed:** the code. Nothing of this is built.
+- **Affects:** `docs/adr/`, `docs/product/next.md`.
+- **Checks:** docs tests. What the ADRs say about today was read in the code or tried. Not tried: a real cloud, arm64, SELinux, several servers at once.
+
+## 2026-12-27 — The only owner confirms a held change with a fresh code (ADR-123 §6, 104.3b)
+
+- **Added (server):** in a workspace with one owner, that owner can release a held run, rollout stage, workflow run or step, or enforcement with a code in `Machinarchy-Code`: their own change, or one of an account they set up in the last 7 days. It uses the existing approve routes. A second owner, an API token, a recovery code or no second factor: refused as before.
+- **Security:** for 7 days after an owner was removed or lost the role the only one left cannot confirm. The server knows only the losses since this version. The code is used up after every other check has passed.
+- **Never called an approval:** the decision is `confirmed`, with a note that says why it was theirs to make, in the run, the API, the CLI and the web UI, and the audit events are `operation.confirmed`, `workflow.run_confirmed`, `config_assignment.rollout_confirmed` and `config_assignment.enforcement_confirmed`. A rule that asks for a second person does not accept it.
+- **`hosts prepare` stays with a second person:** the service refuses to confirm it, and the dispatcher and the credential check refuse a confirmed one (ADR-133).
+- **Changed (CLI, web UI):** both ask for the code where the only owner has a change to confirm. The web UI also lets them cancel their own waiting run there.
+- **Schema:** migration 57 also gets the decision `confirmed` and its note, for both databases.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint, `make api-docs`, `make api-compat`, all 521 web tests, the race suite, the store and HTTP tests on PostgreSQL, and `make test-ha` with all three engines passed. In the race run seven tests stopped at time limits or measured times on a busy machine; each passed when run again. Confirming a run was looked at in a browser, also on a phone-sized screen; the forms for rollouts, workflow runs and enforcement only by their tests. A security review of the diff found nothing to change. Not run: end-to-end tests.
+
+## 2026-12-27 — Dangerous changes need a fresh code from the authenticator app (ADR-123 §5, 104.7)
+
+- **Security (server):** turning execution on, allowing a new program or argument template, wider SSH network rules, going back to a revision with either, giving the owner role and removing another member's second factor need a code in the header `Machinarchy-Code`. Without it the answer is 403 `fresh_code_required` and nothing has changed. A code covers one request; a recovery code is refused and not used up; wrong codes count as at sign-in.
+- **How it is decided:** `runtimeconfig.Widens` compares the lists as written. Only an entry less in an allow list that does not become empty, an entry more in the deny list, or a switch turned off is narrower. A test fails when a new setting under `ssh` or `operations` is not listed there. A server part that is started without the check refuses to widen.
+- **Not covered, on purpose:** the settings and the owner of a first start, and `reset-second-factor` on the server.
+- **Changed (CLI):** the commands ask for the code on a terminal, up to three times, and send the request again. Without a terminal they stop with a clear message; there is no flag for a code.
+- **Changed (web UI):** the dialogs for a new owner and for a lost phone ask for the code, or say where to set up a second factor.
+- **Affected owners:** an owner without a second factor cannot make these changes until they set one up; see the upgrade notes.
+- **Affects:** `internal/domain/`, `internal/platform/runtimeconfig/`, `internal/service/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint of the touched packages, `make api-compat`, all 513 web tests, the race suite, and the store and HTTP tests on PostgreSQL passed. In the race run 19 HTTP tests stopped at their time limits while the machine was very busy; each passed when run again. The shared test server no longer limits requests per second: on a fast machine the new test met that limit. The dialog for a new owner was looked at in a browser. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
+## 2026-12-27 — The web UI sets up a second factor and asks for its code (ADR-123, 104.6)
+
+- **Added (web):** "Two-factor sign-in" in the account menu: a picture to scan, the first code, then 10 recovery codes to copy, save or print. The picture is drawn in the browser. The same page replaces the second factor or turns it off, with the password and a code.
+- **Added (web):** sign-in asks an owner for the code, or for a recovery code, and says what to do when codes are stopped. On a server's first day an owner without a second factor is asked once to set one up; where the server requires it, the page is all that the session can open.
+- **Added (web):** Members shows owners without a second factor, and an owner can remove the one of somebody who lost the phone.
+- **Affects:** `web/src/` (`qr.ts`, `components/QrCode.tsx`, `pages/TwoFactor.tsx`, `pages/SignIn.tsx`, `pages/Members.tsx`, the demo), `docs/`.
+- **Checks:** type check, the architecture and docs tests, and a look at each new page in a browser at desktop width on a local server; the print view was not looked at. On a very busy machine a few web tests, different ones each run, stopped at the test library's one-second wait; with a longer wait all 510 passed. A security review of the diff found nothing to change.
 
 ## 2026-12-27 — A ready GitHub Actions file for imports (157.9e; ADR-128 §8)
 
@@ -227,6 +187,54 @@ A stolen owner password is enough to control every host. This is the first part 
 - **Affects:** new `internal/domain/importfile/` and `internal/service/managed_import*.go`, `internal/transport/http/v1/managedresource/imports.go`, API description, `docs/operator/threat-model.md`.
 - **Checks:** unit, service and authorization tests on SQLite; the service and bootstrap tests on PostgreSQL 16; golangci-lint; `FuzzParse` for 30 seconds; a security review of the diff by its author. The largest file took 0.8 seconds on SQLite.
 
+## 2026-12-26 — What a review of the web UI found (156.3)
+
+- **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
+- **Fixed (web):** a second invitation link opened in the same browser tab takes the place of the first. Before, the page kept the old one and the new one stayed in the address bar.
+- **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
+- **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
+- **Fixed (CLI, web):** `poweroff --reboot` and `halt --reboot` get the hint for a restart; they had none.
+- **Fixed (mail):** the name of the person who invites cannot change the reading order of the invitation email.
+- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`, `internal/mailer/smtp.go`.
+- **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
+
+## 2026-12-26 — A page that says which tool when (156.6, 138.1)
+
+- **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
+- **Changed:** the README, the list of documents and the website lead to it; `docs/product/next.md` no longer lists it as planned.
+- **Affects:** `docs/`, `README.md`, `site/index.html`.
+- **Checks:** the docs tests; every source address answered. The website was looked at in a browser in both themes at 1280 and 390 px.
+
+## 2026-12-26 — A rejected run says so in the CLI (156.8)
+
+- **Fixed (CLI):** `machinarchy run` and the home screen showed a run that an owner rejected as `FAILED 3 cancelled`. They say `rejected`, or `not decided in time` when the time for a decision ran out. `machinarchy run ID` says "Rejected: nothing ran." and no longer suggests to look at a host. The exit code stays 9.
+- **Added (API):** `approvalDecision` (`approved`, `rejected` or `expired`) in each run of `GET /api/v1/managed/operations`. With an older server the CLI shows what it showed before.
+- **Affects:** `internal/cli/commands/shared/`, `internal/store/resources/operations/`, `internal/domain/resource/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** tests of `internal/cli`, `domain`, `store` (SQLite), `service`, `transport`, `bootstrap` and `docs`; golangci-lint on the changed packages; `make api-compat`. The store tests also on PostgreSQL 16, in two runs because the database container was stopped during the first; the restore exercise on PostgreSQL 15, because `pg_dump` here is version 15.
+
+## 2026-12-26 — Owners with a second factor are asked for a code at sign-in (ADR-123 §3 and §4, 104.5)
+
+- **Added (server):** `POST /api/auth/login` takes `code`. An owner with a second factor who sends only a right password gets 401 `second_factor_required`; a wrong or used code 401 `second_factor_invalid`. A wrong password gets the same answer as before, whatever the account has. Operators, readers, API tokens and owners without one sign in as before.
+- **Security:** a wrong code counts as a failed sign-in, and a right password without a code does not clear the count. After 10 wrong codes in 24 hours, over all networks and replicas, codes answer 429 `second_factor_locked` with `Retry-After`; a recovery code still signs in. The person is mailed.
+- **Added (setting):** `MACHINARCHY_OWNER_SECOND_FACTOR=required` (default `optional`): the session of an owner without one can only set one up, also a session from before the setting. Everything else answers 403 `second_factor_setup_required`, and `GET /api/v1/me` has `secondFactorSetupRequired`.
+- **Added (CLI):** `machinarchy login` asks for the code on a terminal, up to three times, and fails with a clear message without one. It has no flag for a code.
+- **Affected scripts:** a script that signs in with an owner's password stops once that owner sets up a second factor; see the upgrade notes.
+- **Affects:** `internal/service/`, `internal/transport/http/`, `internal/platform/bootconfig/`, `internal/cli/`, `.env.example`, `docs/`. In the CLI, the invitation part of `login.go` is a file of its own.
+- **Checks:** build, vet, lint, `make api-compat` and the full race suite passed, and so did the store and HTTP tests on PostgreSQL. In the race run four HTTP tests stopped at their time limits on a busy machine and passed when run alone (`TestPasswordChangeEndToEnd` stops the same way on `main`); the sign-in contract test failed once because more than 30 seconds had passed since its code, was corrected, and passed again with race and on PostgreSQL. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
+## 2026-12-26 — The server keeps second factors and recovery codes (ADR-123 §1 and §2, 104.3)
+
+A stolen owner password is enough to control every host. This is the first part of the answer: the server can keep a second factor. Signing in does not ask for it yet (104.5).
+
+- **Added (server):** `GET` and `POST /api/v1/me/second-factor`, `POST …/confirm` and `POST …/remove`: a person sets up, replaces or removes a code from an authenticator app (RFC 6238). Setting it up needs the password and the first code, ends the other sessions and shows 10 recovery codes once. Replacing or removing it needs the password and a code or a recovery code. API tokens are refused.
+- **Added (server):** `DELETE /api/v1/members/{id}/second-factor`: an owner removes that of another member, whose sessions end. It refuses the caller's own account. `GET /api/v1/members` says who has one (`secondFactor`).
+- **Added (server programs):** `reset-second-factor USERNAME` for the only owner who lost device and codes. It has no route and works while the server runs.
+- **Security:** a code works once, also when it is sent to two replicas at the same time; 10 wrong codes in 24 hours stop codes for the account, not recovery codes; keys are sealed like run output and move with a key rotation; recovery codes are stored as hashes. Each change is audited in the same transaction and mailed when mail is set up.
+- **Added (database):** migration 57 with three tables, and the column `workspaces.owner_lost_at`, which nothing uses yet (for 104.3b).
+- **Changed (docs):** the runbook (an owner lost their second factor), settings, threat model, ADR-123 and its index row. The upgrade notes that said "next after 0.58.0" name 0.60.0; the product vision says that M1 is released and that M5 is built before the trial.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/mailer/`, `internal/bootstrap/`, `cmd/api`, `cmd/monolith`, `docs/`.
+- **Checks:** `go test -race ./...`: 87 packages pass; in `internal/bootstrap` four tests ran into the 15-second limit for making the first owner while the machine was overloaded, and pass when run alone, as on `origin/main`. PostgreSQL store and bootstrap tests pass (six store tests after a restart of Docker that ended their database). `make api-docs`, `go vet`, `golangci-lint` pass. Negative tests and a security review of the diff: done, no open finding. Not run: `make test-ha`.
+
 ## 2026-12-26 — Readers no longer see the text of configurations (157.4b; ADR-132 §4)
 
 - **Breaking (API):** the text of a configuration version, also in `explain`, needs `runs:execute` in at least one environment. Without it the answer has `textHidden: true` and `itemNames` (name, type and target of each item) in place of `document`. A token of a reader that read texts needs the role operator.
@@ -267,6 +275,27 @@ An import saves an environment, hosts, templates, configurations and assignments
 - **Not changed:** what one save by itself does, the API, the schema.
 - **Affects:** `internal/store/txn/`, `internal/store/accounts/environments.go`, reads in `internal/store/resources/`, `internal/store/import_one_step_contract_test.go`.
 - **Checks:** the contract test on SQLite and PostgreSQL 16. With the next three entries: the race suite, golangci-lint, and `make test-ha` on all three delivery engines (its load profile failed once while other suites ran, and passed when it was run again alone).
+
+## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)
+
+A configuration can now reach a fresh SSH host without anybody editing a file on it, when the workspace has two owners.
+
+- **Added:** `hosts prepare --for ASSIGNMENT`, `--drop`, `--drop-unused` and `--dry-run`. It first looks at each host's allow list (new read-only task `executor.look`, owner only) and shows every line that stays, is added or is taken out; `run ID --approve` and the web UI show the same.
+- **Added (API):** `POST /api/v1/managed/host-preparations`, for an owner's login session. New error classes `allow_list_changed` and `allow_list_unreadable`, and an audit event `executor.prepared` with the outcome.
+- **Changed (breaking for scripts):** `--allow` adds a line and no longer replaces the list. `exec.run`, `executor.upgrade`, folders and an empty `--allow` are refused. `executor.prepare` cannot be submitted as a task any more; an older CLI is told to update.
+- **Changed:** the host writes the list last, and only when it is still the one that was shown. `--remove` keeps the file when it has lines written by hand.
+- **Fixed while testing:** the script on the host reads the upload to its end before it answers. Before, a host that refused could be shown as `outcome_unknown` instead of `allow_list_changed`.
+- **Not built yet:** the only owner's confirmation with a fresh code (needs phase 104), the last list seen per host, and the hint after an import (needs phase 157).
+- **Checks:** passed: the container test on systemd hosts (SSH, agent, prepared; agent v0.13.4) on SQLite and PostgreSQL, from an assignment to a compliant host with two owners; the store, `service` and `bootstrap` on PostgreSQL; 502 web tests; lint, `api-compat`, govulncheck, docs tests. The race detector found no race, but no full run of it was clean: on a busy machine `bootstrap` tests, and once `store`, ran into time limits; each passed in another run. gosec reports 3 findings in files this change does not touch. Not run: a real server, and the security review by another session, which must come before the merge.
+
+## 2026-12-26 — Decided: prepare hosts for a configuration from Machinarchy (ADR-133, 151.1, 151.2)
+
+A configuration does not reach a fresh server today without editing a file there as root, and an owner alone cannot use `hosts prepare` at all.
+
+- **Added (docs):** ADR-133, accepted by the owner the same day as proposed. `hosts prepare --for ASSIGNMENT` would add the exact lines, keep those written by hand, and show each host's list before and after; the only owner would confirm it with the fresh code of ADR-123. It says what this widens, what is audited, what a failure leaves behind and how to take it back.
+- **Changed (docs):** ADR-075, ADR-078 and ADR-123 name it under "Amended by"; the index has its row.
+- **Not changed:** no code. `hosts prepare` still replaces the list and needs a second owner.
+- **Checks:** the docs tests. Not run: anything else, because only documents changed. The design was not tried; it rests on reading the code, the root service of agent v0.12.0 included.
 
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
