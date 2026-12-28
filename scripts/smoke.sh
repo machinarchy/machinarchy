@@ -135,7 +135,9 @@ printf 'worker_processes 4;\n' >"$work/shop/conf/nginx.conf"
 matches '+     worker_processes 4;\|+ .*worker_processes 4;' cli import "$work/shop/shop.yaml" --dry-run || fail "changed line not shown"
 matches 'web-nginx' cli imports show shop || fail "imports show"
 code=0; sed 's/address:/adddress:/' "$work/shop/shop.yaml" >"$work/shop/wrong.yaml"; cli import "$work/shop/wrong.yaml" --yes >"$work/import.txt" 2>&1 || code=$?
-[[ $code == 2 ]] && grep -q 'Did you mean "address"' "$work/import.txt" || fail "mistake answered with $code: $(cat "$work/import.txt")"
+if [[ $code != 2 ]] || ! grep -q 'Did you mean "address"' "$work/import.txt"; then
+  fail "mistake answered with $code: $(cat "$work/import.txt")"
+fi
 cli assignments delete web-nginx --confirm web-nginx >/dev/null 2>&1 || cli assignments delete web-nginx --yes >/dev/null || fail "delete assignment"
 cli hosts remove web-02 --env staging --confirm web-02 >/dev/null || fail "remove imported host"
 

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — Phases 104, 151 (first part), 156 and 157 are brought together
+
+- **Changed:** the four branches are merged on top of `main`. The key rotation covers the keys of second factors and the sealed texts of configurations and imports; reading a standing approval joins the transaction of an import; `web/src/news.ts` has one line each for two-factor sign-in, the import and inviting people.
+- **Fixed (tests):** the upgrade test of the encryption expects schema 57 after a refused start, because migration 57 (second factors) comes before it. The tests of the only owner's confirmation ask for a preparation through `PrepareHosts`, since `executor.prepare` is no task to submit any more. `scripts/smoke.sh` passes shellcheck.
+- **Affects:** `internal/store/`, `internal/service/`, `internal/dispatch/`, `web/src/run/Approval.tsx`, `scripts/smoke.sh`, `docs/`.
+- **Checks:** on the merged code: all Go tests without `test/` (SQLite); `store`, `service` and `bootstrap` on PostgreSQL 16; 529 web tests, the type check and the demo build; lint, shellcheck, `make api-compat`, `make smoke`, docs tests. Not run on the merged code: the race detector, end-to-end, HA and container tests (CI runs them), and the merged pages in a browser.
+
 ## 2026-12-28 — An import looks for similar names only for its first mistakes (157.9c; ADR-128 §9)
 
 - **Fixed:** "Did you mean" after an unknown name under `requires`, and after an unknown environment, access entry or configuration, is looked for at most 50 times for one file, as many as an answer lists. Further mistakes come without the suggestion. The comparison itself stops where two words are too different, with the same answers as before.
