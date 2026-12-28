@@ -146,4 +146,10 @@ func testAPITokenEnvironments(t *testing.T, f *fixture) {
 	if err != nil || !principal.Scoped() || len(principal.TokenEnvironments) != 0 || principal.SeesEnvironment(staging.ID) {
 		t.Errorf("token after its only environment was deleted = %+v, %v; want scoped to nothing", principal, err)
 	}
+	// The stored token says so too: its empty list does not mean everywhere.
+	for id, limited := range map[int]bool{only.ID: true, scoped.ID: true, plain.ID: false} {
+		if stored, err := access.GetAPIToken(ctx, id, owner.ID, ws); err != nil || stored.EnvironmentScoped != limited {
+			t.Errorf("stored token = %+v, %v; want limited %v", stored, err, limited)
+		}
+	}
 }

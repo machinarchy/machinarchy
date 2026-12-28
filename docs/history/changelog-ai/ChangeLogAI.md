@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — Stored work of an API token keeps the token's limits (157.9c; ADR-111 §5 and §6)
+
+- **Fixed:** what acts later in the name of an API token (enforcement, catalogs, rollouts, workflow runs, schedules) now has the environments and the purpose of that token, each role capped by what its creator holds now, as its requests have. A token whose environments were all deleted reaches nothing.
+- **One rule:** requests and stored work take the environments of a token from the same function, `domain.TokenScope`. The stored token says whether it was made with a list (`EnvironmentScoped`), so an empty list is not read as "everywhere". No migration.
+- **Unchanged:** a drift check still judges the person and not the token (ADR-112 §4); it changes no server.
+- **Affects:** `internal/service/managed_schedule_fire.go`, `internal/domain/authorization.go`, `internal/store/accounts/`, `docs/operator/threat-model.md`.
+- **Checks:** failing tests first, with a member and a token side by side; tests of the changed packages on SQLite; golangci-lint. PostgreSQL and the race detector run after the next fix, on both together.
+
 ## 2026-12-27 — A ready GitHub Actions file for imports (157.9e; ADR-128 §8)
 
 - **Added:** `docs/user/import.md` has a workflow that shows the list for a pull request, imports after the merge and looks every night whether something was changed by hand, with a token that can only import. It says that the changed lines of the files stand in the log of the job, and who can use the token.

@@ -46,8 +46,9 @@ func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID
 	if err != nil {
 		return principal, "", fmt.Errorf("read the schedule's membership: %w", err)
 	}
+	var token *domain.APIToken
 	if principal.APITokenID != 0 {
-		token, err := s.identities.GetAPIToken(ctx, principal.APITokenID, principal.UserID, principal.WorkspaceID)
+		token, err = s.identities.GetAPIToken(ctx, principal.APITokenID, principal.UserID, principal.WorkspaceID)
 		switch {
 		case errors.Is(err, domain.ErrAPITokenNotFound):
 			return principal, "token_deleted", nil
@@ -58,15 +59,22 @@ func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID
 		case token.ExpiresAt == nil || !token.ExpiresAt.After(now):
 			return principal, "token_expired", nil
 		}
-		role = domain.EffectiveRole(token.Role, role)
 	}
-	principal.Role = role
 	// A member's environment roles are read now, so a lowered or cleared role
-	// pauses what they saved (ADR-111 §6). An owner holds every role and an API
-	// token carries none yet.
-	if principal.APITokenID == 0 && role != domain.RoleOwner && s.memberRoles != nil {
-		if principal.EnvironmentRoles, err = s.memberRoles.MemberEnvironmentRoles(ctx, principal.WorkspaceID, principal.UserID); err != nil {
+	// pauses what they saved (ADR-111 §6). An owner holds every role.
+	var environmentRoles map[int]domain.Role
+	if role != domain.RoleOwner && s.memberRoles != nil {
+		if environmentRoles, err = s.memberRoles.MemberEnvironmentRoles(ctx, principal.WorkspaceID, principal.UserID); err != nil {
 			return principal, "", fmt.Errorf("read the stored member's environment roles: %w", err)
+		}
+	}
+	if token == nil {
+		principal.Role, principal.EnvironmentRoles = role, environmentRoles
+	} else {
+		// The limits of the token are those of its requests (ADR-111 §5).
+		principal.Role, principal.TokenOnly = domain.EffectiveRole(token.Role, role), token.Only
+		if token.EnvironmentScoped {
+			principal.TokenEnvironments = domain.TokenScope(token.Environments, principal.Role, role, environmentRoles)
 		}
 	}
 	if !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
@@ -80,12 +88,12 @@ func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID
 // stored actor lacks any of permissions; empty when it holds them all. Hosts
 // that are gone are left to the checks that find them missing.
 func (s *actorDirectory) storedMissing(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, permissions ...domain.Permission) (string, error) {
-	needed := false
+	needed := principal.Scoped() // its workspace role says nothing about one environment
 	for _, permission := range permissions {
 		needed = needed || !principal.Role.Allows(permission)
 	}
 	if !needed || s.hosts == nil {
-		return "", nil // an environment role only raises: nothing can be missing
+		return "", nil // a member's environment role only raises: nothing can be missing
 	}
 	environmentIDs := make([]int, 0, len(hostIDs))
 	for _, id := range hostIDs {

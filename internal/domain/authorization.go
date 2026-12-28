@@ -195,6 +195,19 @@ func EffectiveRole(credential, membership Role) Role {
 	return RoleOwner
 }
 
+// TokenScope is the role of a token with an environment allow-list in each
+// listed environment, by environment ID: the listed one, but never above
+// tokenRole, the token's effective role, nor above what its creator holds there
+// now (ADR-111 §5). It is never nil: without grants the token reaches nothing.
+func TokenScope(grants []TokenEnvironment, tokenRole, creatorRole Role, creatorRoles map[int]Role) map[int]Role {
+	scope := make(map[int]Role, len(grants))
+	for _, grant := range grants {
+		role := EffectiveRole(grant.Role, RoleInEnvironment(creatorRole, creatorRoles, grant.EnvironmentID))
+		scope[grant.EnvironmentID] = EffectiveRole(role, tokenRole)
+	}
+	return scope
+}
+
 // AccessStore defines the interface for managing workspace memberships and API tokens.
 type AccessStore interface {
 	GetWorkspaceRole(ctx context.Context, userID int, workspaceID WorkspaceID) (Role, error)
@@ -241,9 +254,13 @@ type APIToken struct {
 	// LastUsedAt is when the token last authenticated a request, to the minute; nil if never.
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	// Environments is the token's allow-list (ADR-111 §5). Empty means every
-	// environment. On creation only Environment (the name) and Role are needed:
+	// environment, unless EnvironmentScoped is set. On creation only Environment (the name) and Role are needed:
 	// the store fills EnvironmentID, which is what is kept.
 	Environments []TokenEnvironment `json:"environments,omitempty"`
+	// EnvironmentScoped says that the token was made with an allow-list. It
+	// stays true when every listed environment is gone: the token then reaches
+	// none, although Environments is empty. The store fills it.
+	EnvironmentScoped bool `json:"-"`
 	// Only is what the token is made for; empty means everything that its role
 	// allows. It cannot be changed later.
 	Only string `json:"only,omitempty" enums:"import"`

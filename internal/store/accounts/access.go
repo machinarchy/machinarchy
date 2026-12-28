@@ -75,7 +75,7 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 }
 
 // #nosec G101 -- column names, no credential.
-const apiTokenColumns = `id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at, only_for`
+const apiTokenColumns = `id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at, only_for, environment_scoped`
 
 // ListAPITokens implements domain.AccessStore. The cursor is the ID of the last
 // token of the page before; IDs are never used again.
@@ -143,7 +143,7 @@ func (s *Store) queryAPITokens(ctx context.Context, userID int, workspaceID doma
 		var token domain.APIToken
 		var role, createdAt, expiresAt string
 		var revokedAt, lastUsedAt sql.NullString
-		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt, &lastUsedAt, &token.Only); err != nil {
+		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt, &lastUsedAt, &token.Only, &token.EnvironmentScoped); err != nil {
 			return nil, fmt.Errorf("scan API token: %w", err)
 		}
 		token.Role = domain.Role(role)
@@ -239,7 +239,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 		return fmt.Errorf("commit create API token transaction: %w", err)
 	}
 	token.ID = id
-	token.Environments = scope
+	token.Environments, token.EnvironmentScoped = scope, len(scope) > 0
 	return nil
 }
 

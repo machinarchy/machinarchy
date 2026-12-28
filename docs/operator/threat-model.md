@@ -141,6 +141,7 @@ An agent result is stored only while the host binding its command was issued und
 - From the answer of a task that was sent values, the controller masks them (ADR-072 forms), keeps no error message and no content values for secret-backed items, and keeps no free text at all when a value is too long to mask. Masking cannot stop a Host that holds a value from returning it encoded another way; root and the SSH login account there can read it.
 - The Host's root executor service, and on an agent Host the agent, must be version 0.7.0 or later; an older one is refused the task.
 - The last editor and API token are stored, and each write is audited in the same transaction without the document.
+- What acts later in the name of an API token (enforcement, catalogs, rollouts, workflow runs, schedules) has the limits of that token as they are then: its environments, its role and what its creator still holds. A Host that left those environments is not changed.
 - Retiring a secret version does not check whether a revision refers to it.
 
 ## Agent gateway before identity
