@@ -130,6 +130,9 @@ type OperationSummary struct {
 	StartedAt       *time.Time     `json:"startedAt,omitempty" yaml:"startedAt,omitempty"`
 	FinishedAt      *time.Time     `json:"finishedAt,omitempty" yaml:"finishedAt,omitempty"`
 	Targets         map[string]int `json:"targets" yaml:"targets"`
+	// ApprovalDecision is approved, rejected or expired once a run that needed
+	// approval has one. A server that predates it does not send it.
+	ApprovalDecision string `json:"approvalDecision,omitempty" yaml:"approvalDecision,omitempty"`
 	// CreatedBy is who started it; nil from a server that does not say.
 	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
 	// CreatedByName is that person's name, when the caller may know it.

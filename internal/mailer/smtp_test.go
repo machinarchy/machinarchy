@@ -183,6 +183,13 @@ func decodedParts(t *testing.T, raw string) (text, page string) {
 	return text, page
 }
 
+// Such a character changes the order in which the rest of the line is shown.
+func TestTheInviterCannotReorderTheMessage(t *testing.T) {
+	if got := cleanText(" ali\u202e\u2066 b\u200f\r\n "); got != "ali b" {
+		t.Errorf("cleanText = %q, want %q", got, "ali b")
+	}
+}
+
 func TestSendInvitationRefusesUnsafeRecipientsBeforeConnecting(t *testing.T) {
 	m := testMailer(t, "none", 1) // nothing listens on port 1: a connection attempt would fail differently
 	for _, to := range []string{"a@example.test\r\nBcc: x@example.test", "Bob <b@example.test>", "<b@example.test>", "not-an-address", ""} {

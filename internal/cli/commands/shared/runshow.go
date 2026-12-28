@@ -119,11 +119,48 @@ func hostsOfRun(item api.OperationSummary) runHosts {
 	return hosts
 }
 
+// What an approval decision reads as when nothing ran because of it.
+const (
+	decisionRejected = "rejected"
+	decisionExpired  = "expired"
+)
+
+// neverApproved says, for a list, that a run did not start because somebody
+// rejected it or nobody decided in time. It is empty for any other run.
+func neverApproved(decision string) string {
+	switch decision {
+	case decisionRejected:
+		return "rejected"
+	case decisionExpired:
+		return "not decided in time"
+	}
+
+	return ""
+}
+
+// nothingRan is neverApproved for the page of one run.
+func nothingRan(op *api.Operation) string {
+	if op.Status.Approval == nil {
+		return ""
+	}
+	switch op.Status.Approval.Decision {
+	case decisionRejected:
+		return "Rejected: nothing ran."
+	case decisionExpired:
+		return "Nobody decided in time: nothing ran."
+	}
+
+	return ""
+}
+
 // runResultWords says how many hosts did what, or what the run waits for, in
 // plain words.
 func runResultWords(item api.OperationSummary) string {
 	if item.State == "PendingApproval" {
 		return "waits for approval" // nothing has started
+	}
+	if words := neverApproved(item.ApprovalDecision); words != "" {
+		return words
 	}
 	hosts := hostsOfRun(item)
 	var parts []string
@@ -156,7 +193,7 @@ func RunResultText(item api.OperationSummary, style ui.Style) string {
 	symbol := ui.SymWarn
 	switch {
 	case item.State == "PendingApproval":
-	case hosts.total == 0:
+	case hosts.total == 0, neverApproved(item.ApprovalDecision) != "": // neither good nor bad
 		return runResultWords(item)
 	case hosts.running > 0 || !TerminalOperationStates[item.State]:
 		symbol = ui.SymRunning

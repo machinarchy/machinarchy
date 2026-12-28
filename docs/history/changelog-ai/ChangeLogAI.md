@@ -16,6 +16,31 @@ The owner asked how the server and the agent work together, what is missing for 
 - **Affects:** `docs/adr/`, `docs/product/next.md`.
 - **Checks:** docs tests. What the ADRs say about today was read in the code or tried. Not tried: a real cloud, arm64, SELinux, several servers at once.
 
+## 2026-12-26 — What a review of the web UI found (156.3)
+
+- **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
+- **Fixed (web):** a second invitation link opened in the same browser tab takes the place of the first. Before, the page kept the old one and the new one stayed in the address bar.
+- **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
+- **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
+- **Fixed (CLI, web):** `poweroff --reboot` and `halt --reboot` get the hint for a restart; they had none.
+- **Fixed (mail):** the name of the person who invites cannot change the reading order of the invitation email.
+- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`, `internal/mailer/smtp.go`.
+- **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
+
+## 2026-12-26 — A page that says which tool when (156.6, 138.1)
+
+- **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
+- **Changed:** the README, the list of documents and the website lead to it; `docs/product/next.md` no longer lists it as planned.
+- **Affects:** `docs/`, `README.md`, `site/index.html`.
+- **Checks:** the docs tests; every source address answered. The website was looked at in a browser in both themes at 1280 and 390 px.
+
+## 2026-12-26 — A rejected run says so in the CLI (156.8)
+
+- **Fixed (CLI):** `machinarchy run` and the home screen showed a run that an owner rejected as `FAILED 3 cancelled`. They say `rejected`, or `not decided in time` when the time for a decision ran out. `machinarchy run ID` says "Rejected: nothing ran." and no longer suggests to look at a host. The exit code stays 9.
+- **Added (API):** `approvalDecision` (`approved`, `rejected` or `expired`) in each run of `GET /api/v1/managed/operations`. With an older server the CLI shows what it showed before.
+- **Affects:** `internal/cli/commands/shared/`, `internal/store/resources/operations/`, `internal/domain/resource/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** tests of `internal/cli`, `domain`, `store` (SQLite), `service`, `transport`, `bootstrap` and `docs`; golangci-lint on the changed packages; `make api-compat`. The store tests also on PostgreSQL 16, in two runs because the database container was stopped during the first; the restore exercise on PostgreSQL 15, because `pg_dump` here is version 15.
+
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 
 - **Changed (CI):** a pull request that changes only `docs/design/` or `docs/brand/` (except `tokens.css`, which is built into the web UI) skips the Go jobs, as one that changes only `site/` does.

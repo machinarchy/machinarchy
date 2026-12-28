@@ -8,9 +8,27 @@ import { Doorway } from "./SignIn";
 export const joinLink = (username: string, token: string) => `${window.location.origin}/join#${new URLSearchParams({ name: username, token })}`;
 
 /** Where an invitation leads: choose a password, and you are in. Nobody has to be signed in. */
-export function Join({ me, onJoined }: { me?: Me; onJoined: () => void }) {
+export function Join(props: { me?: Me; onJoined: () => void }) {
+  const [opened, setOpened] = useState(() => ({ link: window.location.hash.slice(1), count: 0 }));
+  useEffect(() => {
+    // It lets one person in, so it does not stay in the address bar.
+    const hide = () => window.history.replaceState(window.history.state, "", window.location.pathname);
+    // Another link in the same tab changes only the part behind "#", and the page is not loaded again.
+    const another = () => {
+      const link = window.location.hash.slice(1);
+      if (!link) return;
+      setOpened(({ count }) => ({ link, count: count + 1 }));
+      hide();
+    };
+    hide();
+    window.addEventListener("hashchange", another);
+    return () => window.removeEventListener("hashchange", another);
+  }, []);
+  return <Invitation key={opened.count} link={new URLSearchParams(opened.link)} {...props} />;
+}
+
+function Invitation({ link, me, onJoined }: { link: URLSearchParams; me?: Me; onJoined: () => void }) {
   const id = useId();
-  const [link] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
   const token = link.get("token") ?? "";
   // An invitation by email has no name in it: the person chooses one.
   const name = link.get("name") ?? "";
@@ -19,9 +37,6 @@ export function Join({ me, onJoined }: { me?: Me; onJoined: () => void }) {
   const [again, setAgain] = useState("");
   const [problem, setProblem] = useState("");
   const [state, setState] = useState<"open" | "busy" | "ended" | "ready">("open");
-
-  // It lets one person in, so it does not stay in the address bar.
-  useEffect(() => window.history.replaceState(window.history.state, "", window.location.pathname), []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

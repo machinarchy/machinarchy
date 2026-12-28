@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, type Environment } from "../api";
+import { api, type Environment, type Host } from "../api";
 import { useShell } from "./Frame";
 import { Icon } from "./Icon";
 
@@ -14,17 +14,24 @@ export function EnvironmentName({ environment }: { environment: Environment }) {
   );
 }
 
+// It stands beside the others, or "3 hosts in production" would be said when one is in none.
+const none: Environment = { id: 0, name: "no environment", protected: false };
+
+/** The environments these hosts are in. Nothing where there is one environment only, because then it says nothing. */
+export function environmentsOf(hosts: Host[], environments: Environment[]): Environment[] {
+  if (environments.length < 2) return [];
+  const ids = new Set(hosts.map((h) => h.metadata.environmentId || none.id));
+  return [...environments, none].filter((e) => ids.has(e.id));
+}
+
 /**
- * The environments these hosts are in. Read from every host: a run may touch
- * hosts outside the environment that is chosen in the top bar. Nothing where
- * there is one environment only, because then it says nothing.
+ * The same for the hosts with these IDs. Read from every host: a run may touch
+ * hosts outside the environment that is chosen in the top bar.
  */
 export function useWhere(hostIds: string[]): Environment[] {
   const { environments } = useShell();
   const hosts = useQuery({ queryKey: ["hosts", 0], queryFn: () => api.hosts() });
-  if (environments.length < 2) return [];
-  const ids = new Set(hosts.data?.filter((h) => hostIds.includes(h.metadata.id)).map((h) => h.metadata.environmentId));
-  return environments.filter((e) => ids.has(e.id));
+  return environmentsOf(hosts.data?.filter((h) => hostIds.includes(h.metadata.id)) ?? [], environments);
 }
 
 /** " in production and staging", or nothing. */

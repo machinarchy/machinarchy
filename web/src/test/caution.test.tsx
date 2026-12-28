@@ -33,19 +33,20 @@ test("the capability that controls a service counts as systemctl", () => {
   expect(caution(commandOf(undefined))).toBeUndefined();
 });
 
-const host = (id: string, name: string, environmentId: number) => ({
+const host = (id: string, name: string, environmentId?: number) => ({
   metadata: { id, name, environmentId, labels: {}, createdAt: "", updatedAt: "" },
   spec: {},
   status: { phase: "Active", conditions: [{ type: "Ready", status: "True", reason: "SSHVerified" }] },
 });
-const held = (argv: string[]) => ({
+const held = (argv: string[], also: string[]) => ({
   id: "op-1",
   createdBy: { userId: 2 },
   createdAt: "2026-12-25T10:00:00Z",
   spec: { task: { name: "exec.run", input: { argv }, timeoutSeconds: 60 } },
-  status: { state: "PendingApproval", targets: [{ spec: { hostId: "1", displayName: "web-01" }, state: "Pending" }, { spec: { hostId: "3", displayName: "stg-01" }, state: "Pending" }] },
+  status: { state: "PendingApproval", targets: [{ spec: { hostId: "1", displayName: "web-01" }, state: "Pending" }, { spec: { hostId: "3", displayName: "stg-01" }, state: "Pending" }, ...also.map((hostId) => ({ spec: { hostId, displayName: "lone-01" }, state: "Pending" }))] },
 });
 let role = "owner";
+let also: string[] = [];
 let posted: unknown;
 const replies = (): Record<string, unknown> => ({
   "/api/v1/me": { id: 1, username: "maria", role },
@@ -53,12 +54,13 @@ const replies = (): Record<string, unknown> => ({
     { id: 1, name: "production", protected: true },
     { id: 2, name: "staging", protected: false },
   ],
-  "/api/v1/managed/hosts?limit=100": { items: [host("1", "web-01", 1), host("2", "web-02", 1), host("3", "stg-01", 2)] },
+  "/api/v1/managed/hosts?limit=100": { items: [host("1", "web-01", 1), host("2", "web-02", 1), host("3", "stg-01", 2), host("4", "lone-01")] },
   "/api/v1/managed/run-templates?limit=100": { items: [] },
-  "/api/v1/managed/operations/op-1": held(["reboot"]),
+  "/api/v1/managed/operations/op-1": held(["reboot"], also),
 });
 beforeEach(() => {
   role = "owner";
+  also = [];
   posted = undefined;
   vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
@@ -117,6 +119,19 @@ test("who approves a run is told too, on every host it is for", async () => {
   const card = within(await screen.findByRole("region", { name: "Approval" }));
   expect(card.getByText(/^Careful\.$/).closest("p")).toHaveTextContent("Careful. This restarts 2 hosts in production (protected) and staging.");
   expect(card.getByRole("button", { name: "Approve run" })).toBeEnabled();
+});
+
+test("a host without an environment is not counted as one of an environment", async () => {
+  also = ["4"];
+  mount("/runs/op-1");
+  const card = within(await screen.findByRole("region", { name: "Approval" }));
+  expect(card.getByText(/^Careful\.$/).closest("p")).toHaveTextContent("This restarts 3 hosts in production (protected), staging and no environment.");
+});
+
+test("the Run window says it too", async () => {
+  const drawer = await openRunWindow("stg-01", "lone-01");
+  await userEvent.type(await drawer.findByLabelText("Program"), "my-script");
+  expect(drawer.getAllByRole("status").find((s) => s.textContent)).toHaveTextContent(/^2 hosts in staging and no environment$/);
 });
 
 test("a reader does not learn the command from it", async () => {

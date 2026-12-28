@@ -42,7 +42,11 @@ export function Members() {
   const [link, setLink] = useState<MemberLink>();
   const [change, setChange] = useState<{ member: Member; role: string }>();
   const [removing, setRemoving] = useState<Member>();
-  const again = useMutation({ mutationFn: api.newMemberLink, onSuccess: setLink });
+  const again = useMutation({
+    mutationFn: (member: Member) => api.newMemberLink(member.id),
+    // The answer names nobody, and the link works only with this username.
+    onSuccess: (made, { username, role }) => setLink({ ...made, username, role }),
+  });
   const revoke = useMutation({ mutationFn: api.revokeInvitation, onSettled: () => void queries.invalidateQueries({ queryKey: ["invitations"] }) });
 
   const changed = () => {
@@ -128,7 +132,7 @@ export function Members() {
                     </select>
                     <div className="people-do">
                       {m.pending && (
-                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m.id)}>
+                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m)}>
                           New link
                         </button>
                       )}
@@ -340,7 +344,13 @@ function Remove({ member, self, onChanged, onClose }: { member: Member; self: bo
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
       <p>
-        {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+        {member.pending ? (
+          `${name} has not joined yet. The link stops working at once.`
+        ) : (
+          <>
+            {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+          </>
+        )}
       </p>
       <form
         className="modal-form"
