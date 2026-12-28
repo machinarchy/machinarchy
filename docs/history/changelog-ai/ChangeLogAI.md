@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — The reader of import files counts `requires` before it reads them (157.9c; ADR-128 §2)
+
+- **Fixed:** a configuration with more than 256 `requires` in all is refused before each of them is compared with the items. The time limit of `TestParseIsQuick` leaves room for the race detector, under which it had failed.
+- **Checks:** tests of the package with and without the race detector; golangci-lint. PostgreSQL (store, service, bootstrap) passed on the commit before; e2e and HA run next.
+
 ## 2026-12-28 — The API description does not name an internal field (157.9c)
 
 - **Changed:** one comment in `internal/domain/authorization.go`, so that `make api-docs` changes nothing. No change in behavior.

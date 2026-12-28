@@ -137,9 +137,9 @@ func (r *reader) items(root *yaml.Node, place Place, file string) *resource.Pars
 			if len(list.Content) > configv1.MaxItems {
 				return refuse(list.Line, configv1.CodeTooManyItems)
 			}
-			ids := map[string]bool{}
-			for _, item := range list.Content {
-				ids[value(item, "id")] = true
+			ids, edges := idsAndRequires(list.Content)
+			if edges > configv1.MaxEdges {
+				return refuse(list.Line, configv1.CodeTooManyDependencies)
 			}
 			for i, item := range list.Content {
 				r.item(item, Place{File: place.File, Line: item.Line, Thing: join(place.Thing, itemName(item, i))}, ids, file)
@@ -169,6 +169,19 @@ func (r *reader) items(root *yaml.Node, place Place, file string) *resource.Pars
 		r.add(Place{File: place.File, Line: at, Thing: thing}.Mistake("", "%s", refusalText(refusal)))
 	}
 	return nil
+}
+
+// idsAndRequires are the ids of the items, and how many entries they have under
+// requires in all.
+func idsAndRequires(items []*yaml.Node) (map[string]bool, int) {
+	ids, edges := map[string]bool{}, 0
+	for _, item := range items {
+		ids[value(item, "id")] = true
+		if requires := child(item, "requires"); requires != nil {
+			edges += len(requires.Content)
+		}
+	}
+	return ids, edges
 }
 
 func join(thing, more string) string {

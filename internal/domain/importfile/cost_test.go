@@ -10,7 +10,7 @@ import (
 // The bounds are looked at before the work, and a file that is named many times
 // is read once: a file of the allowed size is answered at once, right or wrong.
 func TestParseIsQuick(t *testing.T) {
-	const limit = 3 * time.Second // each takes well under one; the rest is for a busy machine
+	const limit = 10 * time.Second // each takes well under one; the rest is for the race detector and a busy machine
 	named := func(n int) string {
 		return strings.Repeat("- {id: a, type: file, spec: {path: /a, contentFile: c}}\n", n)
 	}
@@ -44,8 +44,9 @@ func TestParseIsQuick(t *testing.T) {
 		"100 configurations of one large file":  {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + named(16_000)}}, "at most 256 KiB"},
 		"100 configurations of one long file":   {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("# note\n", 30_000) + "- {id: a, type: package, spec: {name: b, state: started}}\n"}}, "state cannot be"},
 		"100 configurations of 4,000 items":     {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("- {id: a, type: package, spec: {name: b}, requires: [q]}\n", 4000)}}, "at most 100 items"},
-		"many requires":                         {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 90)+"]"), nil, "requires names"},
-		"one item with a long list of requires": {"name: x\nconfigs: [{name: c, items: [{id: abcdefgh, type: package, spec: {name: b}, requires: [" + list(90_000, "q%d,") + "]}]}]\n", nil, "at most 16"},
+		"many requires":                         {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 90)+"]"), nil, "too many entries under  requires"},
+		"as many requires as fit":               {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 16)+"]"), nil, "requires names"},
+		"one item with a long list of requires": {"name: x\nconfigs: [{name: c, items: [{id: abcdefgh, type: package, spec: {name: b}, requires: [" + list(200, "q%d,") + "]}]}]\n", nil, "at most 16"},
 		"a long list of names in targets":       {fmt.Sprintf(assignment, list(100_000, "h%d,")+"z"), nil, "at most 50 names"},
 		"100,000 hosts":                         {"name: x\nhosts:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
 		"100,000 other things":                  {"name: x\nenvs:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
