@@ -544,6 +544,13 @@ items:
 	host.sh(t, "sha256sum -c /tmp/later")
 	change = func() {}
 
+	// One that changes while the host is being prepared stays too, and the run does
+	// not say that nothing was written. This systemctl edits it at the right moment.
+	host.sh(t, "printf '#!/bin/sh\\n[ \"$1\" != daemon-reload ] || echo \"# late\" >>"+allow+"\\nexec /usr/bin/systemctl \"$@\"\\n' >/usr/sbin/systemctl; chmod 755 /usr/sbin/systemctl")
+	prepare(map[string]any{"accessProfileId": sudo, "dropUnused": true}, "Failed", "allow_list_changed_late")
+	host.sh(t, "rm /usr/sbin/systemctl; test \"$(tail -n 1 "+allow+")\" = '# late' && grep -q prepared.conf "+allow)
+	mine()
+
 	// Nothing needs the lines of the assignment now; then the probe goes too.
 	prepare(map[string]any{"accessProfileId": sudo, "dropUnused": true}, "Succeeded", "")
 	host.sh(t, "! grep -q prepared.conf "+allow)

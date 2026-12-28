@@ -67,11 +67,7 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.hostTargets(ctx, principal, hostIDs)
-	if err != nil {
-		return nil, err
-	}
-	logins, err := s.hostLogins(ctx, principal, targets)
+	targets, logins, err := s.hostTargets(ctx, principal, hostIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -309,27 +305,28 @@ func (s *HostPrepareService) neededLines(ctx context.Context, principal domain.P
 	}
 }
 
-// hostTargets captures the Hosts, each with its own Access Profile.
-func (s *HostPrepareService) hostTargets(ctx context.Context, principal domain.Principal, hostIDs []resource.ID) ([]resource.OperationTargetSpec, error) {
+// hostTargets captures the Hosts and the login of each one's own Access Profile.
+// The approver sees the login, and the Host is refused when it is another one by
+// then.
+func (s *HostPrepareService) hostTargets(ctx context.Context, principal domain.Principal, hostIDs []resource.ID) ([]resource.OperationTargetSpec,
+	map[resource.ID]resource.PrepareLogin, error) {
 	definition, err := resource.TaskSpec{Name: resource.TaskExecutorPrepare}.Definition()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.builder.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
-}
-
-// hostLogins returns the login of each target's own Access Profile. The approver
-// sees it, and the Host is refused when it is another one by then.
-func (s *HostPrepareService) hostLogins(ctx context.Context, principal domain.Principal, targets []resource.OperationTargetSpec) (map[resource.ID]resource.PrepareLogin, error) {
+	targets, err := s.builder.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
+	if err != nil {
+		return nil, nil, err
+	}
 	logins := make(map[resource.ID]resource.PrepareLogin, len(targets))
 	for _, target := range targets {
 		revision, err := s.builder.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		logins[target.HostID] = resource.PrepareLogin{User: revision.Spec.Username, Profile: revision.ProfileID, Revision: revision.Revision}
 	}
-	return logins, nil
+	return targets, logins, nil
 }
 
 // newPreparation builds the Operation, held for another owner, without storing it.

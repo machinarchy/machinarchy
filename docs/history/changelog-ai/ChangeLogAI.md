@@ -8,7 +8,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Fixed:** the login that gets or loses the root service is part of what is approved. The run stores it with the revision of the host's access entry, and the CLI and the web UI show it. A host whose access entry changed since is refused with the new error class `login_user_changed`, before anything is sent. A preparation made by an earlier build of 151.3 cannot run any more.
 - **Fixed:** when a host's list changes while the host is being prepared, the run ends with the new error class `allow_list_changed_late`. It says that the list was left alone and that the program, the key or the service may already be changed. Before, it said that nothing was written.
 - **Fixed:** a new line with invisible characters is refused, such as zero-width or right-to-left marks. In lines that a host has already, the CLI shows them as `\u{200b}` instead of leaving them out, as the web UI does.
-- **Checks:** each fix has a test that failed before it.
+- **Checks:** each fix has a test that failed before it. Passed: the container test on systemd hosts on SQLite and PostgreSQL, now also with a list that changes during a preparation; `service`, `bootstrap` and `dispatch` on PostgreSQL; the race detector on the changed packages (of `service` only the tests of preparing and approving); 502 web tests; lint, `api-compat`, govulncheck. Not run: a real server, the whole Go suite with the race detector, gosec on its own.
 
 ## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)
 
