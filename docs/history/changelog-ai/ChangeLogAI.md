@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — The API description does not name an internal field (157.9c)
+
+- **Changed:** one comment in `internal/domain/authorization.go`, so that `make api-docs` changes nothing. No change in behavior.
+- **Checks:** `make api-docs`, without a difference; tests and golangci-lint of the package.
+
 ## 2026-12-28 — The reader of import files checks its limits before the work (157.9c; ADR-128 §2)
 
 - **Fixed:** too many hosts, other things or items, a list of items over 256 KiB, a text over 32 KiB, content over 48 KiB in one configuration, more than 16 `requires` and more than 50 names in `targets` are refused before they are read any further. A named file is read once, however many configurations or items name it. `configs create`, `publish` and `validate` use the same reader.

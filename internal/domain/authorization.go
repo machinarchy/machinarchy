@@ -254,7 +254,7 @@ type APIToken struct {
 	// LastUsedAt is when the token last authenticated a request, to the minute; nil if never.
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	// Environments is the token's allow-list (ADR-111 §5). Empty means every
-	// environment, unless EnvironmentScoped is set. On creation only Environment (the name) and Role are needed:
+	// environment. On creation only Environment (the name) and Role are needed:
 	// the store fills EnvironmentID, which is what is kept.
 	Environments []TokenEnvironment `json:"environments,omitempty"`
 	// EnvironmentScoped says that the token was made with an allow-list. It
