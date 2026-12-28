@@ -40,11 +40,24 @@ func (r *reader) config(e *entry, file string) *resource.ParsedConfiguration {
 	if !ok {
 		return nil
 	}
-	if text != "" && !itemsWord.MatchString(text) {
-		e.wrong("file", "%q is not a list of items. Did you mean  contentFile  in an item?", shown(written))
-		return nil
+	parsed, read := r.documents[name]
+	if !read {
+		switch {
+		case len(text) > configv1.MaxSubmittedBytes:
+			r.stopped = true
+			e.wrong("file", "%q has %d KiB; a list of items has at most %d KiB", shown(written), (len(text)+1023)/1024, configv1.MaxSubmittedBytes/1024)
+		case text != "" && !itemsWord.MatchString(text):
+			e.wrong("file", "%q is not a list of items. Did you mean  contentFile  in an item?", shown(written))
+		default:
+			parsed = r.configDocument(File{Name: name, Text: text}, e.Thing)
+		}
+		r.documents[name] = parsed
 	}
-	return r.configDocument(File{Name: name, Text: text}, e.Thing)
+	if parsed == nil {
+		return nil // said once
+	}
+	own := *parsed
+	return &own
 }
 
 // itemsWord finds the word that every configuration has, also one with a
@@ -52,6 +65,11 @@ func (r *reader) config(e *entry, file string) *resource.ParsedConfiguration {
 var itemsWord = regexp.MustCompile(`(?m)(^|[{,"'\s])items["']?\s*:`)
 
 func (r *reader) configDocument(file File, thing string) *resource.ParsedConfiguration {
+	if len(file.Text) > configv1.MaxSubmittedBytes {
+		r.stopped = true
+		r.add(Mistake{File: shown(file.Name), Thing: thing, Message: refusalText(configv1.FieldError{Code: configv1.CodeTooLarge})})
+		return nil
+	}
 	root := r.document(file)
 	if root == nil {
 		return nil
@@ -62,13 +80,13 @@ func (r *reader) configDocument(file File, thing string) *resource.ParsedConfigu
 // ParseConfiguration reads one configuration document with the files that its
 // items name, as `configs create` sends them.
 func ParseConfiguration(document File, others []File) (*resource.ParsedConfiguration, []Mistake) {
-	r := &reader{files: map[string]string{}, used: map[string]bool{}}
+	r := newReader()
 	r.takeFiles(document, others)
 	var parsed *resource.ParsedConfiguration
 	if len(r.mistakes) == 0 {
 		parsed = r.configDocument(document, "")
 		for _, name := range slices.Sorted(maps.Keys(r.files)) {
-			if !r.used[name] {
+			if !r.used[name] && !r.stopped {
 				r.add(Mistake{File: shown(name), Message: "this file was sent, but nothing in the configuration names it"})
 			}
 		}
@@ -102,6 +120,12 @@ var privateKey = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?--
 // the reader of every other configuration, which has the last word.
 func (r *reader) items(root *yaml.Node, place Place, file string) *resource.ParsedConfiguration {
 	before := len(r.mistakes)
+	r.contentBytes = 0
+	refuse := func(line int, code configv1.Code) *resource.ParsedConfiguration {
+		r.stopped = true
+		r.add(Place{File: place.File, Line: line, Thing: place.Thing}.Mistake("", "%s", refusalText(configv1.FieldError{Code: code})))
+		return nil
+	}
 	if root.Kind == yaml.MappingNode {
 		var list *yaml.Node
 		for i := 0; i+1 < len(root.Content); i += 2 {
@@ -110,6 +134,9 @@ func (r *reader) items(root *yaml.Node, place Place, file string) *resource.Pars
 			}
 		}
 		if list != nil && list.Kind == yaml.SequenceNode {
+			if len(list.Content) > configv1.MaxItems {
+				return refuse(list.Line, configv1.CodeTooManyItems)
+			}
 			ids := map[string]bool{}
 			for _, item := range list.Content {
 				ids[value(item, "id")] = true
@@ -119,8 +146,11 @@ func (r *reader) items(root *yaml.Node, place Place, file string) *resource.Pars
 			}
 		}
 	}
-	if len(r.mistakes) > before {
+	switch {
+	case len(r.mistakes) > before:
 		return nil
+	case r.contentBytes > configv1.MaxCanonicalBytes: // more than the whole document may have
+		return refuse(place.Line, configv1.CodeTooLarge)
 	}
 	parsed, err := resource.ParseConfigurationNode(root)
 	if err == nil {
@@ -263,7 +293,12 @@ func (r *reader) item(node *yaml.Node, place Place, ids map[string]bool, file st
 		}
 		e.wrong("type", "%s", message)
 	}
-	for _, needed := range e.list("requires") {
+	requires := e.list("requires")
+	if len(requires) > configv1.MaxRequires {
+		e.wrong("requires", "there are %d entries under  requires; at most %d", len(requires), configv1.MaxRequires)
+		requires = nil
+	}
+	for _, needed := range requires {
 		if id := r.scalar(needed, Place{File: place.File, Line: needed.Line, Thing: place.Thing}, "requires"); id != "" && !ids[id] {
 			r.add(Place{File: place.File, Line: needed.Line, Thing: place.Thing}.Mistake("", "requires names %q, but no item of this configuration has that id%s", shown(id),
 				meant(id, slices.Sorted(maps.Keys(ids)))))
@@ -366,42 +401,57 @@ func (r *reader) property(e *entry, name string, rule property, kind string) {
 // content puts the text of contentFile in the place of content, and refuses
 // what must not be stored as a text.
 func (r *reader) content(e *entry, spec *yaml.Node, file string) {
-	named := e.Has(contentFile)
-	if named && (e.Has("content") || e.Has("contentFrom")) {
+	if !e.Has(contentFile) {
+		if text := e.nodes["content"]; text != nil && text.Kind == yaml.ScalarNode {
+			if problem := textProblem(text.Value); problem != "" {
+				e.wrong("content", "%s", problem)
+			}
+			r.contentBytes += len(text.Value)
+		}
+		return
+	}
+	if e.Has("content") || e.Has("contentFrom") {
 		e.wrong(contentFile, "a file has only one of  content, contentFile  and  contentFrom")
 		return
 	}
-	text, field := e.nodes["content"], "content"
-	if named {
-		field = contentFile
-		written := e.text(contentFile, true, "")
-		if written == "" {
-			return
-		}
-		_, content, ok := r.named(e, contentFile, file, written)
-		if !ok {
-			return
-		}
-		if strings.Contains(content, "\r\n") {
-			r.out.Notes = append(r.out.Notes, shown(written)+" has the line ends of Windows; it is stored as it is")
-		}
-		for i := 0; i+1 < len(spec.Content); i += 2 {
-			if key := spec.Content[i]; key.Value == contentFile {
-				key.Value = "content"
-				text = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.DoubleQuotedStyle, Value: content, Line: key.Line}
-				spec.Content[i+1] = text
-			}
-		}
-	}
-	if text == nil || text.Kind != yaml.ScalarNode {
+	written := e.text(contentFile, true, "")
+	if written == "" {
 		return
 	}
-	switch {
-	case privateKey.MatchString(text.Value):
-		e.wrong(field, "this text holds a private key. Store it as a secret (machinarchy secret create NAME --value-stdin --purpose configuration-item) and name that with  contentFrom")
-	case strings.ContainsRune(text.Value, 0):
-		e.wrong(field, "the text holds a zero byte; only text can be stored, no program and no picture")
-	case len(text.Value) > configv1.MaxContentBytes:
-		e.wrong(field, "the text has %d KiB; at most %d KiB fit", (len(text.Value)+1023)/1024, configv1.MaxContentBytes/1024)
+	name, text, ok := r.named(e, contentFile, file, written)
+	if !ok {
+		return
 	}
+	problem, read := r.texts[name]
+	if !read {
+		if problem = textProblem(text); problem == "" && strings.Contains(text, "\r\n") {
+			r.out.Notes = append(r.out.Notes, shown(written)+" has the line ends of Windows; it is stored as it is")
+		}
+		r.texts[name] = problem
+	}
+	if problem != "" {
+		e.wrong(contentFile, "%s", problem)
+		return
+	}
+	r.contentBytes += len(text)
+	for i := 0; i+1 < len(spec.Content); i += 2 {
+		if key := spec.Content[i]; key.Value == contentFile {
+			key.Value = "content"
+			spec.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Style: yaml.DoubleQuotedStyle, Value: text, Line: key.Line}
+		}
+	}
+}
+
+// textProblem says why a text must not be stored as content, or "". The length
+// comes first: a text that is too long is not searched.
+func textProblem(text string) string {
+	switch {
+	case len(text) > configv1.MaxContentBytes:
+		return fmt.Sprintf("the text has %d KiB; at most %d KiB fit", (len(text)+1023)/1024, configv1.MaxContentBytes/1024)
+	case privateKey.MatchString(text):
+		return "this text holds a private key. Store it as a secret (machinarchy secret create NAME --value-stdin --purpose configuration-item) and name that with  contentFrom"
+	case strings.ContainsRune(text, 0):
+		return "the text holds a zero byte; only text can be stored, no program and no picture"
+	}
+	return ""
 }

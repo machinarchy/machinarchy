@@ -75,6 +75,9 @@ func ParseTargets(text string) (Targets, string) {
 		case !plainName.MatchString(term):
 			return out, "\"" + shown(term) + "\" is not the name of a host and not a tag. Examples: tier=web · web-01,web-02 · all"
 		case !slices.ContainsFunc(out.Names, func(have string) bool { return strings.EqualFold(have, term) }):
+			if len(out.Names) == domain.MaxSelectorValues {
+				return out, "at most " + strconv.Itoa(domain.MaxSelectorValues) + " names; use a tag for more hosts"
+			}
 			out.Names = append(out.Names, term)
 		}
 	}
@@ -83,8 +86,6 @@ func ParseTargets(text string) (Targets, string) {
 		return out, "\"all\" stands alone"
 	case len(out.Names) > 0 && len(out.Terms) > 0:
 		return out, "use names of hosts (web-01,web-02) or tags (tier=web), not both; take hosts out with  except"
-	case len(out.Names) > domain.MaxSelectorValues:
-		return out, "at most " + strconv.Itoa(domain.MaxSelectorValues) + " names; use a tag for more hosts"
 	}
 	if len(out.Terms) > 0 {
 		selector, err := domain.ParseSelector(strings.Join(out.Terms, ","))

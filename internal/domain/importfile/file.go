@@ -142,16 +142,29 @@ type Assignment struct {
 var sections = []string{"envs", "hosts", "templates", "configs", "assignments"}
 
 type reader struct {
-	files    map[string]string
-	used     map[string]bool
+	files map[string]string
+	used  map[string]bool
+	// documents and texts are what the named files were found to be, so that
+	// each is read once, however often it is named. A nil document has a mistake.
+	documents map[string]*resource.ParsedConfiguration
+	texts     map[string]string
+	// contentBytes counts the content of the configuration that is read.
+	contentBytes int
+	// stopped says that a part over a bound was not read, so that a file it
+	// may name is not called superfluous.
+	stopped  bool
 	out      Import
 	mistakes []Mistake
+}
+
+func newReader() *reader {
+	return &reader{files: map[string]string{}, used: map[string]bool{}, documents: map[string]*resource.ParsedConfiguration{}, texts: map[string]string{}}
 }
 
 // Parse reads the file and the files that it names. The import is only
 // complete without mistakes.
 func Parse(main File, others []File) (*Import, []Mistake) {
-	r := &reader{files: map[string]string{}, used: map[string]bool{}}
+	r := newReader()
 	r.out.Place = Place{File: shown(main.Name), Line: 1}
 	r.takeFiles(main, others)
 	if len(r.mistakes) == 0 {
@@ -159,7 +172,7 @@ func Parse(main File, others []File) (*Import, []Mistake) {
 			r.read(root, main.Name)
 		}
 		for _, name := range slices.Sorted(keysOf(r.files)) {
-			if !r.used[name] {
+			if !r.used[name] && !r.stopped {
 				r.add(Mistake{File: shown(name), Message: "this file was sent, but nothing in the import names it"})
 			}
 		}
@@ -232,17 +245,13 @@ func (r *reader) read(root *yaml.Node, file string) {
 	if r.out.Name = top.text("name", true, "a name for the import, for example  name: shop"); r.out.Name != "" {
 		top.check("name", resource.ValidateConfigurationName(r.out.Name))
 	}
-	hosts, others := 0, 0
+	lists, hosts, others := map[string][]*yaml.Node{}, 0, 0
 	for _, section := range sections {
-		list := top.list(section)
+		lists[section] = top.list(section)
 		if section == "hosts" {
-			hosts = len(list)
+			hosts = len(lists[section])
 		} else {
-			others += len(list)
-		}
-		seen := map[string]int{}
-		for i, node := range list {
-			r.readEntry(section, i, node, file, seen)
+			others += len(lists[section])
 		}
 	}
 	if hosts > MaxHosts {
@@ -250,6 +259,16 @@ func (r *reader) read(root *yaml.Node, file string) {
 	}
 	if others > MaxOthers {
 		r.add(top.Mistake("", "there are %d other things; an import takes at most %d. Split the file, each part with its own name", others, MaxOthers))
+	}
+	if hosts > MaxHosts || others > MaxOthers {
+		r.stopped = true
+		return
+	}
+	for _, section := range sections {
+		seen := map[string]int{}
+		for i, node := range lists[section] {
+			r.readEntry(section, i, node, file, seen)
+		}
 	}
 }
 

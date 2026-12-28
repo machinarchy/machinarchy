@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — The reader of import files checks its limits before the work (157.9c; ADR-128 §2)
+
+- **Fixed:** too many hosts, other things or items, a list of items over 256 KiB, a text over 32 KiB, content over 48 KiB in one configuration, more than 16 `requires` and more than 50 names in `targets` are refused before they are read any further. A named file is read once, however many configurations or items name it. `configs create`, `publish` and `validate` use the same reader.
+- **Changed answers:** with too many entries only that is said, and not each mistake inside them. A mistake in a file of items that several configurations name is said once.
+- **Affects:** `internal/domain/importfile/`.
+- **Checks:** failing tests first (`TestParseIsQuick`, twelve files of the allowed size, each answered in under half a second here); 30 seconds of `FuzzParse`; tests of the changed packages and of the import service on SQLite; golangci-lint. PostgreSQL, the race detector, HA and e2e run next, on this code.
+
 ## 2026-12-28 — Stored work of an API token keeps the token's limits (157.9c; ADR-111 §5 and §6)
 
 - **Fixed:** what acts later in the name of an API token (enforcement, catalogs, rollouts, workflow runs, schedules) now has the environments and the purpose of that token, each role capped by what its creator holds now, as its requests have. A token whose environments were all deleted reaches nothing.
