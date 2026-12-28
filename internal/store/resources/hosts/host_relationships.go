@@ -83,7 +83,7 @@ func (s *Store) ListHostRelationships(ctx context.Context, workspaceID domain.Wo
 		args = append(args, string(hostID), string(hostID))
 	}
 	// #nosec G202 -- the columns and clauses are constants; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+hostRelationshipColumns+` FROM host_relationships WHERE `+where+` ORDER BY id LIMIT ?`),
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+hostRelationshipColumns+` FROM host_relationships WHERE `+where+` ORDER BY id LIMIT ?`),
 		append(args, resource.PageLimit(limit))...)
 	if err != nil {
 		return nil, fmt.Errorf("query host relationships: %w", err)

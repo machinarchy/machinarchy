@@ -7,6 +7,7 @@ export const NEWS = {
   id: "2026-12-27",
   lines: [
     "Owners: protect your account with a code from your phone. Account menu, then Two-factor sign-in.",
-    "Lost the phone? A recovery code signs you in, and another owner can help under Settings, Members.",
+    "One file brings hosts, templates and configurations in, and updates them: `machinarchy import shop.yaml`.",
+    "Owners invite people in the browser: Settings, then Members. They open your link and choose a password.",
   ],
 };

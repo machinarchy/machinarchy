@@ -746,6 +746,8 @@ func (r *Runtime) NewAPIServer(
 	}
 	managedResources, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) {
 		deps.HostChecker, deps.AuditTrail, deps.FreshCodes = hostChecker, r.stores.Audit, authService
+		deps.EnvironmentStore, deps.HostKeyPolicy = r.stores.Environments, resource.HostKeyPolicy(r.hostKeyPolicy)
+		deps.InOneStep = r.stores.InOneStep
 	})
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)

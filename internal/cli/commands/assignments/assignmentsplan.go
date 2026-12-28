@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/target"
@@ -51,6 +52,12 @@ func newAssignmentPlanCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().DurationVar(&waitTimeout, "wait-timeout", 0, "Stop waiting after this long (exit 5); the plan keeps going")
 
 	return command
+}
+
+// Plan requests a plan of an assignment, waits and shows it, for a command that
+// changed one.
+func Plan(command *cobra.Command, f *cli.Factory, assignment string) error {
+	return runAssignmentPlan(command, f, []string{assignment}, "", 0)
 }
 
 func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, planID string, waitTimeout time.Duration) error {
@@ -347,11 +354,16 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	for _, host := range plan.Hosts {
 		refused = refused || host.ErrorClass == taskNotAllowed
 		state := sanitize.Line(host.State)
-		if host.ErrorClass != "" {
+		said := (*group.Explanation)(host.Explanation)
+		switch {
+		case said != nil:
+			state += ": " + said.Text()[0] + " (" + sanitize.Line(host.ErrorClass) + ")"
+		case host.ErrorClass != "":
 			state += ": " + sanitize.Line(host.ErrorClass)
 		}
 		shared.WriteLine(out, "")
 		shared.WriteLine(out, sanitize.Line(host.Name)+"  "+state)
+		writeNextStep(out, said)
 		for _, item := range host.Items {
 			shared.WritePlanItem(out, item)
 			refused = refused || itemNotAllowed(item.Error)
@@ -369,6 +381,17 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		shared.WriteLine(out, "Statuses only: seeing what differs needs runs:execute.")
 	case plan.Hash != "":
 		shared.WriteLine(out, "Hash "+sanitize.Line(plan.Hash))
+	}
+}
+
+// writeNextStep prints what to do about a host without a result.
+func writeNextStep(out io.Writer, said *group.Explanation) {
+	if said == nil || said.Next == "" {
+		return
+	}
+	shared.WriteLine(out, "  Next: "+sanitize.Line(said.Next))
+	if command := said.CommandLine(); command != "" {
+		shared.WriteLine(out, "    "+command)
 	}
 }
 

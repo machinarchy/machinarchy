@@ -42,6 +42,9 @@ type Environment struct {
 	// Protected is nil when the server does not report it (a server that
 	// predates server-held protection); the CLI then keeps its local guard.
 	Protected *bool `json:"protected,omitempty" yaml:"protected,omitempty"`
+	// AccessProfileID is the access entry of new hosts that an import brings
+	// without one; empty when the environment has none.
+	AccessProfileID string `json:"accessProfileId,omitempty" yaml:"accessProfileId,omitempty"`
 }
 
 // ServerProtected reports whether the server holds the environment as protected.

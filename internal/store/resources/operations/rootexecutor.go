@@ -49,7 +49,7 @@ func (s *Store) SaveHostRootExecutor(ctx context.Context, record resource.HostRo
 
 // GetHostRootExecutor implements resource.HostRootExecutorRepository.
 func (s *Store) GetHostRootExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostRootExecutor, error) {
-	return s.getRootExecutor(ctx, s.db, workspaceID, hostID)
+	return s.getRootExecutor(ctx, s.core.Reader(ctx), workspaceID, hostID)
 }
 
 func (s *Store) getRootExecutor(ctx context.Context, q interface {

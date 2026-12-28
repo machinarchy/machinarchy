@@ -76,7 +76,7 @@ func (s *Store) GetAccessProfile(ctx context.Context, workspaceID domain.Workspa
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, resource.ErrAccessProfileNotFound
 	}
-	p, err := scanAccessProfile(s.db.QueryRowContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles WHERE workspace_id=? AND id=?`), workspaceID, string(id)))
+	p, err := scanAccessProfile(s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles WHERE workspace_id=? AND id=?`), workspaceID, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrAccessProfileNotFound
 	}
@@ -88,7 +88,7 @@ func (s *Store) ListAccessProfiles(ctx context.Context, workspaceID domain.Works
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+accessProfileColumns+` FROM access_profiles
 		WHERE workspace_id=? AND deleted_at IS NULL AND id > ? ORDER BY id LIMIT ?`), workspaceID, string(after), resource.PageLimit(limit))
 	if err != nil {
 		return nil, fmt.Errorf("list Access Profiles: %w", err)
@@ -138,7 +138,7 @@ func scanAccessProfile(row rowScanner) (*resource.AccessProfile, error) {
 func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
 	var r resource.AccessProfileRevision
 	var doc, created string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT profile_id,workspace_id,revision,document,checksum,created_at,created_by FROM access_profile_revisions WHERE workspace_id=? AND profile_id=? AND revision=?`), workspaceID, string(id), revision).Scan(&r.ProfileID, &r.WorkspaceID, &r.Revision, &doc, &r.Checksum, &created, &r.CreatedBy)
+	err := s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT profile_id,workspace_id,revision,document,checksum,created_at,created_by FROM access_profile_revisions WHERE workspace_id=? AND profile_id=? AND revision=?`), workspaceID, string(id), revision).Scan(&r.ProfileID, &r.WorkspaceID, &r.Revision, &doc, &r.Checksum, &created, &r.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrAccessProfileNotFound
 	}
@@ -195,6 +195,9 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, cmd resource.UpdateAcce
 		}
 		if current != expected {
 			return nil, resource.ErrConflict
+		}
+		if err := s.staysDefault(ctx, tx, workspaceID, id, r.Spec); err != nil {
+			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO access_profile_revisions(profile_id,workspace_id,revision,document,checksum,created_at,created_by) VALUES(?,?,?,?,?,?,?)`), string(id), workspaceID, r.Revision, doc, sum, sqldialect.Time(now), actor); err != nil {
 			return nil, err
@@ -258,6 +261,27 @@ func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID domain
 	return out, rows.Err()
 }
 
+// isDefaultAccess reports whether new hosts of an environment get the entry.
+func (s *Store) isDefaultAccess(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID) (bool, error) {
+	var count int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM environments WHERE workspace_id=? AND access_profile_id=?`), workspaceID, string(id)).Scan(&count); err != nil {
+		return false, fmt.Errorf("look for environments of Access Profile %s: %w", id, err)
+	}
+	return count > 0, nil
+}
+
+// staysDefault refuses a spec that no default may have, while the entry is one.
+func (s *Store) staysDefault(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID, spec resource.AccessProfileSpec) error {
+	if spec.MayBeDefault() {
+		return nil
+	}
+	isDefault, err := s.isDefaultAccess(ctx, tx, workspaceID, id)
+	if err == nil && isDefault {
+		err = resource.ErrDefaultAccessNeedsKey
+	}
+	return err
+}
+
 func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, actor int, now time.Time) error {
 	_ = actor
 	return s.inTx(ctx, "Access Profile deletion", func(ctx context.Context, tx *sql.Tx) error {
@@ -279,6 +303,11 @@ func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.Work
 		}
 		if refs > 0 {
 			return resource.ErrConflict
+		}
+		if isDefault, err := s.isDefaultAccess(ctx, tx, workspaceID, id); err != nil {
+			return err
+		} else if isDefault {
+			return resource.ErrDefaultAccessInUse
 		}
 		res, err := tx.ExecContext(ctx, s.bind(`UPDATE access_profiles SET deleted_at=?,updated_at=? WHERE workspace_id=? AND id=? AND deleted_at IS NULL`), sqldialect.Time(now), sqldialect.Time(now), workspaceID, string(id))
 		if err != nil {

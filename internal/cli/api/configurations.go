@@ -8,13 +8,21 @@ import (
 	"time"
 )
 
+// ConfigurationText is a document with the files that contentFile: names in it.
+// File is the name of the document, for the answer.
+type ConfigurationText struct {
+	Document string      `json:"document"`
+	File     string      `json:"file,omitempty"`
+	Files    []NamedFile `json:"files,omitempty"`
+}
+
 // ConfigurationClient is the Configurations and Config Assignments surface of
 // the managed API (ADR-076). A server that predates them answers with 404.
 type ConfigurationClient interface {
 	ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error)
 	// GetConfiguration finds a Configuration by ID or name.
 	GetConfiguration(ctx context.Context, ref string) (*Configuration, error)
-	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+	CreateConfiguration(ctx context.Context, name string, document ConfigurationText, source *ConfigSource,
 		review *ConfigReview) (*Configuration, error)
 	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
 	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
@@ -22,11 +30,11 @@ type ConfigurationClient interface {
 	// GetConfigurationRevisionByDigest takes "sha256:" and the full digest.
 	GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error)
 	// ValidateConfiguration checks a document as create does and stores nothing.
-	ValidateConfiguration(ctx context.Context, document string) (*ConfigurationCheck, error)
+	ValidateConfiguration(ctx context.Context, document ConfigurationText) (*ConfigurationCheck, error)
 	// PublishConfigurationRevision adds the revision after latest, the highest
 	// the caller saw. With a source, a document that revision latest already
 	// holds publishes nothing and returns it.
-	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error)
+	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document ConfigurationText, source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error)
 
 	ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error)
 	// GetConfigAssignment finds an assignment by ID or name.
@@ -97,16 +105,27 @@ type Configuration struct {
 
 // ConfigurationRevision is one version; lists leave Document out.
 type ConfigurationRevision struct {
-	ConfigurationID string    `json:"configurationId" yaml:"configurationId"`
-	Number          uint64    `json:"number" yaml:"number"`
-	Document        any       `json:"document,omitempty" yaml:"document,omitempty"`
-	SHA256          string    `json:"sha256" yaml:"sha256"`
-	CreatedAt       time.Time `json:"createdAt" yaml:"createdAt"`
-	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
+	ConfigurationID string `json:"configurationId" yaml:"configurationId"`
+	Number          uint64 `json:"number" yaml:"number"`
+	Document        any    `json:"document,omitempty" yaml:"document,omitempty"`
+	// TextHidden says that the caller may not read the document; Items then
+	// says what it is about.
+	TextHidden bool             `json:"textHidden,omitempty" yaml:"textHidden,omitempty"`
+	Items      []ConfigItemName `json:"itemNames,omitempty" yaml:"itemNames,omitempty"`
+	SHA256     string           `json:"sha256" yaml:"sha256"`
+	CreatedAt  time.Time        `json:"createdAt" yaml:"createdAt"`
+	CreatedBy  int              `json:"createdBy" yaml:"createdBy"`
 	// Source is the commit the publisher says the document came from.
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
 	// Review is who the publisher says reviewed the document.
 	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
+}
+
+// ConfigItemName says what an item is about, without its text.
+type ConfigItemName struct {
+	ID     string `json:"id" yaml:"id"`
+	Type   string `json:"type" yaml:"type"`
+	Target string `json:"target,omitempty" yaml:"target,omitempty"`
 }
 
 // ConfigurationCheck describes a document that create would accept.
@@ -147,6 +166,9 @@ type ConfigAssignmentSpec struct {
 	LocalConvergence     bool `json:"localConvergence,omitempty" yaml:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty" yaml:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty" yaml:"localWindowSeconds,omitempty"`
+	// WaitForHosts accepts a rule that matches no host yet, for one request.
+	// The server never sends it back.
+	WaitForHosts bool `json:"waitForHosts,omitempty" yaml:"-"`
 }
 
 // AcceptedHost is a host an owner accepted for secret content.
@@ -167,6 +189,8 @@ type ConfigAssignment struct {
 	UpdatedByTokenID     int            `json:"updatedByTokenId,omitempty" yaml:"updatedByTokenId,omitempty"`
 	AcceptanceRequired   []string       `json:"acceptanceRequired,omitempty" yaml:"acceptanceRequired,omitempty"`
 	AcceptedHosts        []AcceptedHost `json:"acceptedHosts,omitempty" yaml:"acceptedHosts,omitempty"`
+	// WaitingForHosts says that the assignment waits for its first host.
+	WaitingForHosts bool `json:"waitingForHosts,omitempty" yaml:"waitingForHosts,omitempty"`
 	// Enforcement is set in enforce mode: whether the assignment acts or waits.
 	Enforcement *EnforcementStatus `json:"enforcement,omitempty" yaml:"enforcement,omitempty"`
 }
@@ -206,28 +230,25 @@ func (c *HTTPClient) GetConfiguration(ctx context.Context, ref string) (*Configu
 	return &configuration, nil
 }
 
-func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+func (c *HTTPClient) CreateConfiguration(ctx context.Context, name string, document ConfigurationText, source *ConfigSource,
 	review *ConfigReview) (*Configuration, error) {
 	body := struct {
-		Name     string        `json:"name"`
-		Document string        `json:"document"`
-		Source   *ConfigSource `json:"source,omitempty"`
-		Review   *ConfigReview `json:"review,omitempty"`
+		Name string `json:"name"`
+		ConfigurationText
+		Source *ConfigSource `json:"source,omitempty"`
+		Review *ConfigReview `json:"review,omitempty"`
 	}{name, document, source, review}
 	var configuration Configuration
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations"), body, &configuration); err != nil {
-		return nil, err
+		return nil, importMistakes(err)
 	}
 	return &configuration, nil
 }
 
-func (c *HTTPClient) ValidateConfiguration(ctx context.Context, document string) (*ConfigurationCheck, error) {
-	body := struct {
-		Document string `json:"document"`
-	}{document}
+func (c *HTTPClient) ValidateConfiguration(ctx context.Context, document ConfigurationText) (*ConfigurationCheck, error) {
 	var check ConfigurationCheck
-	if err := c.request(ctx, http.MethodPost, managedPath("configurations", "validate"), body, &check); err != nil {
-		return nil, err
+	if err := c.request(ctx, http.MethodPost, managedPath("configurations", "validate"), document, &check); err != nil {
+		return nil, importMistakes(err)
 	}
 	return &check, nil
 }
@@ -259,18 +280,18 @@ func (c *HTTPClient) GetConfigurationRevisionByDigest(ctx context.Context, ref, 
 	return &revision, nil
 }
 
-func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string,
+func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document ConfigurationText,
 	source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error) {
 	body := struct {
-		ExpectedRevision uint64        `json:"expectedRevision"`
-		Document         string        `json:"document"`
-		Source           *ConfigSource `json:"source,omitempty"`
-		Review           *ConfigReview `json:"review,omitempty"`
-		IfChanged        bool          `json:"ifChanged,omitempty"`
+		ExpectedRevision uint64 `json:"expectedRevision"`
+		ConfigurationText
+		Source    *ConfigSource `json:"source,omitempty"`
+		Review    *ConfigReview `json:"review,omitempty"`
+		IfChanged bool          `json:"ifChanged,omitempty"`
 	}{latest, document, source, review, source != nil}
 	var revision ConfigurationRevision
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations", id, "revisions"), body, &revision); err != nil {
-		return nil, err
+		return nil, importMistakes(err)
 	}
 	return &revision, nil
 }

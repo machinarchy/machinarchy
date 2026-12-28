@@ -2,7 +2,9 @@ package cli
 
 import (
 	"errors"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,6 +14,22 @@ import (
 )
 
 var unknownCommand = regexp.MustCompile(`^unknown command "([^"]*)" for "([^"]*)"`)
+
+// importWords are what people type who know another tool, for what `import`
+// does here.
+var importWords = map[string]bool{"apply": true, "install": true, "upgrade": true}
+
+func importInstead(root *cobra.Command, args []string, word string) error {
+	file := "FILE"
+	for _, arg := range args[slices.Index(args, word)+1:] {
+		if ext := strings.ToLower(filepath.Ext(arg)); !strings.HasPrefix(arg, "-") && (ext == ".yaml" || ext == ".yml" || ext == ".json") {
+			file = shellQuote(arg)
+		}
+	}
+
+	return &clierr.Error{Code: clierr.ExitUsage, Err: errors.New(`there is no command "` + word + `" here`),
+		Why: "One command brings a file in, the first time and every time. It shows what changes, and asks.", Hint: root.Name() + " import " + file}
+}
 
 // suggestCommand turns Cobra's "unknown command" failure into an error that
 // names the closest command and the whole corrected command line, at any
@@ -28,6 +46,9 @@ func suggestCommand(root *cobra.Command, args []string, err error) error {
 		return err
 	}
 	word, path := match[1], match[2]
+	if path == root.Name() && importWords[word] {
+		return importInstead(root, args, word)
+	}
 
 	parent := root
 	for _, name := range strings.Fields(path)[1:] {

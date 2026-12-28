@@ -1,5 +1,6 @@
 $ object
 $.description string
+$.fingerprint string
 $.hostKeyPolicy string
 $.hostNames array
 $.hostNames[] string
@@ -7,4 +8,5 @@ $.hosts number
 $.how string
 $.id string
 $.name string
+$.publicKey string
 $.user string

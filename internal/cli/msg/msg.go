@@ -234,6 +234,14 @@ func init() {
 		Primary: "Environment {env} created (protected).",
 		Why:     "The server now refuses host changes and runs in {env} unless the caller confirms \"{env}\", for every client. Only the workspace owner can unprotect it.",
 		Next:    "machinarchy envs use {env}"})
+	register(Message{ID: "env.access_set", Kind: KindSuccess,
+		Primary: "New hosts of {env} get the access entry {access}.",
+		Why:     "This is for hosts that an import brings without an entry of their own. Hosts that exist stay as they are.",
+		Next:    "machinarchy envs"})
+	register(Message{ID: "env.access_cleared", Kind: KindSuccess,
+		Primary: "New hosts of {env} get no access entry by themselves.",
+		Why:     "Hosts that exist keep theirs.",
+		Next:    "machinarchy envs"})
 	register(Message{ID: "env.used", Kind: KindSuccess,
 		Primary: "Active env: {env}.",
 		Why:     "Commands on {server} now work on {env}. To undo: machinarchy envs use any."})

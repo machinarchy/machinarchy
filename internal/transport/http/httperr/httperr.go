@@ -206,6 +206,8 @@ var common = []Mapping{
 	{secrets.ErrNameTaken, http.StatusConflict, CodeAlreadyExists, ""},
 	{resource.ErrHostNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "there is no such run" + deletedByAge},
+	{resource.ErrDefaultAccessInUse, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrDefaultAccessNeedsKey, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrAccessProfileNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostRelationshipNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
@@ -233,6 +235,9 @@ var common = []Mapping{
 	// The message says what does not hold.
 	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrImportNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	// The message says how many files are kept.
+	{resource.ErrImportFileGone, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowVersionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},

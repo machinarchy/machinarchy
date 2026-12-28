@@ -1,22 +1,18 @@
 package configs
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"net/url"
-	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
+	"github.com/machinarchy/machinarchy/internal/cli/beside"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
 	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
-	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
 // documentFlags say where `configs create` and `configs publish` read the
@@ -57,118 +53,90 @@ func (d *documentFlags) review(command *cobra.Command) (*api.ConfigReview, error
 	return &api.ConfigReview{URL: d.reviewURL, Approvers: d.reviewers}, nil
 }
 
-// read returns the document and, with --git, where it came from.
-func (d *documentFlags) read(command *cobra.Command) (string, *api.ConfigSource, error) {
+// read returns the document with the files that it names and, with --git, where
+// it came from. Files that cannot be sent are shown, and nothing is sent.
+func (d *documentFlags) read(command *cobra.Command, f *cli.Factory) (api.ConfigurationText, *api.ConfigSource, error) {
 	if !d.git {
 		if command.Flags().Changed("git-rev") || command.Flags().Changed("git-repository") {
-			return "", nil, clierr.Usagef("--git-rev and --git-repository need --git")
+			return api.ConfigurationText{}, nil, clierr.Usagef("--git-rev and --git-repository need --git")
 		}
-		document, err := shared.ReadDocument(command, d.file)
+		document, err := readConfiguration(command, f, d.file)
 
 		return document, nil, err
 	}
 	if d.file == "" || d.file == "-" {
-		return "", nil, clierr.Usagef("--git reads a file of the repository: give it with --file FILE")
+		return api.ConfigurationText{}, nil, clierr.Usagef("--git reads a file of the repository: give it with --file FILE")
 	}
 
-	return readCommitted(command.Context(), fsutil.ArgPath(d.file), d.rev, d.repository)
+	return d.readCommitted(command.Context(), f)
 }
 
-// readCommitted reads file as the commit rev names holds it, never from the
-// working tree. The directory of file must exist in the checkout.
-func readCommitted(ctx context.Context, file, rev, repository string) (string, *api.ConfigSource, error) {
-	dir := filepath.Dir(file)
-	git := func(args ...string) (string, error) { return runGit(ctx, dir, args...) }
+// readConfiguration reads a document and the files beside it that it names.
+func readConfiguration(command *cobra.Command, f *cli.Factory, file string) (api.ConfigurationText, error) {
+	text, err := shared.ReadDocument(command, file)
+	if err != nil {
+		return api.ConfigurationText{}, err
+	}
+	main := beside.File{Name: "standard input", Text: text}
+	if file == "-" {
+		return withFiles(f, main, nil)
+	}
+	path := fsutil.ArgPath(file)
+	main.Name = filepath.Base(path)
+	folder, err := beside.Open(filepath.Dir(path))
+	if err != nil {
+		return api.ConfigurationText{}, clierr.Usage(err)
+	}
+	defer func() { _ = folder.Close() }() // read-only: a close error cannot lose data
 
-	prefix, err := git("rev-parse", "--show-prefix")
-	if err != nil {
-		return "", nil, clierr.Usagef("--git: %s is not in a Git checkout: %v", sanitize.Line(dir), err)
-	}
-	path := strings.TrimSuffix(prefix, "\n") + filepath.Base(file)
-	commit, err := git("rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
-	if err != nil {
-		return "", nil, clierr.Usagef("--git: %q is not a commit of this repository", sanitize.Line(rev))
-	}
-	commit = strings.TrimSpace(commit)
-
-	// "<mode> <type> <object>\t<path>\x00", or nothing for a missing path.
-	entry, err := git("ls-tree", "-z", "--full-tree", commit, "--", path)
-	if err != nil {
-		return "", nil, clierr.Usagef("--git: read commit %.12s: %v", commit, err)
-	}
-	fields := strings.Fields(entry)
-	// A symbolic link would give its target's name instead of a document.
-	if len(fields) < 3 || fields[1] != "blob" || !strings.HasPrefix(fields[0], "100") {
-		return "", nil, clierr.Usagef("--git: commit %.12s holds no file %s", commit, sanitize.Line(path))
-	}
-	object := fields[2]
-	size, err := git("cat-file", "-s", object)
-	if err != nil {
-		return "", nil, clierr.Usagef("--git: read %s: %v", sanitize.Line(path), err)
-	}
-	if n, err := strconv.Atoi(strings.TrimSpace(size)); err != nil || n > shared.MaxConfigurationDocument {
-		return "", nil, clierr.Usagef("the document is larger than %d bytes", shared.MaxConfigurationDocument)
-	}
-	document, err := git("cat-file", "blob", object)
-	if err != nil {
-		return "", nil, clierr.Usagef("--git: read %s: %v", sanitize.Line(path), err)
-	}
-
-	if repository == "" {
-		origin, err := git("remote", "get-url", "origin")
-		if err != nil {
-			return "", nil, clierr.Usagef("--git: this checkout has no origin remote; name the repository with --git-repository")
-		}
-		repository = strings.TrimSpace(origin)
-	}
-
-	return document, &api.ConfigSource{Repository: withoutCredentials(repository), Commit: commit, Path: path}, nil
+	return withFiles(f, main, folder)
 }
 
-// runGit runs git in dir. Replacement refs are ignored, so that what is read is
-// what the commit ID names.
-func runGit(ctx context.Context, dir string, args ...string) (string, error) {
-	// #nosec G204 -- git with arguments, no shell; revisions follow --end-of-options and paths follow --.
-	command := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "--no-replace-objects", "--literal-pathspecs"}, args...)...)
-	var out, stderr bytes.Buffer
-	command.Stdout, command.Stderr = &out, &stderr
-	if err := command.Run(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return "", errors.New("the git program is not installed")
-		}
-		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return "", errors.New(sanitize.Line(message))
+func withFiles(f *cli.Factory, main beside.File, folder beside.Folder) (api.ConfigurationText, error) {
+	files, problems := beside.Configuration(main, folder)
+	if len(problems) > 0 {
+		mistakes := make([]api.ImportMistake, len(problems))
+		for i, one := range problems {
+			mistakes[i] = api.ImportMistake(one)
 		}
 
-		return "", err
+		return api.ConfigurationText{}, shared.FileMistakes(f, mistakes)
+	}
+	document := api.ConfigurationText{Document: main.Text}
+	for _, one := range files {
+		// An older server refuses a field that it does not know, so both are
+		// sent only when they are needed.
+		document.File = main.Name
+		document.Files = append(document.Files, api.NamedFile(one))
 	}
 
-	return out.String(), nil
+	return document, nil
 }
 
-// withoutCredentials removes user information, a query and a fragment from a
-// repository address, any of which may hold a token. The server refuses an
-// address that still has them.
-func withoutCredentials(repository string) string {
-	if strings.Contains(repository, "://") {
-		parsed, err := url.Parse(repository)
-		if err != nil {
-			return "" // unreadable: send nothing, and let the server refuse it
-		}
-		parsed.User, parsed.RawQuery, parsed.ForceQuery, parsed.Fragment, parsed.RawFragment = nil, "", false, "", ""
+// readCommitted reads the document and the files that it names as the commit
+// holds them. The directory of the file must exist in the checkout.
+func (d *documentFlags) readCommitted(ctx context.Context, f *cli.Factory) (none api.ConfigurationText, _ *api.ConfigSource, _ error) {
+	file := fsutil.ArgPath(d.file)
+	commit, err := beside.OpenCommit(ctx, filepath.Dir(file), d.rev)
+	if err != nil {
+		return none, nil, clierr.Usagef("--git: %v", err)
+	}
+	main := beside.File{Name: filepath.Base(file)}
+	var large *beside.SizeError
+	switch main.Text, err = commit.Read(main.Name, shared.MaxConfigurationDocument); {
+	case errors.As(err, &large):
+		return none, nil, clierr.Usagef("the document is larger than %d bytes", shared.MaxConfigurationDocument)
+	case err != nil:
+		return none, nil, clierr.Usagef("--git: %v", err)
+	}
+	document, err := withFiles(f, main, commit)
+	if err != nil {
+		return none, nil, err
+	}
+	source, err := commit.Source(d.repository, main.Name)
+	if err != nil {
+		return none, nil, clierr.Usagef("--git: %v", err)
+	}
 
-		return parsed.String()
-	}
-	// The short SSH form "user@host:path".
-	host, rest, found := strings.Cut(repository, "/")
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if found {
-		host += "/" + rest
-	}
-	address, _, _ := strings.Cut(host, "?")
-	address, _, _ = strings.Cut(address, "#")
-
-	return address
+	return document, &api.ConfigSource{Repository: source.Repository, Commit: source.Commit, Path: source.Path}, nil
 }

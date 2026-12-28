@@ -28,6 +28,9 @@ func TestExplainCommands(t *testing.T) {
 			jsonReply(http.StatusOK, explanation)(w, r)
 		case "GET /api/v1/managed/hosts/h2/explain":
 			jsonReply(http.StatusOK, `{"hostId":"h2","auditIncluded":false,"entries":[]}`)(w, r)
+		case "GET /api/v1/managed/config-assignments/web-motd/items/hidden/explain":
+			jsonReply(http.StatusOK, strings.Replace(explanation, `"desired":[{"id":"motd","type":"file","path":"/etc/motd"}]`,
+				`"desired":[],"textHidden":true,"itemNames":[{"id":"motd","type":"file","target":"/etc/motd"}]`, 1))(w, r)
 		case "GET /api/v1/managed/config-assignments/web-motd/items/none/explain":
 			jsonReply(http.StatusNotFound, `{"code":"not_found","message":"no such item"}`)(w, r)
 		default:
@@ -55,6 +58,10 @@ func TestExplainCommands(t *testing.T) {
 	}
 	if got := run("explain", "host", "web-01", "-o", "json"); got.code != 0 || !strings.Contains(got.stdout, `"lastApply"`) {
 		t.Errorf("json = %+v", got)
+	}
+	if got := run("explain", "item", "web-motd", "hidden"); got.code != 0 || !strings.Contains(got.stdout, "motd  file  /etc/motd") ||
+		!strings.Contains(got.stdout, "owners and operators only") {
+		t.Errorf("without the text = %+v", got)
 	}
 	if got := run("explain", "item", "web-motd", "none"); got.code != 6 || !strings.Contains(got.stderr, "no item") {
 		t.Errorf("unknown item = %+v", got)

@@ -20,7 +20,7 @@ func accessEntriesServer(t *testing.T, failProfile bool) *apiServer {
 		"GET /api/v1/managed/access-profiles":        `{"items":[{"id":"prof-1","name":"agents","currentRevision":1},{"id":"prof-2","name":"deploy","currentRevision":2}]}`,
 		"GET /api/v1/managed/access-profiles/prof-1": `{"id":"prof-1","name":"agents","currentRevision":1,"spec":{"connectorKind":"agent"}}`,
 		"GET /api/v1/managed/access-profiles/prof-2": `{"id":"prof-2","name":"deploy","description":"CI","currentRevision":2,` +
-			`"spec":{"connectorKind":"ssh","username":"deploy","authenticationMethod":"private-key","hostKeyPolicy":"approve","credential":{"id":"sec-1","version":1}}}`,
+			`"spec":{"connectorKind":"ssh","username":"deploy","authenticationMethod":"private-key","hostKeyPolicy":"approve","credential":{"id":"sec-1","version":1}},"publicKey":"ssh-ed25519 AAAAC3 deploy","fingerprint":"SHA256:abc"}`,
 		"GET /api/v1/managed/hosts": `{"items":[{"metadata":{"id":"h1","name":"web-01","revision":1},"spec":{"accessProfileId":"prof-2"},"status":{}},` +
 			`{"metadata":{"id":"h2","name":"web-02","revision":1},"spec":{"accessProfileId":"prof-2"},"status":{}}]}`,
 		"POST /api/v1/secrets":                          `{"id":"sec-9","name":"x","currentVersion":1}`,
@@ -102,7 +102,7 @@ func TestAccessListAndShow(t *testing.T) {
 	}
 
 	show := execute(t, nil, "", "--config", config, "access", "show", "deploy")
-	for _, want := range []string{"ssh with a key", "deploy", "ask me to approve each host key", "web-01, web-02", "never shown"} {
+	for _, want := range []string{"ssh with a key", "deploy", "ask me to approve each host key", "web-01, web-02", "never shown", "ssh-ed25519 AAAAC3 deploy", "SHA256:abc", "signed in as deploy"} {
 		if !strings.Contains(show.stdout, want) {
 			t.Fatalf("show lacks %q: %+v", want, show)
 		}
@@ -113,8 +113,12 @@ func TestAccessListAndShow(t *testing.T) {
 	if missing := execute(t, nil, "", "--config", config, "access", "show", "nope"); missing.code != clierr.ExitNotFound {
 		t.Fatalf("show unknown = %+v", missing)
 	}
+	// An entry whose key the server did not make has nothing to show.
+	if agents := execute(t, nil, "", "--config", config, "access", "show", "agents"); agents.code != 0 || strings.Contains(agents.stdout, "Public key") {
+		t.Fatalf("show agents = %+v", agents)
+	}
 	if doc := execute(t, nil, "", "--config", config, "access", "show", "deploy", "-o", "json"); doc.code != 0 ||
-		!strings.Contains(doc.stdout, `"hostNames"`) || strings.Contains(doc.stdout, "sec-1") {
+		!strings.Contains(doc.stdout, `"hostNames"`) || !strings.Contains(doc.stdout, `"publicKey": "ssh-ed25519 AAAAC3 deploy"`) || strings.Contains(doc.stdout, "sec-1") {
 		t.Fatalf("show -o json = %+v", doc)
 	}
 }

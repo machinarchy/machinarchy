@@ -209,6 +209,10 @@ func showExplanation(out io.Writer, people *shared.People, explanation *api.Expl
 			}
 		}
 
+		if entry.TextHidden {
+			shared.WriteLine(out, "")
+			shared.WriteHiddenItems(out, entry.Items)
+		}
 		if len(entry.Desired) > 0 {
 			shared.WriteLine(out, "")
 			shared.WriteLine(out, "Desired:")

@@ -26,12 +26,7 @@ func (s *Store) tokenScope(ctx context.Context, tokenID int, workspaceID domain.
 	if err != nil {
 		return nil, err
 	}
-	scope := make(map[int]domain.Role, len(grants)) // non-nil even when empty
-	for _, grant := range grants {
-		role := domain.EffectiveRole(grant.Role, domain.RoleInEnvironment(memberRole, creatorRoles, grant.EnvironmentID))
-		scope[grant.EnvironmentID] = domain.EffectiveRole(role, tokenRole)
-	}
-	return scope, nil
+	return domain.TokenScope(grants, tokenRole, memberRole, creatorRoles), nil
 }
 
 // tokenEnvironments reads one token's allow-list.

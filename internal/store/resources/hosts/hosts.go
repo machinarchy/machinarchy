@@ -77,7 +77,7 @@ func (s *Store) GetHost(ctx context.Context, workspaceID domain.WorkspaceID, id 
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, fmt.Errorf("%w: workspace and canonical Host ID are required", resource.ErrInvalidResource)
 	}
-	return s.getHost(ctx, s.db, workspaceID, id)
+	return s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 }
 
 const hostColumns = `id, workspace_id, environment_id, name, labels, desired_presence, access_profile_id, access_target,
@@ -180,7 +180,7 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 	}
 	query += ` ORDER BY id LIMIT ?`
 	args = append(args, resource.PageLimit(filter.Limit))
-	rows, err := s.db.QueryContext(ctx, s.bind(query), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list managed Hosts: %w", err)
 	}
@@ -201,7 +201,7 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 
 func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecCommand) error {
 	workspaceID, id, expectedRevision, expectedGeneration, spec, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Spec, cmd.Now
-	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	host, err := s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -212,7 +212,7 @@ func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecC
 		return err
 	}
 	if host.Spec.AccessProfileID != "" {
-		if err := s.validateHostAccessProfile(ctx, s.db, workspaceID, host.Spec.AccessProfileID, false); err != nil {
+		if err := s.validateHostAccessProfile(ctx, s.core.Reader(ctx), workspaceID, host.Spec.AccessProfileID, false); err != nil {
 			return err
 		}
 	}
@@ -232,7 +232,7 @@ func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecC
 // the keys ("owner" or "tofu") in the audit event.
 func (s *Store) TrustHostKeys(ctx context.Context, cmd resource.TrustHostKeysCommand) error {
 	workspaceID, id, expectedRevision, fingerprints, replace, source, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Fingerprints, cmd.Replace, cmd.Source, cmd.Now
-	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	host, err := s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -253,7 +253,7 @@ func (s *Store) TrustHostKeys(ctx context.Context, cmd resource.TrustHostKeysCom
 
 func (s *Store) UpdateHostMetadata(ctx context.Context, cmd resource.UpdateHostMetadataCommand) error {
 	workspaceID, id, expectedRevision, name, environmentID, labels, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Name, cmd.EnvironmentID, cmd.Labels, cmd.Now
-	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	host, err := s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (s *Store) UpdateHostMetadata(ctx context.Context, cmd resource.UpdateHostM
 
 func (s *Store) ObserveHost(ctx context.Context, cmd resource.ObserveHostCommand) error {
 	workspaceID, id, expectedGeneration, phase, conditions, keys, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Phase, cmd.Conditions, cmd.Keys, cmd.Now
-	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	host, err := s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -301,7 +301,7 @@ func (s *Store) ObserveHost(ctx context.Context, cmd resource.ObserveHostCommand
 // (ADR-074 §4). Like a reconcile's status, it is not audited.
 func (s *Store) MarkHostProbe(ctx context.Context, cmd resource.MarkHostProbeCommand) error {
 	workspaceID, id, expectedGeneration, reason, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Reason, cmd.Now
-	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	host, err := s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 	if err != nil {
 		return err
 	}
@@ -463,7 +463,7 @@ func (s *Store) requireIdleHost(ctx context.Context, tx *sql.Tx, workspaceID dom
 		return fmt.Errorf("check active Operations before Host deletion: %w", err)
 	}
 	if activeOperations > 0 {
-		return resource.ErrConflict
+		return resource.ErrHostHasRuns
 	}
 	return nil
 }

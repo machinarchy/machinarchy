@@ -1235,6 +1235,18 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -1324,6 +1336,12 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -2145,7 +2163,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. With waitForHosts it may match none yet: it must then name its environment, as in environment=staging, and the caller needs the same rights there. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5055,7 +5073,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).",
+                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094). The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5142,7 +5160,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session.",
+                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session. The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5441,7 +5459,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.",
+                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none. The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5547,6 +5565,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Needs inventory:read. The document is for callers with runs:execute in at least one environment; for others textHidden is true and itemNames gives the name, type and target of each item (ADR-132 §4).",
                 "produces": [
                     "application/json"
                 ],
@@ -5603,6 +5622,81 @@
                     },
                     "409": {
                         "description": "The stored document does not match its digest",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Writes the file of an import from what the server has now, and without a name everything (ADR-128). Bringing it in again changes nothing. With folder, the texts of files stand in files of their own. leftOut names what a file cannot say, with the reason; notes speak of what is never in it, such as secrets and SSH keys. The file holds the programs of templates and the texts of configurations, so it needs runs:execute.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Export an import file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name; without it everything",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Put the texts of files into files of their own",
+                        "name": "folder",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportExport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -6990,7 +7084,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.",
+                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; the text of the desired items needs it in at least one environment, else textHidden is true and itemNames says what they are about (ADR-132 §4). Audit events need an owner login session.",
                 "produces": [
                     "application/json"
                 ],
@@ -7363,6 +7457,595 @@
                         "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Names with the last number, who saved it and when. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List imports",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_Import"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. With validateOnly it answers with the list of what is new and changed, and saves nothing. A save sends the hash of that list as expectHash and is all or nothing: when anything changed since, it is a 409 with the new list. It gets the next number of the import. What is not in the file any more is listed as \"left\" and stays; no server is reached. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, things of another import, and rights that are missing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Import a file",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or a save that changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Saved as the next number",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importConflict"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The last number and everything that belongs to the import now. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first: who saved it, when, and how many things were new and changed. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the numbers of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_ImportNumber"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers/{number}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "With the file, the files beside it and the list, as long as they are kept: the last 10 numbers. The file holds the programs of templates, so it needs runs:execute; without it, textHidden is true. Who may run commands in some environments only sees it when everything in it stands in them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get one number of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportNumberDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes what the import brought, and the import with its numbers and files. What was there before the import stays, and so does what something else uses: a line with \"stays\" says why. With validateOnly it answers with that list and deletes nothing. A removal sends the hash of the list as expectHash and is all or nothing: when anything changed since, or a run on one of the hosts has not ended, it is a 409. It needs the right to delete each thing. No server is reached: files and programs stay on it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Take an import back",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRemoveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or what was removed",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportRemoval"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRemovalConflict"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Brings the file of that number in again, as a new number, with the same list and the same rules as an import: first validateOnly, then the hash of the list as expectHash. What was added since then stays, and is listed as \"left\". The server keeps the last 10 files; an older number is a 409. Needs the right to read that file (runs:execute) and to change each thing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Go back to an earlier number of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRollbackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or a save that changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Saved as the next number",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importConflict"
                         }
                     },
                     "413": {
@@ -13302,7 +13985,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
+                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments or to imports (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14090,6 +14773,13 @@
                 "name": {
                     "type": "string"
                 },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
                 "revokedAt": {
                     "type": "string"
                 },
@@ -14228,6 +14918,10 @@
         "domain.Environment": {
             "type": "object",
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is the access entry that a new host gets when an import\nnames none for it (ADR-128 §7). Only an owner sets it.",
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -14302,6 +14996,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "revokedAt": {
                     "type": "string"
@@ -14519,6 +15220,10 @@
                 "name"
             ],
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is optional: the access entry that a new host gets when an\nimport names none for it. Absent keeps the current one, \"\" takes it away.\nOnly an owner in a login session may send it, and never for an entry with a\npassword.",
+                    "type": "string"
+                },
                 "description": {
                     "type": "string",
                     "example": "Primary cluster management environment"
@@ -14540,6 +15245,35 @@
                     "type": "string"
                 },
                 "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "importfile.File": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "importfile.Mistake": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "thing": {
+                    "description": "Thing says what it is about, such as \"hosts, web-01\".",
                     "type": "string"
                 }
             }
@@ -14589,6 +15323,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14637,6 +15375,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14814,6 +15556,16 @@
             "properties": {
                 "document": {
                     "type": "string"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 }
             }
         },
@@ -14822,6 +15574,16 @@
             "properties": {
                 "document": {
                     "type": "string"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 },
                 "name": {
                     "type": "string"
@@ -14853,6 +15615,16 @@
                 "expectedRevision": {
                     "description": "ExpectedRevision is the latest revision the caller saw.",
                     "type": "integer"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 },
                 "ifChanged": {
                     "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision. A request with a review\npublishes when that revision has none.",
@@ -14981,6 +15753,133 @@
                 },
                 "spec": {
                     "$ref": "#/definitions/resource.HostSpec"
+                }
+            }
+        },
+        "managedresource.importConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "list": {
+                    "$ref": "#/definitions/service.ImportResult"
+                }
+            }
+        },
+        "managedresource.importRefusal": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "mistakes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.Mistake"
+                    }
+                }
+            }
+        },
+        "managedresource.importRemovalConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "list": {
+                    "$ref": "#/definitions/service.ImportRemoval"
+                }
+            }
+        },
+        "managedresource.importRemoveRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A removal needs it.",
+                    "type": "string"
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and removes nothing.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "managedresource.importRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A save needs it.",
+                    "type": "string"
+                },
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are those that file: and contentFile: name, each with the name\nthat stands there.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "source": {
+                    "description": "Source is the Git commit that the files came from (ADR-090). The server\nkeeps it as the caller says and never contacts Git.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and saves nothing.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "managedresource.importRollbackRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A save needs it.",
+                    "type": "string"
+                },
+                "to": {
+                    "description": "To is the number whose file is brought in.",
+                    "type": "integer"
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and saves nothing.",
+                    "type": "boolean"
                 }
             }
         },
@@ -15908,6 +16807,10 @@
                     "description": "UpdatedByTokenID is the API token of that write, 0 for a session, so\nthat a later Operation cannot act with more than the editor held.",
                     "type": "integer"
                 },
+                "waitingForHosts": {
+                    "description": "WaitingForHosts says that the rule names its environment, matches no Host\nnow and was never checked: it waits for its first server. Computed when\none assignment is read, never stored.",
+                    "type": "boolean"
+                },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
                 }
@@ -15949,6 +16852,21 @@
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
+                }
+            }
+        },
+        "resource.ConfigItemName": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "target": {
+                    "description": "Target is what the item manages: the path of a file, the name of a\npackage, service, user or group.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
@@ -16481,6 +17399,12 @@
                     "description": "Document is the canonical form; SHA256 is its digest in hexadecimal\n(ADR-077 §4). It holds secret references, never values.",
                     "type": "object"
                 },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
+                },
                 "number": {
                     "type": "integer"
                 },
@@ -16502,6 +17426,10 @@
                             "$ref": "#/definitions/resource.ConfigSource"
                         }
                     ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that there is a document which the caller may not read\n(ADR-132 §4); Items then says what it is about.",
+                    "type": "boolean"
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
@@ -17159,6 +18087,53 @@
                 }
             }
         },
+        "resource.Import": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ImportNumber": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                }
+            }
+        },
         "resource.LaunchHandle": {
             "type": "object",
             "properties": {
@@ -17694,6 +18669,34 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.HostRelationship"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_Import": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Import"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_ImportNumber": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ImportNumber"
                     }
                 },
                 "nextCursor": {
@@ -19494,6 +20497,14 @@
                 "errorClass": {
                     "type": "string"
                 },
+                "explanation": {
+                    "description": "Explanation says what ErrorClass means and what to do. It is not covered\nby Hash.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
                 "hostId": {
                     "type": "string"
                 },
@@ -20128,7 +21139,7 @@
                     "$ref": "#/definitions/service.ExplainAssignment"
                 },
                 "desired": {
-                    "description": "Desired are the items of Revision, secret references and never values.",
+                    "description": "Desired are the items of Revision, secret references and never values.\nIt is empty for a caller who may not read the text (ADR-132 §4):\nTextHidden is then set, and Items says what they are about.",
                     "type": "array",
                     "items": {
                         "type": "object"
@@ -20139,6 +21150,12 @@
                 },
                 "hostName": {
                     "type": "string"
+                },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
                 },
                 "lastApply": {
                     "$ref": "#/definitions/service.ExplainApply"
@@ -20168,6 +21185,9 @@
                             "$ref": "#/definitions/service.ExplainRevision"
                         }
                     ]
+                },
+                "textHidden": {
+                    "type": "boolean"
                 }
             }
         },
@@ -20412,6 +21432,373 @@
                 },
                 "service": {
                     "type": "string"
+                }
+            }
+        },
+        "service.ImportDetail": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "things": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportMember"
+                    }
+                }
+            }
+        },
+        "service.ImportEffect": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "schedule",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportExport": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are the normal files that the file names, when a folder was asked for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "leftOut": {
+                    "description": "LeftOut names the things that the file cannot say, with the reason.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLeftOut"
+                    }
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportLeftOut": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportLine": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "new",
+                        "changed",
+                        "same",
+                        "taken",
+                        "left"
+                    ]
+                },
+                "changes": {
+                    "description": "Changes are the changed lines of a configuration or a template: \"-\" stood\nthere before, \"+\" comes in its place.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changesCut": {
+                    "description": "ChangesCut says that there are more changed lines than are sent.",
+                    "type": "boolean"
+                },
+                "env": {
+                    "description": "Env is the environment of a host or an assignment.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "what": {
+                    "description": "What says in a few words what is new or changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportMember": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "existed": {
+                    "description": "Existed says that it was there before the import.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportNumberDetail": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "fileGone": {
+                    "description": "FileGone says that the file is no longer kept.",
+                    "type": "boolean"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that the caller may not read the file.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportRemoval": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that things go from:\nthe removal needs all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hash": {
+                    "description": "Hash stands for the list and for the state that it was made from.",
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportRemovalLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "validateOnly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportRemovalLine": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "goes",
+                        "stays"
+                    ]
+                },
+                "env": {
+                    "description": "Env is the environment of a host or an assignment.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "why": {
+                    "description": "Why says why a thing stays.",
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportResult": {
+            "type": "object",
+            "properties": {
+                "afterwards": {
+                    "description": "Afterwards acts by itself, LeftToDo does not.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportEffect"
+                    }
+                },
+                "changes": {
+                    "description": "Changes says that there is something to save: a line that is not \"same\".",
+                    "type": "boolean"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that the import\ntouches: saving it needs all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hash": {
+                    "description": "Hash stands for the list and for the state that it was made from.",
+                    "type": "string"
+                },
+                "leftToDo": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportTodo"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "number": {
+                    "description": "Number is the one that a save gets, or the latest one when there is\nnothing to save.",
+                    "type": "integer"
+                },
+                "validateOnly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportTodo": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Kind is \"access\" (hosts without an access entry), \"trust\" (SSH keys to\napprove), \"prepare\" (hosts that are not prepared for configurations) or\n\"plan\" (assignments whose plan to look at).",
+                    "type": "string",
+                    "enum": [
+                        "access",
+                        "trust",
+                        "prepare",
+                        "plan"
+                    ]
+                },
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -20756,6 +22143,13 @@
                 "name": {
                     "type": "string",
                     "example": "ci-deploy"
+                },
+                "only": {
+                    "description": "Only limits the token to one kind of work: \"import\" makes the list of an\nimport, saves it and reads imports, with the rights of an operator, and can\ncall no other route. It needs the role operator. Cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "role": {
                     "type": "string",

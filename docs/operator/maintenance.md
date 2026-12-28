@@ -13,6 +13,10 @@ trust) wraps that data key under a named root key. Covered:
 | Secrets (SSH keys, passwords) | Secret Store |
 | The agent-gateway signing key | Secret Store (system secret) |
 | Operation specs, per-host output, live progress of detached runs | `operations`, `operation_targets` |
+| Schedules, workflows and run templates | `schedules`, `workflow_versions`, `run_template_revisions` |
+| Import files, the last 10 of each import | `import_numbers` |
+| The text of every configuration version | `configuration_revisions` |
+| Signed catalogs for local convergence, and those that wait for their agent | `config_catalogs`, `agent_result_acks` |
 
 Every value records its key ID (`local:<id>`) and is bound to its row
 (AAD), so a value copied to another row does not decrypt. Operation data
@@ -44,7 +48,7 @@ all replicas together, and rewrap only once all of them are upgraded.
 3. Rewrap until done (owner session):
    `machinarchy secret rewrap --old-key-id bootstrap-v1` and repeat while the
    result has `"done": false`. It covers secrets and Operation data
-   (`operationData.remaining`).
+   (`operationData.remaining`), configurations and catalogs among it.
 4. Remove the old entry from the keyring and restart.
 5. Keep the old secret until your **database backup retention** has passed:
    older backups hold data keys wrapped by it.
@@ -119,6 +123,8 @@ WantedBy=timers.target
 ```
 
 Enable it with `systemctl enable --now machinarchy-backup.timer`, and read the result with `systemctl status machinarchy-backup.service`. Without systemd, the same script runs from cron (`30 2 * * * machinarchy /usr/local/bin/machinarchy-backup`, as a line in `/etc/cron.d/machinarchy-backup`). Neither one tells you when a backup fails: alert on the age of the newest file (see "Recovery objectives").
+
+**Backups from before configurations were encrypted** (made by a release up to 0.61.0) hold the text of every configuration readable, and stay so. Keep them as you would the texts themselves, and delete them when their retention ends. On PostgreSQL, WAL archives and replicas of that time hold them too, and the old rows stay in the table files until the next vacuum has run and their space was used again (`VACUUM FULL configuration_revisions, config_catalogs, agent_result_acks` removes them at once; it locks these tables).
 
 **Test a restore once a month.** A backup you have never restored is a guess. Each month, restore the newest copy on a spare machine or into a scratch directory, start a throwaway controller on it with the same key set, and run the "After any restore" list below. Record the date, the backup age, the time it took and the audit head. This is the same drill as the "Restore exercise" below, on your real data; the service objectives table alerts on a drill older than 90 days.
 

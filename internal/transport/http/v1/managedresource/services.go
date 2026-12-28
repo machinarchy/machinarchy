@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/importfile"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/service"
 )
@@ -39,6 +40,17 @@ type accessProfileService interface {
 	ListAccessProfiles(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.AccessProfile], error)
 	RotateAccessProfileCredential(ctx context.Context, principal domain.Principal, id resource.ID, expected, secretVersion uint64) (*resource.AccessProfileRevision, error)
 	UpdateAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.AccessProfileSpec) (*resource.AccessProfileRevision, error)
+}
+
+type importService interface {
+	Import(ctx context.Context, principal domain.Principal, request service.ImportRequest) (*service.ImportResult, error)
+	GetImport(ctx context.Context, principal domain.Principal, ref string) (*service.ImportDetail, error)
+	GetImportNumber(ctx context.Context, principal domain.Principal, ref string, number uint64) (*service.ImportNumberDetail, error)
+	Rollback(ctx context.Context, principal domain.Principal, ref string, number uint64, request service.ImportRequest) (*service.ImportResult, error)
+	Remove(ctx context.Context, principal domain.Principal, ref string, request service.ImportRemovalRequest) (*service.ImportRemoval, error)
+	Export(ctx context.Context, principal domain.Principal, name string, folder bool) (*service.ImportExport, error)
+	ListImportNumbers(ctx context.Context, principal domain.Principal, ref string, before uint64, limit int) (*resource.Page[resource.ImportNumber], error)
+	ListImports(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Import], error)
 }
 
 type hostGroupService interface {
@@ -79,6 +91,7 @@ type scheduleService interface {
 }
 
 type configurationService interface {
+	DocumentWithFiles(principal domain.Principal, document importfile.File, files []importfile.File) ([]byte, error)
 	CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
 		source *resource.ConfigSource, review *resource.ConfigReview) (*resource.Configuration, error)
 	DeleteConfiguration(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error
@@ -222,6 +235,7 @@ type Handler struct {
 	workflows      workflowService
 	runTemplates   runTemplateService
 	runs           workflowRunService
+	imports        importService
 	streamState
 	policyTests userLimit
 }
@@ -245,5 +259,6 @@ func NewHandler(application *service.ManagedResourceService) *Handler {
 		workflows:      application.WorkflowService,
 		runTemplates:   application.RunTemplateService,
 		runs:           application.WorkflowRunService,
+		imports:        application.ImportService,
 	}
 }

@@ -2,6 +2,7 @@
 package environments
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,16 +12,45 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
 // Handler handles HTTP requests for environment management operations.
 type Handler struct {
-	repo domain.EnvironmentStore
+	repo   domain.EnvironmentStore
+	access DefaultAccess
+}
+
+// DefaultAccess checks who may choose the access entry that new hosts of an
+// environment get, and which one (ADR-128 §7).
+type DefaultAccess interface {
+	CheckDefaultAccess(ctx context.Context, principal domain.Principal, id string) error
+}
+
+// WithDefaultAccess lets owners choose that entry; without it nobody can.
+func (h *Handler) WithDefaultAccess(access DefaultAccess) *Handler {
+	h.access = access
+	return h
+}
+
+// checkAccess is nil when the request says nothing about the entry.
+func (h *Handler) checkAccess(c echo.Context, principal domain.Principal, id *string) error {
+	switch {
+	case id == nil:
+		return nil
+	case h.access == nil:
+		return domain.ErrPermissionDenied
+	}
+	return h.access.CheckDefaultAccess(c.Request().Context(), principal, *id)
 }
 
 var errorMappings = []httperr.Mapping{
 	httperr.Map(domain.ErrEnvironmentNotFound, http.StatusNotFound, "environment not found"),
+	httperr.Map(domain.ErrDefaultAccessGone, http.StatusNotFound, domain.ErrDefaultAccessGone.Error()),
+	httperr.Map(resource.ErrAccessProfileNotFound, http.StatusNotFound, domain.ErrDefaultAccessGone.Error()),
+	{Target: service.ErrAccessProfileOwnerRequired, Status: http.StatusForbidden, Code: httperr.CodePermissionDenied, Message: "only the workspace owner, signed in, can choose the access entry of an environment"},
 	{Target: domain.ErrEnvironmentUnprotectOwnerOnly, Status: http.StatusForbidden, Code: httperr.CodePermissionDenied, Message: domain.ErrEnvironmentUnprotectOwnerOnly.Error()},
 	{Target: domain.ErrEnvironmentAlreadyExists, Status: http.StatusConflict, Code: httperr.CodeAlreadyExists, Message: "an environment with this name already exists"},
 }
@@ -42,6 +72,11 @@ type EnvSavePayload struct {
 	// Protected is optional: absent keeps the current value (false on create).
 	// Only the workspace owner may set it to false on a protected environment.
 	Protected *bool `json:"protected,omitempty"`
+	// AccessProfileID is optional: the access entry that a new host gets when an
+	// import names none for it. Absent keeps the current one, "" takes it away.
+	// Only an owner in a login session may send it, and never for an entry with a
+	// password.
+	AccessProfileID *string `json:"accessProfileId,omitempty"`
 }
 
 // Create godoc
@@ -54,6 +89,8 @@ type EnvSavePayload struct {
 // @Success 201 {object} domain.Environment
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
 // @Failure 413 {object} httperr.Body
 // @Failure 415 {object} httperr.Body
@@ -71,7 +108,14 @@ func (h *Handler) Create(c echo.Context) error {
 		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
+	if err := h.checkAccess(c, principal, body.AccessProfileID); err != nil {
+		return respondError(c, err)
+	}
+
 	env := &domain.Environment{WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: body.Protected != nil && *body.Protected}
+	if body.AccessProfileID != nil {
+		env.AccessProfileID = *body.AccessProfileID
+	}
 	if err := h.repo.CreateEnvironment(c.Request().Context(), env); err != nil {
 		return respondError(c, err)
 	}
@@ -121,6 +165,7 @@ func (h *Handler) List(c echo.Context) error {
 // @Success 200 {object} domain.Environment
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
 // @Failure 409 {object} httperr.Body
 // @Failure 413 {object} httperr.Body
@@ -144,11 +189,15 @@ func (h *Handler) Update(c echo.Context) error {
 		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
+	if err := h.checkAccess(c, principal, body.AccessProfileID); err != nil {
+		return respondError(c, err)
+	}
+
 	// The store compares with the protection it holds at the moment of the
 	// write: one made meanwhile must not be undone.
 	env, err := h.repo.UpdateEnvironment(c.Request().Context(), domain.EnvironmentChange{
 		ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description),
-		Protected: body.Protected, MayUnprotect: principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)})
+		Protected: body.Protected, AccessProfileID: body.AccessProfileID, MayUnprotect: principal.Role.Allows(domain.PermissionEnvironmentsUnprotect)})
 	if err != nil {
 		return respondError(c, err)
 	}

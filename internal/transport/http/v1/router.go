@@ -117,7 +117,11 @@ func RegisterRoutes(
 	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, !repos.PlainHTTPOrigins))
 	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)
-	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))
+	environment := environments.NewHandler(repos.Environments)
+	if repos.ManagedResources != nil {
+		environment.WithDefaultAccess(repos.ManagedResources)
+	}
+	environments.RegisterRoutes(v1, environment)
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
 	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))

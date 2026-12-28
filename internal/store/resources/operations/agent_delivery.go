@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/resources/core"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
@@ -20,6 +21,10 @@ const AgentCommandChannel = "machinarchy_agent_commands"
 
 const agentAckColumns = `ack_id, agent_id, agent_operation_id, state, attempts, next_attempt_at_ns,
 	created_at_ns, expires_at_ns, sends, sent_at_ns, type, input`
+
+// agentAckListColumns leaves out what a command carries. The lists need only
+// which commands there are, so one that does not open holds up no other.
+var agentAckListColumns = strings.Replace(agentAckColumns, ", input", ", ''", 1)
 
 func scanResultAck(row interface{ Scan(...any) error }) (resource.AgentCommand, error) {
 	var c resource.AgentCommand
@@ -37,6 +42,27 @@ func scanResultAck(row interface{ Scan(...any) error }) (resource.AgentCommand, 
 	if sent > 0 {
 		c.SentAt = time.Unix(0, sent).UTC()
 	}
+	return c, nil
+}
+
+// agentInputAAD binds what a command carries to its row.
+func agentInputAAD(c resource.AgentCommand) string {
+	return dataAAD(core.ColumnAgentInput, 0, c.AgentID, c.CommandID)
+}
+
+// openInput opens what a command without an Operation carries. A command that
+// does not open comes back without it, beside the error: the caller needs its
+// expiry to pause that agent.
+func (s *Store) openInput(ctx context.Context, c resource.AgentCommand) (resource.AgentCommand, error) {
+	if len(c.Input) == 0 {
+		return c, nil
+	}
+	input, err := s.cipher.Open(ctx, string(c.Input), agentInputAAD(c))
+	if err != nil {
+		c.Input = nil
+		return c, fmt.Errorf("open agent command: %w", err)
+	}
+	c.Input = input
 	return c, nil
 }
 
@@ -96,9 +122,17 @@ func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error
 // queueStandalone adds a command without an Operation to its agent's queue.
 // The caller calls agentQueued after the commit.
 func (s *Store) queueStandalone(ctx context.Context, tx *sql.Tx, c resource.AgentCommand) error {
+	// A signed catalog holds the text of a Configuration.
+	input := ""
+	if len(c.Input) > 0 {
+		var err error
+		if input, err = s.cipher.Seal(ctx, c.Input, agentInputAAD(c)); err != nil {
+			return fmt.Errorf("encrypt agent command: %w", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_result_acks (`+agentAckColumns+`)
 		VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0, 0, ?, ?)`), c.CommandID, c.AgentID, c.AgentOperationID, string(resource.AgentCommandPending),
-		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), string(c.Type), string(c.Input)); err != nil {
+		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), string(c.Type), input); err != nil {
 		return fmt.Errorf("queue agent command: %w", err)
 	}
 	return s.notifyAgentQueued(ctx, tx, c.AgentID)
@@ -112,6 +146,9 @@ func (s *Store) GetQueuedAgentCommand(ctx context.Context, agentID, id string) (
 	if errors.Is(err, sql.ErrNoRows) {
 		c, err = scanResultAck(s.db.QueryRowContext(ctx, s.bind(`SELECT `+agentAckColumns+` FROM agent_result_acks
 			WHERE ack_id = ? AND agent_id = ?`), id, agentID))
+		if err == nil {
+			return s.openInput(ctx, c)
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return resource.AgentCommand{}, resource.ErrAgentCommandNotFound
@@ -308,7 +345,7 @@ func (s *Store) ListDueAgentCommands(ctx context.Context, now time.Time, limit i
 	if err != nil {
 		return nil, err
 	}
-	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks q
+	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckListColumns+` FROM agent_result_acks q
 		WHERE state = ? AND next_attempt_at_ns <= ? AND expires_at_ns > ?`+unblocked+`
 		ORDER BY created_at_ns, ack_id LIMIT ?`, args...)
 	if err != nil {
@@ -377,7 +414,7 @@ func (s *Store) ListUnsettledAgentCommands(ctx context.Context, now time.Time, l
 	if err != nil {
 		return nil, err
 	}
-	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks
+	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckListColumns+` FROM agent_result_acks
 		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?)
 			OR (type = ? AND NOT EXISTS (`+awaitedInstall+`
 				AND k.operation_id = agent_result_acks.agent_operation_id AND k.agent_id = agent_result_acks.agent_id))

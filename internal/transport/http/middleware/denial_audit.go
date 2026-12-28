@@ -18,7 +18,10 @@ const (
 	// DeniedScopedToken: a token limited to some environments called a route
 	// that does not filter by environment yet (ADR-111 §5).
 	DeniedScopedToken = "scoped_token_route" //nolint:gosec // a rule name, not a credential
-	DeniedCrossOrigin = "cross_origin"
+	// DeniedLimitedToken: a token that is made for one kind of work called a
+	// route of another (ADR-128 §7).
+	DeniedLimitedToken = "limited_token_route" //nolint:gosec // a rule name, not a credential
+	DeniedCrossOrigin  = "cross_origin"
 
 	deniedKey = "authz_denied"
 	// DefaultDenialWindow is how long identical denials collapse into one event.

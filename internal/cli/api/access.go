@@ -19,7 +19,7 @@ type AccessClient interface {
 	// the profile's secret and returns its public key; the profile does not
 	// move (ADR-108 §3).
 	GenerateAccessProfileKey(ctx context.Context, id string, expectedRevision uint64) (*GeneratedAccessKey, error)
-	CreateAPIToken(ctx context.Context, name, role string, expiresInHours int, environments ...TokenEnvironment) (*IssuedToken, error)
+	CreateAPIToken(ctx context.Context, input TokenInput) (*IssuedToken, error)
 	ListAPITokens(ctx context.Context) ([]Token, error)
 	RevokeAPIToken(ctx context.Context, id string) error
 	CreateEnrollmentToken(ctx context.Context, input EnrollmentTokenInput) (*IssuedEnrollmentToken, error)
@@ -49,6 +49,16 @@ type GeneratedAccessKey struct {
 	SecretVersion uint64 `json:"secretVersion,omitempty" yaml:"secretVersion,omitempty"`
 }
 
+// TokenInput creates an API token.
+type TokenInput struct {
+	Name           string             `json:"name"`
+	Role           string             `json:"role"`
+	ExpiresInHours int                `json:"expiresInHours"`
+	Environments   []TokenEnvironment `json:"environments,omitempty"`
+	// Only is "import", or empty for everything that the role allows.
+	Only string `json:"only,omitempty"`
+}
+
 // Token is an API token's metadata; the secret is never listed.
 type Token struct {
 	ID         int        `json:"id" yaml:"id"`
@@ -58,6 +68,8 @@ type Token struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
 	RevokedAt  *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty" yaml:"lastUsedAt,omitempty"`
+	// Only is what the token is made for; empty means everything its role allows.
+	Only string `json:"only,omitempty" yaml:"only,omitempty"`
 	// Environments is the token's allow-list; empty means every environment.
 	Environments []TokenEnvironment `json:"environments,omitempty" yaml:"environments,omitempty"`
 }
@@ -135,13 +147,9 @@ func (c *HTTPClient) DeleteAccessProfile(ctx context.Context, id string) error {
 	return c.request(ctx, http.MethodDelete, managedPath("access-profiles", id), nil, nil)
 }
 
-func (c *HTTPClient) CreateAPIToken(ctx context.Context, name, role string, expiresInHours int, environments ...TokenEnvironment) (*IssuedToken, error) {
+func (c *HTTPClient) CreateAPIToken(ctx context.Context, input TokenInput) (*IssuedToken, error) {
 	var issued IssuedToken
-	body := map[string]any{"name": name, "role": role, "expiresInHours": expiresInHours}
-	if len(environments) > 0 {
-		body["environments"] = environments
-	}
-	if err := c.request(ctx, http.MethodPost, "/api/v1/tokens", body, &issued); err != nil {
+	if err := c.request(ctx, http.MethodPost, "/api/v1/tokens", input, &issued); err != nil {
 		return nil, err
 	}
 	return &issued, nil

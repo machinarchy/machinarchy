@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -231,6 +232,45 @@ func (s *AccessProfileService) ListAccessProfiles(ctx context.Context, principal
 	return page, nil
 }
 
+// CheckDefaultAccess checks that the principal may make id the access entry that
+// new hosts of an environment get (ADR-128 §7), and that the entry may be one.
+// "" takes a default away. It hands a credential of an owner to hosts that others
+// bring in, so it needs an owner in a login session, never a token.
+func (s *AccessProfileService) CheckDefaultAccess(ctx context.Context, principal domain.Principal, id string) error {
+	if err := authorizeProfileOwner(principal); err != nil {
+		return err
+	}
+	if principal.APITokenID != 0 {
+		return ErrAccessProfileOwnerRequired
+	}
+	if id == "" {
+		return nil
+	}
+	spec, err := defaultAccessSpec(ctx, s.profiles, principal.WorkspaceID, resource.ID(id))
+	if err != nil {
+		return err
+	}
+	if !spec.MayBeDefault() {
+		return resource.ErrDefaultAccessNeedsKey
+	}
+	return nil
+}
+
+func defaultAccessSpec(ctx context.Context, profiles resource.AccessProfileRepository, workspaceID domain.WorkspaceID, id resource.ID) (*resource.AccessProfileSpec, error) {
+	profile, err := profiles.GetAccessProfile(ctx, workspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if profile.DeletedAt != nil {
+		return nil, resource.ErrAccessProfileNotFound
+	}
+	revision, err := profiles.GetAccessProfileRevision(ctx, workspaceID, id, profile.CurrentRevision)
+	if err != nil {
+		return nil, err
+	}
+	return &revision.Spec, nil
+}
+
 // DeleteAccessProfile tombstones an unused profile. It fails with ErrConflict
 // while any Host is bound to it.
 func (s *AccessProfileService) DeleteAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) error {
@@ -416,6 +456,40 @@ func (s *targetResolver) resolveVisibleTargets(ctx context.Context, workspaceID 
 		if err := collect(resource.HostListFilter{Lookup: named}, nil); err != nil {
 			return nil, err
 		}
+	}
+	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages, members...)
+}
+
+// resolveAmong resolves rule over the given Hosts alone, which need not be
+// stored as they are given. An include that is none of them is unknown.
+func (s *targetResolver) resolveAmong(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule, hosts []resource.Host, environments map[int]string) (*resource.HostTargetSet, error) {
+	selector, err := rule.ParsedSelector()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkHostSelector(selector); err != nil {
+		return nil, err
+	}
+	var members []*domain.Selector
+	if len(rule.Groups) > 0 {
+		if members, err = s.groupSelectors(ctx, workspaceID, rule.Groups); err != nil {
+			return nil, err
+		}
+	}
+	selectors := append([]*domain.Selector{selector}, members...)
+	facts := map[resource.ID]*resource.HostFacts{}
+	packages := map[resource.ID]*resource.PackageSelection{}
+	for page := range slices.Chunk(hosts, resource.MaxPageSize) {
+		pageFacts, err := s.selectorFacts(ctx, workspaceID, page, selectors...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(facts, pageFacts)
+		pagePackages, err := s.selectorPackages(ctx, workspaceID, page, selectors...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(packages, pagePackages)
 	}
 	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages, members...)
 }

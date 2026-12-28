@@ -72,7 +72,7 @@ func TestConfigurationAccess(t *testing.T) {
 				t.Errorf("reader %s = %v", name, err)
 			}
 		}
-		if read, err := s.GetConfigurationRevision(ctx, f.reader, "motd", 1); err != nil || len(read.Document) == 0 {
+		if read, err := s.GetConfigurationRevision(ctx, f.reader, "motd", 1); err != nil || read.Document != nil || !read.TextHidden || len(read.Items) != 1 {
 			t.Fatalf("reader revision = %+v, %v", read, err)
 		}
 		if page, err := s.ListConfigurationRevisions(ctx, f.reader, "motd", 0, 10); err != nil || len(page.Items) != 1 || page.Items[0].Document != nil {

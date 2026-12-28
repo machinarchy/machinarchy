@@ -353,6 +353,13 @@ definitions:
         type: string
       name:
         type: string
+      only:
+        description: |-
+          Only is what the token is made for; empty means everything that its role
+          allows. It cannot be changed later.
+        enum:
+        - import
+        type: string
       revokedAt:
         type: string
       role:
@@ -446,6 +453,11 @@ definitions:
     type: object
   domain.Environment:
     properties:
+      accessProfileId:
+        description: |-
+          AccessProfileID is the access entry that a new host gets when an import
+          names none for it (ADR-128 §7). Only an owner sets it.
+        type: string
       createdAt:
         type: string
       description:
@@ -500,6 +512,13 @@ definitions:
           the minute; nil if never.
         type: string
       name:
+        type: string
+      only:
+        description: |-
+          Only is what the token is made for; empty means everything that its role
+          allows. It cannot be changed later.
+        enum:
+        - import
         type: string
       revokedAt:
         type: string
@@ -649,6 +668,13 @@ definitions:
     type: object
   environments.EnvSavePayload:
     properties:
+      accessProfileId:
+        description: |-
+          AccessProfileID is optional: the access entry that a new host gets when an
+          import names none for it. Absent keeps the current one, "" takes it away.
+          Only an owner in a login session may send it, and never for an entry with a
+          password.
+        type: string
       description:
         example: Primary cluster management environment
         type: string
@@ -668,6 +694,25 @@ definitions:
       code:
         type: string
       error:
+        type: string
+    type: object
+  importfile.File:
+    properties:
+      name:
+        type: string
+      text:
+        type: string
+    type: object
+  importfile.Mistake:
+    properties:
+      file:
+        type: string
+      line:
+        type: integer
+      message:
+        type: string
+      thing:
+        description: Thing says what it is about, such as "hosts, web-01".
         type: string
     type: object
   managedresource.assignmentRequest:
@@ -711,6 +756,12 @@ definitions:
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      waitForHosts:
+        description: |-
+          WaitForHosts accepts a rule that matches no Host yet, for this request.
+          The rule must name its environment, as in environment=staging; the rights
+          of the caller and a protected name are then checked for that one.
+        type: boolean
     type: object
   managedresource.assignmentUpdateRequest:
     properties:
@@ -753,6 +804,12 @@ definitions:
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      waitForHosts:
+        description: |-
+          WaitForHosts accepts a rule that matches no Host yet, for this request.
+          The rule must name its environment, as in environment=staging; the rights
+          of the caller and a protected name are then checked for that one.
+        type: boolean
     type: object
   managedresource.compliancePackList:
     properties:
@@ -876,11 +933,29 @@ definitions:
     properties:
       document:
         type: string
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
     type: object
   managedresource.configurationRequest:
     properties:
       document:
         type: string
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
       name:
         type: string
       review:
@@ -902,6 +977,15 @@ definitions:
       expectedRevision:
         description: ExpectedRevision is the latest revision the caller saw.
         type: integer
+      file:
+        type: string
+      files:
+        description: |-
+          Files are those that contentFile: names in the document, each with the
+          name that stands there. File is the name of the document, for the answer.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
       ifChanged:
         description: |-
           IfChanged publishes nothing when the latest revision already holds the
@@ -993,6 +1077,101 @@ definitions:
         type: integer
       spec:
         $ref: '#/definitions/resource.HostSpec'
+    type: object
+  managedresource.importConflict:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      list:
+        $ref: '#/definitions/service.ImportResult'
+    type: object
+  managedresource.importRefusal:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      mistakes:
+        items:
+          $ref: '#/definitions/importfile.Mistake'
+        type: array
+    type: object
+  managedresource.importRemovalConflict:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      list:
+        $ref: '#/definitions/service.ImportRemoval'
+    type: object
+  managedresource.importRemoveRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A removal
+          needs it.
+        type: string
+      validateOnly:
+        description: ValidateOnly makes the list and removes nothing.
+        type: boolean
+    type: object
+  managedresource.importRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A save
+          needs it.
+        type: string
+      file:
+        $ref: '#/definitions/importfile.File'
+      files:
+        description: |-
+          Files are those that file: and contentFile: name, each with the name
+          that stands there.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: |-
+          Source is the Git commit that the files came from (ADR-090). The server
+          keeps it as the caller says and never contacts Git.
+      validateOnly:
+        description: ValidateOnly makes the list and saves nothing.
+        type: boolean
+    type: object
+  managedresource.importRollbackRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the protected environments that may
+          be changed.
+        items:
+          type: string
+        type: array
+      expectHash:
+        description: ExpectHash is the hash of the list that was looked at. A save
+          needs it.
+        type: string
+      to:
+        description: To is the number whose file is brought in.
+        type: integer
+      validateOnly:
+        description: ValidateOnly makes the list and saves nothing.
+        type: boolean
     type: object
   managedresource.labelsRequest:
     properties:
@@ -1663,6 +1842,12 @@ definitions:
           UpdatedByTokenID is the API token of that write, 0 for a session, so
           that a later Operation cannot act with more than the editor held.
         type: integer
+      waitingForHosts:
+        description: |-
+          WaitingForHosts says that the rule names its environment, matches no Host
+          now and was never checked: it waits for its first server. Computed when
+          one assignment is read, never stored.
+        type: boolean
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
@@ -1692,6 +1877,18 @@ definitions:
         type: string
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
+    type: object
+  resource.ConfigItemName:
+    properties:
+      id:
+        type: string
+      target:
+        description: |-
+          Target is what the item manages: the path of a file, the name of a
+          package, service, user or group.
+        type: string
+      type:
+        type: string
     type: object
   resource.ConfigPlanConflict:
     properties:
@@ -2069,6 +2266,10 @@ definitions:
           Document is the canonical form; SHA256 is its digest in hexadecimal
           (ADR-077 §4). It holds secret references, never values.
         type: object
+      itemNames:
+        items:
+          $ref: '#/definitions/resource.ConfigItemName'
+        type: array
       number:
         type: integer
       review:
@@ -2085,6 +2286,11 @@ definitions:
         description: |-
           Source is the commit the publisher says the document came from, absent
           for a revision published without one (ADR-090).
+      textHidden:
+        description: |-
+          TextHidden says that there is a document which the caller may not read
+          (ADR-132 §4); Items then says what it is about.
+        type: boolean
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
@@ -2592,6 +2798,35 @@ definitions:
           type: string
         type: array
     type: object
+  resource.Import:
+    properties:
+      id:
+        type: string
+      latest:
+        allOf:
+        - $ref: '#/definitions/resource.ImportNumber'
+        description: Latest is the last number that was saved.
+      name:
+        type: string
+    type: object
+  resource.ImportNumber:
+    properties:
+      changed:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      new:
+        type: integer
+      number:
+        type: integer
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the commit that the file came from, as whoever imported
+          it says.
+    type: object
   resource.LaunchHandle:
     properties:
       attempt:
@@ -2990,6 +3225,24 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.HostRelationship'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_Import:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.Import'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ImportNumber:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ImportNumber'
         type: array
       nextCursor:
         type: string
@@ -4273,6 +4526,12 @@ definitions:
     properties:
       errorClass:
         type: string
+      explanation:
+        allOf:
+        - $ref: '#/definitions/resource.Explanation'
+        description: |-
+          Explanation says what ErrorClass means and what to do. It is not covered
+          by Hash.
       hostId:
         type: string
       items:
@@ -4722,8 +4981,10 @@ definitions:
       assignment:
         $ref: '#/definitions/service.ExplainAssignment'
       desired:
-        description: Desired are the items of Revision, secret references and never
-          values.
+        description: |-
+          Desired are the items of Revision, secret references and never values.
+          It is empty for a caller who may not read the text (ADR-132 §4):
+          TextHidden is then set, and Items says what they are about.
         items:
           type: object
         type: array
@@ -4731,6 +4992,10 @@ definitions:
         type: string
       hostName:
         type: string
+      itemNames:
+        items:
+          $ref: '#/definitions/resource.ConfigItemName'
+        type: array
       lastApply:
         $ref: '#/definitions/service.ExplainApply'
       lastPlan:
@@ -4750,6 +5015,8 @@ definitions:
         description: |-
           Revision is the one the assignment pins now; LastPlan and LastApply say
           which one they used.
+      textHidden:
+        type: boolean
     type: object
   service.ExplainPlan:
     properties:
@@ -4917,6 +5184,273 @@ definitions:
         type: string
       service:
         type: string
+    type: object
+  service.ImportDetail:
+    properties:
+      id:
+        type: string
+      latest:
+        allOf:
+        - $ref: '#/definitions/resource.ImportNumber'
+        description: Latest is the last number that was saved.
+      name:
+        type: string
+      things:
+        items:
+          $ref: '#/definitions/service.ImportMember'
+        type: array
+    type: object
+  service.ImportEffect:
+    properties:
+      hosts:
+        items:
+          type: string
+        type: array
+      kind:
+        enum:
+        - schedule
+        - assignment
+        type: string
+      name:
+        type: string
+    type: object
+  service.ImportExport:
+    properties:
+      file:
+        $ref: '#/definitions/importfile.File'
+      files:
+        description: Files are the normal files that the file names, when a folder
+          was asked for.
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
+      leftOut:
+        description: LeftOut names the things that the file cannot say, with the reason.
+        items:
+          $ref: '#/definitions/service.ImportLeftOut'
+        type: array
+      notes:
+        items:
+          type: string
+        type: array
+    type: object
+  service.ImportLeftOut:
+    properties:
+      env:
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+      why:
+        type: string
+    type: object
+  service.ImportLine:
+    properties:
+      action:
+        enum:
+        - new
+        - changed
+        - same
+        - taken
+        - left
+        type: string
+      changes:
+        description: |-
+          Changes are the changed lines of a configuration or a template: "-" stood
+          there before, "+" comes in its place.
+        items:
+          type: string
+        type: array
+      changesCut:
+        description: ChangesCut says that there are more changed lines than are sent.
+        type: boolean
+      env:
+        description: Env is the environment of a host or an assignment.
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+      what:
+        description: What says in a few words what is new or changed.
+        items:
+          type: string
+        type: array
+    type: object
+  service.ImportMember:
+    properties:
+      env:
+        type: string
+      existed:
+        description: Existed says that it was there before the import.
+        type: boolean
+      id:
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+    type: object
+  service.ImportNumberDetail:
+    properties:
+      changed:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      file:
+        $ref: '#/definitions/importfile.File'
+      fileGone:
+        description: FileGone says that the file is no longer kept.
+        type: boolean
+      files:
+        items:
+          $ref: '#/definitions/importfile.File'
+        type: array
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportLine'
+        type: array
+      name:
+        type: string
+      new:
+        type: integer
+      number:
+        type: integer
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the commit that the file came from, as whoever imported
+          it says.
+      textHidden:
+        description: TextHidden says that the caller may not read the file.
+        type: boolean
+    type: object
+  service.ImportRemoval:
+    properties:
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment names the protected environments that things go from:
+          the removal needs all of them.
+        items:
+          type: string
+        type: array
+      hash:
+        description: Hash stands for the list and for the state that it was made from.
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportRemovalLine'
+        type: array
+      name:
+        type: string
+      validateOnly:
+        type: boolean
+    type: object
+  service.ImportRemovalLine:
+    properties:
+      action:
+        enum:
+        - goes
+        - stays
+        type: string
+      env:
+        description: Env is the environment of a host or an assignment.
+        type: string
+      kind:
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        type: string
+      name:
+        type: string
+      why:
+        description: Why says why a thing stays.
+        type: string
+    type: object
+  service.ImportResult:
+    properties:
+      afterwards:
+        description: Afterwards acts by itself, LeftToDo does not.
+        items:
+          $ref: '#/definitions/service.ImportEffect'
+        type: array
+      changes:
+        description: 'Changes says that there is something to save: a line that is
+          not "same".'
+        type: boolean
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment names the protected environments that the import
+          touches: saving it needs all of them.
+        items:
+          type: string
+        type: array
+      hash:
+        description: Hash stands for the list and for the state that it was made from.
+        type: string
+      leftToDo:
+        items:
+          $ref: '#/definitions/service.ImportTodo'
+        type: array
+      lines:
+        items:
+          $ref: '#/definitions/service.ImportLine'
+        type: array
+      name:
+        type: string
+      notes:
+        items:
+          type: string
+        type: array
+      number:
+        description: |-
+          Number is the one that a save gets, or the latest one when there is
+          nothing to save.
+        type: integer
+      validateOnly:
+        type: boolean
+    type: object
+  service.ImportTodo:
+    properties:
+      kind:
+        description: |-
+          Kind is "access" (hosts without an access entry), "trust" (SSH keys to
+          approve), "prepare" (hosts that are not prepared for configurations) or
+          "plan" (assignments whose plan to look at).
+        enum:
+        - access
+        - trust
+        - prepare
+        - plan
+        type: string
+      names:
+        items:
+          type: string
+        type: array
     type: object
   service.RunTemplateCheck:
     properties:
@@ -5170,6 +5704,14 @@ definitions:
         type: integer
       name:
         example: ci-deploy
+        type: string
+      only:
+        description: |-
+          Only limits the token to one kind of work: "import" makes the list of an
+          import, saves it and reads imports, with the rights of an operator, and can
+          call no other route. It needs the role operator. Cannot be changed later.
+        enum:
+        - import
         type: string
       role:
         enum:
@@ -6004,6 +6546,14 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
           schema:
@@ -6107,6 +6657,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/httperr.Body'
         "404":
@@ -6599,15 +7153,17 @@ paths:
     post:
       consumes:
       - application/json
-      description: Pins a revision to a target rule in detect mode (ADR-078), or in
-        enforce mode, where the Control Manager applies drifted items on its own;
+      description: 'Pins a revision to a target rule in detect mode (ADR-078), or
+        in enforce mode, where the Control Manager applies drifted items on its own;
         Where applying needs approval, or a matched host is in a protected environment,
         an enforce assignment acts as detect until an owner other than its last editor
         approves it (POST .../approval). maxBatchSize (optional, detect mode only)
         limits how many hosts one apply or rollout batch may change. The rule must
         match 1 to maxTargets hosts now and confirmEnvironment must name every protected
-        environment among them. A revision with secret references needs an owner session
-        and expectTargetsHash, and the matched hosts are recorded as accepted.
+        environment among them. With waitForHosts it may match none yet: it must then
+        name its environment, as in environment=staging, and the caller needs the
+        same rights there. A revision with secret references needs an owner session
+        and expectTargetsHash, and the matched hosts are recorded as accepted.'
       parameters:
       - description: Request
         in: body
@@ -8590,11 +9146,13 @@ paths:
     post:
       consumes:
       - application/json
-      description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
+      description: 'Stores the document, YAML or JSON text, as revision 1 (ADR-076,
         ADR-077). Nothing happens on any host. A document with secret references needs
         an owner session. An optional source (repository, commit, path) is stored
         as the caller states it (ADR-090), as is an optional review (url, approvers),
-        which needs a source (ADR-094).
+        which needs a source (ADR-094). The files that contentFile: names in it come
+        as files; their text takes the place of contentFile, and a mistake is a 400
+        that lists all of them with file and line (ADR-132 §1).'
       parameters:
       - description: Request
         in: body
@@ -8791,13 +9349,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: Revisions are immutable and no assignment moves to a new one by
+      description: 'Revisions are immutable and no assignment moves to a new one by
         itself. A stale expectedRevision is refused with 409; a document with secret
         references needs an owner session. An optional source (repository, commit,
         path) is stored as the caller states it (ADR-090). An optional review (url,
         approvers) needs a source (ADR-094). With ifChanged, a document the latest
         revision already holds answers 200 with that revision, unless the request
-        has a review and that revision has none.
+        has a review and that revision has none. The files that contentFile: names
+        in it come as files; their text takes the place of contentFile, and a mistake
+        is a 400 that lists all of them with file and line (ADR-132 §1).'
       parameters:
       - description: Configuration ID
         in: path
@@ -8864,6 +9424,9 @@ paths:
       - Managed
   /api/v1/managed/configurations/{id}/revisions/{number}:
     get:
+      description: Needs inventory:read. The document is for callers with runs:execute
+        in at least one environment; for others textHidden is true and itemNames gives
+        the name, type and target of each item (ADR-132 §4).
       parameters:
       - description: Configuration ID or name
         in: path
@@ -8919,10 +9482,12 @@ paths:
     post:
       consumes:
       - application/json
-      description: Checks YAML or JSON text as creating a configuration does and answers
-        with the same refusals. Nothing is stored and no host is contacted. Needs
-        inventory:write, as create does; a document with secret references needs an
-        owner session.
+      description: 'Checks YAML or JSON text as creating a configuration does and
+        answers with the same refusals. Nothing is stored and no host is contacted.
+        Needs inventory:write, as create does; a document with secret references needs
+        an owner session. The files that contentFile: names in it come as files; their
+        text takes the place of contentFile, and a mistake is a 400 that lists all
+        of them with file and line (ADR-132 §1).'
       parameters:
       - description: Request
         in: body
@@ -8968,6 +9533,59 @@ paths:
       security:
       - BearerAuth: []
       summary: Check a configuration document
+      tags:
+      - Managed
+  /api/v1/managed/export:
+    get:
+      description: Writes the file of an import from what the server has now, and
+        without a name everything (ADR-128). Bringing it in again changes nothing.
+        With folder, the texts of files stand in files of their own. leftOut names
+        what a file cannot say, with the reason; notes speak of what is never in it,
+        such as secrets and SSH keys. The file holds the programs of templates and
+        the texts of configurations, so it needs runs:execute.
+      parameters:
+      - description: Import ID or name; without it everything
+        in: query
+        name: name
+        type: string
+      - description: Put the texts of files into files of their own
+        in: query
+        name: folder
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportExport'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Export an import file
       tags:
       - Managed
   /api/v1/managed/groups:
@@ -9789,8 +10407,9 @@ paths:
       description: 'Why the host is as it is, per config assignment that matches it
         or planned or applied on it: desired items, last plan, last apply, who made
         them, and why anything was skipped or failed. Needs inventory:read and operations:read.
-        Changes and messages from the host need runs:execute; audit events need an
-        owner login session.'
+        Changes and messages from the host need runs:execute; the text of the desired
+        items needs it in at least one environment, else textHidden is true and itemNames
+        says what they are about (ADR-132 §4). Audit events need an owner login session.'
       parameters:
       - description: Host ID
         in: path
@@ -10145,6 +10764,410 @@ paths:
       security:
       - BearerAuth: []
       summary: Watch hosts
+      tags:
+      - Managed
+  /api/v1/managed/imports:
+    get:
+      description: Names with the last number, who saved it and when. Needs inventory:read.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_Import'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List imports
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: 'Reads a file with environments, hosts, run templates, configurations
+        and assignments (ADR-128) together with the files that it names, and compares
+        it with what the server has. With validateOnly it answers with the list of
+        what is new and changed, and saves nothing. A save sends the hash of that
+        list as expectHash and is all or nothing: when anything changed since, it
+        is a 409 with the new list. It gets the next number of the import. What is
+        not in the file any more is listed as "left" and stays; no server is reached.
+        A 400 lists everything that is wrong at once, each with its file and line:
+        mistakes, unknown names, things of another import, and rights that are missing.'
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The list, or a save that changes nothing
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "201":
+          description: Saved as the next number
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/managedresource.importRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importConflict'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Import a file
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}:
+    get:
+      description: The last number and everything that belongs to the import now.
+        Needs inventory:read.
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/numbers:
+    get:
+      description: 'Newest first: who saved it, when, and how many things were new
+        and changed. Needs inventory:read.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ImportNumber'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the numbers of an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/numbers/{number}:
+    get:
+      description: 'With the file, the files beside it and the list, as long as they
+        are kept: the last 10 numbers. The file holds the programs of templates, so
+        it needs runs:execute; without it, textHidden is true. Who may run commands
+        in some environments only sees it when everything in it stands in them.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ImportNumberDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get one number of an import
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/remove:
+    post:
+      consumes:
+      - application/json
+      description: 'Deletes what the import brought, and the import with its numbers
+        and files. What was there before the import stays, and so does what something
+        else uses: a line with "stays" says why. With validateOnly it answers with
+        that list and deletes nothing. A removal sends the hash of the list as expectHash
+        and is all or nothing: when anything changed since, or a run on one of the
+        hosts has not ended, it is a 409. It needs the right to delete each thing.
+        No server is reached: files and programs stay on it.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRemoveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The list, or what was removed
+          schema:
+            $ref: '#/definitions/service.ImportRemoval'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importRemovalConflict'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Take an import back
+      tags:
+      - Managed
+  /api/v1/managed/imports/{id}/rollback:
+    post:
+      consumes:
+      - application/json
+      description: 'Brings the file of that number in again, as a new number, with
+        the same list and the same rules as an import: first validateOnly, then the
+        hash of the list as expectHash. What was added since then stays, and is listed
+        as "left". The server keeps the last 10 files; an older number is a 409. Needs
+        the right to read that file (runs:execute) and to change each thing.'
+      parameters:
+      - description: Import ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.importRollbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The list, or a save that changes nothing
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "201":
+          description: Saved as the next number
+          schema:
+            $ref: '#/definitions/service.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/managedresource.importRefusal'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/managedresource.importConflict'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Go back to an earlier number of an import
       tags:
       - Managed
   /api/v1/managed/operations:
@@ -14093,9 +15116,9 @@ paths:
       consumes:
       - application/json
       description: Requires a human workspace owner session. Tokens are limited to
-        operator or reader, may be limited to a list of environments (fixed after
-        creation), and their effective access cannot exceed the owner's current workspace
-        membership role. Plaintext is returned only in this response.
+        operator or reader, may be limited to a list of environments or to imports
+        (fixed after creation), and their effective access cannot exceed the owner's
+        current workspace membership role. Plaintext is returned only in this response.
       parameters:
       - description: Token name, role, and lifetime
         in: body

@@ -40,6 +40,24 @@ func ExplainErrorClass(class ErrorClass) Explanation {
 		Why: "The code comes from the host's agent or executor, which may be newer than this server.", Next: lookFirst, Command: showOutput}
 }
 
+// ExplainPlanError explains why a plan has no result from a Host; nil for a
+// class that is not in the catalogue. A plan runs nothing, so it says nothing
+// about that, and it leaves out a command that repeats a run.
+func ExplainPlanError(class ErrorClass, host string) *Explanation {
+	if same, ok := launchClasses[class]; ok {
+		class = same
+	}
+	explanation, ok := errorExplanations[class]
+	if !ok {
+		return nil
+	}
+	explanation.Ran = ""
+	if strings.Contains(explanation.Command, "{run}") {
+		explanation.Command = ""
+	}
+	return explanation.fill(host, "")
+}
+
 // ExplainHostReason explains the reason of a Host condition that is not True.
 func ExplainHostReason(reason, host string) *Explanation {
 	explanation, ok := hostExplanations[reason]

@@ -74,6 +74,14 @@ const (
 	// ID takes the place of the Operation's.
 	ColumnSecondFactor      = "second-factor"
 	ColumnSecondFactorSetup = "second-factor-setup"
+	// ColumnImport is the file of an import with its list.
+	ColumnImport = "import"
+	// ColumnConfiguration is the document of a Configuration revision.
+	ColumnConfiguration = "configuration"
+	// ColumnCatalog is a signed catalog, which holds the items of a revision.
+	ColumnCatalog = "config-catalog"
+	// ColumnAgentInput is what a command without an Operation carries.
+	ColumnAgentInput = "agent-input"
 )
 
 // DataAAD binds a value to where it is stored.

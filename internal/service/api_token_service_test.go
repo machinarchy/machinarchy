@@ -48,7 +48,7 @@ func TestAPITokenService(t *testing.T) {
 	ctx := context.Background()
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 
-	issued, err := tokens.Create(ctx, owner, "  ci-deploy ", domain.RoleOperator, 0)
+	issued, err := tokens.Create(ctx, owner, domain.NewAPIToken{Name: "  ci-deploy ", Role: domain.RoleOperator})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestAPITokenService(t *testing.T) {
 	case !stored.ExpiresAt.Equal(fixed.Add(30 * 24 * time.Hour)):
 		t.Fatalf("default lifetime: expires %v", stored.ExpiresAt)
 	}
-	if again, _ := tokens.Create(ctx, owner, "other", domain.RoleReader, 2); again.Token == issued.Token ||
+	if again, _ := tokens.Create(ctx, owner, domain.NewAPIToken{Name: "other", Role: domain.RoleReader, ExpiresInHours: 2}); again.Token == issued.Token ||
 		!store.created[1].ExpiresAt.Equal(fixed.Add(2*time.Hour)) {
 		t.Fatal("tokens must be unique and honour an explicit lifetime")
 	}
@@ -85,9 +85,21 @@ func TestAPITokenService(t *testing.T) {
 		"negative lifetime":     {owner, "x", domain.RoleReader, -1, domain.ErrInvalidInput},
 		"over a year":           {owner, "x", domain.RoleReader, 365*24 + 1, domain.ErrInvalidInput},
 	} {
-		if _, err := tokens.Create(ctx, tc.principal, tc.tokenName, tc.role, tc.hours); !errors.Is(err, tc.want) {
+		if _, err := tokens.Create(ctx, tc.principal, domain.NewAPIToken{Name: tc.tokenName, Role: tc.role, ExpiresInHours: tc.hours}); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)
 		}
+	}
+
+	made := len(store.created)
+	for _, request := range []domain.NewAPIToken{
+		{Name: "x", Role: domain.RoleReader, Only: "import"}, {Name: "x", Role: domain.RoleOperator, Only: "export"}, {Name: "x", Role: domain.RoleOperator, Only: "Import"},
+	} {
+		if _, err := tokens.Create(ctx, owner, request); !errors.Is(err, domain.ErrInvalidInput) || len(store.created) != made {
+			t.Errorf("%+v = %v", request, err)
+		}
+	}
+	if only, err := tokens.Create(ctx, owner, domain.NewAPIToken{Name: "ci", Role: domain.RoleOperator, Only: "import"}); err != nil || only.Only != "import" || store.created[made].Only != "import" {
+		t.Errorf("a token that can only import = %+v, %v", only, err)
 	}
 
 	if _, next, err := tokens.List(ctx, owner, "9", 5); err != nil || next != "8" || store.listed != [2]int{1, 1} || store.page != "9/5" {
@@ -107,7 +119,7 @@ func TestAPITokenService(t *testing.T) {
 		t.Fatalf("Revoke(0) = %v", err)
 	}
 	//nolint:staticcheck // a nil context must be refused, not dereferenced
-	if _, err := tokens.Create(nil, owner, "x", domain.RoleReader, 0); err == nil {
+	if _, err := tokens.Create(nil, owner, domain.NewAPIToken{Name: "x", Role: domain.RoleReader}); err == nil {
 		t.Fatal("a nil context was accepted")
 	}
 }

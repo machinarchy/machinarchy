@@ -171,6 +171,7 @@ machinarchy tokens create ci-deploy --role operator --expires 90d
 machinarchy tokens create ci-read --role reader -q > ci-read.token   # the token alone, for a pipe
 machinarchy tokens create ci-read --role reader --out ci-read.token  # or into a private file
 machinarchy tokens create ci-staging --role operator --env staging --env production=reader  # limited to environments
+machinarchy tokens create ci-import --only import               # can do nothing but import; with --env too
 machinarchy tokens revoke ci-deploy
 machinarchy tokens revoke ci-deploy --confirm ci-deploy         # in a script
 ```
@@ -178,6 +179,8 @@ machinarchy tokens revoke ci-deploy --confirm ci-deploy         # in a script
 A token has a role, `reader` or `operator` (never owner), and an expiry: `--expires` takes days or hours (`90d`, `720h`), 90 days by default and 365 at most. **The token is shown once**, when it is created, and is never listed; `-o json` and `-o yaml` print the whole response including it. `--out FILE` writes it to a new file with mode 0600 and never overwrites an existing file; it cannot be combined with `-o json` or `-o yaml`. Use a token in a script as `MACHINARCHY_TOKEN` with `MACHINARCHY_SERVER`; it is not written to disk.
 
 **Limit a token to environments** with `--env NAME` (repeatable) or `--env NAME=operator|reader` for a lower role in one of them ([ADR-111](../adr/ADR-111-roles-per-environment.md) §5). A limited token sees only the listed environments: `environments` and `hosts` leave the others out, and a host in another environment answers "not found". A target rule (`--all`, `--group`, a selector, `--include`) resolves over the listed environments only, in the preview, the targets hash and the run: hosts of other environments are in no list or count, a name that points at one is reported as unknown, and `run --all` runs on the listed environments instead of being refused. A repeated request with the same `Idempotency-Key` shows the run as a read of it would: a run the token cannot see answers "not found", and one it may only read has no arguments or output. A role listed with `--env` cannot be above `--role`, and is capped at what the creator holds there, so lowering the creator lowers the token. The environments are kept by ID, so renaming one changes nothing, and the scope cannot be changed: create a new token. If every listed environment is deleted the token sees nothing, never everything. `tokens` shows the scope in the `ENVIRONMENTS` column (`all` without `--env`), and the `api_token.created` audit event records it. **Until more routes respect environments, a limited token can use only these:** `GET /me`, list environments, list and read hosts, submit or preview a run, and read runs and their output (below); every other route answers 403 ("this token is limited to some environments"). This is deliberate: a route that does not filter by environment would leak the others. A limited token reads a run (the run list, one run and its output) only when every host of the run is in a listed environment now; any other run, or one whose host was deleted, is missing from the list and answers "not found" by ID, naming no environment. Arguments and output show only where the token's role may run commands in all of those environments; with the reader role in one of them it sees states and exit codes only. So `machinarchy run --on HOST -- uptime` with `staging=operator` waits and prints the result. Cancel, approve, export, events and the rest stay closed.
+
+**Make a token that can only import** with `--only import` ([ADR-128](../adr/ADR-128-one-file-brings-everything-in.md) §7), for a CI job. It makes the list of an [import](import.md), saves it and reads imports, and has the rights of an operator for each line. Every other route answers 403: it runs, plans, approves, goes back and removes nothing. With `--env` as well it saves hosts and assignments of those environments, but no environments, templates and configurations, because they belong to none. A token that is limited to environments, with or without `--only import`, sees only the imports that hold nothing outside of them; what acts by itself afterwards, such as a schedule, is told without its name.
 
 The `LAST USED` column shows when a token last authenticated a request (`never` if it has not); it is updated at most once a minute, so it is accurate to about a minute. A token that shows `never` or an old date is a candidate for `tokens revoke`. `tokens revoke` stops a token at once. It is confirmed by typing the token's name on a terminal or with `--confirm NAME`; `--yes` is deliberately not enough. When several active tokens share a name it lists their IDs and asks for `--id`. Managing tokens needs an owner's login session; an API token is refused locally before anything is sent.
 
@@ -220,7 +223,7 @@ The trail is append-only and hash-chained; it never holds credentials. `audit ve
 
 ```sh
 machinarchy access                            # list: name, how (ssh-key, ssh-password, agent), user, hosts using it
-machinarchy access show deploy-key            # how it works and which hosts use it (never the key)
+machinarchy access show deploy-key            # how it works, which hosts use it, and the public key when the server made it
 machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
 printf '%s' "$PW" | machinarchy access add lab --how ssh-password --user ops --password-stdin
 machinarchy access add agents --how agent
@@ -234,13 +237,16 @@ machinarchy access remove deploy-key          # type the name; in a script: --co
 ## Environments
 
 ```sh
-machinarchy envs                              # list: env, host count, protected, active
+machinarchy envs                              # list: env, host count, protected, active, access of new hosts
 machinarchy envs add staging --description "pre-production"
 machinarchy envs add production --protected   # the server then enforces the env's name
+machinarchy envs update staging --access deploy   # owner: what new hosts of an import get; --no-access: nothing
 machinarchy envs use staging                  # the active env for this server (local only)
 machinarchy envs use any                      # clear it
 machinarchy envs remove old-lab               # type the name; in a script: --confirm old-lab
 ```
+
+`--access ENTRY` of `envs add` and `envs update` names the access entry that a new host gets when an [import](import.md) names none for it, also when an API token imports. Only the workspace owner chooses it, in a login session, and never an entry with a password, because that would go to whatever answers at the address in a file. Hosts that exist stay as they are. An entry that is chosen somewhere cannot be removed, nor get a password; take it away first with `envs update NAME --no-access`.
 
 `envs use` only changes the CLI config; the env must exist on the server. `--protected` is held by the **server**: it refuses host changes (`hosts remove`, `move`, `trust`, a spec update) and runs in a protected env unless the call carries `confirmEnvironment` with the env's name (HTTP 409 `protected_environment_confirmation_required` otherwise), for every client including `curl`. A run that touches several protected envs needs every name. Only the workspace owner can unprotect an env (`PUT /api/v1/environments/{id}` with `"protected": false`; the change is audited). `envs` shows it as `yes`. Against a server that predates this the old **local guard** remains: it lives in the CLI config of this computer, protects you from your own typing mistakes only, asks for a yes first and is shown as `yes (local)`. `envs remove` is confirmed by typing the env's name (`--confirm NAME` in a script, `--yes` is not enough); a protected env also needs `--confirm-env NAME` in a script (the flag repeats, one name for each protected env a call touches). Removing an env clears it as the active env and drops its local guard; this command deletes no host. Every host is in exactly one env: a new server has an env called `default` (it cannot be deleted or renamed), and a host added without `--env` or an active env joins it. The server refuses to delete an env that still has hosts (move or remove them first); `hosts move` moves a host.
 
@@ -399,6 +405,8 @@ targets: {selector: tier=web}
 timeoutSeconds: 120
 ```
 
+A fixed argument may also stand alone: `args: [-h]` means the same as `args: [{value: -h}]`.
+
 ```sh
 machinarchy templates create restart --file restart.yaml
 machinarchy run --template restart --param unit=sshd --on tier=web
@@ -463,6 +471,28 @@ machinarchy schedules delete check                         # past runs stay
 
 **Whom it runs as.** Whoever last created, changed or enabled it. With an API token (for example the device token that `login` saves to stay signed in) the schedule is suspended when the token expires or is revoked; `enable` lifts a suspension. Readers can list and show, without the arguments. A server older than schedules answers "this server has no scheduled runs" (exit 6).
 
+## Importing a file
+
+One file with environments, hosts, templates, configurations and assignments; the same command brings it in and updates it ([ADR-128](../adr/ADR-128-one-file-brings-everything-in.md)). [Import a file](import.md) starts from the beginning.
+
+```sh
+machinarchy import --example > shop.yaml     # a small file with comments to start from
+machinarchy import shop.yaml                 # shows what is new and what changes, then asks
+machinarchy import shop.yaml --dry-run       # only shows it; --diff shows all changed lines
+machinarchy import shop.yaml --yes --confirm-env production   # in a script
+machinarchy import shop.yaml --dry-run --fail-on-changes      # exit code 8 when something would change
+machinarchy import shop.yaml --plan          # saves it, then plans the changed assignments
+machinarchy imports                          # NAME NUMBER WHEN BY
+machinarchy imports show shop                # its numbers, and what belongs to it
+machinarchy imports remove shop              # takes the whole import back; asks for the name (in a script: --confirm shop)
+machinarchy imports rollback shop --to 3     # brings the file of number 3 in again, as a new number, with the same question
+machinarchy import shop.yaml --git           # reads the files from a commit (HEAD, or --git-rev) and records it
+machinarchy export shop > shop.yaml          # writes the file from what the server has now; without a name, everything
+machinarchy export shop --dir shop           # a folder, with the files of configurations as normal files; --force replaces
+```
+
+All of it is saved or nothing, and no server is changed. A mistake in the file is exit code 2; when something changed between the list and the save, nothing is saved, the new list is shown, and the exit code is 7. With `-q` a save prints only its number. Lines that only an owner may write (`access`, `hostKey`, a secret) are sent with your saved login session when you have one; `MACHINARCHY_TOKEN` is used as it is.
+
 ## Configurations and assignments
 
 A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. Nothing changes a host from them. A [plan](#planning-an-assignment) observes the hosts and shows how they differ.
@@ -480,6 +510,7 @@ machinarchy configs diff motd 2 5                          # between two revisio
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
+machinarchy assignments create new-motd --configuration motd --on tier=new --max-targets 10 --env staging --wait-for-hosts   # no such host yet
 machinarchy assignments show web-motd
 machinarchy assignments update web-motd --revision 2       # what you do not name stays
 machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
@@ -500,7 +531,13 @@ machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
 
+**Before the first host.** An assignment whose rule matches no host is refused, because that is mostly a typing mistake. `--wait-for-hosts` on `assignments create` and `update` accepts it: the assignment then waits, and the first drift check after a matching host joins works as for any other. The rule must name one environment (`--env staging`), and you need the same rights there as if a host matched; a protected environment asks for its name. Until a host matches, only whoever saved it, or somebody with the rights in every environment, can change or delete it. A revision with secret references cannot wait, because an owner accepts the exact hosts. `assignments show` says while no host matches, and nothing is written to its drift history until then. When its hosts disappear later, the check is recorded as refused, as before. The API takes `waitForHosts` when you create or update a config assignment; it is asked for in each request and not stored, so an update while no host matches yet needs it again.
+
 **Checking a file.** `configs validate FILE` sends the file to the server, which checks it as `configs create` does and answers with the same refusals, with the lines of the file where they can be found. Nothing is stored and no host is contacted, so it cannot say whether a host would accept the change; a plan does. It needs the same rights as `create`, and a file with secret references the owner's login session. For CI: exit code 0 means that `create` would accept the file, 2 that it would not; any other code means that nothing was checked, for example 3 for missing rights, 4 for a server that cannot be reached and 6 for one that predates the command. The name is not part of the file and is not checked. The API is `POST /api/v1/managed/configurations/validate` with `{"document"}`.
+
+**Normal files.** An item can name a file beside the document in place of its text ([ADR-132](../adr/ADR-132-configuration-files.md)): `contentFile: nginx.conf` instead of `content:`. `configs create`, `publish` and `validate` read it and send it along; with `--git` it comes from the same commit. The revision is the same, with the same digest, as if the text stood in the document. The rules are those of an [import](import.md#normal-files-beside-it): in the folder of the document or below it, text in UTF-8, at most 32 KiB; a link that leads out and a link in a commit are refused, and from standard input no file can be named. All mistakes come at once, with file and line. The API takes them as `files`, each with `name` and `text`; the server must be at least as new as this feature.
+
+**Who reads the text.** Owners and operators, also operators of a single environment. A `reader` sees with `configs show` and `explain` what each item is about (its name, type, and the path or name it manages), and who published which version when, but not the text; `configs diff` answers with exit code 3. In the API, `textHidden` is then `true` and `itemNames` holds the names ([ADR-132](../adr/ADR-132-configuration-files.md)).
 
 **What changed.** `configs diff NAME [FROM [TO]]` compares the documents of two revisions as YAML, line by line, also inside the content of a file: `-` is only in the first, `+` only in the second. Without `TO` it takes the latest, without `FROM` the one before it. When they hold the same it says "No difference". It shows only what `configs show` shows of each: a secret is a reference, never its value, and who published or reviewed a revision is not compared. The exit code is 0 either way; a script reads `same` and `changes` from `-o json`.
 
@@ -930,7 +967,7 @@ Next:  <the exact command or action>
 | 5 | A local wait deadline (`--wait-timeout` of `run`, `assignments plan` or `assignments apply`) elapsed while the work it was watching is still running. |
 | 6 | Not found (HTTP 404, or a named host or environment that does not exist) |
 | 7 | Conflict or failed precondition (HTTP 409, 412), for example a stale `--expected-revision`; a plan with conflicting items |
-| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed. |
+| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed; `import --dry-run --fail-on-changes` when something would change |
 | 9 | A run finished with every host failed (`run`), or a plan with every host failed. |
 | 10 | A run was accepted but waits for an owner's approval and has not started (`run`, `assignments plan`, `assignments apply`; ADR-066) |
 | 130 | Interrupted (Ctrl-C or SIGTERM) |

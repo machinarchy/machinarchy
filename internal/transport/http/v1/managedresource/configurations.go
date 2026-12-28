@@ -15,8 +15,8 @@ import (
 
 // configurationRequest carries the document as YAML or JSON text (ADR-077).
 type configurationRequest struct {
-	Name     string `json:"name"`
-	Document string `json:"document"`
+	Name string `json:"name"`
+	configurationText
 	// Source is the commit the document was read from, as the caller says it;
 	// the server checks its form only.
 	Source *resource.ConfigSource `json:"source,omitempty"`
@@ -27,7 +27,7 @@ type configurationRequest struct {
 type configurationRevisionRequest struct {
 	// ExpectedRevision is the latest revision the caller saw.
 	ExpectedRevision uint64 `json:"expectedRevision"`
-	Document         string `json:"document"`
+	configurationText
 	// Source is the commit the document was read from, as the caller says it.
 	Source *resource.ConfigSource `json:"source,omitempty"`
 	// Review is who the caller says reviewed the document; it needs source.
@@ -61,6 +61,10 @@ type assignmentDefinition struct {
 	LocalConvergence     bool `json:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
+	// WaitForHosts accepts a rule that matches no Host yet, for this request.
+	// The rule must name its environment, as in environment=staging; the rights
+	// of the caller and a protected name are then checked for that one.
+	WaitForHosts bool `json:"waitForHosts,omitempty"`
 }
 
 // revisionRef is how a request names a revision: by number, or by document
@@ -98,7 +102,7 @@ func (h *Handler) assignmentSpec(ctx context.Context, p domain.Principal, d assi
 func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
 	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision.number, Mode: d.Mode,
 		Targets: d.Targets, MaxTargets: d.MaxTargets, MaxBatchSize: d.MaxBatchSize, ConfirmEnvironment: d.ConfirmEnvironment,
-		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds}
+		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds, WaitForHosts: d.WaitForHosts}
 }
 
 type assignmentRequest struct {
@@ -142,7 +146,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 }
 
 // @Summary Create a configuration
-// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).
+// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094). The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -160,8 +164,12 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 // @Router /api/v1/managed/configurations [post]
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
-	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
-		return h.configurations.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source, request.Review)
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
+		document, err := h.document(p, request.configurationText)
+		if err != nil {
+			return refusedFile(err)
+		}
+		return h.configurations.CreateConfiguration(ctx, p, request.Name, document, request.Source, request.Review)
 	})
 }
 
@@ -235,7 +243,7 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 }
 
 // @Summary Publish a revision
-// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.
+// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none. The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -258,7 +266,11 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var id resource.ID
 	var request configurationRevisionRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
-		revision, err := h.configurations.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document),
+		document, err := h.document(p, request.configurationText)
+		if err != nil {
+			return refusedFile(err)
+		}
+		revision, err := h.configurations.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, document,
 			request.Source, request.Review, request.IfChanged)
 		if err == nil && revision.Number == request.ExpectedRevision {
 			return withStatus{status: http.StatusOK, body: revision}, nil
@@ -268,6 +280,7 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 }
 
 // @Summary Get a revision with its canonical document
+// @Description Needs inventory:read. The document is for callers with runs:execute in at least one environment; for others textHidden is true and itemNames gives the name, type and target of each item (ADR-132 §4).
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
@@ -320,7 +333,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 }
 
 // @Summary Create a config assignment
-// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. With waitForHosts it may match none yet: it must then name its environment, as in environment=staging, and the caller needs the same rights there. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
 // @Tags Managed
 // @Produce json
 // @Accept json

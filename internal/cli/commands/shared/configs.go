@@ -135,6 +135,18 @@ func RefersToSecrets(document []byte) bool {
 	return false
 }
 
+// TextHiddenNote says who reads the text of a configuration (ADR-132 §4).
+const TextHiddenNote = "the text of a configuration is shown to owners and operators only, also to operators of a single env"
+
+// WriteHiddenItems lists what a configuration is about, for somebody who may
+// not read its text.
+func WriteHiddenItems(out io.Writer, items []api.ConfigItemName) {
+	WriteLine(out, "Items (not their text: "+TextHiddenNote+"):")
+	for _, item := range items {
+		WriteLine(out, "  "+sanitize.Line(strings.TrimSpace(fmt.Sprintf("%s  %s  %s", item.ID, item.Type, item.Target))))
+	}
+}
+
 // parseRevision reads --revision: a number from 1, or "sha256:" and a full
 // document digest.
 func ParseRevision(value string) (number uint64, digest string, err error) {

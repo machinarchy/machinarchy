@@ -171,7 +171,7 @@ func (s *Store) ListHostFacts(ctx context.Context, workspaceID domain.WorkspaceI
 	for _, id := range hostIDs {
 		args = append(args, string(id))
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id, facts FROM managed_host_facts WHERE workspace_id = ? AND host_id IN (`+
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT host_id, facts FROM managed_host_facts WHERE workspace_id = ? AND host_id IN (`+
 		placeholders(len(hostIDs))+`)`), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list Host facts: %w", err)

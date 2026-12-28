@@ -65,7 +65,19 @@ type AccessProfile struct {
 	DeletedAt       *time.Time         `json:"deletedAt,omitempty"`
 }
 
-var ErrAccessProfileNotFound = errors.New("access profile not found")
+var (
+	ErrAccessProfileNotFound = errors.New("access profile not found")
+	// ErrDefaultAccessNeedsKey refuses an entry with a password as what new hosts
+	// get by themselves (ADR-128 §7): it goes to whatever answers at the address.
+	ErrDefaultAccessNeedsKey = errors.New("an access entry with a password cannot be the default of an environment: the password would go to whatever answers at the address of a new host")
+	// ErrDefaultAccessInUse refuses to remove an entry that is a default.
+	ErrDefaultAccessInUse = errors.New("this access entry is the default of an environment; choose another one there first: machinarchy envs update NAME --no-access")
+)
+
+// MayBeDefault reports whether new hosts may get the entry by themselves.
+func (s AccessProfileSpec) MayBeDefault() bool {
+	return s.Connector == ConnectorAgent || s.Connector == ConnectorSSH && s.Authentication == AuthenticationPrivateKey
+}
 
 func NewAccessProfile(workspaceID domain.WorkspaceID, name, description string, spec AccessProfileSpec, actor int, now time.Time) (*AccessProfile, AccessProfileRevision, error) {
 	id, err := NewResourceID()

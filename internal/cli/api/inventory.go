@@ -14,7 +14,9 @@ import (
 // controller key. Hosts, profile list/create and enrolment tokens live in
 // Client and AccessClient; secret creation is ManagementClient.CreateSecret.
 type InventoryClient interface {
-	CreateEnvironment(ctx context.Context, name, description string, protected bool) (*Environment, error)
+	CreateEnvironment(ctx context.Context, environment Environment) (*Environment, error)
+	// SetEnvironmentAccess chooses the access entry of new hosts; "" takes it away.
+	SetEnvironmentAccess(ctx context.Context, environment Environment, accessID string) (*Environment, error)
 	DeleteEnvironment(ctx context.Context, id int) error
 	GetAccessProfile(ctx context.Context, id string) (*AccessProfileDetail, error)
 	ListAgents(ctx context.Context) (json.RawMessage, error)
@@ -32,8 +34,11 @@ type AccessProfileDetail struct {
 	Description     string         `json:"description,omitempty" yaml:"description,omitempty"`
 	CurrentRevision uint64         `json:"currentRevision" yaml:"currentRevision"`
 	Spec            map[string]any `json:"spec,omitempty" yaml:"spec,omitempty"`
-	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`
-	UpdatedAt       time.Time      `json:"updatedAt" yaml:"updatedAt"`
+	// PublicKey and Fingerprint are set when the server generated the key (ADR-108).
+	PublicKey   string    `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
+	Fingerprint string    `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+	CreatedAt   time.Time `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt" yaml:"updatedAt"`
 }
 
 // ControllerKey is the public key(s) an agent must trust. PublicKeys is the
@@ -44,16 +49,30 @@ type ControllerKey struct {
 	NextPublicKey string   `json:"nextPublicKey,omitempty" yaml:"nextPublicKey,omitempty"`
 }
 
-func (c *HTTPClient) CreateEnvironment(ctx context.Context, name, description string, protected bool) (*Environment, error) {
-	var environment Environment
-	body := map[string]any{"name": name, "description": description}
-	if protected {
+// CreateEnvironment sends the name, the description, and the protection and the
+// access entry when they are set.
+func (c *HTTPClient) CreateEnvironment(ctx context.Context, environment Environment) (*Environment, error) {
+	var created Environment
+	body := map[string]any{"name": environment.Name, "description": environment.Description}
+	if environment.ServerProtected() {
 		body["protected"] = true // a server that predates the field ignores it
 	}
-	if err := c.request(ctx, http.MethodPost, "/api/v1/environments", body, &environment); err != nil {
+	if environment.AccessProfileID != "" {
+		body["accessProfileId"] = environment.AccessProfileID
+	}
+	if err := c.request(ctx, http.MethodPost, "/api/v1/environments", body, &created); err != nil {
 		return nil, err
 	}
-	return &environment, nil
+	return &created, nil
+}
+
+func (c *HTTPClient) SetEnvironmentAccess(ctx context.Context, environment Environment, accessID string) (*Environment, error) {
+	var updated Environment
+	body := map[string]any{"name": environment.Name, "description": environment.Description, "accessProfileId": accessID}
+	if err := c.request(ctx, http.MethodPut, "/api/v1/environments/"+strconv.Itoa(environment.ID), body, &updated); err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
 
 func (c *HTTPClient) DeleteEnvironment(ctx context.Context, id int) error {

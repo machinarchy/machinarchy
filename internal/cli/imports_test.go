@@ -119,9 +119,9 @@ func TestCLIBinaryHasNoNewThirdPartyDependencies(t *testing.T) {
 }
 
 // ADR-120 section 2: only these packages of the CLI start another program:
-// configs runs git, server runs docker.
+// beside runs git, for configs and import; server runs docker.
 func TestOnlyTwoPackagesStartPrograms(t *testing.T) {
-	allowed := map[string]bool{filepath.Join("commands", "configs"): true, filepath.Join("commands", "server"): true}
+	allowed := map[string]bool{"beside": true, filepath.Join("commands", "server"): true}
 	found := map[string]bool{}
 	for _, root := range []string{".", filepath.Join("..", "..", "cmd", "machinarchy")} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -48,6 +49,7 @@ type queueKey struct{}
 
 // queue holds the audit events of one try of a transaction.
 type queue struct {
+	db     *sql.DB
 	tx     *sql.Tx
 	events []queuedEvent
 }
@@ -69,6 +71,12 @@ func AuditLast(appendAudit AuditAppender) AuditAppender {
 			return appendAudit(ctx, tx, event)
 		}
 		event.Details = maps.Clone(event.Details)
+		if name, number := domain.AuditImport(ctx); name != "" {
+			if event.Details == nil {
+				event.Details = map[string]string{}
+			}
+			event.Details["import"], event.Details["import_number"] = name, strconv.FormatUint(number, 10)
+		}
 		// The context names the event's actor, which can differ per event.
 		q.events = append(q.events, queuedEvent{event.WorkspaceID, func() error { return appendAudit(ctx, tx, event) }})
 		return nil
@@ -91,7 +99,15 @@ func (q *queue) flush() error {
 // it is given, and can run more than once: after a deadlock PostgreSQL has
 // undone the whole transaction, so it runs again from the start, a few times at
 // most. Then Run returns domain.ErrBusy.
+//
+// Inside the write of another Run on the same database it joins that one: its
+// rows and events are committed or undone with the rest, and only the outer Run
+// tries again. The outer write must then return the error of the inner one,
+// because what the inner one wrote before it is still there.
 func Run(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, write func(context.Context, *sql.Tx) error) error {
+	if q, ok := ctx.Value(queueKey{}).(*queue); ok && q.db == db {
+		return write(ctx, q.tx)
+	}
 	for try := 1; ; try++ {
 		err := once(ctx, db, logger, what, write)
 		// Only a deadlock is certain to have written nothing. A lost connection
@@ -158,7 +174,7 @@ func once(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, wri
 			return fmt.Errorf("set the time limit of %s: %w", what, err)
 		}
 	}
-	events := &queue{tx: tx}
+	events := &queue{db: db, tx: tx}
 	if err := write(context.WithValue(ctx, queueKey{}, events), tx); err != nil {
 		return err
 	}
@@ -169,4 +185,19 @@ func once(ctx context.Context, db *sql.DB, logger *slog.Logger, what string, wri
 		return fmt.Errorf("commit %s: %w", what, err)
 	}
 	return nil
+}
+
+// Queryer reads one row or many, in a transaction or outside one.
+type Queryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+// Reader is the transaction that ctx is part of, or else db. A read over db
+// inside a transaction waits forever on SQLite, which has one connection.
+func Reader(ctx context.Context, db *sql.DB) Queryer {
+	if q, ok := ctx.Value(queueKey{}).(*queue); ok && q.db == db {
+		return q.tx
+	}
+	return db
 }
