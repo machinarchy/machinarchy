@@ -314,7 +314,7 @@ func (r *reader) item(node *yaml.Node, place Place, ids map[string]bool, file st
 	for _, needed := range requires {
 		if id := r.scalar(needed, Place{File: place.File, Line: needed.Line, Thing: place.Thing}, "requires"); id != "" && !ids[id] {
 			r.add(Place{File: place.File, Line: needed.Line, Thing: place.Thing}.Mistake("", "requires names %q, but no item of this configuration has that id%s", shown(id),
-				meant(id, slices.Sorted(maps.Keys(ids)))))
+				r.meant(id, ids)))
 		}
 	}
 	spec := e.nodes["spec"]
@@ -330,8 +330,13 @@ func (r *reader) item(node *yaml.Node, place Place, ids map[string]bool, file st
 	r.spec(spec, Place{File: place.File, Line: spec.Line, Thing: place.Thing}, kind, schema, file)
 }
 
-func meant(word string, words []string) string {
-	if near := Nearest(word, words); near != "" {
+// meant looks for the id that was probably meant, for the first mistakes of the
+// file only: more are not listed, and each search looks at every id.
+func (r *reader) meant(word string, ids map[string]bool) string {
+	if r.searches++; r.searches > MaxMistakes {
+		return ""
+	}
+	if near := Nearest(word, slices.Sorted(maps.Keys(ids))); near != "" {
 		return fmt.Sprintf(". Did you mean %q?", near)
 	}
 	return ""

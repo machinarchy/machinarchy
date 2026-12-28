@@ -150,6 +150,8 @@ type reader struct {
 	texts     map[string]string
 	// contentBytes counts the content of the configuration that is read.
 	contentBytes int
+	// searches counts how often an id like an unknown one was looked for.
+	searches int
 	// stopped says that a part over a bound was not read, so that a file it
 	// may name is not called superfluous.
 	stopped  bool

@@ -80,7 +80,7 @@ func (r *importRun) accessOf(host importfile.Host, current resource.ID) (id reso
 		for i, profile := range r.profiles {
 			names[i] = profile.Name
 		}
-		r.wrong(host.Place, "access", "there is no access entry %q%s", host.Access, didYouMean(host.Access, names))
+		r.wrong(host.Place, "access", "there is no access entry %q%s", host.Access, r.didYouMean(host.Access, names))
 		return "", false
 	}
 	return id, true

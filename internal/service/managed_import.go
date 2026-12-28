@@ -253,6 +253,7 @@ type importRun struct {
 	file      *importfile.Import
 	now       time.Time
 	mistakes  []importfile.Mistake
+	searches  int // how often didYouMean looked
 	result    *ImportResult
 
 	envs     map[string]*domain.Environment // by lower-case name, as far as the principal sees them
@@ -394,11 +395,16 @@ func (r *importRun) env(at importfile.Place, name string) *domain.Environment {
 		names = append(names, environment.Name)
 	}
 	slices.Sort(names)
-	r.wrong(at, "env", "there is no environment %q%s. A new one needs a line under  envs", name, didYouMean(name, names))
+	r.wrong(at, "env", "there is no environment %q%s. A new one needs a line under  envs", name, r.didYouMean(name, names))
 	return nil
 }
 
-func didYouMean(word string, words []string) string {
+// didYouMean looks for the name that was probably meant, for the first mistakes
+// only: more are not listed, and each search looks at every name there is.
+func (r *importRun) didYouMean(word string, words []string) string {
+	if r.searches++; r.searches > importfile.MaxMistakes {
+		return ""
+	}
 	if near := importfile.Nearest(word, words); near != "" {
 		return fmt.Sprintf(". Did you mean %q?", near)
 	}

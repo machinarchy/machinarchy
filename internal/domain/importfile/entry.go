@@ -295,32 +295,39 @@ func Nearest(word string, words []string) string {
 	return best
 }
 
-// editDistance counts inserted, removed, changed and swapped characters.
+// farApart is what editDistance says of words that are not alike.
+const farApart = 4
+
+// editDistance counts inserted, removed, changed and swapped characters, as
+// long as there are fewer than farApart. A cell further than that from the
+// diagonal cannot lead to such a number, so it is not looked at.
 func editDistance(a, b string) int {
-	if len(a)-len(b) > 3 || len(b)-len(a) > 3 {
-		return 4
+	if len(a)-len(b) >= farApart || len(b)-len(a) >= farApart {
+		return farApart
 	}
-	rows := make([][]int, len(a)+1)
-	for i := range rows {
-		rows[i] = make([]int, len(b)+1)
-		rows[i][0] = i
-	}
-	for j := range rows[0] {
-		rows[0][j] = j
+	width := len(b) + 1
+	before, last, row := make([]int, width), make([]int, width), make([]int, width)
+	for j := range last {
+		last[j] = j
 	}
 	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
+		for j := range row {
+			row[j] = farApart
+		}
+		row[0] = min(i, farApart)
+		for j := max(1, i-farApart+1); j <= min(len(b), i+farApart-1); j++ {
 			cost := 1
 			if a[i-1] == b[j-1] {
 				cost = 0
 			}
-			rows[i][j] = min(rows[i-1][j]+1, rows[i][j-1]+1, rows[i-1][j-1]+cost)
+			row[j] = min(last[j]+1, row[j-1]+1, last[j-1]+cost, farApart)
 			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
+				row[j] = min(row[j], before[j-2]+1)
 			}
 		}
+		before, last, row = last, row, before
 	}
-	return rows[len(a)][len(b)]
+	return min(last[len(b)], farApart)
 }
 
 // joinSurrogates writes the escaped surrogate pairs of a JSON text out, which

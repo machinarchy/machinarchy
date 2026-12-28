@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — An import looks for similar names only for its first mistakes (157.9c; ADR-128 §9)
+
+- **Fixed:** "Did you mean" after an unknown name under `requires`, and after an unknown environment, access entry or configuration, is looked for at most 50 times for one file, as many as an answer lists. Further mistakes come without the suggestion. The comparison itself stops where two words are too different, with the same answers as before.
+- **Affects:** `internal/domain/importfile/`, `internal/service/managed_import*.go`.
+- **Checks:** failing tests first (a file of 28 configurations in `TestParseIsQuick`; 200 lines against 5,000 names); the comparison against the old one on 3 million random pairs; tests of the changed packages; golangci-lint. The race detector and PostgreSQL for imports run on this commit.
+
 ## 2026-12-28 — The reader of import files counts `requires` before it reads them (157.9c; ADR-128 §2)
 
 - **Fixed:** a configuration with more than 256 `requires` in all is refused before each of them is compared with the items. The time limit of `TestParseIsQuick` leaves room for the race detector, under which it had failed.

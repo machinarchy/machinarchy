@@ -31,25 +31,43 @@ func TestParseIsQuick(t *testing.T) {
 	}
 	dashes := func(size int) string { return strings.Repeat("-----BEGIN A", size/12) }
 	one := "name: x\nconfigs: [{name: c, file: i.yaml}]\n"
+	// Every name is as long as the ids and nearly like them, and none is there.
+	alike := func(configurations int) string {
+		long := strings.Repeat("a", 75)
+		var b strings.Builder
+		b.WriteString("name: x\nconfigs:\n")
+		for c := range configurations {
+			fmt.Fprintf(&b, "- name: c%d\n  items:\n", c)
+			for i := range 100 {
+				fmt.Fprintf(&b, "  - {id: %s%04d, type: package, spec: {name: b}", long, i)
+				if i < 16 {
+					b.WriteString(", requires: [" + list(16, long[:71]+fmt.Sprintf("%04d", 1000+i)+"%04d,") + "]")
+				}
+				b.WriteString("}\n")
+			}
+		}
+		return b.String()
+	}
 	assignment := "name: x\nassignments: [{name: a, config: c, env: e, maxTargets: 1, targets: \"%s\"}]\n"
 	for name, tc := range map[string]struct {
 		text  string
 		files []File
 		want  string
 	}{
-		"1,000 items that name one large file":  {one, []File{{"i.yaml", "items:\n" + named(1000)}, {"c", dashes(900_000)}}, "at most 100 items"},
-		"100 items that name one large file":    {one, []File{{"i.yaml", "items:\n" + named(100)}, {"c", dashes(900_000)}}, "at most 32 KiB fit"},
-		"100 configurations of 100 such items":  {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + named(100)}, {"c", dashes(32 << 10)}}, "too large"},
-		"the same, each with items of its own":  {configs(100, "items: ["+strings.Repeat("{id: a, type: file, spec: {path: /a, contentFile: c}},", 100)+"]"), []File{{"c", dashes(32 << 10)}}, "too large"},
-		"100 configurations of one large file":  {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + named(16_000)}}, "at most 256 KiB"},
-		"100 configurations of one long file":   {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("# note\n", 30_000) + "- {id: a, type: package, spec: {name: b, state: started}}\n"}}, "state cannot be"},
-		"100 configurations of 4,000 items":     {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("- {id: a, type: package, spec: {name: b}, requires: [q]}\n", 4000)}}, "at most 100 items"},
-		"many requires":                         {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 90)+"]"), nil, "too many entries under  requires"},
-		"as many requires as fit":               {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 16)+"]"), nil, "requires names"},
-		"one item with a long list of requires": {"name: x\nconfigs: [{name: c, items: [{id: abcdefgh, type: package, spec: {name: b}, requires: [" + list(200, "q%d,") + "]}]}]\n", nil, "at most 16"},
-		"a long list of names in targets":       {fmt.Sprintf(assignment, list(100_000, "h%d,")+"z"), nil, "at most 50 names"},
-		"100,000 hosts":                         {"name: x\nhosts:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
-		"100,000 other things":                  {"name: x\nenvs:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
+		"1,000 items that name one large file":       {one, []File{{"i.yaml", "items:\n" + named(1000)}, {"c", dashes(900_000)}}, "at most 100 items"},
+		"100 items that name one large file":         {one, []File{{"i.yaml", "items:\n" + named(100)}, {"c", dashes(900_000)}}, "at most 32 KiB fit"},
+		"100 configurations of 100 such items":       {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + named(100)}, {"c", dashes(32 << 10)}}, "too large"},
+		"the same, each with items of its own":       {configs(100, "items: ["+strings.Repeat("{id: a, type: file, spec: {path: /a, contentFile: c}},", 100)+"]"), []File{{"c", dashes(32 << 10)}}, "too large"},
+		"100 configurations of one large file":       {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + named(16_000)}}, "at most 256 KiB"},
+		"100 configurations of one long file":        {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("# note\n", 30_000) + "- {id: a, type: package, spec: {name: b, state: started}}\n"}}, "state cannot be"},
+		"100 configurations of 4,000 items":          {configs(100, "file: i.yaml"), []File{{"i.yaml", "items:\n" + strings.Repeat("- {id: a, type: package, spec: {name: b}, requires: [q]}\n", 4000)}}, "at most 100 items"},
+		"many requires":                              {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 90)+"]"), nil, "too many entries under  requires"},
+		"as many requires as fit":                    {configs(100, "items: ["+strings.Repeat("{id: abcdefgh, type: package, spec: {name: b}, requires: [abcdefxy"+strings.Repeat(",a", 15)+"]},", 16)+"]"), nil, "requires names"},
+		"requires that are nearly the ids, 28 times": {alike(28), nil, "requires names"},
+		"one item with a long list of requires":      {"name: x\nconfigs: [{name: c, items: [{id: abcdefgh, type: package, spec: {name: b}, requires: [" + list(200, "q%d,") + "]}]}]\n", nil, "at most 16"},
+		"a long list of names in targets":            {fmt.Sprintf(assignment, list(100_000, "h%d,")+"z"), nil, "at most 50 names"},
+		"100,000 hosts":                              {"name: x\nhosts:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
+		"100,000 other things":                       {"name: x\nenvs:\n" + strings.Repeat("- {name}\n", 100_000), nil, "at most 100. Split"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if size := len(tc.text); size > MaxBytes {

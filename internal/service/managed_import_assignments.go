@@ -42,7 +42,7 @@ func (r *importRun) configNamed(assignment importfile.Assignment) (*importedConf
 			names = append(names, there.Name)
 		}
 	}
-	r.wrong(assignment.Place, "config", "there is no configuration %q%s", name, didYouMean(name, names))
+	r.wrong(assignment.Place, "config", "there is no configuration %q%s", name, r.didYouMean(name, names))
 	return nil, nil
 }
 
