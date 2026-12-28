@@ -16320,6 +16320,7 @@
                 "agent_installed",
                 "prepare_failed",
                 "allow_list_changed",
+                "allow_list_changed_late",
                 "allow_list_unreadable"
             ],
             "x-enum-varnames": [
@@ -16391,6 +16392,7 @@
                 "ErrorClassAgentInstalled",
                 "ErrorClassPrepareFailed",
                 "ErrorClassAllowListChanged",
+                "ErrorClassAllowListChangedLate",
                 "ErrorClassAllowListUnreadable"
             ]
         },

@@ -124,6 +124,7 @@ func prepareErrorClass(err error) resource.ErrorClass {
 		{resource.ErrLoginUnknown, resource.ErrorClassLoginUserUnknown},
 		{resource.ErrAgentInstalled, resource.ErrorClassAgentInstalled},
 		{resource.ErrAllowListChanged, resource.ErrorClassAllowListChanged},
+		{resource.ErrAllowListChangedLate, resource.ErrorClassAllowListChangedLate},
 		{resource.ErrAllowListUnreadable, resource.ErrorClassAllowListUnreadable},
 		{resource.ErrPrepareFailed, resource.ErrorClassPrepareFailed},
 	} {

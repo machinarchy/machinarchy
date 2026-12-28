@@ -184,6 +184,9 @@ var errorExplanations = map[ErrorClass]Explanation{
 
 	ErrorClassAllowListChanged: {Summary: "The host's allow list changed after it was shown.", Ran: RanNo,
 		Why: "Somebody edited /etc/machinarchy/executor/allow, or another run prepared the host. Nothing was written.", Next: "Start hosts prepare again: it reads the list anew.", Command: showOutput},
+	ErrorClassAllowListChangedLate: {Summary: "The host's allow list changed while the host was being prepared.", Ran: RanUnknown,
+		Why:  "The list is as somebody left it. The program, the key and the units of the root service were already replaced, or the service was already taken away.",
+		Next: "Look at the host, then start hosts prepare again: it reads the list anew and completes the change.", Command: showOutput},
 	ErrorClassAllowListUnreadable: {Summary: "The host's allow list cannot be read.", Ran: RanNo,
 		Why:  "The sign-in user may not read /etc/machinarchy/executor/allow, or it is not a plain text file of at most 48 KiB that belongs to root and that nobody else can write.",
 		Next: "Correct the file as root on the host, for example with chmod 0644, then try again.", Command: showHost},

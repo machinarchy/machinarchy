@@ -74,18 +74,19 @@ func TestPrepare(t *testing.T) {
 		want     error
 		commands int
 	}{
-		"installed":      {replies: []string{ready, "state=installed\n"}, commands: 2},
-		"no sudo":        {replies: []string{"state=sudo_unavailable\n"}, want: ErrSudoUnavailable, commands: 1},
-		"no systemd":     {replies: []string{"state=systemd_unavailable\n"}, want: ErrNoSystemd, commands: 1},
-		"platform":       {replies: []string{"state=platform_unsupported\n"}, want: ErrUnsupported, commands: 1},
-		"checksum":       {replies: []string{ready, "state=upload_corrupt\n"}, want: ErrChecksumMismatch, commands: 2},
-		"step failed":    {replies: []string{ready, "state=prepare_failed\n"}, want: ErrPrepareFailed, commands: 2},
-		"list changed":   {replies: []string{ready, "state=allow_list_changed\n"}, want: ErrAllowListChanged, commands: 2},
-		"list unsafe":    {replies: []string{ready, "state=allow_list_unreadable\n"}, want: ErrAllowListUnreadable, commands: 2},
-		"no answer":      {replies: []string{ready, ""}, want: ErrPrepareUnknown, commands: 2},
-		"not audited":    {replies: []string{ready}, before: func(PrepareResult) error { return refused }, want: refused, commands: 1},
-		"login injected": {login: "x; reboot", want: domain.ErrInvalidInput},
-		"login option":   {login: "-G", want: domain.ErrInvalidInput},
+		"installed":          {replies: []string{ready, "state=installed\n"}, commands: 2},
+		"no sudo":            {replies: []string{"state=sudo_unavailable\n"}, want: ErrSudoUnavailable, commands: 1},
+		"no systemd":         {replies: []string{"state=systemd_unavailable\n"}, want: ErrNoSystemd, commands: 1},
+		"platform":           {replies: []string{"state=platform_unsupported\n"}, want: ErrUnsupported, commands: 1},
+		"checksum":           {replies: []string{ready, "state=upload_corrupt\n"}, want: ErrChecksumMismatch, commands: 2},
+		"step failed":        {replies: []string{ready, "state=prepare_failed\n"}, want: ErrPrepareFailed, commands: 2},
+		"list changed":       {replies: []string{ready, "state=allow_list_changed\n"}, want: ErrAllowListChanged, commands: 2},
+		"list changed later": {replies: []string{ready, "state=allow_list_changed_late\n"}, want: ErrAllowListChangedLate, commands: 2},
+		"list unsafe":        {replies: []string{ready, "state=allow_list_unreadable\n"}, want: ErrAllowListUnreadable, commands: 2},
+		"no answer":          {replies: []string{ready, ""}, want: ErrPrepareUnknown, commands: 2},
+		"not audited":        {replies: []string{ready}, before: func(PrepareResult) error { return refused }, want: refused, commands: 1},
+		"login injected":     {login: "x; reboot", want: domain.ErrInvalidInput},
+		"login option":       {login: "-G", want: domain.ErrInvalidInput},
 	} {
 		runner := &scriptedRunner{replies: tc.replies}
 		if tc.login == "" {

@@ -205,6 +205,7 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		"agent":         {err: executor.ErrAgentInstalled, state: failed, class: "agent_installed"},
 		"step":          {err: executor.ErrPrepareFailed, state: failed, class: "prepare_failed"},
 		"changed":       {err: executor.ErrAllowListChanged, state: failed, class: "allow_list_changed"},
+		"changed later": {err: executor.ErrAllowListChangedLate, state: failed, class: "allow_list_changed_late"},
 		"unsafe list":   {err: executor.ErrAllowListUnreadable, state: failed, class: "allow_list_unreadable"},
 		"auth":          {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
 		"database away": {away: 2, state: resource.TargetSucceeded, record: resource.RootExecutorPresent},

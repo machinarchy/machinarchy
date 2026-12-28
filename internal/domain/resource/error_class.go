@@ -106,6 +106,8 @@ const (
 	ErrorClassAgentInstalled   ErrorClass = "agent_installed"
 	ErrorClassPrepareFailed    ErrorClass = "prepare_failed"
 	// ErrorClassAllowListChanged: the Host's list is not the one that was shown.
-	ErrorClassAllowListChanged    ErrorClass = "allow_list_changed"
-	ErrorClassAllowListUnreadable ErrorClass = "allow_list_unreadable"
+	ErrorClassAllowListChanged ErrorClass = "allow_list_changed"
+	// ErrorClassAllowListChangedLate: it changed after other parts were written.
+	ErrorClassAllowListChangedLate ErrorClass = "allow_list_changed_late"
+	ErrorClassAllowListUnreadable  ErrorClass = "allow_list_unreadable"
 )

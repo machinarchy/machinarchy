@@ -2195,6 +2195,7 @@ definitions:
     - agent_installed
     - prepare_failed
     - allow_list_changed
+    - allow_list_changed_late
     - allow_list_unreadable
     type: string
     x-enum-varnames:
@@ -2266,6 +2267,7 @@ definitions:
     - ErrorClassAgentInstalled
     - ErrorClassPrepareFailed
     - ErrorClassAllowListChanged
+    - ErrorClassAllowListChangedLate
     - ErrorClassAllowListUnreadable
   resource.ExecutionSettings:
     properties:

@@ -299,6 +299,9 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 - cannot be scheduled or retried, and prepares at most 50 hosts;
 - changes nothing when the host's list is not the one that was shown
   (`allow_list_changed`): run `hosts prepare` again;
+- leaves the list alone also when it changes while the host is being prepared. The
+  program, key or service may be changed by then (`allow_list_changed_late`): look
+  at the host and run `hosts prepare` again;
 - is for the login that was shown. If the host's access entry was changed or got
   new credentials since, nothing is written (`login_user_changed`): ask again;
 - sends the pinned build straight into a root-owned directory, checks its

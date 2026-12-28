@@ -39,8 +39,9 @@ var (
 	ErrPrepareFailed   = resource.ErrPrepareFailed
 	ErrPrepareUnknown  = resource.ErrPrepareUnknown
 
-	ErrAllowListChanged    = resource.ErrAllowListChanged
-	ErrAllowListUnreadable = resource.ErrAllowListUnreadable
+	ErrAllowListChanged     = resource.ErrAllowListChanged
+	ErrAllowListChangedLate = resource.ErrAllowListChangedLate
+	ErrAllowListUnreadable  = resource.ErrAllowListUnreadable
 )
 
 // sumPattern is the name of a list: its SHA-256, or that there is none.
@@ -137,6 +138,8 @@ func prepareError(state, want string) error {
 		return ErrAgentInstalled
 	case "allow_list_changed":
 		return ErrAllowListChanged
+	case "allow_list_changed_late":
+		return ErrAllowListChangedLate
 	case "allow_list_unreadable":
 		return ErrAllowListUnreadable
 	case "upload_corrupt":
@@ -235,18 +238,22 @@ done
 systemctl show-environment >/dev/null 2>&1 || say systemd_unavailable
 [ ! -e "$units/machinarchy-agent.service" ] || say agent_installed
 id -u -- "$login" >/dev/null 2>&1 || say login_unknown
+# refuse ends the script because of the list. Once other parts were written it
+# says that instead of what is wrong with the list.
+late=
+refuse() { [ -z "$late" ] || say allow_list_changed_late; say "$1"; }
 # unchanged ends the script unless the list is still the expected one.
 unchanged() {
 	now=none
 	if [ -e "$conf/allow" ] || [ -L "$conf/allow" ]; then
-		[ -f "$conf/allow" ] && [ ! -L "$conf/allow" ] || say allow_list_unreadable
-		[ "$(stat -c %u "$conf/allow")" = 0 ] || say allow_list_unreadable
+		[ -f "$conf/allow" ] && [ ! -L "$conf/allow" ] || refuse allow_list_unreadable
+		[ "$(stat -c %u "$conf/allow")" = 0 ] || refuse allow_list_unreadable
 		case "$(stat -c %A "$conf/allow")" in
-		?????w???? | ????????w?) say allow_list_unreadable ;;
+		?????w???? | ????????w?) refuse allow_list_unreadable ;;
 		esac
 		now=$(sha256sum <"$conf/allow" | cut -d " " -f 1)
 	fi
-	[ "$now" = "$before" ] || [ "$now" = "$after" ] || say allow_list_changed
+	[ "$now" = "$before" ] || [ "$now" = "$after" ] || refuse allow_list_changed
 }
 # put PATH CONTENT replaces a root-owned file with exactly CONTENT.
 put() {
@@ -264,6 +271,7 @@ put_list() {
 nl='
 '
 unchanged
+late=1
 if [ "$mode" = remove ]; then
 	if [ -e "$units/machinarchy-executor.socket" ]; then
 		systemctl disable --now machinarchy-executor.socket >/dev/null 2>&1 || say prepare_failed

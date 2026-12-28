@@ -142,7 +142,7 @@ func TestExplanationsAreComplete(t *testing.T) {
 func TestUncertainClassesNeverClaimAnything(t *testing.T) {
 	for _, class := range []ErrorClass{ErrorClassWorkerStopped, ErrorClassDispatchLost, ErrorClassWorkerPanic, ErrorClassSupervisorLost,
 		ErrorClassUnreachable, ErrorClassUnreachableDuringCancel, ErrorClassStateMissing, ErrorClassRemoteExecutionFailed,
-		ErrorClassOutcomeUnknown, ErrorClassTimeout, ErrorClassCancelled, ErrorClassNoResult, ErrorClassAssignmentSuperseded, "privileged_reply_lost"} {
+		ErrorClassOutcomeUnknown, ErrorClassTimeout, ErrorClassCancelled, ErrorClassNoResult, ErrorClassAssignmentSuperseded, "privileged_reply_lost", ErrorClassAllowListChangedLate} {
 		if got := ExplainErrorClass(class).Ran; got != RanUnknown {
 			t.Errorf("%s: ran = %q, want unknown", class, got)
 		}

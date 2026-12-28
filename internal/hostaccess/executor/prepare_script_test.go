@@ -26,6 +26,8 @@ import (
 type scriptHost struct {
 	t    *testing.T
 	root string
+	// onSystemctl is shell code that each call of systemctl runs first.
+	onSystemctl string
 }
 
 // standIns go in front of a script as functions, so most of them start no process.
@@ -106,7 +108,7 @@ func (h *scriptHost) run(fail int, command string, stdin []byte) (out string, ca
 	h.t.Helper()
 	h.write("calls", "0\n", 0o644)
 	h.write("fail", strconv.Itoa(fail)+"\n", 0o644)
-	command = strings.ReplaceAll(command, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=/usr/bin:/bin"+strings.ReplaceAll(standIns, "ROOT", h.root))
+	command = strings.ReplaceAll(command, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=/usr/bin:/bin"+strings.NewReplacer("ROOT", h.root, "systemctl() { ", "systemctl() { "+h.onSystemctl).Replace(standIns))
 	for _, dir := range []string{"/etc/machinarchy", "/etc/systemd", "/run/systemd", "/usr/local/libexec"} {
 		command = strings.ReplaceAll(command, dir, h.root+dir)
 	}
@@ -332,3 +334,35 @@ func TestLook(t *testing.T) {
 }
 
 func ptr(text string) *string { return &text }
+
+// A list that changes while the script works stays as it is, but by then other
+// parts were written: the answer says so and is not the one for "nothing written".
+func TestRootScriptSaysWhenTheListChangedLate(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ mode, after, list, spoil string }{
+		"install":                 {"install", sumOf(newList), newList, "echo edited >\"LIST\""},
+		"remove":                  {"remove", sumOf(newList), newList, "echo edited >\"LIST\""},
+		"remove all":              {"remove", resource.NoAllowFile, "", "echo edited >\"LIST\""},
+		"install, no longer safe": {"install", sumOf(newList), newList, "echo -rw-rw-rw- >\"ROOT/mode\""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			old := oldList
+			h := newScriptHost(t, &old)
+			h.write("etc/systemd/system/machinarchy-executor.socket", "[Socket]\n", 0o644)
+			// Install reloads systemd, and remove stops the service, between the two checks.
+			spoil := strings.NewReplacer("LIST", "/etc/machinarchy/executor/allow", "ROOT", h.root).Replace(tc.spoil)
+			h.onSystemctl = "case \"$1\" in stop | daemon-reload) " + spoil + " ;; esac; "
+			if state, _ := h.prepare(0, tc.mode, sumOf(oldList), tc.after, tc.list); state != "allow_list_changed_late" {
+				t.Errorf("state %q", state)
+			}
+			want := "edited\n"
+			if strings.Contains(tc.spoil, "ROOT") {
+				want = oldList
+			}
+			if got, _ := h.list(); got != want {
+				t.Errorf("the list was written: %q", got)
+			}
+		})
+	}
+}

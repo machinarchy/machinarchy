@@ -42,6 +42,9 @@ var (
 	// ErrAllowListChanged: the host's list is not the one that was looked at.
 	// Nothing was changed.
 	ErrAllowListChanged = errors.New("the allow list of the host changed since it was read")
+	// ErrAllowListChangedLate: the host's list changed after other parts of the
+	// root executor were written or removed. The list itself was left alone.
+	ErrAllowListChangedLate = errors.New("the allow list of the host changed while the host was being prepared")
 	// ErrAllowListUnreadable: the login cannot read the list, or it is not a
 	// plain text file that belongs to root.
 	ErrAllowListUnreadable = errors.New("the allow list of the host cannot be read")

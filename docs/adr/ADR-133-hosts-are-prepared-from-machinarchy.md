@@ -116,6 +116,7 @@ executor.probe
 |---|---|
 | The look, the login, `sudo` or the platform check fails | Nothing changed |
 | The list is not the one that was seen | Nothing changed (`allow_list_changed`), because this is checked first |
+| The list changes while the host is being prepared | The list as somebody left it. The program, the key and the units may be new already, or the service gone (`allow_list_changed_late`) |
 | A step as root fails | Perhaps a new program, key or unit file. **The list is written last**, before the socket is switched on, so the old one still holds |
 | The connection breaks after the start | Not known (`outcome_unknown`). The run is never repeated by itself; a new look shows what is there |
 | One of several hosts fails | The others are not undone. Each host has its own result |
@@ -170,6 +171,7 @@ Different from the text above:
 - With `--for` a named host that no assignment matches refuses the whole request.
 - `executor.probe` and `system.facts` are the only bare task names that can be added.
 - The approval also holds the host's own login and the revision of its access entry. When either is another one by the time of the run, the host ends with `login_user_changed` and nothing is written. New credentials for the same login need a new approval too.
+- The list is checked twice: before anything is written, and right before it is replaced. The second check has an answer of its own, `allow_list_changed_late`, because other parts are written by then (§4 and §6 knew only the first).
 - The audit event always holds the SHA-256 of the lines, not only when they are too long. An event keeps 256 characters of a text, so longer lines are left out of it and not cut.
 
 ## Consequences
