@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -108,6 +109,79 @@ func TestExecutorLookDispatch(t *testing.T) {
 	}
 }
 
+// prepareRun is an approved executor.prepare for one Host, stored and not started.
+type prepareRun struct {
+	env       *capabilityEnv
+	host      *resource.Host
+	own, sudo *resource.AccessProfile
+	list      resource.PrepareList
+	after     string
+	id        resource.ID
+}
+
+func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.ExecutorLook, lines []resource.AllowLine, remove bool,
+	assignments []resource.PrepareAssignment) prepareRun {
+	t.Helper()
+	e := newCapabilityEnv(t)
+	e.executor = fake
+	newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
+		profile, revision, err := resource.NewAccessProfile(1, name, "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+			Username: user, Authentication: resource.AuthenticationPassword, Enabled: true,
+			Credential: resource.SecretReference{ID: "secret-" + name, Version: 1}}, 1, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
+			t.Fatal(err)
+		}
+		return profile, revision
+	}
+	own, _ := newProfile("own", "deploy")
+	sudo, sudoRevision := newProfile("sudo", "admin")
+	e.profile = own // the Host is created on its own profile
+	host := e.host("ssh-host", "")
+	list, err := resource.NewPrepareList(look, lines, nil, remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Hosts = []resource.ID{host.Metadata.ID}
+	input := resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: remove, Assignments: assignments}
+	_, after, _, _ := input.ForHost(host.Metadata.ID)
+	raw, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+			DisplayName: host.Metadata.Name, AccessProfileID: sudo.ID, AccessProfileRevision: sudoRevision.Revision}},
+		Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: raw, TimeoutSeconds: 30}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := op.RequireApproval(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	expected := op.Revision
+	if err := op.Approve(2, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	return prepareRun{env: e, host: host, own: own, sudo: sudo, list: list, after: after, id: op.ID}
+}
+
+// finish runs it to its end.
+func (r prepareRun) finish(t *testing.T) resource.OperationTarget {
+	t.Helper()
+	r.env.start()
+	defer r.env.stop()
+	return target(r.env.waitTerminal(r.id), r.host)
+}
+
 // An approved executor.prepare logs in with the sudo profile, is audited before
 // it changes anything and ends in a typed outcome (ADR-075 §4.4).
 func TestExecutorPrepareDispatch(t *testing.T) {
@@ -140,67 +214,18 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newCapabilityEnv(t)
 			fake := &preparingExecutor{prepareErr: tc.err, away: tc.away}
-			e.executor = fake
-			newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
-				profile, revision, err := resource.NewAccessProfile(1, name, "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
-					Username: user, Authentication: resource.AuthenticationPassword, Enabled: true,
-					Credential: resource.SecretReference{ID: "secret-" + name, Version: 1}}, 1, time.Now())
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
-					t.Fatal(err)
-				}
-				return profile, revision
-			}
-			own, _ := newProfile("own", "deploy")
-			sudo, sudoRevision := newProfile("sudo", "admin")
-			e.profile = own // the Host is created on its own profile
-			host := e.host("ssh-host", "")
 			lines := []resource.AllowLine{{Line: "executor.probe", From: resource.AllowFromPerson}}
 			if tc.remove {
 				lines = nil
 			}
-			list, err := resource.NewPrepareList(resource.NewExecutorLook(true, true, "system.facts\n"), lines, nil, tc.remove)
-			if err != nil {
-				t.Fatal(err)
-			}
-			list.Hosts = []resource.ID{host.Metadata.ID}
-			input := resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: tc.remove,
-				Assignments: []resource.PrepareAssignment{{ID: sudo.ID, Name: "motd", Revision: 4}}}
-			_, after, _, _ := input.ForHost(host.Metadata.ID)
-			raw, err := json.Marshal(input)
-			if err != nil {
-				t.Fatal(err)
-			}
-			op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
-				Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
-					DisplayName: host.Metadata.Name, AccessProfileID: sudo.ID, AccessProfileRevision: sudoRevision.Revision}},
-				Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: raw, TimeoutSeconds: 30}}, time.Now())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := op.RequireApproval(time.Now().Add(time.Hour)); err != nil {
-				t.Fatal(err)
-			}
-			if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
-				t.Fatal(err)
-			}
-			expected := op.Revision
-			if err := op.Approve(2, time.Now()); err != nil {
-				t.Fatal(err)
-			}
-			if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
-				t.Fatal(err)
-			}
-			e.start()
-			got := target(e.waitTerminal(op.ID), host)
+			run := newPrepareRun(t, fake, resource.NewExecutorLook(true, true, "system.facts\n"), lines, tc.remove,
+				[]resource.PrepareAssignment{{ID: "0190b0a0-0000-7000-8000-000000000001", Name: "motd", Revision: 4}})
+			e, host, sudo, list, after := run.env, run.host, run.sudo, run.list, run.after
+			got := run.finish(t)
 			if got.State != tc.state || errorClass(got) != tc.class {
 				t.Fatalf("target %s/%s, want %s/%s", got.State, errorClass(got), tc.state, tc.class)
 			}
-			e.stop()
 			fake.mu.Lock()
 			defer fake.mu.Unlock()
 			if len(fake.got) != 1 || fake.got[0].LoginUser != "deploy" || fake.got[0].Remove != tc.remove ||
@@ -237,6 +262,46 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			}
 			if strings.Contains(fmt.Sprint(details), "secret-") {
 				t.Fatalf("a credential reference is in the audit event: %+v", details)
+			}
+		})
+	}
+}
+
+// An audit event holds text up to a limit. The SHA-256 of the lines is always
+// there, so an event says for good which lines were meant (ADR-133 §6).
+func TestPrepareAuditNamesEveryLine(t *testing.T) {
+	t.Parallel()
+	for name, count := range map[string]int{"short": 1, "long": 12} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var lines []resource.AllowLine
+			var assignments []resource.PrepareAssignment
+			var texts, names []string
+			for i := range count {
+				line := fmt.Sprintf("config.apply file /etc/machinarchy-test/%02d.conf", i)
+				texts = append(texts, line)
+				lines = append(lines, resource.AllowLine{Line: line, From: resource.AllowFromAssignment})
+				id, err := resource.NewResourceID()
+				if err != nil {
+					t.Fatal(err)
+				}
+				names = append(names, fmt.Sprintf("a-rather-long-assignment-%02d@1", i))
+				assignments = append(assignments, resource.PrepareAssignment{ID: id, Name: fmt.Sprintf("a-rather-long-assignment-%02d", i), Revision: 1})
+			}
+			run := newPrepareRun(t, &preparingExecutor{}, resource.NewExecutorLook(true, true, "system.facts\n"), lines, false, assignments)
+			run.finish(t)
+			events, err := run.env.stores.Audit.ListAuditEvents(run.env.ctx, 1, domain.AuditFilter{Action: domain.AuditExecutorPrepare})
+			if err != nil || len(events) != 1 {
+				t.Fatalf("audit %v %v", events, err)
+			}
+			details := events[0].Details
+			for key, want := range map[string]string{"added": strings.Join(texts, "\n"), "assignments": strings.Join(names, ",")} {
+				if got := details[key+"_sha256"]; got != fmt.Sprintf("%x", sha256.Sum256([]byte(want))) {
+					t.Errorf("%s_sha256 = %q", key, got)
+				}
+				if got, whole := details[key], len(want) <= domain.MaxAuditDetailValue; whole && got != want || !whole && got != "" {
+					t.Errorf("%s = %q", key, got)
+				}
 			}
 		})
 	}

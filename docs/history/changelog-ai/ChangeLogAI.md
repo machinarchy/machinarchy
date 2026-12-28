@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-28 — `hosts prepare`: findings of the security review (ADR-133, 151.3)
+
+- **Fixed:** the audit event of `executor.prepare` always holds the SHA-256 of the added lines, the dropped lines and the assignments (`added_sha256`, `dropped_sha256`, `assignments_sha256`). It holds the text too when that fits whole; it is no longer cut.
+- **Checks:** each fix has a test that failed before it.
+
 ## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)
 
 A configuration can now reach a fresh SSH host without anybody editing a file on it, when the workspace has two owners.

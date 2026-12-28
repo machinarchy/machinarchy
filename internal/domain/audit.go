@@ -249,8 +249,10 @@ const (
 	// AuditGenesisHash is the previous hash of a workspace's first event.
 	AuditGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
-	maxAuditDetails     = 20
-	maxAuditDetailValue = 256
+	maxAuditDetails = 20
+	// MaxAuditDetailValue is how many characters of a detail an event holds; a
+	// longer one is cut.
+	MaxAuditDetailValue = 256
 
 	// MinAuditPruneAge is how old the newest removed event must be, so recent
 	// evidence cannot be pruned.
@@ -478,8 +480,8 @@ func SanitizeAuditDetails(details map[string]string) (map[string]string, error) 
 			}
 			return r
 		}, value)
-		if runes := []rune(value); len(runes) > maxAuditDetailValue {
-			value = string(runes[:maxAuditDetailValue-1]) + "…"
+		if runes := []rune(value); len(runes) > MaxAuditDetailValue {
+			value = string(runes[:MaxAuditDetailValue-1]) + "…"
 		}
 		clean[key] = value
 	}

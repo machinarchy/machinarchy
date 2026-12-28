@@ -310,9 +310,10 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 - refuses a host that has the `machinarchy-agent` unit: use the agent's
   installer there;
 - records an `executor.prepare` audit event (host, version, key fingerprint, lines
-  added and taken out, SHA-256 of the list before and after, assignments, login
-  user, requester, approver) before it changes anything, and `executor.prepared`
-  with the outcome after it.
+  added and taken out with their SHA-256, SHA-256 of the list before and after,
+  assignments, login user, requester, approver) before it changes anything, and
+  `executor.prepared` with the outcome after it. Lines of more than 256 characters
+  together are in the run only, and the event has their SHA-256.
 
 Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
 supported. A failure before the root step changes nothing. One during it can

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
@@ -247,10 +248,6 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}
 }
 
-// maxAuditedLines is how much of the lines an audit event holds. Of longer ones it
-// holds the number and the SHA-256; the Operation holds the lines.
-const maxAuditedLines = 4 << 10
-
 // prepareAuditDetails says what is about to change on one Host, and who agreed.
 func prepareAuditDetails(op *resource.Operation, input resource.PrepareInput, change resource.PrepareList, login string) map[string]string {
 	added := make([]string, len(change.Add))
@@ -262,22 +259,22 @@ func prepareAuditDetails(op *resource.Operation, input resource.PrepareInput, ch
 		"list_before": change.BeforeSum, "list_after": change.AfterSum,
 		"requested_by": strconv.Itoa(op.CreatedBy.UserID), "approved_by": strconv.Itoa(op.Status.Approval.DecidedByUserID),
 	}
-	for name, lines := range map[string][]string{"added": added, "dropped": change.Drop} {
-		details[name+"_lines"] = strconv.Itoa(len(lines))
-		switch text := strings.Join(lines, "\n"); {
-		case text == "":
-		case len(text) <= maxAuditedLines:
-			details[name] = text
-		default:
-			details[name+"_sha256"] = fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
-		}
-	}
 	names := make([]string, len(input.Assignments))
 	for i, assignment := range input.Assignments {
 		names[i] = fmt.Sprintf("%s@%d", assignment.Name, assignment.Revision)
 	}
-	if len(names) > 0 {
-		details["assignments"] = strings.Join(names, ",")
+	details["added_lines"], details["dropped_lines"] = strconv.Itoa(len(added)), strconv.Itoa(len(change.Drop))
+	for name, text := range map[string]string{"added": strings.Join(added, "\n"), "dropped": strings.Join(change.Drop, "\n"),
+		"assignments": strings.Join(names, ",")} {
+		if text == "" {
+			continue
+		}
+		// An event cuts a long text and the Operation is deleted some day, so the
+		// SHA-256 always says which text it was.
+		details[name+"_sha256"] = fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+		if utf8.RuneCountInString(text) <= domain.MaxAuditDetailValue {
+			details[name] = text
+		}
 	}
 	return details
 }
