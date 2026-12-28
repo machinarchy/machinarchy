@@ -9,6 +9,7 @@ import (
 	"io"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -82,10 +83,26 @@ type PrepareAssignment struct {
 	Revision uint64 `json:"revision"`
 }
 
+// PrepareLogin is a Host's own login as it was when the run was made. The change
+// is approved for this one only.
+type PrepareLogin struct {
+	User string `json:"user"`
+	// Profile and Revision are the Host's own Access Profile.
+	Profile  ID     `json:"profile"`
+	Revision uint64 `json:"revision"`
+}
+
+func (l PrepareLogin) valid() bool {
+	return strings.TrimSpace(l.User) != "" && len(l.User) <= 255 && l.Profile.Validate() == nil && l.Revision > 0
+}
+
 // PrepareList is one change of an allow list. Keep, Add and Drop say the same as
 // Before and After, line by line.
 type PrepareList struct {
 	Hosts []ID `json:"hosts"`
+	// Login is the hosts' own login, which joins or leaves the group that may use
+	// the root service.
+	Login PrepareLogin `json:"login"`
 	// Service says the root service was there when the list was read.
 	Service bool `json:"service"`
 	// Before is the list that was read, with BeforeSum; the Host refuses the
@@ -226,7 +243,7 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 	}
 	seen := map[ID]bool{}
 	for _, list := range input.Lists {
-		if len(list.Hosts) == 0 {
+		if len(list.Hosts) == 0 || !list.Login.valid() {
 			return PrepareInput{}, invalid
 		}
 		for _, id := range list.Hosts {
@@ -240,7 +257,7 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 		if err != nil {
 			return PrepareInput{}, err
 		}
-		again.Hosts = list.Hosts
+		again.Hosts, again.Login = list.Hosts, list.Login
 		if !reflect.DeepEqual(again, list) {
 			return PrepareInput{}, invalid
 		}

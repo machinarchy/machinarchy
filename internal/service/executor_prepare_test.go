@@ -78,6 +78,21 @@ func TestPrepareHosts(t *testing.T) {
 		if shown.Operation != nil || len(shown.Lists) != 2 || len(shown.Assignments) != 1 || shown.Assignments[0].Name != "motd" {
 			t.Fatalf("%+v", shown)
 		}
+		own, err := f.service.GetHost(ctx, f.owner, hosts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile, err := f.stores.ResourceProfiles.GetAccessProfile(ctx, f.owner.WorkspaceID, own.Spec.AccessProfileID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revision, err := f.stores.ResourceProfiles.GetAccessProfileRevision(ctx, f.owner.WorkspaceID, profile.ID, profile.CurrentRevision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (resource.PrepareLogin{User: revision.Spec.Username, Profile: profile.ID, Revision: revision.Revision}); want.User == "" || shown.Lists[0].Login != want {
+			t.Fatalf("login %+v, want %+v", shown.Lists[0].Login, want)
+		}
 		if got := added(shown.Lists[0]); !slices.Equal(got, []string{"config.apply file /etc/motd", "config.apply group sudo"}) || !shown.Lists[0].Add[1].Root {
 			t.Fatalf("first host: %+v", shown.Lists[0])
 		}

@@ -67,6 +67,14 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	if err != nil {
 		return nil, err
 	}
+	targets, err := s.hostTargets(ctx, principal, hostIDs)
+	if err != nil {
+		return nil, err
+	}
+	logins, err := s.hostLogins(ctx, principal, targets)
+	if err != nil {
+		return nil, err
+	}
 	out := &HostPreparation{PrepareInput: resource.PrepareInput{Profile: request.AccessProfileID, Look: request.LookID, Remove: request.Remove}}
 	lines, err := s.assignmentLines(ctx, principal, request.Assignments, hostIDs, out)
 	if err != nil {
@@ -102,9 +110,10 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 		if err != nil {
 			return nil, fmt.Errorf("host %s: %w", s.hostName(ctx, principal, id), err)
 		}
+		list.Login = logins[id]
 		out.addList(id, list)
 	}
-	operation, err := s.newPreparation(ctx, principal, hostIDs, out.PrepareInput, request.Reason)
+	operation, err := s.newPreparation(ctx, principal, targets, out.PrepareInput, request.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +147,7 @@ func checkPrepareRequest(request HostPrepareRequest) error {
 func (p *HostPreparation) addList(id resource.ID, list resource.PrepareList) {
 	for i := range p.Lists {
 		other := &p.Lists[i]
-		if other.Service == list.Service && other.BeforeSum == list.BeforeSum && other.AfterSum == list.AfterSum &&
+		if other.Login == list.Login && other.Service == list.Service && other.BeforeSum == list.BeforeSum && other.AfterSum == list.AfterSum &&
 			slices.Equal(other.Add, list.Add) && slices.Equal(other.Drop, list.Drop) {
 			other.Hosts = append(other.Hosts, id)
 			return
@@ -300,21 +309,36 @@ func (s *HostPrepareService) neededLines(ctx context.Context, principal domain.P
 	}
 }
 
+// hostTargets captures the Hosts, each with its own Access Profile.
+func (s *HostPrepareService) hostTargets(ctx context.Context, principal domain.Principal, hostIDs []resource.ID) ([]resource.OperationTargetSpec, error) {
+	definition, err := resource.TaskSpec{Name: resource.TaskExecutorPrepare}.Definition()
+	if err != nil {
+		return nil, err
+	}
+	return s.builder.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
+}
+
+// hostLogins returns the login of each target's own Access Profile. The approver
+// sees it, and the Host is refused when it is another one by then.
+func (s *HostPrepareService) hostLogins(ctx context.Context, principal domain.Principal, targets []resource.OperationTargetSpec) (map[resource.ID]resource.PrepareLogin, error) {
+	logins := make(map[resource.ID]resource.PrepareLogin, len(targets))
+	for _, target := range targets {
+		revision, err := s.builder.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
+		if err != nil {
+			return nil, err
+		}
+		logins[target.HostID] = resource.PrepareLogin{User: revision.Spec.Username, Profile: revision.ProfileID, Revision: revision.Revision}
+	}
+	return logins, nil
+}
+
 // newPreparation builds the Operation, held for another owner, without storing it.
-func (s *HostPrepareService) newPreparation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, input resource.PrepareInput, reason string) (*resource.Operation, error) {
+func (s *HostPrepareService) newPreparation(ctx context.Context, principal domain.Principal, targets []resource.OperationTargetSpec, input resource.PrepareInput, reason string) (*resource.Operation, error) {
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode the preparation: %w", err)
 	}
 	task, err := resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: raw}.Normalized()
-	if err != nil {
-		return nil, err
-	}
-	definition, err := task.Definition()
-	if err != nil {
-		return nil, err
-	}
-	targets, err := s.builder.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
 	if err != nil {
 		return nil, err
 	}

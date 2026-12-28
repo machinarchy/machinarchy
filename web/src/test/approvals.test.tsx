@@ -104,6 +104,7 @@ test("hosts prepare shows every line of every host before Approve", async () => 
       lists: [
         {
           hosts: ["1"],
+          login: { user: "deploy\u200b", revision: 3 },
           service: true,
           keep: [{ line: "executor.probe", from: "hand" }],
           add: [
@@ -121,6 +122,7 @@ test("hosts prepare shows every line of every host before Approve", async () => 
   mount();
   const list = within(await screen.findByRole("region", { name: "List of web-01" }));
   expect(list.getByRole("list", { name: "Stays" })).toHaveTextContent("executor.probe written by hand");
+  expect(list.getByText(/^Login/)).toHaveTextContent("Login deploy\\u{200b} may use the root service (access entry of the host, revision 3)");
   const added = within(list.getByRole("list", { name: "Is added" })).getAllByRole("listitem");
   expect(added).toHaveLength(2);
   expect(added[0]).not.toHaveTextContent("\u202e");

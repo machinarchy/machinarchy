@@ -56,6 +56,11 @@ export function Preparation({ operation }: { operation: Operation }) {
           <section key={list.hosts.join()} className="item" aria-label={`List of ${hosts}`}>
             <h3 className="mono">{hosts}</h3>
             <p className="small">{state(list, input?.remove ?? false)}</p>
+            <p className="small">
+              Login <span className="mono">{visible(list.login.user)}</span>{" "}
+              {input?.remove ? "may no longer use the root service" : "may use the root service"}{" "}
+              <span className="muted">(access entry of the host, revision {list.login.revision})</span>
+            </p>
             <Lines title="Stays" lines={list.keep} />
             <Lines title="Is added" lines={list.add} />
             <Lines title="Is taken out" lines={list.drop.map((line) => ({ line, from: "" }))} />

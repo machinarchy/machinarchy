@@ -169,6 +169,7 @@ Different from the text above:
 - The text of a host that is not prepared yet does not name the version and the key; the audit event does.
 - With `--for` a named host that no assignment matches refuses the whole request.
 - `executor.probe` and `system.facts` are the only bare task names that can be added.
+- The approval also holds the host's own login and the revision of its access entry. When either is another one by the time of the run, the host ends with `login_user_changed` and nothing is written. New credentials for the same login need a new approval too.
 - The audit event always holds the SHA-256 of the lines, not only when they are too long. An event keeps 256 characters of a text, so longer lines are left out of it and not cut.
 
 ## Consequences

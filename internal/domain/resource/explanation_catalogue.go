@@ -175,6 +175,8 @@ var errorExplanations = map[ErrorClass]Explanation{
 		Why: "It has to be a plain lowercase Unix name.", Next: "Give the host an access entry with a plain user name.", Command: showHost},
 	ErrorClassLoginUserUnknown: {Summary: "The host's sign-in user does not exist there.", Ran: RanNo,
 		Why: "The access entry names a user the host does not have.", Next: "Create the user, or correct the host's access entry.", Command: showHost},
+	ErrorClassLoginUserChanged: {Summary: "The host's access entry changed after it was shown.", Ran: RanNo,
+		Why: "The approval is for the sign-in user and the version of the access entry that were shown. Nothing was written.", Next: "Start hosts prepare again, and have it approved again.", Command: showOutput},
 	ErrorClassAgentInstalled: {Summary: "The host has the agent, so it is prepared another way.", Ran: RanNo,
 		Why: "The agent's own installer sets up the root service.", Next: "Run the agent's install.sh --privileged on the host.", Command: showHost},
 	ErrorClassPrepareFailed: {Summary: "Preparing the host stopped halfway.", Ran: RanUnknown,

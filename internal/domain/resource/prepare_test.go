@@ -189,7 +189,7 @@ func TestExecutorPrepareTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list.Hosts = []ID{ids[2]}
+	list.Hosts, list.Login = []ID{ids[2]}, PrepareLogin{User: "deploy", Profile: ids[3], Revision: 1}
 	task := func(change func(*PrepareInput)) TaskSpec {
 		input := PrepareInput{Profile: ids[0], Look: ids[1], Lists: []PrepareList{list}}
 		if change != nil {
@@ -234,6 +234,10 @@ func TestExecutorPrepareTask(t *testing.T) {
 		"no look":          func(i *PrepareInput) { i.Look = "../x" },
 		"no list":          func(i *PrepareInput) { i.Lists = []PrepareList{} },
 		"no host":          func(i *PrepareInput) { i.Lists[0].Hosts = nil },
+		"no login":         func(i *PrepareInput) { i.Lists[0].Login = PrepareLogin{} },
+		"no login name":    func(i *PrepareInput) { i.Lists[0].Login.User = " " },
+		"no login entry":   func(i *PrepareInput) { i.Lists[0].Login.Profile = "" },
+		"no login version": func(i *PrepareInput) { i.Lists[0].Login.Revision = 0 },
 		"a host twice":     func(i *PrepareInput) { i.Lists[0].Hosts = []ID{ids[2], ids[2]} },
 		"another before":   func(i *PrepareInput) { i.Lists[0].Before = "exec.run\n" },
 		"another after":    func(i *PrepareInput) { i.Lists[0].AfterSum = allowSum("exec.run\n") },

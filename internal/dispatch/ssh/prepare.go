@@ -174,6 +174,10 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		return failed(resource.ErrorClassAccessProfileUnavailable)
 	}
 	login := ownRevision.Spec.Username
+	// Another login, or other credentials for it, were never approved.
+	if (change.Login != resource.PrepareLogin{User: login, Profile: ownRevision.ProfileID, Revision: ownRevision.Revision}) {
+		return failed(resource.ErrorClassLoginUserChanged)
+	}
 	// The sudo login reaches the Host's address and pinned keys.
 	elevated := *host
 	elevated.Spec.AccessProfileID = revision.ProfileID

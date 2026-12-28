@@ -11,7 +11,7 @@ const (
 	lookRunID    = "0a0a0a0a-1111-4111-8111-111111111111"
 	prepareRunID = "0b0b0b0b-1111-4111-8111-111111111111"
 	prepareInput = `"profile":"prof-2","look":"` + lookRunID + `","assignments":[{"id":"a1","name":"web-motd","revision":2}],"lists":[` +
-		`{"hosts":["h1"],"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"}],` +
+		`{"hosts":["h1"],"login":{"user":"deploy","profile":"prof-1","revision":3},"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"}],` +
 		`"add":[{"line":"config.apply file /etc/motd","from":"assignment"},{"line":"config.apply group sudo\u001b[2J","from":"allow","root":true}],` +
 		`"drop":["config.apply file /etc/old"],"afterSha256":"bb"}]`
 	heldPrepare = `{"id":"` + prepareRunID + `","spec":{"task":{"name":"executor.prepare","input":{` + prepareInput + `},"timeoutSeconds":300}},` +
@@ -69,7 +69,7 @@ func TestHostsPrepare(t *testing.T) {
 	server := prepareServer(t, lookedAt)
 	config := writeConfig(t, server.URL, "tok")
 	args := []string{"--config", config, "hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--allow", "config.apply group sudo"}
-	shown := []string{"web-01   prepared", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
+	shown := []string{"web-01   prepared", "login deploy may use the root service (access entry of the host, revision 3)", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
 		"with --allow, amounts to root", "drop   config.apply file /etc/old", "web-motd, revision 2", "These lines stay."}
 
 	dry := execute(t, nil, "", append(args, "--dry-run")...)
@@ -109,7 +109,7 @@ func TestHostsPrepareStopsWhenALookFails(t *testing.T) {
 func TestApprovingAPreparationShowsItsLines(t *testing.T) {
 	server := prepareServer(t, lookedAt)
 	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "run", prepareRunID, "--approve", "--dry-run")
-	for _, want := range []string{"keep   executor.probe", "add    config.apply file /etc/motd", "amounts to root", "drop   config.apply file /etc/old", "Hosts (1): web-01"} {
+	for _, want := range []string{"login deploy may use the root service", "keep   executor.probe", "add    config.apply file /etc/motd", "amounts to root", "drop   config.apply file /etc/old", "Hosts (1): web-01"} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("does not say %q:\n%s", want, got.stderr)
 		}

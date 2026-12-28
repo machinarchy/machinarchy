@@ -264,6 +264,8 @@ export interface AllowLine {
 /** What hosts prepare changes on every host that has the same list. */
 export interface PrepareList {
   hosts: string[];
+  /** The hosts' own login: it joins or leaves the group of the root service. */
+  login: { user: string; revision: number };
   service: boolean;
   keep: AllowLine[];
   add: AllowLine[];

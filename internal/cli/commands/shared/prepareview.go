@@ -29,6 +29,11 @@ func WritePreparation(out io.Writer, input api.PrepareInput, names map[string]st
 		}
 		WriteLine(out, "")
 		WriteLine(out, "  "+strings.Join(hosts, ", ")+"   "+prepareState(list, input.Remove))
+		access := "may use the root service"
+		if input.Remove {
+			access = "may no longer use the root service"
+		}
+		WriteLine(out, fmt.Sprintf("      login %s %s (access entry of the host, revision %d)", sanitize.Line(list.Login.User), access, list.Login.Revision))
 		rows := prepareRows(list)
 		width := 0
 		for _, row := range rows {

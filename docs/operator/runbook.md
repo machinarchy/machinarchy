@@ -284,6 +284,7 @@ it may have run, in full or in part. After several tries of a run
 | `launch_invalid` | no | The command could not be sent as it is written. The program or an argument has a form the server refuses. | Look at the command, correct it and start a new run. |
 | `launch_target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
 | `local_convergence_disabled` | no | The agent does not keep configurations by itself. This is off on the agent unless someone turns it on. | Turn it on in the agent's settings, or leave the checks to the server. |
+| `login_user_changed` | no | The host's access entry changed after it was shown. The approval is for the sign-in user and the version of the access entry that were shown. Nothing was written. | Start hosts prepare again, and have it approved again. |
 | `login_user_unknown` | no | The host's sign-in user does not exist there. The access entry names a user the host does not have. | Create the user, or correct the host's access entry. |
 | `login_user_unsupported` | no | The host's sign-in name cannot be used for this. It has to be a plain lowercase Unix name. | Give the host an access entry with a plain user name. |
 | `no_result` | unknown | The agent never answered. It got the command, then the machine or the agent stopped. | Look at the host before you run it again. |

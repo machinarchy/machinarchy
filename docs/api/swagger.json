@@ -16316,6 +16316,7 @@
                 "systemd_unavailable",
                 "login_user_unsupported",
                 "login_user_unknown",
+                "login_user_changed",
                 "agent_installed",
                 "prepare_failed",
                 "allow_list_changed",
@@ -16386,6 +16387,7 @@
                 "ErrorClassSystemdUnavailable",
                 "ErrorClassLoginUserUnsupported",
                 "ErrorClassLoginUserUnknown",
+                "ErrorClassLoginUserChanged",
                 "ErrorClassAgentInstalled",
                 "ErrorClassPrepareFailed",
                 "ErrorClassAllowListChanged",
@@ -17504,9 +17506,32 @@
                         "$ref": "#/definitions/resource.AllowLine"
                     }
                 },
+                "login": {
+                    "description": "Login is the hosts' own login, which joins or leaves the group that may use\nthe root service.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.PrepareLogin"
+                        }
+                    ]
+                },
                 "service": {
                     "description": "Service says the root service was there when the list was read.",
                     "type": "boolean"
+                }
+            }
+        },
+        "resource.PrepareLogin": {
+            "type": "object",
+            "properties": {
+                "profile": {
+                    "description": "Profile and Revision are the Host's own Access Profile.",
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "user": {
+                    "type": "string"
                 }
             }
         },

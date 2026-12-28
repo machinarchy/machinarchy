@@ -246,6 +246,8 @@ the host's allow list.
   what is shown, approved and written is the same. The host writes only when the
   SHA-256 of its list is the one that was looked at. A login that lies in the look
   is caught by that.
+- The host's own login that joins `machinarchy-exec` is shown and approved, with the
+  revision of its access entry; a changed entry refuses the host.
 - Known ways to root (the group `sudo`, files below `/etc/systemd` and others) are
   marked. This is a help and not a guarantee.
 - Folder lines, `exec.run` and `executor.upgrade` are never added.

@@ -144,7 +144,7 @@ func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.Executor
 	if err != nil {
 		t.Fatal(err)
 	}
-	list.Hosts = []resource.ID{host.Metadata.ID}
+	list.Hosts, list.Login = []resource.ID{host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own.ID, Revision: 1}
 	input := resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: remove, Assignments: assignments}
 	_, after, _, _ := input.ForHost(host.Metadata.ID)
 	raw, err := json.Marshal(input)
@@ -302,6 +302,27 @@ func TestPrepareAuditNamesEveryLine(t *testing.T) {
 				if got, whole := details[key], len(want) <= domain.MaxAuditDetailValue; whole && got != want || !whole && got != "" {
 					t.Errorf("%s = %q", key, got)
 				}
+			}
+		})
+	}
+}
+
+// Only the login that was approved gets the root service: an access entry that
+// changed since refuses the Host before anything is sent (ADR-133 §2).
+func TestPrepareRefusesAnotherLogin(t *testing.T) {
+	t.Parallel()
+	for name, user := range map[string]string{"another user": "mallory", "another revision": "deploy"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := &preparingExecutor{}
+			run := newPrepareRun(t, fake, resource.NewExecutorLook(true, true, ""), nil, false, nil)
+			if _, err := run.env.stores.ResourceProfiles.UpdateAccessProfile(run.env.ctx, resource.UpdateAccessProfileCommand{WorkspaceID: 1, ID: run.own.ID,
+				ExpectedRevision: 1, ActorID: 1, Now: time.Now(), Spec: resource.AccessProfileSpec{Connector: resource.ConnectorSSH, Username: user,
+					Authentication: resource.AuthenticationPassword, Enabled: true, Credential: resource.SecretReference{ID: "secret-new", Version: 1}}}); err != nil {
+				t.Fatal(err)
+			}
+			if got := run.finish(t); got.State != resource.TargetFailed || errorClass(got) != "login_user_changed" || len(fake.got) != 0 {
+				t.Fatalf("target %s/%s, sent %+v", got.State, errorClass(got), fake.got)
 			}
 		})
 	}

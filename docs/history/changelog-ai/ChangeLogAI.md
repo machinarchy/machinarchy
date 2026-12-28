@@ -5,6 +5,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-28 — `hosts prepare`: findings of the security review (ADR-133, 151.3)
 
 - **Fixed:** the audit event of `executor.prepare` always holds the SHA-256 of the added lines, the dropped lines and the assignments (`added_sha256`, `dropped_sha256`, `assignments_sha256`). It holds the text too when that fits whole; it is no longer cut.
+- **Fixed:** the login that gets or loses the root service is part of what is approved. The run stores it with the revision of the host's access entry, and the CLI and the web UI show it. A host whose access entry changed since is refused with the new error class `login_user_changed`, before anything is sent. A preparation made by an earlier build of 151.3 cannot run any more.
 - **Checks:** each fix has a test that failed before it.
 
 ## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)

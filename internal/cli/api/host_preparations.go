@@ -45,14 +45,23 @@ type PrepareAssignment struct {
 
 // PrepareList is one change of an allow list, for every host that has that list.
 type PrepareList struct {
-	Hosts     []string    `json:"hosts" yaml:"hosts"`
-	Service   bool        `json:"service" yaml:"service"`
-	Before    string      `json:"before" yaml:"before"`
-	BeforeSum string      `json:"beforeSha256" yaml:"beforeSha256"`
-	Keep      []AllowLine `json:"keep" yaml:"keep"`
-	Add       []AllowLine `json:"add" yaml:"add"`
-	Drop      []string    `json:"drop" yaml:"drop"`
-	AfterSum  string      `json:"afterSha256" yaml:"afterSha256"`
+	Hosts []string `json:"hosts" yaml:"hosts"`
+	// Login joins or leaves the group that may use the root service.
+	Login     PrepareLogin `json:"login" yaml:"login"`
+	Service   bool         `json:"service" yaml:"service"`
+	Before    string       `json:"before" yaml:"before"`
+	BeforeSum string       `json:"beforeSha256" yaml:"beforeSha256"`
+	Keep      []AllowLine  `json:"keep" yaml:"keep"`
+	Add       []AllowLine  `json:"add" yaml:"add"`
+	Drop      []string     `json:"drop" yaml:"drop"`
+	AfterSum  string       `json:"afterSha256" yaml:"afterSha256"`
+}
+
+// PrepareLogin is the hosts' own login, with the access entry it comes from.
+type PrepareLogin struct {
+	User     string `json:"user" yaml:"user"`
+	Profile  string `json:"profile" yaml:"profile"`
+	Revision uint64 `json:"revision" yaml:"revision"`
 }
 
 type AllowLine struct {

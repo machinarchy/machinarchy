@@ -100,8 +100,11 @@ const (
 	ErrorClassSystemdUnavailable   ErrorClass = "systemd_unavailable"
 	ErrorClassLoginUserUnsupported ErrorClass = "login_user_unsupported"
 	ErrorClassLoginUserUnknown     ErrorClass = "login_user_unknown"
-	ErrorClassAgentInstalled       ErrorClass = "agent_installed"
-	ErrorClassPrepareFailed        ErrorClass = "prepare_failed"
+	// ErrorClassLoginUserChanged: the Host's access entry is not the one that was
+	// shown.
+	ErrorClassLoginUserChanged ErrorClass = "login_user_changed"
+	ErrorClassAgentInstalled   ErrorClass = "agent_installed"
+	ErrorClassPrepareFailed    ErrorClass = "prepare_failed"
 	// ErrorClassAllowListChanged: the Host's list is not the one that was shown.
 	ErrorClassAllowListChanged    ErrorClass = "allow_list_changed"
 	ErrorClassAllowListUnreadable ErrorClass = "allow_list_unreadable"

@@ -191,7 +191,7 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list.Hosts = []resource.ID{fixture.host.Metadata.ID}
+	list.Hosts, list.Login = []resource.ID{fixture.host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own, Revision: 1}
 	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Look: own, Lists: []resource.PrepareList{list}})
 	if err != nil {
 		t.Fatal(err)
