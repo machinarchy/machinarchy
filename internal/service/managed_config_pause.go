@@ -18,9 +18,11 @@ import (
 // ErrNoPauses: this server cannot store windows and suppressions.
 var ErrNoPauses = fmt.Errorf("%w: this server cannot pause enforcement", domain.ErrInvalidInput)
 
-// pausable validates the repository and the person's access to pause.
+// pausable validates the repository and the person's access to pause. To
+// change a pause the permissions are needed in one environment at least;
+// requirePauser then checks the assignment's.
 func (s *ConfigEnforcementService) pausable(principal domain.Principal, permissions ...domain.Permission) error {
-	if err := s.reader.authorizeConfigurations(principal, permissions...); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, permissions...); err != nil {
 		return err
 	}
 	if s.pauses == nil {
@@ -39,6 +41,9 @@ func (s *ConfigEnforcementService) PauseConfigEnforcement(ctx context.Context, p
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.assignmentService.requireStoredAssignment(ctx, principal, assignment); err != nil {
 		return nil, err
 	}
 	if hostID != "" {
@@ -71,6 +76,9 @@ func (s *ConfigEnforcementService) ResumeConfigEnforcement(ctx context.Context, 
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
+		return err
+	}
+	if err := s.assignmentService.requireStoredAssignment(ctx, principal, assignment); err != nil {
 		return err
 	}
 	return s.pauses.DeleteConfigEnforcementPause(ctx, principal.WorkspaceID, assignment.ID, pauseID)

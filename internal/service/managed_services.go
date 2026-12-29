@@ -94,6 +94,7 @@ type configReader struct {
 	operations     resource.ApplicationOperationStore
 	profiles       resource.AccessProfileRepository
 	itemKeys       *revisionKeyCache
+	scope          *inventoryScope
 }
 
 // policyGate applies Config Policies to what is about to run.
@@ -189,6 +190,7 @@ type ConfigPlanService struct {
 
 // ConfigApplyService applies reviewed plans.
 type ConfigApplyService struct {
+	actors         *actorDirectory
 	rules          *runRules
 	targets        *targetResolver
 	builder        *operationBuilder
@@ -387,6 +389,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.operationBuilder.scope = s.inventoryScope
 	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader
+	s.configReader.scope = s.inventoryScope
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
 	s.HostGroupService.targets = s.targetResolver
@@ -414,6 +417,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.ConfigPlanService.builder = s.operationBuilder
 	s.ConfigPlanService.reader = s.configReader
 	s.ConfigApplyService.rules = s.runRules
+	s.ConfigApplyService.actors = s.actorDirectory
 	s.ConfigApplyService.targets = s.targetResolver
 	s.ConfigApplyService.builder = s.operationBuilder
 	s.ConfigApplyService.reader = s.configReader

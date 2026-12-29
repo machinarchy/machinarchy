@@ -40,8 +40,14 @@ func TestListedRunsAreNamed(t *testing.T) {
 	}
 	ownerToken := f.owner
 	ownerToken.APITokenID = 9
-	lead := f.reader // operator in one environment, as a member: arguments follow the workspace role
-	lead.EnvironmentRoles = map[int]domain.Role{1: domain.RoleOperator}
+	host, err := f.service.GetHost(ctx, f.owner, hosts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Operator where the run went, and operator somewhere else (ADR-131 §2).
+	lead, elsewhere := f.reader, f.reader
+	lead.EnvironmentRoles = map[int]domain.Role{host.Metadata.EnvironmentID: domain.RoleOperator}
+	elsewhere.EnvironmentRoles = map[int]domain.Role{host.Metadata.EnvironmentID + 1000: domain.RoleOperator}
 
 	for name, c := range map[string]struct {
 		who    domain.Principal
@@ -52,7 +58,8 @@ func TestListedRunsAreNamed(t *testing.T) {
 		"owner's API token": {ownerToken, true, ""},
 		"starter":           {f.operator, true, "operator"},
 		"reader":            {f.reader, false, ""},
-		"environment role":  {lead, false, ""},
+		"role there":        {lead, true, ""},
+		"role elsewhere":    {elsewhere, false, ""},
 	} {
 		got := listed(t, f, c.who, c.shown)
 		title := ""

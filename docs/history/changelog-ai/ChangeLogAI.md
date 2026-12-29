@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A role in one environment covers the work there (159.1, takes in 147.9)
+
+- **Changed (ADR-131 §2):** a member who is operator in an environment can now plan, see what would change, apply, roll out, pause, promote and go back there, and read the arguments, output and export of runs there. Each needs the role in the environment of every host concerned, as it is now; a host that is gone leaves it to the workspace role. With the role somewhere they can make, check and publish configurations and read run templates and workflows in full. **People with such a role can do more after the upgrade** (upgrade notes).
+- **Added:** approving a held config apply is refused when whoever asked for it may no longer run on its hosts.
+- **Unchanged:** deleting configurations and writing templates, workflows, groups and relationships need the workspace role; secrets, approvals and members stay with owners; tokens limited to environments get nothing new. `hosts explain` and an assignment's item explanation still show plan changes only to the workspace role.
+- **Affects:** `internal/service/` (new `environment_work.go`), both environment matrix tests, `docs/user/commands.md`, `docs/operator/`. No migration, no new route.
+- **Checks:** `go test ./...` and `make lint` pass. `-race` on `internal/...` passes; five packages hit time limits on a machine with a load average near 370 and passed when run again (four with `-timeout 40m`). Not run: `make test-postgres` (Docker did not answer) and a security review in a fresh session.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

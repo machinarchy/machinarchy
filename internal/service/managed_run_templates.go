@@ -155,8 +155,10 @@ func (s *RunTemplateService) ListRunTemplates(ctx context.Context, principal dom
 
 // GetRunTemplateRevision returns one revision with its program and arguments.
 func (s *RunTemplateService) GetRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.RunTemplateRevision, error) {
-	if err := s.authorizeRunTemplates(principal, domain.PermissionRunsExecute); err != nil {
-		return nil, err
+	// In full for whoever runs commands somewhere; writing stays with the
+	// workspace role (ADR-131 §2).
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !worksSomewhere(principal, domain.PermissionRunsExecute) {
+		return nil, domain.ErrPermissionDenied
 	}
 	template, err := s.templates.GetRunTemplate(ctx, principal.WorkspaceID, ref)
 	if err != nil {

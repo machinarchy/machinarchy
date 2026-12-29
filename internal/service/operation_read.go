@@ -53,12 +53,21 @@ func (s *OperationService) ExportOperation(ctx context.Context, principal domain
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
-	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+	// Before anything is read: whoever runs nothing learns nothing.
+	if !worksSomewhere(principal, domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
+	}
+	// A token limited to environments does not reach this route.
+	if !principal.Scoped() {
+		if err := s.requireOutput(ctx, principal, op); err != nil {
+			return nil, err
+		}
+	} else if !principal.Role.Allows(domain.PermissionRunsExecute) {
+		return nil, domain.ErrPermissionDenied
 	}
 	if !op.IsTerminal() {
 		return nil, resource.ErrOperationNotFinished
@@ -77,7 +86,7 @@ func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Pr
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
-	if !principal.Scoped() && !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if !principal.Scoped() && !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	if (stream != resource.StreamStdout && stream != resource.StreamStderr) || from < 0 {
@@ -87,12 +96,8 @@ func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Pr
 	if err != nil {
 		return nil, err
 	}
-	if principal.Scoped() {
-		if execute, err := s.mayShowOutput(ctx, principal, op); err != nil {
-			return nil, err
-		} else if !execute {
-			return nil, domain.ErrPermissionDenied
-		}
+	if err := s.requireOutput(ctx, principal, op); err != nil {
+		return nil, err
 	}
 	for _, target := range op.Status.Targets {
 		if target.Spec.HostID == hostID {

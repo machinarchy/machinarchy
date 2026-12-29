@@ -65,8 +65,8 @@ type ConfigApplyItemView struct {
 	Truncated          bool              `json:"truncated,omitempty"`
 }
 
-// GetConfigApply reads the latest apply of a plan. Without runs:execute the
-// changes and messages are left out.
+// GetConfigApply reads the latest apply of a plan. Without runs:execute on
+// every Host of the plan the changes and messages are left out.
 func (s *ConfigApplyService) GetConfigApply(ctx context.Context, principal domain.Principal, planID resource.ID) (*ConfigApplyView, error) {
 	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
@@ -88,7 +88,11 @@ func (s *ConfigApplyService) GetConfigApply(ctx context.Context, principal domai
 			return nil, err
 		}
 	}
-	view, err := configApplyView(plan, operations, principal.Role.Allows(domain.PermissionRunsExecute))
+	detailed, err := s.reader.runsOnPlan(ctx, principal, plan)
+	if err != nil {
+		return nil, err
+	}
+	view, err := configApplyView(plan, operations, detailed)
 	if err != nil {
 		return nil, err
 	}
