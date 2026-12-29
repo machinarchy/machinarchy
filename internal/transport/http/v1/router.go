@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/environments"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/managedresource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/members"
+	"github.com/machinarchy/machinarchy/internal/transport/http/v1/rights"
 	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/tokens"
 )
@@ -124,6 +125,10 @@ func RegisterRoutes(
 	}
 	environments.RegisterRoutes(v1, environment)
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
+	// Without all three stores there is nothing to say.
+	if who, err := service.NewRightsService(repos.Users, repos.Access, repos.Environments); err == nil {
+		rights.RegisterRoutes(v1, rights.NewHandler(who))
+	}
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
 	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))
 	if repos.Invitations != nil {

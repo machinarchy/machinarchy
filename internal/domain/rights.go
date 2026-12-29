@@ -59,7 +59,34 @@ func Rights() []RightsLine {
 	owner := func(text string, routes ...string) RightsLine {
 		return line(RoleOwner, RightsInWorkspace, text, routes...)
 	}
+	everybody := func(text string, routes ...string) RightsLine {
+		return line(RoleReader, RightsInWorkspace, text, routes...)
+	}
 	return []RightsLine{
+		everybody("Sign in, see your own rights, and change your own password and second factor",
+			"GET /api/v1/me", "GET /api/v1/rights", "POST /api/v1/me/password", "GET /api/v1/me/second-factor",
+			"POST /api/v1/me/second-factor", "POST /api/v1/me/second-factor/confirm", "POST /api/v1/me/second-factor/remove",
+			"GET /api/v1/sessions", "DELETE /api/v1/sessions", "DELETE /api/v1/sessions/{id}"),
+		everybody("See hosts, what was found on them, groups, environments and agents",
+			"GET hosts", "GET hosts/{id}", "GET hosts/events", "GET hosts/{id}/facts/history", "GET hosts/{id}/packages",
+			"GET hosts/{id}/drift", "GET hosts/{id}/explain", "GET host-relationships", "GET groups", "GET groups/{id}",
+			"GET /api/v1/environments", "GET /api/v1/agents", "GET /api/v1/agents/controller-key",
+			"GET access-profiles", "GET access-profiles/{id}"),
+		everybody("See runs, schedules, templates and workflows, without what was printed",
+			"GET operations", "GET operations/{id}", "GET operations/{id}/events", "GET operations/{id}/provenance",
+			"POST operations/preview", "GET schedules", "GET schedules/{id}", "GET run-templates", "GET run-templates/{id}",
+			"GET workflows", "GET workflows/{id}", "GET workflows/{id}/versions", "GET workflows/{id}/versions/{number}",
+			"GET workflows/{id}/runs", "GET workflow-runs/{id}"),
+		everybody("See configurations, assignments, plans, rollouts, policies and imports",
+			"GET configurations", "GET configurations/{id}", "GET configurations/{id}/revisions",
+			"GET configurations/{id}/revisions/{number}", "GET config-assignments", "GET config-assignments/{id}",
+			"GET config-assignments/{id}/drift", "GET config-assignments/{id}/items/{item}/explain",
+			"GET config-assignments/{id}/decisions", "GET config-assignments/{id}/allow-list", "GET config-assignments/{id}/pauses",
+			"GET config-plans", "GET config-plans/{id}", "GET config-plans/{id}/apply", "GET config-plans/{id}/provenance",
+			"GET config-rollouts", "GET config-rollouts/{id}", "GET config-policies", "GET config-policies/{id}",
+			"GET config-policies/{id}/revisions", "GET config-policies/{id}/revisions/{number}", "POST config-policy-tests",
+			"GET compliance-packs", "GET compliance-report", "GET imports", "GET imports/{id}", "GET imports/{id}/numbers",
+			"GET imports/{id}/numbers/{number}"),
 		operatorThere("Add, change, move, check and remove hosts",
 			"POST hosts", "POST hosts/batch", "PUT hosts/{id}", "PATCH hosts/{id}/labels", "DELETE hosts/{id}", "POST hosts/{id}/check"),
 		operatorThere("Run commands and templates, cancel runs, and read what they printed",
@@ -175,6 +202,7 @@ func missingFor(route string, principal Principal) string {
 			continue
 		}
 		switch {
+		case line.Needs == RoleReader:
 		case line.Needs == RoleOwner:
 			return "the owner role"
 		case line.Where != RightsInWorkspace:

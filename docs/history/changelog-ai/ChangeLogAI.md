@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — `machinarchy rights` (159.3)
+
+- **Added (ADR-131 §4):** `GET /api/v1/rights` and `machinarchy rights [WHO] [--env NAME]`. A signed-in owner sees every member and working API token with the role that counts in each environment and where it comes from; everybody else, and any token, sees only their own line. The list of what each role may do now names every route that needs a sign-in, and both authorization matrices are checked against it.
+- **Not in it:** the page Members in the web UI. Tokens limited to environments or to imports cannot call the route.
+- **Affects:** `internal/domain/`, `internal/service/rights_service.go`, `internal/transport/http/v1/rights/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`. No migration.
+- **Checks:** `go test ./...` passes after the two CLI command lists were given `rights`; `make lint` 0 issues; `make api-docs`. Negative tests: others’ lines, scoped and unknown values, no sign-in. `make test-postgres` not run (Docker did not answer); security review not run.
+
 ## 2026-12-29 — People see their own rights (159.2)
 
 - **Added (ADR-131 §3):** `GET /api/v1/me` has `environmentRoles`; `whoami` says "reader, and operator in staging"; a request refused because of a signed-in person's role says what is missing and who can help. One list in `internal/domain/rights.go` names what each role may do and on which routes; a test holds it against both authorization matrices.

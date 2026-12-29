@@ -7,7 +7,7 @@ import (
 )
 
 // The list of who may do what says about each route what the authorization
-// matrix says, and every route that not everybody may call is in it.
+// matrix says, and every route that needs a sign-in is in one of its lines.
 func TestRightsListMatchesTheMatrix(t *testing.T) {
 	t.Parallel()
 	listed := map[string]domain.RightsLine{}
@@ -27,11 +27,18 @@ func TestRightsListMatchesTheMatrix(t *testing.T) {
 			if !ok || line.Needs != domain.RoleOwner {
 				t.Errorf("%s needs an owner, the list says %+v", route, line)
 			}
-		case public, authenticated, readers, humans:
+		case authenticated, readers, humans:
+			if !ok || line.Needs != domain.RoleReader {
+				t.Errorf("%s is for everybody, the list says %+v", route, line)
+			}
+		case public:
 			if ok {
-				t.Errorf("%s is open to more than the line %q says", route, line.Text)
+				t.Errorf("%s needs no sign-in, the list says %q", route, line.Text)
 			}
 		}
+	}
+	if len(listed) == 0 {
+		t.Fatal("the list is empty")
 	}
 	for route := range listed {
 		if _, ok := matrix[route]; !ok {

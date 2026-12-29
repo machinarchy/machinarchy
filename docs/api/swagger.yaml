@@ -547,6 +547,78 @@ definitions:
         - operator
         - reader
     type: object
+  domain.RightsInEnvironment:
+    properties:
+      environment:
+        type: string
+      environmentId:
+        type: integer
+      from:
+        description: |-
+          From says where the role comes from: the workspace role, a role in this
+          environment, or the allow-list of a token.
+        enum:
+        - workspace
+        - environment
+        - token
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - owner
+        - operator
+        - reader
+    type: object
+  domain.RightsSubject:
+    properties:
+      environments:
+        items:
+          $ref: '#/definitions/domain.RightsInEnvironment'
+        type: array
+      id:
+        type: integer
+      kind:
+        enum:
+        - member
+        - token
+        type: string
+      limited:
+        description: Limited says that a token is limited to the environments listed.
+        type: boolean
+      name:
+        description: Name is the member's user name or the token's name.
+        type: string
+      only:
+        description: Only is what a token is made for; empty means everything its
+          role allows.
+        enum:
+        - import
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        description: |-
+          Role is the role in the workspace. For a token limited to some
+          environments it is the most the token can have in one of them.
+        enum:
+        - owner
+        - operator
+        - reader
+      user:
+        description: User is whose token it is; empty for a member.
+        type: string
+    type: object
+  domain.RightsWhere:
+    enum:
+    - workspace
+    - somewhere
+    - environments
+    type: string
+    x-enum-varnames:
+    - RightsInWorkspace
+    - RightsSomewhere
+    - RightsInEnvironments
   domain.Role:
     enum:
     - owner
@@ -3965,6 +4037,41 @@ definitions:
         type: string
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
+    type: object
+  rights.May:
+    properties:
+      needs:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - owner
+        - operator
+        - reader
+      text:
+        type: string
+      where:
+        allOf:
+        - $ref: '#/definitions/domain.RightsWhere'
+        description: |-
+          Where is "workspace", "somewhere" (one environment is enough) or
+          "environments" (every environment of the hosts concerned).
+        enum:
+        - workspace
+        - somewhere
+        - environments
+    type: object
+  rights.Response:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.RightsSubject'
+        type: array
+      may:
+        items:
+          $ref: '#/definitions/rights.May'
+        type: array
+      nextCursor:
+        type: string
     type: object
   runtimeconfig.Config:
     properties:
@@ -14434,6 +14541,60 @@ paths:
       summary: Revoke a pending invitation
       tags:
       - Members
+  /api/v1/rights:
+    get:
+      description: A signed-in owner sees every member and API token; everybody else
+        sees their own line. A token limited to some environments or to imports cannot
+        call it.
+      parameters:
+      - description: Only the member or token of this name
+        in: query
+        name: who
+        type: string
+      - description: Only the roles in this environment
+        in: query
+        name: environment
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, default 100, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rights.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Who may do what
+      tags:
+      - Auth
   /api/v1/runtime-config:
     get:
       description: Workspace owner, human session only.

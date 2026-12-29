@@ -18,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/commands/management"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/members"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/policies"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/rights"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/runs"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/schedules"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/server"
@@ -72,6 +73,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Title: "Account",
 			Commands: []cli.CommandBuilder{
 				account.NewWhoamiCommand,
+				rights.NewRightsCommand,
 				account.NewSwitchCommand,
 				account.NewPasswordCommand,
 				account.NewLogoutCommand,

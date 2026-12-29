@@ -147,6 +147,16 @@ machinarchy password          # change your password (--revoke-tokens also ends 
 printf '%s\n%s\n' "$OLD" "$NEW" | machinarchy password --password-stdin --revoke-tokens
 ```
 
+## Who may do what
+
+```sh
+machinarchy rights                    # what may I do, and where
+machinarchy rights --env production   # the roles in one environment
+machinarchy rights dev                # one person or token (owners)
+```
+
+The table has one line for each member or API token: the role in the workspace and, for every environment, the role that counts there. `(set there)` marks a role given for that environment, `(token)` one from a token's allow-list. A signed-in owner sees everybody and every token that still works, with `only import` where a token is limited to that; everybody else, and any API token, sees their own line. A token limited to some environments or to imports cannot ask. Below the table stands what each role may do. The server writes these lines from one list, which a test holds against what every route answers. It only shows: roles are given with `machinarchy members`. `-o json` prints `items` and `may`; `-q` prints the names.
+
 ## Agent enrolment tokens (owner)
 
 ```sh

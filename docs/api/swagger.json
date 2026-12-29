@@ -12664,6 +12664,87 @@
                 }
             }
         },
+        "/api/v1/rights": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A signed-in owner sees every member and API token; everybody else sees their own line. A token limited to some environments or to imports cannot call it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Who may do what",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the member or token of this name",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the roles in this environment",
+                        "name": "environment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/rights.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/runtime-config": {
             "get": {
                 "security": [
@@ -15142,6 +15223,104 @@
                     ]
                 }
             }
+        },
+        "domain.RightsInEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "from": {
+                    "description": "From says where the role comes from: the workspace role, a role in this\nenvironment, or the allow-list of a token.",
+                    "type": "string",
+                    "enum": [
+                        "workspace",
+                        "environment",
+                        "token"
+                    ]
+                },
+                "role": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                }
+            }
+        },
+        "domain.RightsSubject": {
+            "type": "object",
+            "properties": {
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsInEnvironment"
+                    }
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "member",
+                        "token"
+                    ]
+                },
+                "limited": {
+                    "description": "Limited says that a token is limited to the environments listed.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name is the member's user name or the token's name.",
+                    "type": "string"
+                },
+                "only": {
+                    "description": "Only is what a token is made for; empty means everything its role allows.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
+                "role": {
+                    "description": "Role is the role in the workspace. For a token limited to some\nenvironments it is the most the token can have in one of them.",
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "user": {
+                    "description": "User is whose token it is; empty for a member.",
+                    "type": "string"
+                }
+            }
+        },
+        "domain.RightsWhere": {
+            "type": "string",
+            "enum": [
+                "workspace",
+                "somewhere",
+                "environments"
+            ],
+            "x-enum-varnames": [
+                "RightsInWorkspace",
+                "RightsSomewhere",
+                "RightsInEnvironments"
+            ]
         },
         "domain.Role": {
             "type": "string",
@@ -19799,6 +19978,59 @@
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
+                }
+            }
+        },
+        "rights.May": {
+            "type": "object",
+            "properties": {
+                "needs": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "text": {
+                    "type": "string"
+                },
+                "where": {
+                    "description": "Where is \"workspace\", \"somewhere\" (one environment is enough) or\n\"environments\" (every environment of the hosts concerned).",
+                    "enum": [
+                        "workspace",
+                        "somewhere",
+                        "environments"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.RightsWhere"
+                        }
+                    ]
+                }
+            }
+        },
+        "rights.Response": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsSubject"
+                    }
+                },
+                "may": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/rights.May"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },
