@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.1](https://github.com/machinarchy/machinarchy/compare/v0.62.0...v0.62.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* the findings of the review of [#251](https://github.com/machinarchy/machinarchy/issues/251), and CI reads the agent version from a variable ([#253](https://github.com/machinarchy/machinarchy/issues/253)) ([e31addb](https://github.com/machinarchy/machinarchy/commit/e31addbeadb23e7d4ed7df57a7587d4e490549d9))
+
 ## [0.62.0](https://github.com/machinarchy/machinarchy/compare/v0.61.0...v0.62.0) (2026-12-29)
 
 
