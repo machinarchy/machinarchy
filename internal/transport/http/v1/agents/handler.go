@@ -225,6 +225,12 @@ type agentView struct {
 	// Unused is true for an identity that is not revoked and has no host
 	// (ADR-134 §5), apart from development agents of the shared token.
 	Unused bool `json:"unused"`
+	// SharedSince is set while two machines use this identity (ADR-134);
+	// Address is where the last lease renewal came from, OtherAddress where
+	// the other machine's did.
+	SharedSince  *time.Time `json:"sharedSince,omitempty"`
+	Address      string     `json:"address,omitempty"`
+	OtherAddress string     `json:"otherAddress,omitempty"`
 }
 
 // agentList is the response of GET /api/v1/agents.
@@ -265,6 +271,10 @@ func (h *Handler) List(c echo.Context) error {
 			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
 			ClientCertificate: agent.ClientCert,
 			Unused:            agent.RevokedAt == nil && agent.BoundHostID == "" && !agent.SharedEnrollment}
+		// Addresses are told only when there is something to settle.
+		if agent.SharedSince != nil {
+			items[i].SharedSince, items[i].Address, items[i].OtherAddress = agent.SharedSince, agent.Address, agent.OtherAddress
+		}
 	}
 	return c.JSON(http.StatusOK, agentList{Items: items, NextCursor: next})
 }

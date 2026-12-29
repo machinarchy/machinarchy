@@ -312,7 +312,7 @@ var hostExplanations = map[string]Explanation{
 	"AgentDisconnected": {Summary: "The host's agent stopped reporting.",
 		Why: "The machine is off, or its agent or network is not working.", Next: "Check that the machine is on and the agent is running, then test it.", Command: checkHost},
 	"AgentOnTwoMachines": {Summary: "Two machines say that they are this host.",
-		Why: "The machine was copied with its agent, or a backup of it runs beside it.", Next: "Install the agent anew on the right machine; the other one then stops.", Command: "machinarchy hosts enroll {host}"},
+		Why: "The machine was copied with its agent, or a backup of it runs beside it.", Next: "Switch off the wrong machine, wait ten minutes and let the right one go on. Installing its agent anew also ends this.", Command: "machinarchy hosts trust {host}"},
 	"ExecutorPlatformUnsupported": {Summary: "Commands cannot run on this host.",
 		Why: "They need Linux on amd64 or arm64.", Next: "Keep the host for its details only, or use another one.", Command: showHost},
 	"ExecutorCannotRun": {Summary: "Commands cannot run on this host.",

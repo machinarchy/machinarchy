@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29: An owner settles a shared agent identity (ADR-134 §3, roadmap 161.5)
+
+- **Added:** `POST /api/v1/managed/hosts/{id}/trust-agent`, `hosts trust NAME` on a host with the agent and a form on the host's page. Only an owner in a login session; only when one machine alone has renewed for ten minutes (a gap longer than its lease starts the ten minutes again); the refusal names both addresses; audit `agent.identity_trusted`. A copy that comes back is noticed again.
+- **Changed:** `GET /api/v1/agents` shows `sharedSince`, `address` and `otherAddress` while an identity is shared. SSH hosts are trusted as before.
+
 ## 2026-12-29 — An agent identity ends with its host (161.4, ADR-134 §5)
 
 - **Changed:** `hosts remove`, and another machine taking a host's place, revoke the agent in the same transaction (audit `agent.revoked` with host and reason). The same machine joining again keeps its identity. No `catalog.remove` is queued for a revoked agent; its catalog shows `removed`.

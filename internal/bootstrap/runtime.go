@@ -528,6 +528,7 @@ func (r *Runtime) managedResourceDeps() service.ManagedResourceDeps {
 		MemberGrants:  r.stores.MemberGrants,
 		MemberRoles:   r.stores.Users,
 		AgentBindings: r.stores.Agents,
+		AgentTrust:    r.stores.Agents,
 	}
 }
 

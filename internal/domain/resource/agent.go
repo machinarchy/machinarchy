@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -59,6 +60,10 @@ var (
 	// nothing new is asked for the host (ADR-134 §2). It is also an
 	// ErrInvalidResource, for those that decide by that.
 	ErrAgentOnTwoMachines error = agentOnTwoMachines{}
+	// ErrAgentNotShared: there is nothing to settle, one machine uses the identity.
+	ErrAgentNotShared = errors.New("one machine alone uses this identity: there is nothing to settle")
+	// ErrAgentNotConnected: a machine that does not renew cannot be let go on.
+	ErrAgentNotConnected = errors.New("the agent of the host is not connected")
 )
 
 // AgentStore persists agents. RegisterAgent looks agents up by public key:
@@ -79,6 +84,38 @@ type AgentStore interface {
 	// HostAgent returns the live (not revoked) agent bound to a managed host;
 	// ErrHostNotBound when there is none.
 	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*Agent, error)
+}
+
+// TrustAgentCommand is the argument of AgentTrustStore.TrustAgentIdentity.
+type TrustAgentCommand struct {
+	WorkspaceID domain.WorkspaceID
+	HostID      ID
+	// AloneFor is how long one machine alone must have renewed.
+	AloneFor time.Duration
+	Now      time.Time
+}
+
+// AgentTrustStore lets the Host of a shared identity go on (ADR-134 §3).
+type AgentTrustStore interface {
+	// TrustAgentIdentity ends the shared state of a Host's agent and returns
+	// the agent. It refuses with ErrHostNotBound, ErrAgentNotShared,
+	// ErrAgentNotConnected, or ErrAgentOnTwoMachines while the other machine
+	// was seen within AloneFor.
+	TrustAgentIdentity(ctx context.Context, cmd TrustAgentCommand) (*Agent, error)
+}
+
+// AgentStillOnTwoMachines refuses to settle a shared identity and says which
+// addresses are still there. It is an ErrAgentOnTwoMachines.
+func AgentStillOnTwoMachines(address, other string, aloneFor time.Duration) error {
+	return fmt.Errorf("%w: renewals still came from %s and %s. Switch off the machine that is not this host, or remove its agent, then wait %d minutes",
+		ErrAgentOnTwoMachines, orUnknown(address), orUnknown(other), int(aloneFor.Minutes()))
+}
+
+func orUnknown(address string) string {
+	if address == "" {
+		return "an unknown address"
+	}
+	return address
 }
 
 // ErrHostNotBound reports a managed host with no enrolled agent.

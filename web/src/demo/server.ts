@@ -267,7 +267,7 @@ export class DemoServer {
   private add(body: NewHost): Answer {
     if (this.hosts.some((h) => h.metadata.name === body.name)) return no(409, `a host with the name "${body.name}" exists already`, "conflict");
     const host: Host = {
-      metadata: { id: fresh(), name: body.name, environmentId: body.environmentId ?? 2, generation: 1, labels: body.labels, createdAt: now(), updatedAt: now() },
+      metadata: { id: fresh(), name: body.name, environmentId: body.environmentId ?? 2, revision: 1, generation: 1, labels: body.labels, createdAt: now(), updatedAt: now() },
       spec: { accessProfileId: body.spec.accessProfileId, accessTarget: { endpoint: body.spec.accessTarget.endpoint, trust: [] } },
       status: { phase: "Pending", conditions: [{ type: "Ready", status: "Unknown", reason: "ProbePending" }] },
     };

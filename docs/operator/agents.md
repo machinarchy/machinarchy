@@ -284,12 +284,26 @@ The addresses are the ones the server sees. Behind a load balancer or NAT they
 are its own, and both machines can show the same one. Runs from the seconds
 before the detection stay as they were reported.
 
-It does not end by itself, not even when the copy is switched off. Install the
-agent anew on the right machine: stop the agent there, delete its state file,
-and enrol it with a new token (`machinarchy hosts enroll NAME`). The new
+It does not end by itself, not even when the copy is switched off. An owner
+settles it in one of two ways.
+
+**Without touching the right machine:** switch the other one off, or remove its
+agent, and wait ten minutes. Then run `machinarchy hosts trust NAME`, or use
+the host's page. It shows the address that still reports and asks for the name
+of the host; in a script it is `--confirm NAME`. Only an owner who signed in
+can do this, not an API token. It is refused while the other machine was seen
+within the last ten minutes, and also while neither reports. The host takes
+work again within half a minute, and the audit trail has
+`agent.identity_trusted` with the address. A copy that comes back is found
+again.
+
+**With a new identity:** on the right machine, stop the agent, delete its state
+file, and enrol it with a new token (`machinarchy hosts enroll NAME`). The new
 identity takes the host's place, the old one is revoked, and the other machine
-stops by itself. A copy that runs only while the original is off looks like a
-restart and is not noticed.
+stops by itself. Use this when you cannot tell whether the copy is gone.
+
+A copy that runs only while the original is off looks like a restart and is not
+noticed.
 
 ### Capability Operations
 

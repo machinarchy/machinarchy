@@ -297,6 +297,7 @@ var contractTests = []struct {
 	{"agent upgrade", testAgentUpgrade},
 	{"agent identity on two machines", testAgentSharedIdentity},
 	{"agent identity ends with its host", testAgentIdentityEndsWithHost},
+	{"an owner settles a shared agent identity", testAgentIdentityTrust},
 	{"host groups", testHostGroups},
 	{"host relationships", testHostRelationships},
 	{"concurrent host relationship writes keep the per-Host limit", testHostRelationshipLimitRace},

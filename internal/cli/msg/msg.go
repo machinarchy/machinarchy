@@ -299,6 +299,10 @@ func init() {
 		Primary: "Agent {agent} revoked.",
 		Why:     "It can no longer serve commands. Not done: the agent program stays on its machine.",
 		Next:    "machinarchy hosts agent-tokens"})
+	register(Message{ID: "host.agent_trusted", Kind: KindSuccess,
+		Primary: "The agent of {host} is trusted again.",
+		Why:     "The host takes work again within half a minute. A copy that comes back is found again. Not done: the other machine was not touched.",
+		Next:    "machinarchy hosts show {host}"})
 	register(Message{ID: "host.no_unused_agents", Kind: KindInfo,
 		Primary: "No agent identity is without a host."})
 	register(Message{ID: "host.registered", Kind: KindInfo,

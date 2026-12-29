@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, type Host, type HostDrift, type HostFacts } from "../api";
+import { api, ApiError, type Environment, type Host, type HostDrift, type HostFacts } from "../api";
 import { Ago } from "../components/Ago";
 import { CheckAnswer } from "../components/CheckSteps";
 import { Explained } from "../components/Explained";
@@ -15,7 +15,7 @@ import { EnvironmentName } from "../components/Where";
 import { driftLook } from "../config/format";
 import { reasonWords } from "../reasons";
 import { rememberHost } from "../recent";
-import { quote, useCanRun } from "../run/shared";
+import { protectedNames, quote, useCanRun, useConfirmation } from "../run/shared";
 import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
 import { conditionText, explain, hostProblem, hostState, keyPending, shortReason, via } from "../status";
@@ -147,6 +147,8 @@ export function HostDetail() {
               ) : (
                 <p>{explain(problem)}</p>
               )}
+              {problem.reason === "AgentOnTwoMachines" &&
+                (me.role === "owner" ? <SettleAgent host={host} environments={environments} /> : <p className="small muted">An owner says which machine is this host.</p>)}
               <div className="chips">
                 <button type="button" className="btn btn-primary" disabled={check.isPending} onClick={() => check.mutate()}>
                   Check again
@@ -388,4 +390,57 @@ function addresses(facts: HostFacts): [string, string][] {
     .filter((i) => i.up && i.name !== "lo")
     .map((i): [string, string] => [`Address (${i.name})`, (i.addresses ?? []).filter((a) => !a.toLowerCase().startsWith("fe80:")).map((a) => a.split("/")[0]).join(", ")])
     .filter(([, found]) => found);
+}
+
+// SettleAgent lets an owner say that the machine that still reports is this
+// host (ADR-134 §3). The server refuses while the other one was seen lately.
+function SettleAgent({ host, environments }: { host: Host; environments: Environment[] }) {
+  const { id, name, revision } = host.metadata;
+  const queries = useQueryClient();
+  const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents });
+  const [typed, setTyped] = useState("");
+  const confirmation = useConfirmation();
+  const trust = useMutation({
+    mutationFn: () => api.trustAgent(id, { expectedRevision: revision, ...confirmation.body }),
+    onSettled: () => {
+      void queries.invalidateQueries({ queryKey: ["hosts"] });
+      void queries.invalidateQueries({ queryKey: ["host", id] });
+    },
+  });
+  const agent = agents.data?.find((a) => a.hostId === id && !a.revokedAt && a.sharedSince);
+  if (agents.error) return <Failure title="Couldn't read its agent" error={agents.error} onRetry={() => void agents.refetch()} />;
+  if (!agent) return null;
+  const guarded = protectedNames([host], environments).length > 0;
+  const ready = typed === name && (!guarded || confirmation.confirm.trim() !== "");
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (ready && !trust.isPending) trust.mutate();
+  };
+  return (
+    <form onSubmit={send} className="settle">
+      <p>
+        Switch off the machine that is not this host, or remove its agent. After ten minutes you can let the one at{" "}
+        <span className="mono">{agent.address || "an unknown address"}</span> go on. The other one was at{" "}
+        <span className="mono">{agent.otherAddress || "an unknown address"}</span>.
+      </p>
+      <label>
+        Type {name} to say that this machine is it
+        <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+      </label>
+      {guarded && (
+        <label>
+          Type the protected environment's name to confirm
+          <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
+        </label>
+      )}
+      {trust.error && (
+        <p className="alert" role="alert">
+          {trust.error.message}
+        </p>
+      )}
+      <button type="submit" className="btn" disabled={!ready || trust.isPending}>
+        Let it go on
+      </button>
+    </form>
+  );
 }
