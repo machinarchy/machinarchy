@@ -62,6 +62,31 @@ func TestAllowFileKeepsWhatPeopleWrote(t *testing.T) {
 	}
 }
 
+// A comment is somebody's too: taking the service away leaves a file that has
+// nothing else (ADR-133 §4). Only white space is nobody's.
+func TestRemoveKeepsComments(t *testing.T) {
+	t.Parallel()
+	block := allowBegin + "\nexecutor.probe\n" + allowEnd + "\n"
+	for before, want := range map[string]string{
+		"# ask the web team first\n" + block: "# ask the web team first\n",
+		block + "# below":                    "# below",
+		allowBegin + "\n# a note\n" + block:  allowBegin + "\n# a note\n",
+		" \n\t\n" + block + "\n":             "",
+		block:                                "",
+		"":                                   "",
+		allowReplaced:                        "",
+	} {
+		change, err := NewPrepareList(NewExecutorLook(true, true, before), nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, exists := change.after(true)
+		if exists != (want != "") || exists && after != want || exists != (change.AfterSum != NoAllowFile) {
+			t.Errorf("%q: %q, %v", before, after, exists)
+		}
+	}
+}
+
 func TestAllowFileEdges(t *testing.T) {
 	t.Parallel()
 	block := allowBegin + "\nexecutor.probe\n" + allowEnd + "\n"
@@ -111,7 +136,10 @@ func TestCheckAllowLine(t *testing.T) {
 		"config.apply file", "config.apply file ", "config.apply file /etc/", "config.apply file /", "config.apply directory /etc/x/",
 		"config.apply file etc/motd", "config.apply file /etc/../root/x", "config.apply file /etc//motd", "config.apply  file /etc/motd",
 		"config.apply cron x", "config.apply service nginx", "config.apply group a b", "config.apply file /etc/mo\u200btd", "config.apply file /etc/\u202emotd",
-		"config.apply file /etc/mo\u2028td", "config.apply file /etc/mo\u2029td", "config.apply file /etc/mo\U000e0041td", "config.apply file /" + strings.Repeat("a", 5000)} {
+		"config.apply file /etc/mo\u2028td", "config.apply file /etc/mo\u2029td", "config.apply file /etc/mo\U000e0041td", "config.apply file /" + strings.Repeat("a", 5000),
+		"config.apply file /etc/mo\u3164td", "config.apply file /etc/mo\u115ftd", "config.apply file /etc/mo\uffa0td", "config.apply file /etc/mo\u034ftd",
+		"config.apply file /etc/mo\u17b4td", "config.apply file /etc/mo\u180btd", "config.apply file /etc/mo\u2800td", "config.apply file /etc/mo\ufe0ftd",
+		"config.apply file /etc/mo\U000e0100td"} {
 		if err := CheckAllowLine(line); !errors.Is(err, ErrInvalidResource) {
 			t.Errorf("%q: %v", line, err)
 		}
@@ -124,6 +152,11 @@ func TestAmountsToRoot(t *testing.T) {
 		"config.apply group sudo": true, "config.apply group web": false, "config.observe group sudo": false,
 		"config.apply file /etc/sudoers.d/x": true, "config.apply directory /etc/systemd": true, "config.apply file /etc/": true,
 		"config.apply file /etc/motd": false, "config.apply file /etc/sudoers.dx": false, "exec.run": true, "executor.probe": false,
+		"config.apply directory /etc": true, "config.apply directory /usr": true, "config.apply directory /etc/nginx": false, "config.apply file /etcetera": false,
+		"config.apply file /etc/init.d/x": true, "config.apply file /etc/apt/apt.conf.d/x": true, "config.apply file /etc/logrotate.d/x": true,
+		"config.apply file /etc/update-motd.d/x": true, "config.apply file /etc/modprobe.d/x": true, "config.apply file /usr/lib/x.so": true,
+		"config.apply file /usr/libexec/x": true, "config.apply file /etc/sudo.conf": true, "config.apply file /etc/anacrontab": true,
+		"config.apply file /etc/bashrc": true, "config.apply group incus-admin": true,
 	} {
 		if got := AmountsToRoot(line); got != want {
 			t.Errorf("%q: %v", line, got)
@@ -238,6 +271,9 @@ func TestExecutorPrepareTask(t *testing.T) {
 		"no login":         func(i *PrepareInput) { i.Lists[0].Login = PrepareLogin{} },
 		"no login name":    func(i *PrepareInput) { i.Lists[0].Login.User = " " },
 		"no login entry":   func(i *PrepareInput) { i.Lists[0].Login.Profile = "" },
+		"no sudo login":    func(i *PrepareInput) { i.Access = &PrepareAccess{Name: "sudo", Revision: 1} },
+		"no sudo entry":    func(i *PrepareInput) { i.Access = &PrepareAccess{User: "admin", Revision: 1} },
+		"no sudo version":  func(i *PrepareInput) { i.Access = &PrepareAccess{Name: "sudo", User: "admin"} },
 		"no login version": func(i *PrepareInput) { i.Lists[0].Login.Revision = 0 },
 		"a host twice":     func(i *PrepareInput) { i.Lists[0].Hosts = []ID{ids[2], ids[2]} },
 		"another before":   func(i *PrepareInput) { i.Lists[0].Before = "exec.run\n" },
@@ -283,6 +319,39 @@ func TestExecutorPrepareOutdated(t *testing.T) {
 		}
 		if err := task.validate(0, nil); err != nil {
 			t.Errorf("stored %s: %v", raw, err)
+		}
+	}
+}
+
+// A run of a version with other rules (marks, refused characters, which file
+// stays) is not started, and does not make the history unreadable.
+func TestExecutorPrepareOfOtherRules(t *testing.T) {
+	t.Parallel()
+	id := ID("0a0a0a0a-1111-4111-8111-111111111111")
+	for name, change := range map[string]func(*PrepareList){
+		"a line without its mark": func(l *PrepareList) { l.Add[0].Root = false },
+		"a line refused now":      func(l *PrepareList) { l.Add[0].Line = "config.apply file /etc/mo\u3164td" },
+		"another file at the end": func(l *PrepareList) { l.AfterSum = NoAllowFile },
+	} {
+		list, err := NewPrepareList(NewExecutorLook(true, true, byHand), fromAssignment("config.apply group sudo"), nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list.Hosts, list.Login = []ID{id}, PrepareLogin{User: "deploy", Profile: id, Revision: 1}
+		change(&list)
+		raw, err := json.Marshal(PrepareInput{Profile: id, Look: id, Lists: []PrepareList{list}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := TaskSpec{Name: TaskExecutorPrepare, TimeoutSeconds: 300, Input: raw}
+		if err := task.validate(0, nil); err != nil {
+			t.Errorf("%s: stored: %v", name, err)
+		}
+		if _, err := task.PrepareInput(); !errors.Is(err, ErrPrepareOutdated) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := task.Normalized(); !errors.Is(err, ErrPrepareOutdated) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -154,8 +155,8 @@ func (r *importRun) seesAssignment(current *resource.ConfigAssignment) (bool, er
 	if !r.principal.Scoped() {
 		return true, nil
 	}
-	env, _, _, ok, err := r.readRule(current.Targets)
-	return err == nil && ok && r.envs[strings.ToLower(env)] != nil, err
+	environment, err := r.ruleEnvironment(r.ctx, r.principal, r.envs, current.Targets)
+	return environment != nil, err
 }
 
 // assignmentChanges says in a few words what differs.
@@ -270,10 +271,25 @@ func (r *importRun) sameRule(environment *domain.Environment, assignment importf
 		slices.Equal(targets.Terms, want.Terms) && slices.Equal(fold(except), fold(assignment.Except)), nil
 }
 
-// readRule turns a stored rule into the words of a file. ok is false for one
+// readRule is ruleWords for this file.
+func (r *importRun) readRule(rule domain.TargetRule) (env string, targets importfile.Targets, except []string, ok bool, err error) {
+	return r.ruleWords(r.ctx, r.principal, r.envs, rule)
+}
+
+// ruleEnvironment is the one environment that a stored rule stands in, as far as
+// the principal sees it; nil for any other rule.
+func (s *ImportService) ruleEnvironment(ctx context.Context, principal domain.Principal, envs map[string]*domain.Environment, rule domain.TargetRule) (*domain.Environment, error) {
+	name, _, _, ok, err := s.ruleWords(ctx, principal, envs, rule)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return envs[strings.ToLower(name)], nil
+}
+
+// ruleWords turns a stored rule into the words of a file. ok is false for one
 // that a file cannot say, such as a rule with groups or for several
 // environments.
-func (r *importRun) readRule(rule domain.TargetRule) (env string, targets importfile.Targets, except []string, ok bool, err error) {
+func (s *ImportService) ruleWords(ctx context.Context, principal domain.Principal, envs map[string]*domain.Environment, rule domain.TargetRule) (env string, targets importfile.Targets, except []string, ok bool, err error) {
 	if rule.All || len(rule.Groups) > 0 {
 		return "", targets, nil, false, nil
 	}
@@ -281,20 +297,20 @@ func (r *importRun) readRule(rule domain.TargetRule) (env string, targets import
 		if rule.Selector != "" {
 			return "", targets, nil, false, nil
 		}
-		return r.readNames(rule)
+		return s.ruleHosts(ctx, principal, envs, rule)
 	}
 	env, targets, except, ok = importfile.ReadRule(rule)
 	if !ok || len(rule.Exclude) == 0 {
 		return env, targets, except, ok, nil
 	}
-	names, ok, err := r.namesOf(rule.Exclude)
+	names, ok, err := s.namesOf(ctx, principal, rule.Exclude)
 	return env, targets, append(except, names...), ok, err
 }
 
-// readNames reads a rule that names its hosts one by one. They must be in one
+// ruleHosts reads a rule that names its hosts one by one. They must be in one
 // environment.
-func (r *importRun) readNames(rule domain.TargetRule) (env string, targets importfile.Targets, except []string, ok bool, err error) {
-	set, err := r.targets.resolveTargetsFor(r.ctx, r.principal, domain.TargetRule{Include: rule.Include})
+func (s *ImportService) ruleHosts(ctx context.Context, principal domain.Principal, envs map[string]*domain.Environment, rule domain.TargetRule) (env string, targets importfile.Targets, except []string, ok bool, err error) {
+	set, err := s.targets.resolveTargetsFor(ctx, principal, domain.TargetRule{Include: rule.Include})
 	if err != nil || len(set.UnknownIncludes) > 0 || len(set.Matched) == 0 {
 		return "", targets, nil, false, err
 	}
@@ -305,13 +321,13 @@ func (r *importRun) readNames(rule domain.TargetRule) (env string, targets impor
 		}
 		targets.Names = append(targets.Names, set.Matched[i].Metadata.Name)
 	}
-	for _, environment := range r.envs {
+	for _, environment := range envs {
 		if environment.ID == first {
 			env = environment.Name
 		}
 	}
 	if len(rule.Exclude) > 0 {
-		if except, ok, err = r.namesOf(rule.Exclude); err != nil || !ok {
+		if except, ok, err = s.namesOf(ctx, principal, rule.Exclude); err != nil || !ok {
 			return "", targets, nil, false, err
 		}
 	}
@@ -319,8 +335,8 @@ func (r *importRun) readNames(rule domain.TargetRule) (env string, targets impor
 }
 
 // namesOf gives the names of hosts that a rule lists by ID or name.
-func (r *importRun) namesOf(entries []string) ([]string, bool, error) {
-	set, err := r.targets.resolveTargetsFor(r.ctx, r.principal, domain.TargetRule{Include: entries})
+func (s *ImportService) namesOf(ctx context.Context, principal domain.Principal, entries []string) ([]string, bool, error) {
+	set, err := s.targets.resolveTargetsFor(ctx, principal, domain.TargetRule{Include: entries})
 	if err != nil || len(set.UnknownIncludes) > 0 {
 		return nil, false, err
 	}

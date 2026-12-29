@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -194,6 +195,13 @@ func prepareHosts(command *cobra.Command, f *cli.Factory, args []string, o prepa
 	}
 	if err := shared.CheckOperation(made.Operation, "POST /api/v1/managed/host-preparations"); err != nil {
 		return err
+	}
+	if !reflect.DeepEqual(made.PrepareInput, shown.PrepareInput) {
+		// Something changed in between, such as the revision of the assignment.
+		shared.WriteLine(out, "")
+		shared.WriteLine(out, "Careful: this is not what you confirmed, because something changed meanwhile. The run waits with this:")
+		shared.WritePreparation(out, made.PrepareInput, shared.PrepareHostNames(look))
+		shared.WriteLine(out, "If you do not want that:  machinarchy run "+shared.ShortRunID(made.Operation.ID)+" --cancel")
 	}
 	pending := shared.ReportPendingApproval(command, f, client, made.Operation, quiet)
 	if !quiet {

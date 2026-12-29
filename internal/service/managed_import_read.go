@@ -49,62 +49,81 @@ func (s *ImportService) ListImports(ctx context.Context, principal domain.Princi
 	}
 	limit = resource.PageLimit(limit)
 	page := &resource.Page[resource.Import]{Items: []resource.Import{}}
-	for {
+	if !principal.Scoped() {
 		found, err := s.imports.ListImports(ctx, principal.WorkspaceID, after, limit)
 		if err != nil {
 			return nil, err
 		}
-		for i := range found {
-			after = found[i].ID
-			seen, err := s.seesImport(ctx, principal, &found[i])
-			if err != nil {
-				return nil, err
-			}
-			if !seen {
-				continue
-			}
+		if page.Items = found; len(found) == limit {
+			page.NextCursor = string(found[limit-1].ID)
+		}
+		return page, nil
+	}
+	for {
+		// Full pages, however few are asked for: hidden ones cost no query each.
+		seen, last, err := s.importsWithin(ctx, principal, "", after)
+		if err != nil {
+			return nil, err
+		}
+		for i := range seen {
 			// The cursor names an import that the principal sees.
-			if page.Items = append(page.Items, found[i]); len(page.Items) == limit {
-				page.NextCursor = string(after)
+			if page.Items = append(page.Items, seen[i]); len(page.Items) == limit {
+				page.NextCursor = string(seen[i].ID)
 				return page, nil
 			}
 		}
-		if len(found) < limit {
+		if last == "" {
 			return page, nil
 		}
+		after = last
 	}
 }
 
-// seesImport reports whether the principal learns that there is this import. A
-// token limited to some environments sees one that holds nothing outside them
-// (ADR-128 §7), and one that holds nothing any more only when it saved it.
+// importsWithin are the next imports that a token limited to some environments
+// learns of: those that hold nothing outside them (ADR-128 §7), and one that holds
+// nothing any more only when the token saved it last. last is where the next page
+// begins, empty after the last one. only looks at one import.
+func (s *ImportService) importsWithin(ctx context.Context, principal domain.Principal, only, after resource.ID) (seen []resource.Import, last resource.ID, err error) {
+	environments, err := s.environmentsByName(ctx, principal)
+	if err != nil {
+		return nil, "", err
+	}
+	scope := resource.ImportScope{APITokenID: principal.APITokenID, Only: only}
+	for _, environment := range environments {
+		scope.Environments = append(scope.Environments, environment.ID)
+	}
+	found, err := s.imports.ListImportsWithin(ctx, principal.WorkspaceID, scope, after, resource.MaxPageSize)
+	if err != nil {
+		return nil, "", err
+	}
+	for i := range found {
+		inside := true
+		for _, rule := range found[i].Rules {
+			environment, err := s.ruleEnvironment(ctx, principal, environments, rule)
+			if err != nil {
+				return nil, "", err
+			}
+			if inside = environment != nil; !inside {
+				break
+			}
+		}
+		if inside {
+			seen = append(seen, found[i].Import)
+		}
+	}
+	if len(found) == resource.MaxPageSize {
+		last = found[len(found)-1].ID
+	}
+	return seen, last, nil
+}
+
+// seesImport reports whether the principal learns that there is this import.
 func (s *ImportService) seesImport(ctx context.Context, principal domain.Principal, imported *resource.Import) (bool, error) {
 	if !principal.Scoped() {
 		return true, nil
 	}
-	things, err := s.imports.ListImportThings(ctx, principal.WorkspaceID, imported.ID)
-	if err != nil {
-		return false, err
-	}
-	environments, err := s.environmentsByName(ctx, principal)
-	if err != nil {
-		return false, err
-	}
-	found := false
-	for _, thing := range things {
-		now, err := s.findThing(ctx, principal, environments, thingKey{thing.Kind, thing.ID})
-		if err != nil {
-			return false, err
-		}
-		if now == nil {
-			continue
-		}
-		if now.outside || (thing.Kind != ImportEnv && (now.environment == 0 || !principal.SeesEnvironment(now.environment))) {
-			return false, nil
-		}
-		found = true
-	}
-	return found || imported.Latest.CreatedBy.APITokenID == principal.APITokenID, nil
+	seen, _, err := s.importsWithin(ctx, principal, imported.ID, "")
+	return len(seen) == 1, err
 }
 
 // getImport finds an import that the principal sees; any other is not there.
@@ -326,8 +345,12 @@ func (s *ImportService) findThing(ctx context.Context, principal domain.Principa
 		var assignment *resource.ConfigAssignment
 		if assignment, err = s.reader.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, key.id); err == nil {
 			found = thingNow{name: assignment.Name}
-			if name, _, _, ok := importfile.ReadRule(assignment.Targets); ok && environments[strings.ToLower(name)] != nil {
-				found.environment = environments[strings.ToLower(name)].ID
+			environment, err := s.ruleEnvironment(ctx, principal, environments, assignment.Targets)
+			if err != nil {
+				return nil, err
+			}
+			if environment != nil {
+				found.environment = environment.ID
 			}
 		}
 	}

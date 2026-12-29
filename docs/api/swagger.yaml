@@ -3372,6 +3372,15 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.PrepareAccess:
+    properties:
+      name:
+        type: string
+      revision:
+        type: integer
+      user:
+        type: string
+    type: object
   resource.PrepareAssignment:
     properties:
       id:
@@ -5309,6 +5318,12 @@ definitions:
     type: object
   service.HostPreparation:
     properties:
+      access:
+        allOf:
+        - $ref: '#/definitions/resource.PrepareAccess'
+        description: |-
+          Access says which entry that is, for whoever approves. A run from before it
+          was shown has none.
       assignments:
         description: Assignments are those the lines come from.
         items:

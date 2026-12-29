@@ -24,8 +24,13 @@ type envFixture struct {
 
 func newEnvFixture(t *testing.T) *envFixture {
 	t.Helper()
+	return newEnvFixtureOn(t, newManagedFixture(t))
+}
+
+func newEnvFixtureOn(t *testing.T, managed *managedFixture) *envFixture {
+	t.Helper()
 	ctx := context.Background()
-	f := &envFixture{managedFixture: newManagedFixture(t)}
+	f := &envFixture{managedFixture: managed}
 	defaultHost := approvalHosts(t, f.managedFixture, 1)[0]
 	current, err := f.service.GetHost(ctx, f.owner, defaultHost)
 	if err != nil {

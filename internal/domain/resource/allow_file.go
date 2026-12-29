@@ -83,6 +83,10 @@ func markIn(text, mark string, find func(string, string) int) int {
 	return at // the added newline makes the position the one in text
 }
 
+// Outside says that something else than white space stands outside the block: a
+// line or a comment somebody wrote.
+func (f AllowFile) Outside() bool { return strings.TrimSpace(f.before+f.after) != "" }
+
 // ByHand are the lines outside the block that allow something.
 func (f AllowFile) ByHand() []string {
 	return append(activeLines(f.before), activeLines(f.after)...)
@@ -182,9 +186,13 @@ type AllowLine struct {
 	Root bool `json:"root,omitempty"`
 }
 
-// unprintable says that r cannot be seen: a control or formatting character, or a
-// space other than the plain one. Whoever approves a line could not tell.
-func unprintable(r rune) bool { return !unicode.IsPrint(r) }
+// unprintable says that r cannot be seen: a control or formatting character, a
+// space other than the plain one, or one that counts as printable and shows
+// nothing (fillers, variation selectors, the empty Braille pattern). Whoever
+// approves a line could not tell. sanitize.Visible spells out the same ones.
+func unprintable(r rune) bool {
+	return !unicode.IsPrint(r) || r == 0x2800 || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
 
 // CheckAllowLine refuses a line that hosts prepare never adds (ADR-133 §3): one
 // the executor would not read as written, a folder, and the tasks that would
@@ -237,12 +245,12 @@ func CheckAllowLine(line string) error {
 
 // rootGroups and rootFiles are known ways from an allowed line to all of root.
 var (
-	rootGroups = []string{"root", "sudo", "wheel", "admin", "docker", "lxd", "libvirt", "disk", "shadow"}
+	rootGroups = []string{"root", "sudo", "wheel", "admin", "docker", "lxd", "incus-admin", "libvirt", "disk", "shadow"}
 	rootFiles  = []string{"/etc/sudoers", "/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow", "/etc/crontab", "/etc/ld.so.preload", "/etc/ld.so.conf",
-		"/etc/profile", "/etc/environment", "/etc/bash.bashrc", "/etc/rc.local"}
+		"/etc/profile", "/etc/environment", "/etc/bash.bashrc", "/etc/bashrc", "/etc/rc.local", "/etc/sudo.conf", "/etc/anacrontab"}
 	rootFolders = []string{"/etc/sudoers.d/", "/etc/systemd/", "/etc/cron.d/", "/etc/cron.hourly/", "/etc/cron.daily/", "/etc/cron.weekly/", "/etc/cron.monthly/",
 		"/etc/pam.d/", "/etc/ssh/", "/etc/ld.so.conf.d/", "/etc/profile.d/", "/etc/polkit-1/", "/etc/udev/", "/var/spool/cron/",
-		"/usr/lib/systemd/", "/lib/systemd/", "/usr/local/lib/systemd/", "/usr/local/bin/", "/usr/local/sbin/", "/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/"}
+		"/etc/init.d/", "/etc/apt/apt.conf.d/", "/etc/logrotate.d/", "/etc/update-motd.d/", "/etc/modprobe.d/", "/usr/lib/", "/usr/libexec/", "/lib/systemd/", "/usr/local/lib/systemd/", "/usr/local/bin/", "/usr/local/sbin/", "/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/"}
 )
 
 // AmountsToRoot says that line is a known way to all of root.
@@ -263,8 +271,10 @@ func AmountsToRoot(line string) bool {
 			return true
 		}
 		return slices.ContainsFunc(rootFolders, func(folder string) bool {
-			// A folder that holds one of them, too: a line by hand may end in "/".
-			return strings.HasPrefix(key+"/", folder) || (strings.HasSuffix(key, "/") && strings.HasPrefix(folder, key))
+			// A folder that holds one of them, too: whoever owns it can put
+			// another one in its place, and a line by hand may end in "/".
+			holds := fields[1] == configv1.TypeDirectory || strings.HasSuffix(key, "/")
+			return strings.HasPrefix(key+"/", folder) || (holds && strings.HasPrefix(folder, strings.TrimSuffix(key, "/")+"/"))
 		})
 	}
 	return false

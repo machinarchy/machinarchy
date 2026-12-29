@@ -147,7 +147,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	}
 	input, err := op.Spec.Task.PrepareInput()
 	change, list, _, ok := input.ForHost(host.Metadata.ID)
-	if err != nil || !ok || input.Profile != revision.ProfileID || host.Spec.AccessProfileID == revision.ProfileID {
+	if err != nil || !ok || input.Profile != revision.ProfileID || !input.Access.Is(revision) || host.Spec.AccessProfileID == revision.ProfileID {
 		return failed(resource.ErrorClassInvalidInput)
 	}
 	if change.AfterSum == resource.NoAllowFile {

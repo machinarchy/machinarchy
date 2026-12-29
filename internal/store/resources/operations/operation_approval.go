@@ -75,10 +75,9 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-		if op.IsTerminal() {
-			if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ? WHERE operation_id = ? AND state = ?`),
-				string(resource.TargetCancelled), string(op.ID), string(resource.TargetPending)); err != nil {
-				return fmt.Errorf("cancel targets of an undecided Operation: %w", err)
+		if approval.Decision == resource.ApprovalConfirmed {
+			if err := s.core.KeepOnlyOwner(ctx, tx, op.WorkspaceID, approval.DecidedByUserID, *approval.DecidedAt); err != nil {
+				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ?, note = ? WHERE operation_id = ?`),
@@ -86,11 +85,7 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 			return fmt.Errorf("record Operation approval: %w", err)
 		}
 		if op.IsTerminal() {
-			var ownerKind, ownerID string
-			if err := tx.QueryRowContext(ctx, s.bind(`SELECT owner_kind, owner_id FROM operations WHERE id = ?`), string(op.ID)).Scan(&ownerKind, &ownerID); err != nil {
-				return fmt.Errorf("read Operation owner: %w", err)
-			}
-			if err := s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID)); err != nil {
+			if err := s.finishUnstarted(ctx, tx, op); err != nil {
 				return err
 			}
 		}
@@ -106,6 +101,20 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		}
 		return nil
 	})
+}
+
+// finishUnstarted cancels the targets of an Operation that ended without running
+// and tells that it finished.
+func (s *Store) finishUnstarted(ctx context.Context, tx *sql.Tx, op *resource.Operation) error {
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ? WHERE operation_id = ? AND state = ?`),
+		string(resource.TargetCancelled), string(op.ID), string(resource.TargetPending)); err != nil {
+		return fmt.Errorf("cancel targets of an undecided Operation: %w", err)
+	}
+	var ownerKind, ownerID string
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT owner_kind, owner_id FROM operations WHERE id = ?`), string(op.ID)).Scan(&ownerKind, &ownerID); err != nil {
+		return fmt.Errorf("read Operation owner: %w", err)
+	}
+	return s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID))
 }
 
 // ListExpiredApprovals implements resource.OperationApprovalRepository.

@@ -78,6 +78,21 @@ type ImportSave struct {
 	RollbackTo uint64
 }
 
+// ImportScope is what a token limited to some environments may learn of.
+type ImportScope struct {
+	Environments []int
+	APITokenID   int
+	// Only looks at this import alone; empty for all.
+	Only ID
+}
+
+// ImportInScope is an import that the scope may show. Rules are those of its
+// assignments: a rule says itself where it stands, and the store cannot read it.
+type ImportInScope struct {
+	Import
+	Rules []domain.TargetRule
+}
+
 // ImportRepository stores imports. Its writes belong into the transaction that
 // saves the things themselves.
 type ImportRepository interface {
@@ -98,6 +113,11 @@ type ImportRepository interface {
 	GetImport(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*Import, error)
 	// ListImports returns imports ordered by ID, after the given ID.
 	ListImports(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]Import, error)
+	// ListImportsWithin is ListImports without those that hold something outside
+	// of the scope: another environment, a host in one, or a template or
+	// configuration, which belong to none. One that holds nothing is there only
+	// for the token that saved it last. Assignments are for the caller to judge.
+	ListImportsWithin(ctx context.Context, workspaceID domain.WorkspaceID, scope ImportScope, after ID, limit int) ([]ImportInScope, error)
 	// ListImportNumbers returns the numbers below before (0: all), newest first.
 	ListImportNumbers(ctx context.Context, workspaceID domain.WorkspaceID, id ID, before uint64, limit int) ([]ImportNumber, error)
 	// GetImportNumber returns ErrImportFileGone with the number when its

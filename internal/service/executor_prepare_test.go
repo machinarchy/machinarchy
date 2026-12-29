@@ -93,6 +93,18 @@ func TestPrepareHosts(t *testing.T) {
 		if want := (resource.PrepareLogin{User: revision.Spec.Username, Profile: profile.ID, Revision: revision.Revision}); want.User == "" || shown.Lists[0].Login != want {
 			t.Fatalf("login %+v, want %+v", shown.Lists[0].Login, want)
 		}
+		sudoRevision, err := f.stores.ResourceProfiles.GetAccessProfileRevision(ctx, f.owner.WorkspaceID, sudo, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, err := f.stores.ResourceProfiles.GetAccessProfile(ctx, f.owner.WorkspaceID, sudo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		access := resource.PrepareAccess{Name: entry.Name, User: sudoRevision.Spec.Username, Revision: 1}
+		if shown.Access == nil || *shown.Access != access || access.User == "" {
+			t.Fatalf("sudo access entry %+v, want %+v", shown.Access, access)
+		}
 		if got := added(shown.Lists[0]); !slices.Equal(got, []string{"config.apply file /etc/motd", "config.apply group sudo"}) || !shown.Lists[0].Add[1].Root {
 			t.Fatalf("first host: %+v", shown.Lists[0])
 		}
@@ -119,7 +131,7 @@ func TestPrepareHosts(t *testing.T) {
 				t.Fatalf("target profile %s", target.AccessProfileID)
 			}
 		}
-		if input, err := op.Spec.Task.PrepareInput(); err != nil || len(input.Lists) != 2 || input.Look != look {
+		if input, err := op.Spec.Task.PrepareInput(); err != nil || len(input.Lists) != 2 || input.Look != look || input.Access == nil || *input.Access != access {
 			t.Fatalf("stored: %+v, %v", input, err)
 		}
 		if _, err := f.service.ApproveOperation(ctx, f.owner, op.ID); !errors.Is(err, resource.ErrSelfApproval) {

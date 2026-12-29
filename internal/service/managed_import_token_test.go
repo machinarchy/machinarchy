@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -213,4 +214,163 @@ func TestImportWithATokenThatCanOnlyImport(t *testing.T) {
 	secret := ImportRequest{File: importfile.File{Name: "s.yaml", Text: "name: s\nconfigs: [{name: s, file: c.yaml}]\n"},
 		Files: []importfile.File{{Name: "c.yaml", Text: string(secretDocument("00000000-0000-4000-8000-000000000000", 1))}}}
 	wantMistake(t, refusedImport(t, f.managedFixture, token, secret), 2, "only a signed-in owner")
+}
+
+// An assignment that lists its hosts one by one stands in their environment, for
+// the import that took it over as well: the same file works a second time.
+func TestImportOfATokenKeepsAnAssignmentThatListsHosts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	token := f.stagingToken(11)
+	mustImport(t, f.managedFixture, f.owner, importRequest(`name: base
+hosts:
+  - {name: listed-1, address: 192.0.2.90, env: staging}
+  - {name: other-1, address: 192.0.2.91, env: production}
+configs: [{name: hidden-config, file: nginx.yaml}]
+`))
+	ids := map[string]string{}
+	for _, name := range []string{"listed-1", "other-1"} {
+		set, err := f.service.PreviewTargets(ctx, f.owner, domain.TargetRule{Include: []string{name}})
+		if err != nil || len(set.Matched) != 1 {
+			t.Fatalf("%s: %+v, %v", name, set, err)
+		}
+		ids[name] = string(set.Matched[0].Metadata.ID)
+	}
+	listed := detect(hostedConfiguration(t, f), 1, 5)
+	listed.Targets = domain.TargetRule{Include: []string{ids["listed-1"]}}
+	assignment, err := f.service.CreateConfigAssignment(ctx, f.operator, "listed", listed, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := oneFile("name: takes\nassignments: [{name: listed, config: hidden-config, env: staging, targets: listed-1, maxTargets: 7}]\n")
+	mustImport(t, f.managedFixture, token, file)
+	if detail, err := f.service.GetImport(ctx, token, "takes"); err != nil || len(detail.Things) != 1 || detail.Things[0].Env != "staging" {
+		t.Fatalf("its import = %+v, %v", detail, err)
+	}
+	if again := mustImport(t, f.managedFixture, token, file); again.Changes {
+		t.Errorf("again = %v", actions(again))
+	}
+
+	// Once it also lists a host of another environment, it is hidden again.
+	stored, err := f.service.GetConfigAssignment(ctx, f.owner, string(assignment.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := stored.ConfigAssignmentSpec
+	spec.Targets.Include = []string{ids["listed-1"], ids["other-1"]}
+	if _, err := f.service.UpdateConfigAssignment(ctx, f.owner, stored.ID, stored.ResourceVersion, spec, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.GetImport(ctx, token, "takes"); !errors.Is(err, resource.ErrImportNotFound) {
+		t.Errorf("with a host of production = %v", err)
+	}
+	wantMistake(t, refusedImport(t, f.managedFixture, token, file), 1, "this name is taken; use another")
+}
+
+// The name of an import that a token may not see is taken, and no more is said.
+// One of somebody else that holds nothing any more is not the token's to go on with.
+func TestImportNamesTellATokenNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	token := f.stagingToken(11)
+	host := func(name, env string) ImportRequest {
+		return oneFile("name: " + name + "\nhosts: [{name: " + name + "-1, address: 192.0.2.95, env: " + env + "}]\n")
+	}
+	empty := func(name string) {
+		t.Helper()
+		set, err := f.service.PreviewTargets(ctx, f.owner, domain.TargetRule{Include: []string{name + "-1"}})
+		if err != nil || len(set.Matched) != 1 {
+			t.Fatalf("%s: %+v, %v", name, set, err)
+		}
+		removeHost(t, f.managedFixture, set.Matched[0].Metadata.ID)
+	}
+	mustImport(t, f.managedFixture, f.owner, oneFile("name: far\nhosts: [{name: far-1, address: 192.0.2.96, env: production}]\n"))
+	mustImport(t, f.managedFixture, f.owner, host("emptied", "staging"))
+	empty("emptied")
+	var answers []string
+	for _, name := range []string{"far", "emptied"} {
+		answers = append(answers, strings.ReplaceAll(asJSON(refusedImport(t, f.managedFixture, token,
+			oneFile("name: "+name+"\nhosts: [{name: new-1, address: 192.0.2.97, env: staging}]\n"))), name, "NAME"))
+	}
+	if answers[0] != answers[1] || !strings.Contains(answers[0], "this name is taken; use another") {
+		t.Errorf("answers = %v", answers)
+	}
+	// Its own one, emptied, it goes on with.
+	mustImport(t, f.managedFixture, token, host("own", "staging"))
+	empty("own")
+	if again := mustImport(t, f.managedFixture, token, host("own", "staging")); again.Number != 2 {
+		t.Errorf("its own import = %+v", again)
+	}
+}
+
+// countingImports counts what is asked for each import on its own.
+type countingImports struct {
+	resource.ImportRepository
+	things, lists int
+}
+
+func (c *countingImports) ListImportThings(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) ([]resource.ImportThing, error) {
+	c.things++
+	return c.ImportRepository.ListImportThings(ctx, workspaceID, id)
+}
+
+func (c *countingImports) ListImportsWithin(ctx context.Context, workspaceID domain.WorkspaceID, scope resource.ImportScope, after resource.ID, limit int) ([]resource.ImportInScope, error) {
+	c.lists++
+	return c.ImportRepository.ListImportsWithin(ctx, workspaceID, scope, after, limit)
+}
+
+// However many imports are hidden from a token, its list takes the same few queries.
+func TestListingImportsAsksOnceForHiddenOnes(t *testing.T) {
+	t.Parallel()
+	onEngines(t, func(t *testing.T, managed *managedFixture) {
+		ctx := context.Background()
+		f := newEnvFixtureOn(t, managed)
+		token := f.stagingToken(11)
+		for i := range 12 {
+			env, name := "production", fmt.Sprintf("many-%d", i)
+			if i%6 == 5 {
+				env = "staging"
+			}
+			mustImport(t, f.managedFixture, f.owner, oneFile(fmt.Sprintf("name: %s\nhosts: [{name: %s-h, address: 192.0.2.%d, env: %s}]\n", name, name, 100+i, env)))
+		}
+		imports := &countingImports{ImportRepository: f.stores.Operations.(resource.ImportRepository)}
+		setDependency(t, f.service, "imports", imports)
+		var names []string
+		after := ""
+		for range 5 {
+			page, err := f.service.ListImports(ctx, token, resource.ID(after), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range page.Items {
+				names = append(names, item.Name)
+			}
+			if after = page.NextCursor; after == "" {
+				break
+			}
+			if last := page.Items[len(page.Items)-1].ID; string(last) != after {
+				t.Fatalf("the cursor %s is not the last import shown", after)
+			}
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, []string{"many-11", "many-5"}) {
+			t.Fatalf("imports = %v", names)
+		}
+		if imports.things != 0 || imports.lists > 3 {
+			t.Errorf("%d queries for single imports, %d lists", imports.things, imports.lists)
+		}
+	})
+}
+
+func removeHost(t *testing.T, f *managedFixture, id resource.ID) {
+	t.Helper()
+	host, err := f.service.GetHost(context.Background(), f.owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.DeleteHost(context.Background(), f.owner, id, host.Metadata.Revision); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -7,7 +7,33 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.
 - **Reverses part of step 118.2:** the agent is no longer pinned to a commit in the file, by the maintainer's decision. A new release, or a moved tag, can change what a run builds.
 - **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`.
-- **Checks:** `make lint-workflows`. Not run: CI itself.
+- **Checks:** actionlint 1.7.12 on all workflows. Not run: zizmor (not installed, so `make lint-workflows` stops at once) and CI itself.
+
+## 2026-12-29 — Ten findings of the review of #251 are fixed (151.3, 157.9c, 104.3b)
+
+- **Fixed, `hosts prepare` (ADR-133):**
+  - `--remove` kept the allow list only when it had lines written by hand; comments alone were deleted. Now they keep it too.
+  - Two runs on one host could overwrite each other's list. The script now holds a lock, `/run/machinarchy-prepare.lock`, and needs `flock`.
+  - The approver did not see which login uses `sudo`. The run now holds the access entry's name, login and revision (`access` in the API), the CLI and the web UI show them, and nothing is sent when the entry changed since.
+  - `run ID --approve --quiet` asked without showing the lists. It shows them now.
+  - `hosts prepare` did not notice when something other than the shown lists was stored. It now says so, shows what was stored and names the command that cancels it.
+  - More groups, files and folders are marked as leading to root. More characters that cannot be seen are refused in lines and spelled out in the CLI and the web UI.
+- **Fixed, imports with a token limited to environments (ADR-128 §7):**
+  - It could not import again once an assignment of its import named a host outside its environments.
+  - It could tell an import that somebody else saved and that holds nothing from a free name. Both answers are now "taken" where it may not see the import.
+  - The list of imports read each import on its own; it now takes a few queries, however many there are.
+- **Fixed, the only owner's confirmation (ADR-123 §6):** the owners were counted before the code was checked, so one added or removed in between was not noticed. The store counts them again in the transaction of the confirmation, for runs, rollouts, workflow runs and enforcement, and refuses with a conflict.
+- **Known limits:** a limited token can still test whether a configuration name is in use and which versions it has ([threat model](../../operator/threat-model.md#import-files)). A former login of a host stays in the group `machinarchy-exec`. The only owner still cannot confirm a prepare.
+- **Upgrade:** a run of `hosts prepare` that waits for approval, and whose lists this version works out differently, does not start; ask for it again.
+- **Affects:** `internal/domain/resource/`, `internal/hostaccess/executor/`, `internal/dispatch/ssh/`, `internal/service/`, `internal/store/`, `internal/cli/`, `web/src/run/`, `docs/`.
+- **Checks:** all Go tests without `test/` on SQLite; `store` and `service` on PostgreSQL 16, with the database in memory; the race detector on the tests of these areas; 530 web tests and the type check; golangci-lint, `make fmt-check`, shellcheck, the API compatibility check, docs tests. The script tests also ran in a container with a real `flock`. The tests for the lock on a host, the only owner and the lock on the members failed without their fixes. Not run: the end-to-end tests on real systemd hosts, HA, the new texts in a browser, and CI.
+
+## 2026-12-29 — Two corrections after the review of #251
+
+- **Fixed (docs):** `docs/operator/maintenance.md` said that the server never runs `VACUUM` by itself. It does so once, after migration 58 encrypted the configurations. The page now says so and links the upgrade notes.
+- **Fixed (tests):** `TestResetSecondFactorCommand` failed in a shell that sets `MACHINARCHY_OPERATOR_TOKEN`. It now sets that variable and the database engine itself, so the shell cannot lead the command to another key or database.
+- **Affects:** `docs/operator/maintenance.md`, `internal/bootstrap/second_factor_test.go`.
+- **Checks:** `internal/bootstrap` on SQLite in the shell where the test had failed, and the test alone with the engine set to `postgres` there; the docs tests; golangci-lint on the package. Not run: the race detector, PostgreSQL and CI.
 
 ## 2026-12-29 — A write on SQLite waits for another process instead of failing at once
 

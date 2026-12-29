@@ -18974,6 +18974,20 @@
                 }
             }
         },
+        "resource.PrepareAccess": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "user": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.PrepareAssignment": {
             "type": "object",
             "properties": {
@@ -21694,6 +21708,14 @@
         "service.HostPreparation": {
             "type": "object",
             "properties": {
+                "access": {
+                    "description": "Access says which entry that is, for whoever approves. A run from before it\nwas shown has none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.PrepareAccess"
+                        }
+                    ]
+                },
                 "assignments": {
                     "description": "Assignments are those the lines come from.",
                     "type": "array",

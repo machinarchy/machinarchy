@@ -71,7 +71,11 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	if err != nil {
 		return nil, err
 	}
-	out := &HostPreparation{PrepareInput: resource.PrepareInput{Profile: request.AccessProfileID, Look: request.LookID, Remove: request.Remove}}
+	access, err := s.sudoAccess(ctx, principal, request.AccessProfileID)
+	if err != nil {
+		return nil, err
+	}
+	out := &HostPreparation{PrepareInput: resource.PrepareInput{Profile: request.AccessProfileID, Access: access, Look: request.LookID, Remove: request.Remove}}
 	lines, err := s.assignmentLines(ctx, principal, request.Assignments, hostIDs, out)
 	if err != nil {
 		return nil, err
@@ -93,16 +97,7 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 		for _, line := range request.Allow {
 			add = append(add, resource.AllowLine{Line: line, From: resource.AllowFromPerson})
 		}
-		// A line that is missing on this Host is gone already.
-		drop := slices.DeleteFunc(slices.Clone(request.Drop), func(line string) bool { return !file.Has(line) })
-		if request.DropUnused {
-			for _, line := range file.FromAssignments() {
-				if !needed[id][line] && !slices.Contains(drop, line) {
-					drop = append(drop, line)
-				}
-			}
-		}
-		list, err := resource.NewPrepareList(looks[id], add, drop, request.Remove)
+		list, err := resource.NewPrepareList(looks[id], add, linesToDrop(file, request, needed[id]), request.Remove)
 		if err != nil {
 			return nil, fmt.Errorf("host %s: %w", s.hostName(ctx, principal, id), err)
 		}
@@ -121,6 +116,21 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	}
 	out.Operation = operation
 	return out, nil
+}
+
+// linesToDrop returns the lines of one Host's file that the request takes out.
+// One that is missing there is gone already.
+func linesToDrop(file resource.AllowFile, request HostPrepareRequest, needed map[string]bool) []string {
+	drop := slices.DeleteFunc(slices.Clone(request.Drop), func(line string) bool { return !file.Has(line) })
+	if !request.DropUnused {
+		return drop
+	}
+	for _, line := range file.FromAssignments() {
+		if !needed[line] && !slices.Contains(drop, line) {
+			drop = append(drop, line)
+		}
+	}
+	return drop
 }
 
 func checkPrepareRequest(request HostPrepareRequest) error {
@@ -329,6 +339,19 @@ func (s *HostPrepareService) hostTargets(ctx context.Context, principal domain.P
 	return targets, logins, nil
 }
 
+// sudoAccess names the entry with sudo to whoever approves.
+func (s *HostPrepareService) sudoAccess(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.PrepareAccess, error) {
+	profile, err := s.builder.profiles.GetAccessProfile(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := s.builder.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, profile.ID, profile.CurrentRevision)
+	if err != nil {
+		return nil, err
+	}
+	return &resource.PrepareAccess{Name: profile.Name, User: revision.Spec.Username, Revision: revision.Revision}, nil
+}
+
 // newPreparation builds the Operation, held for another owner, without storing it.
 func (s *HostPrepareService) newPreparation(ctx context.Context, principal domain.Principal, targets []resource.OperationTargetSpec, input resource.PrepareInput, reason string) (*resource.Operation, error) {
 	raw, err := json.Marshal(input)
@@ -341,6 +364,9 @@ func (s *HostPrepareService) newPreparation(ctx context.Context, principal domai
 	}
 	if err := s.builder.elevateTargets(ctx, principal.WorkspaceID, task, targets); err != nil {
 		return nil, err
+	}
+	if targets[0].AccessProfileRevision != input.Access.Revision {
+		return nil, resource.ErrConflict // changed since it was read above
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, actorOf(principal),
 		resource.OperationSpec{Targets: targets, Task: task, Reason: strings.TrimSpace(reason)}, s.rules.now())

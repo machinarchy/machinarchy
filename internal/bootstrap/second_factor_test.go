@@ -160,7 +160,11 @@ func TestResetSecondFactorCommand(t *testing.T) {
 	setUpFactor(t, s.client, token, ownerPassword)
 
 	cfg := testConfig(dbPath)
+	// The command reads the environment: nothing of the shell may lead it to
+	// another database or key.
+	t.Setenv("MACHINARCHY_DATABASE_ENGINE", "sqlite")
 	t.Setenv("MACHINARCHY_DATABASE_PATH", dbPath)
+	t.Setenv("MACHINARCHY_OPERATOR_TOKEN", "")
 	t.Setenv("MACHINARCHY_SESSION_SIGNING_KEY", cfg.SessionSigningKey)
 	t.Setenv("MACHINARCHY_ENCRYPTION_SECRET", cfg.EncryptionSecret)
 	t.Setenv("MACHINARCHY_CORS_ALLOWED_ORIGINS", "https://m.example.test")

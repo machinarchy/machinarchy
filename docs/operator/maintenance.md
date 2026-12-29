@@ -266,7 +266,7 @@ labels.
 Finished work is deleted [after a set age](execution.md#how-long-finished-work-is-kept). The space is used again, so the database stops growing, but it does not shrink by itself:
 
 - **PostgreSQL:** autovacuum frees the space for new rows. Nothing to do.
-- **SQLite:** the file keeps its size and reuses its free pages. To make it smaller, stop the server, make a backup, and run `sqlite3 /path/to/machinarchy.db 'VACUUM;'`. It locks the database and needs as much free disk again as the file is large, so the server never does it by itself.
+- **SQLite:** the file keeps its size and reuses its free pages. To make it smaller, stop the server, make a backup, and run `sqlite3 /path/to/machinarchy.db 'VACUUM;'`. It locks the database and needs as much free disk again as the file is large, so the server does not do it after deleting. It rewrites the file by itself only once, at the first start after the upgrade that encrypts configurations ([upgrade notes](upgrade-notes.md)).
 
 A backup still holds what was deleted after it was made.
 

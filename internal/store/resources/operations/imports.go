@@ -174,6 +174,73 @@ func (s *Store) ListImports(ctx context.Context, workspaceID domain.WorkspaceID,
 	return s.queryImports(ctx, `i.workspace_id=? AND i.id>? ORDER BY i.id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
+// ListImportsWithin implements resource.ImportRepository.
+func (s *Store) ListImportsWithin(ctx context.Context, workspaceID domain.WorkspaceID, scope resource.ImportScope, after resource.ID, limit int) ([]resource.ImportInScope, error) {
+	environments := append([]int{0}, scope.Environments...) // 0 is none, so the list is never empty
+	marks := core.Placeholders(len(environments))
+	args := []any{workspaceID, string(after), string(scope.Only), string(scope.Only), scope.APITokenID}
+	for _, id := range environments {
+		args = append(args, strconv.Itoa(id))
+	}
+	for _, id := range environments {
+		args = append(args, id)
+	}
+	found, err := s.queryImports(ctx, `i.workspace_id=? AND i.id>? AND (?='' OR i.id=?)
+		AND (n.created_by_token=? OR EXISTS (SELECT 1 FROM import_things t WHERE t.workspace_id=i.workspace_id AND t.import_id=i.id))
+		AND NOT EXISTS (SELECT 1 FROM import_things t WHERE t.workspace_id=i.workspace_id AND t.import_id=i.id AND (t.kind IN ('template','config')
+			OR (t.kind='env' AND t.thing_id NOT IN (`+marks+`))
+			OR (t.kind='host' AND NOT EXISTS (SELECT 1 FROM managed_hosts h WHERE h.workspace_id=t.workspace_id AND h.id=t.thing_id AND h.environment_id IN (`+marks+`)))))
+		ORDER BY i.id LIMIT ?`, append(args, resource.PageLimit(limit))...)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := s.importRules(ctx, workspaceID, found)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]resource.ImportInScope, len(found))
+	for i := range found {
+		out[i] = resource.ImportInScope{Import: found[i], Rules: rules[found[i].ID]}
+	}
+	return out, nil
+}
+
+// importRules are the rules of the assignments of each import.
+func (s *Store) importRules(ctx context.Context, workspaceID domain.WorkspaceID, imports []resource.Import) (map[resource.ID][]domain.TargetRule, error) {
+	if len(imports) == 0 {
+		return nil, nil
+	}
+	args := []any{workspaceID}
+	for i := range imports {
+		args = append(args, string(imports[i].ID))
+	}
+	// #nosec G202 -- only placeholders are added; values are bound.
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT t.import_id,a.targets FROM import_things t
+		JOIN config_assignments a ON a.workspace_id=t.workspace_id AND a.id=t.thing_id
+		WHERE t.workspace_id=? AND t.kind='assignment' AND t.import_id IN (`+core.Placeholders(len(imports))+`)`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query the assignments of imports: %w", err)
+	}
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query the assignments of imports") }()
+	found := map[resource.ID][]domain.TargetRule{}
+	for rows.Next() {
+		var id resource.ID
+		var targets string
+		if err := rows.Scan(&id, &targets); err != nil {
+			return nil, fmt.Errorf("read the assignments of imports: %w", err)
+		}
+		var rule domain.TargetRule
+		if err := decodeJSON(targets, &rule); err != nil {
+			return nil, err
+		}
+		found[id] = append(found[id], rule)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate the assignments of imports: %w", err)
+	}
+	return found, nil
+}
+
 func (s *Store) queryImports(ctx context.Context, where string, args ...any) ([]resource.Import, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
 	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+importColumns+` WHERE `+where), args...)

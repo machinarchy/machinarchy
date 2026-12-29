@@ -252,6 +252,16 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 			return err
 		}
 		secondApproved := before.SecondApproval.Released()
+		// Before any write: a role change locks the members first, too.
+		if rollout.State != state && rolloutTransition(state, rollout) == domain.AuditConfigAssignmentRolloutConfirmed {
+			confirmed := rollout.Approval
+			if rollout.SecondApproval != nil {
+				confirmed = rollout.SecondApproval
+			}
+			if err := s.core.KeepOnlyOwner(ctx, tx, rollout.WorkspaceID, confirmed.DecidedByUserID, *confirmed.DecidedAt); err != nil {
+				return err
+			}
+		}
 		release := rollout.ReleasedBatch != released
 		// The gate after the last released batch, and what it was.
 		gate := rollout.Gate(rollout.ReleasedBatch)

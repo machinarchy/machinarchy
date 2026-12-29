@@ -406,6 +406,13 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		if len(operations) > 0 && state != resource.WorkflowRunRunning {
 			return resource.ErrConflict
 		}
+		// Before any write: a role change locks the members first, too.
+		if run.State != state && workflowRunTransition(state, run) == domain.AuditWorkflowRunConfirmed {
+			confirmed := lastDecision(run)
+			if err := s.core.KeepOnlyOwner(ctx, tx, run.WorkspaceID, confirmed.DecidedByUserID, *confirmed.DecidedAt); err != nil {
+				return err
+			}
+		}
 		checkAt := ""
 		if run.CheckAt != nil {
 			checkAt = sqldialect.Time(*run.CheckAt)

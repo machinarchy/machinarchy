@@ -22,7 +22,9 @@ type approverRule struct {
 // mayRelease says how principal may let a change of the requesters go on. An
 // empty note is an approval by another owner. Otherwise principal is the only
 // owner, who can confirm it instead (ADR-123 §6): the note says why, and
-// spendConfirmation must follow once nothing else can refuse. self is the error
+// spendConfirmation must follow once nothing else can refuse. The store counts the
+// owners again where it writes the confirmation, so one who comes or goes in
+// between ends in ErrConflict. self is the error
 // for somebody who decides about their own change.
 func (s *approverRule) mayRelease(ctx context.Context, principal domain.Principal, now time.Time, self error, requesters ...int) (note string, err error) {
 	refusal := self

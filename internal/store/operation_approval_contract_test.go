@@ -125,8 +125,13 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	confirmed := pending(now.Add(time.Hour))
 	expected = confirmed.Revision
 	const note = "confirmed by the only owner, who also asked for it"
-	if err = confirmed.Release(9, now, note); err != nil {
+	owner := f.onlyOwner(t, workspaceID)
+	if err = confirmed.Release(owner, now, note); err != nil {
 		t.Fatal(err)
+	}
+	f.onlyOwnerIsCounted(t, workspaceID, owner, now, func() error { return approvals.DecideOperationApproval(ctx, confirmed, expected, nil) })
+	if queued()[confirmed.ID] {
+		t.Fatal("a refused confirmation queued the run")
 	}
 	if err = approvals.DecideOperationApproval(ctx, confirmed, expected, nil); err != nil {
 		t.Fatal(err)

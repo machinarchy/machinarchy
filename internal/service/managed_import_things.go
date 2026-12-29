@@ -44,8 +44,20 @@ func (r *importRun) start() error {
 }
 
 // mayChangeImport refuses a name whose import holds things that the principal
-// may not change: with a smaller file they would leave it unseen.
+// may not change: with a smaller file they would leave it unseen. To a token that
+// may not know of the import, its name is only taken: also when it holds nothing
+// any more and somebody else saved it.
 func (r *importRun) mayChangeImport() error {
+	if r.imported.Latest.Number > 0 {
+		seen, err := r.seesImport(r.ctx, r.principal, r.imported)
+		if err != nil {
+			return err
+		}
+		if !seen {
+			r.wrong(importfile.Place{File: r.request.File.Name, Line: 1, Thing: "name"}, "", "this name is taken; use another")
+			return nil
+		}
+	}
 	if len(r.held) == 0 || r.principal.Role.Allows(domain.PermissionInventoryWrite) && !r.principal.Scoped() {
 		return nil
 	}

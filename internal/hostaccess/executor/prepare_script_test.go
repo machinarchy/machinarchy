@@ -26,11 +26,12 @@ import (
 type scriptHost struct {
 	t    *testing.T
 	root string
-	// onSystemctl is shell code that each call of systemctl runs first.
-	onSystemctl string
+	// onSystemctl and onFlock are shell code that each call of the tool runs first.
+	onSystemctl, onFlock string
 }
 
 // standIns go in front of a script as functions, so most of them start no process.
+// They stand in a command in single quotes and cannot hold one themselves.
 const standIns = `
 step() {
 	read -r n <"ROOT/calls"
@@ -61,6 +62,11 @@ chmod() { step && command chmod "$@"; }
 rm() { step && command rm "$@"; }
 gzip() { step && command gzip "$@"; }
 base64() { step && command base64 "$@"; }
+flock() {
+	step && if [ -x /usr/bin/flock ]; then command flock "$@"; else
+		command perl -e "use Fcntl qw(:flock); open(my \$f, qw(>>&=), 9) or exit 1; flock(\$f, LOCK_EX | LOCK_NB) or exit 1"
+	fi
+}
 `
 
 func newScriptHost(t *testing.T, list *string) *scriptHost {
@@ -108,8 +114,9 @@ func (h *scriptHost) run(fail int, command string, stdin []byte) (out string, ca
 	h.t.Helper()
 	h.write("calls", "0\n", 0o644)
 	h.write("fail", strconv.Itoa(fail)+"\n", 0o644)
-	command = strings.ReplaceAll(command, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=/usr/bin:/bin"+strings.NewReplacer("ROOT", h.root, "systemctl() { ", "systemctl() { "+h.onSystemctl).Replace(standIns))
-	for _, dir := range []string{"/etc/machinarchy", "/etc/systemd", "/run/systemd", "/usr/local/libexec"} {
+	command = strings.ReplaceAll(command, "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=/usr/bin:/bin"+strings.NewReplacer("ROOT", h.root, "systemctl() { ", "systemctl() { "+h.onSystemctl,
+		"flock() {", "flock() { "+h.onFlock).Replace(standIns))
+	for _, dir := range []string{"/etc/machinarchy", "/etc/systemd", "/run/systemd", "/run/machinarchy", "/usr/local/libexec"} {
 		command = strings.ReplaceAll(command, dir, h.root+dir)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -279,6 +286,44 @@ func TestRootScriptRefusesAnotherList(t *testing.T) {
 				t.Errorf("%s, %s: something was written: %v", name, mode, err)
 			}
 		}
+	}
+}
+
+// Two runs that were approved for the same list: the second waits for the first,
+// finds another list and writes nothing. Without the lock it would write between
+// the first one's checks.
+func TestRootScriptsRunOneAfterTheOther(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"install", "remove"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			old := oldList
+			first := newScriptHost(t, &old)
+			first.write("etc/systemd/system/machinarchy-executor.socket", "[Socket]\n", 0o644)
+			second := &scriptHost{t: t, root: first.root, onFlock: "echo >ROOT/waits; "}
+			second.onFlock = strings.ReplaceAll(second.onFlock, "ROOT", first.root)
+			// The first one goes on, after its first check, when the second waits.
+			first.onSystemctl = strings.ReplaceAll("case \"$1\" in stop | daemon-reload) echo >ROOT/works; "+
+				"i=0; while [ ! -e ROOT/waits ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.3 ;; esac; ", "ROOT", first.root)
+
+			var firstState string
+			var wait sync.WaitGroup
+			wait.Go(func() { firstState, _ = first.prepare(0, mode, sumOf(oldList), sumOf(newList), newList) })
+			for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(first.root, "works")); err == nil {
+					break
+				}
+				if time.Since(start) > 20*time.Second {
+					t.Fatal("the first run did not start")
+				}
+			}
+			const other = oldList + "system.facts\n"
+			secondState, _ := second.prepare(0, "install", sumOf(oldList), sumOf(other), other)
+			wait.Wait()
+			if got, _ := first.list(); got != newList || secondState != "allow_list_changed" || !strings.HasSuffix(firstState, "ed") || firstState == "prepare_failed" {
+				t.Fatalf("first %q, second %q, list %q", firstState, secondState, got)
+			}
+		})
 	}
 }
 

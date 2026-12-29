@@ -158,7 +158,8 @@ func testConfigStandingApprovals(t *testing.T, f *fixture) {
 	}
 
 	// The confirmation of the only owner replaces it, and is no approval in the history.
-	approval.ConfirmedNote = "the only owner"
+	approval.ConfirmedNote, approval.ApprovedBy = "the only owner", f.onlyOwner(t, 1)
+	f.onlyOwnerIsCounted(t, 1, approval.ApprovedBy, now, func() error { return approvals.SaveConfigStandingApproval(ctx, approval) })
 	if err := approvals.SaveConfigStandingApproval(ctx, approval); err != nil {
 		t.Fatal(err)
 	}
