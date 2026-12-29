@@ -167,7 +167,8 @@ func TestAServerThatWasOffForgetsNobody(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
 		f := newForgetSetup(t, engine)
 		f.add(f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600}), "quiet", "203.0.113.1")
-		f.answers["quiet"] = silent
+		f.add(f.token("witness", nil), "witness", "203.0.113.9")
+		f.answers["quiet"], f.answers["witness"] = silent, answering
 		f.pass(0)
 		for range 3 {
 			f.pass(tick)
@@ -201,5 +202,31 @@ func TestForgetAfterIsChecked(t *testing.T) {
 		if made.ForgetAfterSeconds != 7*24*3600 {
 			t.Fatalf("made = %+v", made)
 		}
+	})
+}
+
+// When no SSH host answers, the fault may be Machinarchy's own network:
+// nothing is counted and nothing is forgotten.
+func TestForgetNothingWhileNoHostAnswers(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		f := newForgetSetup(t, engine)
+		token := f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
+		f.add(token, "one", "203.0.113.1")
+		f.add(token, "two", "203.0.113.2")
+		f.answers = map[string]resource.Condition{"one": silent, "two": silent}
+		for range 12 {
+			f.pass(tick)
+		}
+		f.there("one", "two")
+
+		// Another host answers: the network works, and the count starts.
+		f.add(f.token("witness", nil), "witness", "203.0.113.9")
+		f.answers["witness"] = answering
+		for range 3 {
+			f.pass(tick)
+		}
+		f.there("one", "two")
+		f.pass(tick)
+		f.gone("one", "two")
 	})
 }

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — `--forget-after` holds when the network is down (security review F2, ADR-129)
+
+- **Fixed:** a network failure of the server itself removed every watched host, and a live server with a failing SSH handshake, or a credential that could not be used, counted as silent. Now nothing is counted while no SSH host answered in the last 15 minutes (`machinarchy_join_forget_held_total`), and the `Reachable` condition says `HandshakeFailed` or `NotDialed` (new reasons), neither of which is silence.
+- **Known limit:** an outage of only part of the server's network is not noticed. With `sshHostCheckSeconds` far above 15 minutes, answers may be too old and forgetting waits.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL and HA not run.
+
 ## 2026-12-29 — A join no longer removes a live host (security review F1, ADR-129)
 
 - **Fixed:** a join from the address of a host of the same token deleted that host whenever the host keys differed, so two servers behind one address removed each other. Now a shared key means the same server, and replacement needs an unchanged host that a probe of the last 15 minutes shows gone, or whose address presents the joining key; else 409. The start script tries 30 times instead of 6.

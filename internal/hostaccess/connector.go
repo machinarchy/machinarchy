@@ -85,13 +85,13 @@ func NewSSHConnectorWithPolicyProvider(resolver CredentialResolver, policy func(
 func (c *SSHConnector) Verify(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision) error {
 	params, cleanup, err := c.params(ctx, host, profile, "")
 	if err != nil {
-		return err
+		return notDialed{err}
 	}
 	defer cleanup()
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if err := c.acquire(callCtx); err != nil {
-		return err
+		return notDialed{err}
 	}
 	defer c.release()
 	if err := sshclient.TestConnection(callCtx, params); err != nil {

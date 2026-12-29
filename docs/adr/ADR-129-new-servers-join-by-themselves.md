@@ -68,7 +68,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 ### 5. A server that is gone
 
-It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself.
+It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself. Decided 2026-12-29 after the security review: only a server that gave no answer to the connection itself counts as silent (not one whose SSH handshake failed, or a check that never dialed), and nothing is counted while no SSH host of the workspace has answered in the last 15 minutes, because the fault may then be the network of Machinarchy. An outage of only a part of that network is not noticed.
 
 ### 6. Not in the first version
 

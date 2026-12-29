@@ -33,6 +33,10 @@ func (noHosts) DeleteHost(context.Context, domain.WorkspaceID, resource.ID, uint
 	return nil
 }
 
+func (noHosts) ListHosts(context.Context, resource.HostListFilter) ([]resource.Host, error) {
+	return nil, nil
+}
+
 func TestAPanicDoesNotEndTheJob(t *testing.T) {
 	jobtest.SurvivesPanic(t, "join-forget", func(registerer prometheus.Registerer, logger *slog.Logger, work func()) func(context.Context) error {
 		s, err := New(Stores{Joined: joined{during: work}, Hosts: noHosts{},

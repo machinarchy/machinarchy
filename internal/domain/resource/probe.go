@@ -103,7 +103,7 @@ const (
 
 var (
 	unansweredReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved"}
-	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected"}
+	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed"}
 )
 
 // LastAnswer reports what a recent probe of the Host as it is now found.

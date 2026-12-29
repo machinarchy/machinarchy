@@ -143,7 +143,7 @@ func (r *AccessChecker) ReconcileHost(ctx context.Context, host *resource.Host) 
 		}
 		keys, scanned, err := r.scan(ctx, scanner, host)
 		if err != nil {
-			conditions[0].Reason, conditions[1].Reason = failureReason(err), failureReason(err)
+			conditions[0].Reason, conditions[1].Reason = failureReason(err), reachableReason(err)
 			conditions[0].Message = failureMessage(err)
 			return stoppedAt(failedSteps(err, conditions[0].Reason), phase, conditions, nil), nil
 		}
@@ -161,7 +161,7 @@ func (r *AccessChecker) ReconcileHost(ctx context.Context, host *resource.Host) 
 	}
 	if err := r.connector.Verify(ctx, host, revision); err != nil {
 		conditions[0].Reason = failureReason(err)
-		conditions[1].Reason = failureReason(err)
+		conditions[1].Reason = reachableReason(err)
 		conditions[0].Message = failureMessage(err)
 		if errors.Is(err, ErrHostKey) && canScan {
 			// Record what the host presents now, so an owner can compare.
@@ -345,6 +345,25 @@ func failureMessage(err error) string {
 		return refusal.Advice()
 	}
 	return "the server's network rules do not allow this address or port"
+}
+
+// reachableReason is failureReason for the Reachable condition, which also
+// says whether silence was seen: a server that took the connection is not
+// silent, and a check that never dialed saw nothing.
+func reachableReason(err error) string {
+	reason := failureReason(err)
+	if reason != "ConnectionFailed" && reason != "ConnectionTimedOut" {
+		return reason
+	}
+	var undialed notDialed
+	var at stepError
+	switch {
+	case errors.As(err, &undialed):
+		return "NotDialed"
+	case errors.As(err, &at) && (at.step == resource.CheckStepHostKey || at.step == resource.CheckStepLogin):
+		return "HandshakeFailed"
+	}
+	return reason
 }
 
 func failureReason(err error) string {
