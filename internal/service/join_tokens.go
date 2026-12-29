@@ -23,6 +23,7 @@ type JoinTokenService struct {
 	secretReader SecretReferenceReader
 
 	// What joining needs, beside the above.
+	joinCheck      HostChecker
 	joinHosts      resource.HostStore
 	inOneStep      func(ctx context.Context, what string, run func(context.Context) error) error
 	joinPolicy     func() netpolicy.Policy

@@ -153,6 +153,7 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 
 func TestJoin(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		checks := useFakeChecks(t)
 		s, _ := joinServer(t, engine)
 		web := s.token("web", nil)
 		key, fingerprint := hostKey(t)
@@ -227,7 +228,7 @@ func TestJoin(t *testing.T) {
 
 		// The same address with other keys: a new server takes the place of
 		// one that no longer answers.
-		newProbes(t, s).silent("web-01")
+		checks.silent("web-01")
 		renewed, renewedFingerprint := hostKey(t)
 		replaced := s.join("203.0.113.10", "", request(web.Token, "web-01", renewed))
 		if replaced.status != http.StatusCreated || replaced.HostID == first.HostID || replaced.Name != "web-01" {

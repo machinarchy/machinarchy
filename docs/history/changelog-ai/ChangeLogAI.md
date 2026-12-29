@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Hosts are checked at the moment of a removal (second security review, N1)
+
+- **Fixed:** a join and `--forget-after` trusted a stored probe at most 15 minutes old, while check intervals may be days: a rebuilt server could not join, and forgetting stalled. Both now check the host themselves, with nothing stored. The job moved to the Control Manager's setup, which builds the checks.
+- **Checks:** new tests failed first, then pass (SQLite).
+
 ## 2026-12-30 — Container and HA checks for server join
 
 - **Checks:** the start script on Debian 13, Ubuntu 24.04 and Rocky Linux 9 containers passes (first and second run, owner and mode, SSH login with the key, planted links in `.ssh` leave their targets unchanged). Not covered: starting the SSH server through systemd, SELinux enforcing, a cloud-init run. `make test-ha` passes through NATS and RabbitMQ; through database delivery all scenarios passed, but the load profile once got 503 (PostgreSQL connection refused, cause unknown) and passed when rerun alone.

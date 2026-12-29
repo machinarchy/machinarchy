@@ -2,9 +2,10 @@
 // join token that says after how long, and that have not answered for so long
 // (ADR-129 §5). The machine is never touched.
 //
-// Only time in which Machinarchy was running and asking counts: each pass adds
-// the time since the one before, and only for a host whose probe of late got no
-// answer. A pause longer than maxGap adds nothing, so a server that was off
+// Each pass asks every watched host itself, so the answer does not depend on how
+// often hosts are probed. Only time in which Machinarchy was running and asking
+// counts: a pass adds the time since the one before, and only for a host that
+// gives no answer now. A pause longer than maxGap adds nothing, so a server that was off
 // for a week forgets nobody when it starts.
 package joinforget
 
@@ -14,6 +15,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -28,6 +30,13 @@ const (
 	// maxGap is the longest time one pass can count.
 	maxGap = 2 * interval
 	batch  = 200
+	// checks is how many hosts a pass asks at once, and checkTimeout how long
+	// it waits for one.
+	checks       = 8
+	checkTimeout = 30 * time.Second
+	// witnesses is how many hosts that are not watched are asked when no
+	// watched one answers.
+	witnesses = 3
 )
 
 // Hosts reads and removes hosts.
@@ -35,6 +44,11 @@ type Hosts interface {
 	GetHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Host, error)
 	DeleteHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expectedRevision uint64) error
 	ListHosts(ctx context.Context, filter resource.HostListFilter) ([]resource.Host, error)
+}
+
+// Checker checks a host now, without storing what it finds.
+type Checker interface {
+	ReconcileHost(context.Context, *resource.Host) (resource.HostObservation, error)
 }
 
 // Stores are what the job works on; it needs all of them.
@@ -49,6 +63,7 @@ type Stores struct {
 // it: time is counted from the last look of any of them.
 type Sweeper struct {
 	stores    Stores
+	checker   Checker
 	logger    *slog.Logger
 	now       func() time.Time
 	every     time.Duration
@@ -59,14 +74,17 @@ type Sweeper struct {
 }
 
 // New builds a Sweeper. registerer and logger may be nil.
-func New(stores Stores, registerer prometheus.Registerer, logger *slog.Logger) (*Sweeper, error) {
+func New(stores Stores, checker Checker, registerer prometheus.Registerer, logger *slog.Logger) (*Sweeper, error) {
 	if stores.Joined == nil || stores.Hosts == nil || stores.InOneStep == nil {
 		return nil, errors.New("forgetting hosts needs the joined hosts, the hosts and transactions")
+	}
+	if checker == nil {
+		return nil, errors.New("forgetting hosts needs a check of them")
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Sweeper{stores: stores, logger: logger, now: time.Now, every: interval,
+	s := &Sweeper{stores: stores, checker: checker, logger: logger, now: time.Now, every: interval,
 		forgotten: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_hosts_forgotten_total",
 			Help: "Hosts removed because they did not answer for as long as their join token allows."}),
 		held: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_forget_held_total",
@@ -101,20 +119,10 @@ func (s *Sweeper) Start(ctx context.Context) error {
 func (s *Sweeper) At(ctx context.Context, now time.Time) error {
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: "join"})
 	p := &pass{sweeper: s, now: now, network: map[domain.WorkspaceID]bool{}}
-	var failed error
-	for after := resource.ID(""); ; {
-		page, err := s.stores.Joined.ListForgettableHosts(ctx, after, batch)
-		if err != nil {
-			return errors.Join(failed, err)
-		}
-		for _, joined := range page {
-			after = joined.HostID
-			if err := p.look(ctx, joined); err != nil {
-				failed = errors.Join(failed, fmt.Errorf("host %s: %w", joined.HostID, err))
-			}
-		}
-		if len(page) < batch {
-			break
+	failed := p.ask(ctx)
+	for _, w := range p.watched {
+		if err := p.look(ctx, w); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("host %s: %w", w.joined.HostID, err))
 		}
 	}
 	if p.held {
@@ -128,24 +136,86 @@ func (s *Sweeper) At(ctx context.Context, now time.Time) error {
 type pass struct {
 	sweeper *Sweeper
 	now     time.Time
-	// network keeps whether an SSH host of the workspace answered of late.
+	watched []*watched
+	// network keeps whether an SSH host of the workspace answers.
 	network map[domain.WorkspaceID]bool
 	held    bool
 }
 
-// look counts what one host's last probe says and removes it when it has been
-// silent for too long.
-func (p *pass) look(ctx context.Context, joined resource.JoinedHost) error {
+// watched is a host that may be forgotten and what it just answered.
+type watched struct {
+	joined   resource.JoinedHost
+	host     *resource.Host
+	answer   resource.ProbeAnswer
+	calledIn bool
+}
+
+// ask reads every watched host and checks it.
+func (p *pass) ask(ctx context.Context) error {
 	s := p.sweeper
-	host, err := s.stores.Hosts.GetHost(ctx, joined.WorkspaceID, joined.HostID)
-	if errors.Is(err, resource.ErrHostNotFound) {
-		return nil
+	var failed error
+	for after := resource.ID(""); ; {
+		page, err := s.stores.Joined.ListForgettableHosts(ctx, after, batch)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		for _, joined := range page {
+			after = joined.HostID
+			host, err := s.stores.Hosts.GetHost(ctx, joined.WorkspaceID, joined.HostID)
+			switch {
+			case errors.Is(err, resource.ErrHostNotFound):
+			case err != nil:
+				failed = errors.Join(failed, fmt.Errorf("host %s: %w", joined.HostID, err))
+			default:
+				p.watched = append(p.watched, &watched{joined: joined, host: host})
+			}
+		}
+		if len(page) < batch {
+			break
+		}
 	}
+	var wait sync.WaitGroup
+	var mu sync.Mutex
+	slots := make(chan struct{}, checks)
+	for _, w := range p.watched {
+		slots <- struct{}{}
+		wait.Add(1)
+		go func() {
+			defer func() { <-slots; wait.Done() }()
+			if err := s.panics.Catch(ctx, func(ctx context.Context) (err error) {
+				w.answer, w.calledIn, err = s.check(ctx, w.host)
+				return err
+			}); err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				failed = errors.Join(failed, fmt.Errorf("check host %s: %w", w.joined.HostID, err))
+			}
+		}()
+	}
+	wait.Wait()
+	return failed
+}
+
+// check asks the host now; nothing it finds is stored. calledIn says that an
+// agent answered, which called in itself.
+func (s *Sweeper) check(ctx context.Context, host *resource.Host) (resource.ProbeAnswer, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	// The checker may write to what it reads; the revision to delete stays.
+	asked := *host
+	found, err := s.checker.ReconcileHost(ctx, &asked)
 	if err != nil {
-		return err
+		return resource.ProbeSaysNothing, false, err
 	}
+	return resource.AnswerOf(found.Conditions), calledIn(found.Conditions), nil
+}
+
+// look counts what one host answered and removes it when it has been silent for
+// too long.
+func (p *pass) look(ctx context.Context, w *watched) error {
+	s, joined := p.sweeper, w.joined
 	unanswered := joined.Unanswered
-	switch host.LastAnswer(p.now) {
+	switch w.answer {
 	case resource.ProbeAnswered:
 		unanswered = 0
 	case resource.ProbeUnanswered:
@@ -164,41 +234,72 @@ func (p *pass) look(ctx context.Context, joined resource.JoinedHost) error {
 		}
 		if unanswered >= joined.ForgetAfter {
 			joined.Unanswered = unanswered
-			return s.forget(ctx, joined, host)
+			return s.forget(ctx, joined, w.host)
 		}
 	case resource.ProbeSaysNothing:
 	}
 	return s.stores.Joined.RecordJoinHostCheck(ctx, joined, unanswered, p.now)
 }
 
-// networkUp reports whether an SSH host answered of late. Without one, the
-// silence of the others may be the fault of this server's own network. An
-// agent calls in itself, so it shows nothing about that.
+// networkUp reports whether an SSH host answers now. Without one, the silence
+// of the others may be the fault of this server's own network. An agent calls
+// in itself, so it shows nothing about that.
 func (p *pass) networkUp(ctx context.Context, workspaceID domain.WorkspaceID) (bool, error) {
 	if up, known := p.network[workspaceID]; known {
 		return up, nil
 	}
+	seen := map[resource.ID]bool{}
+	for _, w := range p.watched {
+		if w.joined.WorkspaceID != workspaceID {
+			continue
+		}
+		seen[w.joined.HostID] = true
+		if w.answer == resource.ProbeAnswered && !w.calledIn {
+			p.network[workspaceID] = true
+			return true, nil
+		}
+	}
+	up, err := p.askWitnesses(ctx, workspaceID, seen)
+	if err == nil {
+		p.network[workspaceID] = up
+	}
+	return up, err
+}
+
+// askWitnesses checks a few hosts that answered their last probe and are not
+// among seen. The stored probe only chooses whom to ask.
+func (p *pass) askWitnesses(ctx context.Context, workspaceID domain.WorkspaceID, seen map[resource.ID]bool) (bool, error) {
+	asked := 0
 	for after := resource.ID(""); ; {
 		hosts, err := p.sweeper.stores.Hosts.ListHosts(ctx, resource.HostListFilter{WorkspaceID: workspaceID, After: after, Limit: resource.MaxPageSize})
 		if err != nil {
 			return false, err
 		}
 		for i := range hosts {
-			after = hosts[i].Metadata.ID
-			if hosts[i].LastAnswer(p.now) == resource.ProbeAnswered && !calledIn(&hosts[i]) {
-				p.network[workspaceID] = true
+			host := &hosts[i]
+			after = host.Metadata.ID
+			if seen[host.Metadata.ID] || resource.AnswerOf(host.Status.Conditions) != resource.ProbeAnswered || calledIn(host.Status.Conditions) {
+				continue
+			}
+			answer, agent, err := p.sweeper.check(ctx, host)
+			if err != nil {
+				return false, err
+			}
+			if answer == resource.ProbeAnswered && !agent {
 				return true, nil
+			}
+			if asked++; asked == witnesses {
+				return false, nil
 			}
 		}
 		if len(hosts) < resource.MaxPageSize {
-			p.network[workspaceID] = false
 			return false, nil
 		}
 	}
 }
 
-func calledIn(host *resource.Host) bool {
-	return slices.ContainsFunc(host.Status.Conditions, func(c resource.Condition) bool {
+func calledIn(conditions []resource.Condition) bool {
+	return slices.ContainsFunc(conditions, func(c resource.Condition) bool {
 		return c.Type == "Reachable" && c.Reason == "AgentConnected"
 	})
 }

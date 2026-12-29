@@ -24,6 +24,8 @@ type forgetSetup struct {
 	// answers says what the probe of a host finds; a host without an entry is
 	// not probed.
 	answers map[string]resource.Condition
+	// checks is what the job finds when it asks; a pass fills it from answers.
+	checks *fakeChecks
 }
 
 func reachable(status resource.ConditionStatus, reason string) resource.Condition {
@@ -40,6 +42,12 @@ func (f *forgetSetup) pass(after time.Duration) {
 	t := f.c.t
 	t.Helper()
 	f.now = f.now.Add(after)
+	f.checks.mu.Lock()
+	clear(f.checks.found)
+	for name, condition := range f.answers {
+		f.checks.found[name] = resource.HostObservation{Conditions: []resource.Condition{condition}}
+	}
+	f.checks.mu.Unlock()
 	for name, host := range f.hosts() {
 		condition, probed := f.answers[name]
 		if !probed {
@@ -82,17 +90,18 @@ func observeHost(t *testing.T, stores *store.Stores, command resource.ObserveHos
 
 func newForgetSetup(t *testing.T, engine bootconfig.DatabaseEngine) *forgetSetup {
 	t.Helper()
+	checks := &fakeChecks{found: map[string]resource.HostObservation{}}
 	s, _ := joinServer(t, engine)
 	stores, err := openStores(context.Background(), *s.cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	job, err := joinforget.New(joinforget.Stores{Joined: stores.Agents, Hosts: stores.ResourceHosts, InOneStep: stores.InOneStep}, nil, nil)
+	job, err := joinforget.New(joinforget.Stores{Joined: stores.Agents, Hosts: stores.ResourceHosts, InOneStep: stores.InOneStep}, checks, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &forgetSetup{joinSetup: s, stores: stores, job: job, now: time.Now().UTC().Add(time.Minute), answers: map[string]resource.Condition{}}
+	return &forgetSetup{joinSetup: s, stores: stores, job: job, now: time.Now().UTC().Add(time.Minute), answers: map[string]resource.Condition{}, checks: checks}
 }
 
 func (f *forgetSetup) add(token joinTokenAnswer, name, address string) {
@@ -247,5 +256,33 @@ func TestForgetNothingWhileNoHostAnswers(t *testing.T) {
 		f.there("one", "two")
 		f.pass(tick)
 		f.gone("one", "two")
+	})
+}
+
+// The job asks the host itself at the time of the pass: a stored probe, however
+// old or new, decides nothing.
+func TestForgetAsksTheHostAfresh(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		f := newForgetSetup(t, engine)
+		token := f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
+		f.add(token, "answers-now", "203.0.113.1")
+		f.add(token, "silent-now", "203.0.113.2")
+		f.add(f.token("witness", nil), "witness", "203.0.113.9")
+		stored := storedProbes(t, f.joinSetup)
+		stored("answers-now", silent)
+		stored("silent-now", answering)
+		stored("witness", answering)
+		// No pass stores anything: with a long check interval the probes are old.
+		f.checks.silent("silent-now")
+		f.checks.set("answers-now", "SSHVerified", "Reachable", resource.ConditionTrue)
+		f.checks.set("witness", "SSHVerified", "Reachable", resource.ConditionTrue)
+		for range 5 {
+			f.now = f.now.Add(tick)
+			if err := f.job.At(context.Background(), f.now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.gone("silent-now")
+		f.there("answers-now")
 	})
 }

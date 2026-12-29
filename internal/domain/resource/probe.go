@@ -82,17 +82,11 @@ func (h *Host) MarkProbe(reason string, now time.Time) bool {
 	return changed
 }
 
-// ProbeFreshness is how old a probe result may be and still say something
-// about a server now. A ready Host is checked every 10 minutes by default, one
-// that does not answer every few minutes.
-const ProbeFreshness = 15 * time.Minute
-
-// ProbeAnswer is what the last probe says about the server behind a Host.
+// ProbeAnswer is what a check of a Host says about the server behind it.
 type ProbeAnswer int
 
 const (
-	// ProbeSaysNothing: no recent probe of the Host as it is now, or one that
-	// could not be made.
+	// ProbeSaysNothing: the check could not be made, or says neither.
 	ProbeSaysNothing ProbeAnswer = iota
 	// ProbeAnswered: something answered, even with a refused login or another
 	// key.
@@ -106,12 +100,9 @@ var (
 	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed"}
 )
 
-// LastAnswer reports what a recent probe of the Host as it is now found.
-func (h *Host) LastAnswer(now time.Time) ProbeAnswer {
-	if !h.recentlyObserved(now) {
-		return ProbeSaysNothing
-	}
-	for _, condition := range h.Status.Conditions {
+// AnswerOf reports what the conditions of a check say.
+func AnswerOf(conditions []Condition) ProbeAnswer {
+	for _, condition := range conditions {
 		if condition.Type != "Reachable" {
 			continue
 		}
@@ -126,16 +117,10 @@ func (h *Host) LastAnswer(now time.Time) ProbeAnswer {
 	return ProbeSaysNothing
 }
 
-// PresentsKey reports whether a recent probe found the Host's address
-// presenting one of the keys instead of the trusted ones.
-func (h *Host) PresentsKey(fingerprints []string, now time.Time) bool {
-	return h.recentlyObserved(now) && ReadyReason(h.Status.Conditions) == "HostKeyChanged" &&
-		slices.ContainsFunc(h.Status.ObservedHostKeys, func(key ObservedHostKey) bool {
-			return slices.Contains(fingerprints, key.Fingerprint)
-		})
-}
-
-func (h *Host) recentlyObserved(now time.Time) bool {
-	observed := h.Status.LastObservedAt
-	return h.Status.ObservedGeneration == h.Metadata.Generation && observed != nil && now.Sub(*observed) <= ProbeFreshness
+// KeyPresented reports whether a check found the Host's address presenting one
+// of the fingerprints instead of the trusted keys. observed are the keys it saw.
+func KeyPresented(conditions []Condition, observed []ObservedHostKey, fingerprints []string) bool {
+	return ReadyReason(conditions) == "HostKeyChanged" && slices.ContainsFunc(observed, func(key ObservedHostKey) bool {
+		return slices.Contains(fingerprints, key.Fingerprint)
+	})
 }

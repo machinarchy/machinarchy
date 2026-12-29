@@ -86,6 +86,63 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 	return joined, err
 }
 
+// joinCheckTimeout bounds the check of a host a join may replace; the start
+// script waits a minute for its answer.
+const joinCheckTimeout = 15 * time.Second
+
+// goneHosts checks, now, the hosts a join from address may replace, and returns
+// those shown to be gone with the revision they were checked at. It dials, so
+// it runs before the transaction of the join.
+func (s *JoinTokenService) goneHosts(ctx context.Context, token resource.JoinToken, keys []string, address netip.Addr) (map[resource.ID]uint64, error) {
+	found, err := s.tokens.HostsAtAddress(ctx, token.WorkspaceID, address)
+	if err != nil || s.joinCheck == nil || sameServer(found, keys) != "" ||
+		slices.ContainsFunc(found, func(h resource.HostAtAddress) bool { return h.TokenID != token.ID }) {
+		return nil, err
+	}
+	gone := map[resource.ID]uint64{}
+	for _, old := range found {
+		host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !asMade(token, host) {
+			continue
+		}
+		checkCtx, cancel := context.WithTimeout(ctx, joinCheckTimeout)
+		found, err := s.joinCheck.ReconcileHost(checkCtx, host)
+		cancel()
+		if err != nil {
+			slog.Warn("check the host a join may replace", "host", host.Metadata.Name, "error", err)
+			continue
+		}
+		observed := found.ObservedHostKeys
+		if observed == nil {
+			observed = host.Status.ObservedHostKeys
+		}
+		if resource.AnswerOf(found.Conditions) == resource.ProbeUnanswered || resource.KeyPresented(found.Conditions, observed, keys) {
+			gone[old.ID] = host.Metadata.Revision
+		}
+	}
+	return gone, nil
+}
+
+// sameServer is the host that has a key in common with the joining server, so
+// that it is that server again; "" when there is none.
+func sameServer(found []resource.HostAtAddress, keys []string) resource.ID {
+	for _, old := range found {
+		if slices.ContainsFunc(old.HostKeys, func(key string) bool { return slices.Contains(keys, key) }) {
+			return old.ID
+		}
+	}
+	return ""
+}
+
+// asMade reports whether the host is as the token made it.
+func asMade(token resource.JoinToken, host *resource.Host) bool {
+	return host.Metadata.Generation == 1 && host.Metadata.EnvironmentID == token.EnvironmentID &&
+		maps.Equal(host.Metadata.Labels, token.Labels)
+}
+
 // joinHost makes the host, trusts its keys and records it, in one transaction.
 func (s *JoinTokenService) joinHost(ctx context.Context, token resource.JoinToken, name string, keys []string, address netip.Addr) (*Joined, error) {
 	endpoint := net.JoinHostPort(address.String(), joinPort)
@@ -97,13 +154,16 @@ func (s *JoinTokenService) joinHost(ctx context.Context, token resource.JoinToke
 	if err := s.usableEntry(ctx, token); err != nil {
 		return nil, err
 	}
+	gone, err := s.goneHosts(ctx, token, keys, address)
+	if err != nil {
+		return nil, err
+	}
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: "join"})
 	// Another join can take the name between the look and the write.
 	var joined *Joined
-	var err error
 	for range 3 {
 		err = s.inOneStep(ctx, "join", func(ctx context.Context) (err error) {
-			joined, err = s.writeJoin(ctx, token.ID, name, keys, address, endpoint)
+			joined, err = s.writeJoin(ctx, token.ID, name, keys, address, endpoint, gone)
 			return err
 		})
 		if !errors.Is(err, resource.ErrAlreadyExists) {
@@ -118,7 +178,8 @@ func (s *JoinTokenService) joinHost(ctx context.Context, token resource.JoinToke
 
 // writeJoin decides what the address holds and writes the new host. It runs in
 // one transaction, in which the token is locked.
-func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, keys []string, address netip.Addr, endpoint string) (*Joined, error) {
+func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, keys []string, address netip.Addr, endpoint string,
+	gone map[resource.ID]uint64) (*Joined, error) {
 	token, err := s.tokens.LockJoinToken(ctx, tokenID)
 	if err != nil {
 		return nil, err
@@ -134,19 +195,17 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 		return nil, resource.ErrJoinAddressTaken
 	}
 	// A key in common says that this is the same server again.
-	for _, old := range found {
-		if slices.ContainsFunc(old.HostKeys, func(key string) bool { return slices.Contains(keys, key) }) {
-			host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
-			if err != nil {
-				return nil, err
-			}
-			return &Joined{HostID: old.ID, Name: host.Metadata.Name}, nil
+	if same := sameServer(found, keys); same != "" {
+		host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, same)
+		if err != nil {
+			return nil, err
 		}
+		return &Joined{HostID: same, Name: host.Metadata.Name}, nil
 	}
 	var replaced resource.ID
 	inside := token.Hosts
 	for _, old := range found {
-		if err := s.replaceHost(ctx, *token, old, keys); err != nil {
+		if err := s.replaceHost(ctx, *token, old, gone); err != nil {
 			return nil, err
 		}
 		replaced, inside = old.ID, inside-1
@@ -175,18 +234,15 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 }
 
 // replaceHost removes the host whose address a new server now has. It does so
-// only for a host that is as the token made it and that is shown to be gone:
-// it did not answer of late, or its address presents the new server's key.
-func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinToken, old resource.HostAtAddress, keys []string) error {
+// only for a host that is as the token made it and that the check of this join
+// showed to be gone: no answer, or its address presents the new server's key.
+func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinToken, old resource.HostAtAddress, gone map[resource.ID]uint64) error {
 	host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
 	if err != nil {
 		return err
 	}
-	now := time.Now()
-	unchanged := host.Metadata.Generation == 1 && host.Metadata.EnvironmentID == token.EnvironmentID &&
-		maps.Equal(host.Metadata.Labels, token.Labels)
-	gone := host.LastAnswer(now) == resource.ProbeUnanswered || host.PresentsKey(keys, now)
-	if !unchanged || !gone {
+	// A host that changed since the check is checked again on the next try.
+	if checked, ok := gone[old.ID]; !ok || checked != host.Metadata.Revision || !asMade(token, host) {
 		return resource.ErrJoinAddressTaken
 	}
 	return s.joinHosts.DeleteHost(ctx, token.WorkspaceID, old.ID, old.Revision)

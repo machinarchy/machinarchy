@@ -85,6 +85,8 @@ type ManagedResourceDeps struct {
 	HostKeyPolicy resource.HostKeyPolicy
 	// JoinTokens keeps the join tokens (API).
 	JoinTokens resource.JoinTokenStore
+	// JoinChecker checks the host a join may replace (API).
+	JoinChecker HostChecker
 	// JoinThrottle slows down wrong join tokens (API).
 	JoinThrottle       domain.LoginThrottleStore
 	JoinThrottlePolicy domain.LoginThrottlePolicy

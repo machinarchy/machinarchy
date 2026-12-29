@@ -358,7 +358,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		approverRule:         &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes},
 		HostService:          &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService: &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
-		JoinTokenService: &JoinTokenService{tokens: deps.JoinTokens, profiles: deps.Profiles, secretReader: deps.Secrets,
+		JoinTokenService: &JoinTokenService{joinCheck: deps.JoinChecker, tokens: deps.JoinTokens, profiles: deps.Profiles, secretReader: deps.Secrets,
 			joinHosts: deps.Hosts, inOneStep: deps.InOneStep, joinPolicy: deps.TargetPolicy, throttle: deps.JoinThrottle, throttlePolicy: deps.JoinThrottlePolicy},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
 		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},

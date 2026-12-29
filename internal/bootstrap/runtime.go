@@ -450,6 +450,11 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Forgetting hosts is asked for per join token; without one it finds nothing.
+	if r.joinForgetter, err = joinforget.New(joinforget.Stores{Joined: r.stores.Agents, Hosts: r.stores.ResourceHosts,
+		InOneStep: r.stores.InOneStep}, converger, r.metrics, componentLogger("join-forget")); err != nil {
+		return nil, fmt.Errorf("forget silent hosts: %w", err)
+	}
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
 		DrainTimeout: proberDrainTimeout(r.shutdownTimeout), Metrics: r.dispatchSlots(), Registerer: r.metrics, Logger: componentLogger("host-prober")})
@@ -703,6 +708,9 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 // runtime configuration snapshot provides SSH.MaxConcurrent.
 const defaultSSHConcurrency = 32
 
+// joinChecker is how a join checks the host it may replace. Tests stand in for it.
+var joinChecker = func(checker service.HostChecker) service.HostChecker { return checker }
+
 // NewAPIServer constructs the API adapter. Additional readiness checks are
 // included when the API and a worker run together in one process.
 func (r *Runtime) NewAPIServer(
@@ -750,6 +758,7 @@ func (r *Runtime) NewAPIServer(
 	}
 	managedResources, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) {
 		deps.HostChecker, deps.AuditTrail, deps.FreshCodes = hostChecker, r.stores.Audit, authService
+		deps.JoinChecker = joinChecker(hostChecker)
 		deps.EnvironmentStore, deps.HostKeyPolicy = r.stores.Environments, resource.HostKeyPolicy(r.hostKeyPolicy)
 		deps.InOneStep = r.stores.InOneStep
 		deps.JoinTokens = r.stores.Agents

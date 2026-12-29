@@ -99,8 +99,8 @@ while :; do
 	000 | 409 | 429 | 5??) ;;
 	*) fail "refused ($status): $(cat "$answer")" ;;
 	esac
-	# A server that had this address is checked every 10 minutes, and until it is
-	# seen to be gone the answer is 409: wait long enough for that.
+	# While a server that had this address still answers, the answer is 409. It is
+	# checked on every try: wait long enough for it to go.
 	[ "$attempt" -lt 30 ] || fail "gave up after $attempt attempts ($status): $(cat "$answer")"
 	attempt=$((attempt + 1))
 	sleep "${MACHINARCHY_JOIN_WAIT:-30}"
