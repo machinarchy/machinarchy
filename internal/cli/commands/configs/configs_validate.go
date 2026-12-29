@@ -22,17 +22,21 @@ func newConfigsValidateCommand(f *cli.Factory) *cobra.Command {
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: shared.CompleteFile,
 		RunE: func(command *cobra.Command, args []string) error {
-			document, err := shared.ReadDocument(command, args[0])
+			document, err := readConfiguration(command, f, args[0])
 			if err != nil {
 				return err
 			}
-			client, err := publishClient(command, f, document)
+			client, err := publishClient(command, f, document.Document)
 			if err != nil {
 				return err
 			}
 			check, err := client.ValidateConfiguration(command.Context(), document)
 			if err != nil {
-				return shared.ValidationError(args[0], document, err)
+				if len(document.Files) > 0 {
+					return textError(f, "check "+sanitize.Line(args[0]), document, err)
+				}
+
+				return shared.ValidationError(args[0], document.Document, err)
 			}
 
 			return shared.PrintStored(command, f, check, fmt.Sprintf("%s is valid: %s. Nothing was stored.",

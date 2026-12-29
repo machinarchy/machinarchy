@@ -51,13 +51,16 @@ var matrix = map[string]access{
 
 	// S-08: a user manages their own sessions and password; API tokens cannot.
 	"GET /api/v1/sessions": humans, "DELETE /api/v1/sessions": humans, "DELETE /api/v1/sessions/{id}": humans,
-	"POST /api/v1/me/password": humans,
+	"POST /api/v1/me/password":     humans,
+	"GET /api/v1/me/second-factor": humans, "POST /api/v1/me/second-factor": humans,
+	"POST /api/v1/me/second-factor/confirm": humans, "POST /api/v1/me/second-factor/remove": humans,
 
 	"GET /api/v1/environments": readers, "POST /api/v1/environments": writers,
 	"PUT /api/v1/environments/{id}": writers, "DELETE /api/v1/environments/{id}": writers,
 
 	"GET /api/v1/tokens": ownerHuman, "POST /api/v1/tokens": ownerHuman, "DELETE /api/v1/tokens/{id}": ownerHuman,
 	"GET /api/v1/members": ownerHuman, "PUT /api/v1/members/{id}/role": ownerHuman, "DELETE /api/v1/members/{id}": ownerHuman,
+	"DELETE /api/v1/members/{id}/second-factor":                  ownerHuman,
 	"PUT /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman, "DELETE /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman,
 	"GET /api/v1/members/invitations": ownerHuman, "POST /api/v1/members/invitations": ownerHuman,
 	"DELETE /api/v1/members/invitations/{id}": ownerHuman,
@@ -89,9 +92,10 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/hosts/{id}/explain": readers, "GET /api/v1/managed/config-assignments/{id}/items/{item}/explain": readers,
 	"POST /api/v1/managed/hosts": writers, "POST /api/v1/managed/hosts/batch": writers, "PUT /api/v1/managed/hosts/{id}": writers,
 	"PATCH /api/v1/managed/hosts/{id}/labels": writers, "DELETE /api/v1/managed/hosts/{id}": writers,
-	"POST /api/v1/managed/hosts/{id}/check": writers,   // opens an outbound SSH connection
-	"POST /api/v1/managed/hosts/{id}/trust": ownerOnly, // trusting keys decides where credentials go (S-02)
-	"GET /api/v1/managed/access-profiles":   readers, "GET /api/v1/managed/access-profiles/{id}": readers,
+	"POST /api/v1/managed/hosts/{id}/check":  writers,    // opens an outbound SSH connection
+	"POST /api/v1/managed/host-preparations": ownerHuman, // prepares a change made with sudo (ADR-133)
+	"POST /api/v1/managed/hosts/{id}/trust":  ownerOnly,  // trusting keys decides where credentials go (S-02)
+	"GET /api/v1/managed/access-profiles":    readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
 	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
 	"GET /api/v1/managed/host-relationships": readers, "POST /api/v1/managed/host-relationships": writers,
@@ -107,10 +111,16 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"POST /api/v1/managed/configurations/validate": writers, // as create
-	"DELETE /api/v1/managed/configurations/{id}":   writers,
-	"GET /api/v1/managed/compliance-packs":         readers,
-	"GET /api/v1/managed/compliance-report":        readers,
-	"GET /api/v1/managed/config-policies":          readers, "GET /api/v1/managed/config-policies/{id}": readers,
+	"GET /api/v1/managed/export":                   writers, // the file holds programs and texts
+	"GET /api/v1/managed/imports":                  readers, "GET /api/v1/managed/imports/{id}": readers,
+	"GET /api/v1/managed/imports/{id}/numbers": readers, "GET /api/v1/managed/imports/{id}/numbers/{number}": readers, // the file needs runs:execute
+	"POST /api/v1/managed/imports/{id}/rollback": writers,
+	"POST /api/v1/managed/imports/{id}/remove":   writers,
+	"POST /api/v1/managed/imports":               writers, // each line is checked again as its own command
+	"DELETE /api/v1/managed/configurations/{id}": writers,
+	"GET /api/v1/managed/compliance-packs":       readers,
+	"GET /api/v1/managed/compliance-report":      readers,
+	"GET /api/v1/managed/config-policies":        readers, "GET /api/v1/managed/config-policies/{id}": readers,
 	"GET /api/v1/managed/config-policies/{id}/revisions": readers, "GET /api/v1/managed/config-policies/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/config-policies": ownerHuman, "POST /api/v1/managed/config-policies/{id}/revisions": ownerHuman,
 	"DELETE /api/v1/managed/config-policies/{id}":           ownerHuman,
@@ -170,6 +180,23 @@ type principal struct {
 	token string
 	role  domain.Role
 	api   bool // an API token rather than a session
+	// only are the routes that a limited token may call; nil for one that is not
+	// limited. Every other route, a new one too, must refuse it.
+	only map[string]bool
+}
+
+var (
+	importRoutes = map[string]bool{"POST /api/v1/managed/imports": true, "GET /api/v1/managed/imports": true, "GET /api/v1/managed/imports/{id}": true,
+		"GET /api/v1/managed/imports/{id}/numbers": true, "GET /api/v1/managed/imports/{id}/numbers/{number}": true}
+	environmentRoutes = map[string]bool{"GET /api/v1/me": true, "GET /api/v1/environments": true, "GET /api/v1/managed/hosts": true, "GET /api/v1/managed/hosts/{id}": true,
+		"POST /api/v1/managed/operations": true, "POST /api/v1/managed/operations/preview": true, "GET /api/v1/managed/operations": true,
+		"GET /api/v1/managed/operations/{id}": true, "GET /api/v1/managed/operations/{id}/targets/{hostId}/output": true,
+		"POST /api/v1/managed/imports": true, "GET /api/v1/managed/imports": true, "GET /api/v1/managed/imports/{id}": true,
+		"GET /api/v1/managed/imports/{id}/numbers": true, "GET /api/v1/managed/imports/{id}/numbers/{number}": true}
+)
+
+func (p principal) allowedOn(route string, a access) bool {
+	return p.allowed(a) && (p.only == nil || a == public || p.only[route])
 }
 
 func (p principal) allowed(a access) bool {
@@ -198,6 +225,12 @@ type apiClient struct {
 
 func (c apiClient) call(method, path, token string, body any) (int, []byte) {
 	c.t.Helper()
+	return c.callWithCode(method, path, token, "", body)
+}
+
+// callWithCode is call with a fresh code of the authenticator app.
+func (c apiClient) callWithCode(method, path, token, code string, body any) (int, []byte) {
+	c.t.Helper()
 	var reader *bytes.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -223,6 +256,9 @@ func (c apiClient) call(method, path, token string, body any) (int, []byte) {
 	request.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if code != "" {
+		request.Header.Set("Machinarchy-Code", code)
 	}
 	recorder := httptest.NewRecorder()
 	c.handler.ServeHTTP(recorder, request)
@@ -281,17 +317,24 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "matrixoperator", "password": "quiet-orchard-lantern-47"}, http.StatusOK, &session)
 	operator := principal{name: "operator", token: session.Token, role: domain.RoleOperator}
 	reader := principal{name: "reader", token: readerToken, role: domain.RoleReader}
-	apiToken := func(role string) string {
+	createToken := func(name string, request map[string]any) string {
 		var created struct {
 			Token string `json:"token"`
 		}
-		c.mustJSON(http.MethodPost, "/api/v1/tokens", owner.token, map[string]string{"name": "matrix-" + role, "role": role}, http.StatusCreated, &created)
+		request["name"] = "matrix-" + name
+		c.mustJSON(http.MethodPost, "/api/v1/tokens", owner.token, request, http.StatusCreated, &created)
 		return created.Token
 	}
+	apiToken := func(role string) string { return createToken(role, map[string]any{"role": role}) }
+	inDefault := []map[string]string{{"environment": "default"}}
 	principals := []principal{
 		{name: "anonymous"},
 		{name: "reader token", token: apiToken("reader"), role: domain.RoleReader, api: true},
 		reader,
+		{name: "token that can only import", token: createToken("import", map[string]any{"role": "operator", "only": "import"}), role: domain.RoleOperator, api: true, only: importRoutes},
+		{name: "token that can only import in one environment", token: createToken("import-env", map[string]any{"role": "operator", "only": "import", "environments": inDefault}),
+			role: domain.RoleOperator, api: true, only: importRoutes},
+		{name: "operator token of one environment", token: createToken("env", map[string]any{"role": "operator", "environments": inDefault}), role: domain.RoleOperator, api: true, only: environmentRoutes},
 		{name: "operator token", token: apiToken("operator"), role: domain.RoleOperator, api: true},
 		operator,
 		owner, // last, so destructive owner calls cannot hide another principal's result
@@ -357,6 +400,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/config-rollouts/{id}":        string(missingOperation),
 		"/api/v1/managed/workflows/{id}":              string(missingOperation),
 		"/api/v1/managed/run-templates/{id}":          string(missingOperation),
+		"/api/v1/managed/imports/{id}":                string(missingOperation),
 		"/api/v1/managed/workflow-runs/{id}":          string(missingOperation),
 		"/api/v1/managed/host-relationships/{id}":     string(missingOperation),
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
@@ -395,6 +439,9 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
 		"POST /api/v1/managed/configurations/validate": map[string]any{
 			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
+		"POST /api/v1/managed/imports/{id}/rollback":  map[string]any{"to": 1, "validateOnly": true},
+		"POST /api/v1/managed/imports/{id}/remove":    map[string]any{"validateOnly": true},
+		"POST /api/v1/managed/imports":                map[string]any{"validateOnly": true, "file": map[string]any{"name": "matrix.yaml", "text": "name: matrix\nenvs: [{name: matrix-new}]\n"}},
 		"POST /api/v1/managed/run-templates/validate": map[string]any{"spec": map[string]any{"program": "uptime"}},
 		"POST /api/v1/managed/config-policies": map[string]any{"name": "matrix-policy",
 			"document": "rules:\n  - {id: a, check: no_enforce}\n"},
@@ -477,11 +524,11 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			status, body := c.call(method, target, p.token, bodies[route])
 			denied := status == http.StatusUnauthorized || status == http.StatusForbidden
 			switch {
-			case p.allowed(want) && denied:
+			case p.allowedOn(route, want) && denied:
 				t.Errorf("%s as %s: denied with %d %s, want access", route, p.name, status, body)
-			case !p.allowed(want) && p.token == "" && status != http.StatusUnauthorized:
+			case !p.allowedOn(route, want) && p.token == "" && status != http.StatusUnauthorized:
 				t.Errorf("%s as %s: %d, want 401", route, p.name, status)
-			case !p.allowed(want) && p.token != "" && status != http.StatusForbidden:
+			case !p.allowedOn(route, want) && p.token != "" && status != http.StatusForbidden:
 				t.Errorf("%s as %s: %d %s, want 403", route, p.name, status, body)
 			}
 		}

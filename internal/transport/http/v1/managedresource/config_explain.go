@@ -95,7 +95,7 @@ func (h *Handler) GetHostDrift(c echo.Context) error {
 }
 
 // @Summary Explain a managed host
-// @Description Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.
+// @Description Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; the text of the desired items needs it in at least one environment, else textHidden is true and itemNames says what they are about (ADR-132 §4). Audit events need an owner login session.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

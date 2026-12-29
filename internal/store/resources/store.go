@@ -37,6 +37,9 @@ type DataCipher = core.DataCipher
 // NewDataCipher builds a DataCipher over keys.
 var NewDataCipher = core.NewDataCipher
 
+// SealConfigurations seals the configuration texts of earlier releases.
+var SealConfigurations = configs.SealConfigurations
+
 // ErrUnsealedData reports Operation data that is not sealed for its row.
 var ErrUnsealedData = core.ErrUnsealedData
 

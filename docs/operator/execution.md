@@ -24,13 +24,10 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
 A held run has the state `PendingApproval`; the Operation controller only
 starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
 (or `/reject`) needs the owner-only permission `runs:approve` and is refused for
-the person who started the run, even an owner. **A workspace with one owner
-therefore cannot approve its own held runs**: they stay `PendingApproval` until
-the time limit cancels them. When the starting owner is the only owner,
-`machinarchy run` and `machinarchy run ID` print a warning, and the run page
-shows one; add a second owner first (`machinarchy members`), a week before you need one (see below). Approving queues the run exactly
+the person who started the run, even an owner. In a workspace with one owner,
+that owner [confirms](#a-workspace-with-one-owner) it instead. Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
-(`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
+(`operation.approved`, `operation.confirmed`, `operation.rejected`, `operation.approval_expired`; the
 creation event carries `approval: required`). A host with a waiting run cannot be
 deleted. The controller's own fact refresh is never held.
 
@@ -51,11 +48,34 @@ account, and from when this owner may approve:
 This holds for runs and applies, both stages of a rollout, workflow runs and the
 [enforcement](observability.md#enforce-mode) of an assignment. For a rollout or a
 workflow run, whoever started it and whoever last resumed it both count. Any owner
-who is not connected this way can approve at once, and rejecting never waits. **With
-one owner, nobody can approve the changes of an operator added this week.** The wait
+who is not connected this way can approve at once, and rejecting never waits. The wait
 is not a setting. Accounts from before the upgrade to this rule do not wait, nor do
 accounts set up within 24 hours after the first account of the server. Approvals
 that were already given stay valid.
+
+<a id="a-workspace-with-one-owner"></a>
+**A workspace with one owner** has nobody else who could approve, so the only owner
+may *confirm* a held change with a [fresh code](settings.md#a-fresh-code-for-dangerous-changes)
+from their authenticator app (ADR-123 §6). They use the same button or command. It
+covers their own change and the change of an account they set up in the last 7 days,
+for runs and applies, both stages of a rollout, workflow runs and enforcement, and it
+is bound to the same hosts, arguments, stage and version as an approval.
+
+- **It is recorded as `confirmed`, never as `approved`**, with a note that says why it
+  was theirs: "confirmed by the only owner, who also asked for it", or who set up whom.
+  The history, the API (`decision`, `note`) and the audit trail (`operation.confirmed`,
+  `config_assignment.rollout_confirmed`, `workflow.run_confirmed`,
+  `config_assignment.enforcement_confirmed`) keep the two apart. It stops a stolen
+  session and a slip, not the person.
+- **Not while a second owner exists**, and not within 7 days after an owner was
+  removed or lost the role; the refusal says from when. Owners lost before the upgrade
+  to this version are not known to the server and do not count.
+- **Not for [preparing a host](#preparing-an-ssh-host)**, which gives root on it, and not with an API token.
+- An owner without a second factor sets one up first. Rejecting your own request is
+  still refused; cancel it.
+- **Adding a second owner ends it at once**, and that owner can approve your changes
+  only 7 days later. In between nobody can decide them, so add the second owner on the
+  first day of the server, or a week before you need them.
 
 Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
 starts holding large `service.control` runs; automation that expects them to
@@ -253,45 +273,77 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
 (`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
+`hosts prepare --for ASSIGNMENT` adds them to an SSH host, and
 `machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
-`hosts prepare` cannot write such lines, refuses the bare names `config.observe`
-and `config.apply`, and replaces the list on every run: add the lines after it.
 
 #### Preparing an SSH host
 
-`hosts prepare` installs the service over SSH without the agent (ADR-075 §4.4):
+`hosts prepare` installs the service over SSH without the agent and adds the
+exact lines to the host's allow list (ADR-133):
 
 ```sh
-machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe
-machinarchy run ID --approve   # another owner
+machinarchy hosts prepare --for web-nginx --access sudo-admin --dry-run  # look and show
+machinarchy hosts prepare --for web-nginx --access sudo-admin
+machinarchy run ID --approve                                             # another owner
+machinarchy access remove sudo-admin                                     # when it is done
 ```
+
+**First a look.** The task `executor.look` reads the allow list with the host's
+own login. It changes nothing and needs no approval; only an owner can start it.
+The server then works out each host's new list. The command shows every line that
+stays, is added or is taken out, and the approver sees the same in the CLI and
+the web UI. If the login cannot read the list, or the list is over 48 KiB, the
+look ends with `allow_list_unreadable` and nothing goes on.
+
+**What it adds.** `--for` adds the lines an assignment needs, at the revision it
+uses now. `--allow` adds one line: `executor.probe`, `system.facts`, or
+`config.observe` or `config.apply` for one exact target. It never adds a folder
+(a path that ends in `/`), `exec.run` or `executor.upgrade`: write those by hand
+if they are wanted. Its lines stand in a block between two marks. Everything
+outside that block stays as it is, byte for byte. A list from an older
+`hosts prepare` counts as written by hand.
+
+**Taking lines back.** `--drop-unused` takes out the lines from assignments that
+no assignment of the host needs any more, `--drop LINE` one line of the block. A
+line written by hand is removed by hand. `--remove` takes the service away; the
+file stays when it has lines written by hand.
 
 `--access` names a second SSH access entry whose login can run `sudo -n`
 (passwordless `sudo` for `sh`, which is full root). It must not be the host's own
 entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
 The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 
-- is submitted by an owner and **always** waits for another owner, whatever the
-  approval settings say, so a workspace with one owner cannot use it;
-- cannot be scheduled or retried;
+- is made by the server for an owner in a login session, from a look. It
+  **always** waits for another owner, whatever the approval settings say, so a
+  workspace with one owner cannot use it yet;
+- cannot be scheduled or retried, and prepares at most 50 hosts;
+- changes nothing when the host's list is not the one that was shown
+  (`allow_list_changed`): run `hosts prepare` again;
+- leaves the list alone also when it changes while the host is being prepared. The
+  program, key or service may be changed by then (`allow_list_changed_late`): look
+  at the host and run `hosts prepare` again;
+- is for the login that was shown. If the host's access entry was changed or got
+  new credentials since, nothing is written (`login_user_changed`): ask again;
 - sends the pinned build straight into a root-owned directory, checks its
-  SHA-256 there, then writes the host ID, the controller's current public key,
-  the allow list and the unit files, and enables the socket;
-- **replaces** the allow list on every run (`--allow ''` allows nothing), and
-  upgrades the build and key at the same time. Run it again after a signing key
-  rotation;
+  SHA-256 there, then writes the host ID, the controller's current public key
+  and the unit files, the allow list last, and enables the socket;
+- upgrades the build and key at the same time. Run it without any lines after a
+  signing key rotation: the list stays;
 - with `--remove`, stops and deletes the service and takes the login out of
   `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
   group are kept;
 - refuses a host that has the `machinarchy-agent` unit: use the agent's
   installer there;
-- records an `executor.prepare` audit event (host, version, key fingerprint,
-  allow list, login user, requester, approver) before it changes anything.
+- records an `executor.prepare` audit event (host, version, key fingerprint, lines
+  added and taken out with their SHA-256, SHA-256 of the list before and after,
+  assignments, login user, requester, approver) before it changes anything, and
+  `executor.prepared` with the outcome after it. Lines of more than 256 characters
+  together are in the run only, and the event has their SHA-256.
 
 Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
 supported. A failure before the root step changes nothing. One during it can
-leave some files written; the socket is enabled last, and running the task again
-completes the change. Error classes are in the
+leave some files written, but the allow list is the old one or the whole new one.
+`hosts prepare` again completes the change. Error classes are in the
 [runbook](runbook.md#privileged-task-errors).
 
 **Host condition.** `RootExecutor` shows what the last privileged task found

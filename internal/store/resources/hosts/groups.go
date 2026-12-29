@@ -63,7 +63,7 @@ func (s *Store) GetHostGroup(ctx context.Context, workspaceID domain.WorkspaceID
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
 	}
-	groups, err := s.queryHostGroups(ctx, s.db, where, workspaceID, value)
+	groups, err := s.queryHostGroups(ctx, s.core.Reader(ctx), where, workspaceID, value)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *Store) GetHostGroup(ctx context.Context, workspaceID domain.WorkspaceID
 }
 
 func (s *Store) ListHostGroups(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.HostGroup, error) {
-	return s.queryHostGroups(ctx, s.db, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
+	return s.queryHostGroups(ctx, s.core.Reader(ctx), `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
 // writeHostGroups runs change with every group of the workspace, holding the

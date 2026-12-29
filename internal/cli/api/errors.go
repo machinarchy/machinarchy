@@ -36,6 +36,9 @@ type Error struct {
 	// Fields holds the top-level string fields of the JSON error body, for
 	// callers that need structured details such as a host-key fingerprint.
 	Fields map[string]string
+	// Body is the error body as it came, at most 64 KiB of it, for a caller that
+	// reads a list in it. Clean what is shown of it.
+	Body []byte
 	// Method and Path identify the failed request. Query strings are omitted.
 	Method string
 	Path   string
@@ -53,6 +56,16 @@ func (e *Error) Error() string {
 
 // Forbidden reports that the caller is known and may not do this.
 func (e *Error) Forbidden() bool { return e.Status == http.StatusForbidden }
+
+// AboutCode reports that the server wants a fresh code or refused the one sent:
+// the person may make the change, but not like this.
+func (e *Error) AboutCode() bool {
+	switch e.Fields["code"] {
+	case "fresh_code_required", "fresh_code_needs_second_factor", "second_factor_invalid":
+		return true
+	}
+	return false
+}
 
 // Unauthorized reports that the server did not accept the sign-in.
 func (e *Error) Unauthorized() bool { return e.Status == http.StatusUnauthorized }
@@ -118,6 +131,24 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "you and the person who asked count as one person"):
 		return "Accounts that one person set up in the last 7 days count as one person for an approval.",
 			"Ask another owner to approve it, or approve it yourself from the time above. Rejecting does not wait."
+	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "another owner was removed or lost the role"):
+		return "The only owner confirms changes alone, but not right after another owner is gone.",
+			"Wait until the time above, or add a second owner, who can approve it: machinarchy members"
+	case e.Status == http.StatusForbidden && e.Fields["code"] == "second_factor_setup_required":
+		return "This server lets owners in only with a second factor, and your account has none.",
+			"Open the server in a browser, sign in and follow the setup. Then: machinarchy login"
+	case e.Fields["code"] == "fresh_code_required":
+		return "Some changes need a fresh code, also from an owner who is signed in, so that a stolen session cannot make them.",
+			"Run the command yourself at a terminal, where it asks for the code (give a document with --file), or use the web UI."
+	case e.Fields["code"] == "fresh_code_needs_second_factor":
+		return "Some changes need a fresh code, also from an owner who is signed in, so that a stolen session cannot make them.",
+			"Open the server in a browser, choose Two-factor sign-in in your account menu and set it up. Then run the command again."
+	case e.Status == http.StatusForbidden && e.Fields["code"] == "second_factor_invalid":
+		return "Each code works once and for about half a minute; a recovery code only signs you in. Nothing has changed.",
+			"Wait for the next code and run the command again. Check that the clocks of your device and of the server are right."
+	case e.Fields["code"] == "second_factor_locked":
+		return "Codes are stopped after too many wrong ones. If those were not yours, somebody else uses your account.",
+			"Change your password, and try again later."
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."
@@ -189,6 +220,7 @@ func newError(response *http.Response, method, path string, body []byte) *Error 
 		Location:  sanitize(response.Header.Get("Location")),
 		Method:    method,
 		Path:      path,
+		Body:      body,
 	}
 
 	if seconds, err := strconv.Atoi(strings.TrimSpace(response.Header.Get("Retry-After"))); err == nil && seconds > 0 {

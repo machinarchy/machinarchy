@@ -147,7 +147,7 @@ func (s *Store) ListRunTemplates(ctx context.Context, workspaceID domain.Workspa
 
 func (s *Store) queryRunTemplates(ctx context.Context, where string, args ...any) ([]resource.RunTemplate, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+runTemplateColumns+` FROM run_templates WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+runTemplateColumns+` FROM run_templates WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query run templates: %w", err)
 	}
@@ -174,7 +174,7 @@ func (s *Store) GetRunTemplateRevision(ctx context.Context, workspaceID domain.W
 	var revision resource.RunTemplateRevision
 	var sealed, created string
 	// #nosec G202 -- runTemplateRevisionColumns is a constant.
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT `+runTemplateRevisionColumns+` FROM run_template_revisions WHERE workspace_id=? AND template_id=? AND number=?`),
+	err := s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT `+runTemplateRevisionColumns+` FROM run_template_revisions WHERE workspace_id=? AND template_id=? AND number=?`),
 		workspaceID, string(templateID), number).Scan(&revision.WorkspaceID, &revision.TemplateID, &revision.Number, &sealed, &created, &revision.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrRunTemplateRevisionNotFound

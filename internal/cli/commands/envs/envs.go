@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,19 +21,19 @@ import (
 // anyEnv is the name `envs use` accepts to clear the active env.
 const anyEnv = "any"
 
-// NewEnvsCommand lists, creates, selects and removes environments.
+// NewEnvsCommand lists, creates, changes, selects and removes environments.
 func NewEnvsCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "envs",
-		Short: "List, create, choose and remove environments",
+		Short: "List, create, change, choose and remove environments",
 		Long: "An environment (env) groups hosts, such as production or staging. The active env is the one commands work on\n" +
 			"unless --env says otherwise. A protected env asks you to type its name before it is changed.",
-		Example: "  machinarchy envs\n  machinarchy envs add production --protected\n  machinarchy envs use staging\n  machinarchy envs remove old-lab",
+		Example: "  machinarchy envs\n  machinarchy envs add production --protected\n  machinarchy envs use staging\n  machinarchy envs update staging --access deploy\n  machinarchy envs remove old-lab",
 		Args:    cobra.NoArgs,
 		RunE:    listEnvs(f),
 	}
-	command.AddCommand(newEnvsAddCommand(f), newEnvsUseCommand(f), newEnvsRemoveCommand(f))
-	shared.CompleteChildren(command, cli.CompleteEnvNames(f, true), "remove")
+	command.AddCommand(newEnvsAddCommand(f), newEnvsUpdateCommand(f), newEnvsUseCommand(f), newEnvsRemoveCommand(f))
+	shared.CompleteChildren(command, cli.CompleteEnvNames(f, true), "remove", "update")
 	shared.CompleteChildren(command, cli.CompleteEnvNames(f, true, anyEnv), "use")
 
 	return command
@@ -58,6 +59,8 @@ type envRow struct {
 	Hosts           int  `json:"hosts" yaml:"hosts"`
 	Protected       bool `json:"protectedLocal" yaml:"protectedLocal"`
 	Active          bool `json:"active" yaml:"active"`
+	// Access is the name of the access entry that new hosts get.
+	Access string `json:"access,omitempty" yaml:"access,omitempty"`
 }
 
 func listEnvs(f *cli.Factory) func(*cobra.Command, []string) error {
@@ -79,6 +82,11 @@ func listEnvs(f *cli.Factory) func(*cobra.Command, []string) error {
 			counts[host.Metadata.EnvironmentID]++
 		}
 
+		access, err := accessNames(command, client, environments)
+		if err != nil {
+			return err
+		}
+
 		store := f.Config()
 		active := store.Environment()
 		documents := make([]envRow, 0, len(environments))
@@ -86,15 +94,35 @@ func listEnvs(f *cli.Factory) func(*cobra.Command, []string) error {
 		names := make([]string, 0, len(environments))
 		for _, environment := range environments {
 			row := envRow{Environment: environment, Hosts: counts[environment.ID], Protected: store.LocalProtected(environment.Name),
-				Active: isActiveEnv(active, environment)}
+				Active: isActiveEnv(active, environment), Access: access[environment.AccessProfileID]}
 			serverHeld := environment.ServerProtected()
 			documents = append(documents, row)
 			names = append(names, environment.Name)
-			rows = append(rows, []string{sanitize.Line(environment.Name), strconv.Itoa(row.Hosts), protectedText(serverHeld, row.Protected), activeText(row.Active)})
+			rows = append(rows, []string{sanitize.Line(environment.Name), strconv.Itoa(row.Hosts), protectedText(serverHeld, row.Protected), activeText(row.Active), sanitize.Line(row.Access)})
 		}
 
-		return shared.PrintList(command, f, documents, names, []string{"ENV", "HOSTS", "PROTECTED", "ACTIVE"}, rows)
+		return shared.PrintList(command, f, documents, names, []string{"ENV", "HOSTS", "PROTECTED", "ACTIVE", "ACCESS OF NEW HOSTS"}, rows)
 	}
+}
+
+// accessNames are the access entries of the environments, by ID. Most servers
+// have no environment with one; those are not asked.
+func accessNames(command *cobra.Command, client api.Client, environments []api.Environment) (map[string]string, error) {
+	names := make(map[string]string)
+	if !slices.ContainsFunc(environments, func(e api.Environment) bool { return e.AccessProfileID != "" }) {
+		return names, nil
+	}
+	profiles, err := shared.Collect(func(cursor string) (api.Page[api.AccessProfile], error) {
+		return client.ListAccessProfiles(command.Context(), cursor)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list access entries: %w", err)
+	}
+	for _, profile := range profiles {
+		names[profile.ID] = profile.Name
+	}
+
+	return names, nil
 }
 
 // protectedText says who holds the guard: the server (enforced for every
@@ -143,15 +171,15 @@ func findEnv(environments []api.Environment, name string) (api.Environment, erro
 }
 
 func newEnvsAddCommand(f *cli.Factory) *cobra.Command {
-	var description string
+	var description, access string
 	var protected bool
 	command := &cobra.Command{
-		Use:   "add NAME [--description TEXT] [--protected]",
+		Use:   "add NAME [--description TEXT] [--protected] [--access ENTRY]",
 		Short: "Create an environment",
 		Long: "Creates an environment. --protected makes the server refuse host changes and runs in it unless the caller confirms\n" +
 			"its name, for every client. A server that predates this keeps a guard on this computer only, which protects you\n" +
-			"from your own typing mistakes, not from other people, computers or tools.",
-		Example: "  machinarchy envs add staging\n  machinarchy envs add production --protected --yes",
+			"from your own typing mistakes, not from other people, computers or tools.\n" + accessHelp,
+		Example: "  machinarchy envs add staging\n  machinarchy envs add lab --access deploy\n  machinarchy envs add production --protected --yes",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			name := strings.TrimSpace(args[0])
@@ -159,8 +187,15 @@ func newEnvsAddCommand(f *cli.Factory) *cobra.Command {
 				return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("%q cannot be the name of an environment", name),
 					`"any" means every env`, "machinarchy envs add NAME")
 			}
+			if access != "" {
+				f.RequireOwner()
+			}
 			client, inventory, err := envClients(command.Context(), f)
 			if err != nil {
+				return err
+			}
+			environment := api.Environment{Name: name, Description: description}
+			if environment.AccessProfileID, err = accessID(command, client, access); err != nil {
 				return err
 			}
 			existing, err := client.ListEnvironments(command.Context())
@@ -177,7 +212,10 @@ func newEnvsAddCommand(f *cli.Factory) *cobra.Command {
 					return err
 				}
 			}
-			created, err := inventory.CreateEnvironment(command.Context(), name, description, protected && serverHolds)
+			if held := protected && serverHolds; held {
+				environment.Protected = &held
+			}
+			created, err := inventory.CreateEnvironment(command.Context(), environment)
 			if err != nil {
 				return fmt.Errorf("create environment: %w", err)
 			}
@@ -196,6 +234,73 @@ func newEnvsAddCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().StringVar(&description, "description", "", "What the environment is for")
 	command.Flags().BoolVar(&protected, "protected", false, "Make host changes and runs in the env need its name (held by the server; local guard on an older server)")
+	addAccessFlag(command, f, &access)
+
+	return command
+}
+
+// accessHelp says what the access entry of an environment does.
+const accessHelp = "--access names the access entry (never one with a password) that a new host of the environment gets when an import names\n" +
+	"none for it. Only the workspace owner chooses it, in a login session. Hosts that exist stay as they are."
+
+// accessID finds the access entry called name; "" when there is no name.
+func accessID(command *cobra.Command, client api.Client, name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+
+	return shared.ResolveProfile(command, client, name)
+}
+
+func addAccessFlag(command *cobra.Command, f *cli.Factory, access *string) {
+	command.Flags().StringVar(access, "access", "", "The access entry of new hosts that an import brings without one (owner)")
+	if err := command.RegisterFlagCompletionFunc("access", shared.CompleteAccessNames(f, false)); err != nil {
+		panic(err) // the flag was added in the line above
+	}
+}
+
+func newEnvsUpdateCommand(f *cli.Factory) *cobra.Command {
+	var access string
+	var none bool
+	command := &cobra.Command{
+		Use:     "update NAME --access ENTRY | --no-access",
+		Short:   "Choose the access entry that new hosts of an environment get (owner)",
+		Long:    "Changes what an environment gives its new hosts. " + accessHelp + "\nA line of a file with  access: none  leaves it out for that host.",
+		Example: "  machinarchy envs update staging --access deploy\n  machinarchy envs update staging --no-access",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			if none == (access != "") {
+				return clierr.Detailed(clierr.ExitUsage, errors.New("say either --access ENTRY or --no-access"), "", "machinarchy envs update NAME --access ENTRY")
+			}
+			client, inventory, err := envClients(command.Context(), f)
+			if err != nil {
+				return err
+			}
+			environments, err := client.ListEnvironments(command.Context())
+			if err != nil {
+				return fmt.Errorf("list environments: %w", err)
+			}
+			environment, err := findEnv(environments, strings.TrimSpace(args[0]))
+			if err != nil {
+				return err
+			}
+			id, err := accessID(command, client, access)
+			if err != nil {
+				return err
+			}
+			message := "env.access_set"
+			if none {
+				message = "env.access_cleared"
+			}
+			if _, err := inventory.SetEnvironmentAccess(command.Context(), environment, id); err != nil {
+				return fmt.Errorf("change environment: %w", err)
+			}
+
+			return shared.PrintMessage(command, f, msg.Get(message).With(msg.Vars{"env": sanitize.Line(environment.Name), "access": sanitize.Line(access)}))
+		},
+	}
+	addAccessFlag(command, f, &access)
+	command.Flags().BoolVar(&none, "no-access", false, "New hosts get no access entry by themselves")
 
 	return command
 }

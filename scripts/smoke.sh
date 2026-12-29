@@ -3,7 +3,8 @@
 #
 # Starts bin/machinarchy-monolith on a throwaway SQLite database, signs in as
 # the bootstrap owner, and drives the CLI: secret, Access Profile, host
-# add/tag/remove, host groups, schedules, a bound run (expected to fail: the endpoint is closed),
+# add/tag/remove, host groups, schedules, an import, a bound run (expected to
+# fail: the endpoint is closed),
 # operation listing, and the legacy-route 404. Build first with `make build`.
 set -euo pipefail
 
@@ -100,6 +101,45 @@ cli schedules enable kept --yes >/dev/null 2>&1 || fail "enable schedule"
 [[ $(cli schedules -q | tr '\n' ' ') == "kept yearly " ]] || fail "schedule list"
 cli schedules delete kept --yes >/dev/null || fail "delete host schedule"
 cli schedules delete yearly --yes >/dev/null || fail "delete rule schedule"
+
+step "import"
+mkdir -p "$work/shop/conf"
+printf 'worker_processes 2;\n' >"$work/shop/conf/nginx.conf"
+cat >"$work/shop/shop.yaml" <<'YAML'
+name: shop
+envs: [{name: staging}]
+hosts:
+  - {name: web-02, address: "127.0.0.1:3", env: staging, access: deploy, tags: {tier: web}}
+templates:
+  - {name: disk-space, program: df, args: [-h]}
+configs:
+  - name: nginx
+    items:
+      - {id: conf, type: file, spec: {path: /etc/nginx/nginx.conf, contentFile: conf/nginx.conf, mode: "0644"}}
+assignments:
+  - {name: web-nginx, config: nginx, env: staging, targets: tier=web, maxTargets: 10}
+YAML
+code=0; cli import "$work/shop/shop.yaml" --dry-run --fail-on-changes >"$work/import.txt" 2>&1 || code=$?
+[[ $code == 8 ]] || fail "import --dry-run --fail-on-changes returned $code: $(cat "$work/import.txt")"
+grep -q 'new      host        web-02' "$work/import.txt" || fail "import list: $(cat "$work/import.txt")"
+cli import "$work/shop/shop.yaml" --yes >"$work/import.txt" 2>&1 || fail "import: $(cat "$work/import.txt")"
+grep -q 'Saved shop, number 1' "$work/import.txt" || fail "import: $(cat "$work/import.txt")"
+grep -q 'assignments allow-list web-nginx' "$work/import.txt" || fail "import says nothing about what is left: $(cat "$work/import.txt")"
+cli import "$work/shop/shop.yaml" --dry-run --fail-on-changes >/dev/null 2>&1 || fail "the same file again changes something"
+cli export shop >"$work/exported.yaml" 2>/dev/null || fail "export"
+cli import "$work/exported.yaml" --dry-run --fail-on-changes >"$work/import.txt" 2>&1 || fail "the exported file changes something: $(cat "$work/import.txt")"
+cli export shop --dir "$work/folder" >/dev/null 2>&1 || fail "export --dir"
+cmp "$work/folder/nginx/nginx.conf" "$work/shop/conf/nginx.conf" || fail "export --dir: the normal file differs"
+cli import "$work/folder/shop.yaml" --dry-run --fail-on-changes >"$work/import.txt" 2>&1 || fail "the exported folder changes something: $(cat "$work/import.txt")"
+printf 'worker_processes 4;\n' >"$work/shop/conf/nginx.conf"
+matches '+     worker_processes 4;\|+ .*worker_processes 4;' cli import "$work/shop/shop.yaml" --dry-run || fail "changed line not shown"
+matches 'web-nginx' cli imports show shop || fail "imports show"
+code=0; sed 's/address:/adddress:/' "$work/shop/shop.yaml" >"$work/shop/wrong.yaml"; cli import "$work/shop/wrong.yaml" --yes >"$work/import.txt" 2>&1 || code=$?
+if [[ $code != 2 ]] || ! grep -q 'Did you mean "address"' "$work/import.txt"; then
+  fail "mistake answered with $code: $(cat "$work/import.txt")"
+fi
+cli assignments delete web-nginx --confirm web-nginx >/dev/null 2>&1 || cli assignments delete web-nginx --yes >/dev/null || fail "delete assignment"
+cli hosts remove web-02 --env staging --confirm web-02 >/dev/null || fail "remove imported host"
 
 step "remove and legacy routes"
 cli hosts remove db-01 --confirm db-01 >/dev/null || fail "remove host"

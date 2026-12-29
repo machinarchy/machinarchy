@@ -95,7 +95,7 @@ const lastRunColumns = `COALESCE((SELECT o.id || ' ' || o.state FROM operations 
 
 func (s *Store) querySchedules(ctx context.Context, where string, args ...any) ([]resource.Schedule, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+scheduleColumns+`, `+lastRunColumns+` FROM schedules WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+scheduleColumns+`, `+lastRunColumns+` FROM schedules WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query schedules: %w", err)
 	}

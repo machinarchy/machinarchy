@@ -164,18 +164,24 @@ func (o *Operation) WithoutOutput() *Operation {
 // Approval decisions.
 const (
 	ApprovalApproved = "approved"
-	ApprovalRejected = "rejected"
-	ApprovalExpired  = "expired"
+	// ApprovalConfirmed is the only owner releasing a change with a fresh code,
+	// because nobody else could approve it (ADR-123 §6).
+	ApprovalConfirmed = "confirmed"
+	ApprovalRejected  = "rejected"
+	ApprovalExpired   = "expired"
 )
 
 // OperationApproval is the approval record of a run that needed one.
 type OperationApproval struct {
 	// ExpiresAt is when a pending run is cancelled if nobody decided.
 	ExpiresAt time.Time `json:"expiresAt"`
-	// Decision is empty while pending, then approved, rejected or expired.
+	// Decision is empty while pending, then approved, confirmed (by the only
+	// owner, with a fresh code), rejected or expired.
 	Decision        string     `json:"decision,omitempty"`
 	DecidedByUserID int        `json:"decidedByUserId,omitempty"`
 	DecidedAt       *time.Time `json:"decidedAt,omitempty"`
+	// Note says of a confirmed change why the only owner could confirm it.
+	Note string `json:"note,omitempty"`
 }
 
 type OperationStatus struct {
@@ -331,17 +337,8 @@ func (o *Operation) RequireApproval(expires time.Time) error {
 	return o.Validate()
 }
 
-// Approve releases a pending run to the queue.
-func (o *Operation) Approve(by int, now time.Time) error {
-	if err := o.decide(by, now, ApprovalApproved); err != nil {
-		return err
-	}
-	o.Status.State = OperationQueued
-	o.Revision++
-	return nil
-}
-
 // ApprovedBySecondPerson says someone other than the initiator approved the run.
+// A confirmation by the only owner is no such approval, whoever asked.
 func (o *Operation) ApprovedBySecondPerson() bool {
 	approval := o.Status.Approval
 	return approval != nil && approval.Decision == ApprovalApproved && approval.DecidedByUserID > 0 &&

@@ -23,10 +23,14 @@ type ExplainEntry struct {
 	Revision   ExplainRevision   `json:"revision" yaml:"revision"`
 	Matched    bool              `json:"matched" yaml:"matched"`
 	// Desired are the items of Revision, with secret references and no values.
-	Desired   []map[string]any `json:"desired" yaml:"desired"`
-	LastPlan  *ExplainPlan     `json:"lastPlan,omitempty" yaml:"lastPlan,omitempty"`
-	LastApply *ExplainApply    `json:"lastApply,omitempty" yaml:"lastApply,omitempty"`
-	Reasons   []ExplainReason  `json:"reasons" yaml:"reasons"`
+	// TextHidden says that the caller may not read them; Items then says what
+	// they are about.
+	Desired    []map[string]any `json:"desired" yaml:"desired"`
+	TextHidden bool             `json:"textHidden,omitempty" yaml:"textHidden,omitempty"`
+	Items      []ConfigItemName `json:"itemNames,omitempty" yaml:"itemNames,omitempty"`
+	LastPlan   *ExplainPlan     `json:"lastPlan,omitempty" yaml:"lastPlan,omitempty"`
+	LastApply  *ExplainApply    `json:"lastApply,omitempty" yaml:"lastApply,omitempty"`
+	Reasons    []ExplainReason  `json:"reasons" yaml:"reasons"`
 }
 
 // ExplainAssignment is the assignment of an entry and who last changed it.

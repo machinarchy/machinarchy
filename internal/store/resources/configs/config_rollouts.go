@@ -251,7 +251,7 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		if err := decodeJSON(storedSecond, &before.SecondApproval); err != nil {
 			return err
 		}
-		secondApproved := before.SecondApproval != nil && before.SecondApproval.Decision == resource.ApprovalApproved
+		secondApproved := before.SecondApproval.Released()
 		release := rollout.ReleasedBatch != released
 		// The gate after the last released batch, and what it was.
 		gate := rollout.Gate(rollout.ReleasedBatch)
@@ -376,10 +376,13 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 			"failures": strconv.Itoa(rollout.Failures), "total_failures": strconv.Itoa(rollout.TotalFailures)}
 		switch action {
 		case domain.AuditConfigAssignmentRolloutApprovalRequested, domain.AuditConfigAssignmentRolloutApproved,
-			domain.AuditConfigAssignmentRolloutRejected:
-			stage := resource.RolloutStageFirst
+			domain.AuditConfigAssignmentRolloutConfirmed, domain.AuditConfigAssignmentRolloutRejected:
+			stage, waited := resource.RolloutStageFirst, rollout.Approval
 			if rollout.SecondApproval != nil {
-				stage = resource.RolloutStageSecond
+				stage, waited = resource.RolloutStageSecond, rollout.SecondApproval
+			}
+			if waited != nil && waited.Note != "" {
+				details["note"] = waited.Note
 			}
 			details["stage"] = strconv.Itoa(stage)
 		}
@@ -431,6 +434,9 @@ func rolloutTransition(from resource.ConfigRolloutState, rollout *resource.Confi
 	case resource.RolloutPendingApproval:
 		return domain.AuditConfigAssignmentRolloutApprovalRequested
 	case resource.RolloutRunning:
+		if from == resource.RolloutPendingApproval && waited != nil && waited.Decision == resource.ApprovalConfirmed {
+			return domain.AuditConfigAssignmentRolloutConfirmed
+		}
 		if from == resource.RolloutPendingApproval {
 			return domain.AuditConfigAssignmentRolloutApproved
 		}

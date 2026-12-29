@@ -87,7 +87,7 @@
         },
         "/api/auth/login": {
             "post": {
-                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).",
+                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1235,6 +1235,18 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -1324,6 +1336,12 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -2145,7 +2163,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. With waitForHosts it may match none yet: it must then name its environment, as in environment=staging, and the caller needs the same rights there. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2562,6 +2580,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a change of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     },
                     {
                         "description": "Request",
@@ -4603,7 +4627,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it, or by the only owner with a fresh code; audited. 409 when it does not wait for that stage.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4621,6 +4645,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a rollout of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     },
                     {
                         "description": "Stage",
@@ -5043,7 +5073,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).",
+                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094). The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5130,7 +5160,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session.",
+                "description": "Checks YAML or JSON text as creating a configuration does and answers with the same refusals. Nothing is stored and no host is contacted. Needs inventory:write, as create does; a document with secret references needs an owner session. The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5429,7 +5459,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.",
+                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none. The files that contentFile: names in it come as files; their text takes the place of contentFile, and a mistake is a 400 that lists all of them with file and line (ADR-132 §1).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5535,6 +5565,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Needs inventory:read. The document is for callers with runs:execute in at least one environment; for others textHidden is true and itemNames gives the name, type and target of each item (ADR-132 §4).",
                 "produces": [
                     "application/json"
                 ],
@@ -5591,6 +5622,81 @@
                     },
                     "409": {
                         "description": "The stored document does not match its digest",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Writes the file of an import from what the server has now, and without a name everything (ADR-128). Bringing it in again changes nothing. With folder, the texts of files stand in files of their own. leftOut names what a file cannot say, with the reason; notes speak of what is never in it, such as secrets and SSH keys. The file holds the programs of templates and the texts of configurations, so it needs runs:execute.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Export an import file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name; without it everything",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Put the texts of files into files of their own",
+                        "name": "folder",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportExport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -5989,6 +6095,105 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/host-preparations": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Prepare hosts for tasks that need root",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.hostPreparationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "validateOnly",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostPreparation"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostPreparation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -6978,7 +7183,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.",
+                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; the text of the desired items needs it in at least one environment, else textHidden is true and itemNames says what they are about (ADR-132 §4). Audit events need an owner login session.",
                 "produces": [
                     "application/json"
                 ],
@@ -7380,6 +7585,595 @@
                 }
             }
         },
+        "/api/v1/managed/imports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Names with the last number, who saved it and when. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List imports",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_Import"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads a file with environments, hosts, run templates, configurations and assignments (ADR-128) together with the files that it names, and compares it with what the server has. With validateOnly it answers with the list of what is new and changed, and saves nothing. A save sends the hash of that list as expectHash and is all or nothing: when anything changed since, it is a 409 with the new list. It gets the next number of the import. What is not in the file any more is listed as \"left\" and stays; no server is reached. A 400 lists everything that is wrong at once, each with its file and line: mistakes, unknown names, things of another import, and rights that are missing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Import a file",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or a save that changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Saved as the next number",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importConflict"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The last number and everything that belongs to the import now. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first: who saved it, when, and how many things were new and changed. Needs inventory:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the numbers of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_ImportNumber"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/numbers/{number}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "With the file, the files beside it and the list, as long as they are kept: the last 10 numbers. The file holds the programs of templates, so it needs runs:execute; without it, textHidden is true. Who may run commands in some environments only sees it when everything in it stands in them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get one number of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportNumberDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes what the import brought, and the import with its numbers and files. What was there before the import stays, and so does what something else uses: a line with \"stays\" says why. With validateOnly it answers with that list and deletes nothing. A removal sends the hash of the list as expectHash and is all or nothing: when anything changed since, or a run on one of the hosts has not ended, it is a 409. It needs the right to delete each thing. No server is reached: files and programs stay on it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Take an import back",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRemoveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or what was removed",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportRemoval"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRemovalConflict"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/imports/{id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Brings the file of that number in again, as a new number, with the same list and the same rules as an import: first validateOnly, then the hash of the list as expectHash. What was added since then stays, and is listed as \"left\". The server keeps the last 10 files; an older number is a 409. Needs the right to read that file (runs:execute) and to change each thing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Go back to an earlier number of an import",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRollbackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list, or a save that changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Saved as the next number",
+                        "schema": {
+                            "$ref": "#/definitions/service.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importRefusal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.importConflict"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/operations": {
             "get": {
                 "security": [
@@ -7744,7 +8538,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
                 "produces": [
                     "application/json"
                 ],
@@ -7759,6 +8553,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -9554,7 +10354,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run; audited. 409 when it waits for something else.",
+                "description": "Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run, or by the only owner with a fresh code; audited. 409 when it waits for something else.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9572,6 +10372,12 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
                     },
                     {
                         "description": "Step",
@@ -10711,6 +11517,302 @@
                 }
             }
         },
+        "/api/v1/me/second-factor": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether the caller has a second factor, since when, and how many recovery codes are left. Never the key or a code. Needs a login session (API tokens are refused).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Get my second factor",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/domain.SecondFactorState"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes a new key for an authenticator app (RFC 6238, 6 digits, 30 seconds). Nothing changes until a code of it is confirmed within 10 minutes, in the same session. Replacing a second factor also needs a code of the old one or a recovery code (403 second_factor_required without it, second_factor_invalid when wrong). The key is shown once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Set up my second factor",
+                "parameters": [
+                    {
+                        "description": "Password, and a code to replace a second factor",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.SecondFactorRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.SecondFactorSetupResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/confirm": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes the first code of the new key, turns the second factor on and ends the caller's other sessions. Returns 10 recovery codes, shown once; earlier ones stop working. 409 when no setup of this session waits.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Confirm my second factor",
+                "parameters": [
+                    {
+                        "description": "The code the app shows",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.SecondFactorConfirmRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.RecoveryCodesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/remove": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs the password and a code of the app or a recovery code. The password alone signs in afterwards.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Remove my second factor",
+                "parameters": [
+                    {
+                        "description": "Password and code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.SecondFactorRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/members": {
             "get": {
                 "security": [
@@ -11413,6 +12515,12 @@
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for the owner role (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
+                    {
                         "description": "New role",
                         "name": "request",
                         "in": "body",
@@ -11467,6 +12575,76 @@
                     },
                     "415": {
                         "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/members/{id}/second-factor": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For a member who lost the device and the recovery codes. Requires a human workspace owner session, and another account than the caller's (400). Ends every session of that member; the password alone signs in until they set up a new one. The member is mailed when mail is set up.",
+                "tags": [
+                    "Members"
+                ],
+                "summary": "Remove a member's second factor",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for every call (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -11553,6 +12731,12 @@
                 ],
                 "summary": "Publish a new configuration revision",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for a change that allows more: execution on, another program, wider SSH network rules (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
                     {
                         "description": "Request",
                         "name": "request",
@@ -11800,6 +12984,12 @@
                 ],
                 "summary": "Copy an earlier revision into a new one",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Fresh code of the authenticator app, for a revision that allows more than the active one (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused.",
+                        "name": "Machinarchy-Code",
+                        "in": "header"
+                    },
                     {
                         "description": "Request",
                         "name": "request",
@@ -12894,7 +14084,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
+                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments or to imports (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13415,6 +14605,11 @@
                 "password"
             ],
             "properties": {
+                "code": {
+                    "description": "Code is a code of the authenticator app or a recovery code, for an owner\nwith a second factor.",
+                    "type": "string",
+                    "example": "123456"
+                },
                 "email": {
                     "type": "string",
                     "example": "operator@example.com"
@@ -13453,6 +14648,10 @@
                             "$ref": "#/definitions/domain.Role"
                         }
                     ]
+                },
+                "secondFactorSetupRequired": {
+                    "description": "SecondFactorSetupRequired says that this session can only set up a second\nfactor: the server requires one of its owners.",
+                    "type": "boolean"
                 },
                 "tokenId": {
                     "type": "integer"
@@ -13504,11 +14703,67 @@
                 }
             }
         },
+        "auth.RecoveryCodesResponse": {
+            "type": "object",
+            "properties": {
+                "recoveryCodes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "auth.RevokedResponse": {
             "type": "object",
             "properties": {
                 "revoked": {
                     "type": "integer"
+                }
+            }
+        },
+        "auth.SecondFactorConfirmRequest": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                }
+            }
+        },
+        "auth.SecondFactorRequest": {
+            "type": "object",
+            "required": [
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "account-password"
+                }
+            }
+        },
+        "auth.SecondFactorSetupResponse": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "description": "ExpiresAt is until when the setup can be confirmed.",
+                    "type": "string"
+                },
+                "key": {
+                    "description": "Key is the key as text, for an app that cannot read a QR code.",
+                    "type": "string"
+                },
+                "uri": {
+                    "description": "URI is what the QR code holds (otpauth).",
+                    "type": "string"
                 }
             }
         },
@@ -13616,6 +14871,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "revokedAt": {
                     "type": "string"
@@ -13755,6 +15017,10 @@
         "domain.Environment": {
             "type": "object",
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is the access entry that a new host gets when an import\nnames none for it (ADR-128 §7). Only an owner sets it.",
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -13830,6 +15096,13 @@
                 "name": {
                     "type": "string"
                 },
+                "only": {
+                    "description": "Only is what the token is made for; empty means everything that its role\nallows. It cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
                 "revokedAt": {
                     "type": "string"
                 },
@@ -13875,6 +15148,26 @@
                 "RoleOperator",
                 "RoleReader"
             ]
+        },
+        "domain.SecondFactorState": {
+            "type": "object",
+            "properties": {
+                "codesStoppedUntil": {
+                    "description": "CodesStoppedUntil is set while codes are refused after too many wrong ones.",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "recoveryCodesLeft": {
+                    "description": "RecoveryCodesLeft is how many recovery codes are not used yet.",
+                    "type": "integer"
+                },
+                "since": {
+                    "description": "Since is when it was set up.",
+                    "type": "string"
+                }
+            }
         },
         "domain.Session": {
             "type": "object",
@@ -14011,6 +15304,10 @@
                         }
                     ]
                 },
+                "secondFactor": {
+                    "description": "SecondFactor is true when the person has set up a second factor (ADR-123).",
+                    "type": "boolean"
+                },
                 "username": {
                     "type": "string"
                 }
@@ -14022,6 +15319,10 @@
                 "name"
             ],
             "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is optional: the access entry that a new host gets when an\nimport names none for it. Absent keeps the current one, \"\" takes it away.\nOnly an owner in a login session may send it, and never for an entry with a\npassword.",
+                    "type": "string"
+                },
                 "description": {
                     "type": "string",
                     "example": "Primary cluster management environment"
@@ -14043,6 +15344,35 @@
                     "type": "string"
                 },
                 "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "importfile.File": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "importfile.Mistake": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "thing": {
+                    "description": "Thing says what it is about, such as \"hosts, web-01\".",
                     "type": "string"
                 }
             }
@@ -14092,6 +15422,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14140,6 +15474,10 @@
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "waitForHosts": {
+                    "description": "WaitForHosts accepts a rule that matches no Host yet, for this request.\nThe rule must name its environment, as in environment=staging; the rights\nof the caller and a protected name are then checked for that one.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14317,6 +15655,16 @@
             "properties": {
                 "document": {
                     "type": "string"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 }
             }
         },
@@ -14325,6 +15673,16 @@
             "properties": {
                 "document": {
                     "type": "string"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 },
                 "name": {
                     "type": "string"
@@ -14356,6 +15714,16 @@
                 "expectedRevision": {
                     "description": "ExpectedRevision is the latest revision the caller saw.",
                     "type": "integer"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files are those that contentFile: names in the document, each with the\nname that stands there. File is the name of the document, for the answer.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
                 },
                 "ifChanged": {
                     "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision. A request with a review\npublishes when that revision has none.",
@@ -14441,6 +15809,69 @@
                 }
             }
         },
+        "managedresource.hostPreparationRequest": {
+            "type": "object",
+            "properties": {
+                "accessProfileId": {
+                    "description": "AccessProfileID is a second Access Profile, whose login has sudo.",
+                    "type": "string"
+                },
+                "allow": {
+                    "description": "Allow adds lines: a task name, or a configuration task for one exact target.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "assignments": {
+                    "description": "Assignments (IDs or names) whose lines are added.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names every protected environment the Hosts are in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "drop": {
+                    "description": "Drop takes out lines that an earlier preparation added.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "dropUnused": {
+                    "description": "DropUnused takes out the lines that no assignment needs any more.",
+                    "type": "boolean"
+                },
+                "hostIds": {
+                    "description": "HostIDs are some of its Hosts; without them it is all.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "lookId": {
+                    "description": "LookID is a finished executor.look: it read the list of each Host.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "remove": {
+                    "description": "Remove uninstalls the root executor.",
+                    "type": "boolean"
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly says what would happen and stores nothing.",
+                    "type": "boolean"
+                }
+            }
+        },
         "managedresource.hostRequest": {
             "type": "object",
             "properties": {
@@ -14484,6 +15915,133 @@
                 },
                 "spec": {
                     "$ref": "#/definitions/resource.HostSpec"
+                }
+            }
+        },
+        "managedresource.importConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "list": {
+                    "$ref": "#/definitions/service.ImportResult"
+                }
+            }
+        },
+        "managedresource.importRefusal": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "mistakes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.Mistake"
+                    }
+                }
+            }
+        },
+        "managedresource.importRemovalConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "list": {
+                    "$ref": "#/definitions/service.ImportRemoval"
+                }
+            }
+        },
+        "managedresource.importRemoveRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A removal needs it.",
+                    "type": "string"
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and removes nothing.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "managedresource.importRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A save needs it.",
+                    "type": "string"
+                },
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are those that file: and contentFile: name, each with the name\nthat stands there.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "source": {
+                    "description": "Source is the Git commit that the files came from (ADR-090). The server\nkeeps it as the caller says and never contacts Git.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and saves nothing.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "managedresource.importRollbackRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that may be changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectHash": {
+                    "description": "ExpectHash is the hash of the list that was looked at. A save needs it.",
+                    "type": "string"
+                },
+                "to": {
+                    "description": "To is the number whose file is brought in.",
+                    "type": "integer"
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly makes the list and saves nothing.",
+                    "type": "boolean"
                 }
             }
         },
@@ -15131,6 +16689,22 @@
                 }
             }
         },
+        "resource.AllowLine": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "description": "From says why a line is added: assignment or allow. For a line that\nstays it is hand or machinarchy.",
+                    "type": "string"
+                },
+                "line": {
+                    "type": "string"
+                },
+                "root": {
+                    "description": "Root says that the line is known to amount to root. It helps the reader;\nother lines can lead there too.",
+                    "type": "boolean"
+                }
+            }
+        },
         "resource.AuthenticationMethod": {
             "type": "string",
             "enum": [
@@ -15411,6 +16985,10 @@
                     "description": "UpdatedByTokenID is the API token of that write, 0 for a session, so\nthat a later Operation cannot act with more than the editor held.",
                     "type": "integer"
                 },
+                "waitingForHosts": {
+                    "description": "WaitingForHosts says that the rule names its environment, matches no Host\nnow and was never checked: it waits for its first server. Computed when\none assignment is read, never stored.",
+                    "type": "boolean"
+                },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
                 }
@@ -15452,6 +17030,21 @@
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
+                }
+            }
+        },
+        "resource.ConfigItemName": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "target": {
+                    "description": "Target is what the item manages: the path of a file, the name of a\npackage, service, user or group.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
@@ -15984,6 +17577,12 @@
                     "description": "Document is the canonical form; SHA256 is its digest in hexadecimal\n(ADR-077 §4). It holds secret references, never values.",
                     "type": "object"
                 },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
+                },
                 "number": {
                     "type": "integer"
                 },
@@ -16005,6 +17604,10 @@
                             "$ref": "#/definitions/resource.ConfigSource"
                         }
                     ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that there is a document which the caller may not read\n(ADR-132 §4); Items then says what it is about.",
+                    "type": "boolean"
                 },
                 "workspaceId": {
                     "$ref": "#/definitions/domain.WorkspaceID"
@@ -16062,6 +17665,16 @@
                 "approvedBy": {
                     "description": "ApprovedBy and ApprovedAt describe the standing approval, when it holds.",
                     "type": "integer"
+                },
+                "confirmedAt": {
+                    "type": "string"
+                },
+                "confirmedBy": {
+                    "description": "ConfirmedBy, ConfirmedAt and ConfirmedNote stand instead of them when the\nonly owner confirmed it with a fresh code (ADR-123 §6).",
+                    "type": "integer"
+                },
+                "confirmedNote": {
+                    "type": "string"
                 },
                 "message": {
                     "type": "string"
@@ -16138,8 +17751,12 @@
                 "systemd_unavailable",
                 "login_user_unsupported",
                 "login_user_unknown",
+                "login_user_changed",
                 "agent_installed",
-                "prepare_failed"
+                "prepare_failed",
+                "allow_list_changed",
+                "allow_list_changed_late",
+                "allow_list_unreadable"
             ],
             "x-enum-varnames": [
                 "ErrorClassCancelled",
@@ -16206,8 +17823,12 @@
                 "ErrorClassSystemdUnavailable",
                 "ErrorClassLoginUserUnsupported",
                 "ErrorClassLoginUserUnknown",
+                "ErrorClassLoginUserChanged",
                 "ErrorClassAgentInstalled",
-                "ErrorClassPrepareFailed"
+                "ErrorClassPrepareFailed",
+                "ErrorClassAllowListChanged",
+                "ErrorClassAllowListChangedLate",
+                "ErrorClassAllowListUnreadable"
             ]
         },
         "resource.ExecutionSettings": {
@@ -16652,6 +18273,53 @@
                 }
             }
         },
+        "resource.Import": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ImportNumber": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                }
+            }
+        },
         "resource.LaunchHandle": {
             "type": "object",
             "properties": {
@@ -16777,11 +18445,15 @@
                     "type": "integer"
                 },
                 "decision": {
-                    "description": "Decision is empty while pending, then approved, rejected or expired.",
+                    "description": "Decision is empty while pending, then approved, confirmed (by the only\nowner, with a fresh code), rejected or expired.",
                     "type": "string"
                 },
                 "expiresAt": {
                     "description": "ExpiresAt is when a pending run is cancelled if nobody decided.",
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note says of a confirmed change why the only owner could confirm it.",
                     "type": "string"
                 }
             }
@@ -16903,6 +18575,10 @@
         "resource.OperationSummary": {
             "type": "object",
             "properties": {
+                "approvalDecision": {
+                    "description": "ApprovalDecision is approved, rejected or expired once a run that needed\napproval has one; empty while it waits, and for a run that needed none.",
+                    "type": "string"
+                },
                 "cancelRequested": {
                     "type": "boolean"
                 },
@@ -17186,6 +18862,34 @@
                 }
             }
         },
+        "resource.Page-resource_Import": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Import"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_ImportNumber": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ImportNumber"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.Page-resource_OperationSummary": {
             "type": "object",
             "properties": {
@@ -17266,6 +18970,87 @@
                     }
                 },
                 "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.PrepareAssignment": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.PrepareList": {
+            "type": "object",
+            "properties": {
+                "add": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.AllowLine"
+                    }
+                },
+                "afterSha256": {
+                    "description": "AfterSum names the list that will be written, NoAllowFile for none.",
+                    "type": "string"
+                },
+                "before": {
+                    "description": "Before is the list that was read, with BeforeSum; the Host refuses the\nchange when it has another one by now.",
+                    "type": "string"
+                },
+                "beforeSha256": {
+                    "type": "string"
+                },
+                "drop": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "keep": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.AllowLine"
+                    }
+                },
+                "login": {
+                    "description": "Login is the hosts' own login, which joins or leaves the group that may use\nthe root service.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.PrepareLogin"
+                        }
+                    ]
+                },
+                "service": {
+                    "description": "Service says the root service was there when the list was read.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "resource.PrepareLogin": {
+            "type": "object",
+            "properties": {
+                "profile": {
+                    "description": "Profile and Revision are the Host's own Access Profile.",
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "user": {
                     "type": "string"
                 }
             }
@@ -18979,6 +20764,14 @@
                 "errorClass": {
                     "type": "string"
                 },
+                "explanation": {
+                    "description": "Explanation says what ErrorClass means and what to do. It is not covered\nby Hash.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Explanation"
+                        }
+                    ]
+                },
                 "hostId": {
                     "type": "string"
                 },
@@ -19613,7 +21406,7 @@
                     "$ref": "#/definitions/service.ExplainAssignment"
                 },
                 "desired": {
-                    "description": "Desired are the items of Revision, secret references and never values.",
+                    "description": "Desired are the items of Revision, secret references and never values.\nIt is empty for a caller who may not read the text (ADR-132 §4):\nTextHidden is then set, and Items says what they are about.",
                     "type": "array",
                     "items": {
                         "type": "object"
@@ -19624,6 +21417,12 @@
                 },
                 "hostName": {
                     "type": "string"
+                },
+                "itemNames": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigItemName"
+                    }
                 },
                 "lastApply": {
                     "$ref": "#/definitions/service.ExplainApply"
@@ -19653,6 +21452,9 @@
                             "$ref": "#/definitions/service.ExplainRevision"
                         }
                     ]
+                },
+                "textHidden": {
+                    "type": "boolean"
                 }
             }
         },
@@ -19889,6 +21691,47 @@
                 }
             }
         },
+        "service.HostPreparation": {
+            "type": "object",
+            "properties": {
+                "assignments": {
+                    "description": "Assignments are those the lines come from.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.PrepareAssignment"
+                    }
+                },
+                "lists": {
+                    "description": "Lists holds each Host once. Hosts with the same list share an entry.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.PrepareList"
+                    }
+                },
+                "look": {
+                    "description": "Look is the Operation that read the lists.",
+                    "type": "string"
+                },
+                "operation": {
+                    "$ref": "#/definitions/resource.Operation"
+                },
+                "profile": {
+                    "description": "Profile is the Access Profile whose login has sudo. It is used for this\ntask only and is not the Host's own profile.",
+                    "type": "string"
+                },
+                "remove": {
+                    "description": "Remove uninstalls the root executor.",
+                    "type": "boolean"
+                },
+                "usersWithUnknownGroups": {
+                    "description": "UsersWithUnknownGroups are accounts that may lose groups only the Host\nknows. Each such group also needs a line: config.apply group NAME.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "service.HostRelationshipEndSpec": {
             "type": "object",
             "properties": {
@@ -19897,6 +21740,373 @@
                 },
                 "service": {
                     "type": "string"
+                }
+            }
+        },
+        "service.ImportDetail": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "things": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportMember"
+                    }
+                }
+            }
+        },
+        "service.ImportEffect": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "schedule",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportExport": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "files": {
+                    "description": "Files are the normal files that the file names, when a folder was asked for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "leftOut": {
+                    "description": "LeftOut names the things that the file cannot say, with the reason.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLeftOut"
+                    }
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportLeftOut": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportLine": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "new",
+                        "changed",
+                        "same",
+                        "taken",
+                        "left"
+                    ]
+                },
+                "changes": {
+                    "description": "Changes are the changed lines of a configuration or a template: \"-\" stood\nthere before, \"+\" comes in its place.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changesCut": {
+                    "description": "ChangesCut says that there are more changed lines than are sent.",
+                    "type": "boolean"
+                },
+                "env": {
+                    "description": "Env is the environment of a host or an assignment.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "what": {
+                    "description": "What says in a few words what is new or changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "service.ImportMember": {
+            "type": "object",
+            "properties": {
+                "env": {
+                    "type": "string"
+                },
+                "existed": {
+                    "description": "Existed says that it was there before the import.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportNumberDetail": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "file": {
+                    "$ref": "#/definitions/importfile.File"
+                },
+                "fileGone": {
+                    "description": "FileGone says that the file is no longer kept.",
+                    "type": "boolean"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/importfile.File"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "new": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "Source is the commit that the file came from, as whoever imported it says.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
+                },
+                "textHidden": {
+                    "description": "TextHidden says that the caller may not read the file.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportRemoval": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that things go from:\nthe removal needs all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hash": {
+                    "description": "Hash stands for the list and for the state that it was made from.",
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportRemovalLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "validateOnly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportRemovalLine": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "goes",
+                        "stays"
+                    ]
+                },
+                "env": {
+                    "description": "Env is the environment of a host or an assignment.",
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "host",
+                        "template",
+                        "config",
+                        "assignment"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "why": {
+                    "description": "Why says why a thing stays.",
+                    "type": "string"
+                }
+            }
+        },
+        "service.ImportResult": {
+            "type": "object",
+            "properties": {
+                "afterwards": {
+                    "description": "Afterwards acts by itself, LeftToDo does not.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportEffect"
+                    }
+                },
+                "changes": {
+                    "description": "Changes says that there is something to save: a line that is not \"same\".",
+                    "type": "boolean"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the protected environments that the import\ntouches: saving it needs all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hash": {
+                    "description": "Hash stands for the list and for the state that it was made from.",
+                    "type": "string"
+                },
+                "leftToDo": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportTodo"
+                    }
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "number": {
+                    "description": "Number is the one that a save gets, or the latest one when there is\nnothing to save.",
+                    "type": "integer"
+                },
+                "validateOnly": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ImportTodo": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Kind is \"access\" (hosts without an access entry), \"trust\" (SSH keys to\napprove), \"prepare\" (hosts that are not prepared for configurations) or\n\"plan\" (assignments whose plan to look at).",
+                    "type": "string",
+                    "enum": [
+                        "access",
+                        "trust",
+                        "prepare",
+                        "plan"
+                    ]
+                },
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -20241,6 +22451,13 @@
                 "name": {
                     "type": "string",
                     "example": "ci-deploy"
+                },
+                "only": {
+                    "description": "Only limits the token to one kind of work: \"import\" makes the list of an\nimport, saves it and reads imports, with the rights of an operator, and can\ncall no other route. It needs the role operator. Cannot be changed later.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
                 },
                 "role": {
                     "type": "string",

@@ -163,6 +163,8 @@ type User struct {
 	AuthMethod string     `json:"authMethod,omitempty" yaml:"authMethod,omitempty"`
 	TokenName  string     `json:"tokenName,omitempty" yaml:"tokenName,omitempty"`
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
+	// SecondFactorSetupRequired: the session can only set up a second factor.
+	SecondFactorSetupRequired bool `json:"secondFactorSetupRequired,omitempty" yaml:"secondFactorSetupRequired,omitempty"`
 }
 
 // Label returns the name to show for the user.
@@ -184,12 +186,21 @@ type LoginResult struct {
 // Login exchanges an email address or username and a password for a login
 // session (POST /api/auth/login). The password goes only in the request body.
 func Login(ctx context.Context, e Endpoint, identifier, password string) (*LoginResult, error) {
+	return LoginWithCode(ctx, e, identifier, password, "")
+}
+
+// LoginWithCode is Login with a code of the authenticator app or a recovery
+// code, for an owner with a second factor.
+func LoginWithCode(ctx context.Context, e Endpoint, identifier, password, code string) (*LoginResult, error) {
 	client, err := e.httpClient()
 	if err != nil {
 		return nil, err
 	}
 
 	body := map[string]string{"password": password}
+	if code != "" {
+		body["code"] = code
+	}
 	if strings.Contains(identifier, "@") {
 		body["email"] = identifier
 	} else {

@@ -95,7 +95,7 @@ func NewServer(
 	if err != nil {
 		return nil, fmt.Errorf("configure API token service: %w", err)
 	}
-	memberService, err := service.NewMemberService(repositories.Users)
+	memberService, err := service.NewMemberService(repositories.Users, authService)
 	if err != nil {
 		return nil, fmt.Errorf("configure member service: %w", err)
 	}

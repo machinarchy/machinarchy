@@ -185,6 +185,11 @@ func printResult(command *cobra.Command, f *cli.Factory, client api.Client, op *
 	case o.quiet:
 		return code, nil
 	}
+	if text := nothingRan(op); text != "" {
+		WriteLine(out, text)
+
+		return code, nil
+	}
 
 	render := group.RenderOptions{
 		Style: f.StyleFor(out), Width: f.Width(out), MaxGroups: maxGroups,

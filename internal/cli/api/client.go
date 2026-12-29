@@ -42,6 +42,9 @@ type Environment struct {
 	// Protected is nil when the server does not report it (a server that
 	// predates server-held protection); the CLI then keeps its local guard.
 	Protected *bool `json:"protected,omitempty" yaml:"protected,omitempty"`
+	// AccessProfileID is the access entry of new hosts that an import brings
+	// without one; empty when the environment has none.
+	AccessProfileID string `json:"accessProfileId,omitempty" yaml:"accessProfileId,omitempty"`
 }
 
 // ServerProtected reports whether the server holds the environment as protected.
@@ -118,6 +121,8 @@ type HTTPClient struct {
 	// confirmed returns the protected environments the user has confirmed in
 	// this invocation; the guarded calls send them as confirmEnvironment.
 	confirmed func() []string
+	// askCode asks the person for a fresh code; nil: nobody can be asked.
+	askCode func(again bool) (string, error)
 }
 
 // Option customises an HTTPClient.
@@ -253,8 +258,8 @@ func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint st
 	return err
 }
 
-// exchange is requestWithHeaders that also returns the headers of the answer.
-func (c *HTTPClient) exchange(ctx context.Context, method, endpoint string, headers http.Header, payload, destination any) (http.Header, error) {
+// send makes one request; see exchange.
+func (c *HTTPClient) send(ctx context.Context, method, endpoint string, headers http.Header, payload, destination any) (http.Header, error) {
 	if c == nil || c.baseURL == nil || c.http == nil {
 		return nil, errors.New("API client is not initialized")
 	}

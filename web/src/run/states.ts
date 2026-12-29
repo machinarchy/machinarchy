@@ -63,6 +63,8 @@ const tasks: Record<string, string> = {
   "service.control": "Start or stop a service",
   "config.observe": "Check a configuration",
   "config.apply": "Apply a configuration",
+  "executor.look": "Read what hosts allow",
+  "executor.prepare": "Prepare hosts",
 };
 export const taskName = (task: string) => tasks[task] ?? task;
 

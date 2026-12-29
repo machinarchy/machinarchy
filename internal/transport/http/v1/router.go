@@ -62,6 +62,9 @@ type Repositories struct {
 	AgentGateway  agents.Gateway
 	AgentKeys     agents.SigningKeys
 	SignupEnabled func() bool
+	// OwnerSecondFactor is set where owners need a second factor; nil asks for
+	// none (ADR-123 §3).
+	OwnerSecondFactor middleware.SecondFactorReader
 	// Stopping closes when the server shuts down; event streams end then.
 	Stopping <-chan struct{}
 }
@@ -87,6 +90,7 @@ func RegisterRoutes(
 		authHandler.SetSignupEnabledProvider(repos.SignupEnabled)
 	}
 
+	authHandler.SetOwnerSecondFactor(repos.OwnerSecondFactor)
 	if repos.Access != nil {
 		authHandler.SetTokenLookup(repos.Access)
 	}
@@ -101,18 +105,26 @@ func RegisterRoutes(
 		// Before AuditActor and the denial auditor, which read the principal.
 		chain = append(chain, middleware.EnvironmentRoles(repos.Users))
 	}
-	chain = append(chain, middleware.AuditActor())
+	chain = append(chain, middleware.AuditActor(), middleware.FreshCode())
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}
 	// After the denial auditor, which records what it refuses.
 	chain = append(chain, middleware.ScopedTokenRoutes())
+	if repos.OwnerSecondFactor != nil {
+		chain = append(chain, middleware.RequireOwnerSecondFactor(repos.OwnerSecondFactor))
+	}
 	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, !repos.PlainHTTPOrigins))
 	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)
-	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))
+	environment := environments.NewHandler(repos.Environments)
+	if repos.ManagedResources != nil {
+		environment.WithDefaultAccess(repos.ManagedResources)
+	}
+	environments.RegisterRoutes(v1, environment)
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
+	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))
 	if repos.Invitations != nil {
 		members.RegisterInvitationRoutes(api, v1, members.NewInvitationHandler(repos.Invitations))
 	}

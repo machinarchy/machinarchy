@@ -26,4 +26,7 @@ type MemberGrantStore interface {
 	// FirstAccountCreatedAt returns when the oldest account of the server was
 	// created, removed accounts included. It fails when there is no account.
 	FirstAccountCreatedAt(ctx context.Context) (time.Time, error)
+	// CountOwners returns how many owners the workspace has now, and when an
+	// owner last was removed or lost the role; the zero time is never.
+	CountOwners(ctx context.Context, workspaceID WorkspaceID) (int, time.Time, error)
 }

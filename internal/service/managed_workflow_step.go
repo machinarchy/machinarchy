@@ -287,7 +287,7 @@ func (s *WorkflowStepService) advanceWorkflowRun(ctx context.Context, run *resou
 				run.State, run.Reason = resource.WorkflowRunPendingApproval, "step "+step.ID+" waits for approval"
 				return nil, nil, true, nil
 			}
-			if approval.Decision != resource.ApprovalApproved {
+			if !approval.Released() {
 				return pause("step " + step.ID + " is not approved")
 			}
 		case resource.StepHealthCheck:
@@ -330,7 +330,7 @@ func (s *WorkflowStepService) workflowApprovalReason(ctx context.Context, run *r
 	document resource.WorkflowDocument) (string, error) {
 	var approvals []resource.OperationApproval
 	if run.Approval != nil {
-		if run.Approval.Decision != resource.ApprovalApproved {
+		if !run.Approval.Released() {
 			return "the run is not approved", nil
 		}
 		approvals = append(approvals, *run.Approval)
@@ -338,7 +338,7 @@ func (s *WorkflowStepService) workflowApprovalReason(ctx context.Context, run *r
 		return "the policy now requires approval and the run has none", nil
 	}
 	for _, step := range run.StepApprovals {
-		if step.Approval.Decision == resource.ApprovalApproved {
+		if step.Approval.Released() {
 			approvals = append(approvals, step.Approval)
 		}
 	}

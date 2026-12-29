@@ -26,6 +26,7 @@ type ManagedResourceService struct {
 	*HostService
 	*AccessProfileService
 	*HostGroupService
+	*HostPrepareService
 	*OperationService
 	*ScheduleService
 	*ConfigurationService
@@ -42,6 +43,7 @@ type ManagedResourceService struct {
 	*RunTemplateService
 	*WorkflowRunService
 	*WorkflowStepService
+	*ImportService
 }
 
 // runRules is the policy every way of starting a run obeys.
@@ -352,10 +354,11 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
 			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
 		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
-		approverRule:             &approverRule{memberGrants: deps.MemberGrants},
+		approverRule:             &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes},
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
+		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},
 		OperationService:         &OperationService{operations: deps.Operations},
 		ScheduleService:          &ScheduleService{identities: deps.Identities, schedules: deps.Operations},
 		ConfigurationService:     &ConfigurationService{configurations: deps.Hosts, secretReader: deps.Secrets},
@@ -373,6 +376,9 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
 		WorkflowStepService:      &WorkflowStepService{configurations: deps.Hosts, identities: deps.Identities, operations: deps.Operations, pauses: deps.Hosts, workflowRuns: deps.Operations, workflows: deps.Operations},
 	}
+	s.ImportService = &ImportService{inOneStep: deps.InOneStep, environments: deps.EnvironmentStore, host: s.HostService, targets: s.targetResolver,
+		scope: s.inventoryScope, reader: s.configReader, secrets: s.ConfigurationService, assignments: s.ConfigAssignmentService,
+		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
 	s.operationBuilder.rules = s.runRules
 	s.OperationService.approvers = s.approverRule
 	s.ConfigRolloutService.approvers = s.approverRule
@@ -384,6 +390,10 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
 	s.HostGroupService.targets = s.targetResolver
+	s.HostPrepareService.rules = s.runRules
+	s.HostPrepareService.targets = s.targetResolver
+	s.HostPrepareService.builder = s.operationBuilder
+	s.HostPrepareService.reader = s.configReader
 	s.OperationService.targets = s.targetResolver
 	s.OperationService.builder = s.operationBuilder
 	s.OperationService.applyService = s.ConfigApplyService

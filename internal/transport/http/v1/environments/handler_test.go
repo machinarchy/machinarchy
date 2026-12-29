@@ -170,3 +170,7 @@ func TestTheStoreIsToldWhoMayUnprotect(t *testing.T) {
 		t.Fatalf("create protected = %d %s", got.Code, got.Body)
 	}
 }
+
+func (*fakeEnvironments) EnvironmentUse(context.Context, domain.WorkspaceID, int) (domain.EnvironmentUse, error) {
+	return domain.EnvironmentUse{}, nil
+}

@@ -66,7 +66,11 @@ const (
 	columnSchedule    = core.ColumnSchedule
 	columnWorkflow    = core.ColumnWorkflow
 	columnRunTemplate = core.ColumnRunTemplate
-	sealedPrefix      = core.SealedPrefix
+
+	columnSecondFactor      = core.ColumnSecondFactor
+	columnSecondFactorSetup = core.ColumnSecondFactorSetup
+
+	sealedPrefix = core.SealedPrefix
 )
 
 func (s *Store) verifyLeaseFence(ctx context.Context, tx *sql.Tx, fence resource.LeaseFence, workspaceID domain.WorkspaceID, id resource.ID) error {

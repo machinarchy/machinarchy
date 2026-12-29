@@ -121,6 +121,21 @@ func testOperationApproval(t *testing.T, f *fixture) {
 		t.Fatal("an approved run is not queued")
 	}
 
+	// A confirmation by the only owner is kept as one, with its reason.
+	confirmed := pending(now.Add(time.Hour))
+	expected = confirmed.Revision
+	const note = "confirmed by the only owner, who also asked for it"
+	if err = confirmed.Release(9, now, note); err != nil {
+		t.Fatal(err)
+	}
+	if err = approvals.DecideOperationApproval(ctx, confirmed, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.stores.Operations.GetOperation(ctx, workspaceID, confirmed.ID)
+	if err != nil || got.Status.Approval.Decision != resource.ApprovalConfirmed || got.Status.Approval.Note != note || got.ApprovedBySecondPerson() || !queued()[confirmed.ID] {
+		t.Fatalf("confirmed run = %+v, %v", got.Status, err)
+	}
+
 	// Rejection cancels the targets; expiry lists only runs still pending.
 	third := pending(now.Add(time.Hour))
 	rejected, _ := f.stores.Operations.GetOperation(ctx, workspaceID, third.ID)
@@ -133,6 +148,17 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	}
 	if got, _ = f.stores.Operations.GetOperation(ctx, workspaceID, third.ID); got.Status.State != resource.OperationCancelled || got.Status.Targets[0].State != resource.TargetCancelled {
 		t.Fatalf("rejected run = %+v", got.Status)
+	}
+	listed, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions := map[resource.ID]string{}
+	for _, summary := range listed {
+		decisions[summary.ID] = summary.ApprovalDecision
+	}
+	if decisions[op.ID] != "" || decisions[second.ID] != resource.ApprovalApproved || decisions[third.ID] != resource.ApprovalRejected {
+		t.Fatalf("listed decisions = %v", decisions)
 	}
 	overdue := pending(now.Add(-time.Minute))
 	notYet := pending(now.Add(time.Hour))

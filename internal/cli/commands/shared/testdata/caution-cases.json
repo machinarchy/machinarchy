@@ -2,7 +2,7 @@
   "note": "What the list in ../caution.json says about these commands. Both readers are tested against this file (caution_test.go, web/src/test/caution.test.tsx). Every rule needs a command here.",
   "cases": {
     "restart": [
-      ["reboot"], ["/sbin/reboot"], ["reboot", "-f"], ["kexec", "-e"], ["shutdown", "-r", "now"], ["shutdown", "--reboot", "+5"], ["init", "6"],
+      ["reboot"], ["/sbin/reboot"], ["reboot", "-f"], ["poweroff", "--reboot"], ["halt", "--reboot"], ["kexec", "-e"], ["shutdown", "-r", "now"], ["shutdown", "--reboot", "+5"], ["init", "6"],
       ["systemctl", "reboot"], ["systemctl", "--no-wall", "reboot"], ["sudo", "reboot"], ["sudo", "-n", "-u", "root", "/usr/sbin/reboot"],
       ["sudo", "env", "LANG=C", "nice", "-n", "10", "reboot"], ["timeout", "-k", "5", "30s", "reboot"], ["busybox", "reboot"],
       ["sh", "-c", "sleep 5; reboot"], ["bash", "-lc", "apt-get update && apt-get -y upgrade&&reboot"], ["su", "-", "root", "-c", "reboot"],

@@ -165,7 +165,7 @@ func ProtectedEnvsOf(f *cli.Factory, index EnvIndex, hosts []api.Host) []string 
 // previewRule asks the controller which hosts a rule selects and refuses what
 // cannot run: unknown names, no hosts, and more than the controller allows.
 func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
-	set, err := previewKnown(ctx, client, rule)
+	set, err := PreviewKnown(ctx, client, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -176,8 +176,8 @@ func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*
 	return set, CheckTargetCount(len(set.Hosts))
 }
 
-// previewKnown is PreviewRule for any number of hosts, also none.
-func previewKnown(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
+// PreviewKnown is PreviewRule for any number of hosts, also none.
+func PreviewKnown(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
 	set, err := client.PreviewTargets(ctx, rule)
 	if err != nil {
 		return nil, fmt.Errorf("preview the hosts: %w", err)
@@ -473,7 +473,7 @@ func launch(command *cobra.Command, f *cli.Factory, client api.Client, r *RunReq
 	id := op.ID
 	quiet := f.Config().Quiet()
 	if op.Status.State == "PendingApproval" {
-		return reportPendingApproval(command, f, client, op, quiet)
+		return ReportPendingApproval(command, f, client, op, quiet)
 	}
 
 	if quiet {

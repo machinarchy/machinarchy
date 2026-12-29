@@ -1,11 +1,12 @@
 # ADR-123: Owners can add a second factor, and widening what the server may do needs a fresh code
 
-**Status:** Accepted 2026-12-25 (owner), as proposed; not built yet (roadmap 104.3 and 104.3b). Proposed the same day (roadmap 104.1).
+**Status:** Implemented. Accepted 2026-12-25 (owner), as proposed. Built on 2026-12-26: §1 and §2 (roadmap 104.3): setting up, replacing and removing a second factor, recovery codes, the server command, audit and mail; §3 and §4 (104.5): the code at sign-in, its limits, the setting that requires one, and the pages of the web UI (104.6); §5 (104.7): the fresh code, in the server, the CLI and the member dialogs. §6 (104.3b): the only owner confirms, in all four places. Proposed the same day (roadmap 104.1).
 **Date:** 2026-12-25
 **Decides:** phase M5 of the [product vision](../product/product-vision.md); the fresh sign-in that ADR-116 and ADR-118 left to this ADR; how a server with one owner gets past an approval
 **Amends:** ADR-041 (step-up is a fresh code, for the actions of §5 only; no second person for unrestricted execution), ADR-066 (§3: the only owner may confirm a held change), ADR-122 (§1: the only owner may confirm the change of an account they set up)
 **Builds on:** ADR 0003, ADR-060, ADR-115, ADR-116, ADR-118
 **Amended by:** [ADR-127](ADR-127-one-switch-stops-new-runs.md) (2026-12-25, proposed): §5, allowing new runs again needs a fresh code too
+**Amended by:** [ADR-133](ADR-133-hosts-are-prepared-from-machinarchy.md) (2026-12-26, not built yet): §5 and §6, the only owner may confirm a `hosts prepare` with a fresh code
 
 ## Context
 

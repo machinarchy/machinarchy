@@ -34,6 +34,10 @@ func queued(t *testing.T, f *managedFixture, now time.Time) []resource.AgentComm
 		if c.Type != resource.AgentCommandCatalogInstall && c.Type != resource.AgentCommandCatalogRemove {
 			continue
 		}
+		c, err := rows.GetQueuedAgentCommand(context.Background(), c.AgentID, c.CommandID) // with what it carries
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := rows.MarkAgentCommandDelivered(context.Background(), c, now); err != nil {
 			t.Fatal(err)
 		}

@@ -93,7 +93,7 @@ func narrowToEnv(command *cobra.Command, f *cli.Factory, client api.Client, renv
 	ctx := command.Context()
 	matches := includedHosts(rule, hosts)
 	if len(rule.Include) == 0 {
-		set, err := previewKnown(ctx, client, rule)
+		set, err := PreviewKnown(ctx, client, rule)
 		if err != nil {
 			return renv, RunTargets{}, err
 		}

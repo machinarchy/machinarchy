@@ -502,8 +502,13 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		if run.State == state {
 			return nil
 		}
-		return audit(workflowRunTransition(state, run), map[string]string{"reason": run.Reason, "batch": strconv.Itoa(run.Batch),
-			"failures": strconv.Itoa(run.Failures), "total_failures": strconv.Itoa(run.TotalFailures)})
+		details := map[string]string{"reason": run.Reason, "batch": strconv.Itoa(run.Batch),
+			"failures": strconv.Itoa(run.Failures), "total_failures": strconv.Itoa(run.TotalFailures)}
+		action := workflowRunTransition(state, run)
+		if action == domain.AuditWorkflowRunConfirmed {
+			details["note"] = lastDecision(run).Note
+		}
+		return audit(action, details)
 	})
 	if err != nil {
 		return err
@@ -539,6 +544,9 @@ func workflowRunTransition(from resource.WorkflowRunState, run *resource.Workflo
 		return domain.AuditWorkflowRunApprovalRequested
 	case resource.WorkflowRunRunning:
 		if from == resource.WorkflowRunPendingApproval {
+			if last := lastDecision(run); last != nil && last.Decision == resource.ApprovalConfirmed {
+				return domain.AuditWorkflowRunConfirmed
+			}
 			return domain.AuditWorkflowRunApproved
 		}
 		return domain.AuditWorkflowRunResumed
@@ -551,6 +559,18 @@ func workflowRunTransition(from resource.WorkflowRunState, run *resource.Workflo
 		return domain.AuditWorkflowRunRejected
 	}
 	return domain.AuditWorkflowRunAborted
+}
+
+// lastDecision is the approval of the run that was decided last.
+func lastDecision(run *resource.WorkflowRun) *resource.OperationApproval {
+	last := run.Approval
+	for i := range run.StepApprovals {
+		step := &run.StepApprovals[i].Approval
+		if step.DecidedAt != nil && (last == nil || last.DecidedAt == nil || !step.DecidedAt.Before(*last.DecidedAt)) {
+			last = step
+		}
+	}
+	return last
 }
 
 func workflowRunRejected(run *resource.WorkflowRun) bool {

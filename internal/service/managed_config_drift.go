@@ -46,8 +46,8 @@ func (s *ConfigDriftService) DriftCheckSource() (DriftCheckAssignments, error) {
 
 // CheckConfigAssignment makes one drift check of the assignment at now. It
 // returns the history entry it recorded, or nil with no error when nothing was
-// done: a plan of the assignment is still running, or the assignment changed
-// while it was checked. Both are tried again at the next step, so a check is
+// done: a plan of the assignment is still running, the assignment changed while
+// it was checked, or it waits for its first Host. All are tried again at the next step, so a check is
 // never lost and never duplicated. A rule that cannot be planned (no Hosts,
 // more than maxTargets, a deleted revision, Hosts the saver's roles do not
 // cover) is recorded as refused, so the next check is after the interval. Any
@@ -62,6 +62,12 @@ func (s *ConfigDriftService) CheckConfigAssignment(ctx context.Context, assignme
 	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{}, func(ctx context.Context, matched []resource.Host) error {
 		return s.requireSaverRoles(ctx, assignment, matched, now)
 	})
+	if errors.Is(err, errRuleMatchesNoHosts) {
+		waits, waitErr := waitsForHosts(ctx, s.targets, s.reconciliations, assignment)
+		if waitErr != nil || waits {
+			return nil, waitErr
+		}
+	}
 	var entry *resource.ConfigReconciliation
 	var uncovered *saverRoleError
 	switch {

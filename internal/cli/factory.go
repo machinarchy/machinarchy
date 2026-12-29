@@ -452,7 +452,7 @@ func (f *Factory) ClientFor(target profile.Target) (api.Client, error) {
 	builder := f.ClientBuilder
 	if builder == nil {
 		builder = func(target profile.Target) (api.Client, error) {
-			return api.NewHTTPClient(target, api.WithConfirmedEnvs(f.ConfirmedEnvs))
+			return api.NewHTTPClient(target, api.WithConfirmedEnvs(f.ConfirmedEnvs), api.WithFreshCode(f.askFreshCode))
 		}
 	}
 	client, err := builder(target)
@@ -463,6 +463,16 @@ func (f *Factory) ClientFor(target profile.Target) (api.Client, error) {
 		return nil, errors.New("API client builder returned a nil client")
 	}
 	return client, nil
+}
+
+// askFreshCode asks at the terminal for the code that one change needs. There is
+// no flag for it: a code in a script would be no second factor.
+func (f *Factory) askFreshCode(again bool) (string, error) {
+	question := "This change needs a fresh code from your authenticator app"
+	if again {
+		question = "That code is wrong or was already used; wait for the next one"
+	}
+	return f.Prompter().Line(question, "")
 }
 
 // NewManagementClient is NewAPIClient for runtime configuration and Secret

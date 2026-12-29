@@ -106,7 +106,7 @@ export function Frame({ me }: { me: Me }) {
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
   // Shared with the Approvals page.
-  const waitingNow = useWaiting(me.id);
+  const waitingNow = useWaiting(me);
   const held = waitingNow.forYou;
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, refetchInterval: 60_000 });
   const brokenSchedules = (schedules.data ?? []).filter(scheduleProblem).length;
@@ -251,6 +251,10 @@ export function Frame({ me }: { me: Me }) {
         <Link to="/account/password" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="lock" size={18} />
           <span>Change password</span>
+        </Link>
+        <Link to="/account/two-factor" className="mx-menu-item" onClick={() => setMenu(null)}>
+          <Icon name="policies" size={18} />
+          <span>Two-factor sign-in</span>
         </Link>
       </div>
       <div className="mx-menu-group">

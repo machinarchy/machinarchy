@@ -178,7 +178,8 @@ type AgentDeliveryRepository interface {
 	// for every command this process queues.
 	OnAgentCommandQueued(func(agentID string))
 
-	// ListDueAgentCommands returns pending commands due for publishing.
+	// ListDueAgentCommands returns pending commands due for publishing, without
+	// what they carry: only their IDs are published.
 	ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
 	// MarkAgentCommandPublished records the broker's confirmation.
 	MarkAgentCommandPublished(ctx context.Context, command AgentCommand, now time.Time) error

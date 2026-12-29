@@ -15,6 +15,7 @@ import { Assignments } from "./pages/Assignments";
 import { ChangePassword } from "./pages/ChangePassword";
 import { Compliance } from "./pages/Compliance";
 import { Workflows } from "./pages/Workflows";
+import { MustSetUp, TwoFactor } from "./pages/TwoFactor";
 import { Templates } from "./pages/Templates";
 import { Schedules } from "./pages/Schedules";
 import { Groups } from "./pages/Groups";
@@ -32,6 +33,7 @@ import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
 import { StartHere } from "./pages/StartHere";
 import { Words } from "./pages/Words";
+import { firstDay } from "./people";
 import { usePreference } from "./prefs";
 import { QuietContext, Voice } from "./quiet";
 
@@ -68,7 +70,14 @@ function Session() {
   if (me.isSuccess && failed) setFailed(null);
   const error = me.error ?? (me.isPending ? failed : null);
 
+  // Once begun, the setup stays until its recovery codes are put away: the server
+  // no longer asks for it as soon as the first code was right.
+  const [settingUp, setSettingUp] = useState(false);
+  if (me.data?.secondFactorSetupRequired && !settingUp) setSettingUp(true);
+  // Set by a sign-in on this page, so a reload asks nothing.
+  const [arrived, setArrived] = useState(false);
   const signedIn = () => {
+    setArrived(true);
     void queries.resetQueries();
     void navigate("/hosts", { replace: true });
     setNotice("");
@@ -76,7 +85,15 @@ function Session() {
   // An invited person has no session, and the page keeps what it read from the link.
   if (pathname === "/join") return <Join me={me.data} onJoined={signedIn} />;
   if (notice) return <SignIn notice={notice} onSignedIn={signedIn} />;
-  if (error && signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
+  if (error && signedOut(error))
+    return (
+      <SignIn
+        onSignedIn={() => {
+          setArrived(true);
+          void queries.resetQueries();
+        }}
+      />
+    );
   // A refetch that fails once signed in keeps the page, and what is typed or
   // running on it.
   if (!me.data) {
@@ -88,7 +105,10 @@ function Session() {
       </main>
     );
   }
+  if (settingUp) return <MustSetUp me={me.data} onDone={() => (setSettingUp(false), void queries.resetQueries())} />;
   return (
+    <>
+    {arrived && me.data.role === "owner" && <AskForFactor id={me.data.id} onAsked={() => setArrived(false)} />}
     <Routes>
       <Route element={<Frame me={me.data} />}>
         <Route index element={<Navigate to="/hosts" replace />} />
@@ -119,11 +139,30 @@ function Session() {
         <Route path="schedules" element={<Schedules />} />
         <Route path="groups" element={<Groups />} />
         <Route path="account/password" element={<ChangePassword onChanged={setNotice} />} />
+        <Route path="account/two-factor" element={<TwoFactor />} />
         <Route path="settings" element={<SettingsWorkspace />} />
         <Route path="settings/members" element={<Members />} />
         <Route path="settings/server" element={<SettingsServer />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    </>
   );
+}
+
+/** A new server asks its owner for a second factor at the first sign-in (ADR-123 §3). "Not now" is remembered in this browser. */
+function AskForFactor({ id, onAsked }: { id: number; onAsked: () => void }) {
+  const [asked] = usePreference("two-factor", "ask");
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members, retry: false });
+  const mine = members.data?.find((m) => m.id === id);
+  const navigate = useNavigate();
+  const read = members.isFetched;
+  const ask = asked === "ask" && mine?.secondFactor === false && firstDay(members.data);
+  useEffect(() => {
+    if (!read) return;
+    if (ask) void navigate("/account/two-factor", { replace: true });
+    // Once per sign-in, whatever the person does next.
+    onAsked();
+  }, [read, ask, navigate, onAsked]);
+  return null;
 }

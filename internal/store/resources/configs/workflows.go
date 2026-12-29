@@ -128,7 +128,7 @@ func (s *Store) ListWorkflows(ctx context.Context, workspaceID domain.WorkspaceI
 
 func (s *Store) queryWorkflows(ctx context.Context, where string, args ...any) ([]resource.Workflow, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+workflowColumns+` FROM workflows WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+workflowColumns+` FROM workflows WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query workflows: %w", err)
 	}
@@ -189,7 +189,7 @@ type sealedWorkflowVersion struct {
 
 func (s *Store) queryWorkflowVersions(ctx context.Context, where string, args ...any) ([]sealedWorkflowVersion, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+workflowVersionColumns+` FROM workflow_versions WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+workflowVersionColumns+` FROM workflow_versions WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query workflow versions: %w", err)
 	}

@@ -42,7 +42,8 @@ func newAssignmentRolloutCommand(f *cli.Factory) *cobra.Command {
 		newRolloutCommand(f, "abort", "End a rollout", "Batches already released are not cancelled. Needs runs:execute."),
 		newRolloutDecisionCommand(f, "approve", "Approve a rollout that waits for approval",
 			"A rollout with a canary is approved twice: --stage 1 covers the canary, --stage 2 the other hosts, once\n"+
-				"the canary has succeeded. Needs runs:approve, by someone other than whoever started or last resumed it."),
+				"the canary has succeeded. Needs runs:approve, by someone other than whoever started or last resumed it.\n"+
+				"The only owner confirms it instead, with a code from their authenticator app."),
 		newRolloutDecisionCommand(f, "reject", "Reject a rollout that waits for approval",
 			"At --stage 1 nothing was sent; at --stage 2 the canary hosts stay changed. Needs runs:approve, by someone\n"+
 				"other than whoever started or last resumed it."),
@@ -220,7 +221,7 @@ func reportStartedRollout(command *cobra.Command, f *cli.Factory, client any, co
 		return err
 	}
 	if rollout.State == rolloutPendingApproval {
-		shared.WriteLine(f.Streams.ErrOut, "The rollout waits for approval; nothing is changed yet. An owner other than the person who requested it decides:")
+		shared.WriteLine(f.Streams.ErrOut, "The rollout waits for approval; nothing is changed yet. An owner other than the person who requested it decides, or the only owner with a fresh code:")
 		shared.WriteLine(f.Streams.ErrOut, "  machinarchy assignments rollout approve "+id)
 		if rollout.TwoStages {
 			shared.WriteLine(f.Streams.ErrOut, "That approves the canary only. The other hosts need a second approval after it succeeds.")
@@ -296,6 +297,10 @@ func rolloutApprovalText(people *shared.People, approval *api.RolloutApproval) s
 		return "waiting until " + shared.LocalTime(approval.ExpiresAt)
 	}
 
+	if approval.Note != "" {
+		return people.Name(approval.DecidedByUserID) + ": " + sanitize.Line(approval.Note)
+	}
+
 	return sanitize.Line(approval.Decision) + " by " + people.Name(approval.DecidedByUserID)
 }
 
@@ -313,4 +318,17 @@ func showRolloutGate(out io.Writer, r *api.ConfigRollout, gate *api.RolloutGate)
 	if len(failed) > 0 {
 		shared.WriteLine(out, "  gate failed on: "+strings.Join(failed, ", "))
 	}
+}
+
+// enforcementReleased says that enforcement acts, and who let it: another owner,
+// or the only one.
+func enforcementReleased(people *shared.People, e *api.EnforcementStatus) string {
+	switch {
+	case e.ApprovedBy != 0:
+		return "active, approved by " + people.Name(e.ApprovedBy)
+	case e.ConfirmedNote != "":
+		return "active, " + sanitize.Line(e.ConfirmedNote)
+	}
+
+	return "active"
 }

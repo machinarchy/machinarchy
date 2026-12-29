@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, ApiError, type Member, type MemberLink } from "../api";
 import { Ago } from "../components/Ago";
 import { CopyButton } from "../components/CopyButton";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
+import { FactorNeeded, FreshCode, useFreshCode } from "../components/FreshCode";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
@@ -42,7 +44,12 @@ export function Members() {
   const [link, setLink] = useState<MemberLink>();
   const [change, setChange] = useState<{ member: Member; role: string }>();
   const [removing, setRemoving] = useState<Member>();
-  const again = useMutation({ mutationFn: api.newMemberLink, onSuccess: setLink });
+  const [helping, setHelping] = useState<Member>();
+  const again = useMutation({
+    mutationFn: (member: Member) => api.newMemberLink(member.id),
+    // The answer names nobody, and the link works only with this username.
+    onSuccess: (made, { username, role }) => setLink({ ...made, username, role }),
+  });
   const revoke = useMutation({ mutationFn: api.revokeInvitation, onSettled: () => void queries.invalidateQueries({ queryKey: ["invitations"] }) });
 
   const changed = () => {
@@ -102,6 +109,7 @@ export function Members() {
                       <strong>{name}</strong>
                       {m.id === me.id && " (you)"}
                       {m.pending && <Lamp state="attention" label="Has not joined yet" />}
+                      {m.role === "owner" && !m.pending && m.secondFactor === false && <Lamp state="attention" label="No two-factor sign-in" />}
                       <span className="small muted">
                         {[m.email && visible(m.email), ...(m.environmentRoles ?? []).map((r) => `${r.role} in ${visible(r.environment)}`)].filter(Boolean).map((about) => `${about} · `)}
                         {m.createdAt && (
@@ -128,9 +136,19 @@ export function Members() {
                     </select>
                     <div className="people-do">
                       {m.pending && (
-                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m.id)}>
+                        <button type="button" className="btn btn-sm" disabled={again.isPending} aria-label={`New link for ${name}`} onClick={() => again.mutate(m)}>
                           New link
                         </button>
+                      )}
+                      {m.secondFactor && m.id !== me.id && (
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove the second factor of ${name}`} onClick={() => setHelping(m)}>
+                          Lost their phone
+                        </button>
+                      )}
+                      {m.role === "owner" && m.id === me.id && m.secondFactor === false && (
+                        <Link to="/account/two-factor" className="btn btn-sm">
+                          Set it up
+                        </Link>
                       )}
                       {!last && (
                         <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove ${name}`} onClick={() => setRemoving(m)}>
@@ -145,7 +163,7 @@ export function Members() {
           )}
           {owners === 1 && (
             <p className="small muted">
-              You are the only owner, so nobody can say yes to a change you ask for. Invite someone, and make them an owner when they have joined
+              You are the only owner, so nobody else can say yes to a change you ask for: you confirm it with a fresh code. Invite someone, and make them an owner when they have joined
               {firstDay(list) ? ". People added on a server's first day can approve each other's changes at once; later each new one waits 7 days." : "."}
             </p>
           )}
@@ -181,6 +199,7 @@ export function Members() {
       </div>
       {link && <SendLink link={link} onClose={() => setLink(undefined)} />}
       {change && <ChangeRole {...change} self={change.member.id === me.id} early={firstDay(list)} onChanged={changed} onClose={() => setChange(undefined)} />}
+      {helping && <RemoveFactor member={helping} onChanged={changed} onClose={() => setHelping(undefined)} />}
       {removing && <Remove member={removing} self={removing.id === me.id} onChanged={changed} onClose={() => setRemoving(undefined)} />}
     </div>
   );
@@ -282,15 +301,16 @@ function SendLink({ link, onClose }: { link: MemberLink; onClose: () => void }) 
 
 function ChangeRole({ member, role, self, early, onChanged, onClose }: { member: Member; role: string; self: boolean; early: boolean; onChanged: () => void; onClose: () => void }) {
   const name = visible(member.username);
-  const set = useMutation({
-    mutationFn: () => api.setMemberRole(member.id, role),
-    onSuccess: () => {
+  const set = useFreshCode(
+    (code) => api.setMemberRole(member.id, role, code),
+    () => {
       onChanged();
       onClose();
     },
-  });
+  );
   const to = roles.find((r) => r.value === role)!;
   const title = self ? `Change your own role to ${role}?` : `Make ${name} ${role === "reader" ? "a reader" : `an ${role}`}?`;
+  if (set.needsFactor) return <FactorNeeded what="Making somebody an owner" onClose={onClose} />;
   return (
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
@@ -305,20 +325,62 @@ function ChangeRole({ member, role, self, early, onChanged, onClose }: { member:
         </p>
       )}
       {self && <p className="alert">You stop being an owner, and only another owner can change that back.</p>}
-      {set.error && (
-        <p className="alert" role="alert">
-          {set.error.message}
-        </p>
-      )}
-      <div className="chips">
-        <button type="button" className="btn btn-primary" data-autofocus disabled={set.isPending} onClick={() => set.mutate()}>
-          Change the role
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          set.send();
+        }}
+      >
+        <FreshCode change={set} />
+        <div className="chips">
+          <button type="submit" className="btn btn-primary" data-autofocus disabled={set.busy || set.waiting}>
+            Change the role
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
       <InTerminal commands={[`machinarchy members role ${quote(member.username)} ${role}`]} />
+    </Dialog>
+  );
+}
+
+/** For somebody who lost the phone and the recovery codes. */
+function RemoveFactor({ member, onChanged, onClose }: { member: Member; onChanged: () => void; onClose: () => void }) {
+  const name = visible(member.username);
+  const remove = useFreshCode(
+    (code) => api.removeMemberSecondFactor(member.id, code),
+    () => {
+      onChanged();
+      onClose();
+    },
+  );
+  const title = `Remove the second factor of ${name}?`;
+  if (remove.needsFactor) return <FactorNeeded what="Removing somebody's second factor" onClose={onClose} />;
+  return (
+    <Dialog label={title} className="modal" onClose={onClose}>
+      <h2 className="heading">{title}</h2>
+      <p>For the day the phone and the recovery codes are both gone. {name} is signed out everywhere, and the password alone signs in until they set up a new one.</p>
+      <p>Ask {name} in person or by phone first. A message alone may come from somebody who has the password.</p>
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          remove.send();
+        }}
+      >
+        <FreshCode change={remove} />
+        <div className="chips">
+          <button type="submit" className="btn btn-danger" data-autofocus disabled={remove.busy || remove.waiting}>
+            Remove it
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }
@@ -340,7 +402,13 @@ function Remove({ member, self, onChanged, onClose }: { member: Member; self: bo
     <Dialog label={title} className="modal" onClose={onClose}>
       <h2 className="heading">{title}</h2>
       <p>
-        {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+        {member.pending ? (
+          `${name} has not joined yet. The link stops working at once.`
+        ) : (
+          <>
+            {self ? "You" : name} can sign in but {self ? "see" : "sees"} nothing any more, and {self ? "your" : "their"} API tokens stop working at once. Runs and the audit trail keep the name.
+          </>
+        )}
       </p>
       <form
         className="modal-form"

@@ -1,5 +1,6 @@
-// Package mailer sends the invitation email (plain text and HTML, both base64
-// encoded) over SMTP with the standard library.
+// Package mailer sends the invitation email (plain text and HTML) and notices
+// about an account's security (plain text), base64 encoded, over SMTP with the
+// standard library.
 package mailer
 
 import (
@@ -29,7 +30,7 @@ import (
 
 const sendTimeout = 30 * time.Second
 
-// SMTP delivers invitation emails. TLS is required unless the configuration
+// SMTP delivers emails. TLS is required unless the configuration
 // explicitly allows an unencrypted loopback server.
 type SMTP struct {
 	cfg  bootconfig.MailConfig
@@ -78,13 +79,6 @@ func plainAddress(value string) (string, error) {
 }
 
 func (m *SMTP) message(to string, invite domain.InvitationMail) ([]byte, error) {
-	var id, boundary [12]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return nil, fmt.Errorf("message id: %w", err)
-	}
-	if _, err := rand.Read(boundary[:]); err != nil {
-		return nil, fmt.Errorf("message boundary: %w", err)
-	}
 	inviter := cleanText(invite.InvitedBy)
 	if inviter == "" {
 		inviter = "a workspace owner"
@@ -103,29 +97,45 @@ func (m *SMTP) message(to string, invite domain.InvitationMail) ([]byte, error) 
 	if err := htmlTemplate.Execute(&page, view); err != nil {
 		return nil, fmt.Errorf("render html: %w", err)
 	}
+	return m.compose(to, "You are invited to Machinarchy", mailPart{"text/plain", text.Bytes()}, mailPart{"text/html", page.Bytes()})
+}
+
+type mailPart struct {
+	contentType string
+	body        []byte
+}
+
+// compose builds a message of the same content in one or more forms. subject is
+// a fixed text of this package, never input.
+func (m *SMTP) compose(to, subject string, parts ...mailPart) ([]byte, error) {
+	var id, boundary [12]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return nil, fmt.Errorf("message id: %w", err)
+	}
+	if _, err := rand.Read(boundary[:]); err != nil {
+		return nil, fmt.Errorf("message boundary: %w", err)
+	}
 	sep := hex.EncodeToString(boundary[:])
 
 	var b strings.Builder
 	header := func(name, value string) { b.WriteString(name + ": " + value + "\r\n") }
 	header("From", m.from)
 	header("To", to)
-	header("Subject", "You are invited to Machinarchy")
+	header("Subject", subject)
 	header("Date", m.now().UTC().Format(time.RFC1123Z))
 	header("Message-ID", "<"+hex.EncodeToString(id[:])+"@machinarchy>")
 	header("MIME-Version", "1.0")
 	header("Content-Type", `multipart/alternative; boundary="`+sep+`"`)
 	b.WriteString("\r\n")
-	part := func(contentType string, body []byte) {
-		b.WriteString("--" + sep + "\r\nContent-Type: " + contentType + "; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
-		encoded := base64.StdEncoding.EncodeToString(body)
+	for _, part := range parts {
+		b.WriteString("--" + sep + "\r\nContent-Type: " + part.contentType + "; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+		encoded := base64.StdEncoding.EncodeToString(part.body)
 		for len(encoded) > 76 {
 			b.WriteString(encoded[:76] + "\r\n")
 			encoded = encoded[76:]
 		}
 		b.WriteString(encoded + "\r\n")
 	}
-	part("text/plain", text.Bytes())
-	part("text/html", page.Bytes())
 	b.WriteString("--" + sep + "--\r\n")
 	return []byte(b.String()), nil
 }
@@ -148,9 +158,11 @@ Or use the CLI. It asks for the token, then for the username and password you wa
 Nobody at Machinarchy will ask you for this token. If you did not expect this invitation, ignore the message.
 `))
 
+// cleanText removes what could break the message up or change the order in
+// which a mail program shows it.
 func cleanText(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r

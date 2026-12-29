@@ -55,6 +55,29 @@ func (s *Store) ListMemberGrants(ctx context.Context, workspaceID domain.Workspa
 	return grants, nil
 }
 
+// CountOwners implements domain.MemberGrantStore.
+func (s *Store) CountOwners(ctx context.Context, workspaceID domain.WorkspaceID) (int, time.Time, error) {
+	var owners int
+	var lost sql.NullString
+	if err := s.db.QueryRowContext(ctx, s.bind(`SELECT (SELECT COUNT(*) FROM workspace_memberships m WHERE m.workspace_id = w.id AND m.role = 'owner'),
+		w.owner_lost_at FROM workspaces w WHERE w.id = ?`), workspaceID).Scan(&owners, &lost); err != nil {
+		return 0, time.Time{}, fmt.Errorf("count owners: %w", err)
+	}
+	at, err := sqldialect.ParseNullTime(lost)
+	if err != nil || at == nil {
+		return owners, time.Time{}, err
+	}
+	return owners, *at, nil
+}
+
+// recordOwnerLost writes in tx that the workspace lost an owner now.
+func (s *Store) recordOwnerLost(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID) error {
+	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE workspaces SET owner_lost_at = ? WHERE id = ?`), sqldialect.Time(time.Now()), workspaceID); err != nil {
+		return fmt.Errorf("record that an owner is gone: %w", err)
+	}
+	return nil
+}
+
 // FirstAccountCreatedAt implements domain.MemberGrantStore. Account rows are
 // never deleted, so this is when the server was set up; workspaces.created_at
 // is a constant.

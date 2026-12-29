@@ -1,6 +1,8 @@
 package managedresource_test
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -8,6 +10,63 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
+
+// A document that names files is stored as one with the texts in place, by all
+// three routes, and every mistake is said at once (ADR-132 §1).
+func TestManagedAPIConfigurationWithFiles(t *testing.T) {
+	f := newAPI(t)
+	const operator, reader = domain.RoleOperator, domain.RoleReader
+	const path = "/managed/configurations"
+	head := "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: conf\n    type: file\n    spec: {path: /etc/motd, "
+	const text = "a: \"b\"\n\ttab # no comment\n"
+	inPlace, err := json.Marshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := head + "contentFile: conf/motd}\n"
+	files := []map[string]any{{"name": "conf/motd", "text": text}}
+	body := func(document string, more map[string]any) map[string]any {
+		out := map[string]any{"document": document}
+		maps.Copy(out, more)
+		return out
+	}
+
+	want := f.expect(f.do(operator, http.MethodPost, path+"/validate", body(head+"content: "+string(inPlace)+"}\n", nil)), http.StatusOK, "in place").body["sha256"]
+	if got := f.expect(f.do(operator, http.MethodPost, path+"/validate", body(named, map[string]any{"file": "motd.yaml", "files": files})), http.StatusOK, "validate"); got.body["sha256"] != want {
+		t.Fatalf("validate = %s, want %v", got.raw, want)
+	}
+	f.expect(f.do(reader, http.MethodPost, path+"/validate", body(named, map[string]any{"files": files})), http.StatusForbidden, "reader")
+	created := f.expect(f.do(operator, http.MethodPost, path, body(named, map[string]any{"name": "motd", "files": files})), http.StatusCreated, "create")
+	revisions := path + "/" + created.body["id"].(string) + "/revisions"
+	if got := f.expect(f.do(operator, http.MethodPost, revisions, body(named, map[string]any{"expectedRevision": 1, "files": files, "ifChanged": true})), http.StatusOK, "the same again"); got.body["sha256"] != want {
+		t.Fatalf("publish = %s, want %v", got.raw, want)
+	}
+
+	for name, c := range map[string]struct {
+		document string
+		files    []map[string]any
+		want     []string
+	}{
+		"a private key":     {named, []map[string]any{{"name": "conf/motd", "text": "-----BEGIN PRIVATE KEY-----\n"}}, []string{`"line":5`, "private key"}},
+		"outside":           {head + "contentFile: ../motd}\n", files, []string{"motd.yaml", "in the folder of"}},
+		"nothing names it":  {named, append(files[:1:1], map[string]any{"name": "other", "text": "x"}), []string{`"file":"other"`, "nothing in the configuration names it"}},
+		"both texts":        {head + "contentFile: conf/motd, content: x}\n", files, []string{"only one of"}},
+		"two at once":       {named + "  - {id: b, type: file, spec: {path: relative, content: x}}\n", []map[string]any{{"name": "x", "text": "x"}}, []string{"conf/motd", "whole path from the root"}},
+		"a file sent twice": {named, append(files[:1:1], files[0]), []string{"twice"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for route, more := range map[string]map[string]any{path: {"name": "x"}, path + "/validate": {}, revisions: {"expectedRevision": 1}} {
+				more["file"], more["files"] = "motd.yaml", c.files
+				got := f.expect(f.do(operator, http.MethodPost, route, body(c.document, more)), http.StatusBadRequest, route)
+				for _, want := range append(c.want, `"mistakes":[`, `"code":"invalid_request"`) {
+					if !strings.Contains(got.raw, want) {
+						t.Errorf("%s = %s, want %q", route, got.raw, want)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestManagedAPIConfigurations(t *testing.T) {
 	f := newAPI(t)
@@ -38,8 +97,12 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	if got := f.expect(f.do(reader, http.MethodGet, one+"/revisions?cursor=1", nil), http.StatusOK, "revisions"); len(items(got)) != 1 || strings.Contains(got.raw, "/etc/motd") {
 		t.Fatalf("revisions = %s", got.raw)
 	}
-	if got := f.expect(f.do(reader, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision"); got.body["document"] == nil || got.body["sha256"] == "" {
+	if got := f.expect(f.do(operator, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision"); got.body["document"] == nil || got.body["textHidden"] != nil || got.body["sha256"] == "" {
 		t.Fatalf("revision = %s", got.raw)
+	}
+	if got := f.expect(f.do(reader, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision of a reader"); got.body["document"] != nil ||
+		got.body["textHidden"] != true || strings.Contains(got.raw, "hello") || !strings.Contains(got.raw, `"target":"/etc/motd"`) {
+		t.Fatalf("a reader gets %s", got.raw)
 	}
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/3", nil), http.StatusNotFound, "unknown revision")
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/x", nil), http.StatusBadRequest, "bad revision number")

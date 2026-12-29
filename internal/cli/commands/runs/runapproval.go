@@ -16,7 +16,7 @@ import (
 
 // decideRun is `run ID --approve|--reject` (owner). It shows what would run
 // and where, and asks for confirmation as `run` does; the server refuses the
-// person who started the run.
+// person who started the run, unless they are the only owner and give a code.
 func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id string, o shared.RunOptions) error {
 	ctx := command.Context()
 	op, err := client.GetOperation(ctx, id)
@@ -65,6 +65,11 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if !o.Reject {
 		next = "  Watch it:  machinarchy run " + short + " --follow"
 	}
+	if approval := decided.Status.Approval; !o.Reject && approval != nil && approval.Note != "" {
+		shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("Run %s: %s.%s", short, sanitize.Line(approval.Note), next))
+
+		return nil
+	}
 	shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("%s run %s.%s", verb, short, next))
 
 	return nil
@@ -76,7 +81,11 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	short := shared.ShortRunID(op.ID)
 	run, capability := op.Spec.Program(), op.Spec.Capability()
 	writeReason(f, op)
+	preparation, prepares := capability.PrepareInput()
 	switch {
+	case prepares:
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: prepare hosts for tasks that need root, with sudo", short))
+		shared.WritePreparation(out, preparation, shared.PrepareHostNames(op))
 	case run != nil && len(run.Argv) > 0:
 		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
 	case capability != nil:

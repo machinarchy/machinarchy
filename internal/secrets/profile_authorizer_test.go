@@ -187,7 +187,12 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.host.Spec.AccessProfileID = own // the fixture's profile is the sudo one
-	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Allow: []string{}})
+	list, err := resource.NewPrepareList(resource.NewExecutorLook(false, false, ""), nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Hosts, list.Login = []resource.ID{fixture.host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own, Revision: 1}
+	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Look: own, Lists: []resource.PrepareList{list}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +229,12 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 	operation.Status.State = resource.OperationQueued
 	operation.Status.Approval.Decision, operation.Status.Approval.DecidedByUserID = resource.ApprovalApproved, 1
 	denied("approved by the initiator", WorkloadDispatcher, request)
+	// The only owner confirmed it (ADR-123 §6): no second person looked at it.
+	operation.Status.Approval.Decision = resource.ApprovalConfirmed
+	denied("confirmed by the only owner", WorkloadDispatcher, request)
+	operation.Status.Approval.DecidedByUserID = 2
+	denied("confirmed by another account of the only owner", WorkloadDispatcher, request)
+	operation.Status.Approval.Decision = resource.ApprovalApproved
 	operation.Status.Approval.DecidedByUserID = 2
 	if err := authorize(WorkloadDispatcher, request); err != nil {
 		t.Fatalf("approved prepare denied: %v", err)

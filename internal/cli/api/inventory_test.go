@@ -19,7 +19,10 @@ func TestInventoryRequests(t *testing.T) {
 		wantURI    string
 		wantBody   string
 	}{
-		{"create environment", func() error { _, err := client.CreateEnvironment(ctx, "prod", "main", false); return err },
+		{"create environment", func() error {
+			_, err := client.CreateEnvironment(ctx, Environment{Name: "prod", Description: "main"})
+			return err
+		},
 			http.MethodPost, "/api/v1/environments", `{"description":"main","name":"prod"}`},
 		{"delete environment", func() error { return client.DeleteEnvironment(ctx, 7) },
 			http.MethodDelete, "/api/v1/environments/7", ""},
@@ -118,7 +121,8 @@ func TestConfirmedEnvironmentsAreSentOnGuardedCalls(t *testing.T) {
 	if got := string(rec.last(t).Body); strings.Contains(got, "confirmEnvironment") {
 		t.Errorf("run body without confirmation = %s", got)
 	}
-	_, _ = client.CreateEnvironment(ctx, "prod", "", true)
+	yes := true
+	_, _ = client.CreateEnvironment(ctx, Environment{Name: "prod", Protected: &yes})
 	if got := string(rec.last(t).Body); !strings.Contains(got, `"protected":true`) {
 		t.Errorf("create protected body = %s", got)
 	}

@@ -31,6 +31,7 @@ func setCommonEnv(t *testing.T) {
 		"MACHINARCHY_DATABASE_CONNECT_TIMEOUT":       "",
 		"MACHINARCHY_DATABASE_MIGRATION_TIMEOUT":     "",
 		"MACHINARCHY_SESSION_TTL":                    "",
+		"MACHINARCHY_OWNER_SECOND_FACTOR":            "",
 		"MACHINARCHY_SESSION_PREVIOUS_KEYS":          "",
 		"MACHINARCHY_LOGIN_FREE_FAILURES":            "",
 		"MACHINARCHY_LOGIN_MAX_BACKOFF":              "",
@@ -308,6 +309,7 @@ func TestLoadSessionAndLoginSettings(t *testing.T) {
 	}
 	for key, bad := range map[string]string{
 		"MACHINARCHY_SESSION_TTL":           "1m",
+		"MACHINARCHY_OWNER_SECOND_FACTOR":   "yes",
 		"MACHINARCHY_SESSION_PREVIOUS_KEYS": "short",
 		"MACHINARCHY_LOGIN_FREE_FAILURES":   "0",
 		"MACHINARCHY_LOGIN_MAX_BACKOFF":     "48h",

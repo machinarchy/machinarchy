@@ -51,3 +51,13 @@ func queryTime(c echo.Context, name string, target *time.Time) func() error {
 		return err
 	}
 }
+
+// queryFlag reads a parameter that is true or false.
+func queryFlag(c echo.Context, name string, target *bool) func() error {
+	return func() (err error) {
+		if value := c.QueryParam(name); value != "" {
+			*target, err = strconv.ParseBool(value)
+		}
+		return err
+	}
+}

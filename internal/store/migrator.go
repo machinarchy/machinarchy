@@ -34,6 +34,9 @@ type Migrator struct {
 	stopAfter int
 	// lockWait bounds each wait of a PostgreSQL migration for a lock.
 	lockWait time.Duration
+	// steps are what SQL cannot do: each runs after the file with its number, in
+	// the same transaction.
+	steps map[int]func(context.Context, *sql.Tx) error
 }
 
 // migrationLockWait is short because every request for the table queues
@@ -167,6 +170,11 @@ func (m *Migrator) Up(ctx context.Context) error {
 
 		if _, err := tx.ExecContext(ctx, string(content)); err != nil {
 			return m.migrationError(ver, err)
+		}
+		if step := m.steps[ver]; step != nil {
+			if err := step(ctx, tx); err != nil {
+				return m.migrationError(ver, err)
+			}
 		}
 
 		placeholder := "?"

@@ -126,7 +126,7 @@ coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the t
 FUZZTIME ?= 30s
 FUZZ_TARGETS := internal/domain:FuzzParseSelector internal/domain:FuzzGlobMatch \
 	internal/domain:FuzzSanitizeOutput internal/domain:FuzzArgumentTemplates internal/domain/resource:FuzzParseOperationCursor internal/domain/resource:FuzzParseTimetable \
-	internal/domain/resource:FuzzParseResourceID internal/domain/resource:FuzzParseConfigurationDocument pkg/netpolicy:FuzzParsePrefixes pkg/netpolicy:FuzzEmbeddedIPv4 \
+	internal/domain/resource:FuzzParseResourceID internal/domain/resource:FuzzParseConfigurationDocument internal/domain/importfile:FuzzParse pkg/netpolicy:FuzzParsePrefixes pkg/netpolicy:FuzzEmbeddedIPv4 \
 	internal/cli/sanitize:FuzzClean internal/cli/sanitize:FuzzStream internal/cli/target:FuzzParse internal/cli/commands/hosts:FuzzParseHostImport \
 	internal/cli/commands/hosts:FuzzParseSSHConfig internal/cli/commands/hosts:FuzzParseAnsible \
 	internal/cli/group:FuzzNormalise internal/cli/profile:FuzzReadDocument internal/cli/api:FuzzNewError \

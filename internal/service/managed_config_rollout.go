@@ -396,7 +396,7 @@ func (s *ConfigRolloutService) rolloutApprovalReason(ctx context.Context, rollou
 		}
 		return "", nil
 	}
-	if approval == nil || approval.Decision != resource.ApprovalApproved {
+	if !approval.Released() {
 		return "the rollout is not approved", nil
 	}
 	role, err := s.identities.GetWorkspaceRole(ctx, approval.DecidedByUserID, rollout.WorkspaceID)

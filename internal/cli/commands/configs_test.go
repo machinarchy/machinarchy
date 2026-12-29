@@ -20,6 +20,8 @@ var plainDigest = "sha256:" + strings.Repeat("b", 64)
 const (
 	motdID   = "11111111-1111-4111-8111-111111111111"
 	motdJSON = `{"id":"` + motdID + `","workspaceId":1,"name":"motd","latestRevision":2,"createdAt":"2026-12-01T10:00:00Z","createdBy":7}`
+	// hidden is a configuration whose text the caller may not read.
+	hiddenID = "44444444-4444-4444-8444-444444444444"
 	// Revision 1 refers to a secret; revision 2 is plain, with content that
 	// tries to drive the terminal.
 	secretRevisionJSON = `{"configurationId":"` + motdID + `","number":1,"sha256":"aa","createdAt":"2026-12-01T10:00:00Z","createdBy":7,` +
@@ -62,6 +64,9 @@ func configsServer(t *testing.T) *apiServer {
 			if strings.Contains(body, `"include":["web-01"]`) {
 				hosts = web01
 			}
+			if strings.Contains(body, "tier=new") {
+				hosts = ""
+			}
 			write(200, `{"hosts":[`+hosts+`],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`)
 		case "GET " + configs:
 			write(200, `{"items":[`+motdJSON+`]}`)
@@ -82,6 +87,13 @@ func configsServer(t *testing.T) *apiServer {
 			write(200, `{"items":[{"configurationId":"`+motdID+`","number":1,"sha256":"aa","createdAt":"2026-12-01T10:00:00Z","createdBy":7}]}`)
 		case "POST " + configs + "/" + motdID + "/revisions":
 			write(201, plainRevisionJSON)
+		case "GET " + configs + "/" + hiddenID:
+			write(200, strings.ReplaceAll(strings.ReplaceAll(motdJSON, motdID, hiddenID), `"motd"`, `"hidden"`))
+		case "GET " + configs + "/hidden":
+			write(200, strings.ReplaceAll(strings.ReplaceAll(motdJSON, motdID, hiddenID), `"motd"`, `"hidden"`))
+		case "GET " + configs + "/" + hiddenID + "/revisions/1", "GET " + configs + "/" + hiddenID + "/revisions/2":
+			write(200, `{"configurationId":"`+hiddenID+`","number":2,"sha256":"bb","createdAt":"2026-12-02T10:00:00Z","createdBy":7,`+
+				`"textHidden":true,"itemNames":[{"id":"conf","type":"file","target":"/etc/motd\u001b[2J"}]}`)
 		case "GET " + configs + "/" + motdID + "/revisions/1":
 			write(200, secretRevisionJSON)
 		case "GET " + configs + "/" + motdID + "/revisions/2", "GET " + configs + "/" + motdID + "/revisions/" + plainDigest:
@@ -165,6 +177,9 @@ func TestConfigsCommands(t *testing.T) {
 		{name: "list", args: []string{"configs"}, want: "motd"},
 		{name: "revisions", args: []string{"configs", "revisions", "motd"}, want: "aa"},
 		{name: "show", args: []string{"configs", "show", "motd"}, want: "2 of 2"},
+		{name: "show without the text", args: []string{"configs", "show", "hidden"}, want: "conf  file  /etc/motd"},
+		{name: "who reads the text", args: []string{"configs", "show", "hidden"}, want: "owners and operators only"},
+		{name: "diff without the text", args: []string{"configs", "diff", "hidden"}, code: 3, want: "owners and operators only"},
 		{name: "an earlier revision", args: []string{"configs", "show", "motd", "--revision", "1"}, want: "contentFrom"},
 		{name: "a revision by digest", args: []string{"configs", "show", "motd", "--revision", plainDigest}, want: "2 of 2"},
 		{name: "an unknown digest", args: []string{"configs", "show", "motd", "--revision", "sha256:" + strings.Repeat("c", 64)}, code: 6, want: "no revision of this configuration has that digest"},
@@ -253,6 +268,9 @@ func TestAssignmentsCommands(t *testing.T) {
 		`","revision":2,"mode":"detect","targets":{"selector":"tier=web"},"maxTargets":5,`
 	create := []string{"assignments", "create", "web-motd", "--configuration", "motd", "--on", "tier=web", "--env", "any"}
 	with := func(extra ...string) []string { return append(append([]string(nil), create...), extra...) }
+	fresh := func(extra ...string) []string {
+		return append([]string{"assignments", "create", "new", "--configuration", "motd", "--on", "tier=new", "--max-targets", "5", "--yes"}, extra...)
+	}
 
 	cases := []struct {
 		name   string
@@ -271,6 +289,12 @@ func TestAssignmentsCommands(t *testing.T) {
 		{name: "batch limit out of range", args: with("--max-targets", "5", "--max-batch-size", "-1"), code: 2, want: "--max-batch-size must be"},
 		{name: "yes does not confirm a protected env", args: with("--max-targets", "5", "--yes"), code: 2, want: "production"},
 		{name: "dry run", args: with("--max-targets", "5", "--dry-run"), want: "nothing was saved"},
+		{name: "no host yet", args: fresh("--env", "staging"), code: 6, want: "no hosts match"},
+		{name: "waiting for the first host", args: fresh("--env", "staging", "--wait-for-hosts"), want: `waits for the first one in env "staging"`,
+			writes: []string{`Bearer pat POST config-assignments {"name":"new","configurationId":"` + motdID +
+				`","revision":2,"mode":"detect","targets":{"selector":"environment=staging,tier=new"},"maxTargets":5,"waitForHosts":true,"expectTargetsHash":"abc"}`}},
+		{name: "waiting in a protected env", args: fresh("--env", "production", "--wait-for-hosts"), code: 2, want: "production"},
+		{name: "waiting needs an env", args: fresh("--env", "any", "--wait-for-hosts"), code: 2, want: "say in which env"},
 		{name: "max-targets is required", args: with(), code: 2, want: "--max-targets is required"},
 		{name: "more hosts than max-targets", args: with("--max-targets", "1", "--yes"), code: 2, want: "more than --max-targets 1"},
 		{name: "empty on", args: []string{"assignments", "create", "x", "--configuration", "motd", "--on", "", "--max-targets", "1"},

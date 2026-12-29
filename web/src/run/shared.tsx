@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ApiError, api, type Environment, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
-import { Where } from "../components/Where";
+import { environmentsOf, Where } from "../components/Where";
 import { compareHosts, hostState, via } from "../status";
 import { Careful } from "./Careful";
 import { caution } from "./caution";
@@ -225,8 +225,7 @@ export function SubmitBar({
   const canRun = useCanRun();
   const { environments } = useShell();
   const guarded = protectedNames(hosts, environments);
-  // With one environment only, its name says nothing.
-  const where = environments.length < 2 ? [] : environments.filter((e) => hosts.some((h) => h.metadata.environmentId === e.id));
+  const where = environmentsOf(hosts, environments);
   const about = argv && caution(argv);
   const needsConfirmation = guarded.length > 0 || (submit.error instanceof ApiError && submit.error.code === PROTECTED);
   return (

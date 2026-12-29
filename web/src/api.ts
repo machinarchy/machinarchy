@@ -85,6 +85,23 @@ export interface Me {
   username: string;
   email?: string;
   role?: string;
+  /** The server requires a second factor of its owners, and this one has none: the session can only set it up. */
+  secondFactorSetupRequired?: boolean;
+}
+
+/** Whether the caller has a second factor. Never the key or a code. */
+export interface FactorState {
+  enabled: boolean;
+  since?: string;
+  recoveryCodesLeft: number;
+  codesStoppedUntil?: string;
+}
+
+/** A new key, which waits for its first code. The server shows it once. */
+export interface FactorSetup {
+  key: string;
+  uri: string;
+  expiresAt: string;
 }
 
 /** What a password change left of the caller's API tokens. */
@@ -102,6 +119,8 @@ export interface Member {
   createdAt?: string;
   /** The person has not used the link yet, so there is no password. */
   pending?: boolean;
+  /** Missing from an older server. */
+  secondFactor?: boolean;
   environmentRoles?: { environmentId: number; environment: string; role: string }[] | null;
 }
 
@@ -252,6 +271,37 @@ export interface OperationSummary {
 }
 
 /** One item a config.apply sends; spec is what the Host should have. */
+/** One line of a host's allow list, as hosts prepare shows it. */
+export interface AllowLine {
+  line: string;
+  /** Why it is added (assignment, allow) or who wrote it (hand, machinarchy). */
+  from: string;
+  /** A known way to all of root. */
+  root?: boolean;
+}
+
+/** What hosts prepare changes on every host that has the same list. */
+export interface PrepareList {
+  hosts: string[];
+  /** The hosts' own login: it joins or leaves the group of the root service. */
+  login: { user: string; revision: number };
+  service: boolean;
+  keep: AllowLine[];
+  add: AllowLine[];
+  drop: string[];
+  afterSha256: string;
+}
+
+export interface TaskInput {
+  argv?: string[];
+  detach?: boolean;
+  items?: ConfigTaskItem[];
+  /** Of executor.prepare. */
+  lists?: PrepareList[];
+  assignments?: { id: string; name: string; revision: number }[];
+  remove?: boolean;
+}
+
 export interface ConfigTaskItem {
   id: string;
   type: string;
@@ -339,7 +389,7 @@ export interface Operation {
   spec?: {
     template?: { id: string; name: string; revision: number };
     /** The input is left out for a reader. */
-    task?: { name: string; input?: { argv?: string[]; detach?: boolean; items?: ConfigTaskItem[] }; timeoutSeconds: number };
+    task?: { name: string; input?: TaskInput; timeoutSeconds: number };
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
@@ -348,7 +398,7 @@ export interface Operation {
   };
   status: {
     state: string;
-    approval?: { expiresAt: string; decision?: string; decidedByUserId?: number; decidedAt?: string };
+    approval?: { expiresAt: string; decision?: string; decidedByUserId?: number; decidedAt?: string; note?: string };
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
@@ -559,6 +609,16 @@ export interface ConfigurationRevision {
   review?: { url: string; approvers: string[] };
   /** The canonical document; the revisions list leaves it out. */
   document?: { items: ConfigTaskItem[] };
+  /** There is a text that this person may not read; items says what it is about. */
+  textHidden?: boolean;
+  itemNames?: ConfigItemName[];
+}
+
+/** What an item is about, without its text. */
+export interface ConfigItemName {
+  id: string;
+  type: string;
+  target?: string;
 }
 
 export interface Configuration {
@@ -590,6 +650,8 @@ export interface ConfigExplanation {
     revision: { number: number };
     matched: boolean;
     desired: ConfigTaskItem[] | null;
+    textHidden?: boolean;
+    itemNames?: ConfigItemName[];
     lastPlan?: { host: { items?: { id: string; status: string; changes?: { property: string; from?: unknown; to?: unknown }[] }[] } };
     reasons: { source: string; itemId?: string; class: string; message?: string; blockedBy?: string[] }[] | null;
   }[];
@@ -712,6 +774,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return body as T;
 }
 
+// A code of the authenticator app for this one request (ADR-123).
+const fresh = (code?: string): HeadersInit => (code ? { "Machinarchy-Code": code } : {});
+
 // PAGE_LIMIT bounds how many pages a list reads (100 items each).
 const PAGE_LIMIT = 20;
 
@@ -795,10 +860,11 @@ export const api = {
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
   ready: () => fetch("/healthz/ready").then((response) => response.ok),
-  login: (login: string, password: string) =>
+  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. */
+  login: (login: string, password: string, code?: string) =>
     request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify(login.includes("@") ? { email: login, password } : { username: login, password }),
+      body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
   /** Ends every login session of the caller, this one included. */
@@ -847,20 +913,30 @@ export const api = {
   runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
+  secondFactor: () => request<FactorState>("/api/v1/me/second-factor"),
+  /** The code is for an account that has a second factor already. */
+  startSecondFactor: (password: string, code: string) =>
+    request<FactorSetup>("/api/v1/me/second-factor", { method: "POST", body: JSON.stringify({ password, code: code || undefined }) }),
+  confirmSecondFactor: (code: string) => request<{ recoveryCodes: string[] }>("/api/v1/me/second-factor/confirm", { method: "POST", body: JSON.stringify({ code }) }),
+  removeSecondFactor: (password: string, code: string) => request("/api/v1/me/second-factor/remove", { method: "POST", body: JSON.stringify({ password, code }) }),
+  removeMemberSecondFactor: (id: number, code?: string) => request(`/api/v1/members/${id}/second-factor`, { method: "DELETE", headers: fresh(code) }),
   members: () => request<Member[]>("/api/v1/members"),
   /** Creates an account without a password; the link lets the person choose one. */
   addMember: (username: string, role: string) => request<MemberLink>("/api/v1/members", { method: "POST", body: JSON.stringify({ username, role }) }),
   /** A new link for an account that has no password yet. The old one stops working. */
   newMemberLink: (id: number) => request<MemberLink>(`/api/v1/members/${id}/link`, { method: "POST" }),
-  setMemberRole: (id: number, role: string) => request<Member>(`/api/v1/members/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
+  /** The owner role needs a fresh code. */
+  setMemberRole: (id: number, role: string, code?: string) =>
+    request<Member>(`/api/v1/members/${id}/role`, { method: "PUT", headers: fresh(code), body: JSON.stringify({ role }) }),
   removeMember: (id: number) => request(`/api/v1/members/${id}`, { method: "DELETE" }),
   invitations: () => request<Invitation[]>("/api/v1/members/invitations"),
   revokeInvitation: (id: number) => request(`/api/v1/members/invitations/${id}`, { method: "DELETE" }),
   /** Public: the token is what lets a person in, once. */
   join: (token: string, username: string, password: string) =>
     request<{ username: string }>("/api/auth/invitations/accept", { method: "POST", body: JSON.stringify({ token, username, password }) }),
-  decideRun: (id: string, decision: "approve" | "reject") =>
-    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  // Here and in the three others like it, a code confirms the change as the only owner.
+  decideRun: (id: string, decision: "approve" | "reject", code?: string) =>
+    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST", headers: fresh(code) }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
   provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
   // One page at a time, newest first: a workspace keeps many plans and rollouts.
@@ -881,18 +957,20 @@ export const api = {
   workflowVersion: (id: string, number: number) =>
     request<WorkflowVersion>(`/api/v1/managed/workflows/${encodeURIComponent(id)}/versions/${number}`),
   // An empty step is the approval before the first one.
-  decideWorkflowRun: (id: string, decision: "approve" | "reject", stepId: string) =>
+  decideWorkflowRun: (id: string, decision: "approve" | "reject", stepId: string, code?: string) =>
     request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}/${decision}`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify(stepId ? { stepId } : {}),
     }),
   waitingEnforcement,
   pendingRollouts: () => list<RolloutSummary>("/api/v1/managed/config-rollouts", { state: "pending_approval" }),
   rollout: (id: string) => request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}`),
   // Refused when the rollout no longer waits for that stage.
-  decideRollout: (id: string, decision: "approve" | "reject", stage: number) =>
+  decideRollout: (id: string, decision: "approve" | "reject", stage: number, code?: string) =>
     request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}/${decision}`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify({ stage }),
     }),
   workflows: () => list<Workflow>("/api/v1/managed/workflows"),
@@ -935,9 +1013,10 @@ export const api = {
   configurationRevision: (id: string, number: number) =>
     request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
   // Refused when the assignment changed since it was read.
-  approveEnforcement: (id: string, expectedResourceVersion: number) =>
+  approveEnforcement: (id: string, expectedResourceVersion: number, code?: string) =>
     request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/approval`, {
       method: "POST",
+      headers: fresh(code),
       body: JSON.stringify({ expectedResourceVersion }),
     }),
   configPolicies: () => list<ConfigPolicy>("/api/v1/managed/config-policies"),

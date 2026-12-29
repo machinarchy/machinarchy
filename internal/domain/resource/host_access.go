@@ -39,6 +39,15 @@ var (
 	ErrLoginUnknown = errors.New("login user does not exist on the host")
 	// ErrAgentInstalled: the agent manages the root executor on this host.
 	ErrAgentInstalled = errors.New("the agent is installed on this host")
+	// ErrAllowListChanged: the host's list is not the one that was looked at.
+	// Nothing was changed.
+	ErrAllowListChanged = errors.New("the allow list of the host changed since it was read")
+	// ErrAllowListChangedLate: the host's list changed after other parts of the
+	// root executor were written or removed. The list itself was left alone.
+	ErrAllowListChangedLate = errors.New("the allow list of the host changed while the host was being prepared")
+	// ErrAllowListUnreadable: the login cannot read the list, or it is not a
+	// plain text file that belongs to root.
+	ErrAllowListUnreadable = errors.New("the allow list of the host cannot be read")
 	// ErrPrepareFailed: the host refused or failed a step. Running again
 	// completes the change.
 	ErrPrepareFailed = errors.New("preparing the root executor failed")
@@ -51,9 +60,13 @@ type PrepareRequest struct {
 	// LoginUser is the Host's own login, which joins or leaves the group that
 	// may use the service.
 	LoginUser string
-	// Allow is the new allow list, validated task names.
-	Allow  []string
-	Remove bool
+	// BeforeSum names the list the Host must still have, NoAllowFile for none.
+	BeforeSum string
+	// List is the whole new allow list and AfterSum its name. With Remove and
+	// AfterSum NoAllowFile no list stays.
+	List     string
+	AfterSum string
+	Remove   bool
 	// Before is called with what is about to be written, after the host was
 	// checked and before anything changes. An error stops the change.
 	Before func(PrepareResult) error

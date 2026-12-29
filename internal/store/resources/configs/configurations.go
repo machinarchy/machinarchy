@@ -15,7 +15,8 @@ import (
 
 const (
 	configurationColumns    = `id,workspace_id,name,latest_revision,created_at,created_by`
-	revisionColumns         = `workspace_id,configuration_id,number,document,sha256,created_at,created_by,source,review`
+	revisionColumns         = `workspace_id,configuration_id,number,document_sealed,sha256,created_at,created_by,source,review`
+	revisionListColumns     = `workspace_id,configuration_id,number,'',sha256,created_at,created_by,source,review`
 	configAssignmentColumns = `id,workspace_id,name,configuration_id,revision,mode,targets,max_targets,confirm_environment,accepted_hosts,resource_version,created_at,updated_at,created_by,updated_by,updated_by_token,local_convergence,local_interval_seconds,local_window_seconds,max_batch_size`
 )
 
@@ -34,6 +35,11 @@ func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource
 		first.ConfigurationID != configuration.ID || first.WorkspaceID != configuration.WorkspaceID || first.Number != 1 || configuration.LatestRevision != 1 {
 		return fmt.Errorf("%w: invalid configuration", resource.ErrInvalidResource)
 	}
+	// Sealed before the transaction: SQLite has one writer.
+	sealed, err := s.sealConfigurationRevision(ctx, first)
+	if err != nil {
+		return err
+	}
 	return s.inTx(ctx, "configuration creation", func(ctx context.Context, tx *sql.Tx) error {
 		// #nosec G202 -- configurationColumns is a constant.
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configurations(`+configurationColumns+`) VALUES(?,?,?,?,?,?)`),
@@ -44,7 +50,7 @@ func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource
 			}
 			return fmt.Errorf("insert configuration: %w", err)
 		}
-		if err := s.insertRevision(ctx, tx, first); err != nil {
+		if err := s.insertRevision(ctx, tx, first, sealed); err != nil {
 			return err
 		}
 		return s.auditConfiguration(ctx, tx, domain.AuditConfigurationCreated, configuration.Name, first)
@@ -54,6 +60,10 @@ func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource
 func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *resource.ConfigurationRevision) error {
 	if revision == nil || revision.ConfigurationID.Validate() != nil || revision.Number < 2 {
 		return fmt.Errorf("%w: invalid configuration revision", resource.ErrInvalidResource)
+	}
+	sealed, err := s.sealConfigurationRevision(ctx, revision)
+	if err != nil {
+		return err
 	}
 	return s.inTx(ctx, "configuration publish", func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.lockConfiguration(ctx, tx, revision.WorkspaceID, revision.ConfigurationID); err != nil {
@@ -67,7 +77,7 @@ func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *reso
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-		if err := s.insertRevision(ctx, tx, revision); err != nil {
+		if err := s.insertRevision(ctx, tx, revision, sealed); err != nil {
 			return err
 		}
 		var name string
@@ -79,7 +89,19 @@ func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *reso
 	})
 }
 
-func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resource.ConfigurationRevision) error {
+func configurationRevisionAAD(workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) string {
+	return dataAAD(columnConfiguration, workspaceID, string(configurationID), strconv.FormatUint(number, 10))
+}
+
+func (s *Store) sealConfigurationRevision(ctx context.Context, revision *resource.ConfigurationRevision) (string, error) {
+	sealed, err := s.cipher.Seal(ctx, revision.Document, configurationRevisionAAD(revision.WorkspaceID, revision.ConfigurationID, revision.Number))
+	if err != nil {
+		return "", fmt.Errorf("encrypt configuration revision: %w", err)
+	}
+	return sealed, nil
+}
+
+func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resource.ConfigurationRevision, sealed string) error {
 	source, err := encodeSource(revision.Source)
 	if err != nil {
 		return err
@@ -90,7 +112,7 @@ func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resour
 	}
 	// #nosec G202 -- revisionColumns is a constant.
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revisions(`+revisionColumns+`) VALUES(?,?,?,?,?,?,?,?,?)`),
-		revision.WorkspaceID, string(revision.ConfigurationID), revision.Number, string(revision.Document), revision.SHA256,
+		revision.WorkspaceID, string(revision.ConfigurationID), revision.Number, sealed, revision.SHA256,
 		sqldialect.Time(revision.CreatedAt), revision.CreatedBy, source, review); err != nil {
 		return fmt.Errorf("insert configuration revision: %w", err)
 	}
@@ -176,7 +198,7 @@ func (s *Store) ListConfigurations(ctx context.Context, workspaceID domain.Works
 
 func (s *Store) queryConfigurations(ctx context.Context, where string, args ...any) ([]resource.Configuration, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+configurationColumns+` FROM configurations WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+configurationColumns+` FROM configurations WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query configurations: %w", err)
 	}
@@ -200,7 +222,7 @@ func (s *Store) queryConfigurations(ctx context.Context, where string, args ...a
 }
 
 func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
-	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number=?`, workspaceID, string(configurationID), number)
+	found, err := s.queryRevisions(ctx, revisionColumns, `workspace_id=? AND configuration_id=? AND number=?`, workspaceID, string(configurationID), number)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +233,7 @@ func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID domain
 }
 
 func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, digest string) (*resource.ConfigurationRevision, error) {
-	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND sha256=? ORDER BY number DESC LIMIT 1`,
+	found, err := s.queryRevisions(ctx, revisionColumns, `workspace_id=? AND configuration_id=? AND sha256=? ORDER BY number DESC LIMIT 1`,
 		workspaceID, string(configurationID), digest)
 	if err != nil {
 		return nil, err
@@ -223,13 +245,15 @@ func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID domai
 }
 
 func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, after uint64, limit int) ([]resource.ConfigurationRevision, error) {
-	return s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number>? ORDER BY number LIMIT ?`,
+	return s.queryRevisions(ctx, revisionListColumns, `workspace_id=? AND configuration_id=? AND number>? ORDER BY number LIMIT ?`,
 		workspaceID, string(configurationID), after, resource.PageLimit(limit))
 }
 
-func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) ([]resource.ConfigurationRevision, error) {
+// queryRevisions reads revisions. With revisionListColumns they have no
+// document, so a list opens nothing.
+func (s *Store) queryRevisions(ctx context.Context, columns, where string, args ...any) ([]resource.ConfigurationRevision, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+revisionColumns+` FROM configuration_revisions WHERE `+where), args...)
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT `+columns+` FROM configuration_revisions WHERE `+where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query configuration revisions: %w", err)
 	}
@@ -241,7 +265,11 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 		if err := rows.Scan(&item.WorkspaceID, &item.ConfigurationID, &item.Number, &document, &item.SHA256, &created, &item.CreatedBy, &source, &review); err != nil {
 			return nil, fmt.Errorf("read configuration revision: %w", err)
 		}
-		item.Document = []byte(document)
+		if document != "" {
+			if item.Document, err = s.cipher.Open(ctx, document, configurationRevisionAAD(item.WorkspaceID, item.ConfigurationID, item.Number)); err != nil {
+				return nil, fmt.Errorf("open configuration revision: %w", err)
+			}
+		}
 		if item.Source, err = decodeSource(source); err != nil {
 			return nil, err
 		}
@@ -470,7 +498,7 @@ func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID domain.Work
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
 	}
-	found, err := s.queryAssignments(ctx, s.db, where, workspaceID, value)
+	found, err := s.queryAssignments(ctx, s.core.Reader(ctx), where, workspaceID, value)
 	if err != nil {
 		return nil, err
 	}
@@ -481,7 +509,7 @@ func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID domain.Work
 }
 
 func (s *Store) ListConfigAssignments(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
-	return s.queryAssignments(ctx, s.db, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
+	return s.queryAssignments(ctx, s.core.Reader(ctx), `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
 func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where string, args ...any) ([]resource.ConfigAssignment, error) {

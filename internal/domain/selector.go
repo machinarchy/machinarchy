@@ -123,6 +123,34 @@ func (s *Selector) Keys() []string {
 	return keys
 }
 
+// Only returns the one value that key must have for the selector to match: that
+// of key=value or key in (value), without wildcards. It is "" when there is no
+// such requirement.
+func (s *Selector) Only(key string) string {
+	if s == nil {
+		return ""
+	}
+	for _, req := range s.reqs {
+		if req.key == key && (req.op == opEquals || req.op == opIn) && len(req.values) == 1 && !strings.ContainsAny(req.values[0], "*?") {
+			return req.values[0]
+		}
+	}
+	return ""
+}
+
+// Names reports whether a requirement compares key with value, whichever way.
+func (s *Selector) Names(key, value string) bool {
+	if s == nil {
+		return false
+	}
+	for _, req := range s.reqs {
+		if req.key == key && slices.ContainsFunc(req.values, func(known string) bool { return strings.EqualFold(known, value) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // SelectorField returns a field's value, whether it is present, and whether
 // comparisons on it ignore case.
 type SelectorField func(key string) (value string, present, fold bool)

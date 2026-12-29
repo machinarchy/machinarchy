@@ -66,7 +66,7 @@ Decisions D1-D5 were fixed by the product owner; D6-D17 are made in this spec. "
 | Completion for PowerShell and for aliases of deprecated commands | bash, zsh and fish are specified and tested; PowerShell works through Cobra's generator; since step 130.3 a test for the Windows job of CI checks that it offers host names. Deprecated aliases are hidden from completion. |
 | Client-side batching above 200 hosts | D15. |
 | Plugins, custom output templates (`jsonpath`, `go-template`) | Not needed for the five-minute goal. kubectl wins here (`07-brand.md`). |
-| Declarative `apply`/YAML authoring | The beginner path must not need YAML or JSON. |
+| Declarative `apply` | The beginner path must not need YAML or JSON, and still does not. Since roadmap 157, `machinarchy import FILE` brings hosts, templates, configurations and assignments in from one file ([ADR-128](../../adr/ADR-128-one-file-brings-everything-in.md)). It changes no host, so it is not called `apply`. |
 | Signup | `POST /api/auth/signup` exists but is disabled by default (`MACHINARCHY_SIGNUP_ENABLED`, README). The first owner comes from the server's bootstrap setting. |
 | Member management, audit, signing-key rotation | Reachable through `admin` later; not on the path to a first managed machine. |
 | Windows, except the CLI | Decided on 2026-12-23 (Q6): releases carry the CLI for Windows, `amd64` and `arm64`, not signed. The server and managed hosts stay on Linux. |

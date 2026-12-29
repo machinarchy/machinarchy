@@ -162,9 +162,20 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	storedTemplate := func() []string {
 		return column(`SELECT definition_sealed FROM run_template_revisions WHERE workspace_id = ?`, workspaceID)
 	}
-	all := append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...)
-	if len(all) != 7 {
-		t.Fatalf("expected spec, request, output, progress, schedule, workflow and template, got %d values", len(all))
+	imports := f.stores.Operations.(resource.ImportRepository)
+	imported, err := imports.LockImport(ctx, workspaceID, "sealed-import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := imports.SaveImport(ctx, imported, resource.ImportSave{Number: resource.ImportNumber{Number: 1, CreatedAt: now}, Content: resource.ImportContent(`"secret-file"`)}); err != nil {
+		t.Fatal(err)
+	}
+	storedImport := func() []string {
+		return column(`SELECT content_sealed FROM import_numbers WHERE workspace_id = ?`, workspaceID)
+	}
+	all := append(append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...), storedImport()...)
+	if len(all) != 8 {
+		t.Fatalf("expected spec, request, output, progress, schedule, workflow, template and import, got %d values", len(all))
 	}
 	for _, value := range all {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:bootstrap-v1",`) || strings.Contains(value, "secret-") {
@@ -279,11 +290,12 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		}
 	}
 	// 3 Operations' specs, one request, one output, one progress
-	// value, one schedule, one workflow version and one run template revision.
-	if total != 9 {
-		t.Fatalf("rewrapped %d values, want 9", total)
+	// value, one schedule, one workflow version, one run template revision
+	// and one import.
+	if total != 10 {
+		t.Fatalf("rewrapped %d values, want 10", total)
 	}
-	for _, value := range append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...) {
+	for _, value := range append(append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...), storedImport()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
 			t.Fatalf("value not on the new key after rewrap: %.60s", value)
 		}
@@ -303,6 +315,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	}
 	if got, err := final.Operations.(resource.RunTemplateRepository).GetRunTemplateRevision(ctx, workspaceID, template.ID, 1); err != nil || *got.Spec.Args[0].Value != secretArgument {
 		t.Fatalf("template after rewrap = %v", err)
+	}
+	if _, content, err := final.Operations.(resource.ImportRepository).GetImportNumber(ctx, workspaceID, imported.ID, 1); err != nil || string(content) != `"secret-file"` {
+		t.Fatalf("import after rewrap = %q, %v", content, err)
 	}
 	if got, err := final.Operations.(resource.WorkflowRepository).GetWorkflowVersion(ctx, workspaceID, workflow.ID, 1); err != nil || got.SHA256 != parsed.SHA256 {
 		t.Fatalf("workflow unreadable after the old key was removed: %v", err)

@@ -40,6 +40,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst on `/api`, per signed-in user or API token and otherwise per client network, defaults `20` and `30`. See [rate limits](#rate-limits). |
 | `MACHINARCHY_HTTP_MAX_BODY_BYTES` | Largest request body, default `1048576` (1 MiB). |
 | `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
+| `MACHINARCHY_OWNER_SECOND_FACTOR` | `optional` (default) or `required`: an owner without a second factor can then only set one up. See [login sessions](#login-sessions). |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_ACCOUNT_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `100`, `15m`. See [sessions](#login-sessions). |
 | `MACHINARCHY_SESSION_SIGNING_KEY` / `_FILE` | Secret, required: the key that signs login sessions, 32 characters or more. Its old name `MACHINARCHY_OPERATOR_TOKEN` still works; both names together must have the same value. |
@@ -85,7 +86,7 @@ To allow one more entry on a running deployment, an owner signs in and runs:
 machinarchy runtime-config allow "systemctl is-active {unit}"
 ```
 
-It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
+It shows the list before and after, asks, and publishes a new runtime configuration revision. An entry ending in `*` has to be typed again (`--confirm` in a script; `--yes` is not enough). It asks for a [fresh code](#a-fresh-code-for-dangerous-changes) too. It never turns execution on, and it refuses to overwrite a revision published in the meantime. To remove entries, or turn execution on, edit the document from `machinarchy runtime-config get` and use `runtime-config publish`. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration.
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
@@ -105,7 +106,7 @@ Cloud metadata, multicast, broadcast and unspecified addresses are never allowed
 
 `ssh.allowedCIDRs`, when it is not empty, lists the only public networks Hosts may be reached on; `0.0.0.0/0` and `::/0` together mean every public address. An entry also opens private, loopback or link-local addresses when it lies wholly inside such a range (`10.0.0.0/8` does, `0.0.0.0/0` does not). In production the list cannot be published empty.
 
-The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
+The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once. Wider rules need a [fresh code](#a-fresh-code-for-dangerous-changes).
 
 ### Behind a reverse proxy
 
@@ -185,6 +186,54 @@ as `api_token.revoked`. A user keeps at most 50 active sessions; a new
 login past that ends the oldest. Logout, session ends and password changes
 are audited (`auth.session_revoked`, `auth.sessions_revoked`,
 `user.password_changed`).
+
+**A second factor** (ADR-123) is a code from an authenticator app. Any person
+can set one up through `/api/v1/me/second-factor`, with their password and the
+first code; that ends their other sessions and shows 10 recovery codes once.
+Replacing or removing it needs the password and a code or a recovery code.
+An **owner** who has one is asked for a code at sign-in; everybody else is
+not, and API tokens never are. A right password without a code answers 401
+with the code `second_factor_required`, and the web UI and the CLI then ask.
+A wrong code counts as a failed sign-in (`auth.login_failed` with `reason`
+`wrong_code`). With `MACHINARCHY_OWNER_SECOND_FACTOR=required` the session of
+an owner without one answers 403 `second_factor_setup_required` to everything
+but the setup, also a session from before the setting.
+After 10 wrong codes on one account within 24 hours only a recovery code works
+there until the 24 hours are over. The keys are sealed with
+`MACHINARCHY_ENCRYPTION_SECRET` and move with a key rotation. Audited as
+`user.second_factor_set`, `user.second_factor_removed`,
+`user.recovery_code_used` and `auth.second_factor_stopped`; with mail set up
+(`MACHINARCHY_SMTP_HOST`) the person is mailed too. For a lost device see the
+[runbook](runbook.md#an-owner-lost-their-second-factor).
+
+#### A fresh code for dangerous changes
+
+Some changes need a code from the authenticator app even from an owner who is
+signed in, so that a stolen session cannot make them:
+
+- turning execution on, or allowing a program or an argument template that was
+  not allowed before;
+- wider SSH network rules: a new entry in `ssh.allowedCIDRs` or
+  `ssh.allowedPorts`, one of these lists becoming empty, an entry less in
+  `ssh.deniedCIDRs`, `ssh.allowPrivate` or `ssh.allowLoopback` turned on;
+- going back to a revision that allows more than the active one;
+- giving somebody the owner role;
+- removing another owner's or member's second factor;
+- confirming a held change as the [only owner](execution.md#a-workspace-with-one-owner).
+
+A change that only takes something away needs none. The server compares the
+lists as they are written: a smaller network in place of a larger one is a new
+entry and needs a code. The settings of a server's first start need none.
+
+The CLI and the web UI ask for the code and send the request again. Over the
+API it is the header `Machinarchy-Code`; without it the answer is 403
+`fresh_code_required` and nothing has changed. A code covers one request and a
+recovery code is refused. Wrong codes count as at sign-in. **An owner without a
+second factor cannot make these changes** (403
+`fresh_code_needs_second_factor`) until they set one up in the web UI. API
+tokens never could.
+
+#### Limits for failed sign-ins
 
 **Failed logins are throttled**, so that someone who guesses waits and the
 account's owner does not:

@@ -2,9 +2,14 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // RunTemplateClient is the run template surface of the managed API (ADR-106).
@@ -59,6 +64,37 @@ type RunTemplateSpec struct {
 type RunTemplateArg struct {
 	Value *string           `json:"value,omitempty" yaml:"value,omitempty"`
 	Param *RunTemplateParam `json:"param,omitempty" yaml:"param,omitempty"`
+}
+
+// UnmarshalYAML takes a plain text for a fixed argument, as in  args: [-h].
+func (a *RunTemplateArg) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode && node.Tag != "!!null" {
+		value := node.Value
+		*a = RunTemplateArg{Value: &value}
+		return nil
+	}
+	// The decoder's KnownFields does not reach into a node.
+	if err := knownFields(node, "value", "param"); err != nil {
+		return err
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == "param" {
+			if err := knownFields(node.Content[i+1], "name", "label", "type", "default", "allowed"); err != nil {
+				return err
+			}
+		}
+	}
+	type plain RunTemplateArg
+	return node.Decode((*plain)(a))
+}
+
+func knownFields(node *yaml.Node, known ...string) error {
+	for i := 0; node.Kind == yaml.MappingNode && i < len(node.Content); i += 2 {
+		if key := node.Content[i]; !slices.Contains(known, key.Value) {
+			return fmt.Errorf("line %d: unknown field %q in an argument; the fields are %s", key.Line, key.Value, strings.Join(known, ", "))
+		}
+	}
+	return nil
 }
 
 type RunTemplateParam struct {

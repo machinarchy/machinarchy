@@ -86,7 +86,7 @@ func (s *ConfigEnforcementService) standingApproval(ctx context.Context, assignm
 // ApproveConfigEnforcement accepts an enforce assignment as it is now, so that
 // the Control Manager applies drift without holding each apply. It needs
 // runs:approve (owners only) and refuses the person who last changed the
-// assignment. expected is the assignment's resourceVersion the owner reviewed.
+// assignment, except the only owner with a fresh code. expected is the assignment's resourceVersion the owner reviewed.
 func (s *ConfigEnforcementService) ApproveConfigEnforcement(ctx context.Context, principal domain.Principal, ref string, expected uint64) (*resource.ConfigAssignment, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || principal.APITokenID != 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
 		return nil, domain.ErrPermissionDenied
@@ -104,10 +104,8 @@ func (s *ConfigEnforcementService) ApproveConfigEnforcement(ctx context.Context,
 	if assignment.Mode != resource.ModeEnforce {
 		return nil, fmt.Errorf("%w: only an assignment in enforce mode has enforcement to approve", domain.ErrInvalidInput)
 	}
-	if assignment.UpdatedBy == principal.UserID {
-		return nil, resource.ErrEnforceSelfApproval
-	}
-	if err := s.approvers.checkApprover(ctx, principal.WorkspaceID, principal.UserID, time.Now(), assignment.UpdatedBy); err != nil {
+	note, err := s.approvers.mayRelease(ctx, principal, time.Now(), resource.ErrEnforceSelfApproval, assignment.UpdatedBy)
+	if err != nil {
 		return nil, err
 	}
 	parsed, err := s.reader.parsedRevision(ctx, principal.WorkspaceID, assignment)
@@ -125,7 +123,10 @@ func (s *ConfigEnforcementService) ApproveConfigEnforcement(ctx context.Context,
 		return nil, fmt.Errorf("%w: under the current policy enforcement needs no approval here", domain.ErrInvalidInput)
 	}
 	approval := &resource.ConfigStandingApproval{AssignmentID: assignment.ID, WorkspaceID: assignment.WorkspaceID, AssignmentVersion: assignment.ResourceVersion,
-		DocumentSHA256: parsed.SHA256, MaxTargets: assignment.MaxTargets, ProtectedHosts: need.protected, ApprovedBy: principal.UserID, ApprovedAt: time.Now().UTC()}
+		DocumentSHA256: parsed.SHA256, MaxTargets: assignment.MaxTargets, ProtectedHosts: need.protected, ApprovedBy: principal.UserID, ApprovedAt: time.Now().UTC(), ConfirmedNote: note}
+	if err := s.approvers.spendConfirmation(ctx, principal, note, new(bool)); err != nil {
+		return nil, err
+	}
 	if err := s.standing.SaveConfigStandingApproval(ctx, approval); err != nil {
 		return nil, err
 	}
@@ -162,7 +163,11 @@ func (s *ConfigEnforcementService) enforcementStatus(ctx context.Context, assign
 	}
 	status := &resource.EnforcementStatus{State: resource.EnforcementActive}
 	if approval != nil {
-		status.ApprovedBy, status.ApprovedAt = approval.ApprovedBy, &approval.ApprovedAt
+		if approval.ConfirmedNote != "" {
+			status.ConfirmedBy, status.ConfirmedAt, status.ConfirmedNote = approval.ApprovedBy, &approval.ApprovedAt, approval.ConfirmedNote
+		} else {
+			status.ApprovedBy, status.ApprovedAt = approval.ApprovedBy, &approval.ApprovedAt
+		}
 	}
 	return status, nil
 }

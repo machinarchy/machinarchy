@@ -12,7 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
-const catalogColumns = `workspace_id,assignment_id,host_id,catalog_id,agent_id,assignment_version,revision,issued_at,expires_at,interval_seconds,excluded_items,envelope,delivery,operation_id,command_expires_at,command_delivered,result_code`
+const catalogColumns = `workspace_id,assignment_id,host_id,catalog_id,agent_id,assignment_version,revision,issued_at,expires_at,interval_seconds,excluded_items,envelope_sealed,delivery,operation_id,command_expires_at,command_delivered,result_code`
 
 func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 	var c resource.ConfigCatalog
@@ -41,9 +41,14 @@ func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 	return &c, nil
 }
 
+// catalogAAD binds a signed catalog to its assignment and Host.
+func catalogAAD(c *resource.ConfigCatalog) string {
+	return dataAAD(columnCatalog, c.WorkspaceID, string(c.AssignmentID), string(c.HostID))
+}
+
 // catalogStateColumns is catalogColumns without the signed catalog, which can
 // be large.
-var catalogStateColumns = strings.Replace(catalogColumns, ",envelope,", ",'',", 1)
+var catalogStateColumns = strings.Replace(catalogColumns, ",envelope_sealed,", ",'',", 1)
 
 // GetConfigCatalog implements resource.ConfigCatalogRepository.
 func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
@@ -64,6 +69,11 @@ func (s *Store) configCatalog(ctx context.Context, columns string, workspaceID d
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get config catalog: %w", err)
+	}
+	if len(c.Envelope) > 0 {
+		if c.Envelope, err = s.cipher.Open(ctx, string(c.Envelope), catalogAAD(c)); err != nil {
+			return nil, fmt.Errorf("open config catalog: %w", err)
+		}
 	}
 	return c, nil
 }
@@ -114,6 +124,10 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 	if !c.CommandExpiresAt.IsZero() {
 		commandExpires = sqldialect.Time(c.CommandExpiresAt)
 	}
+	sealed, err := s.cipher.Seal(ctx, c.Envelope, catalogAAD(c))
+	if err != nil {
+		return fmt.Errorf("encrypt config catalog: %w", err)
+	}
 	err = s.inTx(ctx, "config catalog save", func(ctx context.Context, tx *sql.Tx) error {
 		// SHARE: catalogs for several Hosts go together, a change of the assignment waits.
 		current, err := s.lockAssignment(ctx, tx, "SHARE", c.WorkspaceID, c.AssignmentID)
@@ -128,11 +142,11 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 			ON CONFLICT(assignment_id,host_id) DO UPDATE SET catalog_id=excluded.catalog_id, agent_id=excluded.agent_id,
 			assignment_version=excluded.assignment_version, revision=excluded.revision, issued_at=excluded.issued_at,
 			expires_at=excluded.expires_at, interval_seconds=excluded.interval_seconds, excluded_items=excluded.excluded_items,
-			envelope=excluded.envelope, delivery=excluded.delivery, operation_id=excluded.operation_id,
+			envelope_sealed=excluded.envelope_sealed, delivery=excluded.delivery, operation_id=excluded.operation_id,
 			command_expires_at=excluded.command_expires_at, command_delivered=excluded.command_delivered,
 			result_code=excluded.result_code WHERE config_catalogs.revision<excluded.revision`),
 			c.WorkspaceID, string(c.AssignmentID), string(c.HostID), c.CatalogID, c.AgentID, c.AssignmentVersion, c.Revision,
-			sqldialect.Time(c.IssuedAt), sqldialect.Time(c.ExpiresAt), c.IntervalSeconds, excluded, string(c.Envelope),
+			sqldialect.Time(c.IssuedAt), sqldialect.Time(c.ExpiresAt), c.IntervalSeconds, excluded, sealed,
 			string(c.Delivery), c.OperationID, commandExpires, 0, c.ResultCode)
 		if err != nil {
 			return fmt.Errorf("save config catalog: %w", err)

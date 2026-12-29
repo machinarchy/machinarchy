@@ -95,7 +95,7 @@ func TestSQLiteWorkspaceAuthorizationAndAPITokens(t *testing.T) {
 	}
 	issued, err := tokenService.Create(ctx, domain.Principal{
 		UserID: ownerA.ID, WorkspaceID: ownerA.WorkspaceID, Role: domain.RoleOwner,
-	}, "ci-reader", domain.RoleReader, 24)
+	}, domain.NewAPIToken{Name: "ci-reader", Role: domain.RoleReader, ExpiresInHours: 24})
 	if err != nil {
 		t.Fatalf("create API token: %v", err)
 	}
@@ -115,12 +115,12 @@ func TestSQLiteWorkspaceAuthorizationAndAPITokens(t *testing.T) {
 	}
 	if _, err := tokenService.Create(ctx, domain.Principal{
 		UserID: ownerA.ID, WorkspaceID: ownerA.WorkspaceID, Role: domain.RoleOwner,
-	}, "ci-reader", domain.RoleReader, 24); !errors.Is(err, domain.ErrAPITokenAlreadyExists) {
+	}, domain.NewAPIToken{Name: "ci-reader", Role: domain.RoleReader, ExpiresInHours: 24}); !errors.Is(err, domain.ErrAPITokenAlreadyExists) {
 		t.Fatalf("duplicate API token name error = %v, want conflict", err)
 	}
 	operatorToken, err := tokenService.Create(ctx, domain.Principal{
 		UserID: ownerA.ID, WorkspaceID: ownerA.WorkspaceID, Role: domain.RoleOwner,
-	}, "ci-operator", domain.RoleOperator, 24)
+	}, domain.NewAPIToken{Name: "ci-operator", Role: domain.RoleOperator, ExpiresInHours: 24})
 	if err != nil {
 		t.Fatalf("create operator API token: %v", err)
 	}

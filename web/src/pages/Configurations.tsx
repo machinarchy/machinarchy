@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, type ConfigAssignment, type Configuration } from "../api";
-import { shouldBe, quote, shortCommit } from "../config/format";
+import { TEXT_HIDDEN, shouldBe, quote, shortCommit } from "../config/format";
 import { CompareRevisions } from "../components/CompareRevisions";
 import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
@@ -86,7 +86,11 @@ function Detail({ configuration }: { configuration: Configuration }) {
   });
   const assignments = useQuery({ queryKey: ["assignments"], queryFn: api.assignments });
   const using: ConfigAssignment[] = (assignments.data ?? []).filter((a) => a.configurationId === configuration.id);
-  const items = revision.data?.document?.items ?? [];
+  const hidden = !!revision.data?.textHidden;
+  // What to show for each item: what it should be, or only what it is about.
+  const items = hidden
+    ? (revision.data?.itemNames ?? []).map((i) => ({ id: i.id, type: i.type, text: i.target ?? "" }))
+    : (revision.data?.document?.items ?? []).map((i) => ({ id: i.id, type: i.type, text: shouldBe(i.spec) }));
   const tabs: { id: Tab; name: string; count?: number }[] = [
     { id: "items", name: "Items", count: revision.data ? items.length : undefined },
     { id: "revisions", name: "Revisions", count: configuration.latestRevision },
@@ -128,7 +132,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
             <tr className="label">
               <th>Type</th>
               <th>Item</th>
-              <th>Should be</th>
+              <th>{hidden ? "What" : "Should be"}</th>
             </tr>
           </thead>
           <tbody>
@@ -138,12 +142,13 @@ function Detail({ configuration }: { configuration: Configuration }) {
                   <span className="chip-type mono">{item.type}</span>
                 </td>
                 <td className="mono">{item.id}</td>
-                <td className="small">{shouldBe(item.spec)}</td>
+                <td className="small">{item.text}</td>
               </tr>
             ))}
           </tbody>
         </Table>
       )}
+      {tab === "items" && hidden && <p className="small muted">{TEXT_HIDDEN}</p>}
       {tab === "revisions" && (
         <>
           <p className="small muted">A revision never changes; hosts get a new one only through a plan.</p>
@@ -164,10 +169,11 @@ function Detail({ configuration }: { configuration: Configuration }) {
                 </li>
               ))}
           </ul>
-          <CompareRevisions latest={configuration.latestRevision} queryKey={["configuration", configuration.id]} read={async (n) => (await api.configurationRevision(configuration.id, n)).document} />
+          {!hidden && <CompareRevisions latest={configuration.latestRevision} queryKey={["configuration", configuration.id]} read={async (n) => (await api.configurationRevision(configuration.id, n)).document} />}
         </>
       )}
-      {tab === "document" && revision.data && (
+      {tab === "document" && hidden && <p className="muted">{TEXT_HIDDEN}</p>}
+      {tab === "document" && revision.data && !hidden && (
         <pre className="card document mono" aria-label="Document">
           {JSON.stringify(revision.data.document, null, 2)}
         </pre>

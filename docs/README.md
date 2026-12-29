@@ -14,6 +14,7 @@ New here? [Install and start](user/install-and-start.md) takes you to a first co
 |---|---|
 | [Install and start](user/install-and-start.md) | installing the CLI, tab completion, signing in, a first host and a first command |
 | [Commands and output](user/commands.md) | what each command does and prints |
+| [Import a file](user/import.md) | hosts, templates and configurations from one file, the first time and every time |
 | [Servers and credentials](user/configuration.md) | files, environment variables and precedence |
 | [Scripts and CI](user/ci.md) | using the CLI without a person |
 | [CLI examples](user/README.md#examples) | commands to copy |
@@ -21,6 +22,7 @@ New here? [Install and start](user/install-and-start.md) takes you to a first co
 | [API walkthrough](user/api-walkthrough.md) | workflows through the API and CLI |
 | [API reference](api/README.md) | the OpenAPI document |
 | [Troubleshooting](user/troubleshooting.md) and [messages](user/messages.md) | an error or warning from the CLI |
+| [Which tool when](user/which-tool.md) | Machinarchy beside Ansible, Rundeck and plain SSH, and what they do better |
 | [Migrating from the earlier CLI](user/migration.md) | old commands and their replacements |
 
 ## Operator

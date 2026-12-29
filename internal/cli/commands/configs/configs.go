@@ -2,7 +2,9 @@ package configs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -25,6 +27,23 @@ func publishClient(command *cobra.Command, f *cli.Factory, document string) (api
 	_, client, err := shared.ConfigurationClient(command, f)
 
 	return client, err
+}
+
+// textError explains a refused document. Everything that is wrong in it and its
+// files comes at once; a server that does not know the files says only that it
+// cannot read the request.
+func textError(f *cli.Factory, action string, document api.ConfigurationText, err error) error {
+	var found *api.ImportMistakes
+	if errors.As(err, &found) {
+		return shared.FileMistakes(f, found.Mistakes)
+	}
+	var refused *api.Error
+	if len(document.Files) > 0 && errors.As(err, &refused) && refused.Status == 400 && refused.Message == "invalid request" {
+		return clierr.Newf(clierr.ExitUsage, "upgrade the server, or write the text itself under  content: ",
+			"this server does not know  contentFile  (it may predate it); nothing was saved")
+	}
+
+	return shared.ConfigurationError(action, err)
 }
 
 // NewConfigsCommand manages desired state documents.
@@ -155,28 +174,17 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if printer.Format() != output.FormatTable {
 				return printer.Document(configurationView{Configuration: *configuration, Revision: revision})
 			}
+			writeRevision(command.OutOrStdout(), configuration, revision, shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy))
+			if revision.TextHidden {
+				shared.WriteHiddenItems(command.OutOrStdout(), revision.Items)
+
+				return nil
+			}
 			document, err := json.MarshalIndent(revision.Document, "", "  ")
 			if err != nil {
 				return err
 			}
-			out := command.OutOrStdout()
-			row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
-			row("Name", sanitize.Line(configuration.Name))
-			row("ID", sanitize.Line(configuration.ID))
-			row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
-			row("SHA-256", sanitize.Line(revision.SHA256))
-			row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), shared.NewPeople(command.Context(), f, client).Name(revision.CreatedBy)))
-			if source := revision.Source; source != nil {
-				// What the publisher reported; the server verified none of it.
-				row("Commit", sanitize.Line(source.Commit))
-				row("Path", sanitize.Line(source.Path))
-				row("Repository", sanitize.Line(source.Repository))
-			}
-			if review := revision.Review; review != nil {
-				row("Review", sanitize.Line(review.URL))
-				row("Approvers", sanitize.Line(strings.Join(review.Approvers, ", ")))
-			}
-			shared.WriteLine(out, sanitize.Text(string(document)))
+			shared.WriteLine(command.OutOrStdout(), sanitize.Text(string(document)))
 
 			return nil
 		},
@@ -184,6 +192,26 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().StringVar(&wantedRevision, "revision", "", "Revision to show: a number or sha256:DIGEST (default the latest)")
 
 	return command
+}
+
+// writeRevision writes what is known about a revision, without its document.
+func writeRevision(out io.Writer, configuration *api.Configuration, revision *api.ConfigurationRevision, publisher string) {
+	row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
+	row("Name", sanitize.Line(configuration.Name))
+	row("ID", sanitize.Line(configuration.ID))
+	row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
+	row("SHA-256", sanitize.Line(revision.SHA256))
+	row("Published", fmt.Sprintf("%s by %s", shared.LocalTime(revision.CreatedAt), publisher))
+	if source := revision.Source; source != nil {
+		// What the publisher reported; the server verified none of it.
+		row("Commit", sanitize.Line(source.Commit))
+		row("Path", sanitize.Line(source.Path))
+		row("Repository", sanitize.Line(source.Repository))
+	}
+	if review := revision.Review; review != nil {
+		row("Review", sanitize.Line(review.URL))
+		row("Approvers", sanitize.Line(strings.Join(review.Approvers, ", ")))
+	}
 }
 
 func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {
@@ -257,11 +285,11 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			document, source, err := input.read(command)
+			document, source, err := input.read(command, f)
 			if err != nil {
 				return err
 			}
-			client, err := publishClient(command, f, document)
+			client, err := publishClient(command, f, document.Document)
 			if err != nil {
 				return err
 			}
@@ -270,7 +298,7 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			}
 			configuration, err := client.CreateConfiguration(command.Context(), args[0], document, source, review)
 			if err != nil {
-				return shared.ConfigurationError("create configuration", err)
+				return textError(f, "create configuration", document, err)
 			}
 			if review != nil {
 				first, err := client.GetConfigurationRevision(command.Context(), configuration.ID, 1)
@@ -313,11 +341,11 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			document, source, err := input.read(command)
+			document, source, err := input.read(command, f)
 			if err != nil {
 				return err
 			}
-			client, err := publishClient(command, f, document)
+			client, err := publishClient(command, f, document.Document)
 			if err != nil {
 				return err
 			}
@@ -331,7 +359,7 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			}
 			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document, source, review)
 			if err != nil {
-				return shared.ConfigurationError("publish revision", err)
+				return textError(f, "publish revision", document, err)
 			}
 			if review != nil && revision.Review == nil {
 				return reviewDropped(revision.Number)

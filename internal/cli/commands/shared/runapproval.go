@@ -12,6 +12,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 )
 
+// prepareTask gives root on a host; the only owner cannot confirm it.
+const prepareTask = "executor.prepare"
+
 // pendingApprovalText says that a run waits and what an owner does about it.
 func PendingApprovalText(op *api.Operation) string {
 	short := ShortRunID(op.ID)
@@ -23,11 +26,11 @@ func PendingApprovalText(op *api.Operation) string {
 	return text
 }
 
-// SoleOwnerNote warns when nobody can decide a held run: only an owner other
-// than the person who started it may, and the workspace has one owner. Only an
+// SoleOwnerNote says what the only owner does about a held run: nobody else can
+// approve it, so they confirm it, except where only a second person may. Only an
 // owner signed in with a password can list members, so a refusal or a client
 // without the call says nothing; the note is a hint, never an error.
-func SoleOwnerNote(ctx context.Context, client api.Client) string {
+func SoleOwnerNote(ctx context.Context, client api.Client, op *api.Operation) string {
 	members, ok := client.(interface {
 		ListMembers(ctx context.Context) ([]api.Member, error)
 	})
@@ -48,12 +51,16 @@ func SoleOwnerNote(ctx context.Context, client api.Client) string {
 		return ""
 	}
 
-	return "Warning: this workspace has one owner, and the person who started a run cannot approve it, so it will be cancelled when the time runs out. Add a second owner:  machinarchy members"
+	if op.Spec.Task.Name == prepareTask {
+		return "Warning: this workspace has one owner, and preparing a host needs a second one to approve it, so it will be cancelled when the time runs out. Add a second owner:  machinarchy members"
+	}
+
+	return "You are the only owner, so nobody else can approve it. The same command confirms it, with a code from your authenticator app. With a second owner, they decide:  machinarchy members"
 }
 
-// reportPendingApproval ends `run` for a run the server accepted but holds for
+// ReportPendingApproval ends `run` for a run the server accepted but holds for
 // approval: nothing ran, so it is not a success, and the exit code says so.
-func reportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Client, op *api.Operation, quiet bool) error {
+func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Client, op *api.Operation, quiet bool) error {
 	if quiet {
 		WriteLine(command.OutOrStdout(), op.ID) // a script keeps the ID to approve later
 	} else {
@@ -63,7 +70,7 @@ func reportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 			}
 		} else {
 			WriteLine(f.Streams.ErrOut, PendingApprovalText(op))
-			if note := SoleOwnerNote(command.Context(), client); note != "" {
+			if note := SoleOwnerNote(command.Context(), client, op); note != "" {
 				WriteLine(f.Streams.ErrOut, note)
 			}
 			WriteRunAddress(command.Context(), f, client, op.ID)

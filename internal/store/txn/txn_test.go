@@ -184,3 +184,59 @@ func TestCancelledContextEndsTheRetries(t *testing.T) {
 		t.Fatalf("Run = %v after %d tries, want context.Canceled after 1", err, tries)
 	}
 }
+
+// A Run inside another one is part of it: one commit, one queue of events, and
+// only the outer one tries again after a deadlock.
+func TestRunInsideRunIsPartOfIt(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	db := open(t)
+	tries := 0
+	write := func(fail error) error {
+		return Run(context.Background(), db, quiet, "outer", func(ctx context.Context, tx *sql.Tx) error {
+			tries++
+			if err := Run(ctx, db, quiet, "inner", func(ctx context.Context, tx *sql.Tx) error {
+				if err := audit(ctx, tx, domain.AuditEvent{WorkspaceID: 1, Action: "a"}); err != nil {
+					return err
+				}
+				var seen int
+				if err := Reader(ctx, db).QueryRowContext(ctx, `SELECT COUNT(*) FROM notes`).Scan(&seen); err != nil {
+					return err
+				}
+				if err := note(ctx, tx, fmt.Sprintf("inner sees %d", seen)); err != nil {
+					return err
+				}
+				if tries == 1 {
+					return deadlock{}
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			return errors.Join(note(ctx, tx, "outer"), fail)
+		})
+	}
+	if err := write(nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"inner sees 0", "outer", "audit 1 a  "}; !slices.Equal(notes(t, db), want) || tries != 2 {
+		t.Fatalf("written = %q after %d tries, want %q after 2", notes(t, db), tries, want)
+	}
+	if err := write(errors.New("no")); err == nil || len(notes(t, db)) != 3 {
+		t.Fatalf("Run = %v, written = %q, want the error and nothing new", err, notes(t, db))
+	}
+}
+
+// Another database is not part of the transaction.
+func TestRunOnAnotherDatabaseIsItsOwn(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	one, two := open(t), open(t)
+	err := Run(context.Background(), one, quiet, "one", func(ctx context.Context, tx *sql.Tx) error {
+		if Reader(ctx, two) != Queryer(two) || Reader(ctx, one) != Queryer(tx) {
+			t.Error("Reader does not go by the database")
+		}
+		return errors.Join(Run(ctx, two, quiet, "two", func(ctx context.Context, tx *sql.Tx) error { return note(ctx, tx, "kept") }), errors.New("no"))
+	})
+	if err == nil || len(notes(t, one)) != 0 || len(notes(t, two)) != 1 {
+		t.Fatalf("Run = %v, one %q, two %q", err, notes(t, one), notes(t, two))
+	}
+}

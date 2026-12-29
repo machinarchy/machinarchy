@@ -29,6 +29,7 @@ type Handler struct {
 	signupEnabled  atomic.Bool
 	signupProvider func() bool
 	tokens         TokenLookup
+	ownerFactor    middleware.SecondFactorReader
 }
 
 // TokenLookup finds the API token a request was made with, for GET /me.
@@ -38,6 +39,12 @@ type TokenLookup interface {
 
 // SetTokenLookup enables tokenName and expiresAt in GET /api/v1/me.
 func (h *Handler) SetTokenLookup(tokens TokenLookup) { h.tokens = tokens }
+
+// SetOwnerSecondFactor tells the handler that owners need a second factor; nil:
+// they do not.
+func (h *Handler) SetOwnerSecondFactor(factors middleware.SecondFactorReader) {
+	h.ownerFactor = factors
+}
 
 // MeResponse is the caller's account plus how it signed in. role, authMethod
 // and, for an API token, tokenId, tokenName and expiresAt are additive: an
@@ -52,6 +59,9 @@ type MeResponse struct {
 	TokenName  string `json:"tokenName,omitempty"`
 	// ExpiresAt is when the API token stops working.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// SecondFactorSetupRequired says that this session can only set up a second
+	// factor: the server requires one of its owners.
+	SecondFactorSetupRequired bool `json:"secondFactorSetupRequired,omitempty"`
 }
 
 // NewHandler creates an authentication HTTP handler using the provided
@@ -77,6 +87,9 @@ type LoginRequest struct {
 	Email    string `json:"email,omitempty" example:"operator@example.com"`
 	Username string `json:"username,omitempty" example:"operator"`
 	Password string `json:"password" binding:"required" example:"account-password"`
+	// Code is a code of the authenticator app or a recovery code, for an owner
+	// with a second factor.
+	Code string `json:"code,omitempty" example:"123456"`
 }
 
 // ErrorResponse is the API error document (see package httperr).
@@ -185,7 +198,7 @@ func (h *Handler) SignUp(c echo.Context) error {
 
 // Login authenticates a user by email or username.
 // @Summary Log in
-// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open).
+// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now.
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -215,6 +228,7 @@ func (h *Handler) Login(c echo.Context) error {
 		Username: req.Username,
 		Email:    req.Email,
 		Password: req.Password,
+		Code:     req.Code,
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrInvalidCredentials) {
@@ -223,7 +237,7 @@ func (h *Handler) Login(c echo.Context) error {
 		if throttled(c, err) {
 			return httperr.Status(c, http.StatusTooManyRequests, err.Error())
 		}
-		return httperr.FromError(c, err)
+		return respondSignInCode(c, err)
 	}
 
 	setAuthCookie(c, res.Token, h.secureCookie, h.sessionTTL)
@@ -264,6 +278,13 @@ func (h *Handler) GetMe(c echo.Context) error {
 			me.AuthMethod = "api_token"
 			me.TokenID = principal.APITokenID
 			h.describeToken(ctx, principal, &me)
+		}
+		if h.ownerFactor != nil && principal.Role == domain.RoleOwner && principal.APITokenID == 0 {
+			state, err := h.ownerFactor.GetSecondFactor(ctx, principal.UserID, time.Now())
+			if err != nil {
+				return httperr.FromError(c, err)
+			}
+			me.SecondFactorSetupRequired = !state.Enabled
 		}
 	}
 

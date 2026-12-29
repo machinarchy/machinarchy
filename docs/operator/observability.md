@@ -253,7 +253,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
 | `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |
-| `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only` or `cross_origin`. |
+| `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only`, `scoped_token_route`, `limited_token_route` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
 
@@ -263,6 +263,7 @@ No label carries a host, user, account, workspace, token, command, address or er
 |---|---|---|
 | `environment.created` | `environment` (its ID) | `name`, `protected` |
 | `environment.protection_changed` | `environment` | `name`, `protected` |
+| `environment.default_access_changed` | `environment` | `name`, `access_profile_id` (empty: none) |
 | `environment.deleted` | `environment` | `name`, `member_roles_removed`, `token_scopes_removed` (rows that went with it) |
 | `access_profile.created`, `access_profile.revised` | `access-profile` | `revision`, `checksum` |
 | `access_profile.deleted` | `access-profile` | `action` (`tombstoned`) |
@@ -469,6 +470,7 @@ last editor, rebuilt from storage each time; if that member left, lost
   (`MACHINARCHY_RUN_APPROVAL_*`, counted at the assignment's `maxTargets`), or a
   matched Host is in a protected environment, an `enforce` assignment is saved
   but acts as `detect` until an owner other than the one who last changed it
+  (or the [only owner](execution.md#a-workspace-with-one-owner), with a fresh code)
   runs `assignments approve NAME` (`POST
   /api/v1/managed/config-assignments/{id}/approval`, owner login session only).
   The approval is bound to the assignment's `resourceVersion`, the revision's
@@ -480,7 +482,8 @@ last editor, rebuilt from storage each time; if that member left, lost
   enforced until an owner approves again. `assignments show` and the API's
   `enforcement` field say whether the assignment acts (`active`,
   `awaiting_approval`, `approval_outdated`, `held`). Each approval is a
-  `config_assignment.enforcement_approved` audit event; the row is in
+  `config_assignment.enforcement_approved` audit event
+  (`enforcement_confirmed` for the only owner); the row is in
   `config_standing_approvals`.
 - **Fails closed.** Without a valid approval the check is recorded as `held`
   with the reason and the assignment acts as `detect`. A revision with secret

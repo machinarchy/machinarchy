@@ -54,5 +54,5 @@ export const reasonWords = (code: string): string => words[code] ?? code;
 export const reasonNext: Record<string, string> = {
   privileged_executor_missing: "Ask an owner to install it with hosts prepare (an agent host: install.sh --privileged).",
   privileged_executor_denied: "Add the user to the machinarchy-exec group on the host, then sign it in again.",
-  task_not_allowed_on_host: "Add the lines that assignments allow-list prints to the host's list.",
+  task_not_allowed_on_host: "Ask an owner to add what is missing with hosts prepare --for ASSIGNMENT, or add the lines that assignments allow-list prints by hand.",
 };

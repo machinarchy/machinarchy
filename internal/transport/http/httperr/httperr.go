@@ -11,7 +11,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -39,8 +41,25 @@ const (
 	CodeProtectedEnvironment = "protected_environment_confirmation_required"
 	// CodeExecutionNotAllowed: the execution policy refuses the command.
 	CodeExecutionNotAllowed = "execution_not_allowed"
-	CodeTooManyRequests     = "too_many_requests"
-	CodeUnavailable         = "unavailable"
+	// CodeSecondFactorRequired: the account has a second factor and the request
+	// has no code. CodeSecondFactorInvalid: the code is wrong or used.
+	// CodeSecondFactorLocked: codes are refused for a while (Retry-After); a
+	// recovery code still works.
+	CodeSecondFactorRequired = "second_factor_required"
+	CodeSecondFactorInvalid  = "second_factor_invalid"
+	CodeSecondFactorLocked   = "second_factor_locked"
+	// CodeSecondFactorSetupRequired: owners need a second factor here, and this
+	// one has none; the session can only set it up.
+	CodeSecondFactorSetupRequired = "second_factor_setup_required"
+	// CodeSecondFactorSetupExpired: no setup of this session waits for a code.
+	CodeSecondFactorSetupExpired = "second_factor_setup_expired"
+	// CodeFreshCodeRequired: this action needs a code in the header
+	// Machinarchy-Code; nothing has happened. CodeFreshCodeNeedsFactor: and the
+	// account has no second factor that could show one.
+	CodeFreshCodeRequired    = "fresh_code_required"
+	CodeFreshCodeNeedsFactor = "fresh_code_needs_second_factor"
+	CodeTooManyRequests      = "too_many_requests"
+	CodeUnavailable          = "unavailable"
 	// CodeDatabaseUnavailable: the server runs and cannot reach its database.
 	// Its 503 has Retry-After.
 	CodeDatabaseUnavailable = "database_unavailable"
@@ -159,6 +178,12 @@ var common = []Mapping{
 	// environments the caller lacks a role in (ADR-111 §4).
 	{domain.ErrEnvironmentRoleMissing, http.StatusForbidden, CodePermissionDenied, ""},
 	{domain.ErrPermissionDenied, http.StatusForbidden, CodePermissionDenied, "permission denied"},
+	// A fresh code (ADR-123 §5). 403 and not 401: the session is still good.
+	{domain.ErrFreshCodeRequired, http.StatusForbidden, CodeFreshCodeRequired, domain.ErrFreshCodeRequired.Error()},
+	{domain.ErrFreshCodeNeedsFactor, http.StatusForbidden, CodeFreshCodeNeedsFactor, domain.ErrFreshCodeNeedsFactor.Error()},
+	{domain.ErrRecoveryCodeNotFresh, http.StatusForbidden, CodeSecondFactorInvalid, domain.ErrRecoveryCodeNotFresh.Error()},
+	{domain.ErrWrongCode, http.StatusForbidden, CodeSecondFactorInvalid, domain.ErrWrongCode.Error()},
+	{domain.ErrCodesStopped, http.StatusTooManyRequests, CodeSecondFactorLocked, ""},
 	// The message names the program and the allowed patterns, never the
 	// arguments (domain.ExecutionPolicy.Check).
 	{domain.ErrExecutionNotAllowed, http.StatusForbidden, CodeExecutionNotAllowed, ""},
@@ -170,6 +195,8 @@ var common = []Mapping{
 	{resource.ErrNotPendingApproval, http.StatusConflict, CodeConflict, resource.ErrNotPendingApproval.Error()},
 	{resource.ErrApprovalExpired, http.StatusConflict, CodeConflict, resource.ErrApprovalExpired.Error()},
 	{resource.ErrSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrSelfApproval.Error()},
+	{resource.ErrPrepareNeedsApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrPrepareNeedsApproval.Error()},
+	{domain.ErrOnlyOwnerWait, http.StatusForbidden, CodePermissionDenied, ""},
 	{resource.ErrEnforceSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrEnforceSelfApproval.Error()},
 	// The text says who set up which account and when the wait ends (ADR-122).
 	// Only an owner gets this far, and owners may list the members.
@@ -179,6 +206,8 @@ var common = []Mapping{
 	{secrets.ErrNameTaken, http.StatusConflict, CodeAlreadyExists, ""},
 	{resource.ErrHostNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "there is no such run" + deletedByAge},
+	{resource.ErrDefaultAccessInUse, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrDefaultAccessNeedsKey, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrAccessProfileNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostRelationshipNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
@@ -206,6 +235,9 @@ var common = []Mapping{
 	// The message says what does not hold.
 	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrImportNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	// The message says how many files are kept.
+	{resource.ErrImportFileGone, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrRunTemplateRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrWorkflowVersionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
@@ -231,6 +263,10 @@ var common = []Mapping{
 // A database that cannot be reached is a 503, a time limit a 504. Unknown
 // errors become a generic 500 without detail.
 func FromError(c echo.Context, err error, mappings ...Mapping) error {
+	var stopped *domain.CodesStoppedError
+	if errors.As(err, &stopped) {
+		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(stopped.RetryAfter.Seconds()))))
+	}
 	return respond(c, lookup(c, err, mappings))
 }
 

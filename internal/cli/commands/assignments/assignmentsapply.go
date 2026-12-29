@@ -155,7 +155,7 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 			runs = append(runs, host.OperationID)
 		}
 		if held := heldRuns(ctx, client, runs); len(held) > 0 {
-			shared.WriteLine(f.Streams.ErrOut, "The apply waits for approval; these runs change nothing yet. An owner other than the person who requested it decides:")
+			shared.WriteLine(f.Streams.ErrOut, "The apply waits for approval; these runs change nothing yet. An owner other than the person who requested it decides, or the only owner with a fresh code:")
 			for _, run := range held {
 				shared.WriteLine(f.Streams.ErrOut, "  machinarchy run "+run+" --approve")
 			}

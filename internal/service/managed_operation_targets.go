@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -36,10 +37,10 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 			return nil, err
 		}
 	}
+	if err := reachable(found); err != nil {
+		return nil, err
+	}
 	for _, host := range found {
-		if host.Spec.Presence != resource.PresenceManaged || host.Spec.AccessProfileID == "" {
-			return nil, resource.ErrInvalidResource
-		}
 		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
 		// A storage failure is not a refusal: a scheduled firing retries it.
 		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
@@ -83,6 +84,37 @@ func authorizeHostWrite(principal domain.Principal) error {
 
 // readTargetHosts loads the hosts of a run. A scoped token's other
 // environments do not exist for it (ADR-111 §5), so such a host is not found.
+// maxNamedHosts bounds how many hosts a refusal names.
+const maxNamedHosts = 3
+
+// reachable refuses hosts that are being removed or have no access entry, and
+// names them. The caller may see every one of them.
+func reachable(hosts []*resource.Host) error {
+	var removed, without []string
+	for _, host := range hosts {
+		switch {
+		case host.Spec.Presence != resource.PresenceManaged:
+			removed = append(removed, host.Metadata.Name)
+		case host.Spec.AccessProfileID == "":
+			without = append(without, host.Metadata.Name)
+		}
+	}
+	if len(removed) > 0 {
+		return fmt.Errorf("%w: removed from the inventory: %s", resource.ErrInvalidResource, someHosts(removed))
+	}
+	if len(without) > 0 {
+		return fmt.Errorf("%w: no access entry, so nothing can reach it: %s; put access: NAME for the host into an import file and import it", resource.ErrInvalidResource, someHosts(without))
+	}
+	return nil
+}
+
+func someHosts(names []string) string {
+	if more := len(names) - maxNamedHosts; more > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNamedHosts], ", "), more)
+	}
+	return strings.Join(names, ", ")
+}
+
 func (s *operationBuilder) readTargetHosts(ctx context.Context, caller *domain.Principal, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]*resource.Host, []int, error) {
 	found := make([]*resource.Host, 0, len(hostIDs))
 	environmentIDs := make([]int, 0, len(hostIDs))

@@ -90,7 +90,8 @@ test("what the server refuses stays in the form, in its own words", async () => 
 });
 
 test("the list says who has not joined, and makes them a new link", async () => {
-  answers["POST /api/v1/members/3/link"] = { ...tokenLink, status: 200, body: { ...tokenLink.body, id: 3, username: "olena" } };
+  // The server's answer has no name and no role for a new link.
+  answers["POST /api/v1/members/3/link"] = { status: 200, body: { id: 3, token: "tok_new", expiresAt: tokenLink.body.expiresAt } };
   mount();
   const people = await list();
   expect(people.getAllByRole("listitem")).toHaveLength(3);
@@ -98,7 +99,10 @@ test("the list says who has not joined, and makes them a new link", async () => 
   expect(people.getByText(/operator in lab/)).toBeInTheDocument();
   expect(people.queryByRole("button", { name: "New link for sam" })).toBeNull();
   await userEvent.click(people.getByRole("button", { name: "New link for olena" }));
-  expect(await screen.findByRole("dialog", { name: "Send this link to olena" })).toBeInTheDocument();
+  const dialog = within(await screen.findByRole("dialog", { name: "Send this link to olena" }));
+  // Without the name the page behind the link would ask for one, and only this one works.
+  expect(dialog.getByLabelText("The link")).toHaveTextContent(`${window.location.origin}/join#name=olena&token=tok_new`);
+  expect(dialog.getByText(/is in as operator\./)).toBeInTheDocument();
   expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/v1/members/3/link"]);
 });
 
@@ -142,6 +146,14 @@ test("removing somebody needs their name typed", async () => {
   await userEvent.click(remove);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(sent).toEqual([{ method: "DELETE", path: "/api/v1/members/2", body: undefined }]);
+});
+
+test("removing somebody who has not joined says that the link stops working", async () => {
+  mount();
+  await userEvent.click((await list()).getByRole("button", { name: "Remove olena" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Remove olena?" }));
+  expect(dialog.getByText(/has not joined yet.*link stops working at once/)).toBeInTheDocument();
+  expect(dialog.queryByText(/can sign in/)).toBeNull();
 });
 
 test("one's own role warns before it is given away", async () => {

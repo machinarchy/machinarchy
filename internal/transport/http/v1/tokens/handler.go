@@ -29,6 +29,10 @@ type CreateRequest struct {
 	// means every environment. Each entry's role defaults to the token's role
 	// and cannot be above it. Cannot be changed after creation.
 	Environments []domain.TokenEnvironment `json:"environments,omitempty"`
+	// Only limits the token to one kind of work: "import" makes the list of an
+	// import, saves it and reads imports, with the rights of an operator, and can
+	// call no other route. It needs the role operator. Cannot be changed later.
+	Only string `json:"only,omitempty" enums:"import"`
 }
 
 // NewHandler creates an API token HTTP handler using the provided token service.
@@ -39,7 +43,7 @@ func NewHandler(service domain.APITokenService) *Handler {
 // Create issues a workspace-scoped API token. The plaintext token is returned
 // once and is not stored by the server.
 // @Summary Create an API token
-// @Description Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.
+// @Description Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments or to imports (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.
 // @Tags API tokens
 // @Accept json
 // @Produce json
@@ -64,8 +68,9 @@ func (h *Handler) Create(c echo.Context) error {
 	if err := jsonbody.Decode(c, &request); err != nil {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
-	token, err := h.service.Create(c.Request().Context(), principal,
-		request.Name, domain.Role(strings.ToLower(strings.TrimSpace(request.Role))), request.ExpiresInHours, normalizeEnvironments(request.Environments)...)
+	token, err := h.service.Create(c.Request().Context(), principal, domain.NewAPIToken{
+		Name: request.Name, Role: domain.Role(strings.ToLower(strings.TrimSpace(request.Role))),
+		ExpiresInHours: request.ExpiresInHours, Environments: normalizeEnvironments(request.Environments), Only: request.Only})
 	if err != nil {
 		return respondError(c, err)
 	}

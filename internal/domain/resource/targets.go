@@ -78,6 +78,17 @@ func ValidateHostSelector(selector *domain.Selector) error {
 	return nil
 }
 
+// RuleEnvironment returns the name of the environment that every Host of the
+// rule is in, now and later: its selector asks for it and no Host is included
+// by name. It is "" when the rule does not say so. Names ignore case.
+func RuleEnvironment(rule domain.TargetRule) string {
+	selector, err := rule.ParsedSelector()
+	if err != nil || len(rule.Include) > 0 {
+		return ""
+	}
+	return selector.Only("environment")
+}
+
 // SelectorUsesFacts reports whether matching any of the selectors needs Host
 // facts.
 func SelectorUsesFacts(selectors ...*domain.Selector) bool {

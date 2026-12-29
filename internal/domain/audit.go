@@ -19,6 +19,8 @@ const (
 	AuditUserCreated = "user.created"
 	// AuditEnvironmentProtection records an environment protected or unprotected.
 	AuditEnvironmentProtection = "environment.protection_changed"
+	// AuditEnvironmentAccess records another default access entry, or none.
+	AuditEnvironmentAccess = "environment.default_access_changed"
 	// AuditEnvironmentCreated and AuditEnvironmentDeleted record an environment
 	// made or removed; a delete names how many member roles and token scopes went with it.
 	AuditEnvironmentCreated = "environment.created"
@@ -58,6 +60,15 @@ const (
 	// user was revoked with it, and the API tokens if the user asked
 	// (details tokens_revoked and tokens_live).
 	AuditPasswordChanged = "user.password_changed"
+	// The second factor of an account (ADR-123). Details say whether a setup
+	// replaced one, who removed it, how many sessions ended and how many
+	// recovery codes are left; never a key or a code.
+	AuditSecondFactorSet     = "user.second_factor_set"
+	AuditSecondFactorRemoved = "user.second_factor_removed"
+	AuditRecoveryCodeUsed    = "user.recovery_code_used"
+	// AuditCodesStopped records too many wrong codes on one account: whoever
+	// sent them has its password or a session.
+	AuditCodesStopped = "auth.second_factor_stopped"
 	// AuditLoginThrottled records an account entering login backoff after
 	// repeated failures (AUDIT S-09), once per window.
 	AuditLoginThrottled = "auth.login_throttled"
@@ -104,11 +115,14 @@ const (
 	AuditRunTemplateCreated   = "run_template.created"
 	AuditRunTemplatePublished = "run_template.published"
 	AuditRunTemplateDeleted   = "run_template.deleted"
+	AuditImportSaved          = "import.saved"
+	AuditImportRemoved        = "import.removed"
 	// Workflow runs; the target is the workflow and the details name the run.
 	AuditWorkflowRunCreated             = "workflow.run_created"
 	AuditWorkflowRunBatchStarted        = "workflow.run_batch_started"
 	AuditWorkflowRunApprovalRequested   = "workflow.run_approval_requested"
 	AuditWorkflowRunApproved            = "workflow.run_approved"
+	AuditWorkflowRunConfirmed           = "workflow.run_confirmed" // by the only owner (ADR-123 §6), as the three others
 	AuditWorkflowRunRejected            = "workflow.run_rejected"
 	AuditWorkflowRunPaused              = "workflow.run_paused"
 	AuditWorkflowRunResumed             = "workflow.run_resumed"
@@ -129,15 +143,17 @@ const (
 	AuditConfigAssignmentRolloutAborted   = "config_assignment.rollout_aborted"
 	AuditConfigAssignmentRolloutCompleted = "config_assignment.rollout_completed"
 	AuditConfigAssignmentRolloutApproved  = "config_assignment.rollout_approved"
+	AuditConfigAssignmentRolloutConfirmed = "config_assignment.rollout_confirmed"
 	AuditConfigAssignmentRolloutRejected  = "config_assignment.rollout_rejected"
 	AuditConfigAssignmentRolloutResumed   = "config_assignment.rollout_resumed"
 	// The canary finished and the other Hosts need a second approval (ADR-087 §4).
 	AuditConfigAssignmentRolloutApprovalRequested = "config_assignment.rollout_approval_requested"
 	// A health gate between batches (ADR-086 §5).
-	AuditConfigAssignmentRolloutGateStarted  = "config_assignment.rollout_gate_started"
-	AuditConfigAssignmentRolloutGatePassed   = "config_assignment.rollout_gate_passed" // #nosec G101 -- an audit action name, not a credential
-	AuditConfigAssignmentRolloutGateFailed   = "config_assignment.rollout_gate_failed"
-	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
+	AuditConfigAssignmentRolloutGateStarted   = "config_assignment.rollout_gate_started"
+	AuditConfigAssignmentRolloutGatePassed    = "config_assignment.rollout_gate_passed" // #nosec G101 -- an audit action name, not a credential
+	AuditConfigAssignmentRolloutGateFailed    = "config_assignment.rollout_gate_failed"
+	AuditConfigAssignmentEnforcementApproved  = "config_assignment.enforcement_approved"
+	AuditConfigAssignmentEnforcementConfirmed = "config_assignment.enforcement_confirmed"
 	// A maintenance window or suppression was set or ended early (vision F3).
 	AuditConfigAssignmentEnforcementPaused  = "config_assignment.enforcement_paused"
 	AuditConfigAssignmentEnforcementResumed = "config_assignment.enforcement_resumed"
@@ -167,11 +183,14 @@ const (
 	AuditOperationExported = "operation.exported"
 	// Run approval decisions (ADR-066): who decided is the audit actor; expiry is the system's.
 	AuditOperationApproved        = "operation.approved"
+	AuditOperationConfirmed       = "operation.confirmed"
 	AuditOperationRejected        = "operation.rejected"
 	AuditOperationApprovalExpired = "operation.approval_expired"
 	// AuditExecutorPrepare records what an approved executor.prepare run is
-	// about to change as root (ADR-075 §4.4); no credential is recorded.
-	AuditExecutorPrepare = "executor.prepare"
+	// about to change as root, AuditExecutorPrepared how that ended (ADR-133 §6);
+	// no credential is recorded.
+	AuditExecutorPrepare  = "executor.prepare"
+	AuditExecutorPrepared = "executor.prepared"
 	// Runtime-configuration and Secret Store changes (ADR-083). Details carry
 	// revisions, versions, checksums, key IDs and purposes only.
 	AuditRuntimeConfigSeeded    = "runtime_config.seeded"
@@ -226,6 +245,7 @@ const (
 	AuditTargetAssignment    = "config_assignment"
 	AuditTargetWorkflow      = "workflow"
 	AuditTargetRunTemplate   = "run_template"
+	AuditTargetImport        = "import"
 	AuditTargetConfigPolicy  = "config_policy"
 	// AuditTargetHostRelationship is a declared Host Relationship.
 	AuditTargetHostRelationship = "host_relationship"
@@ -247,8 +267,10 @@ const (
 	// AuditGenesisHash is the previous hash of a workspace's first event.
 	AuditGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
-	maxAuditDetails     = 20
-	maxAuditDetailValue = 256
+	maxAuditDetails = 20
+	// MaxAuditDetailValue is how many characters of a detail an event holds; a
+	// longer one is cut.
+	MaxAuditDetailValue = 256
 
 	// MinAuditPruneAge is how old the newest removed event must be, so recent
 	// evidence cannot be pruned.
@@ -476,8 +498,8 @@ func SanitizeAuditDetails(details map[string]string) (map[string]string, error) 
 			}
 			return r
 		}, value)
-		if runes := []rune(value); len(runes) > maxAuditDetailValue {
-			value = string(runes[:maxAuditDetailValue-1]) + "…"
+		if runes := []rune(value); len(runes) > MaxAuditDetailValue {
+			value = string(runes[:MaxAuditDetailValue-1]) + "…"
 		}
 		clean[key] = value
 	}

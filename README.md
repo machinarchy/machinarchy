@@ -66,7 +66,7 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
 [upgrade notes](docs/operator/upgrade-notes.md).
 
 - Managed hosts are Linux on `amd64` or `arm64`.
-- No two-factor or single sign-on. Put your company login in front of it
+- No single sign-on. Put your company login in front of it
   ([how](docs/operator/deploy.md#company-login-in-front-of-owner-sign-in)).
 - Approval looks at the program and the number of hosts, not yet at the
   environment or the arguments. It also trusts your owners: an owner can make
@@ -79,6 +79,7 @@ Machinarchy is in development (0.x), and a release may change behaviour: read th
   fleets and long use on real servers are not proven.
 
 What is planned, and what is not: [What comes next](docs/product/next.md).
+Ansible, Rundeck or plain SSH may fit you better: [Which tool when](docs/user/which-tool.md).
 
 ## Run locally
 

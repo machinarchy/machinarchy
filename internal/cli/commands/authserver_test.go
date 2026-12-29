@@ -62,6 +62,11 @@ type authServer struct {
 	oldPasswordRoute bool
 	// role is what /me reports; empty answers as an older server.
 	role string
+	// code is the second factor /api/auth/login asks for; "stopped" answers
+	// that codes are stopped.
+	code string
+	// setupRequired: the session can only set up a second factor.
+	setupRequired bool
 }
 
 type fakeInvite struct {
@@ -198,6 +203,16 @@ func (s *authServer) login(w http.ResponseWriter, body []byte, reply func(int, s
 	case identifier == "throttled":
 		w.Header().Set("Retry-After", "40")
 		reply(429, `{"error":"too many attempts"}`)
+	case (identifier == testEmail || identifier == "maxim") && request["password"] == testPassword && s.code != request["code"]:
+		switch {
+		case request["code"] == "":
+			reply(401, `{"error":"a code is needed","code":"second_factor_required"}`)
+		case s.code == "stopped":
+			w.Header().Set("Retry-After", "7200")
+			reply(429, `{"error":"too many wrong codes","code":"second_factor_locked"}`)
+		default:
+			reply(401, `{"error":"the code is wrong","code":"second_factor_invalid"}`)
+		}
 	case (identifier == testEmail || identifier == "maxim") && request["password"] == testPassword:
 		s.mu.Lock()
 		secret := fmt.Sprintf("sess-%d", len(s.sessions)+1)
@@ -300,7 +315,7 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 	case r.URL.Path == "/api/v1/me/password" && r.Method == http.MethodPost:
 		s.changePassword(kind, body, reply)
 	case r.URL.Path == "/api/v1/me":
-		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q,"role":%q}`, testEmail, s.role))
+		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q,"role":%q,"secondFactorSetupRequired":%t}`, testEmail, s.role, s.setupRequired))
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodGet:
 		expires := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
 		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}]}`, time.Now().UTC().Format(time.RFC3339), expires))

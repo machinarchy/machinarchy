@@ -87,8 +87,8 @@ func TestSanitizeAuditDetails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := []rune(clean["note"]); len(got) != maxAuditDetailValue || got[len(got)-1] != '…' {
-		t.Errorf("long values must be truncated to %d runes with an ellipsis, got %d", maxAuditDetailValue, len(got))
+	if got := []rune(clean["note"]); len(got) != MaxAuditDetailValue || got[len(got)-1] != '…' {
+		t.Errorf("long values must be truncated to %d runes with an ellipsis, got %d", MaxAuditDetailValue, len(got))
 	}
 
 	input := map[string]string{"a": "b"}

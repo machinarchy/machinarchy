@@ -25,6 +25,14 @@ func hashAt(t *testing.T, cost int) string {
 	return string(hash)
 }
 
+// UseCheapPasswordHashesInTests is for other packages: this one tests the cost
+// a server really uses.
+func TestPasswordCostIsTheOneOfAServer(t *testing.T) {
+	if passwordCost != 12 {
+		t.Fatalf("password cost = %d, want 12", passwordCost)
+	}
+}
+
 // Every refusal costs the work of one comparison at the current cost, so the
 // time says neither whether an account exists nor how old its hash is (145.18).
 func TestARefusedPasswordCostsTheSameWork(t *testing.T) {

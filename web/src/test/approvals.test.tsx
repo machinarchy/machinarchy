@@ -45,6 +45,7 @@ let replies: Record<string, unknown>;
 let statuses: Record<string, number>;
 let posted: string[];
 let bodies: unknown[];
+let codes: (string | null)[];
 
 beforeEach(() => {
   replies = {
@@ -63,9 +64,14 @@ beforeEach(() => {
   statuses = {};
   posted = [];
   bodies = [];
+  codes = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
-    if (init?.method === "POST") posted.push(path);
+    if (init?.method === "POST") {
+      posted.push(path);
+      const code = new Headers(init.headers).get("Machinarchy-Code");
+      if (code) codes.push(code);
+    }
     if (init?.body) bodies.push(JSON.parse(init.body as string));
     const reply = replies[key] ?? (init?.method === "POST" ? undefined : replies[path]);
     return new Response(JSON.stringify(reply ?? {}), { status: statuses[key] ?? (reply === undefined ? 404 : 200) });
@@ -93,6 +99,49 @@ test("an owner sees the command unambiguously and approves it", async () => {
   expect((await card()).getByText("Careful.").closest("p")).toHaveTextContent("Careful. This deletes data on web-01. It cannot be undone.");
   await userEvent.click(await button("Approve run"));
   expect(posted).toEqual([`${RUN}/approve`]);
+});
+
+test("hosts prepare shows every line of every host before Approve", async () => {
+  const run = held({
+    name: "executor.prepare",
+    timeoutSeconds: 300,
+    input: {
+      assignments: [{ id: "a", name: "web-nginx", revision: 4 }],
+      lists: [
+        {
+          hosts: ["1"],
+          login: { user: "deploy\u200b", revision: 3 },
+          service: true,
+          keep: [{ line: "executor.probe", from: "hand" }],
+          add: [
+            { line: "config.apply file /etc/motd\u202e", from: "assignment" },
+            { line: "config.apply group sudo", from: "allow", root: true },
+          ],
+          drop: ["config.apply file /etc/old"],
+          afterSha256: "aa",
+        },
+      ],
+    },
+  });
+  replies[RUN] = run;
+  replies[LIST] = { items: [{ id: "op-1", task: "executor.prepare", state: "PendingApproval", createdAt: new Date().toISOString(), targets: {} }] };
+  mount();
+  const list = within(await screen.findByRole("region", { name: "List of web-01" }));
+  expect(list.getByRole("list", { name: "Stays" })).toHaveTextContent("executor.probe written by hand");
+  expect(list.getByText(/^Login/)).toHaveTextContent("Login deploy\\u{200b} may use the root service (access entry of the host, revision 3)");
+  const added = within(list.getByRole("list", { name: "Is added" })).getAllByRole("listitem");
+  expect(added).toHaveLength(2);
+  expect(added[0]).not.toHaveTextContent("\u202e");
+  expect(added[1]).toHaveTextContent("config.apply group sudo with --allow amounts to root");
+  expect(list.getByRole("list", { name: "Is taken out" })).toHaveTextContent("config.apply file /etc/old");
+  expect(screen.getByText("For web-nginx, revision 4")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve run" })).toBeEnabled();
+});
+
+test("hosts prepare cannot be approved while its lines are not shown", async () => {
+  replies[RUN] = held({ name: "executor.prepare", timeoutSeconds: 300 });
+  mount();
+  expect(await screen.findByRole("button", { name: "Approve run" })).toBeDisabled();
 });
 
 test("a run card links to its page as View details", async () => {
@@ -618,12 +667,114 @@ test("the page of a held run says why its approval was refused, once", async () 
   expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
 });
 
-test("the owner who started a held run is told when no other owner can decide it", async () => {
+const PREPARE = { name: "executor.prepare", input: { profile: "p-1", allow: [] }, timeoutSeconds: 60 };
+const ownRun = (task = "exec.run") => ({ items: [{ id: "op-1", task, state: "PendingApproval", createdAt: new Date().toISOString(), createdBy: { userId: 1 }, targets: {} }] });
+
+test("nobody confirms the preparation of a host alone", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "operator" }];
+  replies[RUN] = held(PREPARE, 1);
+  replies[LIST] = ownRun(PREPARE.name);
+  vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
+  mount("/runs/op-1");
+  expect(await screen.findByText(/preparing a host needs a second one to approve it/)).toBeInTheDocument();
+  expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
+  expect(screen.getByRole("button", { name: "Approve run" })).toBeDisabled();
+});
+
+test("the only owner confirms their own run with a code", async () => {
   replies["/api/v1/members"] = [{ role: "owner" }, { role: "operator" }];
   replies[RUN] = held(exec, 1);
-  replies[LIST] = { items: [{ id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), createdBy: 1, targets: {} }] };
+  replies[LIST] = ownRun();
   mount();
-  expect(await screen.findByText(/This workspace has one owner, so nobody can approve this run/)).toBeInTheDocument();
+  const shown = await card();
+  const send = await shown.findByRole("button", { name: "Confirm and run" });
+  expect(shown.getByText("Run · waiting for you")).toBeInTheDocument();
+  expect(shown.queryByRole("button", { name: "Approve run" })).toBeNull();
+  expect(shown.getByText("confirmed by the only owner")).toBeInTheDocument();
+  expect(screen.queryByText("You can't approve your own requests.")).toBeNull();
+  expect(send).toBeDisabled();
+
+  replies[`POST ${RUN}/approve`] = { error: "wrong", code: "second_factor_invalid" };
+  statuses[`POST ${RUN}/approve`] = 403;
+  await userEvent.type(shown.getByLabelText("Code from your authenticator app"), "111111");
+  await userEvent.click(send);
+  expect(await shown.findByRole("alert")).toHaveTextContent("That code is wrong or was already used.");
+  expect(shown.getByLabelText("Code from your authenticator app")).toHaveValue("");
+
+  statuses[`POST ${RUN}/approve`] = 200;
+  await userEvent.type(shown.getByLabelText("Code from your authenticator app"), "123456");
+  await userEvent.click(send);
+  await waitFor(() => expect(posted).toEqual([`${RUN}/approve`, `${RUN}/approve`]));
+  expect(codes).toEqual(["111111", "123456"]);
+});
+
+test.each([
+  ["rollout", "Approve rollout", "Confirm and run", `${RO}/approve`, () => rolling(), rolloutCard],
+  ["workflow run", "Approve step", "Confirm and run", `${WF_RUN}/approve`, () => workflow(), workflowCard],
+  ["enforcement", "Approve enforcement", "Confirm enforcement", "/api/v1/managed/config-assignments/a-1/approval", () => enforcement(assignment()), enforcementCard],
+])("a %s is confirmed with a code too", async (_kind, approve, confirm, approval, arrange, find) => {
+  arrange();
+  replies["/api/v1/members"] = [{ role: "owner" }];
+  replies[`POST ${approval}`] = { error: "needs a code", code: "fresh_code_required" };
+  statuses[`POST ${approval}`] = 403;
+  mount();
+  await waitFor(async () => expect((await find()).getByRole("button", { name: approve })).toBeEnabled());
+  await userEvent.click((await find()).getByRole("button", { name: approve }));
+  await userEvent.type(await (await find()).findByLabelText("Code from your authenticator app"), "123456");
+  await userEvent.click((await find()).getByRole("button", { name: confirm }));
+  await waitFor(() => expect(codes).toEqual(["123456"]));
+  expect(posted.filter((path) => path === approval)).toHaveLength(2);
+});
+
+test("the only owner can cancel their request instead", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }];
+  replies[RUN] = held(exec, 1);
+  replies[LIST] = ownRun();
+  replies[`POST ${RUN}/cancel`] = held(exec, 1);
+  mount();
+  await userEvent.click(await button("Cancel the request"));
+  expect(posted).toEqual([`${RUN}/cancel`]);
+});
+
+test("the only owner is asked for a code when the change of an account they set up is theirs to confirm", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "operator" }];
+  replies[`POST ${RUN}/approve`] = { error: "needs a code", code: "fresh_code_required" };
+  statuses[`POST ${RUN}/approve`] = 403;
+  mount();
+  await userEvent.click(await button("Approve run"));
+  const field = await (await card()).findByLabelText("Code from your authenticator app");
+  expect((await card()).queryByRole("alert")).toBeNull();
+  // Another refusal is said once, and the form stays.
+  replies[`POST ${RUN}/approve`] = { error: "you cannot confirm this alone. You can from tomorrow", code: "permission_denied" };
+  await userEvent.type(field, "123456");
+  await userEvent.click(await button("Confirm and run"));
+  expect(await screen.findAllByText(/You can from tomorrow/)).toHaveLength(1);
+  await userEvent.click(await button("Reject"));
+  expect(posted.at(-1)).toBe(`${RUN}/reject`);
+});
+
+test("the only owner without a second factor is sent to set one up", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }];
+  replies[RUN] = held(exec, 1);
+  replies[LIST] = ownRun();
+  replies[`POST ${RUN}/approve`] = { error: "set one up", code: "fresh_code_needs_second_factor" };
+  statuses[`POST ${RUN}/approve`] = 403;
+  mount();
+  const send = await button("Confirm and run");
+  await userEvent.type((await card()).getByLabelText("Code from your authenticator app"), "123456");
+  await userEvent.click(send);
+  expect(await screen.findByRole("link", { name: "Set it up" })).toHaveAttribute("href", "/account/two-factor");
+});
+
+test("the history of a confirmed run says confirmed, and why", async () => {
+  const run = held(exec, 1);
+  Object.assign(run.status, { state: "Succeeded" });
+  Object.assign(run.status.approval, { decision: "confirmed", decidedByUserId: 1, decidedAt: "2026-01-01T00:00:00Z", note: "confirmed by the only owner, who also asked for it" });
+  replies[RUN] = run;
+  vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
+  mount("/runs/op-1");
+  expect(await screen.findByText(/\(confirmed by the only owner, who also asked for it\)/)).toBeInTheDocument();
+  expect(screen.queryByText(/approved by/)).toBeNull();
 });
 
 test("no warning when a second owner exists", async () => {

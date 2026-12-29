@@ -79,7 +79,15 @@ type Principal struct {
 	// means the token is not scoped. A scoped token has no role in an unlisted
 	// environment, which it must not see.
 	TokenEnvironments map[int]Role `json:"-"`
+	// TokenOnly is what an API token is made for, such as TokenOnlyImport; ""
+	// means everything that its role allows. The HTTP middleware refuses every
+	// route that is not named for it, and all of them for a word it does not know.
+	TokenOnly string `json:"-"`
 }
+
+// TokenOnlyImport is a token that can only bring files in (ADR-128 §7): it makes
+// the list of an import, saves it and reads imports.
+const TokenOnlyImport = "import"
 
 // Scoped reports whether the principal is an API token limited to a list of
 // environments (ADR-111 §5).
@@ -187,6 +195,19 @@ func EffectiveRole(credential, membership Role) Role {
 	return RoleOwner
 }
 
+// TokenScope is the role of a token with an environment allow-list in each
+// listed environment, by environment ID: the listed one, but never above
+// tokenRole, the token's effective role, nor above what its creator holds there
+// now (ADR-111 §5). It is never nil: without grants the token reaches nothing.
+func TokenScope(grants []TokenEnvironment, tokenRole, creatorRole Role, creatorRoles map[int]Role) map[int]Role {
+	scope := make(map[int]Role, len(grants))
+	for _, grant := range grants {
+		role := EffectiveRole(grant.Role, RoleInEnvironment(creatorRole, creatorRoles, grant.EnvironmentID))
+		scope[grant.EnvironmentID] = EffectiveRole(role, tokenRole)
+	}
+	return scope
+}
+
 // AccessStore defines the interface for managing workspace memberships and API tokens.
 type AccessStore interface {
 	GetWorkspaceRole(ctx context.Context, userID int, workspaceID WorkspaceID) (Role, error)
@@ -236,6 +257,25 @@ type APIToken struct {
 	// environment. On creation only Environment (the name) and Role are needed:
 	// the store fills EnvironmentID, which is what is kept.
 	Environments []TokenEnvironment `json:"environments,omitempty"`
+	// EnvironmentScoped says that the token was made with an allow-list. It
+	// stays true when every listed environment is gone: the token then reaches
+	// none, although Environments is empty. The store fills it.
+	EnvironmentScoped bool `json:"-"`
+	// Only is what the token is made for; empty means everything that its role
+	// allows. It cannot be changed later.
+	Only string `json:"only,omitempty" enums:"import"`
+}
+
+// NewAPIToken is a request for an API token.
+type NewAPIToken struct {
+	Name string
+	Role Role
+	// ExpiresInHours 0 means the default lifetime.
+	ExpiresInHours int
+	// Environments, when there are any, limits the token to them (ADR-111 §5).
+	Environments []TokenEnvironment
+	// Only is TokenOnlyImport, or empty.
+	Only string
 }
 
 // TokenEnvironment is one entry of an API token's environment allow-list.
@@ -255,9 +295,8 @@ type IssuedAPIToken struct {
 
 // APITokenService defines the interface for managing API tokens, including creation, listing, and revocation.
 type APITokenService interface {
-	// Create issues a token. A non-empty environments list limits it to those
-	// environments (ADR-111 §5); the scope cannot be changed afterwards.
-	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int, environments ...TokenEnvironment) (*IssuedAPIToken, error)
+	// Create issues a token. What it is limited to cannot be changed afterwards.
+	Create(ctx context.Context, principal Principal, request NewAPIToken) (*IssuedAPIToken, error)
 	// List returns one page of the caller's tokens and the cursor of the next
 	// one, "" on the last.
 	List(ctx context.Context, principal Principal, cursor string, limit int) ([]APIToken, string, error)
@@ -274,6 +313,8 @@ type WorkspaceMember struct {
 	// Pending is true until the person has used the activation link and chosen a
 	// password.
 	Pending bool `json:"pending,omitempty"`
+	// SecondFactor is true when the person has set up a second factor (ADR-123).
+	SecondFactor bool `json:"secondFactor"`
 	// EnvironmentRoles are the member's roles in single environments; the higher of
 	// one and Role applies there (ADR-111). Owners have none.
 	EnvironmentRoles []MemberEnvironmentRole `json:"environmentRoles"`

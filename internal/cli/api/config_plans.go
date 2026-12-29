@@ -97,11 +97,13 @@ type PlanActor struct {
 }
 
 type ConfigPlanHost struct {
-	HostID      string           `json:"hostId" yaml:"hostId"`
-	Name        string           `json:"name" yaml:"name"`
-	OperationID string           `json:"operationId,omitempty" yaml:"operationId,omitempty"`
-	State       string           `json:"state" yaml:"state"`
-	ErrorClass  string           `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	HostID      string `json:"hostId" yaml:"hostId"`
+	Name        string `json:"name" yaml:"name"`
+	OperationID string `json:"operationId,omitempty" yaml:"operationId,omitempty"`
+	State       string `json:"state" yaml:"state"`
+	ErrorClass  string `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	// Explanation says what ErrorClass means; nil from a server that does not say.
+	Explanation *CodeExplanation `json:"explanation,omitempty" yaml:"explanation,omitempty"`
 	Items       []ConfigPlanItem `json:"items" yaml:"items"`
 }
 

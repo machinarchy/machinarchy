@@ -30,6 +30,10 @@ type authService struct {
 	// password (S-09).
 	passwords *passwordChecker
 	logger    *slog.Logger
+	// factors holds the second factors (ADR-123); nil: nobody can have one.
+	factors      domain.SecondFactorStore
+	roles        WorkspaceRoles
+	securityMail domain.SecurityMailer
 }
 
 // AuthOption configures the auth service.
@@ -112,7 +116,8 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 
 // Login checks credentials (AUDIT S-09): an unknown account and a wrong
 // password take the same bcrypt time and give the same error, and repeated
-// failures per account and per client network are throttled.
+// failures per account and per client network are throttled. Only after a right
+// password does the answer say that a code is needed.
 func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*domain.AuthTokenResponse, error) {
 	var user *domain.User
 	var err error
@@ -136,7 +141,7 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 	failure := domain.LoginFailure{Account: "name:" + identifier, Network: domain.ClientKey(req.Client.IP)}
 	hash := ""
 	if user != nil {
-		failure.Account, failure.UserID, failure.WorkspaceID = fmt.Sprintf("user:%d", user.ID), user.ID, user.WorkspaceID
+		failure.Account, failure.UserID, failure.WorkspaceID = userAccount(user.ID), user.ID, user.WorkspaceID
 		hash = user.PasswordHash
 	}
 	release, err := s.admitLogin(ctx, failure.Account, failure.Network)
@@ -154,6 +159,10 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 			s.logger.Warn("failed login for an unknown account", "network", failure.Network)
 		}
 		return nil, domain.ErrInvalidCredentials
+	}
+	// Before the failures are forgotten: a wrong code is one of them.
+	if err := s.checkSignInCode(ctx, user, failure.Network, req.Code); err != nil {
+		return nil, err
 	}
 	s.resetFailures(ctx, failure.Account, failure.Network)
 	if renew {
@@ -302,17 +311,8 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	if err := checkPasswordPolicy(newPassword, user.Username, user.Email); err != nil {
 		return none, err
 	}
-	// A wrong current password is a password guess: it counts like a failed
-	// login (S-09).
-	account := fmt.Sprintf("user:%d", user.ID)
-	release, err := s.admitLogin(ctx, account, "")
-	if err != nil {
+	if err := s.checkOwnPassword(ctx, user, currentPassword); err != nil {
 		return none, err
-	}
-	defer release()
-	if ok, _ := s.passwords.matches(user.PasswordHash, currentPassword); !ok {
-		s.recordFailure(ctx, domain.LoginFailure{Account: account, UserID: user.ID, WorkspaceID: user.WorkspaceID})
-		return none, domain.ErrInvalidCredentials
 	}
 	hash, err := hashPassword(newPassword)
 	if err != nil {

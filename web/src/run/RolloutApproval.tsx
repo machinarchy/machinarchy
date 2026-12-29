@@ -7,15 +7,16 @@ import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
+import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 
-type Vars = { id: string; decision: "approve" | "reject"; stage: number };
+type Vars = { id: string; decision: "approve" | "reject"; stage: number; code?: string };
 export type RolloutDecision = UseMutationResult<Rollout, Error, Vars>;
 
 export function useRolloutDecision(): RolloutDecision {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision, stage }: Vars) => api.decideRollout(id, decision, stage),
+    mutationFn: ({ id, decision, code, stage }: Vars) => api.decideRollout(id, decision, stage, code),
     onSettled: (_rollout, _error, { id }) =>
       Promise.all([["approvals-rollouts"], ["rollout", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
   });
@@ -28,6 +29,7 @@ export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decis
   // which a rollout read does not say.
   const starter = rollout.actor.userId === me.id;
   const owner = me.role === "owner" && !starter;
+  const { confirms } = useOnlyOwner(rollout.id, starter, decision);
   const assignment = useQuery({ queryKey: ["assignment", rollout.assignmentId], queryFn: () => api.assignment(rollout.assignmentId) });
   const plan = useQuery({ queryKey: ["config-plan", rollout.planId], queryFn: () => api.configPlan(rollout.planId), enabled: canSee });
   const revision = useQuery({
@@ -111,19 +113,34 @@ export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decis
           />
         </>
       )}
-      <Refusal id={rollout.id} decision={decision} />
-      <div className={owner ? "chips decide" : "chips"}>
-        <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          {rollout.twoStages && stage === 1 ? "Approve canary" : "Approve rollout"}
-        </button>
-        <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
-          Reject
-        </button>
-      </div>
+      {(!confirms || decision.variables?.decision === "reject") && <Refusal id={rollout.id} decision={decision} />}
+      {confirms ? (
+        <OnlyOwner
+          mine={starter}
+          disabled={!seen}
+          action={rollout.twoStages && stage === 1 ? "Confirm canary" : "Confirm and run"}
+          confirm={(code) => decision.mutateAsync({ id: rollout.id, decision: "approve", stage, code })}
+          onReject={starter ? undefined : () => send("reject")}
+          rejectLabel="Reject"
+        />
+      ) : (
+        <div className={owner ? "chips decide" : "chips"}>
+          <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
+            {rollout.twoStages && stage === 1 ? "Approve canary" : "Approve rollout"}
+          </button>
+          <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
+            Reject
+          </button>
+        </div>
+      )}
       <p className="small muted">
         {!owner &&
+          !confirms &&
           (starter ? "You started or resumed this, so another owner must decide it. " : "An owner who didn't start this can approve or reject it. ")}
-        {stage === 1 ? "Rejecting ends the rollout; nothing was sent." : "Rejecting ends the rollout; the canary hosts stay changed."}
+        {confirms && starter
+          ? `To drop it instead: machinarchy assignments rollout abort ${rollout.id}`
+          : stage === 1
+            ? "Rejecting ends the rollout; nothing was sent." : "Rejecting ends the rollout; the canary hosts stay changed."}
       </p>
       <InTerminal commands={[command("approve"), command("reject")]} />
     </>

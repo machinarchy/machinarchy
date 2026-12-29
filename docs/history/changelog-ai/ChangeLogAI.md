@@ -2,6 +2,78 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A write on SQLite waits for another process instead of failing at once
+
+- **Fixed:** a transaction that read before it wrote failed at once with `database is locked` when another process was writing to the same SQLite file; the busy timeout does not hold there. Transactions now take the write lock when they begin (`_txlock=immediate`), where SQLite does wait. Read-only ones do not take it.
+- **Who saw it:** `Real systemd Hosts (containers, sqlite)`, whose test writes to the database of the running server. A command that opens the database beside the server, such as the reset of a second factor, could fail in the same way.
+- **Affects:** `internal/store/sqlite/`.
+- **Checks:** a new test with two connections, which failed with the same error before the fix; the package under the race detector; `store`, `service` and `bootstrap` on SQLite; the root executor end-to-end test on SQLite on a Mac; golangci-lint on the package. Not run: PostgreSQL, which this does not touch, and CI.
+
+## 2026-12-29 — The store race tests no longer run into the 10-minute limit
+
+- **Fixed (tests):** `Race tests (store)` timed out in `internal/store`, for the same reason as `internal/bootstrap` before. The package now uses cheap password hashes too. It was already slow on `main` (317 to 517 s), so this adds room, not a guarantee.
+- **Affects:** `internal/store/main_test.go`.
+- **Checks:** `go test -race` on the package with SQLite and PostgreSQL 16 on a Mac: 724 s before, 479 s after. `TestRestoreExercise` was left out of the second run: its PostgreSQL half needs a `pg_dump` 16, and this machine has 15. Not run: the time in CI.
+
+## 2026-12-29 — The root executor end-to-end test makes its second owner with a fresh code
+
+- **Fixed (tests):** both `Real systemd Hosts` jobs failed with `make owner: 403`. Making an owner takes a fresh code (ADR-123), and the test sent none. It now gives the first owner a second factor and sends a code with the role change.
+- **Not changed:** the server still refuses without a code.
+- **Fixed (tests, not new in this PR):** a test could ask for a config plan while the drift checker's own plan of that assignment was running, and failed on the 409. The tests now wait and ask again.
+- **Affects:** `test/e2e/`.
+
+## 2026-12-29 — The race tests no longer run into the 10-minute limit
+
+- **Fixed (tests):** `Race tests (rest)` timed out after 10 minutes in `internal/bootstrap`. #244 raised the bcrypt cost from 10 to 12, and these tests sign in many times, which is slow under the race detector. They now use the lowest cost, through `service.UseCheapPasswordHashesInTests` in a `TestMain`.
+- **Not changed:** a server still hashes with cost 12, which a new test in `internal/service` holds. The function panics outside a test binary.
+- **Affects:** `internal/service/password_hash.go`, `internal/bootstrap/main_test.go`.
+
+## 2026-12-28 — Phases 104, 151 (first part), 156 and 157 are brought together
+
+- **Changed:** the four branches are merged on top of `main`. The key rotation covers the keys of second factors and the sealed texts of configurations and imports; reading a standing approval joins the transaction of an import; `web/src/news.ts` has one line each for two-factor sign-in, the import and inviting people.
+- **Fixed (tests):** the upgrade test of the encryption expects schema 57 after a refused start, because migration 57 (second factors) comes before it. The tests of the only owner's confirmation ask for a preparation through `PrepareHosts`, since `executor.prepare` is no task to submit any more. `scripts/smoke.sh` passes shellcheck.
+- **Affects:** `internal/store/`, `internal/service/`, `internal/dispatch/`, `web/src/run/Approval.tsx`, `scripts/smoke.sh`, `docs/`.
+- **Checks:** on the merged code: all Go tests without `test/` (SQLite); `store`, `service` and `bootstrap` on PostgreSQL 16; 529 web tests, the type check and the demo build; lint, shellcheck, `make api-compat`, `make smoke`, docs tests. Not run on the merged code: the race detector, end-to-end, HA and container tests (CI runs them), and the merged pages in a browser.
+
+## 2026-12-28 — An import looks for similar names only for its first mistakes (157.9c; ADR-128 §9)
+
+- **Fixed:** "Did you mean" after an unknown name under `requires`, and after an unknown environment, access entry or configuration, is looked for at most 50 times for one file, as many as an answer lists. Further mistakes come without the suggestion. The comparison itself stops where two words are too different, with the same answers as before.
+- **Affects:** `internal/domain/importfile/`, `internal/service/managed_import*.go`.
+- **Checks:** failing tests first (a file of 28 configurations in `TestParseIsQuick`; 200 lines against 5,000 names); the comparison against the old one on 3 million random pairs; tests of the changed packages; golangci-lint. The race detector and PostgreSQL for imports run on this commit.
+
+## 2026-12-28 — The reader of import files counts `requires` before it reads them (157.9c; ADR-128 §2)
+
+- **Fixed:** a configuration with more than 256 `requires` in all is refused before each of them is compared with the items. The time limit of `TestParseIsQuick` leaves room for the race detector, under which it had failed.
+- **Checks:** tests of the package with and without the race detector; golangci-lint. PostgreSQL (store, service, bootstrap) passed on the commit before; e2e and HA run next.
+
+## 2026-12-28 — The API description does not name an internal field (157.9c)
+
+- **Changed:** one comment in `internal/domain/authorization.go`, so that `make api-docs` changes nothing. No change in behavior.
+- **Checks:** `make api-docs`, without a difference; tests and golangci-lint of the package.
+
+## 2026-12-28 — The reader of import files checks its limits before the work (157.9c; ADR-128 §2)
+
+- **Fixed:** too many hosts, other things or items, a list of items over 256 KiB, a text over 32 KiB, content over 48 KiB in one configuration, more than 16 `requires` and more than 50 names in `targets` are refused before they are read any further. A named file is read once, however many configurations or items name it. `configs create`, `publish` and `validate` use the same reader.
+- **Changed answers:** with too many entries only that is said, and not each mistake inside them. A mistake in a file of items that several configurations name is said once.
+- **Affects:** `internal/domain/importfile/`.
+- **Checks:** failing tests first (`TestParseIsQuick`, twelve files of the allowed size, each answered in under half a second here); 30 seconds of `FuzzParse`; tests of the changed packages and of the import service on SQLite; golangci-lint. PostgreSQL, the race detector, HA and e2e run next, on this code.
+
+## 2026-12-28 — Stored work of an API token keeps the token's limits (157.9c; ADR-111 §5 and §6)
+
+- **Fixed:** what acts later in the name of an API token (enforcement, catalogs, rollouts, workflow runs, schedules) now has the environments and the purpose of that token, each role capped by what its creator holds now, as its requests have. A token whose environments were all deleted reaches nothing.
+- **One rule:** requests and stored work take the environments of a token from the same function, `domain.TokenScope`. The stored token says whether it was made with a list (`EnvironmentScoped`), so an empty list is not read as "everywhere". No migration.
+- **Unchanged:** a drift check still judges the person and not the token (ADR-112 §4); it changes no server.
+- **Affects:** `internal/service/managed_schedule_fire.go`, `internal/domain/authorization.go`, `internal/store/accounts/`, `docs/operator/threat-model.md`.
+- **Checks:** failing tests first, with a member and a token side by side; tests of the changed packages on SQLite; golangci-lint. PostgreSQL and the race detector run after the next fix, on both together.
+
+## 2026-12-28 — `hosts prepare`: findings of the security review (ADR-133, 151.3)
+
+- **Fixed:** the audit event of `executor.prepare` always holds the SHA-256 of the added lines, the dropped lines and the assignments (`added_sha256`, `dropped_sha256`, `assignments_sha256`). It holds the text too when that fits whole; it is no longer cut.
+- **Fixed:** the login that gets or loses the root service is part of what is approved. The run stores it with the revision of the host's access entry, and the CLI and the web UI show it. A host whose access entry changed since is refused with the new error class `login_user_changed`, before anything is sent. A preparation made by an earlier build of 151.3 cannot run any more.
+- **Fixed:** when a host's list changes while the host is being prepared, the run ends with the new error class `allow_list_changed_late`. It says that the list was left alone and that the program, the key or the service may already be changed. Before, it said that nothing was written.
+- **Fixed:** a new line with invisible characters is refused, such as zero-width or right-to-left marks. In lines that a host has already, the CLI shows them as `\u{200b}` instead of leaving them out, as the web UI does.
+- **Checks:** each fix has a test that failed before it. Passed: the container test on systemd hosts on SQLite and PostgreSQL, now also with a list that changes during a preparation; `service`, `bootstrap` and `dispatch` on PostgreSQL; the race detector on the changed packages (of `service` only the tests of preparing and approving); 502 web tests; lint, `api-compat`, govulncheck. Not run: a real server, the whole Go suite with the race detector, gosec on its own.
+
 ## 2026-12-27 — Decided: one agent identity for one machine (ADR-134), and joining with one paste (ADR-135)
 
 The owner asked how the server and the agent work together, what is missing for good practice, and whether files that the server sends should be packed.
@@ -15,6 +87,248 @@ The owner asked how the server and the agent work together, what is missing for 
 - **Not changed:** the code. Nothing of this is built.
 - **Affects:** `docs/adr/`, `docs/product/next.md`.
 - **Checks:** docs tests. What the ADRs say about today was read in the code or tried. Not tried: a real cloud, arm64, SELinux, several servers at once.
+
+## 2026-12-27 — The only owner confirms a held change with a fresh code (ADR-123 §6, 104.3b)
+
+- **Added (server):** in a workspace with one owner, that owner can release a held run, rollout stage, workflow run or step, or enforcement with a code in `Machinarchy-Code`: their own change, or one of an account they set up in the last 7 days. It uses the existing approve routes. A second owner, an API token, a recovery code or no second factor: refused as before.
+- **Security:** for 7 days after an owner was removed or lost the role the only one left cannot confirm. The server knows only the losses since this version. The code is used up after every other check has passed.
+- **Never called an approval:** the decision is `confirmed`, with a note that says why it was theirs to make, in the run, the API, the CLI and the web UI, and the audit events are `operation.confirmed`, `workflow.run_confirmed`, `config_assignment.rollout_confirmed` and `config_assignment.enforcement_confirmed`. A rule that asks for a second person does not accept it.
+- **`hosts prepare` stays with a second person:** the service refuses to confirm it, and the dispatcher and the credential check refuse a confirmed one (ADR-133).
+- **Changed (CLI, web UI):** both ask for the code where the only owner has a change to confirm. The web UI also lets them cancel their own waiting run there.
+- **Schema:** migration 57 also gets the decision `confirmed` and its note, for both databases.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint, `make api-docs`, `make api-compat`, all 521 web tests, the race suite, the store and HTTP tests on PostgreSQL, and `make test-ha` with all three engines passed. In the race run seven tests stopped at time limits or measured times on a busy machine; each passed when run again. Confirming a run was looked at in a browser, also on a phone-sized screen; the forms for rollouts, workflow runs and enforcement only by their tests. A security review of the diff found nothing to change. Not run: end-to-end tests.
+
+## 2026-12-27 — Dangerous changes need a fresh code from the authenticator app (ADR-123 §5, 104.7)
+
+- **Security (server):** turning execution on, allowing a new program or argument template, wider SSH network rules, going back to a revision with either, giving the owner role and removing another member's second factor need a code in the header `Machinarchy-Code`. Without it the answer is 403 `fresh_code_required` and nothing has changed. A code covers one request; a recovery code is refused and not used up; wrong codes count as at sign-in.
+- **How it is decided:** `runtimeconfig.Widens` compares the lists as written. Only an entry less in an allow list that does not become empty, an entry more in the deny list, or a switch turned off is narrower. A test fails when a new setting under `ssh` or `operations` is not listed there. A server part that is started without the check refuses to widen.
+- **Not covered, on purpose:** the settings and the owner of a first start, and `reset-second-factor` on the server.
+- **Changed (CLI):** the commands ask for the code on a terminal, up to three times, and send the request again. Without a terminal they stop with a clear message; there is no flag for a code.
+- **Changed (web UI):** the dialogs for a new owner and for a lost phone ask for the code, or say where to set up a second factor.
+- **Affected owners:** an owner without a second factor cannot make these changes until they set one up; see the upgrade notes.
+- **Affects:** `internal/domain/`, `internal/platform/runtimeconfig/`, `internal/service/`, `internal/transport/http/`, `internal/cli/`, `web/`, `docs/`.
+- **Checks:** build, vet, lint of the touched packages, `make api-compat`, all 513 web tests, the race suite, and the store and HTTP tests on PostgreSQL passed. In the race run 19 HTTP tests stopped at their time limits while the machine was very busy; each passed when run again. The shared test server no longer limits requests per second: on a fast machine the new test met that limit. The dialog for a new owner was looked at in a browser. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
+## 2026-12-27 — The web UI sets up a second factor and asks for its code (ADR-123, 104.6)
+
+- **Added (web):** "Two-factor sign-in" in the account menu: a picture to scan, the first code, then 10 recovery codes to copy, save or print. The picture is drawn in the browser. The same page replaces the second factor or turns it off, with the password and a code.
+- **Added (web):** sign-in asks an owner for the code, or for a recovery code, and says what to do when codes are stopped. On a server's first day an owner without a second factor is asked once to set one up; where the server requires it, the page is all that the session can open.
+- **Added (web):** Members shows owners without a second factor, and an owner can remove the one of somebody who lost the phone.
+- **Affects:** `web/src/` (`qr.ts`, `components/QrCode.tsx`, `pages/TwoFactor.tsx`, `pages/SignIn.tsx`, `pages/Members.tsx`, the demo), `docs/`.
+- **Checks:** type check, the architecture and docs tests, and a look at each new page in a browser at desktop width on a local server; the print view was not looked at. On a very busy machine a few web tests, different ones each run, stopped at the test library's one-second wait; with a longer wait all 510 passed. A security review of the diff found nothing to change.
+
+## 2026-12-27 — A ready GitHub Actions file for imports (157.9e; ADR-128 §8)
+
+- **Added:** `docs/user/import.md` has a workflow that shows the list for a pull request, imports after the merge and looks every night whether something was changed by hand, with a token that can only import. It says that the changed lines of the files stand in the log of the job, and who can use the token.
+- **Checks:** actionlint 1.7.12 on the workflow; its three commands, `imports remove` and the refusals of the token against a local server built from this code. Not run: the workflow on GitHub, which this step asks for; zizmor.
+
+## 2026-12-27 — `imports remove` takes a whole import back (157.9d; ADR-128 §6)
+
+- **Added:** `machinarchy imports remove NAME` and `POST /api/v1/managed/imports/{id}/remove`. It lists what goes, what stays and why, and asks for the name of the import (`--confirm NAME` in a script; `--yes` is not enough). Then everything goes in one transaction, or nothing. The import goes too, with its numbers and files.
+- **What stays:** what was there before the import, and what something else uses: a host that an assignment, schedule or workflow names or that another host depends on, a configuration of another assignment, an assignment of a workflow, an environment with hosts, roles, tokens or a rule that names it.
+- **Limits:** each thing needs the right to delete it, a protected environment its name, and a run that has not ended on a host stops the removal. A token that can only import, or that is limited to environments, is refused. No server is reached. Audit: `import.removed`.
+- **Affects:** `internal/service/managed_import_remove.go`, `internal/store/resources/operations/imports.go`, `EnvironmentUse` in `internal/store/accounts/environments.go`, `internal/cli/commands/imports/`, API description, `docs/user/`, `docs/operator/threat-model.md`.
+- **Checks:** tests of the service on SQLite and PostgreSQL, of the rights, the routes and the CLI, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e.
+- **Tests of 157.9c:** one more, for an assignment that belongs to no import and that a limited token may not see.
+
+## 2026-12-27 — A token that can only import, and imports with a token of one environment (157.9c; ADR-128 §7, ADR-111, ADR-112)
+
+- **Added:** `machinarchy tokens create NAME --only import`, and `only` in `POST` and `GET /api/v1/tokens`. The token makes the list of an import, saves it and reads imports, with the rights of an operator for each line. Every other route answers 403, a new one too. It cannot go back to an earlier number, nor export.
+- **Changed:** a token limited to environments, with or without `--only import`, can now import. It saves hosts and assignments there, but no environments, templates and configurations. It sees only imports that hold nothing outside of its environments, and an old file only when all of it stands in them. What it may not see is not named: no "Did you mean", no schedule, no other import or assignment.
+- **Fixed:** a new host whose name a host of another environment has is a mistake with its line, no longer a bare "already exists".
+- **Database:** migration 61 adds a column to `api_tokens`.
+- **Affects:** `internal/transport/http/middleware/auth.go`, `internal/service/api_token_service.go`, `internal/service/managed_import*.go`, `internal/store/accounts/access.go`, `internal/cli/commands/tokens/`, API description, `docs/user/`, `docs/operator/`.
+- **Checks:** the authorization test calls every route with three limited tokens; the environment test has rows for reading, the file and going back; tests of the store on SQLite and PostgreSQL, of the service on SQLite and of the CLI, negative ones included; `make api-docs`; golangci-lint; a first security review of the diff by its author. Still open: the security review in a fresh session that this step asks for, race detector, e2e.
+- **Correction to the entry of 157.9b:** its new service tests ran on SQLite only; the store tests ran on both.
+
+## 2026-12-27 — An environment can give its new hosts an access entry (157.9b; ADR-128 §7, ADR-054)
+
+- **Added:** `machinarchy envs update NAME --access ENTRY` and `--no-access`, `envs add --access ENTRY`, and `accessProfileId` in `POST` and `PUT /api/v1/environments`. A new host of an import whose line names no access entry gets this one, also when an API token imports. `access: none` leaves it out. The list of the import and `machinarchy envs` show it. Hosts that exist stay as they are.
+- **Security:** only an owner in a login session chooses it; a token of an owner is refused. An entry with a password is refused, and an entry that is chosen somewhere can neither get a password nor be removed. The import looks at the entry again, and a list made before a change of it is refused. The choice has its audit event, `environment.default_access_changed`.
+- **Database:** migration 60 adds a column to `environments`.
+- **Affects:** `internal/store/accounts/environments.go`, `internal/store/resources/hosts/access_profiles.go`, `internal/service/`, `internal/transport/http/v1/environments/`, `internal/cli/commands/envs/`, API description, `docs/user/`, `docs/operator/observability.md`.
+- **Checks:** tests of the store and the service on SQLite and PostgreSQL, of the API and the CLI, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e, the web tests (nothing in `web/` changed).
+
+## 2026-12-27 — An import can go back to an earlier number, and can come from a Git commit (157.9; ADR-128 §6, ADR-090)
+
+- **Added:** `machinarchy imports rollback NAME --to N` and `POST /api/v1/managed/imports/{id}/rollback`. The file of that number is brought in again as a new number, with the list, the question and the rules of an import. What was added since then stays and is named.
+- **Added:** `machinarchy import FILE --git`, with `--git-rev` and `--git-repository`, reads the file and those that it names from a commit. The number and the versions of configurations that it stores record repository, commit and path; a rollback keeps those of the old number. The audit event names the commit and the number that was gone back to.
+- **Security:** a rollback needs the right to read the old file, so nobody learns its text from the list, and every right that an import of it needs now. The address of the repository is sent without user, token and query, and the server refuses one that has them. The code for this moved from `internal/cli/commands/configs` to `internal/cli/beside`.
+- **Limits:** the server keeps the last 10 files; an older number is refused with that reason. What the old file does not say, such as a mode that a later file set, stays as it is.
+- **Affects:** `internal/service/managed_import*.go`, `internal/store/resources/operations/imports.go`, `internal/transport/http/`, `internal/cli/commands/imports/`, `internal/cli/beside/`, API description, `docs/user/import.md`, `docs/user/commands.md`.
+- **Checks:** tests of the service (SQLite and PostgreSQL), the store, the API with the rights of every role, and the CLI with a real Git repository, negative ones included; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run for this step: race detector, e2e.
+
+## 2026-12-27 — `machinarchy export` writes an import file from what the server has now (157.8; ADR-128 §6, ADR-132 §1)
+
+- **Added:** `machinarchy export [NAME]` and `GET /api/v1/managed/export`. The file says what the server has now, and bringing it in again says "same" for every line in it. Without a name it holds everything. With `--dir` the texts of configurations are normal files in a folder; files that are there and differ stay without `--force`.
+- **How it is right:** each entry is read back with the reader of `import` before it is taken, and compared; what does not read back as the same is left out and named.
+- **Security:** no secret value and no SSH key is in it, and a text with a private key is left out; the answer says so. It needs `runs:execute`, as the texts of configurations do, and tokens limited to environments are refused as for the other import routes. The CLI writes only inside the folder, through no link that leads out, and refuses a name of which a part starts with a dot, such as `.git/config`.
+- **Limits:** an assignment whose configuration needs a secret, or whose targets are not in one environment, cannot stand in a file (ADR-079 §2, ADR-128 §2). A server that was not reached by an address is left out. More than 8 MiB of configurations are refused with the advice to export one import.
+- **Affects:** `internal/domain/importfile/write.go`, `internal/service/managed_export.go`, `internal/transport/http/v1/managedresource/`, `internal/cli/commands/imports/`, API description, `docs/user/import.md`, `docs/user/commands.md`.
+- **Checks:** tests of the writer, the service (SQLite and PostgreSQL), the API, the rights of every role and the CLI, with negative ones for file names and rights; `make smoke` with export and import in turn; `make api-docs`; golangci-lint; a security review of the diff by its author. Not run: the race detector and the e2e suite for this step. Not tried on Windows.
+- **Fixed:** `TestImportNumbers` failed about once in some hundred runs: it looked for a text of 7 characters, whose base64 form is 4 characters that encrypted data holds by chance. It looks for a longer one now, and the helper leaves such short forms out. Nothing was stored unencrypted.
+
+## 2026-12-27 — `contentFile` works in `configs create`, `publish` and `validate` too (157.7c; ADR-132 §1)
+
+- **Added:** a configuration document can name a normal file beside it, `contentFile: nginx.conf`, by the same rules and with the same answers as in an import. With `--git` the file comes from the same commit. The revision has the digest that it has with the text in place. The API takes the files as `files` in the three requests. An older server is named as the reason when it does not know them.
+- **Security:** only named files in the folder of the document or below it are read; a link that leads out, a link in a commit, a name with `..` and standard input are refused before anything is sent. A named file with a private key is refused by the server. The right to publish is checked before the files are read.
+- **Changed:** the code that runs `git` moved from `internal/cli/commands/configs` to `internal/cli/beside` (ADR-120 names the packages that may start a program). `access show` was split: golangci-lint found it too complex after the entry below was committed.
+- **Affects:** `internal/cli/beside/`, `internal/cli/commands/configs/`, `internal/service/managed_configurations.go`, `internal/transport/http/v1/managedresource/`, API description, `docs/user/commands.md`.
+- **Checks:** tests of the CLI, the service and the API on SQLite, negative ones for each rule; golangci-lint; a security review of the diff by its author. Not run: PostgreSQL, since no statement changed.
+
+## 2026-12-27 — `access show` prints the public key (157.7b; ADR-108 §2)
+
+- **Fixed:** for a key that the server made, `access show NAME` prints the public half, its fingerprint and the command that installs it, as `access add --generate-key` does once. `-o json` has `publicKey` and `fingerprint`. The API always sent them. The private key is never shown.
+- **Affects:** `internal/cli/commands/access/accessentries.go`, `internal/cli/api/inventory.go`, `docs/user/commands.md`.
+- **Checks:** CLI tests, the new one failing first; golangci-lint.
+
+## 2026-12-27 — A plan says in words why a host gave no result (157.7b)
+
+- **Fixed:** `assignments plan` printed a bare code such as `privileged_executor_missing`. It now prints what happened, why and the next step, from the same words that `run` uses, with the code behind them. The API sends them as `explanation` beside `errorClass`; the hash of a plan does not cover them.
+- **Affects:** `internal/domain/resource/explanation.go`, `internal/service/managed_config_plans.go`, `internal/cli/commands/assignments/assignmentsplan.go`, API description.
+- **Checks:** service and CLI tests on SQLite, the new tests failing first; golangci-lint; the API description was made again. Not run: PostgreSQL, since no statement changed.
+
+## 2026-12-27 — A plan names the host that has no access entry (157.7b)
+
+- **Fixed:** `assignments plan`, `run` and everything else that reaches a host answered "invalid resource request" when a host had no access entry. It now names the hosts, says what is missing and what to write into an import file. Hosts that were removed are named too. Only hosts that the caller may see are named.
+- **Affects:** `internal/service/managed_operation_targets.go`.
+- **Checks:** service tests on SQLite, the new test failing first; golangci-lint. Not run: PostgreSQL, since no statement changed.
+
+## 2026-12-27 — `machinarchy import FILE` (157.7; ADR-128 §1, §4, §5 and §9, ADR-132 §1)
+
+- **Added (CLI):** `import FILE` shows what a file adds and changes, asks, saves all of it or nothing, and says what is left to do, with the commands. `--dry-run`, `--fail-on-changes` (exit code 8), `--diff`, `--yes`, `--confirm-env`, `--plan`, and `--example` for a first file. `imports` lists the imports; `imports show NAME` shows the numbers and what belongs to it. Whoever types `apply`, `install` or `upgrade` is told about `import`.
+- **Security:** the CLI reads only the files that the import names, and only in its folder or below it. A link that leads out, a pipe, a file over 32 KiB and a file that is no text are refused before anything is sent. From standard input no file can be named. The login session is used for a file with lines that only an owner may write, unless `MACHINARCHY_TOKEN` is set.
+- **Changed (server):** a normal file under `file:` is answered with "Did you mean contentFile in an item?"; a misspelled field is no longer called missing as well.
+- **Affects:** new `internal/cli/commands/imports/`, `internal/cli/beside/`, `internal/cli/api/imports.go`; `internal/cli/suggest.go`, `internal/domain/importfile/`, `scripts/smoke.sh`, new `docs/user/import.md`, `docs/user/commands.md`, `web/src/news.ts`.
+- **Checks:** tests of the CLI, the import files and the documentation links; `make smoke` with a new import step; golangci-lint; by hand on a server with default settings, with the printed example: the question answered with no and with yes, a second run, `--dry-run --fail-on-changes`, `--plan` and `imports show`; a security review of the diff by its author. Not run: on Windows.
+
+## 2026-12-27 — An import is saved, all of it or nothing, and has a number (157.6; ADR-128 §4 and §6)
+
+- **Added (API):** `POST /api/v1/managed/imports` saves a file. It needs the hash of the list that was looked at: when anything changed since, nothing is saved and the answer (409) has the new list. `GET /api/v1/managed/imports`, `/{id}`, `/{id}/numbers` and `/{id}/numbers/{number}` show the imports, what belongs to them, and who saved which number.
+- **Added (schema):** migration `000059` with imports, their numbers and their things. A thing belongs to one import; a file with a thing of another import is refused. What is no longer in the file stays and is listed. Number 57 is left for roadmap phase 104, which has to be merged first.
+- **Security:** the files of the last 10 numbers are kept, encrypted, also under `kms rewrap`; only people who may run commands read them. Each event in the audit trail names the import and its number, and the import has an event of its own (`import.saved`).
+- **Affects:** `internal/service/managed_import*.go`, `internal/store/resources/operations/imports.go`, `internal/store/txn/txn.go`, `internal/transport/http/v1/managedresource/`, API description, `docs/operator/maintenance.md`, `docs/operator/threat-model.md`.
+- **Checks:** unit, service, store and authorization tests on SQLite; the import, sealing and store contract tests with the race detector; golangci-lint; a security review of the diff by its author. With the race detector the largest file took 13 seconds instead of 0.8 and once missed the limit of its test on a busy machine, so that limit counts only without the detector. The store and bootstrap tests on PostgreSQL 16 were still running at the time of the commit.
+
+## 2026-12-27 — The server reads an import file and lists what it changes (157.5; ADR-128 §2, §4 and §9, ADR-132 §1)
+
+- **Added (API):** `POST /api/v1/managed/imports` with `validateOnly` takes a file with environments, hosts, templates, configurations and assignments, and the files that it names (`file:`, `contentFile:`). It answers with what is new, changed and the same, what acts by itself afterwards, and what is left to do. Nothing is saved: the list is made by doing the work in a transaction that is undone.
+- **Mistakes** come all at once, each with its file, line, thing and the right word. A right that is missing is one of them.
+- **Security:** the server opens no file; names must stay in the folder of the import. A text with a private key is refused. Only an owner names an access entry or an SSH key, and nobody else learns which entries exist. The changed lines of texts are only for people who may run commands. A token limited to environments gets no answer here yet.
+- **Known limits:** at most 1 MiB for the whole request, 100 hosts and 100 other things.
+- **Affects:** new `internal/domain/importfile/` and `internal/service/managed_import*.go`, `internal/transport/http/v1/managedresource/imports.go`, API description, `docs/operator/threat-model.md`.
+- **Checks:** unit, service and authorization tests on SQLite; the service and bootstrap tests on PostgreSQL 16; golangci-lint; `FuzzParse` for 30 seconds; a security review of the diff by its author. The largest file took 0.8 seconds on SQLite.
+
+## 2026-12-26 — What a review of the web UI found (156.3)
+
+- **Fixed (web):** "New link" on Members made a link without the person's name, so the page behind it asked for a username and the link did not work with any other than the one the owner had given. The link and the window carry the name now, as a first link does.
+- **Fixed (web):** a second invitation link opened in the same browser tab takes the place of the first. Before, the page kept the old one and the new one stayed in the address bar.
+- **Fixed (web):** the window that removes somebody who has not joined says that the link stops working, not that the person can still sign in.
+- **Fixed (web):** a host without an environment is no longer left out of what a run says about its hosts ("3 hosts in production and no environment"), in the Run window and where it is approved. Only a database made by an earlier version can hold such a host.
+- **Fixed (CLI, web):** `poweroff --reboot` and `halt --reboot` get the hint for a restart; they had none.
+- **Fixed (mail):** the name of the person who invites cannot change the reading order of the invitation email.
+- **Affects:** `web/src/pages/Members.tsx`, `web/src/pages/Join.tsx`, `web/src/components/Where.tsx`, `web/src/run/shared.tsx`, `internal/cli/commands/shared/caution.json`, `internal/mailer/smtp.go`.
+- **Checks:** all web tests and the type check; the tests of `internal/cli`, `internal/mailer` and `docs`; golangci-lint on both Go packages. On a busy machine one web test (`trust.test.tsx`) ran out of time and passed when run again. Members, the page of an invitation link and the Run window were tried in a browser on a real server (SQLite), in both themes at 1280 and 390 px; the email was not sent.
+
+## 2026-12-26 — A page that says which tool when (156.6, 138.1)
+
+- **Added (docs):** `docs/user/which-tool.md` compares Machinarchy with Ansible, Rundeck and plain SSH: when to take which, what each does better, and when Machinarchy is the wrong choice. Every statement about another product leads to its own documentation, read on 2026-12-26.
+- **Changed:** the README, the list of documents and the website lead to it; `docs/product/next.md` no longer lists it as planned.
+- **Affects:** `docs/`, `README.md`, `site/index.html`.
+- **Checks:** the docs tests; every source address answered. The website was looked at in a browser in both themes at 1280 and 390 px.
+
+## 2026-12-26 — A rejected run says so in the CLI (156.8)
+
+- **Fixed (CLI):** `machinarchy run` and the home screen showed a run that an owner rejected as `FAILED 3 cancelled`. They say `rejected`, or `not decided in time` when the time for a decision ran out. `machinarchy run ID` says "Rejected: nothing ran." and no longer suggests to look at a host. The exit code stays 9.
+- **Added (API):** `approvalDecision` (`approved`, `rejected` or `expired`) in each run of `GET /api/v1/managed/operations`. With an older server the CLI shows what it showed before.
+- **Affects:** `internal/cli/commands/shared/`, `internal/store/resources/operations/`, `internal/domain/resource/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** tests of `internal/cli`, `domain`, `store` (SQLite), `service`, `transport`, `bootstrap` and `docs`; golangci-lint on the changed packages; `make api-compat`. The store tests also on PostgreSQL 16, in two runs because the database container was stopped during the first; the restore exercise on PostgreSQL 15, because `pg_dump` here is version 15.
+
+## 2026-12-26 — Owners with a second factor are asked for a code at sign-in (ADR-123 §3 and §4, 104.5)
+
+- **Added (server):** `POST /api/auth/login` takes `code`. An owner with a second factor who sends only a right password gets 401 `second_factor_required`; a wrong or used code 401 `second_factor_invalid`. A wrong password gets the same answer as before, whatever the account has. Operators, readers, API tokens and owners without one sign in as before.
+- **Security:** a wrong code counts as a failed sign-in, and a right password without a code does not clear the count. After 10 wrong codes in 24 hours, over all networks and replicas, codes answer 429 `second_factor_locked` with `Retry-After`; a recovery code still signs in. The person is mailed.
+- **Added (setting):** `MACHINARCHY_OWNER_SECOND_FACTOR=required` (default `optional`): the session of an owner without one can only set one up, also a session from before the setting. Everything else answers 403 `second_factor_setup_required`, and `GET /api/v1/me` has `secondFactorSetupRequired`.
+- **Added (CLI):** `machinarchy login` asks for the code on a terminal, up to three times, and fails with a clear message without one. It has no flag for a code.
+- **Affected scripts:** a script that signs in with an owner's password stops once that owner sets up a second factor; see the upgrade notes.
+- **Affects:** `internal/service/`, `internal/transport/http/`, `internal/platform/bootconfig/`, `internal/cli/`, `.env.example`, `docs/`. In the CLI, the invitation part of `login.go` is a file of its own.
+- **Checks:** build, vet, lint, `make api-compat` and the full race suite passed, and so did the store and HTTP tests on PostgreSQL. In the race run four HTTP tests stopped at their time limits on a busy machine and passed when run alone (`TestPasswordChangeEndToEnd` stops the same way on `main`); the sign-in contract test failed once because more than 30 seconds had passed since its code, was corrected, and passed again with race and on PostgreSQL. A security review of the diff found nothing to change. Not run: `make test-ha`, end-to-end tests.
+
+## 2026-12-26 — The server keeps second factors and recovery codes (ADR-123 §1 and §2, 104.3)
+
+A stolen owner password is enough to control every host. This is the first part of the answer: the server can keep a second factor. Signing in does not ask for it yet (104.5).
+
+- **Added (server):** `GET` and `POST /api/v1/me/second-factor`, `POST …/confirm` and `POST …/remove`: a person sets up, replaces or removes a code from an authenticator app (RFC 6238). Setting it up needs the password and the first code, ends the other sessions and shows 10 recovery codes once. Replacing or removing it needs the password and a code or a recovery code. API tokens are refused.
+- **Added (server):** `DELETE /api/v1/members/{id}/second-factor`: an owner removes that of another member, whose sessions end. It refuses the caller's own account. `GET /api/v1/members` says who has one (`secondFactor`).
+- **Added (server programs):** `reset-second-factor USERNAME` for the only owner who lost device and codes. It has no route and works while the server runs.
+- **Security:** a code works once, also when it is sent to two replicas at the same time; 10 wrong codes in 24 hours stop codes for the account, not recovery codes; keys are sealed like run output and move with a key rotation; recovery codes are stored as hashes. Each change is audited in the same transaction and mailed when mail is set up.
+- **Added (database):** migration 57 with three tables, and the column `workspaces.owner_lost_at`, which nothing uses yet (for 104.3b).
+- **Changed (docs):** the runbook (an owner lost their second factor), settings, threat model, ADR-123 and its index row. The upgrade notes that said "next after 0.58.0" name 0.60.0; the product vision says that M1 is released and that M5 is built before the trial.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/`, `internal/transport/http/`, `internal/mailer/`, `internal/bootstrap/`, `cmd/api`, `cmd/monolith`, `docs/`.
+- **Checks:** `go test -race ./...`: 87 packages pass; in `internal/bootstrap` four tests ran into the 15-second limit for making the first owner while the machine was overloaded, and pass when run alone, as on `origin/main`. PostgreSQL store and bootstrap tests pass (six store tests after a restart of Docker that ended their database). `make api-docs`, `go vet`, `golangci-lint` pass. Negative tests and a security review of the diff: done, no open finding. Not run: `make test-ha`.
+
+## 2026-12-26 — Readers no longer see the text of configurations (157.4b; ADR-132 §4)
+
+- **Breaking (API):** the text of a configuration version, also in `explain`, needs `runs:execute` in at least one environment. Without it the answer has `textHidden: true` and `itemNames` (name, type and target of each item) in place of `document`. A token of a reader that read texts needs the role operator.
+- **Changed (CLI, web UI):** `configs show`, `configs diff`, `explain` and the page of a configuration say that the text is hidden, and show the names.
+- **Affects:** `internal/service/managed_configurations.go`, `internal/service/managed_config_explain.go`, `internal/cli/commands/configs/`, `web/src/pages/Configurations.tsx`, API description, `docs/user/`, `docs/operator/upgrade-notes.md`.
+- **Checks:** negative tests for readers, tokens and members of one environment; service tests on PostgreSQL 16; the race suite; `tsc` and the web tests of the page. A security review of the diff by its author. Not run: a browser.
+
+## 2026-12-26 — The text of configurations is stored encrypted (157.4b; ADR-132 §3)
+
+A copy of the database held every configuration file in plain text.
+
+- **Added (schema):** migration `000058` seals the text of every configuration version, signed catalogs, and catalogs that wait for their agent. It runs once, in one transaction: all of them or none. A plain text that is found later is refused.
+- **Added (keys):** `kms rewrap` covers them.
+- **Changed (SQLite):** the first start after the upgrade rewrites the file (`VACUUM`), so that the old texts do not stay in free pages.
+- **Operators:** 1 GB of texts took 11 minutes on a busy machine at the first start, and the file grew by a third. Old backups still hold plain texts. See the upgrade notes.
+- **Affects:** `internal/store/resources/configs/`, `internal/store/resources/operations/agent_delivery.go`, `internal/store/store.go`, `docs/operator/`.
+- **Checks:** upgrade tests on SQLite and PostgreSQL 16 with 450 versions, a key service that stops in the middle, a change of the key, and a search of every column and of the database file for the text; the race suite. The PostgreSQL run found that the upgrade skipped versions there when a configuration had more than 200; fixed before this commit. Not run: e2e with an agent and the root executor.
+
+## 2026-12-26 — An assignment may wait for its first server (157.4; ADR-128 §3)
+
+A file with an assignment can come before its servers. Until now an assignment was refused while its rule matched no host.
+
+- **Added (API):** `waitForHosts` when an assignment is created or changed. The rule must name one environment; the rights and the name of a protected environment are checked for it, so rights in staging alone are not enough for production. `waitingForHosts` in the answer says that no host matches yet.
+- **Added (CLI):** `assignments create` and `update` with `--wait-for-hosts`; `assignments show` says that no server matches yet.
+- **Changed (drift):** the periodic check leaves a waiting assignment out instead of recording a refusal.
+- **Not changed:** without asking for it, a rule that matches nothing is refused as before.
+- **Known limits:** changing a waiting assignment needs `--wait-for-hosts` again; more than about 200 waiting assignments in one workspace could delay the periodic check of later ones.
+- **Moved:** the assignment part of `managed_configurations.go` and of `assignments.go` into files of their own, without a change.
+- **Affects:** `internal/service/managed_config_assignments.go`, `internal/service/managed_config_drift.go`, `internal/domain/selector.go`, `internal/cli/commands/assignments/`, API description, `docs/user/commands.md`.
+- **Checks:** service, store and CLI tests on SQLite, service and store tests on PostgreSQL 16; negative tests for rights; a security review of the diff by its author.
+
+## 2026-12-26 — Several kinds of things can be saved in one step, or nothing (157.3; ADR-128)
+
+An import saves an environment, hosts, templates, configurations and assignments together. Each of them had a transaction of its own, so a failure in the middle would have left half of the file behind.
+
+- **Changed (store):** `txn.Run` inside another `txn.Run` on the same database is part of it. Everything commits together, or nothing does, and the audit events of all of them come last in the one transaction. An error inside must be returned by the outer one.
+- **Changed (store):** creating, changing and deleting an environment goes through `txn` as well, and the reads that an import needs between its writes see what it wrote (`txn.Reader`, `Core.Reader`). On SQLite, with its one connection, such a read used to wait forever.
+- **Not changed:** what one save by itself does, the API, the schema.
+- **Affects:** `internal/store/txn/`, `internal/store/accounts/environments.go`, reads in `internal/store/resources/`, `internal/store/import_one_step_contract_test.go`.
+- **Checks:** the contract test on SQLite and PostgreSQL 16. With the next three entries: the race suite, golangci-lint, and `make test-ha` on all three delivery engines (its load profile failed once while other suites ran, and passed when it was run again alone).
+
+## 2026-12-26 — `hosts prepare` adds the exact lines and keeps yours (ADR-133, 151.3, first part)
+
+A configuration can now reach a fresh SSH host without anybody editing a file on it, when the workspace has two owners.
+
+- **Added:** `hosts prepare --for ASSIGNMENT`, `--drop`, `--drop-unused` and `--dry-run`. It first looks at each host's allow list (new read-only task `executor.look`, owner only) and shows every line that stays, is added or is taken out; `run ID --approve` and the web UI show the same.
+- **Added (API):** `POST /api/v1/managed/host-preparations`, for an owner's login session. New error classes `allow_list_changed` and `allow_list_unreadable`, and an audit event `executor.prepared` with the outcome.
+- **Changed (breaking for scripts):** `--allow` adds a line and no longer replaces the list. `exec.run`, `executor.upgrade`, folders and an empty `--allow` are refused. `executor.prepare` cannot be submitted as a task any more; an older CLI is told to update.
+- **Changed:** the host writes the list last, and only when it is still the one that was shown. `--remove` keeps the file when it has lines written by hand.
+- **Fixed while testing:** the script on the host reads the upload to its end before it answers. Before, a host that refused could be shown as `outcome_unknown` instead of `allow_list_changed`.
+- **Not built yet:** the only owner's confirmation with a fresh code (needs phase 104), the last list seen per host, and the hint after an import (needs phase 157).
+- **Checks:** passed: the container test on systemd hosts (SSH, agent, prepared; agent v0.13.4) on SQLite and PostgreSQL, from an assignment to a compliant host with two owners; the store, `service` and `bootstrap` on PostgreSQL; 502 web tests; lint, `api-compat`, govulncheck, docs tests. The race detector found no race, but no full run of it was clean: on a busy machine `bootstrap` tests, and once `store`, ran into time limits; each passed in another run. gosec reports 3 findings in files this change does not touch. Not run: a real server, and the security review by another session, which must come before the merge.
+
+## 2026-12-26 — Decided: prepare hosts for a configuration from Machinarchy (ADR-133, 151.1, 151.2)
+
+A configuration does not reach a fresh server today without editing a file there as root, and an owner alone cannot use `hosts prepare` at all.
+
+- **Added (docs):** ADR-133, accepted by the owner the same day as proposed. `hosts prepare --for ASSIGNMENT` would add the exact lines, keep those written by hand, and show each host's list before and after; the only owner would confirm it with the fresh code of ADR-123. It says what this widens, what is audited, what a failure leaves behind and how to take it back.
+- **Changed (docs):** ADR-075, ADR-078 and ADR-123 name it under "Amended by"; the index has its row.
+- **Not changed:** no code. `hosts prepare` still replaces the list and needs a second owner.
+- **Checks:** the docs tests. Not run: anything else, because only documents changed. The design was not tried; it rests on reading the code, the root service of agent v0.12.0 included.
 
 ## 2026-12-26 — CI: a change to the website runs only what it needs, and must build (owner)
 

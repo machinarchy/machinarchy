@@ -233,15 +233,19 @@ func (s *ConfigRolloutService) ResumeConfigRollout(ctx context.Context, principa
 }
 
 // ApproveConfigRollout accepts the stage a rollout waits for. As for a run, it
-// needs runs:approve and someone other than whoever started it. The caller
+// needs runs:approve and someone other than whoever started it, or the only owner
+// with a fresh code. The caller
 // names the stage, so that a decision about the canary never covers the other
 // Hosts (ADR-087 §4).
 func (s *ConfigRolloutService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
+	spent := false
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
-		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalApproved); err != nil {
+		approval, err := waitingRolloutApproval(r, stage, now)
+		if err != nil {
 			return err
 		}
-		if err := s.approvers.checkApprover(ctx, r.WorkspaceID, principal.UserID, now, r.CreatedByUserID, r.Actor.UserID); err != nil {
+		note, err := s.approvers.mayRelease(ctx, principal, now, resource.ErrSelfApproval, r.CreatedByUserID, r.Actor.UserID)
+		if err != nil {
 			return err
 		}
 		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
@@ -250,6 +254,10 @@ func (s *ConfigRolloutService) ApproveConfigRollout(ctx context.Context, princip
 		if err := s.gate.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutApproval, principal, r); err != nil {
 			return err
 		}
+		if err := s.approvers.spendConfirmation(ctx, principal, note, &spent); err != nil {
+			return err
+		}
+		approval.Release(principal.UserID, now, note)
 		r.State, r.Reason = resource.RolloutRunning, ""
 		return nil
 	})
@@ -259,32 +267,34 @@ func (s *ConfigRolloutService) ApproveConfigRollout(ctx context.Context, princip
 // nothing was sent; at stage 2 the canary Hosts stay changed.
 func (s *ConfigRolloutService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
-		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalRejected); err != nil {
+		approval, err := waitingRolloutApproval(r, stage, now)
+		if err != nil {
 			return err
 		}
+		if principal.UserID == r.Actor.UserID || principal.UserID == r.CreatedByUserID {
+			return resource.ErrSelfApproval
+		}
+		approval.Decision, approval.DecidedByUserID, approval.DecidedAt = resource.ApprovalRejected, principal.UserID, &now
 		r.State, r.Reason = resource.RolloutAborted, "the rollout was rejected"
 		return nil
 	})
 }
 
-// decideRollout records a decision on the waiting stage. Neither whoever started
-// the rollout nor whoever last resumed it may make it.
-func decideRollout(r *resource.ConfigRollout, stage, by int, now time.Time, decision string) error {
+// waitingRolloutApproval returns what the rollout waits for, when it is stage.
+// Neither whoever started the rollout nor whoever last resumed it may decide it,
+// except the only owner, who may confirm it.
+func waitingRolloutApproval(r *resource.ConfigRollout, stage int, now time.Time) (*resource.OperationApproval, error) {
 	approval, waiting := r.WaitingApproval()
 	if approval == nil {
-		return resource.ErrNotPendingApproval
+		return nil, resource.ErrNotPendingApproval
 	}
 	if stage != waiting {
-		return rolloutRefused("it waits for approval of stage %d, not %d", waiting, stage)
-	}
-	if by == r.Actor.UserID || by == r.CreatedByUserID {
-		return resource.ErrSelfApproval
+		return nil, rolloutRefused("it waits for approval of stage %d, not %d", waiting, stage)
 	}
 	if !now.Before(approval.ExpiresAt) {
-		return resource.ErrApprovalExpired
+		return nil, resource.ErrApprovalExpired
 	}
-	approval.Decision, approval.DecidedByUserID, approval.DecidedAt = decision, by, &now
-	return nil
+	return approval, nil
 }
 
 // rolloutStillCurrent refuses to let a rollout run that the controller would

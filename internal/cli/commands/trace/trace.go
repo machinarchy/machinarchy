@@ -146,17 +146,7 @@ func writeTrace(out io.Writer, people *shared.People, p *api.Provenance) {
 		shared.WriteLine(out, line)
 		for _, run := range apply.Operations {
 			shared.WriteLine(out, fmt.Sprintf("  run %s  %s", sanitize.Line(run.ID), sanitize.Line(run.State)))
-			if approval := run.Approval; approval != nil {
-				switch {
-				case approval.Decision == "":
-					shared.WriteLine(out, "    waits for approval")
-				case approval.DecidedByUserID == 0 || approval.DecidedAt == nil:
-					shared.WriteLine(out, "    approval "+sanitize.Line(approval.Decision))
-				default:
-					shared.WriteLine(out, fmt.Sprintf("    %s %s by %s", sanitize.Line(approval.Decision),
-						shared.LocalTime(*approval.DecidedAt), people.Name(approval.DecidedByUserID)))
-				}
-			}
+			writeApproval(out, people, run.Approval)
 			for _, host := range run.Hosts {
 				shared.WriteLine(out, fmt.Sprintf("    %s: %s", sanitize.Line(host.Name), sanitize.Line(host.State)))
 			}
@@ -174,5 +164,22 @@ func writeTrace(out io.Writer, people *shared.People, p *api.Provenance) {
 	if p.Truncated {
 		shared.WriteLine(out, "")
 		shared.WriteLine(out, "More exist than are listed here.")
+	}
+}
+
+// writeApproval prints how a run was let go on; approval is nil when it needed nobody.
+func writeApproval(out io.Writer, people *shared.People, approval *api.OperationApproval) {
+	switch {
+	case approval == nil:
+	case approval.Decision == "":
+		shared.WriteLine(out, "    waits for approval")
+	case approval.DecidedByUserID == 0 || approval.DecidedAt == nil:
+		shared.WriteLine(out, "    approval "+sanitize.Line(approval.Decision))
+	default:
+		shared.WriteLine(out, fmt.Sprintf("    %s %s by %s", sanitize.Line(approval.Decision),
+			shared.LocalTime(*approval.DecidedAt), people.Name(approval.DecidedByUserID)))
+		if approval.Note != "" {
+			shared.WriteLine(out, "    "+sanitize.Line(approval.Note))
+		}
 	}
 }

@@ -2,6 +2,7 @@ package commands_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,4 +158,104 @@ func TestConfigsFromGit(t *testing.T) {
 			}
 		})
 	}
+}
+
+const documentWithFile = "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: conf\n    type: file\n    spec: {path: /etc/motd, contentFile: "
+
+// The files that a document names are sent beside it, those of the commit with
+// --git, and nothing is sent when one of them may not be (ADR-132 §1).
+func TestConfigsSendNamedFiles(t *testing.T) {
+	dir, _ := gitCheckout(t)
+	web := filepath.Join(dir, "web")
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(web, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("named.yaml", documentWithFile+"motd.txt}\n")
+	write("linked.yaml", documentWithFile+"link.txt}\n")
+	write("out.yaml", documentWithFile+"../outside.txt}\n")
+	write("motd.txt", "of the commit\n")
+	if err := os.WriteFile(filepath.Join(dir, "outside.txt"), []byte("SECRET"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../outside.txt", filepath.Join(web, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "web", "outside.txt"}, {"commit", "--quiet", "-m", "second"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	write("motd.txt", "changed since\n")
+
+	named, linked, out := filepath.Join(web, "named.yaml"), filepath.Join(web, "linked.yaml"), filepath.Join(web, "out.yaml")
+	for name, c := range map[string]struct {
+		args []string
+		text string
+		want string
+	}{
+		"create":             {args: []string{"create", "motd", "--file", named}, text: "changed since\n"},
+		"publish":            {args: []string{"publish", "motd", "--file", named}, text: "changed since\n"},
+		"validate":           {args: []string{"validate", named}, text: "changed since\n"},
+		"publish a commit":   {args: []string{"publish", "motd", "--file", named, "--git"}, text: "of the commit\n"},
+		"a link out":         {args: []string{"create", "motd", "--file", linked}, want: "in the folder of the file you gave"},
+		"a link in a commit": {args: []string{"create", "motd", "--file", linked, "--git"}, want: "a link is not followed"},
+		"a name out":         {args: []string{"validate", out}, want: "in the folder of the file you gave"},
+		"out of the folder in a commit": {args: []string{"publish", "motd", "--file", out, "--git"},
+			want: "in the folder of the file you gave"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := configsServer(t)
+			got := runAuth(t, authRun{config: twoCredentials(t, server)}, append([]string{"configs"}, c.args...)...)
+			writes := strings.Join(configWrites(server), "\n")
+			if c.want != "" {
+				if got.code != 2 || !strings.Contains(got.stderr, c.want) || !strings.Contains(got.stderr, "yaml:5  item conf") || strings.Contains(writes, "contentFile") {
+					t.Fatalf("result = %+v, writes %s", got.result, writes)
+				}
+
+				return
+			}
+			var body struct {
+				File  string
+				Files []struct{ Name, Text string }
+			}
+			if i := strings.Index(writes, "{"); got.code != 0 || i < 0 || json.Unmarshal([]byte(writes[i:]), &body) != nil {
+				t.Fatalf("result = %+v, writes %s", got.result, writes)
+			}
+			if body.File != "named.yaml" || len(body.Files) != 1 || body.Files[0].Name != "motd.txt" || body.Files[0].Text != c.text {
+				t.Fatalf("sent %+v", body)
+			}
+		})
+	}
+	t.Run("standard input has no folder", func(t *testing.T) {
+		server := configsServer(t)
+		got := execute(t, nil, documentWithFile+"motd.txt}\n", "--config", writeConfig(t, server.URL, "tok"), "configs", "create", "motd", "--file", "-")
+		if got.code != 2 || !strings.Contains(got.stderr, "standard input has no folder") || len(configWrites(server)) != 0 {
+			t.Fatalf("result = %+v", got)
+		}
+	})
+	t.Run("answers of the server", func(t *testing.T) {
+		for answer, want := range map[string]string{
+			`{"error":"invalid request","code":"invalid_request"}`: "this server does not know  contentFile",
+			`{"error":"1 thing to fix. Nothing was saved.","code":"invalid_request","mistakes":[{"file":"motd.txt","line":0,"thing":"","message":"a private key"}]}`: "a private key",
+		} {
+			for _, args := range [][]string{{"create", "motd", "--file", named}, {"publish", "motd", "--file", named}, {"validate", named}} {
+				base := configsServer(t)
+				server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodPost {
+						jsonReply(http.StatusBadRequest, answer)(w, r)
+
+						return
+					}
+					base.Config.Handler.ServeHTTP(w, r)
+				})
+				got := execute(t, nil, "", append([]string{"--config", writeConfig(t, server.URL, "tok"), "configs"}, args...)...)
+				if got.code != 2 || !strings.Contains(got.stderr, want) {
+					t.Errorf("%v = %+v, want %q", args, got, want)
+				}
+			}
+		}
+	})
 }

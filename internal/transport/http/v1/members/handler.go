@@ -61,6 +61,7 @@ func (h *Handler) List(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "User ID"
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, for the owner role (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body SetRoleRequest true "New role"
 // @Success 200 {object} domain.WorkspaceMember
 // @Failure 400 {object} httperr.Body

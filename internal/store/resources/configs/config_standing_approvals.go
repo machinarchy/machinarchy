@@ -16,9 +16,9 @@ import (
 func (s *Store) GetConfigStandingApproval(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) (*resource.ConfigStandingApproval, error) {
 	approval := &resource.ConfigStandingApproval{AssignmentID: assignmentID, WorkspaceID: workspaceID}
 	var hosts, at string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at
+	err := s.core.Reader(ctx).QueryRowContext(ctx, s.bind(`SELECT assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at,confirmed_note
 		FROM config_standing_approvals WHERE workspace_id=? AND assignment_id=?`), workspaceID, string(assignmentID)).
-		Scan(&approval.AssignmentVersion, &approval.DocumentSHA256, &approval.MaxTargets, &hosts, &approval.ApprovedBy, &at)
+		Scan(&approval.AssignmentVersion, &approval.DocumentSHA256, &approval.MaxTargets, &hosts, &approval.ApprovedBy, &at, &approval.ConfirmedNote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrConfigStandingApprovalNotFound
 	}
@@ -54,17 +54,24 @@ func (s *Store) SaveConfigStandingApproval(ctx context.Context, approval *resour
 		if current[0].ResourceVersion != approval.AssignmentVersion || current[0].MaxTargets != approval.MaxTargets {
 			return resource.ErrConflict
 		}
-		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_standing_approvals(assignment_id,workspace_id,assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at)
-			VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id) DO UPDATE SET assignment_version=excluded.assignment_version,
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_standing_approvals(assignment_id,workspace_id,assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at,confirmed_note)
+			VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id) DO UPDATE SET assignment_version=excluded.assignment_version,
 			document_sha256=excluded.document_sha256, max_targets=excluded.max_targets, protected_hosts=excluded.protected_hosts,
-			approved_by=excluded.approved_by, approved_at=excluded.approved_at`),
+			approved_by=excluded.approved_by, approved_at=excluded.approved_at, confirmed_note=excluded.confirmed_note`),
 			string(approval.AssignmentID), approval.WorkspaceID, approval.AssignmentVersion, approval.DocumentSHA256, approval.MaxTargets, hosts,
-			approval.ApprovedBy, sqldialect.Time(approval.ApprovedAt)); err != nil {
+			approval.ApprovedBy, sqldialect.Time(approval.ApprovedAt), approval.ConfirmedNote); err != nil {
 			return fmt.Errorf("save config standing approval: %w", err)
 		}
-		return s.audit(ctx, tx, approval.WorkspaceID, domain.AuditConfigAssignmentEnforcementApproved, domain.AuditTargetAssignment, string(approval.AssignmentID),
-			map[string]string{"name": current[0].Name, "assignment_version": strconv.FormatUint(approval.AssignmentVersion, 10),
-				"document_sha256": approval.DocumentSHA256, "max_targets": strconv.Itoa(approval.MaxTargets),
-				"protected_hosts": strconv.Itoa(len(approval.ProtectedHosts)), "approved_by": strconv.Itoa(approval.ApprovedBy)})
+		action, by := domain.AuditConfigAssignmentEnforcementApproved, "approved_by"
+		if approval.ConfirmedNote != "" {
+			action, by = domain.AuditConfigAssignmentEnforcementConfirmed, "confirmed_by"
+		}
+		details := map[string]string{"name": current[0].Name, "assignment_version": strconv.FormatUint(approval.AssignmentVersion, 10),
+			"document_sha256": approval.DocumentSHA256, "max_targets": strconv.Itoa(approval.MaxTargets),
+			"protected_hosts": strconv.Itoa(len(approval.ProtectedHosts)), by: strconv.Itoa(approval.ApprovedBy)}
+		if approval.ConfirmedNote != "" {
+			details["note"] = approval.ConfirmedNote
+		}
+		return s.audit(ctx, tx, approval.WorkspaceID, action, domain.AuditTargetAssignment, string(approval.AssignmentID), details)
 	})
 }

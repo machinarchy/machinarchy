@@ -206,6 +206,7 @@ func (p *process) dump(t *testing.T) {
 type api struct {
 	base  string
 	token string
+	code  string // a fresh code of the authenticator app, if the request takes one
 }
 
 func (a *api) do(t *testing.T, method, path string, body any, out any) int {
@@ -225,6 +226,9 @@ func (a *api) do(t *testing.T, method, path string, body any, out any) int {
 	request.Header.Set("Content-Type", "application/json")
 	if a.token != "" {
 		request.Header.Set("Authorization", "Bearer "+a.token)
+	}
+	if a.code != "" {
+		request.Header.Set("Machinarchy-Code", a.code)
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

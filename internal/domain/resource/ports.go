@@ -47,6 +47,7 @@ type ApplicationOperationStore interface {
 	WorkflowRepository
 	WorkflowRunRepository
 	RunTemplateRepository
+	ImportRepository
 }
 
 // DispatchStore is what the dispatcher needs from Operation persistence.

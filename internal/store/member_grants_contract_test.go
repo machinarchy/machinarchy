@@ -167,10 +167,36 @@ func testMemberGrants(t *testing.T, f *fixture) {
 	}
 	want("rolled back", all...)
 
+	// Losing an owner is remembered, and nothing else is (ADR-123 §6).
+	owners := func(step string, count int, lost bool) {
+		t.Helper()
+		got, at, err := f.stores.MemberGrants.CountOwners(ctx, ws)
+		if err != nil || got != count || at.IsZero() == lost || lost && time.Since(at).Abs() > time.Minute {
+			t.Fatalf("%s: %d owners, lost at %s, %v; want %d, lost %v", step, got, at, err, count, lost)
+		}
+	}
+	forget := func() {
+		t.Helper()
+		if _, err := f.stores.DB.ExecContext(ctx, `UPDATE workspaces SET owner_lost_at = NULL`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forget()
+	setRole(cleo.ID, domain.RoleOperator, 0)
+	setRole(cleo.ID, domain.RoleReader, 0)
+	setRole(self.ID, domain.RoleOwner, 0)
+	owners("no owner lost", 3, false)
+	if err := users.UpdateWorkspaceMemberRole(ctx, ws, self.ID, domain.RoleReader, 0); err != nil {
+		t.Fatal(err)
+	}
+	owners("an owner made a reader", 2, true)
+	forget()
+
 	// Removing a member keeps the grants the account got and gave.
 	if err := users.RemoveWorkspaceMember(ctx, ws, ben.ID); err != nil {
 		t.Fatal(err)
 	}
+	owners("an owner removed", 1, true)
 	want("removed", all...)
 	// The same name again is another account; the old one keeps its rows.
 	if _, err := inv.AddMember(ctx, newMember(ws, "ben", "", anna.ID, hash("6"), time.Hour)); err != nil {

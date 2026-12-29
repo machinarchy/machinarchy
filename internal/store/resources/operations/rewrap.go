@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store/resources/core"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -49,6 +50,44 @@ var sealedColumns = []sealedColumn{
 		update: `UPDATE run_template_revisions SET definition_sealed = ? WHERE template_id = ? AND number = CAST(? AS BIGINT) AND definition_sealed = ?`,
 		count:  `SELECT COUNT(*) FROM run_template_revisions WHERE %s`,
 	},
+	// The keys of second factors rotate with the rest, so that a finished
+	// rotation leaves nothing under the old key. The second key is always empty.
+	{
+		name:   columnSecondFactor,
+		query:  `SELECT workspace_id, CAST(user_id AS TEXT), '', key_sealed FROM second_factors WHERE %s LIMIT ?`,
+		update: `UPDATE second_factors SET key_sealed = ? WHERE user_id = CAST(? AS BIGINT) AND CAST(? AS TEXT) = '' AND key_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM second_factors WHERE %s`,
+	},
+	{
+		name:   columnSecondFactorSetup,
+		query:  `SELECT workspace_id, CAST(user_id AS TEXT), '', key_sealed FROM second_factor_setups WHERE %s LIMIT ?`,
+		update: `UPDATE second_factor_setups SET key_sealed = ? WHERE user_id = CAST(? AS BIGINT) AND CAST(? AS TEXT) = '' AND key_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM second_factor_setups WHERE %s`,
+	},
+	{
+		name:   core.ColumnImport,
+		query:  `SELECT workspace_id, import_id, CAST(number AS TEXT), content_sealed FROM import_numbers WHERE %s LIMIT ?`,
+		update: `UPDATE import_numbers SET content_sealed = ? WHERE workspace_id = ? AND import_id = ? AND number = CAST(? AS BIGINT) AND content_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM import_numbers WHERE %s`,
+	},
+	{
+		name:   core.ColumnConfiguration,
+		query:  `SELECT workspace_id, configuration_id, CAST(number AS TEXT), document_sealed FROM configuration_revisions WHERE %s LIMIT ?`,
+		update: `UPDATE configuration_revisions SET document_sealed = ? WHERE workspace_id = ? AND configuration_id = ? AND number = CAST(? AS BIGINT) AND document_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM configuration_revisions WHERE %s`,
+	},
+	{
+		name:   core.ColumnCatalog,
+		query:  `SELECT workspace_id, assignment_id, host_id, envelope_sealed FROM config_catalogs WHERE %s LIMIT ?`,
+		update: `UPDATE config_catalogs SET envelope_sealed = ? WHERE assignment_id = ? AND host_id = ? AND envelope_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM config_catalogs WHERE %s`,
+	},
+	{
+		name:   core.ColumnAgentInput,
+		query:  `SELECT 0, agent_id, ack_id, input FROM agent_result_acks WHERE %s LIMIT ?`,
+		update: `UPDATE agent_result_acks SET input = ? WHERE agent_id = ? AND ack_id = ? AND input = ?`,
+		count:  `SELECT COUNT(*) FROM agent_result_acks WHERE %s`,
+	},
 	{
 		name: columnOutput,
 		query: `SELECT o.workspace_id, t.operation_id, t.host_id, t.output FROM operation_targets t
@@ -68,7 +107,8 @@ var sealedColumns = []sealedColumn{
 // sealedValueColumns names each column as its queries refer to it.
 var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
 	columnSchedule: "definition_sealed", columnWorkflow: "definition_sealed",
-	columnRunTemplate: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
+	columnRunTemplate: "definition_sealed", core.ColumnImport: "content_sealed", core.ColumnConfiguration: "document_sealed", core.ColumnCatalog: "envelope_sealed", core.ColumnAgentInput: "input", columnOutput: "t.output", columnLive: "t.live",
+	columnSecondFactor: "key_sealed", columnSecondFactorSetup: "key_sealed"}
 
 // likeEscape quotes a literal for LIKE ... ESCAPE '!'.
 var likeEscape = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
@@ -157,9 +197,12 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 				continue
 			}
 			args := []any{next}
-			if col.name == columnSpec || col.name == columnRequest || col.name == columnSchedule {
+			switch col.name {
+			case columnSpec, columnRequest, columnSchedule:
 				args = append(args, c.workspaceID, c.operationID, c.old)
-			} else {
+			case core.ColumnConfiguration, core.ColumnImport:
+				args = append(args, c.workspaceID, c.operationID, c.hostID, c.old)
+			default:
 				args = append(args, c.operationID, c.hostID, c.old)
 			}
 			updated, err := s.db.ExecContext(ctx, s.bind(col.update), args...)

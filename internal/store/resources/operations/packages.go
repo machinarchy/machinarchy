@@ -134,7 +134,7 @@ func (s *Store) ListPackageSelections(ctx context.Context, workspaceID domain.Wo
 	// The left join keeps a Host that lists none of the names: its inventory
 	// is what makes "not installed" known. The concatenated parts are
 	// placeholders only.
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT i.host_id, i.truncated, p.name, p.version FROM managed_host_inventories i
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT i.host_id, i.truncated, p.name, p.version FROM managed_host_inventories i
 		LEFT JOIN managed_host_packages p ON p.host_id = i.host_id AND p.name IN (`+placeholders(len(names))+`)
 		WHERE i.workspace_id = ? AND i.host_id IN (`+placeholders(len(hostIDs))+`)`), args...)
 	if err != nil {

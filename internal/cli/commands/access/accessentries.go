@@ -123,7 +123,7 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:     "show NAME",
 		Short:   "Show how an access entry works and which hosts use it",
-		Long:    "Shows how an access entry works. The key or password is never shown: it cannot be read back from the server.",
+		Long:    "Shows how an access entry works. The key or password is never shown: it cannot be read back from the server. For a key that the server made, it prints the public half, which goes on each machine.",
 		Example: "  machinarchy access show deploy-key",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -157,36 +157,45 @@ func newAccessShowCommand(f *cli.Factory) *cobra.Command {
 			}
 			if printer.Format() != output.FormatTable {
 				return printer.Document(struct {
-					accessRow `yaml:",inline"`
-					HostNames []string `json:"hostNames" yaml:"hostNames"`
-				}{row, nonNil(users)})
+					accessRow   `yaml:",inline"`
+					HostNames   []string `json:"hostNames" yaml:"hostNames"`
+					PublicKey   string   `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
+					Fingerprint string   `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+				}{row, nonNil(users), detail.PublicKey, detail.Fingerprint})
 			}
 
-			out := command.OutOrStdout()
-			lines := []string{"Name:  " + sanitize.Line(row.Name), "How:   " + accessHowWords(row.How)}
-			if row.User != "" {
-				lines = append(lines, "User:  "+sanitize.Line(row.User))
+			if _, err = fmt.Fprintln(command.OutOrStdout(), strings.Join(accessLines(row, users), "\n")); err != nil || detail.PublicKey == "" {
+				return err
 			}
-			if row.How != shared.HowAgent {
-				lines = append(lines, "Host keys: "+policyWords(row.HostKey), "Secret: stored encrypted on the server; it is never shown")
-			}
-			if row.Description != "" {
-				lines = append(lines, "Note:  "+sanitize.Line(row.Description))
-			}
-			if len(users) == 0 {
-				lines = append(lines, "Hosts using it: none")
-			} else {
-				quoted := make([]string, 0, len(users))
-				for _, name := range users {
-					quoted = append(quoted, sanitize.Line(name))
-				}
-				lines = append(lines, fmt.Sprintf("Hosts using it (%d): %s", len(users), strings.Join(quoted, ", ")))
-			}
-			_, err = fmt.Fprintln(out, strings.Join(lines, "\n"))
 
-			return err
+			return printPublicKey(command, f, api.GeneratedAccessKey{PublicKey: detail.PublicKey, Fingerprint: detail.Fingerprint}, row.User)
 		},
 	}
+}
+
+// accessLines are what `access show` says about an entry and its hosts.
+func accessLines(row accessRow, users []string) []string {
+	lines := []string{"Name:  " + sanitize.Line(row.Name), "How:   " + accessHowWords(row.How)}
+	if row.User != "" {
+		lines = append(lines, "User:  "+sanitize.Line(row.User))
+	}
+	if row.How != shared.HowAgent {
+		lines = append(lines, "Host keys: "+policyWords(row.HostKey), "Secret: stored encrypted on the server; it is never shown")
+	}
+	if row.Description != "" {
+		lines = append(lines, "Note:  "+sanitize.Line(row.Description))
+	}
+	if len(users) == 0 {
+		lines = append(lines, "Hosts using it: none")
+	} else {
+		quoted := make([]string, 0, len(users))
+		for _, name := range users {
+			quoted = append(quoted, sanitize.Line(name))
+		}
+		lines = append(lines, fmt.Sprintf("Hosts using it (%d): %s", len(users), strings.Join(quoted, ", ")))
+	}
+
+	return lines
 }
 
 func nonNil(values []string) []string {

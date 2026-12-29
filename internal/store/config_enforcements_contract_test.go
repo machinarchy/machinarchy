@@ -157,12 +157,26 @@ func testConfigStandingApprovals(t *testing.T, f *fixture) {
 		t.Fatalf("approval audit events = %+v, %v", events, err)
 	}
 
-	// A second approval replaces the first.
-	approval.ApprovedBy, approval.ProtectedHosts = 3, nil
+	// The confirmation of the only owner replaces it, and is no approval in the history.
+	approval.ConfirmedNote = "the only owner"
 	if err := approvals.SaveConfigStandingApproval(ctx, approval); err != nil {
 		t.Fatal(err)
 	}
-	if got, err = approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); err != nil || got.ApprovedBy != 3 || len(got.ProtectedHosts) != 0 {
+	if got, err = approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); err != nil || got.ConfirmedNote != "the only owner" {
+		t.Fatalf("confirmed approval = %+v, %v", got, err)
+	}
+	for action, want := range map[string]int{domain.AuditConfigAssignmentEnforcementApproved: 1, domain.AuditConfigAssignmentEnforcementConfirmed: 1} {
+		if events, err = f.stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: action}); err != nil || len(events) != want {
+			t.Fatalf("%s events = %+v, %v", action, events, err)
+		}
+	}
+
+	// A second approval replaces that one, note and all.
+	approval.ApprovedBy, approval.ProtectedHosts, approval.ConfirmedNote = 3, nil, ""
+	if err := approvals.SaveConfigStandingApproval(ctx, approval); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); err != nil || got.ApprovedBy != 3 || got.ConfirmedNote != "" || len(got.ProtectedHosts) != 0 {
 		t.Fatalf("replaced approval = %+v, %v", got, err)
 	}
 

@@ -102,14 +102,14 @@ connection): an outage makes the pod unready without restarting it.
 
 ## Company login in front of owner sign-in
 
-Machinarchy has no two-factor sign-in yet (planned as Phase 104). Until it exists, an owner's password is the only thing between the internet and every host, so put your company's own login in front of the web page and the sign-in route. A reverse proxy that does single sign-on, such as oauth2-proxy, can do this:
+An owner can add a second factor, and `MACHINARCHY_OWNER_SECOND_FACTOR=required` asks every owner for one: see [login sessions](settings.md#login-sessions). An owner without one has only a password between the internet and every host. On a server that the whole internet reaches, also put your company's own login in front of the web page and the sign-in route. A reverse proxy that does single sign-on, such as oauth2-proxy, can do this:
 
 - Require the company login for the web UI and for `POST /api/v1/auth/login` and `POST /api/v1/auth/signup`. Someone who is not signed in to the company login then cannot reach the password form at all.
 - Leave the rest of `/api/v1` reachable from the places that need it, because the CLI, API tokens and automation send a bearer token and cannot complete a browser login. Those requests are still checked by machinarchy, and a token is never an owner (see the [threat model](threat-model.md#workspace-authorization-and-api-tokens)). If the CLI must sign in by password from a laptop, allow that route from your VPN or office network instead of through the browser login.
 - Agents reach the agent gateway directly; do not put the company login in front of it.
 - Terminate TLS at the proxy, set `MACHINARCHY_TRUSTED_PROXIES` to the proxy's address so login throttling sees the client's address, and allow only the proxy to reach machinarchy on the network.
 
-This does not replace a second factor: a stolen password still works for anyone who passes the company login. This guide names no specific proxy product as tested; the proxy setup has not been tried against machinarchy here.
+This does not replace a second factor: without one, a stolen password still works for anyone who passes the company login. This guide names no specific proxy product as tested; the proxy setup has not been tried against machinarchy here.
 
 ## Security headers
 

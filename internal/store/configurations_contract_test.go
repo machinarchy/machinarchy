@@ -112,7 +112,7 @@ func testConfigurations(t *testing.T, f *fixture) {
 	if page, err := repository.ListConfigurationRevisions(ctx, 1, web.ID, 1, 10); err != nil || len(page) != 1 || page[0].Number != 2 {
 		t.Fatalf("revisions after 1 = %+v, %v", page, err)
 	}
-	if _, err := f.stores.DB.ExecContext(ctx, `UPDATE configuration_revisions SET document='{}'`); err == nil {
+	if _, err := f.stores.DB.ExecContext(ctx, `UPDATE configuration_revisions SET sha256='x'`); err == nil {
 		t.Fatal("a revision was edited")
 	}
 	if list, err := repository.ListConfigurations(ctx, 1, "", 10); err != nil || len(list) != 1 || list[0].LatestRevision != 2 {

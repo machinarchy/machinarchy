@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -40,6 +41,147 @@ func (p *preparingExecutor) Prepare(_ context.Context, host *resource.Host, prof
 	return written, p.prepareErr
 }
 
+func (p *preparingExecutor) Look(_ context.Context, _ *resource.Host, profile *resource.AccessProfileRevision, _ string) (resource.ExecutorLook, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.profiles = append(p.profiles, profile.ProfileID)
+	if p.prepareErr != nil {
+		return resource.ExecutorLook{}, p.prepareErr
+	}
+	return resource.NewExecutorLook(true, true, "# <mine>\nexecutor.probe\n"), nil
+}
+
+// A look logs in with the Host's own profile and ends with the list.
+func TestExecutorLookDispatch(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err   error
+		state resource.TargetState
+		class resource.ErrorClass
+	}{
+		"read":       {state: resource.TargetSucceeded},
+		"unreadable": {err: executor.ErrAllowListUnreadable, state: resource.TargetFailed, class: "allow_list_unreadable"},
+		"agent":      {err: executor.ErrAgentInstalled, state: resource.TargetFailed, class: "agent_installed"},
+		"platform":   {err: executor.ErrUnsupported, state: resource.TargetFailed, class: "executor_unsupported"},
+		"auth":       {err: hostaccess.ErrAuth, state: resource.TargetFailed, class: "authentication_failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newCapabilityEnv(t)
+			fake := &preparingExecutor{prepareErr: tc.err}
+			e.executor = fake
+			profile, revision, err := resource.NewAccessProfile(1, "own", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+				Username: "deploy", Authentication: resource.AuthenticationPassword, Enabled: true,
+				Credential: resource.SecretReference{ID: "secret-own", Version: 1}}, 1, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
+				t.Fatal(err)
+			}
+			e.profile = profile
+			host := e.host("ssh-host", "")
+			op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+				Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+					DisplayName: host.Metadata.Name, AccessProfileID: e.profile.ID, AccessProfileRevision: 1}},
+				Task: resource.TaskSpec{Name: resource.TaskExecutorLook}}, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
+				t.Fatal(err)
+			}
+			e.start()
+			got := target(e.waitTerminal(op.ID), host)
+			e.stop()
+			if got.State != tc.state || errorClass(got) != tc.class {
+				t.Fatalf("target %s/%s, want %s/%s", got.State, errorClass(got), tc.state, tc.class)
+			}
+			if tc.err == nil {
+				if look, err := resource.ParseExecutorLook(got.Result.Output); err != nil || look.List != "# <mine>\nexecutor.probe\n" {
+					t.Fatalf("%q, %v", got.Result.Output, err)
+				}
+			}
+			if len(fake.profiles) != 1 || fake.profiles[0] != e.profile.ID {
+				t.Fatalf("logged in with %v", fake.profiles)
+			}
+		})
+	}
+}
+
+// prepareRun is an approved executor.prepare for one Host, stored and not started.
+type prepareRun struct {
+	env       *capabilityEnv
+	host      *resource.Host
+	own, sudo *resource.AccessProfile
+	list      resource.PrepareList
+	after     string
+	id        resource.ID
+}
+
+func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.ExecutorLook, lines []resource.AllowLine, remove bool,
+	assignments []resource.PrepareAssignment, note string) prepareRun {
+	t.Helper()
+	e := newCapabilityEnv(t)
+	e.executor = fake
+	newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
+		profile, revision, err := resource.NewAccessProfile(1, name, "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+			Username: user, Authentication: resource.AuthenticationPassword, Enabled: true,
+			Credential: resource.SecretReference{ID: "secret-" + name, Version: 1}}, 1, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
+			t.Fatal(err)
+		}
+		return profile, revision
+	}
+	own, _ := newProfile("own", "deploy")
+	sudo, sudoRevision := newProfile("sudo", "admin")
+	e.profile = own // the Host is created on its own profile
+	host := e.host("ssh-host", "")
+	list, err := resource.NewPrepareList(look, lines, nil, remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Hosts, list.Login = []resource.ID{host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own.ID, Revision: 1}
+	input := resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: remove, Assignments: assignments}
+	_, after, _, _ := input.ForHost(host.Metadata.ID)
+	raw, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+			DisplayName: host.Metadata.Name, AccessProfileID: sudo.ID, AccessProfileRevision: sudoRevision.Revision}},
+		Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: raw, TimeoutSeconds: 30}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := op.RequireApproval(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	expected := op.Revision
+	if err := op.Release(2, time.Now(), note); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
+		t.Fatal(err)
+	}
+	return prepareRun{env: e, host: host, own: own, sudo: sudo, list: list, after: after, id: op.ID}
+}
+
+// finish runs it to its end.
+func (r prepareRun) finish(t *testing.T) resource.OperationTarget {
+	t.Helper()
+	r.env.start()
+	defer r.env.stop()
+	return target(r.env.waitTerminal(r.id), r.host)
+}
+
 // An approved executor.prepare logs in with the sudo profile, is audited before
 // it changes anything and ends in a typed outcome (ADR-075 §4.4).
 func TestExecutorPrepareDispatch(t *testing.T) {
@@ -49,12 +191,15 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		remove bool
 		err    error
 		away   int
+		note   string // confirmed by the only owner instead of approved
 		state  resource.TargetState
 		class  resource.ErrorClass
 		record resource.RootExecutorState
 	}{
-		"install":       {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
-		"remove":        {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		"install": {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"remove":  {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		// Nobody may let this through alone, so one that got this far still changes nothing (ADR-133).
+		"confirmed":     {note: "the only owner", state: failed, class: resource.ErrorClassApprovalMissing},
 		"no sudo":       {err: executor.ErrSudoUnavailable, state: failed, class: "sudo_unavailable"},
 		"systemd":       {err: executor.ErrNoSystemd, state: failed, class: "systemd_unavailable"},
 		"checksum":      {err: executor.ErrChecksumMismatch, state: failed, class: "executor_checksum_mismatch"},
@@ -62,6 +207,9 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		"bad name":      {err: domain.ErrInvalidInput, state: failed, class: "login_user_unsupported"},
 		"agent":         {err: executor.ErrAgentInstalled, state: failed, class: "agent_installed"},
 		"step":          {err: executor.ErrPrepareFailed, state: failed, class: "prepare_failed"},
+		"changed":       {err: executor.ErrAllowListChanged, state: failed, class: "allow_list_changed"},
+		"changed later": {err: executor.ErrAllowListChangedLate, state: failed, class: "allow_list_changed_late"},
+		"unsafe list":   {err: executor.ErrAllowListUnreadable, state: failed, class: "allow_list_unreadable"},
 		"auth":          {err: hostaccess.ErrAuth, state: failed, class: "authentication_failed"},
 		"database away": {away: 2, state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
 		// The change was on its way when the database went: it is not sent again.
@@ -70,62 +218,28 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newCapabilityEnv(t)
 			fake := &preparingExecutor{prepareErr: tc.err, away: tc.away}
-			e.executor = fake
-			newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
-				profile, revision, err := resource.NewAccessProfile(1, name, "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
-					Username: user, Authentication: resource.AuthenticationPassword, Enabled: true,
-					Credential: resource.SecretReference{ID: "secret-" + name, Version: 1}}, 1, time.Now())
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
-					t.Fatal(err)
-				}
-				return profile, revision
-			}
-			own, _ := newProfile("own", "deploy")
-			sudo, sudoRevision := newProfile("sudo", "admin")
-			e.profile = own // the Host is created on its own profile
-			host := e.host("ssh-host", "")
-			input := resource.PrepareInput{Profile: sudo.ID, Allow: []string{"executor.probe"}}
+			lines := []resource.AllowLine{{Line: "executor.probe", From: resource.AllowFromPerson}}
 			if tc.remove {
-				input = resource.PrepareInput{Profile: sudo.ID, Remove: true}
+				lines = nil
 			}
-			raw, err := json.Marshal(input)
-			if err != nil {
-				t.Fatal(err)
-			}
-			op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
-				Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
-					DisplayName: host.Metadata.Name, AccessProfileID: sudo.ID, AccessProfileRevision: sudoRevision.Revision}},
-				Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: raw, TimeoutSeconds: 30}}, time.Now())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := op.RequireApproval(time.Now().Add(time.Hour)); err != nil {
-				t.Fatal(err)
-			}
-			if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
-				t.Fatal(err)
-			}
-			expected := op.Revision
-			if err := op.Approve(2, time.Now()); err != nil {
-				t.Fatal(err)
-			}
-			if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
-				t.Fatal(err)
-			}
-			e.start()
-			got := target(e.waitTerminal(op.ID), host)
+			run := newPrepareRun(t, fake, resource.NewExecutorLook(true, true, "system.facts\n"), lines, tc.remove,
+				[]resource.PrepareAssignment{{ID: "0190b0a0-0000-7000-8000-000000000001", Name: "motd", Revision: 4}}, tc.note)
+			e, host, sudo, list, after := run.env, run.host, run.sudo, run.list, run.after
+			got := run.finish(t)
 			if got.State != tc.state || errorClass(got) != tc.class {
 				t.Fatalf("target %s/%s, want %s/%s", got.State, errorClass(got), tc.state, tc.class)
 			}
-			e.stop()
 			fake.mu.Lock()
 			defer fake.mu.Unlock()
-			if len(fake.got) != 1 || fake.got[0].LoginUser != "deploy" || fake.got[0].Remove != tc.remove {
+			if tc.note != "" {
+				if len(fake.got) != 0 || len(fake.profiles) != 0 {
+					t.Fatalf("a confirmed prepare logged in: %+v with %v", fake.got, fake.profiles)
+				}
+				return
+			}
+			if len(fake.got) != 1 || fake.got[0].LoginUser != "deploy" || fake.got[0].Remove != tc.remove ||
+				fake.got[0].BeforeSum != list.BeforeSum || fake.got[0].AfterSum != list.AfterSum || fake.got[0].List != after || !strings.HasPrefix(after, "system.facts\n") {
 				t.Fatalf("requests %+v", fake.got)
 			}
 			if fake.profiles[0] != sudo.ID || fake.profiles[1] != sudo.ID {
@@ -141,11 +255,84 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			details := events[0].Details
 			if events[0].TargetID != string(host.Metadata.ID) || details["key_fingerprint"] != "SHA256:key" ||
 				details["executor_version"] != "v0.4.0" || details["login_user"] != "deploy" || details["approved_by"] != "2" ||
-				details["allow"] != strings.Join(input.Allow, ",") {
+				details["list_before"] != list.BeforeSum || details["list_after"] != list.AfterSum || details["assignments"] != "motd@4" ||
+				(!tc.remove && (details["added"] != "executor.probe" || details["added_lines"] != "1")) {
 				t.Fatalf("audit details %+v", details)
+			}
+			ended, err := e.stores.Audit.ListAuditEvents(e.ctx, 1, domain.AuditFilter{Action: domain.AuditExecutorPrepared})
+			outcome := string(tc.class)
+			switch {
+			case tc.state == resource.TargetSucceeded:
+				outcome = "done"
+			case name == "auth":
+				outcome = "failed"
+			}
+			if err != nil || len(ended) != 1 || ended[0].Details["outcome"] != outcome || ended[0].TargetID != string(host.Metadata.ID) {
+				t.Fatalf("audit of the outcome %+v, %v, want %s", ended, err, outcome)
 			}
 			if strings.Contains(fmt.Sprint(details), "secret-") {
 				t.Fatalf("a credential reference is in the audit event: %+v", details)
+			}
+		})
+	}
+}
+
+// An audit event holds text up to a limit. The SHA-256 of the lines is always
+// there, so an event says for good which lines were meant (ADR-133 §6).
+func TestPrepareAuditNamesEveryLine(t *testing.T) {
+	t.Parallel()
+	for name, count := range map[string]int{"short": 1, "long": 12} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var lines []resource.AllowLine
+			var assignments []resource.PrepareAssignment
+			var texts, names []string
+			for i := range count {
+				line := fmt.Sprintf("config.apply file /etc/machinarchy-test/%02d.conf", i)
+				texts = append(texts, line)
+				lines = append(lines, resource.AllowLine{Line: line, From: resource.AllowFromAssignment})
+				id, err := resource.NewResourceID()
+				if err != nil {
+					t.Fatal(err)
+				}
+				names = append(names, fmt.Sprintf("a-rather-long-assignment-%02d@1", i))
+				assignments = append(assignments, resource.PrepareAssignment{ID: id, Name: fmt.Sprintf("a-rather-long-assignment-%02d", i), Revision: 1})
+			}
+			run := newPrepareRun(t, &preparingExecutor{}, resource.NewExecutorLook(true, true, "system.facts\n"), lines, false, assignments, "")
+			run.finish(t)
+			events, err := run.env.stores.Audit.ListAuditEvents(run.env.ctx, 1, domain.AuditFilter{Action: domain.AuditExecutorPrepare})
+			if err != nil || len(events) != 1 {
+				t.Fatalf("audit %v %v", events, err)
+			}
+			details := events[0].Details
+			for key, want := range map[string]string{"added": strings.Join(texts, "\n"), "assignments": strings.Join(names, ",")} {
+				if got := details[key+"_sha256"]; got != fmt.Sprintf("%x", sha256.Sum256([]byte(want))) {
+					t.Errorf("%s_sha256 = %q", key, got)
+				}
+				if got, whole := details[key], len(want) <= domain.MaxAuditDetailValue; whole && got != want || !whole && got != "" {
+					t.Errorf("%s = %q", key, got)
+				}
+			}
+		})
+	}
+}
+
+// Only the login that was approved gets the root service: an access entry that
+// changed since refuses the Host before anything is sent (ADR-133 §2).
+func TestPrepareRefusesAnotherLogin(t *testing.T) {
+	t.Parallel()
+	for name, user := range map[string]string{"another user": "mallory", "another revision": "deploy"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := &preparingExecutor{}
+			run := newPrepareRun(t, fake, resource.NewExecutorLook(true, true, ""), nil, false, nil, "")
+			if _, err := run.env.stores.ResourceProfiles.UpdateAccessProfile(run.env.ctx, resource.UpdateAccessProfileCommand{WorkspaceID: 1, ID: run.own.ID,
+				ExpectedRevision: 1, ActorID: 1, Now: time.Now(), Spec: resource.AccessProfileSpec{Connector: resource.ConnectorSSH, Username: user,
+					Authentication: resource.AuthenticationPassword, Enabled: true, Credential: resource.SecretReference{ID: "secret-new", Version: 1}}}); err != nil {
+				t.Fatal(err)
+			}
+			if got := run.finish(t); got.State != resource.TargetFailed || errorClass(got) != "login_user_changed" || len(fake.got) != 0 {
+				t.Fatalf("target %s/%s, sent %+v", got.State, errorClass(got), fake.got)
 			}
 		})
 	}

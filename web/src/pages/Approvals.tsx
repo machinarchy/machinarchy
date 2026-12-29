@@ -24,12 +24,13 @@ export function Approvals() {
   // The bell leads here, so the hosts it also counted are named.
   const hosts = useShell().hosts.filter((h) => hostState(h).needsYou).length;
   const { me } = useShell();
-  const { runs, rollouts, workflows, enforcement, count, runsForYou, rolloutsForYou, workflowsForYou, workflowsYours, enforcementForYou, forYou } = useWaiting(me.id);
+  const {
+    runs, rollouts, workflows, enforcement, count, alone, forYou,
+    runsForYou, rolloutsForYou, workflowsForYou, enforcementForYou,
+    // What you started or resumed, and enforcement you changed last, waits for someone else.
+    runsYours, rolloutsYours, workflowsYours, enforcementYours,
+  } = useWaiting(me);
   const [view, setView] = useState<"waiting" | "mine">("waiting");
-  // What you started or resumed, and enforcement you changed last, waits for someone else.
-  const mineRuns = runs.data?.filter((r) => r.createdBy?.userId === me.id) ?? [];
-  const mineRollouts = rollouts.data?.filter((r) => r.actor?.userId === me.id) ?? [];
-  const mineEnforcement = enforcement.data?.items.filter((a) => a.updatedBy === me.id) ?? [];
   const mine = count - forYou;
   const showMine = view === "mine";
   const lists = [runs, rollouts, workflows, enforcement];
@@ -61,7 +62,7 @@ export function Approvals() {
           </p>
           {lists.some((q) => q.isPending) && <Spinner size="sm" label="Loading approvals…" />}
         </div>
-        {count > 0 && <p className="small muted">You can't approve your own requests.</p>}
+        {count > 0 && !alone && <p className="small muted">You can't approve your own requests.</p>}
       </header>
       {hosts > 0 && (
         <p>
@@ -121,7 +122,7 @@ export function Approvals() {
       {showMine && mine === 0 && count > 0 && <p className="small muted">You have nothing waiting on someone else.</p>}
       {!showMine && forYou === 0 && count > 0 && <p className="small muted">Nothing is waiting for you.</p>}
       {showMine &&
-        mineRuns.map((run) => (
+        runsYours.map((run) => (
           <section key={run.id} className="card note approval" aria-label={`Run ${run.id}`}>
             <p className="approval-label small">Run · your request</p>
             <p>
@@ -137,7 +138,7 @@ export function Approvals() {
           </section>
         ))}
       {showMine &&
-        mineRollouts.map((rollout) => (
+        rolloutsYours.map((rollout) => (
           <section key={rollout.id} className="card note approval" aria-label={`Rollout ${rollout.id}`}>
             <p className="approval-label small">Rollout · your request</p>
             <p>
@@ -160,7 +161,7 @@ export function Approvals() {
           </section>
         ))}
       {showMine &&
-        mineEnforcement.map((assignment) => (
+        enforcementYours.map((assignment) => (
           <section key={assignment.id} className="card note approval" aria-label={`Enforcement of ${assignment.name}`}>
             <p className="approval-label small">Enforcement · your request</p>
             <p>

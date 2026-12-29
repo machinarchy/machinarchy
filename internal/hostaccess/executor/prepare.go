@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
@@ -36,7 +38,14 @@ var (
 	ErrAgentInstalled  = resource.ErrAgentInstalled
 	ErrPrepareFailed   = resource.ErrPrepareFailed
 	ErrPrepareUnknown  = resource.ErrPrepareUnknown
+
+	ErrAllowListChanged     = resource.ErrAllowListChanged
+	ErrAllowListChangedLate = resource.ErrAllowListChangedLate
+	ErrAllowListUnreadable  = resource.ErrAllowListUnreadable
 )
+
+// sumPattern is the name of a list: its SHA-256, or that there is none.
+var sumPattern = regexp.MustCompile(`^([0-9a-f]{64}|none)$`)
 
 // loginPattern is what useradd accepts; the name reaches a root command line.
 var loginPattern = regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,30}[a-z0-9_$-]?$`)
@@ -57,10 +66,9 @@ func (i *Installer) Prepare(ctx context.Context, host *resource.Host, profile *r
 	if !agentv1.ValidIdentifier(hostID) || !loginPattern.MatchString(request.LoginUser) || request.Before == nil {
 		return result, fmt.Errorf("%w: host ID or login user", domain.ErrInvalidInput)
 	}
-	for _, name := range request.Allow {
-		if strings.ContainsAny(name, " \t\r\n#") || name == "" {
-			return result, fmt.Errorf("%w: allow list entry", domain.ErrInvalidInput)
-		}
+	if !sumPattern.MatchString(request.BeforeSum) || !sumPattern.MatchString(request.AfterSum) || len(request.List) > resource.MaxAllowFileBytes ||
+		(request.AfterSum == resource.NoAllowFile && (!request.Remove || request.List != "")) {
+		return result, fmt.Errorf("%w: allow list", ErrPrepareFailed)
 	}
 	signer := i.signer
 	if rotating, ok := signer.(interface{ Snapshot() crypto.Signer }); ok {
@@ -99,7 +107,7 @@ func (i *Installer) Prepare(ctx context.Context, host *resource.Host, profile *r
 		mode, done, stdin = "remove", "removed", nil
 	}
 	command := quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, wanted.sum, request.LoginUser, hostID,
-		base64.StdEncoding.EncodeToString(public), strings.Join(request.Allow, "\n"), socketUnit, serviceUnit)
+		base64.StdEncoding.EncodeToString(public), base64.StdEncoding.EncodeToString([]byte(request.List)), request.BeforeSum, request.AfterSum, socketUnit, serviceUnit)
 	out, err := i.runner.RunExecutor(ctx, host, profile, operationID, command, stdin)
 	if err != nil {
 		return result, fmt.Errorf("%w: %w", ErrPrepareUnknown, err)
@@ -128,6 +136,12 @@ func prepareError(state, want string) error {
 		return ErrLoginUnknown
 	case "agent_installed":
 		return ErrAgentInstalled
+	case "allow_list_changed":
+		return ErrAllowListChanged
+	case "allow_list_changed_late":
+		return ErrAllowListChangedLate
+	case "allow_list_unreadable":
+		return ErrAllowListUnreadable
 	case "upload_corrupt":
 		return ErrChecksumMismatch
 	case "platform_unsupported", "tool_missing", "cannot_run":
@@ -135,6 +149,53 @@ func prepareError(state, want string) error {
 	}
 	return ErrPrepareFailed
 }
+
+// Look reads the root executor's allow list with the Host's own login. It
+// uploads nothing and changes nothing.
+func (i *Installer) Look(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (resource.ExecutorLook, error) {
+	var look resource.ExecutorLook
+	reply, err := i.run(ctx, host, profile, operationID, lookScript, nil, strconv.Itoa(resource.MaxAllowFileBytes))
+	if err != nil {
+		return look, err
+	}
+	if err := prepareError(reply["state"], "read"); err != nil {
+		return look, err
+	}
+	list, err := base64.StdEncoding.DecodeString(reply["list"])
+	if err != nil || len(list) > resource.MaxAllowFileBytes || !utf8.Valid(list) || bytes.IndexByte(list, 0) >= 0 {
+		return look, ErrAllowListUnreadable
+	}
+	return resource.NewExecutorLook(reply["service"] == "present", reply["exists"] == "yes", string(list)), nil
+}
+
+// lookScript takes the largest list it may send and changes nothing. What it says
+// is the login's word: rootScript compares it before anything is written.
+const lookScript = `max=$1
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+say() { echo "state=$1"; exit 0; }
+conf=/etc/machinarchy/executor
+units=/etc/systemd/system
+[ "$(uname -s)" = Linux ] || say platform_unsupported
+[ ! -e "$units/machinarchy-agent.service" ] || say agent_installed
+[ -d /run/systemd/system ] || say systemd_unavailable
+for tool in base64 tr wc; do
+	command -v "$tool" >/dev/null 2>&1 || say tool_missing
+done
+service=missing
+[ ! -e "$units/machinarchy-executor.socket" ] || service=present
+echo "service=$service"
+for dir in /etc/machinarchy "$conf"; do
+	[ -e "$dir" ] || [ -L "$dir" ] || { echo exists=no; say read; }
+	[ -d "$dir" ] && [ -x "$dir" ] || say allow_list_unreadable
+done
+[ -e "$conf/allow" ] || [ -L "$conf/allow" ] || { echo exists=no; say read; }
+[ -f "$conf/allow" ] && [ ! -L "$conf/allow" ] && [ -r "$conf/allow" ] || say allow_list_unreadable
+[ "$(wc -c <"$conf/allow")" -le "$max" ] || say allow_list_unreadable
+list=$(base64 <"$conf/allow" | tr -d '\n') || say allow_list_unreadable
+echo exists=yes
+echo "list=$list"
+say read
+`
 
 // probeScript takes no arguments and changes nothing.
 const probeScript = `case "$(uname -s)/$(uname -m)" in
@@ -149,32 +210,82 @@ echo state=ready
 `
 
 // rootScript runs as root. Arguments: install or remove, build SHA-256, login
-// user, host ID, controller public key, allow list, socket unit, service unit.
-// The gzipped build is on standard input. Every file is replaced atomically and
-// the socket starts last, so running it again completes an interrupted change.
+// user, host ID, controller public key, the whole new allow list in base64, the
+// SHA-256 of the list that was looked at and of the new one ("none" for no list), socket
+// unit, service unit. The gzipped build is on standard input.
+//
+// Nothing changes unless the list is the one that was looked at, or the new one
+// already. Every file is replaced atomically. The list is written after
+// everything else and before the socket starts, so an interrupted change leaves
+// the old list or the whole new one, and running it again completes it.
 const rootScript = `set -u
 umask 022
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-say() { echo "state=$1"; exit 0; }
-mode=$1 sum=$2 login=$3 host=$4 key=$5 allow=$6 socket=$7 service=$8
+# The upload is read to its end first: a sender that is cut off sees a broken
+# connection and not the answer.
+say() { cat >/dev/null 2>&1; echo "state=$1"; exit 0; }
+mode=$1 sum=$2 login=$3 host=$4 key=$5 allow=$6 before=$7 after=$8 socket=$9
+shift 9
+service=$1
 group=machinarchy-exec
 dir=/usr/local/libexec/machinarchy
 conf=/etc/machinarchy/executor
 units=/etc/systemd/system
 [ "$(id -u)" = 0 ] || say sudo_unavailable
-for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip mktemp install cut; do
+for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip mktemp install cut stat base64; do
 	command -v "$tool" >/dev/null 2>&1 || say tool_missing
 done
 systemctl show-environment >/dev/null 2>&1 || say systemd_unavailable
 [ ! -e "$units/machinarchy-agent.service" ] || say agent_installed
 id -u -- "$login" >/dev/null 2>&1 || say login_unknown
+# refuse ends the script because of the list. Once other parts were written it
+# says that instead of what is wrong with the list.
+late=
+refuse() { [ -z "$late" ] || say allow_list_changed_late; say "$1"; }
+# unchanged ends the script unless the list is still the expected one.
+unchanged() {
+	now=none
+	if [ -e "$conf/allow" ] || [ -L "$conf/allow" ]; then
+		[ -f "$conf/allow" ] && [ ! -L "$conf/allow" ] || refuse allow_list_unreadable
+		[ "$(stat -c %u "$conf/allow")" = 0 ] || refuse allow_list_unreadable
+		case "$(stat -c %A "$conf/allow")" in
+		?????w???? | ????????w?) refuse allow_list_unreadable ;;
+		esac
+		now=$(sha256sum <"$conf/allow" | cut -d " " -f 1)
+	fi
+	[ "$now" = "$before" ] || [ "$now" = "$after" ] || refuse allow_list_changed
+}
+# put PATH CONTENT replaces a root-owned file with exactly CONTENT.
+put() {
+	new=$(mktemp "${1%/*}/.new.XXXXXX") || say prepare_failed
+	printf '%s' "$2" >"$new" && chmod 0644 "$new" && mv -f -- "$new" "$1" || say prepare_failed
+}
+# put_list replaces the allow list, once what will be there is what was approved.
+put_list() {
+	new=$(mktemp "$conf/.new.XXXXXX") || say prepare_failed
+	printf '%s' "$allow" | base64 -d >"$new" || say prepare_failed
+	[ "$(sha256sum <"$new" | cut -d " " -f 1)" = "$after" ] || say prepare_failed
+	unchanged
+	chmod 0644 "$new" && mv -f -- "$new" "$conf/allow" || say prepare_failed
+}
+nl='
+'
+unchanged
+late=1
 if [ "$mode" = remove ]; then
 	if [ -e "$units/machinarchy-executor.socket" ]; then
 		systemctl disable --now machinarchy-executor.socket >/dev/null 2>&1 || say prepare_failed
 		systemctl stop 'machinarchy-executor@*.service' >/dev/null 2>&1 || say prepare_failed
 	fi
 	rm -f -- "$units/machinarchy-executor.socket" "$units/machinarchy-executor@.service" || say prepare_failed
-	rm -rf -- "$dir" "$conf" || say prepare_failed
+	rm -rf -- "$dir" || say prepare_failed
+	if [ "$after" = none ]; then
+		unchanged
+		rm -rf -- "$conf" || say prepare_failed
+	else
+		rm -f -- "$conf/host-id" "$conf/trusted-keys" "$conf"/.new.* || say prepare_failed
+		put_list
+	fi
 	rmdir /etc/machinarchy 2>/dev/null
 	gpasswd -d "$login" "$group" >/dev/null 2>&1
 	systemctl daemon-reload || say prepare_failed
@@ -189,22 +300,16 @@ gzip -dc >"$tmp" || say upload_failed
 [ "$(sha256sum <"$tmp" | cut -d " " -f 1)" = "$sum" ] || say upload_corrupt
 chmod 0755 "$tmp" || say prepare_failed
 "$tmp" --version >/dev/null 2>&1 || say cannot_run
-# put PATH CONTENT replaces a root-owned file.
-put() {
-	new=$(mktemp "${1%/*}/.new.XXXXXX") || say prepare_failed
-	printf '%s\n' "$2" >"$new" && chmod 0644 "$new" && mv -f -- "$new" "$1" || say prepare_failed
-}
 getent group "$group" >/dev/null || groupadd --system "$group" || say prepare_failed
 usermod --append --groups "$group" "$login" || say prepare_failed
 install -d -o root -g root -m 0755 /etc/machinarchy "$conf" || say prepare_failed
-put "$conf/host-id" "$host"
-put "$conf/trusted-keys" "$key"
-put "$conf/allow" "# Written by executor.prepare; the next run replaces it.
-$allow"
+put "$conf/host-id" "$host$nl"
+put "$conf/trusted-keys" "$key$nl"
 mv -f -- "$tmp" "$dir/executor" || say prepare_failed
 put "$units/machinarchy-executor.socket" "$socket"
 put "$units/machinarchy-executor@.service" "$service"
 systemctl daemon-reload || say prepare_failed
+put_list
 systemctl enable --now machinarchy-executor.socket >/dev/null 2>&1 || say prepare_failed
 say installed
 `

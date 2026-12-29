@@ -99,6 +99,32 @@ test("configurations list items of the latest revision as text, and the CLI line
   expect(screen.getByRole("heading", { name: /from Git a3f9c21/ })).toBeInTheDocument();
 });
 
+test("whoever may not read the text sees what each item is about, and who can read it", async () => {
+  const revision = replies["/api/v1/managed/configurations/c1/revisions/2"] as Record<string, unknown>;
+  delete revision.document;
+  Object.assign(revision, { textHidden: true, itemNames: [{ id: "motd", type: "file", target: "/etc/motd" }] });
+  mount("/configurations/base-hardening");
+  const items = within(await screen.findByRole("table", { name: "Items" }));
+  expect(items.getByText("/etc/motd")).toBeInTheDocument();
+  expect(screen.getByText(/shown to owners and operators/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: "Document" }));
+  expect(screen.getByText(/shown to owners and operators/)).toBeInTheDocument();
+  expect(screen.queryByLabelText("Document")).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: /Revisions/ }));
+  expect(await screen.findByRole("button", { name: /r1/ })).toBeInTheDocument();
+  expect(screen.queryByText("What changed")).toBeNull();
+});
+
+test("Explain says who reads the text when this person may not", async () => {
+  replies["/api/v1/managed/config-assignments/base/items/ssh/explain"] = {
+    entries: [{ ...explanation.entries[0], desired: [], textHidden: true, itemNames: [{ id: "ssh", type: "service", target: "ssh.service" }] }],
+  };
+  mount("/assignments/base");
+  await userEvent.click(await screen.findByRole("button", { name: "ssh" }));
+  const panel = within(await screen.findByRole("complementary", { name: "Explain ssh on db-primary" }));
+  expect(await panel.findByText(/shown to owners and operators/)).toBeInTheDocument();
+});
+
 test("a revision is picked from the Revisions tab", async () => {
   mount("/configurations/base-hardening");
   await userEvent.click(await screen.findByRole("tab", { name: /Revisions/ }));

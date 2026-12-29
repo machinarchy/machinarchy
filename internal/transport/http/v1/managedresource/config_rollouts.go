@@ -128,12 +128,13 @@ func (h *Handler) AbortConfigRollout(c echo.Context) error {
 }
 
 // @Summary Approve a config rollout
-// @Description Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.
+// @Description Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it, or by the only owner with a fresh code; audited. 409 when it does not wait for that stage.
 // @Tags Managed
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Rollout ID"
+// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, only for the only owner, who confirms a rollout of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
 // @Param request body configRolloutDecisionRequest false "Stage"
 // @Success 200 {object} service.ConfigRolloutView
 // @Failure 400 {object} httperr.Body
