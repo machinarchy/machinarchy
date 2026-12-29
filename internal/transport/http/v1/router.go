@@ -136,7 +136,11 @@ func RegisterRoutes(
 		secretapi.RegisterRoutes(v1, secretapi.NewHandler(repos.Secrets, repos.OperationData))
 	}
 	if repos.Agents != nil {
-		agents.RegisterRoutes(v1, agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys))
+		handler := agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys)
+		if repos.ManagedResources != nil {
+			handler.WithJoinTokens(repos.ManagedResources)
+		}
+		agents.RegisterRoutes(v1, handler)
 	}
 	if repos.ManagedResources != nil {
 		managed := managedresource.NewHandler(repos.ManagedResources)

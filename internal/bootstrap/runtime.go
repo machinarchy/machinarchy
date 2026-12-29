@@ -748,6 +748,7 @@ func (r *Runtime) NewAPIServer(
 		deps.HostChecker, deps.AuditTrail, deps.FreshCodes = hostChecker, r.stores.Audit, authService
 		deps.EnvironmentStore, deps.HostKeyPolicy = r.stores.Environments, resource.HostKeyPolicy(r.hostKeyPolicy)
 		deps.InOneStep = r.stores.InOneStep
+		deps.JoinTokens = r.stores.Agents
 	})
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)

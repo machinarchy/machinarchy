@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — Join tokens can be made, listed and revoked (158.1, ADR-129)
+
+- **Added:** `POST`, `GET` and `DELETE /api/v1/agents/join-tokens`, for an owner in a login session. A token has a name, environment, tags, SSH access entry, a limit of 1 to 200 hosts and an end (24 hours, at most 90 days). Only the hash of its secret is kept. A protected environment has to be named. Migration 64 adds `join_tokens` and `join_hosts`.
+- **Limitation:** nothing can join with a token yet (158.2). An entry for the agent is refused.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

@@ -25,6 +25,7 @@ type ManagedResourceService struct {
 	*approverRule
 	*HostService
 	*AccessProfileService
+	*JoinTokenService
 	*HostGroupService
 	*HostPrepareService
 	*OperationService
@@ -357,6 +358,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		approverRule:             &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes},
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		JoinTokenService:         &JoinTokenService{tokens: deps.JoinTokens, profiles: deps.Profiles, secretReader: deps.Secrets},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
 		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},
 		OperationService:         &OperationService{operations: deps.Operations},
@@ -389,6 +391,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.policyGate.reader = s.configReader
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
+	s.JoinTokenService.scope = s.inventoryScope
 	s.HostGroupService.targets = s.targetResolver
 	s.HostPrepareService.rules = s.runRules
 	s.HostPrepareService.targets = s.targetResolver

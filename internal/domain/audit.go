@@ -217,6 +217,9 @@ const (
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"
+	// Join tokens (ADR-129); the secret is never recorded.
+	AuditJoinTokenCreated = "join_token.created" //nolint:gosec // an action, not a credential
+	AuditJoinTokenRevoked = "join_token.revoked" //nolint:gosec // an action, not a credential
 	// AuditAgentHostBound records an agent bound to a managed host by a
 	// per-host enrolment token (ADR-057).
 	AuditAgentHostBound = "agent.host_bound"
@@ -255,6 +258,7 @@ const (
 	AuditTargetOperation        = "operation"
 	AuditTargetAgent            = "agent"
 	AuditTargetEnrollment       = "agent_enrollment_token"
+	AuditTargetJoinToken        = "join_token"
 	AuditTargetSigningKey       = "agent_signing_key"
 	AuditTargetRuntimeConfig    = "runtime_config"
 	AuditTargetSecret           = "secret" //nolint:gosec // a target type, not a credential

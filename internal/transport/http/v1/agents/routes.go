@@ -20,6 +20,11 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	owner.POST("/enrollment-tokens", h.CreateToken)
 	owner.GET("/enrollment-tokens", h.ListTokens)
 	owner.DELETE("/enrollment-tokens/:id", h.RevokeToken)
+	if h.join != nil {
+		owner.POST("/join-tokens", h.CreateJoinToken)
+		owner.GET("/join-tokens", h.ListJoinTokens)
+		owner.DELETE("/join-tokens/:id", h.RevokeJoinToken)
+	}
 	owner.GET("/signing-keys", h.ListSigningKeys)
 	owner.POST("/signing-keys/next", h.StageSigningKey)
 	owner.POST("/signing-keys/next/activate", h.ActivateSigningKey)

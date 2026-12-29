@@ -83,6 +83,8 @@ type ManagedResourceDeps struct {
 	EnvironmentStore domain.EnvironmentStore
 	// HostKeyPolicy is the policy of access entries that choose none.
 	HostKeyPolicy resource.HostKeyPolicy
+	// JoinTokens keeps the join tokens (API).
+	JoinTokens resource.JoinTokenStore
 }
 
 func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {

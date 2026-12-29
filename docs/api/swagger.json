@@ -609,6 +609,218 @@
                 }
             }
         },
+        "/api/v1/agents/join-tokens": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. Newest first, a page at a time, ended and revoked ones too. Secrets are never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "List join tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinTokenList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. Servers that join with it get its environment, tags and access entry, and at\nmost maxHosts of them exist at once. The entry is an SSH one whose public key the server knows. The secret\nis returned once and stored only as a hash.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Make a join token for new servers",
+                "parameters": [
+                    {
+                        "description": "Join token",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.createJoinTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agents.createJoinTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/agents/join-tokens/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. No new server gets in with it; the hosts that are in stay.",
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Revoke a join token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/agents/signing-keys": {
             "get": {
                 "security": [
@@ -14462,6 +14674,107 @@
                 }
             }
         },
+        "agents.createJoinTokenRequest": {
+            "type": "object",
+            "required": [
+                "accessProfileId",
+                "maxHosts",
+                "name"
+            ],
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the environment when it is protected.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "environmentId": {
+                    "description": "EnvironmentID is where the servers land; 0 is the default environment.",
+                    "type": "integer"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "maxHosts": {
+                    "description": "MaxHosts is how many of its hosts may exist at once, 1 to 200.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ttlSeconds": {
+                    "description": "TTLSeconds is how long servers get in; 0 means 24 hours, at most 90 days.",
+                    "type": "integer"
+                }
+            }
+        },
+        "agents.createJoinTokenResponse": {
+            "type": "object",
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "description": "Hosts counts those that came in with the token and still exist.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "lastRefusedAt": {
+                    "type": "string"
+                },
+                "maxHosts": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "refused": {
+                    "description": "Refused counts the joins the token refused.",
+                    "type": "integer"
+                },
+                "revokedAt": {
+                    "type": "string"
+                },
+                "token": {
+                    "description": "Token is the secret, shown only in this response.",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username and PublicKey are the login the server has to let in.",
+                    "type": "string"
+                }
+            }
+        },
         "agents.createTokenRequest": {
             "type": "object",
             "properties": {
@@ -14511,6 +14824,69 @@
                     "type": "string"
                 },
                 "usedByAgent": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinTokenList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agents.joinTokenView"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinTokenView": {
+            "type": "object",
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "description": "Hosts counts those that came in with the token and still exist.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "lastRefusedAt": {
+                    "type": "string"
+                },
+                "maxHosts": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "refused": {
+                    "description": "Refused counts the joins the token refused.",
+                    "type": "integer"
+                },
+                "revokedAt": {
                     "type": "string"
                 }
             }
