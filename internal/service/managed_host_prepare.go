@@ -22,6 +22,7 @@ type HostPrepareService struct {
 	reader         *configReader
 	configurations resource.ConfigurationRepository
 	operations     resource.ApplicationOperationStore
+	approvers      *approverRule
 }
 
 // HostPrepareRequest says what a preparation should do. The lists come from the
@@ -54,7 +55,8 @@ type HostPreparation struct {
 	Operation              *resource.Operation `json:"operation,omitempty"`
 }
 
-// PrepareHosts makes an executor.prepare that waits for another owner. With
+// PrepareHosts makes an executor.prepare that waits for another owner, or for
+// the only owner to confirm it. With
 // validateOnly it only says what that would do.
 func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.Principal, request HostPrepareRequest, validateOnly bool) (*HostPreparation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || principal.APITokenID != 0 || !principal.Role.Allows(domain.PermissionRunsElevate) {
@@ -65,6 +67,9 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	}
 	looks, hostIDs, err := s.looked(ctx, principal, request)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkHostsForOne(ctx, principal, len(hostIDs)); err != nil {
 		return nil, err
 	}
 	targets, logins, err := s.hostTargets(ctx, principal, hostIDs)
@@ -116,6 +121,22 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	}
 	out.Operation = operation
 	return out, nil
+}
+
+// checkHostsForOne refuses, before anything waits, what the only owner could
+// not confirm (ADR-133 §5).
+func (s *HostPrepareService) checkHostsForOne(ctx context.Context, principal domain.Principal, hosts int) error {
+	if hosts <= resource.MaxPrepareHostsAlone || s.approvers.memberGrants == nil {
+		return nil
+	}
+	owners, _, err := s.approvers.memberGrants.CountOwners(ctx, principal.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("count the owners: %w", err)
+	}
+	if owners == 1 {
+		return fmt.Errorf("%w: with one owner, one run prepares at most %d hosts", domain.ErrInvalidInput, resource.MaxPrepareHostsAlone)
+	}
+	return nil
 }
 
 // linesToDrop returns the lines of one Host's file that the request takes out.
@@ -352,7 +373,7 @@ func (s *HostPrepareService) sudoAccess(ctx context.Context, principal domain.Pr
 	return &resource.PrepareAccess{Name: profile.Name, User: revision.Spec.Username, Revision: revision.Revision}, nil
 }
 
-// newPreparation builds the Operation, held for another owner, without storing it.
+// newPreparation builds the Operation, held for a decision, without storing it.
 func (s *HostPrepareService) newPreparation(ctx context.Context, principal domain.Principal, targets []resource.OperationTargetSpec, input resource.PrepareInput, reason string) (*resource.Operation, error) {
 	raw, err := json.Marshal(input)
 	if err != nil {

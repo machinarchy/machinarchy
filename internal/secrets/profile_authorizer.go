@@ -123,7 +123,7 @@ func (a *ProfileAuthorizer) authorizeElevation(ctx context.Context, req Resoluti
 		return unauthorized(err)
 	}
 	operation, err := a.reader.GetOperation(ctx, req.WorkspaceID, operationID)
-	if err != nil || operation.IsTerminal() || !operation.ApprovedBySecondPerson() {
+	if err != nil || operation.IsTerminal() || !operation.MayPrepareHosts() {
 		return unauthorized(err)
 	}
 	input, err := operation.Spec.Task.PrepareInput()

@@ -765,6 +765,7 @@ type apiServer struct {
 	*httptest.Server
 	mu       sync.Mutex
 	requests []apiRequest
+	members  string // what GET /api/v1/members answers, where a test serves it
 }
 
 func newAPIServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) *apiServer {

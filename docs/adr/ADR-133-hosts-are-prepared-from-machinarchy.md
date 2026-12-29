@@ -185,6 +185,11 @@ Different from the text above:
 - A login of before stays in `machinarchy-exec`. The script does not take it out, because nobody approved that; the run's result names every other member.
 - More groups, files and folders are marked as leading to root, and more characters that cannot be seen are refused. It is still a help and not a guarantee.
 
+2026-12-29 (151.3b). The confirmation by the only owner is built (§5): 10 hosts, the typed name, the audit event and the mail.
+
+- The typed name is asked by the CLI and the web UI, as the typed names elsewhere are; the server asks for the fresh code. With one assignment and several hosts it is the assignment's name, otherwise the host's name or the number of hosts.
+- The 10-host limit is refused when the run is asked for, when it is confirmed, and by the store, the authorizer and the dispatcher.
+
 ## Consequences
 
 - One person with one server gets a configuration onto it with written commands only. They need a second factor and an access entry with `sudo`. The entry may use the same login and key as the host's own.

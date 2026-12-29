@@ -316,8 +316,15 @@ entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
 The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 
 - is made by the server for an owner in a login session, from a look. It
-  **always** waits for another owner, whatever the approval settings say, so a
-  workspace with one owner cannot use it yet;
+  **always** waits, whatever the approval settings say: for another owner, or in
+  [a workspace with one owner](#a-workspace-with-one-owner) for that owner to
+  confirm it. The only owner types the name of the host (for several hosts the name
+  of the assignment, without one their number) and a fresh code, for at most 10
+  hosts in one run, under the same limits as every confirmation. `--drop`,
+  `--drop-unused` and `--remove` need the same. A confirmation is mailed to that
+  owner when mail is set up, and the audit event before the change says `decision`
+  `confirmed`. A replica of an older version refuses to start such a run
+  (`approval_missing`);
 - cannot be scheduled or retried, and prepares at most 50 hosts;
 - waits up to two minutes for another prepare on the same host to end
   (`/run/machinarchy-prepare.lock`), so two runs cannot overwrite each other's list.

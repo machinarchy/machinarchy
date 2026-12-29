@@ -45,8 +45,9 @@ func newHostsPrepareCommand(f *cli.Factory) *cobra.Command {
 			"each host's own list of what the service may do. Lines that somebody wrote there by hand stay.\n" +
 			"It first looks at each host's list with the host's normal access entry, which changes nothing, and shows what\n" +
 			"stays, what is added and what is taken out. --dry-run stops there.\n" +
-			"Then the run waits for another owner:  machinarchy run ID --approve. It logs in once with --access, a separate\n" +
-			"access entry whose login can run sudo without a password.\n\n" +
+			"Then the run waits for another owner:  machinarchy run ID --approve. The only owner confirms it with the same\n" +
+			"command, by naming what gets root and with a code, for at most 10 hosts. It logs in once with --access, a\n" +
+			"separate access entry whose login can run sudo without a password.\n\n" +
 			"--for adds what an assignment needs; without names or -l it takes the hosts of the assignment.\n" +
 			"--allow adds one line: a task name, or a task for one exact target, such as 'config.apply group web'.\n" +
 			"--drop and --drop-unused take out lines that hosts prepare added. Without any of them only the program and key are renewed.",
@@ -185,7 +186,11 @@ func prepareHosts(command *cobra.Command, f *cli.Factory, args []string, o prepa
 
 		return nil
 	}
-	if err := f.RequireConfirmation("Ask another owner to approve it?"); err != nil {
+	question := "Ask another owner to approve it?"
+	if shared.SoleOwner(ctx, client) {
+		question = "Ask for it? Then you confirm it yourself, with a code from your authenticator app."
+	}
+	if err := f.RequireConfirmation(question); err != nil {
 		return err
 	}
 	input.ValidateOnly = false

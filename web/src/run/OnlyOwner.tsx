@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { api, ApiError } from "../api";
 import { FactorNeeded, FreshCode, useFreshCode } from "../components/FreshCode";
 import { useShell } from "../components/Frame";
+import { visible } from "../visible";
 
 type Decision = Pick<UseMutationResult<unknown, Error, { id: string }>, "error" | "variables">;
 
@@ -33,6 +34,7 @@ export function OnlyOwner({
   action = "Confirm and run",
   onReject,
   rejectLabel,
+  word,
 }: {
   confirm: (code?: string) => Promise<unknown>;
   mine: boolean;
@@ -42,9 +44,13 @@ export function OnlyOwner({
   /** Turns it down instead; the page cannot always. */
   onReject?: () => void;
   rejectLabel?: string;
+  /** To be typed too, where the change gives root. */
+  word?: string;
 }) {
   const [closed, setClosed] = useState(false);
   const change = useFreshCode(confirm, () => undefined, true);
+  const [typed, setTyped] = useState("");
+  const named = word === undefined || typed === word;
   const title = useId();
   return (
     <form
@@ -52,6 +58,7 @@ export function OnlyOwner({
       aria-labelledby={title}
       onSubmit={(e) => {
         e.preventDefault();
+        if (!named) return;
         setClosed(false);
         change.send();
       }}
@@ -61,9 +68,15 @@ export function OnlyOwner({
           ? "You are the only owner, so nobody else can say yes. Confirm it yourself with a fresh code."
           : "You are the only owner and set up the account that asked, so this is yours to confirm, with a fresh code."}
       </p>
+      {word !== undefined && (
+        <label>
+          Type <span className="mono">{visible(word)}</span> to confirm
+          <input className="field mono" autoComplete="off" autoCapitalize="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+      )}
       <FreshCode change={change} />
       <div className="chips decide">
-        <button type="submit" className="btn btn-primary" disabled={disabled || change.waiting || change.busy}>
+        <button type="submit" className="btn btn-primary" disabled={disabled || !named || change.waiting || change.busy}>
           {action}
         </button>
         {onReject && (

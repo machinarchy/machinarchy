@@ -18,6 +18,10 @@ import (
 // an SSH Host with a login that has sudo (ADR-075 §4.4).
 const TaskExecutorPrepare = "executor.prepare"
 
+// MaxPrepareHostsAlone is how many hosts one confirmation by the only owner
+// covers (ADR-133 §5).
+const MaxPrepareHostsAlone = 10
+
 // TaskExecutorLook reads the allow list of an SSH Host with the Host's own login
 // and changes nothing (ADR-133 §2). Its output is an ExecutorLook.
 const TaskExecutorLook = "executor.look"
@@ -101,6 +105,19 @@ func (a *PrepareAccess) valid() bool {
 // Is says that revision is the one the approver saw.
 func (a *PrepareAccess) Is(revision *AccessProfileRevision) bool {
 	return a == nil || (a.User == revision.Spec.Username && a.Revision == revision.Revision)
+}
+
+// MayPrepareHosts says the run was let go by somebody who may prepare hosts: a
+// second person approved it, or the only owner confirmed it with a fresh code,
+// for at most MaxPrepareHostsAlone hosts (ADR-133 §5). Only executor.prepare
+// asks this; a rule that wants a second person asks ApprovedBySecondPerson.
+func (o *Operation) MayPrepareHosts() bool {
+	if o.ApprovedBySecondPerson() {
+		return true
+	}
+	approval := o.Status.Approval
+	return o.Spec.Task.Name == TaskExecutorPrepare && approval != nil && approval.Decision == ApprovalConfirmed &&
+		approval.DecidedByUserID > 0 && approval.Note != "" && len(o.Spec.Targets) <= MaxPrepareHostsAlone
 }
 
 // PrepareLogin is a Host's own login as it was when the run was made. The change

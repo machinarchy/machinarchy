@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The only owner confirms a preparation with a fresh code (151.3b)
+
+- **Changed:** a workspace with one owner can use `hosts prepare` (ADR-133 §5): the owner types the name of the host (or of the assignment, or the number of hosts) and a fresh code, for at most 10 hosts, not within 7 days after an owner was lost. It is recorded as `confirmed`, never as approved, and mailed when mail is set up. The audit event before the change now says `decision`, and `confirmed_by` instead of `approved_by` for a confirmation.
+- **Checked three times:** the store, the credential authorizer and the dispatcher each ask `MayPrepareHosts`; `ApprovedBySecondPerson` stays false for a confirmation. An older replica refuses such a run.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/resources/operations/`, `internal/secrets/`, `internal/dispatch/ssh/`, `internal/mailer/`, `internal/cli/`, `web/src/`, `docs/operator/`, `docs/user/commands.md`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, a file over 600 lines, fixed and that test rerun), golangci-lint, `make api-docs` and `make api-compat`, web tests (531; 2 of `shortid.test.tsx` timed out in the full run on a loaded machine and pass alone) and type check.
+- **Not run:** `make test-postgres` and the container test (`test/e2e`, extended with the only owner's preparation; it only compiles): Docker on this machine did not answer. A browser in both themes, a real server, a security review.
+
 ## 2026-12-29 — `hosts prepare` names the other accounts that may use the root service (151.3c, finding 12)
 
 - **Fixed:** when a host's access entry got another user name, the old login stayed in `machinarchy-exec` and nothing said so. After a preparation or a removal the host's result now lists every other member as `otherLogins`. They are not taken out.

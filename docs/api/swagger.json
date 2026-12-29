@@ -6121,7 +6121,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
+                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, or for the only owner to confirm it (at most 10 hosts), whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8538,7 +8538,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
                 "produces": [
                     "application/json"
                 ],

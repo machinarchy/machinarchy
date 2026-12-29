@@ -40,6 +40,8 @@ type AuthTokenResponse struct {
 
 // AuthService defines the interface for authentication-related operations.
 type AuthService interface {
+	// ConfirmationNotices mails what an account confirmed alone.
+	ConfirmationNotices
 	SecondFactorService
 	SignUp(ctx context.Context, req AuthSignUpRequest) (*AuthTokenResponse, error)
 	Login(ctx context.Context, req AuthLoginRequest) (*AuthTokenResponse, error)

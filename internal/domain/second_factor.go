@@ -272,6 +272,8 @@ const (
 	SecurityFactorReset        SecurityEvent = "second_factor_reset"
 	SecurityRecoveryCodeUsed   SecurityEvent = "recovery_code_used"
 	SecurityCodesStopped       SecurityEvent = "codes_stopped"
+	// SecurityPrepareConfirmed is root on hosts, confirmed by the only owner.
+	SecurityPrepareConfirmed SecurityEvent = "prepare_confirmed"
 )
 
 // SecurityNotice is the content of a security mail. It never holds a key or a code.
@@ -281,7 +283,10 @@ type SecurityNotice struct {
 	// By is the other owner who did it, if any.
 	By                string
 	RecoveryCodesLeft int
-	At                time.Time
+	// Run and Hosts name a confirmed preparation.
+	Run   string
+	Hosts []string
+	At    time.Time
 }
 
 // SecurityMailer tells a person what happened to their account.

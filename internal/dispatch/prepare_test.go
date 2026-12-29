@@ -211,10 +211,9 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		class  resource.ErrorClass
 		record resource.RootExecutorState
 	}{
-		"install": {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
-		"remove":  {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
-		// Nobody may let this through alone, so one that got this far still changes nothing (ADR-133).
-		"confirmed":     {note: "the only owner", state: failed, class: resource.ErrorClassApprovalMissing},
+		"install":       {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
+		"remove":        {remove: true, state: resource.TargetSucceeded, record: resource.RootExecutorMissing},
+		"confirmed":     {note: "confirmed by the only owner, who also asked for it", state: resource.TargetSucceeded, record: resource.RootExecutorPresent},
 		"no sudo":       {err: executor.ErrSudoUnavailable, state: failed, class: "sudo_unavailable"},
 		"systemd":       {err: executor.ErrNoSystemd, state: failed, class: "systemd_unavailable"},
 		"checksum":      {err: executor.ErrChecksumMismatch, state: failed, class: "executor_checksum_mismatch"},
@@ -247,12 +246,6 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			}
 			fake.mu.Lock()
 			defer fake.mu.Unlock()
-			if tc.note != "" {
-				if len(fake.got) != 0 || len(fake.profiles) != 0 {
-					t.Fatalf("a confirmed prepare logged in: %+v with %v", fake.got, fake.profiles)
-				}
-				return
-			}
 			// A login of before still may use the service, so the result names it.
 			if tc.state == resource.TargetSucceeded && !strings.Contains(got.Result.Output, `"otherLogins":["olddeploy"]`) {
 				t.Fatalf("output %s", got.Result.Output)
@@ -267,13 +260,18 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			if state, _ := e.rootExecutor(host); state != tc.record {
 				t.Fatalf("record %q, want %q", state, tc.record)
 			}
+			by, notBy, decision := "approved_by", "confirmed_by", resource.ApprovalApproved
+			if tc.note != "" {
+				by, notBy, decision = notBy, by, resource.ApprovalConfirmed
+			}
 			events, err := e.stores.Audit.ListAuditEvents(e.ctx, 1, domain.AuditFilter{Action: domain.AuditExecutorPrepare})
 			if err != nil || len(events) != 1 {
 				t.Fatalf("audit %v %v", events, err)
 			}
 			details := events[0].Details
 			if events[0].TargetID != string(host.Metadata.ID) || details["key_fingerprint"] != "SHA256:key" ||
-				details["executor_version"] != "v0.4.0" || details["login_user"] != "deploy" || details["approved_by"] != "2" ||
+				details["executor_version"] != "v0.4.0" || details["login_user"] != "deploy" || details[by] != "2" || details[notBy] != "" ||
+				details["decision"] != decision ||
 				details["list_before"] != list.BeforeSum || details["list_after"] != list.AfterSum || details["assignments"] != "motd@4" ||
 				(!tc.remove && (details["added"] != "executor.probe" || details["added_lines"] != "1")) {
 				t.Fatalf("audit details %+v", details)
@@ -377,6 +375,29 @@ func TestPrepareRefusesAnotherLogin(t *testing.T) {
 			}
 			if got := run.finish(t); got.State != resource.TargetFailed || errorClass(got) != "login_user_changed" || len(fake.got) != 0 {
 				t.Fatalf("target %s/%s, sent %+v", got.State, errorClass(got), fake.got)
+			}
+		})
+	}
+}
+
+// The dispatcher judges the decision itself: a run that was let go by nobody who
+// may changes nothing, however it reached the queue.
+func TestPrepareWithoutAValidDecision(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]string{
+		"approved by who asked":    `UPDATE operation_approvals SET decided_by_user_id = 1`,
+		"confirmed without a note": `UPDATE operation_approvals SET decision = 'confirmed', note = ''`,
+		"nothing decided":          `UPDATE operation_approvals SET decision = ''`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := &preparingExecutor{}
+			run := newPrepareRun(t, fake, resource.NewExecutorLook(true, true, ""), []resource.AllowLine{{Line: "executor.probe", From: resource.AllowFromPerson}}, false, nil, "")
+			if _, err := run.env.stores.DB.ExecContext(run.env.ctx, change); err != nil {
+				t.Fatal(err)
+			}
+			if got := run.finish(t); got.State != resource.TargetFailed || errorClass(got) != resource.ErrorClassApprovalMissing || len(fake.got) != 0 {
+				t.Fatalf("target %s/%s after %d changes", got.State, errorClass(got), len(fake.got))
 			}
 		})
 	}

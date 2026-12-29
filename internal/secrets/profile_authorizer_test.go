@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -229,11 +230,19 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 	operation.Status.State = resource.OperationQueued
 	operation.Status.Approval.Decision, operation.Status.Approval.DecidedByUserID = resource.ApprovalApproved, 1
 	denied("approved by the initiator", WorkloadDispatcher, request)
-	// The only owner confirmed it (ADR-123 §6): no second person looked at it.
+	// The only owner confirmed it (ADR-133 §5). Without the note that says why,
+	// or for more hosts than one owner may prepare, it is no decision.
 	operation.Status.Approval.Decision = resource.ApprovalConfirmed
-	denied("confirmed by the only owner", WorkloadDispatcher, request)
-	operation.Status.Approval.DecidedByUserID = 2
-	denied("confirmed by another account of the only owner", WorkloadDispatcher, request)
+	denied("confirmed without a note", WorkloadDispatcher, request)
+	operation.Status.Approval.Note = "confirmed by the only owner, who also asked for it"
+	if err := authorize(WorkloadDispatcher, request); err != nil {
+		t.Fatalf("confirmed prepare denied: %v", err)
+	}
+	targets := operation.Spec.Targets
+	operation.Spec.Targets = slices.Repeat(targets, resource.MaxPrepareHostsAlone+1)
+	denied("confirmed for too many hosts", WorkloadDispatcher, request)
+	operation.Spec.Targets = targets
+	operation.Status.Approval.Note = ""
 	operation.Status.Approval.Decision = resource.ApprovalApproved
 	operation.Status.Approval.DecidedByUserID = 2
 	if err := authorize(WorkloadDispatcher, request); err != nil {

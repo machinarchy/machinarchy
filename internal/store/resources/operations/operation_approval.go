@@ -65,6 +65,11 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 	default:
 		return fmt.Errorf("%w: unknown approval decision", resource.ErrInvalidResource)
 	}
+	// Preparing a host gives root on it: the store itself refuses who may not let
+	// that go. That the confirming owner is the only one is counted below.
+	if op.Spec.Task.Name == resource.TaskExecutorPrepare && approval.Released() && !op.MayPrepareHosts() {
+		return fmt.Errorf("%w: a preparation needs a second owner, or the only owner for at most %d hosts", resource.ErrConflict, resource.MaxPrepareHostsAlone)
+	}
 	return s.inTx(ctx, "Operation approval", func(ctx context.Context, tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, finished_at = ?
 		WHERE workspace_id = ? AND id = ? AND revision = ? AND state = ?`), string(op.Status.State), op.Revision, nullableTimeText(op.FinishedAt),

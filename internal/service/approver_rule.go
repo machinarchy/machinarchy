@@ -17,6 +17,8 @@ type approverRule struct {
 	memberGrants domain.MemberGrantStore
 	// fresh checks the code of the only owner; nil: they cannot confirm.
 	fresh domain.FreshCodes
+	// notices mails the only owner what they confirmed; nil: nobody is told.
+	notices domain.ConfirmationNotices
 }
 
 // mayRelease says how principal may let a change of the requesters go on. An

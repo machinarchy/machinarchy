@@ -38,12 +38,14 @@ func prepareServerStoring(t *testing.T, target, stored string) *apiServer {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		answer := map[string]string{
-			"GET /api/v1/environments":                                   `[{"id":2,"name":"staging","description":""}]`,
-			"GET /api/v1/managed/access-profiles":                        `{"items":[{"id":"prof-1","name":"deploy","currentRevision":1},{"id":"prof-2","name":"sudo-admin","currentRevision":1}]}`,
-			"GET /api/v1/managed/hosts":                                  `{"items":[` + web01 + `]}`,
-			"POST /api/v1/managed/operations/preview":                    `{"hosts":[` + web01 + `],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`,
-			"GET /api/v1/managed/config-assignments/web-motd/allow-list": `{"assignmentId":"a1","name":"web-motd","revision":2,"hosts":[{"hostId":"h1","name":"web-01"}],"lines":[]}`,
-			"POST /api/v1/managed/operations":                            `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},"status":{"state":"Queued","targets":[]}}`,
+			"GET /api/v1/environments": `[{"id":2,"name":"staging","description":""}]`,
+			"GET /api/v1/members":      server.members,
+			"POST /api/v1/managed/operations/" + prepareRunID + "/approve": `{"id":"` + prepareRunID + `","status":{"state":"Queued","approval":{"decision":"confirmed","note":"confirmed by the only owner, who also asked for it"}}}`,
+			"GET /api/v1/managed/access-profiles":                          `{"items":[{"id":"prof-1","name":"deploy","currentRevision":1},{"id":"prof-2","name":"sudo-admin","currentRevision":1}]}`,
+			"GET /api/v1/managed/hosts":                                    `{"items":[` + web01 + `]}`,
+			"POST /api/v1/managed/operations/preview":                      `{"hosts":[` + web01 + `],"excluded":[],"unknownIncludes":[],"unknownExcludes":[],"targetsHash":"abc"}`,
+			"GET /api/v1/managed/config-assignments/web-motd/allow-list":   `{"assignmentId":"a1","name":"web-motd","revision":2,"hosts":[{"hostId":"h1","name":"web-01"}],"lines":[]}`,
+			"POST /api/v1/managed/operations":                              `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},"status":{"state":"Queued","targets":[]}}`,
 			"GET /api/v1/managed/operations/" + lookRunID: `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},` +
 				`"status":{"state":"Succeeded","targets":[{"spec":{"hostId":"h1","displayName":"web-01"},` + target + `}]}}`,
 			"POST /api/v1/managed/host-preparations":         `{` + input + `,"operation":` + heldPrepare + `}`,
@@ -181,5 +183,39 @@ func TestHostsPrepareRefuses(t *testing.T) {
 	defer server.mu.Unlock()
 	if len(server.requests) != 0 {
 		t.Errorf("%d requests were sent", len(server.requests))
+	}
+}
+
+// The only owner confirms a preparation by naming what gets root (ADR-133 §5):
+// --yes is not enough, and it is never called an approval.
+func TestTheOnlyOwnerNamesWhatGetsRoot(t *testing.T) {
+	server := prepareServer(t, lookedAt)
+	server.members = `[{"userId":1,"username":"maria","role":"owner"}]`
+	config := writeConfig(t, server.URL, "tok")
+	approve := []string{"--config", config, "run", prepareRunID, "--approve"}
+	approvals := func() (n int) {
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		for _, request := range server.requests {
+			if strings.HasSuffix(request.Path, "/approve") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, extra := range [][]string{{"--yes"}, {"--confirm", "web-02"}} {
+		got := execute(t, nil, "", append(approve, extra...)...)
+		if got.code == 0 || approvals() != 0 || !strings.Contains(got.stderr, "web-01") {
+			t.Errorf("%q = %+v", extra, got)
+		}
+	}
+	got := execute(t, nil, "", append(approve, "--confirm", "web-01")...)
+	if got.code != 0 || approvals() != 1 || !strings.Contains(got.stderr, "confirmed by the only owner") || strings.Contains(got.stderr, "Approved") {
+		t.Errorf("confirming = %+v", got)
+	}
+
+	asked := execute(t, nil, "", "--config", config, "hosts", "prepare", "web-01", "--access", "sudo-admin", "--yes")
+	if !strings.Contains(asked.stderr, "You are the only owner") || strings.Contains(asked.stderr, "needs a second one") {
+		t.Errorf("asking = %+v", asked)
 	}
 }

@@ -654,7 +654,7 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 }
 
 // @Summary Approve a run that waits for approval
-// @Description Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
+// @Description Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

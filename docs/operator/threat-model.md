@@ -275,10 +275,15 @@ the host's allow list.
   marked. This is a help and not a guarantee.
 - Folder lines, `exec.run` and `executor.upgrade` are never added.
 
-- Owner only, always approved by a second owner. The submission service, the
-  store, the credential authorizer and the dispatcher each check it.
+- Owner only, and never without a second yes: another owner's approval, or in a
+  workspace with one owner that owner's confirmation with a fresh code, for at
+  most 10 hosts (ADR-133 §5). The store, the credential authorizer and the
+  dispatcher each check it on their own, and the store counts the owners where it
+  writes the confirmation. A stolen session of the only owner can leave a run
+  waiting, and without a code it changes no host. A code that was phished covers
+  one run. No rule that asks for a second person accepts a confirmation.
 - The credential authorizer releases an Access Profile that is not the Host's own
-  only to the dispatcher, for a running, approved `executor.prepare` that
+  only to the dispatcher, for a running `executor.prepare`, approved or confirmed, that
   names that profile and captured that Host generation.
 - Only the list (as base64) and its SHA-256, the host ID, the login user name and
   the controller's public key reach the command line. The build is read from standard
