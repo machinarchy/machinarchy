@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A join takes one forwarded address only (second review, F4)
+
+- **Fixed:** a caller inside a trusted range could put an address of its choice before its own in `X-Forwarded-For`, through the proxy. A join with more than one forwarded address is now refused; the outer of two proxies has to overwrite the header.
+- **Known limit:** a caller inside a listed range that connects itself still cannot be told from a proxy.
+- **Checks:** tests failed first, then pass (SQLite).
+
 ## 2026-12-30 — `--forget-after` holds when most watched hosts are silent (second review, F2)
 
 - **Fixed:** one host that answered was enough to remove every silent host, so a broken route to a site deleted it. Now nothing is counted while three or more watched hosts, and more than half of them, are silent.
