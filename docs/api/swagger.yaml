@@ -82,6 +82,96 @@ definitions:
           type: string
         type: array
     type: object
+  agents.createJoinTokenRequest:
+    properties:
+      accessProfileId:
+        type: string
+      confirmEnvironment:
+        description: ConfirmEnvironment names the environment when it is protected.
+        items:
+          type: string
+        type: array
+      environmentId:
+        description: EnvironmentID is where the servers land; 0 is the default environment.
+        type: integer
+      forgetAfterSeconds:
+        description: |-
+          ForgetAfterSeconds removes a host that came in with the token and has
+          not answered for so long, 1 hour to 90 days; 0 keeps every host.
+        type: integer
+      labels:
+        additionalProperties:
+          type: string
+        type: object
+      maxHosts:
+        description: MaxHosts is how many of its hosts may exist at once, 1 to 200.
+        type: integer
+      name:
+        type: string
+      ttlSeconds:
+        description: TTLSeconds is how long servers get in; 0 means 24 hours, at most
+          90 days.
+        type: integer
+    required:
+    - accessProfileId
+    - maxHosts
+    - name
+    type: object
+  agents.createJoinTokenResponse:
+    properties:
+      accessProfileId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      environmentId:
+        type: integer
+      expiresAt:
+        type: string
+      forgetAfterSeconds:
+        description: ForgetAfterSeconds is 0 when every host is kept.
+        type: integer
+      hosts:
+        description: Hosts counts those that came in with the token and still exist.
+        type: integer
+      id:
+        type: string
+      labels:
+        additionalProperties:
+          type: string
+        type: object
+      lastRefusedAt:
+        type: string
+      maxHosts:
+        type: integer
+      name:
+        type: string
+      publicKey:
+        type: string
+      reaches:
+        description: Reaches are the assignments and enabled schedules these servers
+          will get.
+        items:
+          $ref: '#/definitions/agents.joinReachView'
+        type: array
+      refused:
+        description: Refused counts the joins the token refused.
+        type: integer
+      revokedAt:
+        type: string
+      token:
+        description: Token is the secret, shown only in this response.
+        type: string
+      username:
+        description: Username and PublicKey are the login the server has to let in.
+        type: string
+      warnings:
+        description: 'Warnings is what needs a look: ends-soon, full, refused.'
+        items:
+          type: string
+        type: array
+    type: object
   agents.createTokenRequest:
     properties:
       hostId:
@@ -120,6 +210,95 @@ definitions:
         type: string
       usedByAgent:
         type: string
+    type: object
+  agents.joinReachView:
+    properties:
+      hosts:
+        description: Hosts is how many it matches now; past MaxTargets it stops for
+          all.
+        type: integer
+      kind:
+        description: Kind is assignment or schedule.
+        type: string
+      maxTargets:
+        type: integer
+      name:
+        type: string
+    type: object
+  agents.joinRequest:
+    properties:
+      hostKeys:
+        description: HostKeys are the lines of /etc/ssh/ssh_host_*_key.pub, 1 to 8.
+        items:
+          type: string
+        type: array
+      name:
+        description: Name is what the server calls itself; a taken name gets a short
+          ending.
+        type: string
+      token:
+        type: string
+    required:
+    - hostKeys
+    - name
+    - token
+    type: object
+  agents.joinResponse:
+    properties:
+      hostId:
+        type: string
+      name:
+        type: string
+    type: object
+  agents.joinTokenList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/agents.joinTokenView'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  agents.joinTokenView:
+    properties:
+      accessProfileId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      environmentId:
+        type: integer
+      expiresAt:
+        type: string
+      forgetAfterSeconds:
+        description: ForgetAfterSeconds is 0 when every host is kept.
+        type: integer
+      hosts:
+        description: Hosts counts those that came in with the token and still exist.
+        type: integer
+      id:
+        type: string
+      labels:
+        additionalProperties:
+          type: string
+        type: object
+      lastRefusedAt:
+        type: string
+      maxHosts:
+        type: integer
+      name:
+        type: string
+      refused:
+        description: Refused counts the joins the token refused.
+        type: integer
+      revokedAt:
+        type: string
+      warnings:
+        description: 'Warnings is what needs a look: ends-soon, full, refused.'
+        items:
+          type: string
+        type: array
     type: object
   agents.signingKeyView:
     properties:
@@ -6666,6 +6845,147 @@ paths:
       summary: Revoke an unused agent enrolment token
       tags:
       - Agents
+  /api/v1/agents/join-tokens:
+    get:
+      description: Owner in a login session only. Newest first, a page at a time,
+        ended and revoked ones too. Secrets are never returned.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 100, maximum 500)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/agents.joinTokenList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List join tokens
+      tags:
+      - Agents
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Owner in a login session only. Servers that join with it get its environment, tags and access entry, and at
+        most maxHosts of them exist at once. The entry is an SSH one whose public key the server knows. The secret
+        is returned once and stored only as a hash.
+      parameters:
+      - description: Join token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agents.createJoinTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/agents.createJoinTokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Make a join token for new servers
+      tags:
+      - Agents
+  /api/v1/agents/join-tokens/{id}:
+    delete:
+      description: Owner in a login session only. No new server gets in with it; the
+        hosts that are in stay.
+      parameters:
+      - description: Token ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Revoke a join token
+      tags:
+      - Agents
   /api/v1/agents/signing-keys:
     get:
       description: Active signs everything sent to agents; next is announced for a
@@ -7188,6 +7508,64 @@ paths:
       summary: Update an environment
       tags:
       - Environments
+  /api/v1/join:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
+        the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
+        trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
+        unknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.
+      parameters:
+      - description: The server
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agents.joinRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/agents.joinResponse'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/agents.joinResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      summary: Add the calling server as a host
+      tags:
+      - Agents
   /api/v1/managed/access-profiles:
     get:
       description: Returns SecretRefs only, never secret values.

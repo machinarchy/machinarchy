@@ -131,6 +131,7 @@ func NewServer(
 	e.Use(registerHTTPMetrics(registry, database.DatabaseStats))
 	e.Use(custommw.Recover())
 	e.Use(echomw.BodyLimit(strconv.FormatInt(httpCfg.MaxBodyBytes, 10)))
+	e.Use(refuseForwardedJoin(httpCfg.TrustedProxies))
 
 	metricsHandler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
 	s := &Server{

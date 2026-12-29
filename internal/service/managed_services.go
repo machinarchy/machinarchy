@@ -25,6 +25,7 @@ type ManagedResourceService struct {
 	*approverRule
 	*HostService
 	*AccessProfileService
+	*JoinTokenService
 	*HostGroupService
 	*HostPrepareService
 	*OperationService
@@ -359,10 +360,12 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
 		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
 			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
-		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
-		approverRule:             &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes, notices: deps.ConfirmationNotices},
-		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy, agentTrust: deps.AgentTrust},
-		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		policyGate:           &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
+		approverRule:         &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes, notices: deps.ConfirmationNotices},
+		HostService:          &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy, agentTrust: deps.AgentTrust},
+		AccessProfileService: &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		JoinTokenService: &JoinTokenService{tokens: deps.JoinTokens, profiles: deps.Profiles, secretReader: deps.Secrets,
+			joinHosts: deps.Hosts, inOneStep: deps.InOneStep, joinPolicy: deps.TargetPolicy, throttle: deps.JoinThrottle, throttlePolicy: deps.JoinThrottlePolicy},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
 		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},
 		OperationService:         &OperationService{operations: deps.Operations},
@@ -396,6 +399,9 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.configReader.scope = s.inventoryScope
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
+	s.JoinTokenService.scope = s.inventoryScope
+	s.JoinTokenService.targets = s.targetResolver
+	s.JoinTokenService.assignments, s.timetables = deps.Hosts, deps.Operations
 	s.HostGroupService.targets = s.targetResolver
 	s.HostPrepareService.rules = s.runRules
 	s.HostPrepareService.approvers = s.approverRule

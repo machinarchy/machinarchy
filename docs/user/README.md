@@ -56,6 +56,7 @@ In a script or CI, set `MACHINARCHY_SERVER` and `MACHINARCHY_TOKEN` instead; not
 ```text
 machinarchy hosts [--status ready|attention|all] | hosts show|tag|remove NAME | hosts add|enroll|trust ...
 machinarchy hosts import FILE [--format yaml|csv|ssh-config|ansible] [--access NAME]
+machinarchy hosts join-tokens | join-tokens create NAME --access ENTRY --max N | join-tokens revoke NAME
 machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
 machinarchy logout [--everywhere]
 machinarchy password [--revoke-tokens] [--password-stdin]
@@ -238,6 +239,7 @@ For example, a future `apply` command can be registered in the core group withou
 
 - [Full user guide: a three-host SSH lab](user-full-guide.md)
 - [Configuration, servers and credentials](configuration.md)
+- [New servers that add themselves](join.md)
 - [Commands and flags](commands.md)
 - [Troubleshooting](troubleshooting.md)
 - [API walkthrough: SSH host registration and execution](api-walkthrough.md)

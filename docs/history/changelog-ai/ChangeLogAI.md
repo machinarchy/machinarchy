@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Phase 158 put together with 151, 159 and 161
+
+- The merge of the fourth branch. The join token routes are in the rights list (159). The three "what is new" lines in the web UI now name the join script, the copied server and "Can't connect".
+- Checks: `go test ./...`, `golangci-lint` and the web type check and tests pass, and `make api-docs` changes nothing. The race detector, PostgreSQL, HA and containers have not run on the combined code; 161 and the fixes of the 158 review have had no security review.
+
 ## 2026-12-30 — Phases 151, 159 and 161 put together
 
 - The merge of the three branches. `POST /api/v1/managed/hosts/{id}/trust-agent` (161) is in the rights list (159), and the code for it moved to `internal/service/managed_hosts_agent_trust.go`, because the two phases together passed the file size limit.
@@ -99,6 +104,62 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Known limits:** addresses are the ones the server sees (a load balancer's own behind one). A copy that runs only while the original is off is not noticed.
 - **Affects:** `internal/store/`, `internal/agentgateway/`, `internal/transport/`, `internal/service/`, `internal/hostaccess/`, `web/`, `docs/`.
 - **Checks:** Go tests of the touched packages on SQLite; the end-to-end copied agent (agent v0.13.5, noticed after 10 s); 531 web tests (under machine load only with longer timeouts) and the type check; golangci-lint; `make api-compat`. Not run: PostgreSQL, the two-server scenario (`test/ha`) and the race detector (Docker did not answer, or later), a browser, the security review.
+
+## 2026-12-30 — Container and HA checks for server join
+
+- **Checks:** the start script on Debian 13, Ubuntu 24.04 and Rocky Linux 9 containers passes (first and second run, owner and mode, SSH login with the key, planted links in `.ssh` leave their targets unchanged). Not covered: starting the SSH server through systemd, SELinux enforcing, a cloud-init run. `make test-ha` passes through NATS and RabbitMQ; through database delivery all scenarios passed, but the load profile once got 503 (PostgreSQL connection refused, cause unknown) and passed when rerun alone.
+
+## 2026-12-29 — The join tests run on PostgreSQL
+
+- **Fixed (tests only):** their probe results were written without the host lease, which PostgreSQL requires.
+- **Checks:** `internal/bootstrap` and `internal/store/...` pass on PostgreSQL 16.
+
+## 2026-12-29 — A join no longer believes a forwarded address it cannot trust (security review F4, ADR-129)
+
+- **Fixed:** with a trusted range that also held servers, a token holder could name any host address with `X-Forwarded-For`. `POST /api/v1/join` now answers 400, naming `MACHINARCHY_TRUSTED_PROXIES`, when the header comes from an unlisted peer or the address found is inside the list.
+- **Known limit:** a caller connecting from inside a listed client range can still name an address outside the list. The list has to name proxies only (documented).
+- **Checks:** tests failed first, then pass (SQLite). PostgreSQL not run for this entry.
+
+## 2026-12-29 — The start script no longer writes as root into the login's home (security review F3)
+
+- **Fixed:** for an account that was there already, `authorized_keys` was written and `chown`ed as root, so its holder could plant a symbolic link and take over any file. All of it now runs as that account through `su`; the key goes on standard input.
+- **Checks:** a test that runs the script with stand-in system commands failed first, then passes; `sh -n`, `dash -n`, shellcheck. Not run on Debian, Ubuntu or Rocky, including a planted link: the images are not on this machine.
+
+## 2026-12-29 — `--forget-after` holds when the network is down (security review F2, ADR-129)
+
+- **Fixed:** a network failure of the server itself removed every watched host, and a live server with a failing SSH handshake, or a credential that could not be used, counted as silent. Now nothing is counted while no SSH host answered in the last 15 minutes (`machinarchy_join_forget_held_total`), and the `Reachable` condition says `HandshakeFailed` or `NotDialed` (new reasons), neither of which is silence.
+- **Known limit:** an outage of only part of the server's network is not noticed. With `sshHostCheckSeconds` far above 15 minutes, answers may be too old and forgetting waits.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL and HA not run.
+
+## 2026-12-29 — A join no longer removes a live host (security review F1, ADR-129)
+
+- **Fixed:** a join from the address of a host of the same token deleted that host whenever the host keys differed, so two servers behind one address removed each other. Now a shared key means the same server, and replacement needs an unchanged host that a probe of the last 15 minutes shows gone, or whose address presents the joining key; else 409. The start script tries 30 times instead of 6.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL not run.
+
+## 2026-12-29 — Silent servers are forgotten (158.4, ADR-129)
+
+- **Added:** `--forget-after` (API `forgetAfterSeconds`, 1h to 90d) on a join token. A job (`join-forget`, every 15 minutes) removes a host that came in with the token and has not answered for so long, audited as `resource_host.forgotten`; metrics `machinarchy_join_hosts_forgotten_total` and `_join_forget_failures_total`.
+- **Rules:** only no answer counts (timeout, refused connection, unknown name, connection failed): a refused login or changed key is an answer, and a probe that could not be made says nothing. Only a probe at most 30 minutes old counts, and a pause between passes longer than that adds nothing, so downtime forgets nobody. A host that changed since it was read, or has unfinished runs, stays.
+- **Known limit:** when Machinarchy loses its own network for longer than the limit, the silent hosts of such tokens are removed.
+- **Checks:** forgetting, downtime and API-limit tests and the CLI flag test failed first, then pass (SQLite).
+
+## 2026-12-29 — `hosts join-tokens` and the start script (158.3, ADR-129)
+
+- **Added:** `machinarchy hosts join-tokens` (list), `create` (prints a POSIX start script for Debian, Ubuntu, Rocky; standard error lists the assignments and schedules the servers will get and warns about their target limits) and `revoke`. New page `docs/user/join.md`; What's new line.
+- **Added:** join tokens answer `warnings` (`ends-soon` within 7 days, `full`, `refused`), creation answers `reaches`; metric `machinarchy_join_tokens_needing_attention{reason}`.
+- **Known limits:** rules that pick by name or facts are not listed. The script has not been run on Debian, Ubuntu or Rocky (Docker did not answer); only `sh -n`, `dash -n` and shellcheck on a rendered copy.
+- **Checks:** new CLI, domain, metric and API tests failed first, then pass (SQLite); `go test` of `./internal/{bootstrap,service,cli,controlmanager,domain,transport}/...`, golangci-lint on changed areas, `make api-docs`, web `news` test and Prettier. PostgreSQL, race, e2e not run.
+
+## 2026-12-29 — A new server can join over SSH (158.2, ADR-129)
+
+- **Added:** `POST /api/v1/join`, without sign-in. With a join token and its public SSH host keys a server becomes a host of the token's environment, tags and access entry, at the address the request comes from, port 22, with those keys trusted. Host, keys, place in the token and audit events are one transaction.
+- **Rules:** the same server again adds nothing; new keys at the same address replace the host of the same token; any other host there refuses; a taken name gets an ending. Unknown, full, over and revoked tokens get the same 401; wrong ones are slowed down per client network.
+- **Limitations:** no CLI yet (158.3). A host added by hand with a DNS name is not matched by address.
+
+## 2026-12-29 — Join tokens can be made, listed and revoked (158.1, ADR-129)
+
+- **Added:** `POST`, `GET` and `DELETE /api/v1/agents/join-tokens`, for an owner in a login session. A token has a name, environment, tags, SSH access entry, a limit of 1 to 200 hosts and an end (24 hours, at most 90 days). Only the hash of its secret is kept. A protected environment has to be named. Migration 64 adds `join_tokens` and `join_hosts`.
+- **Limitation:** nothing can join with a token yet (158.2). An entry for the agent is refused.
 
 ## 2026-12-29 — CI reads the agent version from a repository variable
 

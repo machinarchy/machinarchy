@@ -1,6 +1,6 @@
 # ADR-129: New servers join by themselves with a join token, which decides their environment and tags
 
-**Status:** Accepted 2026-12-26 (owner), as proposed that day. What a check from the side of its users showed is written in. Nothing is built yet.
+**Status:** Accepted 2026-12-26 (owner), as proposed that day. What a check from the side of its users showed is written in. Being built (roadmap 158): join tokens (158.1), joining over SSH (158.2) the CLI with its start script (158.3) and `--forget-after` (158.4).
 **Date:** 2026-12-26
 **Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §2 and §6, the installer finds out the ID of the host by itself, and can prepare the server for configurations
 **Amended by:** [ADR-134](ADR-134-one-agent-identity-one-machine.md) (2026-12-27, not built yet): Consequences, a copied server that has a join token becomes a host of its own
@@ -44,7 +44,7 @@ The access entry of the token decides the way in.
 2. On the new server, the script makes the login of the access entry and lets its public key in (ADR-108). Then it sends the server's name and SSH host keys to `POST /api/v1/join`, with the token.
 3. Machinarchy makes the host, trusts these host keys and connects. Nobody compares a fingerprint: the keys came over HTTPS from a machine that holds a valid token. The audit event says so.
 
-The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` applies), never one that the machine names. Otherwise whoever has the token could name another server, and that server would get what is meant for the tags of the token. The SSH network rules stay as they are; an address outside them is refused.
+The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` applies), never one that the machine names. Otherwise whoever has the token could name another server, and that server would get what is meant for the tags of the token. The SSH network rules stay as they are; an address outside them is refused. Decided 2026-12-29 after the security review: a join with an `X-Forwarded-For` header is refused unless a trusted proxy sent it and the address it names is outside the trusted ranges. A server behind an address in those ranges therefore cannot join through a proxy. A range that covers client addresses still lets a caller inside it name an address outside it, so the list has to name proxies only.
 
 **An agent entry comes second,** for servers that Machinarchy cannot reach. The agent registers with the join token in place of its one-time token, and needs no change for that. To use configurations there, the installer of the agent has to change: `--privileged` asks for the ID of the host, which exists only after joining.
 
@@ -53,8 +53,8 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 - Environment, tags and access entry come from the token. The machine can neither choose nor change them, because tags decide what a server receives.
 - The name comes from the machine. A name that is taken is never taken over: the new host gets a short ending, such as `web-01-3f2a`.
 - When a host already has this address:
-  - It came in with the same token and has the same host keys: it is the same server. Nothing is added, so the script may run twice.
-  - It came in with the same token and has other host keys: the cloud has given the address to a new server, which takes the place of the old one.
+  - It came in with the same token and shares a host key: it is the same server. Nothing is added, so the script may run twice, also after the server gained a key type.
+  - It came in with the same token, has only other host keys, is as the token made it (not edited, same environment and tags) and is shown to be gone: a probe of the last 15 minutes got no answer, or found the address presenting one of the new server's keys. The cloud has given the address to a new server, which takes the place of the old one. Else the join is refused. Decided 2026-12-29 after the security review: two servers behind one address must not remove each other. The start script asks again for about 15 minutes, so that the old host can be checked.
   - Any other host: the join is refused.
 
 ### 4. What reaches the new server
@@ -68,7 +68,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 ### 5. A server that is gone
 
-It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself.
+It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself. Decided 2026-12-29 after the security review: only a server that gave no answer to the connection itself counts as silent (not one whose SSH handshake failed, or a check that never dialed), and nothing is counted while no SSH host of the workspace has answered in the last 15 minutes, because the fault may then be the network of Machinarchy. An outage of only a part of that network is not noticed.
 
 ### 6. Not in the first version
 

@@ -34,6 +34,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	job "github.com/machinarchy/machinarchy/internal/jobs/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
+	"github.com/machinarchy/machinarchy/internal/jobs/joinforget"
 	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
 	"github.com/machinarchy/machinarchy/internal/jobs/sessionprune"
 	"github.com/machinarchy/machinarchy/internal/jobs/workretention"
@@ -89,6 +90,8 @@ type Runtime struct {
 	workSweeper *workretention.Sweeper
 	// factsHistorySweeper prunes old fact history; nil when retention is off.
 	factsHistorySweeper *factshistory.Sweeper
+	// joinForgetter removes silent hosts of join tokens that ask for it.
+	joinForgetter *joinforget.Sweeper
 	// sessionPruner deletes long-ended login sessions of all users.
 	sessionPruner *sessionprune.Sweeper
 	// factsRefresher asks Hosts for their facts again; nil when off.
@@ -288,6 +291,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	// Every process reports what waits, so the ages grow while no Control
 	// Manager runs.
 	metrics.MustRegister(controlmanager.NewBacklogCollector(stores.Operations, componentLogger("backlog-metrics")))
+	metrics.MustRegister(controlmanager.NewJoinTokenCollector(stores.Agents, componentLogger("join-token-metrics")))
 	if err = runtime.newSweepers(ctx, cfg, stores, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after sweeper failure", stores.Close()))
@@ -759,6 +763,8 @@ func (r *Runtime) NewAPIServer(
 		deps.ConfirmationNotices = authService
 		deps.EnvironmentStore, deps.HostKeyPolicy = r.stores.Environments, resource.HostKeyPolicy(r.hostKeyPolicy)
 		deps.InOneStep = r.stores.InOneStep
+		deps.JoinTokens = r.stores.Agents
+		deps.JoinThrottle, deps.JoinThrottlePolicy = r.stores.LoginThrottle, throttle
 	})
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)

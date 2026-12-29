@@ -74,7 +74,7 @@ func engineDatabase(t *testing.T, engine bootconfig.DatabaseEngine) bootconfig.D
 
 // newEngineServer wires the full API server on engine with a bootstrap owner
 // "admin" and the given password.
-func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adminPassword string) apiClient {
+func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adminPassword string, change ...func(*bootconfig.Config)) apiClient {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -87,6 +87,9 @@ func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adm
 		HTTP:           bootconfig.HTTPConfig{RateLimitRPS: 100000, RateLimitBurst: 100000},
 		Database:       engineDatabase(t, engine),
 		BootstrapAdmin: bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
+	}
+	for _, apply := range change {
+		apply(&cfg)
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

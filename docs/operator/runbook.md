@@ -407,6 +407,7 @@ after it is back. Check that the machine is on and the agent is running.
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
 | `ConnectionRefused`, `ConnectionTimedOut`, `HostNameNotResolved`, `ConnectionFailed` | nothing listening, no answer in time, the name is not in DNS, or another network error | check the port, the network path, or the spelling of the address |
+| `HandshakeFailed`, `NotDialed` | said by the `Reachable` condition only: the port took the connection but SSH did not finish, or nothing was dialed (the credential could not be used, or no free place). Neither counts as silence for `--forget-after` | the SSH server's log on the host, or the access entry |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
 | `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentClockWrong`, `AgentDisconnected`, `AgentOnTwoMachines`, `AgentConnected` | agent hosts only | see the agent runbook section |
 

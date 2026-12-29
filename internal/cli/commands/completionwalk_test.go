@@ -28,10 +28,10 @@ var nothingForFlags = map[string]string{
 	"access-name": invented, "action": invented, "address": invented, "agent-url": invented, "change-note": invented,
 	"confirm": invented, "confirm-env": invented, "cron": invented, "description": invented, "email": invented, "git-repository": invented, "git-rev": invented,
 	"idempotency-key": invented, "input-json": invented, "name": invented, "on-service": invented, "param": invented, "reason": invented,
-	"review-url": invented, "reviewed-by": invented, "service": invented, "tag": invented, "time-zone": invented,
+	"review-url": invented, "reviewed-by": invented, "url": invented, "service": invented, "tag": invented, "time-zone": invented,
 	"user": invented, "username": invented, "allow": invented, "old-key-id": invented,
 
-	"concurrency": amount, "expires": amount, "groups": amount, "request-timeout": amount, "retry-backoff": amount,
+	"concurrency": amount, "expires": amount, "forget-after": amount, "groups": amount, "request-timeout": amount, "retry-backoff": amount,
 	"starting-deadline": amount, "timeout": amount, "until": amount, "wait-timeout": amount, "revision": amount, "to": amount,
 
 	"agent-id": asksMore, "configuration": asksMore, "environment": asksMore, "fingerprint": asksMore, "from-run": asksMore,
@@ -61,7 +61,7 @@ var nothingFor = map[string]string{
 
 	// Arguments.
 	"access add": invented, "assignments create": invented, "configs create": invented, "envs add": invented, "hosts add": invented,
-	"hosts groups create": invented, "members add": invented, "members invite": invented, "policies create": invented,
+	"hosts groups create": invented, "hosts join-tokens create": invented, "members add": invented, "members invite": invented, "policies create": invented,
 	"runtime-config allow": invented, "schedules create": invented, "secret create": invented, "templates create": invented,
 	"tokens create": invented, "workflows create": invented,
 	"assignments plans": asksMore, "assignments rollout": asksMore, "compliance packs": asksMore, "compliance report": asksMore,

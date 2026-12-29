@@ -47,8 +47,14 @@ const (
 	AuditHostDeleted         = "host.deleted"
 	AuditHostLabelsPatched   = "host.labels_patched"
 	AuditResourceHostCreated = "resource_host.created"
+	// AuditResourceHostJoined records a server that added itself with a join
+	// token (ADR-129).
+	AuditResourceHostJoined  = "resource_host.joined"
 	AuditResourceHostUpdated = "resource_host.updated"
 	AuditResourceHostDeleted = "resource_host.deleted"
+	// AuditResourceHostForgotten records why a host that stayed silent was
+	// removed (ADR-129 §5).
+	AuditResourceHostForgotten = "resource_host.forgotten"
 	// AuditResourceHostKeyTrusted records pinned SSH host keys and who trusted them.
 	AuditResourceHostKeyTrusted = "resource_host.host_key_trusted"
 	// AuditSessionRevoked records one login session ended before its expiry
@@ -219,6 +225,9 @@ const (
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"
+	// Join tokens (ADR-129); the secret is never recorded.
+	AuditJoinTokenCreated = "join_token.created" //nolint:gosec // an action, not a credential
+	AuditJoinTokenRevoked = "join_token.revoked" //nolint:gosec // an action, not a credential
 	// AuditAgentHostBound records an agent bound to a managed host by a
 	// per-host enrolment token (ADR-057).
 	AuditAgentHostBound = "agent.host_bound"
@@ -257,6 +266,7 @@ const (
 	AuditTargetOperation        = "operation"
 	AuditTargetAgent            = "agent"
 	AuditTargetEnrollment       = "agent_enrollment_token"
+	AuditTargetJoinToken        = "join_token"
 	AuditTargetSigningKey       = "agent_signing_key"
 	AuditTargetRuntimeConfig    = "runtime_config"
 	AuditTargetSecret           = "secret" //nolint:gosec // a target type, not a credential

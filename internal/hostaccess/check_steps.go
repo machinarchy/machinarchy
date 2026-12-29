@@ -18,6 +18,11 @@ type stepError struct {
 
 func (e stepError) Unwrap() error { return e.error }
 
+// notDialed is a connector error from before anything was dialed.
+type notDialed struct{ error }
+
+func (e notDialed) Unwrap() error { return e.error }
+
 // classifyStep is classify for a check: it keeps how far the connection came.
 func classifyStep(err error) error {
 	reason := classify(err)
@@ -31,6 +36,7 @@ func classifyStep(err error) error {
 	case sshclient.StageLogin:
 		return stepError{resource.CheckStepLogin, reason}
 	case sshclient.StageUnknown:
+		return notDialed{reason}
 	}
 	return reason
 }

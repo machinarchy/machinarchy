@@ -48,6 +48,13 @@ type Handler struct {
 	lister  Lister
 	gateway Gateway
 	keys    SigningKeys
+	join    JoinTokens
+}
+
+// WithJoinTokens adds the join token routes.
+func (h *Handler) WithJoinTokens(join JoinTokens) *Handler {
+	h.join = join
+	return h
 }
 
 // NewHandler creates the handler. keys is nil when the gateway is not
@@ -342,6 +349,11 @@ func (h *Handler) Revoke(c echo.Context) error {
 
 var errorMappings = []httperr.Mapping{
 	httperr.Map(resource.ErrAgentNotFound, http.StatusNotFound, "agent not found"),
+	// 400 for everything wrong in a request (ADR-126).
+	httperr.Map(domain.ErrEnvironmentUnknown, http.StatusBadRequest, ""),
+	{Target: domain.ErrProtectedEnvironmentConfirmation, Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment},
+	httperr.Map(resource.ErrJoinRejected, http.StatusUnauthorized, ""),
+	httperr.Map(resource.ErrJoinTokenNotFound, http.StatusNotFound, "no join token with this ID that is not revoked"),
 	httperr.Map(resource.ErrBrokerUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),
 }

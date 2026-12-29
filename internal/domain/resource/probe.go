@@ -2,6 +2,7 @@ package resource
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -79,4 +80,62 @@ func (h *Host) MarkProbe(reason string, now time.Time) bool {
 		}
 	}
 	return changed
+}
+
+// ProbeFreshness is how old a probe result may be and still say something
+// about a server now. A ready Host is checked every 10 minutes by default, one
+// that does not answer every few minutes.
+const ProbeFreshness = 15 * time.Minute
+
+// ProbeAnswer is what the last probe says about the server behind a Host.
+type ProbeAnswer int
+
+const (
+	// ProbeSaysNothing: no recent probe of the Host as it is now, or one that
+	// could not be made.
+	ProbeSaysNothing ProbeAnswer = iota
+	// ProbeAnswered: something answered, even with a refused login or another
+	// key.
+	ProbeAnswered
+	// ProbeUnanswered: no answer came.
+	ProbeUnanswered
+)
+
+var (
+	unansweredReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved"}
+	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed"}
+)
+
+// LastAnswer reports what a recent probe of the Host as it is now found.
+func (h *Host) LastAnswer(now time.Time) ProbeAnswer {
+	if !h.recentlyObserved(now) {
+		return ProbeSaysNothing
+	}
+	for _, condition := range h.Status.Conditions {
+		if condition.Type != "Reachable" {
+			continue
+		}
+		switch {
+		case condition.Status == ConditionTrue,
+			condition.Status == ConditionFalse && slices.Contains(answeredReasons, condition.Reason):
+			return ProbeAnswered
+		case condition.Status == ConditionFalse && slices.Contains(unansweredReasons, condition.Reason):
+			return ProbeUnanswered
+		}
+	}
+	return ProbeSaysNothing
+}
+
+// PresentsKey reports whether a recent probe found the Host's address
+// presenting one of the keys instead of the trusted ones.
+func (h *Host) PresentsKey(fingerprints []string, now time.Time) bool {
+	return h.recentlyObserved(now) && ReadyReason(h.Status.Conditions) == "HostKeyChanged" &&
+		slices.ContainsFunc(h.Status.ObservedHostKeys, func(key ObservedHostKey) bool {
+			return slices.Contains(fingerprints, key.Fingerprint)
+		})
+}
+
+func (h *Host) recentlyObserved(now time.Time) bool {
+	observed := h.Status.LastObservedAt
+	return h.Status.ObservedGeneration == h.Metadata.Generation && observed != nil && now.Sub(*observed) <= ProbeFreshness
 }

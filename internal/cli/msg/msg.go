@@ -305,6 +305,10 @@ func init() {
 		Next:    "machinarchy hosts show {host}"})
 	register(Message{ID: "host.no_unused_agents", Kind: KindInfo,
 		Primary: "No agent identity is without a host."})
+	register(Message{ID: "host.join_token_revoked", Kind: KindSuccess,
+		Primary: "Join token {name} revoked.",
+		Why:     "No more servers can join with it. The hosts that came in with it stay.",
+		Next:    "machinarchy hosts join-tokens"})
 	register(Message{ID: "host.registered", Kind: KindInfo,
 		Primary: "{host} registered."})
 	register(Message{ID: "host.no_pending", Kind: KindInfo,

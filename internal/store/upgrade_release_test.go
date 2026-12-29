@@ -32,7 +32,7 @@ var (
 
 // newestMigration is the newest migration of this build. The next release ends
 // at it, and a later migration then needs that number for lastRelease.
-const newestMigration = 63
+const newestMigration = 64
 
 // baselineProblem says what to raise when the build has a migration that is not
 // counted yet. released is the version Release Please wrote last. The release
