@@ -5,6 +5,8 @@
 -- from, other_address where the machine whose lease it passed over was.
 ALTER TABLE agents ADD COLUMN orphan_lease_ids TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN orphan_named_at TEXT;
+-- When a renewal last named a passed-over lease, to tell of each one.
+ALTER TABLE agents ADD COLUMN orphan_marked_at TEXT;
 ALTER TABLE agents ADD COLUMN shared_since TEXT;
 ALTER TABLE agents ADD COLUMN lease_address TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN other_address TEXT NOT NULL DEFAULT '';

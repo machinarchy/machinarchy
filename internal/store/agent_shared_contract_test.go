@@ -46,10 +46,11 @@ func testAgentSharedIdentity(t *testing.T, f *fixture) {
 			if _, err := f.stores.Agents.RegisterAgent(ctx, agent, "req-"+id, resource.Enrollment{Shared: true}); err != nil {
 				t.Fatal(err)
 			}
+			var marks []string
 			for i, step := range test.steps {
 				now := start.Add(time.Duration(i+1) * every)
 				if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{AgentID: id, NamedLeaseID: step[2:], SharedWindow: 2 * time.Minute,
-					Address: address[step[:1]], LeaseID: fmt.Sprintf("L%d", i+1), ExpiresAt: now.Add(time.Minute), Now: now}); err != nil {
+					Address: address[step[:1]], OnMark: func(at, other string) { marks = append(marks, at+" "+other) }, LeaseID: fmt.Sprintf("L%d", i+1), ExpiresAt: now.Add(time.Minute), Now: now}); err != nil {
 					t.Fatal(err)
 				}
 				got, err := f.stores.Agents.GetAgent(ctx, id)
@@ -70,6 +71,15 @@ func testAgentSharedIdentity(t *testing.T, f *fixture) {
 				if got.OtherAddress != wantOther {
 					t.Fatalf("after step %d (%s): other address %q, want %q", i+1, step, got.OtherAddress, wantOther)
 				}
+			}
+			// Every naming of a passed-over lease is told, also the one that
+			// proves nothing yet.
+			if want, ok := map[string]int{"one machine": 0, "an answer was lost": 0, "an old request arrived after its repeat": 1,
+				"two late requests, far apart": 2, "two machines": 3}[name]; ok && len(marks) != want {
+				t.Fatalf("marks = %v, want %d", marks, want)
+			}
+			if name == "two machines" && marks[0] != address["a"]+" "+address["b"] {
+				t.Fatalf("first mark = %q", marks[0])
 			}
 		})
 	}

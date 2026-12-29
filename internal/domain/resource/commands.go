@@ -193,4 +193,7 @@ type RenewAgentLeaseCommand struct {
 	// SharedWindow is the time in which a second renewal with a lease that was
 	// passed over proves two machines. One alone may be a late request.
 	SharedWindow time.Duration
+	// OnMark is called, when set, after a renewal that named a passed-over
+	// lease: where it came from, and where the one that passed it over was.
+	OnMark func(address, otherAddress string)
 }

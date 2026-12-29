@@ -118,6 +118,9 @@ func (s *memStore) GetAgent(_ context.Context, id string) (*resource.Agent, erro
 	return &copied, nil
 }
 
+// passedOverLease is what a memStore takes for a lease that was passed over.
+const passedOverLease = "lease-passed-over"
+
 func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,6 +130,9 @@ func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLea
 		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
 		return resource.ErrAgentRevoked
+	}
+	if cmd.NamedLeaseID == passedOverLease && cmd.OnMark != nil {
+		cmd.OnMark("198.51.100.1", "203.0.113.9")
 	}
 	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt = cmd.LeaseID, cmd.ExpiresAt, cmd.Now
 	if cmd.AgentVersion != "" {

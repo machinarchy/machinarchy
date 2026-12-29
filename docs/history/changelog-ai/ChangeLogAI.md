@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30: Every passed-over lease is logged; the stolen-key case is documented (roadmap 161, security review finding 3)
+
+- **Added:** a warning with `agent_id`, `address` and `other_address` for each renewal that names a passed-over lease (migration 63 gains `orphan_marked_at`).
+- **Documented:** the threat model says that a deliberate holder of an agent key who renews rarely, naming a made-up lease, is not noticed, leaves no such log line and can receive queued work and secrets. No rule was made stricter.
+
 ## 2026-12-30: `hosts trust` settles only the machine that was shown (roadmap 161, security review finding 2)
 
 - **Fixed:** the request carried only the host's revision, so whoever renewed at that moment was trusted. It now names `agentId` and `expectedAddress` and is refused (409) with the current address when they differ. The agent list has `canSettle`; until it is true the CLI and the host page show both addresses and offer neither, and the page reads them again every 5 s. Machines behind one NAT address still look alike.
