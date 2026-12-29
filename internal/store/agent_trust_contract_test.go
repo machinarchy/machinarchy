@@ -128,4 +128,16 @@ func testAgentIdentityTrust(t *testing.T, f *fixture) {
 	if !shared() {
 		t.Fatal("the copy that came back was not noticed")
 	}
+	// Three machines in a ring keep passing over each other, so none of them is
+	// ever alone long enough to be let go on.
+	held["c"], address["c"] = held["a"], "192.0.2.44"
+	for range 60 {
+		for _, machine := range []string{"a", "b", "c"} {
+			at = at.Add(5 * time.Second)
+			renew(machine, at)
+		}
+	}
+	if err := trust(host, at); !errors.Is(err, resource.ErrAgentOnTwoMachines) {
+		t.Fatalf("trust while three renew = %v", err)
+	}
 }

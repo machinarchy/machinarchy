@@ -268,7 +268,9 @@ beside the original, an image made after the first start) is the same agent to
 the server. The server notices it
 ([ADR-134](../adr/ADR-134-one-agent-identity-one-machine.md)): each renewal
 names the lease the agent got last, and two machines pass over each other's
-leases. When a passed-over lease is named twice within eight heartbeats (two
+leases. The server remembers the last 32 of them, which finds up to 33 machines
+on one identity; more than that are noticed only by chance. When passed-over
+leases are named twice within eight heartbeats (two
 minutes by default), neither machine gets work any more.
 
 | What | What happens |

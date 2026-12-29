@@ -20,7 +20,7 @@ func (s *Store) TrustAgentIdentity(ctx context.Context, cmd resource.TrustAgentC
 	err = s.inTx(ctx, "trust of an agent identity", func(ctx context.Context, tx *sql.Tx) error {
 		// The conditions are part of the write: a renewal of the other machine
 		// at the same moment leaves the identity shared.
-		result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET shared_since = NULL, orphan_lease_id = '', orphan_named_at = NULL,
+		result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET shared_since = NULL, orphan_lease_ids = '', orphan_named_at = NULL,
 			other_address = '' WHERE id = ? AND revoked_at IS NULL AND shared_since IS NOT NULL AND lease_expires_at > ? AND orphan_named_at <= ?`),
 			agent.ID, sqldialect.Time(cmd.Now), sqldialect.Time(cmd.Now.Add(-cmd.AloneFor)))
 		if err != nil {

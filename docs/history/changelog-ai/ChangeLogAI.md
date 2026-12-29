@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30: Three or more copies of an agent are noticed (roadmap 161, security review finding 1)
+
+- **Fixed:** the server kept one passed-over lease, so three machines renewing in turn were never noticed, and `hosts trust` could end a detected state while three still renewed. It now remembers the last 32 (up to 33 machines; more only by chance), and each counts once. The unreleased migration 63 changed: `orphan_lease_id` is `orphan_lease_ids`.
+- **Checks:** contract tests on SQLite for 2, 3, 4, 33 and 34 machines and `trust` with three renewing.
+
 ## 2026-12-29: A wrong clock is called a wrong clock (roadmap 161.7)
 
 - **Added:** a renewal refused for the agent's clock, signed by a known agent that is not revoked, is kept (only while the agent holds no live lease, at most once a minute) and the host says `AgentClockWrong` with how far it is off and how to set it. The refusal is unchanged; the server's time is in the gRPC trailer `machinarchy-server-time`, not a protocol field, because agents refuse unknown fields. Migration 63 (unreleased) gains two columns.
