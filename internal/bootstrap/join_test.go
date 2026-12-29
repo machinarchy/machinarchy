@@ -193,12 +193,24 @@ func TestJoin(t *testing.T) {
 		if got := s.join("10.0.0.2", "203.0.113.12", request(web.Token, "proxied", proxied)); got.status != http.StatusCreated {
 			t.Fatalf("join through the proxy = %d %s", got.status, got.body)
 		}
-		forged, _ := hostKey(t)
-		if got := s.join("203.0.113.13", "198.51.100.99", request(web.Token, "forged", forged)); got.status != http.StatusCreated {
-			t.Fatalf("join with a header of its own = %d %s", got.status, got.body)
+		if hosts := s.hosts(); hosts["proxied"].Spec.AccessTarget.Endpoint != "203.0.113.12:22" {
+			t.Errorf("address = %q", hosts["proxied"].Spec.AccessTarget.Endpoint)
 		}
-		if hosts := s.hosts(); hosts["proxied"].Spec.AccessTarget.Endpoint != "203.0.113.12:22" || hosts["forged"].Spec.AccessTarget.Endpoint != "203.0.113.13:22" {
-			t.Errorf("addresses = %q, %q", hosts["proxied"].Spec.AccessTarget.Endpoint, hosts["forged"].Spec.AccessTarget.Endpoint)
+		// A header that could let the caller choose its address is refused,
+		// and the answer names the setting.
+		for name, from := range map[string][2]string{
+			"a header of its own":             {"203.0.113.13", "198.51.100.99"},
+			"a caller inside a trusted range": {"10.0.0.5", "10.0.0.9"},
+			"every entry is trusted":          {"10.0.0.2", "10.0.0.7, 10.0.0.5"},
+		} {
+			forged, _ := hostKey(t)
+			got := s.join(from[0], from[1], request(web.Token, "forged", forged))
+			if got.status != http.StatusBadRequest || !strings.Contains(got.body, "MACHINARCHY_TRUSTED_PROXIES") {
+				t.Errorf("%s = %d %s, want 400", name, got.status, got.body)
+			}
+		}
+		if _, there := s.hosts()["forged"]; there {
+			t.Error("a refused join made a host")
 		}
 		six, _ := hostKey(t)
 		if got := s.join("[2001:db8::7]", "", request(web.Token, "six", six)); got.status != http.StatusCreated ||

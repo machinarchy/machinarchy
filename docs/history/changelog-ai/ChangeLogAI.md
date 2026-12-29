@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A join no longer believes a forwarded address it cannot trust (security review F4, ADR-129)
+
+- **Fixed:** with a trusted range that also held servers, a token holder could name any host address with `X-Forwarded-For`. `POST /api/v1/join` now answers 400, naming `MACHINARCHY_TRUSTED_PROXIES`, when the header comes from an unlisted peer or the address found is inside the list.
+- **Known limit:** a caller connecting from inside a listed client range can still name an address outside the list. The list has to name proxies only (documented).
+- **Checks:** tests failed first, then pass (SQLite). PostgreSQL not run for this entry.
+
 ## 2026-12-29 — The start script no longer writes as root into the login's home (security review F3)
 
 - **Fixed:** for an account that was there already, `authorized_keys` was written and `chown`ed as root, so its holder could plant a symbolic link and take over any file. All of it now runs as that account through `su`; the key goes on standard input.
