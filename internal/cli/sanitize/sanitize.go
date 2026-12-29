@@ -103,15 +103,15 @@ func Line(s string) string {
 }
 
 // Visible returns s as one line in which every character that cannot be seen is
-// spelled out, such as \u{200b}. It is for text somebody decides about, where Line
+// spelled out, such as \u{200b}, also one that Unicode counts as printable. It is for text somebody decides about, where Line
 // would hide that it is not what it looks like.
 func Visible(s string) string {
 	var out strings.Builder
 	for _, r := range strings.ToValidUTF8(s, string(replacement)) {
-		if unicode.IsPrint(r) {
-			out.WriteRune(r)
-		} else {
+		if !unicode.IsPrint(r) || r == 0x2800 || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
 			fmt.Fprintf(&out, `\u{%x}`, r)
+		} else {
+			out.WriteRune(r)
 		}
 	}
 

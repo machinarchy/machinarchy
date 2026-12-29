@@ -10,7 +10,7 @@ import (
 const (
 	lookRunID    = "0a0a0a0a-1111-4111-8111-111111111111"
 	prepareRunID = "0b0b0b0b-1111-4111-8111-111111111111"
-	prepareInput = `"profile":"prof-2","look":"` + lookRunID + `","assignments":[{"id":"a1","name":"web-motd","revision":2}],"lists":[` +
+	prepareInput = `"profile":"prof-2","access":{"name":"sudo-admin","user":"admin\u200b","revision":7},"look":"` + lookRunID + `","assignments":[{"id":"a1","name":"web-motd","revision":2}],"lists":[` +
 		`{"hosts":["h1"],"login":{"user":"deploy","profile":"prof-1","revision":3},"service":true,"before":"executor.probe\n","beforeSha256":"aa","keep":[{"line":"executor.probe","from":"hand"},{"line":"config.apply file /etc/mo\u200btd\u202e","from":"hand"}],` +
 		`"add":[{"line":"config.apply file /etc/motd","from":"assignment"},{"line":"config.apply group sudo\u001b[2J","from":"allow","root":true}],` +
 		`"drop":["config.apply file /etc/old","config.apply file /etc/o\u2028ld"],"afterSha256":"bb"}]`
@@ -21,9 +21,21 @@ const (
 // prepareServer has web-01, whose look ends as target says.
 func prepareServer(t *testing.T, target string) *apiServer {
 	t.Helper()
+
+	return prepareServerStoring(t, target, prepareInput)
+}
+
+// prepareServerStoring stores another input than the one it showed.
+func prepareServerStoring(t *testing.T, target, stored string) *apiServer {
+	t.Helper()
 	web01 := hostJSON("h1", "web-01", 2, "prof-1", "Active", "True", "Ready", `{"tier":"web"}`)
 
-	return newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+	var server *apiServer
+	server = newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		input := prepareInput
+		if strings.HasSuffix(r.URL.Path, "/host-preparations") && !strings.Contains(string(server.last(t).Body), `"validateOnly":true`) {
+			input = stored
+		}
 		w.Header().Set("Content-Type", "application/json")
 		answer := map[string]string{
 			"GET /api/v1/environments":                                   `[{"id":2,"name":"staging","description":""}]`,
@@ -34,7 +46,7 @@ func prepareServer(t *testing.T, target string) *apiServer {
 			"POST /api/v1/managed/operations":                            `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},"status":{"state":"Queued","targets":[]}}`,
 			"GET /api/v1/managed/operations/" + lookRunID: `{"id":"` + lookRunID + `","spec":{"task":{"name":"executor.look","timeoutSeconds":60}},` +
 				`"status":{"state":"Succeeded","targets":[{"spec":{"hostId":"h1","displayName":"web-01"},` + target + `}]}}`,
-			"POST /api/v1/managed/host-preparations":         `{` + prepareInput + `,"operation":` + heldPrepare + `}`,
+			"POST /api/v1/managed/host-preparations":         `{` + input + `,"operation":` + heldPrepare + `}`,
 			"GET /api/v1/managed/operations/" + prepareRunID: heldPrepare,
 		}[r.Method+" "+r.URL.Path]
 		if answer == "" {
@@ -43,6 +55,8 @@ func prepareServer(t *testing.T, target string) *apiServer {
 		}
 		_, _ = w.Write([]byte(answer))
 	})
+
+	return server
 }
 
 func (s *apiServer) preparations(t *testing.T) []map[string]any {
@@ -69,7 +83,7 @@ func TestHostsPrepare(t *testing.T) {
 	server := prepareServer(t, lookedAt)
 	config := writeConfig(t, server.URL, "tok")
 	args := []string{"--config", config, "hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--allow", "config.apply group sudo"}
-	shown := []string{`keep   config.apply file /etc/mo\u{200b}td\u{202e}`, `drop   config.apply file /etc/o\u{2028}ld`, `sudo\u{1b}[2J`, "web-01   prepared", "login deploy may use the root service (access entry of the host, revision 3)", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
+	shown := []string{`access entry sudo-admin, login admin\u{200b}, revision 7`, `keep   config.apply file /etc/mo\u{200b}td\u{202e}`, `drop   config.apply file /etc/o\u{2028}ld`, `sudo\u{1b}[2J`, "web-01   prepared", "login deploy may use the root service (access entry of the host, revision 3)", "keep   executor.probe", "by hand", "add    config.apply file /etc/motd", "for the assignment",
 		"with --allow, amounts to root", "drop   config.apply file /etc/old", "web-motd, revision 2", "These lines stay."}
 
 	dry := execute(t, nil, "", append(args, "--dry-run")...)
@@ -97,6 +111,26 @@ func TestHostsPrepare(t *testing.T) {
 	}
 }
 
+// Something changed between the two questions: the run holds other lines than those
+// that were confirmed, and whoever asked sees them.
+func TestHostsPrepareShowsWhatWasStoredInstead(t *testing.T) {
+	const line = "config.apply file /etc/other"
+	args := []string{"hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--yes", "--quiet"}
+	for name, stored := range map[string]string{"a line": strings.Replace(prepareInput, "config.apply file /etc/motd", line, 1),
+		"the sudo login": strings.Replace(prepareInput, `"name":"sudo-admin","user":"admin\u200b"`, `"name":"sudo-admin","user":"`+line+`"`, 1)} {
+		server := prepareServerStoring(t, lookedAt, stored)
+		got := execute(t, nil, "", append([]string{"--config", writeConfig(t, server.URL, "tok")}, args...)...)
+		if !strings.Contains(got.stderr, "other") || !strings.Contains(got.stderr, line) || !strings.Contains(got.stderr, "not what you confirmed") ||
+			!strings.Contains(got.stderr, "--cancel") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	server := prepareServer(t, lookedAt)
+	if got := execute(t, nil, "", append([]string{"--config", writeConfig(t, server.URL, "tok")}, args...)...); strings.Contains(got.stderr, "not what you confirmed") {
+		t.Errorf("nothing changed: %+v", got)
+	}
+}
+
 func TestHostsPrepareStopsWhenALookFails(t *testing.T) {
 	server := prepareServer(t, `"state":"Failed","result":{"errorClass":"allow_list_unreadable","explanation":{"summary":"It cannot be read.","next":"Correct it."}}`)
 	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "hosts", "prepare", "web-01", "--access", "sudo-admin", "--yes")
@@ -108,10 +142,15 @@ func TestHostsPrepareStopsWhenALookFails(t *testing.T) {
 // Whoever approves sees the same lines.
 func TestApprovingAPreparationShowsItsLines(t *testing.T) {
 	server := prepareServer(t, lookedAt)
-	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "run", prepareRunID, "--approve", "--dry-run")
-	for _, want := range []string{"login deploy may use the root service", "keep   executor.probe", "add    config.apply file /etc/motd", "amounts to root", "drop   config.apply file /etc/old", "Hosts (1): web-01"} {
-		if !strings.Contains(got.stderr, want) {
-			t.Errorf("does not say %q:\n%s", want, got.stderr)
+	config := writeConfig(t, server.URL, "tok")
+	// Also with --quiet: nobody is asked about lines that were not shown.
+	for _, args := range [][]string{{"--approve", "--dry-run"}, {"--approve", "--dry-run", "--quiet"}, {"--approve", "--quiet"}, {"--reject", "--quiet"}} {
+		got := execute(t, nil, "", append([]string{"--config", config, "run", prepareRunID}, args...)...)
+		for _, want := range []string{`access entry sudo-admin, login admin\u{200b}, revision 7`, "login deploy may use the root service", "keep   executor.probe",
+			"add    config.apply file /etc/motd", "amounts to root", "drop   config.apply file /etc/old", "Hosts (1): web-01"} {
+			if !strings.Contains(got.stderr, want) {
+				t.Errorf("%q does not say %q:\n%s", args, want, got.stderr)
+			}
 		}
 	}
 }

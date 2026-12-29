@@ -291,8 +291,10 @@ machinarchy access remove sudo-admin                                     # when 
 **First a look.** The task `executor.look` reads the allow list with the host's
 own login. It changes nothing and needs no approval; only an owner can start it.
 The server then works out each host's new list. The command shows every line that
-stays, is added or is taken out, and the approver sees the same in the CLI and
-the web UI. If the login cannot read the list, or the list is over 48 KiB, the
+stays, is added or is taken out, with the name, login and revision of the access
+entry that has `sudo`. The approver sees the same in the CLI and the web UI, in the
+CLI also with `--quiet`. If something changed between showing and storing, such as
+the assignment, the command shows what was stored instead and how to cancel it. If the login cannot read the list, or the list is over 48 KiB, the
 look ends with `allow_list_unreadable` and nothing goes on.
 
 **What it adds.** `--for` adds the lines an assignment needs, at the revision it
@@ -306,7 +308,7 @@ outside that block stays as it is, byte for byte. A list from an older
 **Taking lines back.** `--drop-unused` takes out the lines from assignments that
 no assignment of the host needs any more, `--drop LINE` one line of the block. A
 line written by hand is removed by hand. `--remove` takes the service away; the
-file stays when it has lines written by hand.
+file stays when somebody wrote anything into it by hand, also only a comment.
 
 `--access` names a second SSH access entry whose login can run `sudo -n`
 (passwordless `sudo` for `sh`, which is full root). It must not be the host's own
@@ -317,6 +319,11 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
   **always** waits for another owner, whatever the approval settings say, so a
   workspace with one owner cannot use it yet;
 - cannot be scheduled or retried, and prepares at most 50 hosts;
+- waits up to two minutes for another prepare on the same host to end
+  (`/run/machinarchy-prepare.lock`), so two runs cannot overwrite each other's list.
+  The second one then finds another list and ends with `allow_list_changed`;
+- does not start when it was made by a version with other rules for these lines: ask
+  again. It stays readable;
 - changes nothing when the host's list is not the one that was shown
   (`allow_list_changed`): run `hosts prepare` again;
 - leaves the list alone also when it changes while the host is being prepared. The
@@ -340,7 +347,7 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
   `executor.prepared` with the outcome after it. Lines of more than 256 characters
   together are in the run only, and the event has their SHA-256.
 
-Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
+Needs systemd, Linux amd64 or arm64, `flock` (util-linux) and `sudo`; `su` and `doas` are not
 supported. A failure before the root step changes nothing. One during it can
 leave some files written, but the allow list is the old one or the whole new one.
 `hosts prepare` again completes the change. Error classes are in the

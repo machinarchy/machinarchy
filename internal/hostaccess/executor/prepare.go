@@ -214,6 +214,9 @@ echo state=ready
 // SHA-256 of the list that was looked at and of the new one ("none" for no list), socket
 // unit, service unit. The gzipped build is on standard input.
 //
+// One run after the other: the lock is held until the script ends. Its file is
+// root's alone, so nobody else can hold it.
+//
 // Nothing changes unless the list is the one that was looked at, or the new one
 // already. Every file is replaced atomically. The list is written after
 // everything else and before the socket starts, so an interrupted change leaves
@@ -231,8 +234,9 @@ group=machinarchy-exec
 dir=/usr/local/libexec/machinarchy
 conf=/etc/machinarchy/executor
 units=/etc/systemd/system
+lock=/run/machinarchy-prepare.lock
 [ "$(id -u)" = 0 ] || say sudo_unavailable
-for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip mktemp install cut stat base64; do
+for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip mktemp install cut stat base64 flock; do
 	command -v "$tool" >/dev/null 2>&1 || say tool_missing
 done
 systemctl show-environment >/dev/null 2>&1 || say systemd_unavailable
@@ -270,6 +274,14 @@ put_list() {
 }
 nl='
 '
+(umask 077 && : >>"$lock") || say prepare_failed
+exec 9>>"$lock"
+tries=0
+until flock -n 9; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 120 ] || say prepare_failed
+	sleep 1
+done
 unchanged
 late=1
 if [ "$mode" = remove ]; then

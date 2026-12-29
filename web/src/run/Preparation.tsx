@@ -15,7 +15,7 @@ function state(list: PrepareList, remove: boolean) {
   if (remove) {
     return list.afterSha256 === "none"
       ? "The root service and its list are taken away."
-      : "The root service is taken away; the lines written by hand stay in the file.";
+      : "The root service is taken away; what was written by hand stays in the file.";
   }
   if (!list.service) return "Not prepared yet: the root service is installed.";
   if (!list.add.length && !list.drop.length) return "Prepared: gets the server's program and key, its list stays.";
@@ -46,7 +46,17 @@ export function Preparation({ operation }: { operation: Operation }) {
   const names = new Map(operation.status.targets.map((t) => [t.spec.hostId, t.spec.displayName]));
   return (
     <>
-      <p>Prepares hosts for tasks that need root. It signs in once with a login that has sudo.</p>
+      <p>
+        Prepares hosts for tasks that need root. It signs in once with the access entry{" "}
+        {input?.access ? (
+          <>
+            <strong>{visible(input.access.name)}</strong>, login <span className="mono">{visible(input.access.user)}</span>, revision {input.access.revision}
+          </>
+        ) : (
+          <span className="mono">{visible(input?.profile ?? "")}</span>
+        )}
+        , which has sudo.
+      </p>
       {!!input?.assignments?.length && (
         <p className="small muted">For {input.assignments.map((a) => `${visible(a.name)}, revision ${a.revision}`).join("; ")}</p>
       )}

@@ -259,6 +259,9 @@ func TestVisible(t *testing.T) {
 		"a\nb\tc\x1b[2J":              `a\u{a}b\u{9}c\u{1b}[2J`,
 		"a\u2028b\u00a0c":             `a\u{2028}b\u{a0}c`,
 		"a\xffb":                      "a�b",
+		"a\u3164\u115f\uffa0\u034fb":  `a\u{3164}\u{115f}\u{ffa0}\u{34f}b`,
+		"a\u17b4\u180b\u2800b":        `a\u{17b4}\u{180b}\u{2800}b`,
+		"a\ufe0f\U000e0100b":          `a\u{fe0f}\u{e0100}b`,
 	} {
 		if got := Visible(in); got != want {
 			t.Errorf("Visible(%q) = %q, want %q", in, got, want)

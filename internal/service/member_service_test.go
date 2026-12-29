@@ -289,10 +289,15 @@ func TestSetEnvironmentRole(t *testing.T) {
 type freshFake struct {
 	err  error
 	uses []domain.SecondFactorUse
+	// meanwhile happens while a code is checked.
+	meanwhile func()
 }
 
 func (f *freshFake) SpendFreshCode(_ context.Context, _ domain.Principal, use domain.SecondFactorUse) error {
 	f.uses = append(f.uses, use)
+	if f.meanwhile != nil {
+		f.meanwhile()
+	}
 	return f.err
 }
 

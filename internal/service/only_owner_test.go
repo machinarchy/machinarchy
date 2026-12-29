@@ -169,6 +169,53 @@ func TestTheOnlyOwnerCannotPassByAnotherOwner(t *testing.T) {
 	}
 }
 
+// Who else could decide is judged where the confirmation is stored: an owner who
+// comes, or goes, while the code is checked is not passed by either.
+func TestTheOnlyOwnerIsCountedWhenItIsStored(t *testing.T) {
+	t.Parallel()
+	for place, hold := range approvalPlaces {
+		for name, meanwhile := range map[string]func(p *people, anna domain.Principal){
+			"another owner comes": func(p *people, anna domain.Principal) { p.raise(p.owner, anna, domain.RoleOwner) },
+			"an owner goes": func(p *people, anna domain.Principal) {
+				p.raise(p.owner, anna, domain.RoleOwner)
+				p.raise(p.owner, anna, domain.RoleOperator)
+			},
+		} {
+			t.Run(place+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				onEngines(t, func(t *testing.T, f *managedFixture) {
+					p := newPeople(t, f)
+					anna := p.old("anna")
+					p.alone()
+					f.operator = f.owner
+					codes := &freshFake{}
+					setDependency(t, f.service, "fresh", codes)
+					held := hold(t, f)
+					before := len(auditedAny(t, f, confirmations))
+					codes.meanwhile = func() {
+						codes.meanwhile = nil
+						meanwhile(p, anna)
+					}
+					if err := held.approve(f.owner); err == nil {
+						t.Error("it was confirmed")
+					}
+					if codes.meanwhile != nil {
+						t.Fatal("it was refused before the code was checked")
+					}
+					if got := len(auditedAny(t, f, confirmations)) - before; got != 0 {
+						t.Errorf("%d confirmations are recorded", got)
+					}
+					// Nothing was let go: alone again, the owner confirms it.
+					p.alone()
+					if err := held.approve(f.owner); err != nil {
+						t.Errorf("alone again = %v", err)
+					}
+				})
+			})
+		}
+	}
+}
+
 // Preparing a host gives root on it: only a second person allows that, and no
 // rule that asks for one accepts a confirmation.
 func TestPreparingAHostIsNotConfirmed(t *testing.T) {

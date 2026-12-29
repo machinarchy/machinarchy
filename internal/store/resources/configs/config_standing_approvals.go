@@ -64,6 +64,9 @@ func (s *Store) SaveConfigStandingApproval(ctx context.Context, approval *resour
 		}
 		action, by := domain.AuditConfigAssignmentEnforcementApproved, "approved_by"
 		if approval.ConfirmedNote != "" {
+			if err := s.core.KeepOnlyOwner(ctx, tx, approval.WorkspaceID, approval.ApprovedBy, approval.ApprovedAt); err != nil {
+				return err
+			}
 			action, by = domain.AuditConfigAssignmentEnforcementConfirmed, "confirmed_by"
 		}
 		details := map[string]string{"name": current[0].Name, "assignment_version": strconv.FormatUint(approval.AssignmentVersion, 10),

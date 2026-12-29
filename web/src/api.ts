@@ -296,7 +296,9 @@ export interface TaskInput {
   argv?: string[];
   detach?: boolean;
   items?: ConfigTaskItem[];
-  /** Of executor.prepare. */
+  /** Of executor.prepare: the access entry with sudo. An older run has only its ID. */
+  profile?: string;
+  access?: { name: string; user: string; revision: number };
   lists?: PrepareList[];
   assignments?: { id: string; name: string; revision: number }[];
   remove?: boolean;

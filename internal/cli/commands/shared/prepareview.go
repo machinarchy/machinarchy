@@ -19,6 +19,12 @@ func WritePreparation(out io.Writer, input api.PrepareInput, names map[string]st
 		}
 		WriteLine(out, "For "+strings.Join(from, "; "))
 	}
+	// Its login can do everything on these hosts.
+	sudo := sanitize.Visible(input.Profile)
+	if access := input.Access; access != nil {
+		sudo = fmt.Sprintf("%s, login %s, revision %d", sanitize.Visible(access.Name), sanitize.Visible(access.User), access.Revision)
+	}
+	WriteLine(out, "Signs in once with sudo, with the access entry "+sudo)
 	added, root := false, false
 	for _, list := range input.Lists {
 		hosts := make([]string, len(list.Hosts))
@@ -64,7 +70,7 @@ func prepareState(list api.PrepareList, remove bool) string {
 	case remove && list.AfterSum == "none":
 		return "the root service and its list are taken away"
 	case remove:
-		return "the root service is taken away; the lines written by hand stay in the file"
+		return "the root service is taken away; what was written by hand stays in the file"
 	case !list.Service:
 		return "not prepared yet: the root service is installed"
 	case len(list.Add)+len(list.Drop) == 0:

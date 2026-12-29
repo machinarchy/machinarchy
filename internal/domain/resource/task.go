@@ -370,7 +370,7 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 			maxTimeout = definition.MaxDetachedTimeoutSeconds
 		}
 	case definition.Elevation:
-		// A run from before ADR-133 stays readable; the dispatcher refuses it.
+		// A run of another version stays readable; the dispatcher refuses it.
 		if _, err := decodePrepareInput(t.Input); err != nil && !errors.Is(err, ErrPrepareOutdated) {
 			return err
 		}

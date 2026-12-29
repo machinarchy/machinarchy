@@ -34,7 +34,9 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if o.Reject {
 		action, verb, prompt = "reject", "Rejected", "Reject it? Nothing runs."
 	}
-	if !f.Config().Quiet() {
+	// Preparing a host gives root on it, so its lines are shown also with --quiet:
+	// nobody is asked about lines that were not shown.
+	if capability := op.Spec.Capability(); !f.Config().Quiet() || (capability != nil && capability.Name == api.TaskExecutorPrepare) {
 		showPending(f, op)
 	}
 	if f.DryRun() {

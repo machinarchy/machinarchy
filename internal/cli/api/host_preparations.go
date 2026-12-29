@@ -30,11 +30,20 @@ type HostPreparationInput struct {
 
 // PrepareInput is what an executor.prepare run changes, host by host.
 type PrepareInput struct {
-	Profile     string              `json:"profile" yaml:"profile"`
+	Profile string `json:"profile" yaml:"profile"`
+	// Access is the entry with sudo; a run of an older server has none.
+	Access      *PrepareAccess      `json:"access,omitempty" yaml:"access,omitempty"`
 	Look        string              `json:"look" yaml:"look"`
 	Assignments []PrepareAssignment `json:"assignments,omitempty" yaml:"assignments,omitempty"`
 	Lists       []PrepareList       `json:"lists" yaml:"lists"`
 	Remove      bool                `json:"remove,omitempty" yaml:"remove,omitempty"`
+}
+
+// PrepareAccess is the entry whose login has sudo.
+type PrepareAccess struct {
+	Name     string `json:"name" yaml:"name"`
+	User     string `json:"user" yaml:"user"`
+	Revision uint64 `json:"revision" yaml:"revision"`
 }
 
 type PrepareAssignment struct {

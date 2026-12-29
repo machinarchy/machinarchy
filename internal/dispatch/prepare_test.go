@@ -122,6 +122,13 @@ type prepareRun struct {
 func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.ExecutorLook, lines []resource.AllowLine, remove bool,
 	assignments []resource.PrepareAssignment, note string) prepareRun {
 	t.Helper()
+	return newPrepareRunWith(t, &resource.PrepareAccess{Name: "sudo", User: "admin", Revision: 1}, fake, look, lines, remove, assignments, note)
+}
+
+// newPrepareRunWith shows the approver access as the entry with sudo.
+func newPrepareRunWith(t *testing.T, access *resource.PrepareAccess, fake *preparingExecutor, look resource.ExecutorLook, lines []resource.AllowLine, remove bool,
+	assignments []resource.PrepareAssignment, note string) prepareRun {
+	t.Helper()
 	e := newCapabilityEnv(t)
 	e.executor = fake
 	newProfile := func(name, user string) (*resource.AccessProfile, resource.AccessProfileRevision) {
@@ -145,7 +152,7 @@ func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.Executor
 		t.Fatal(err)
 	}
 	list.Hosts, list.Login = []resource.ID{host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: own.ID, Revision: 1}
-	input := resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: remove, Assignments: assignments}
+	input := resource.PrepareInput{Profile: sudo.ID, Access: access, Look: sudo.ID, Lists: []resource.PrepareList{list}, Remove: remove, Assignments: assignments}
 	_, after, _, _ := input.ForHost(host.Metadata.ID)
 	raw, err := json.Marshal(input)
 	if err != nil {
@@ -165,6 +172,14 @@ func newPrepareRun(t *testing.T, fake *preparingExecutor, look resource.Executor
 		t.Fatal(err)
 	}
 	expected := op.Revision
+	if note != "" { // the store takes a confirmation from the only owner alone
+		for _, statement := range []string{`INSERT INTO users (id, username, email, password_hash, created_at) VALUES (2, 'olga', 'olga@example.test', 'x', '2026-01-01T00:00:00Z')`,
+			`INSERT INTO workspace_memberships (workspace_id, user_id, role, created_at) VALUES (1, 2, 'owner', '2026-01-01T00:00:00Z')`} {
+			if _, err := e.stores.DB.ExecContext(e.ctx, statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if err := op.Release(2, time.Now(), note); err != nil {
 		t.Fatal(err)
 	}
@@ -312,6 +327,31 @@ func TestPrepareAuditNamesEveryLine(t *testing.T) {
 				if got, whole := details[key], len(want) <= domain.MaxAuditDetailValue; whole && got != want || !whole && got != "" {
 					t.Errorf("%s = %q", key, got)
 				}
+			}
+		})
+	}
+}
+
+// The login that signs in with sudo is the one the approver saw. A run from before
+// it was shown has none.
+func TestPrepareRefusesAnotherSudoLogin(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		access *resource.PrepareAccess
+		state  resource.TargetState
+	}{
+		"another user":     {&resource.PrepareAccess{Name: "sudo", User: "root", Revision: 1}, resource.TargetFailed},
+		"another revision": {&resource.PrepareAccess{Name: "sudo", User: "admin", Revision: 2}, resource.TargetFailed},
+		"renamed since":    {&resource.PrepareAccess{Name: "old name", User: "admin", Revision: 1}, resource.TargetSucceeded},
+		"not shown":        {nil, resource.TargetSucceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := &preparingExecutor{}
+			run := newPrepareRunWith(t, tc.access, fake, resource.NewExecutorLook(true, true, ""), nil, false, nil, "")
+			got := run.finish(t)
+			if got.State != tc.state || (len(fake.got) == 0) != (tc.state == resource.TargetFailed) || tc.state == resource.TargetFailed && errorClass(got) != "invalid_input" {
+				t.Fatalf("target %s/%s, sent %+v", got.State, errorClass(got), fake.got)
 			}
 		})
 	}

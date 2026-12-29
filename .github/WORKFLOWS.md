@@ -32,12 +32,14 @@ that run or build the real agent (`test` for the end-to-end test, `ha` and
 `images`) check out `<owner>/machinarchy-agent` to `machinarchy-agent/`
 beside `machinarchy/`.
 
-- `AGENT_REF` in `ci.yml` is the agent commit those jobs use, with its release
-  tag beside it. To raise it, take the commit of the newer tag
-  (`git ls-remote https://github.com/<owner>/machinarchy-agent refs/tags/vX.Y.Z`),
-  change both in a pull request of its own and let its checks run; `ha` runs all
-  its scenarios only after the merge, so try `make test-ha` against that tag first. The repository
-  variable `MACHINARCHY_AGENT_REF` is no longer read.
+- `AGENT_REF` in `ci.yml` is the agent ref those jobs use. It is read from the
+  repository variable `MACHINARCHY_AGENT_REF`, which the agent repository sets
+  to the new tag (`vX.Y.Z`) after each stable release, so a new release needs no
+  change here. A run without the variable uses the fallback tag in `ci.yml`.
+- A new agent release can therefore turn a run red with no change here. The
+  `test` job prints the ref and commit it checked out ("Report the agent
+  checkout"). To go back, set the variable to the earlier tag. `ha` runs all its
+  scenarios only after a merge.
 - Secret `AGENT_REPO_TOKEN` (needed only if the agent repository is private):
   a fine-grained token with Contents: Read on `machinarchy-agent`.
 

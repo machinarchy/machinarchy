@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store/resources/core"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -57,17 +58,7 @@ func (s *Store) ListMemberGrants(ctx context.Context, workspaceID domain.Workspa
 
 // CountOwners implements domain.MemberGrantStore.
 func (s *Store) CountOwners(ctx context.Context, workspaceID domain.WorkspaceID) (int, time.Time, error) {
-	var owners int
-	var lost sql.NullString
-	if err := s.db.QueryRowContext(ctx, s.bind(`SELECT (SELECT COUNT(*) FROM workspace_memberships m WHERE m.workspace_id = w.id AND m.role = 'owner'),
-		w.owner_lost_at FROM workspaces w WHERE w.id = ?`), workspaceID).Scan(&owners, &lost); err != nil {
-		return 0, time.Time{}, fmt.Errorf("count owners: %w", err)
-	}
-	at, err := sqldialect.ParseNullTime(lost)
-	if err != nil || at == nil {
-		return owners, time.Time{}, err
-	}
-	return owners, *at, nil
+	return core.CountOwners(ctx, s.db, s.dialect, workspaceID)
 }
 
 // recordOwnerLost writes in tx that the workspace lost an owner now.

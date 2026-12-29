@@ -23,10 +23,11 @@ env:
   # tagged module version (ADR-068), so it builds alone. Only the jobs that run
   # or build the real agent (e2e, agent image) also check out machinarchy-agent;
   # set AGENT_REPO_TOKEN if the agent repository is private.
-  # The agent those jobs use, pinned so that a change there cannot turn a run
-  # here red or green. Raise it by hand (.github/WORKFLOWS.md, "The agent
-  # repository").
-  AGENT_REF: 5ce70b63a4e93929c3abfc33ff58a3082bdfa74d # v0.13.4
+  # The agent those jobs use: the repository variable MACHINARCHY_AGENT_REF,
+  # which the agent repository sets to the new tag (vX.Y.Z) after each stable
+  # release. The fallback is for runs that have no variable. The test job prints
+  # the ref and commit it checked out.
+  AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'v0.13.5' }}
   # The coverage job fails below this share of statements, in percent. It is
   # what CI measured on main, rounded down (46.8 on 2026-12-25). Raise it by hand.
   COVERAGE_FLOOR: "46"
@@ -408,6 +409,11 @@ jobs:
           path: machinarchy-agent
           token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
           persist-credentials: false
+
+      # The variable can change between runs, so an old run is explained by this.
+      - name: Report the agent checkout
+        working-directory: machinarchy-agent
+        run: echo "machinarchy-agent ref $AGENT_REF, commit $(git rev-parse HEAD)"
 
       - name: Set up Go
         id: go

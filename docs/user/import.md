@@ -206,7 +206,7 @@ machinarchy import shop.yaml --dry-run --fail-on-changes            # every nigh
 | 7 | something changed meanwhile, so nothing was saved |
 | 8 | with `--fail-on-changes`: something would change |
 
-The list shows the changed lines of your files, so they stand in the log of the job. A job needs no more than a token that can only import: `machinarchy tokens create ci --only import`, or with `--env staging` for the hosts and assignments of one environment ([what it may do](commands.md#api-tokens-owner)). Any other token can import what it may change today; only a signed-in owner can name an access entry or an SSH key for a host. For new hosts from a script, an owner gives the environment an access entry once: `machinarchy envs update staging --access deploy`.
+The list shows the changed lines of your files, so they stand in the log of the job. A job needs no more than a token that can only import: `machinarchy tokens create ci --only import`, or with `--env staging` for the hosts and assignments of one environment ([what it may do](commands.md#api-tokens-owner)). A token without `--env` can also read every configuration and template of the workspace, because the list compares them with your files. Any other token can import what it may change today; only a signed-in owner can name an access entry or an SSH key for a host. For new hosts from a script, an owner gives the environment an access entry once: `machinarchy envs update staging --access deploy`.
 
 ## With GitHub Actions
 

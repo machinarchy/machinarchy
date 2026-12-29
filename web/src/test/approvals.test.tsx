@@ -106,6 +106,8 @@ test("hosts prepare shows every line of every host before Approve", async () => 
     name: "executor.prepare",
     timeoutSeconds: 300,
     input: {
+      profile: "p-2",
+      access: { name: "sudo-admin", user: "admin\u3164", revision: 7 },
       assignments: [{ id: "a", name: "web-nginx", revision: 4 }],
       lists: [
         {
@@ -135,6 +137,7 @@ test("hosts prepare shows every line of every host before Approve", async () => 
   expect(added[1]).toHaveTextContent("config.apply group sudo with --allow amounts to root");
   expect(list.getByRole("list", { name: "Is taken out" })).toHaveTextContent("config.apply file /etc/old");
   expect(screen.getByText("For web-nginx, revision 4")).toBeInTheDocument();
+  expect(screen.getByText(/signs in once/)).toHaveTextContent("with the access entry sudo-admin, login admin\\u{3164}, revision 7, which has sudo");
   expect(screen.getByRole("button", { name: "Approve run" })).toBeEnabled();
 });
 

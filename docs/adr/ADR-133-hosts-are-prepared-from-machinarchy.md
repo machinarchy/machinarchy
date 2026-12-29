@@ -175,6 +175,15 @@ Different from the text above:
 - A line with characters that cannot be seen is never added. In lines that a host has already, such characters are shown spelled out.
 - The audit event always holds the SHA-256 of the lines, not only when they are too long. An event keeps 256 characters of a text, so longer lines are left out of it and not cut.
 
+2026-12-29, after a review of the first part:
+
+- A comment written by hand keeps the file with `--remove` too, not only a line (§7).
+- One prepare at a time on a host: the script holds a lock (`flock`) from its first comparison to its end.
+- The run holds the name, login and revision of the access entry with `sudo`, and whoever approves sees them. When the entry changed since, nothing is sent.
+- The CLI compares what was stored with what it had shown, and says so when they differ.
+- A run whose lists a newer version would work out differently can be read, but does not start.
+- More groups, files and folders are marked as leading to root, and more characters that cannot be seen are refused. It is still a help and not a guarantee.
+
 ## Consequences
 
 - One person with one server gets a configuration onto it with written commands only. They need a second factor and an access entry with `sudo`. The entry may use the same login and key as the host's own.

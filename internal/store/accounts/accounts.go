@@ -174,12 +174,10 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 		return fmt.Errorf("begin member role transaction: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "member role")
-	if s.dialect == sqldialect.PostgreSQL {
-		// Serialise role changes per workspace so two concurrent demotions
-		// cannot both see another owner; SQLite uses one connection.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, memberLockClass, workspaceID); err != nil {
-			return fmt.Errorf("lock workspace members: %w", err)
-		}
+	// Serialise role changes per workspace so two concurrent demotions
+	// cannot both see another owner; SQLite uses one connection.
+	if err := core.LockMembers(ctx, tx, s.dialect, workspaceID); err != nil {
+		return err
 	}
 
 	var previous string
@@ -237,12 +235,10 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 		return fmt.Errorf("begin remove member transaction: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "remove member")
-	if s.dialect == sqldialect.PostgreSQL {
-		// Same per-workspace lock as role changes: a removal and a demotion
-		// must not both see another owner.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, memberLockClass, workspaceID); err != nil {
-			return fmt.Errorf("lock workspace members: %w", err)
-		}
+	// Same per-workspace lock as role changes: a removal and a demotion
+	// must not both see another owner.
+	if err := core.LockMembers(ctx, tx, s.dialect, workspaceID); err != nil {
+		return err
 	}
 	var previous string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT role FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?`),
@@ -288,9 +284,6 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 	}
 	return nil
 }
-
-// memberLockClass namespaces the advisory lock for role changes ("ME").
-const memberLockClass = 0x4D45
 
 // ListWorkspaceMembers lists up to domain.MaxWorkspaceMembers members.
 func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.WorkspaceID) ([]domain.WorkspaceMember, error) {

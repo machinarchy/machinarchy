@@ -66,6 +66,9 @@ type PrepareInput struct {
 	// Profile is the Access Profile whose login has sudo. It is used for this
 	// task only and is not the Host's own profile.
 	Profile ID `json:"profile"`
+	// Access says which entry that is, for whoever approves. A run from before it
+	// was shown has none.
+	Access *PrepareAccess `json:"access,omitempty"`
 	// Look is the Operation that read the lists.
 	Look ID `json:"look"`
 	// Assignments are those the lines come from.
@@ -81,6 +84,23 @@ type PrepareAssignment struct {
 	ID       ID     `json:"id"`
 	Name     string `json:"name"`
 	Revision uint64 `json:"revision"`
+}
+
+// PrepareAccess is the entry with sudo as it was when the run was made. Only its
+// login in this revision signs in.
+type PrepareAccess struct {
+	Name     string `json:"name"`
+	User     string `json:"user"`
+	Revision uint64 `json:"revision"`
+}
+
+func (a *PrepareAccess) valid() bool {
+	return a == nil || (strings.TrimSpace(a.Name) != "" && strings.TrimSpace(a.User) != "" && len(a.User) <= 255 && a.Revision > 0)
+}
+
+// Is says that revision is the one the approver saw.
+func (a *PrepareAccess) Is(revision *AccessProfileRevision) bool {
+	return a == nil || (a.User == revision.Spec.Username && a.Revision == revision.Revision)
 }
 
 // PrepareLogin is a Host's own login as it was when the run was made. The change
@@ -177,10 +197,10 @@ func NewPrepareList(look ExecutorLook, add []AllowLine, drop []string, remove bo
 }
 
 // after is the list the Host ends with. A removed service leaves a list only
-// when somebody wrote lines there by hand.
+// when somebody wrote something there by hand, comments included.
 func (l PrepareList) after(remove bool) (text string, exists bool) {
 	file := ParseAllowFile(l.Before).With(l.Add, l.Drop)
-	return file.String(), !remove || len(file.ByHand()) > 0
+	return file.String(), !remove || file.Outside()
 }
 
 // Changes says whether a line is added or taken out.
@@ -197,8 +217,9 @@ func (i PrepareInput) ForHost(id ID) (change PrepareList, after string, exists, 
 	return PrepareList{}, "", false, false
 }
 
-// ErrPrepareOutdated refuses an input of a version that replaced the whole list.
-var ErrPrepareOutdated = fmt.Errorf("%w: this executor.prepare comes from an older machinarchy, which replaced the list of a host; use the machinarchy command of the server's version", ErrInvalidResource)
+// ErrPrepareOutdated refuses an input that this version would not have made: from
+// before ADR-133, when the whole list was replaced, or by other rules for a list.
+var ErrPrepareOutdated = fmt.Errorf("%w: this executor.prepare comes from another version of machinarchy; ask for it again, with the machinarchy command of the server's version", ErrInvalidResource)
 
 // PrepareInput returns the input of an executor.prepare task.
 func (t TaskSpec) PrepareInput() (PrepareInput, error) {
@@ -208,8 +229,7 @@ func (t TaskSpec) PrepareInput() (PrepareInput, error) {
 	return decodePrepareInput(t.Input)
 }
 
-// outdatedPrepareInput says raw is from before ADR-133. Such runs stay readable;
-// none of them starts.
+// outdatedPrepareInput says raw is from before ADR-133.
 func outdatedPrepareInput(raw json.RawMessage) bool {
 	var input struct {
 		Lists  json.RawMessage `json:"lists"`
@@ -220,7 +240,8 @@ func outdatedPrepareInput(raw json.RawMessage) bool {
 }
 
 // decodePrepareInput reads the input and works every list out again, so what is
-// shown, what is approved and what is written cannot differ.
+// shown, what is approved and what is written cannot differ. A list that comes out
+// otherwise is ErrPrepareOutdated: such a run stays readable and never starts.
 func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 	invalid := fmt.Errorf("%w: invalid %s input", ErrInvalidResource, TaskExecutorPrepare)
 	if len(raw) > maxPrepareInputBytes {
@@ -238,7 +259,7 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return PrepareInput{}, invalid
 	}
-	if input.Profile.Validate() != nil || input.Look.Validate() != nil || len(input.Lists) == 0 {
+	if input.Profile.Validate() != nil || input.Look.Validate() != nil || !input.Access.valid() || len(input.Lists) == 0 {
 		return PrepareInput{}, invalid
 	}
 	seen := map[ID]bool{}
@@ -255,11 +276,11 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 		look := NewExecutorLook(list.Service, list.BeforeSum != NoAllowFile, list.Before)
 		again, err := NewPrepareList(look, list.Add, list.Drop, input.Remove)
 		if err != nil {
-			return PrepareInput{}, err
+			return PrepareInput{}, fmt.Errorf("%w: %w", ErrPrepareOutdated, err)
 		}
 		again.Hosts, again.Login = list.Hosts, list.Login
 		if !reflect.DeepEqual(again, list) {
-			return PrepareInput{}, invalid
+			return PrepareInput{}, ErrPrepareOutdated
 		}
 	}
 	if len(seen) > MaxPrepareHosts {
