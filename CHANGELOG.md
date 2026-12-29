@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.62.0](https://github.com/machinarchy/machinarchy/compare/v0.61.0...v0.62.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* two-factor sign-in for owners, import from one file, and prepared hosts ([#251](https://github.com/machinarchy/machinarchy/issues/251))
+
+### Features
+
+* two-factor sign-in for owners, import from one file, and prepared hosts ([#251](https://github.com/machinarchy/machinarchy/issues/251)) ([5580368](https://github.com/machinarchy/machinarchy/commit/5580368e7150a28d595b86b206096d1f577156f2))
+
 ## [0.61.0](https://github.com/machinarchy/machinarchy/compare/v0.60.0...v0.61.0) (2026-12-26)
 
 
