@@ -40,6 +40,7 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 	if err := reachable(found); err != nil {
 		return nil, err
 	}
+	var shared []string
 	for _, host := range found {
 		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
 		// A storage failure is not a refusal: a scheduled firing retries it.
@@ -62,6 +63,9 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 			}
 			return nil, fmt.Errorf("%w: host %s uses the %s connector; run a capability on it instead", domain.ErrInvalidInput, host.Metadata.Name, revision.Spec.Connector)
 		}
+		if shared, err = s.noteTwoMachines(ctx, shared, workspaceID, host, revision.Spec.Connector); err != nil {
+			return nil, err
+		}
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation, DisplayName: host.Metadata.Name,
 			AccessProfileID: profile.ID, AccessProfileRevision: profile.CurrentRevision})
 	}
@@ -69,7 +73,31 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 	if err := s.scope.guardEnvironments(ctx, workspaceID, environmentIDs...); err != nil {
 		return nil, err
 	}
+	if len(shared) > 0 {
+		return nil, fmt.Errorf("%w: %s; nothing is sent to it until an owner has settled it: machinarchy hosts enroll %s installs the agent anew on the right machine",
+			resource.ErrAgentOnTwoMachines, someHosts(shared), shared[0])
+	}
 	return targets, nil
+}
+
+// noteTwoMachines adds the host's name to shared when two machines use the
+// identity of its agent (ADR-134 §2). A host with no agent is not in that state.
+func (s *operationBuilder) noteTwoMachines(ctx context.Context, shared []string, workspaceID domain.WorkspaceID, host *resource.Host,
+	connector resource.ConnectorKind) ([]string, error) {
+	if s.agents == nil || connector != resource.ConnectorAgent {
+		return shared, nil
+	}
+	agent, err := s.agents.HostAgent(ctx, workspaceID, string(host.Metadata.ID))
+	if errors.Is(err, resource.ErrHostNotBound) {
+		return shared, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if agent.SharedSince != nil {
+		shared = append(shared, host.Metadata.Name)
+	}
+	return shared, nil
 }
 
 // authorizeHostWrite is the first gate of a Host change: inventory write in at

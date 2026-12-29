@@ -77,6 +77,7 @@ type operationBuilder struct {
 	scope    *inventoryScope
 	hosts    resource.HostStore
 	profiles resource.AccessProfileRepository
+	agents   AgentBindings // nil: no agent gateway
 }
 
 // actorDirectory rebuilds who a stored actor is now.
@@ -117,6 +118,7 @@ type HostService struct {
 	profiles      resource.AccessProfileRepository
 	relationships resource.HostRelationshipRepository
 	targetPolicy  func() netpolicy.Policy
+	agentTrust    resource.AgentTrustStore // nil: no agents
 }
 
 // AccessProfileService holds the use cases of Access Profiles.
@@ -353,13 +355,13 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		runRules:         &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
 		targetResolver:   &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
 		inventoryScope:   &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
-		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles, agents: deps.AgentBindings},
 		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
 		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
 			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
 		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
 		approverRule:             &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes, notices: deps.ConfirmationNotices},
-		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
+		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy, agentTrust: deps.AgentTrust},
 		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
 		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},

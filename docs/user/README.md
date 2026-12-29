@@ -82,6 +82,9 @@ When a reply is lost, the CLI shows the `--idempotency-key KEY` that makes it sa
 
 Reading output needs the right to run commands: readers see states and exit codes, not output. The full description is in [commands.md](commands.md#running-programs).
 
+On a host with the agent, `hosts trust NAME` settles that
+[two machines used one identity](../operator/agents.md#two-machines-with-one-identity).
+
 `hosts trust` (owner only) shows the SSH host keys the controller observed for a
 host. On a terminal you are asked about each key: type `yes` after comparing it
 with the key on the machine, press Enter to leave it out, or `no` to trust

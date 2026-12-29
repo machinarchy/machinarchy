@@ -379,6 +379,10 @@ A run that cannot connect to a Host asks for a check of it at once, at most
 once a minute for each Host, so the reason does not wait for the next
 scheduled check.
 
+A host reached through its agent follows the agent: `AgentDisconnected` ("cannot
+connect") within about 20 seconds after its lease ended, and ready again seconds
+after it is back. Check that the machine is on and the agent is running.
+
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
@@ -404,7 +408,7 @@ scheduled check.
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
 | `ConnectionRefused`, `ConnectionTimedOut`, `HostNameNotResolved`, `ConnectionFailed` | nothing listening, no answer in time, the name is not in DNS, or another network error | check the port, the network path, or the spelling of the address |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
-| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentConnected` | agent hosts only | see the agent runbook section |
+| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentClockWrong`, `AgentDisconnected`, `AgentOnTwoMachines`, `AgentConnected` | agent hosts only | see the agent runbook section |
 
 **Stability promise (ADR-064).** Within a major version these reason names are
 a public contract for scripts and dashboards: names are added, never renamed
@@ -437,9 +441,10 @@ or a broken credential).
 |---|---|---|
 | Agent not listed after start | Agent log `controller rejected enrollment` (exit 78); gateway metric `registrations_total{outcome="rejected"}`. | The token is unknown, already used, expired, revoked, or bound to another hostname. Check `GET /api/v1/agents/enrollment-tokens`, then issue a new one. |
 | `registrations_total{outcome="invalid"}` rising | Messages failed signature or schema checks. | A misconfigured or hostile client. Check what reaches the gRPC listener. |
-| Agent listed but `connected: false`, `lease_renewals_total{outcome="clock"}` rising | The server logs `agent lease renewal refused` with `agent_id` and `sent_at`; compare the host's clock with the server's. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
+| Host says `AgentClockWrong`, or agent listed but `connected: false` and `lease_renewals_total{outcome="clock"}` rising | The host's page and `hosts show` say how far its clock is off. The server logs `agent lease renewal refused` with `agent_id` and `sent_at`. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
 | Agent listed but `connected: false` | Lease expired: no renewals arrive. | Agent down or partitioned; on the agent host `machinarchy-agent --healthcheck` exits 1 with the expiry time. |
 | Agent stops after a renewal with exit code 78; if restarted it is refused (`enrollment_rejected`), gateway metric `registrations_total{outcome="revoked"}` | An owner revoked it; revoked keys are never re-admitted. | Intended. The systemd unit does not restart on 78; under compose, stop the service. To re-admit the host, delete its state file (a new key is generated) and let it enrol again. |
+| Host says `AgentOnTwoMachines`, runs are refused with `agent_on_two_machines`, audit has `agent.shared_identity` | Two machines use one agent identity: a cloned machine or a restored snapshot runs beside the original. The host's condition names the addresses. | [Switch off the wrong machine and run `hosts trust NAME`, or install the agent anew on the right one](agents.md#two-machines-with-one-identity). Switching the copy off alone does not end it. A restored server database or a rejoin with the same key does not cause it. |
 | Invoke returns 503 | This process does not run the gateway, or the agent has no live lease. | Call a monolith/Control Manager; check `connected`. |
 | Invoke returns 504 | The agent did not answer within the timeout. | Check the agent log for the operation ID; results that arrive later are ignored. |
 | Result `rejected` / `capability_unavailable` | The agent does not offer that capability. | Only `runtime.info`, `system.facts` and opt-in `service.*` exist. |

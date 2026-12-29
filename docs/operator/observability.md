@@ -161,7 +161,13 @@ How often a Host is checked again:
 | Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
 
 A new or changed Host, a changed Access Profile and a host-key failure on a run
-are checked at once. The last check time is `status.lastObservedAt` (the
+are checked at once. So is an agent host whose agent comes back after its lease
+ran out. One server looks every 15 seconds for leases that ended, so a host
+whose agent is gone says `AgentDisconnected` about 20 seconds after that, and
+counts as `unreachable`. When very many agents go at once, the checks follow
+`workQueue.ratePerSecond` (20 a second by default). For one lease time
+(`MACHINARCHY_AGENT_GATEWAY_LEASE_TTL`, one minute) after a start, a server does
+not call a ready host's agent gone. The last check time is `status.lastObservedAt` (the
 `CHECKED` column of `machinarchy hosts`), so restarts do not recheck every Host.
 For a `Ready` SSH Host, `ProbeOverdue` starts twice
 `controlManager.resyncSeconds` after the check was due, not after the last one.

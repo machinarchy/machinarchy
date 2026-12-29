@@ -134,6 +134,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"POST /api/v1/managed/hosts/batch":                                 {rows: "host.batch"},
 	"POST /api/v1/managed/hosts/{id}/check":                            {rows: "host.check"},
 	"POST /api/v1/managed/hosts/{id}/trust":                            {why: owner},
+	"POST /api/v1/managed/hosts/{id}/trust-agent":                      {why: owner},
 	"POST /api/v1/managed/operations":                                  {rows: "run.submit run.rule run.replay"},
 	"POST /api/v1/managed/operations/preview":                          {rows: "run.preview"},
 	"POST /api/v1/managed/operations/{id}/approve":                     {why: owner},

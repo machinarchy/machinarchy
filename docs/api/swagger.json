@@ -7736,6 +7736,106 @@
                 }
             }
         },
+        "/api/v1/managed/hosts/{id}/trust-agent": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one\nof them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with\nagent_on_two_machines while the other was seen within that time; the message names both addresses.\nA copy that comes back is found again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Settle which machine is a Host",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The revision the caller saw",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.trustAgentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Host"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/imports": {
             "get": {
                 "security": [
@@ -14627,6 +14727,9 @@
         "agents.agentView": {
             "type": "object",
             "properties": {
+                "address": {
+                    "type": "string"
+                },
                 "agentVersion": {
                     "type": "string"
                 },
@@ -14666,11 +14769,22 @@
                 "os": {
                     "type": "string"
                 },
+                "otherAddress": {
+                    "type": "string"
+                },
                 "registeredAt": {
                     "type": "string"
                 },
                 "revokedAt": {
                     "type": "string"
+                },
+                "sharedSince": {
+                    "description": "SharedSince is set while two machines use this identity (ADR-134);\nAddress is where the last lease renewal came from, OtherAddress where\nthe other machine's did.",
+                    "type": "string"
+                },
+                "unused": {
+                    "description": "Unused is true for an identity that is not revoked and has no host\n(ADR-134 §5), apart from development agents of the shared token.",
+                    "type": "boolean"
                 }
             }
         },
@@ -16663,6 +16777,22 @@
                 },
                 "timetable": {
                     "$ref": "#/definitions/resource.ScheduleTimetable"
+                }
+            }
+        },
+        "managedresource.trustAgentRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the host's environment when it is protected.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectedRevision": {
+                    "description": "ExpectedRevision is the revision of the Host the caller saw.",
+                    "type": "integer"
                 }
             }
         },

@@ -96,7 +96,9 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/hosts/{id}/check":  writers,    // opens an outbound SSH connection
 	"POST /api/v1/managed/host-preparations": ownerHuman, // prepares a change made with sudo (ADR-133)
 	"POST /api/v1/managed/hosts/{id}/trust":  ownerOnly,  // trusting keys decides where credentials go (S-02)
-	"GET /api/v1/managed/access-profiles":    readers, "GET /api/v1/managed/access-profiles/{id}": readers,
+	// decides which machine is the host (ADR-134 §3)
+	"POST /api/v1/managed/hosts/{id}/trust-agent": ownerHuman,
+	"GET /api/v1/managed/access-profiles":         readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
 	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
 	"GET /api/v1/managed/host-relationships": readers, "POST /api/v1/managed/host-relationships": writers,
@@ -420,11 +422,12 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.
 	bodies := map[string]any{
-		"POST /api/v1/environments":               map[string]string{"name": "matrix-new"},
-		"PUT /api/v1/environments/{id}":           map[string]string{"name": "matrix"},
-		"POST /api/v1/managed/hosts":              map[string]any{"name": "matrix-new", "spec": map[string]any{"presence": "Managed"}},
-		"POST /api/v1/managed/hosts/batch":        map[string]any{"hosts": []map[string]any{{"name": "matrix-batch", "spec": map[string]any{"presence": "Managed"}}}},
-		"PATCH /api/v1/managed/hosts/{id}/labels": map[string]any{"labels": map[string]string{"tier": "web"}},
+		"POST /api/v1/environments":                   map[string]string{"name": "matrix-new"},
+		"PUT /api/v1/environments/{id}":               map[string]string{"name": "matrix"},
+		"POST /api/v1/managed/hosts":                  map[string]any{"name": "matrix-new", "spec": map[string]any{"presence": "Managed"}},
+		"POST /api/v1/managed/hosts/batch":            map[string]any{"hosts": []map[string]any{{"name": "matrix-batch", "spec": map[string]any{"presence": "Managed"}}}},
+		"PATCH /api/v1/managed/hosts/{id}/labels":     map[string]any{"labels": map[string]string{"tier": "web"}},
+		"POST /api/v1/managed/hosts/{id}/trust-agent": map[string]any{"expectedRevision": 1},
 		"POST /api/v1/managed/hosts/{id}/trust": map[string]any{"generation": 1,
 			"fingerprints": []string{"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},
 		"POST /api/v1/managed/groups": map[string]any{"name": "matrix-other", "selector": "tier=web"},

@@ -92,7 +92,7 @@ const GIB = 1024 ** 3;
 
 function host(name: string, environmentId: number, labels: Record<string, string>, address: string, more: { cpus: number; memory: number; used: number; disk: number; full: number }): Host {
   return {
-    metadata: { id: idOf(`host ${name}`), name, environmentId, generation: 2, labels, createdAt: ago(40 * DAY), updatedAt: ago(2) },
+    metadata: { id: idOf(`host ${name}`), name, environmentId, revision: 1, generation: 2, labels, createdAt: ago(40 * DAY), updatedAt: ago(2) },
     spec: { accessProfileId: deployKey, accessTarget: { endpoint: `${address}:22`, trust: ["SHA256:" + idOf(`key ${name}`).replaceAll("-", "") + "k3IPiVlpS5i"] } },
     status: { phase: "Active", conditions: healthy(), lastObservedAt: ago(2) },
     facts: {

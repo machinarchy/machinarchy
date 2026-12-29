@@ -39,6 +39,7 @@ func TestHighAvailability(t *testing.T) {
 	t.Run("SIGTERM during an outbox burst", func(t *testing.T) { sigtermDuringOutboxBurst(t, topo) })
 	t.Run("SIGKILL during an outbox burst", func(t *testing.T) { sigkillDuringOutboxBurst(t, topo) })
 	t.Run("load profile", func(t *testing.T) { loadProfile(t, topo) })
+	t.Run("a copied agent", func(t *testing.T) { copiedAgent(t, topo) })
 }
 
 // baseline: every kind of Operation succeeds on the healthy topology.

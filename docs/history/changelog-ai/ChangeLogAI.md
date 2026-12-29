@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Phases 151, 159 and 161 put together
+
+- The merge of the three branches. `POST /api/v1/managed/hosts/{id}/trust-agent` (161) is in the rights list (159), and the code for it moved to `internal/service/managed_hosts_agent_trust.go`, because the two phases together passed the file size limit.
+- Checks: `go test ./...` and the web type check and tests pass on the combined code. PostgreSQL, HA, containers and the race detector were not run on it; phase 161 has had no security review.
+
 ## 2026-12-29 — The checks that waited for Docker (151.3b to 151.3d)
 
 - **Checks, on the code of `f22c7faa`:** `make test-postgres` (with `-timeout 40m`; the default 10 minutes ran out on a loaded machine), the `service` and `dispatch` packages on PostgreSQL, and the root executor container test (`RootExecutorService` in `test/e2e`, SQLite, agent v0.13.5) pass.
@@ -64,6 +69,36 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Unchanged:** deleting configurations and writing templates, workflows, groups and relationships need the workspace role; secrets, approvals and members stay with owners; tokens limited to environments get nothing new. `hosts explain` and an assignment's item explanation still show plan changes only to the workspace role.
 - **Affects:** `internal/service/` (new `environment_work.go`), both environment matrix tests, `docs/user/commands.md`, `docs/operator/`. No migration, no new route.
 - **Checks:** `go test ./...` and `make lint` pass. `-race` on `internal/...` passes; five packages hit time limits on a machine with a load average near 370 and passed when run again (four with `-timeout 40m`). Not run: `make test-postgres` (Docker did not answer) and a security review in a fresh session.
+
+## 2026-12-29: A wrong clock is called a wrong clock (roadmap 161.7)
+
+- **Added:** a renewal refused for the agent's clock, signed by a known agent that is not revoked, is kept (only while the agent holds no live lease, at most once a minute) and the host says `AgentClockWrong` with how far it is off and how to set it. The refusal is unchanged; the server's time is in the gRPC trailer `machinarchy-server-time`, not a protocol field, because agents refuse unknown fields. Migration 63 (unreleased) gains two columns.
+
+## 2026-12-29: The status of a host follows its agent (roadmap 161.6)
+
+- **Changed:** a host is checked as soon as its agent comes back after its lease ran out, and within 15 seconds after a lease ends (one server looks). `AgentDisconnected` counts as `unreachable` in the metric, the CLI ("cannot connect") and the web UI. For one lease time after a start, a ready agent host is not called gone.
+
+## 2026-12-29: An owner settles a shared agent identity (ADR-134 §3, roadmap 161.5)
+
+- **Added:** `POST /api/v1/managed/hosts/{id}/trust-agent`, `hosts trust NAME` on a host with the agent and a form on the host's page. Only an owner in a login session; only when one machine alone has renewed for ten minutes (a gap longer than its lease starts the ten minutes again); the refusal names both addresses; audit `agent.identity_trusted`. A copy that comes back is noticed again.
+- **Changed:** `GET /api/v1/agents` shows `sharedSince`, `address` and `otherAddress` while an identity is shared. SSH hosts are trusted as before.
+
+## 2026-12-29 — An agent identity ends with its host (161.4, ADR-134 §5)
+
+- **Changed:** `hosts remove`, and another machine taking a host's place, revoke the agent in the same transaction (audit `agent.revoked` with host and reason). The same machine joining again keeps its identity. No `catalog.remove` is queued for a revoked agent; its catalog shows `removed`.
+- **Added:** `hosts revoke-agent --agent-id ID` without a NAME, and `--unused`; `unused` in `GET /api/v1/agents`. The texts of `hosts remove` and `revoke-agent` say what happens and what to do next.
+- **Upgrade:** removing and adding a host now means joining it again. Nothing is revoked by the update. Development agents of the shared token that joined before this update cannot be told apart and are listed by `--unused`.
+- **Affects:** `internal/store/`, `internal/cli/`, `internal/transport/http/v1/agents/`, `docs/`.
+- **Checks:** Go tests of store, services, gateway, CLI and HTTP on SQLite; the end-to-end copied agent (the copy stops after the rejoin, the agent of a removed host stops). Not run: PostgreSQL (Docker did not answer), the security review.
+
+## 2026-12-29 — Two machines with one agent identity are noticed and get no work (161.3, ADR-134 §1 and §2)
+
+- **Added:** each lease renewal is compared with the lease it names (one `UPDATE`, so also with several servers). A passed-over lease named twice within eight heartbeats means two machines. Then no stream, command, secret or signed catalog goes out; results of work under way are still taken; renewals go on.
+- **Added:** new runs, templates, schedules, plans, applies and rollouts for such a host are refused at once (409 `agent_on_two_machines`). The host says `AgentOnTwoMachines`, since when and from which addresses (CLI, web UI, API); audit `agent.shared_identity`. Migration 63.
+- **Upgrade:** where two machines share an identity today, both stop getting work after the update. An owner settles it by installing the agent anew; the one-command ways come with 161.4 and 161.5.
+- **Known limits:** addresses are the ones the server sees (a load balancer's own behind one). A copy that runs only while the original is off is not noticed.
+- **Affects:** `internal/store/`, `internal/agentgateway/`, `internal/transport/`, `internal/service/`, `internal/hostaccess/`, `web/`, `docs/`.
+- **Checks:** Go tests of the touched packages on SQLite; the end-to-end copied agent (agent v0.13.5, noticed after 10 s); 531 web tests (under machine load only with longer timeouts) and the type check; golangci-lint; `make api-compat`. Not run: PostgreSQL, the two-server scenario (`test/ha`) and the race detector (Docker did not answer, or later), a browser, the security review.
 
 ## 2026-12-29 — CI reads the agent version from a repository variable
 

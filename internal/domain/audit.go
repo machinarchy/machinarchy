@@ -211,6 +211,8 @@ const (
 	AuditAPITokenRevoked      = "api_token.revoked"
 	AuditAgentRegistered      = "agent.registered"
 	AuditAgentRevoked         = "agent.revoked"
+	AuditAgentShared          = "agent.shared_identity"
+	AuditAgentTrusted         = "agent.identity_trusted"
 	// AuditAgentReEnrolled records a known key enrolling again, which replaces
 	// the host name and other facts stored for the agent.
 	AuditAgentReEnrolled = "agent.re_enrolled"

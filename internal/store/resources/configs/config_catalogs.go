@@ -128,7 +128,9 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 	if err != nil {
 		return fmt.Errorf("encrypt config catalog: %w", err)
 	}
+	var queued []string
 	err = s.inTx(ctx, "config catalog save", func(ctx context.Context, tx *sql.Tx) error {
+		queued = queued[:0] // also when a deadlock ended a try
 		// SHARE: catalogs for several Hosts go together, a change of the assignment waits.
 		current, err := s.lockAssignment(ctx, tx, "SHARE", c.WorkspaceID, c.AssignmentID)
 		if err != nil {
@@ -155,17 +157,25 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 			return err
 		}
 		for i := range commands {
+			gone, err := s.removalOfRevoked(ctx, tx, commands[i])
+			if err != nil {
+				return err
+			}
+			if gone {
+				continue
+			}
 			if err := s.queueStandalone(ctx, tx, commands[i]); err != nil {
 				return err
 			}
+			queued = append(queued, commands[i].AgentID)
 		}
 		return s.insertConfigPolicyDecision(ctx, tx, decision)
 	})
 	if err != nil {
 		return err
 	}
-	for i := range commands {
-		s.agentQueued(commands[i].AgentID)
+	for _, agent := range queued {
+		s.agentQueued(agent)
 	}
 	return nil
 }
@@ -184,7 +194,17 @@ func (s *Store) QueueConfigCatalogCommand(ctx context.Context, c *resource.Confi
 	if err := validCatalogCommand(command); err != nil {
 		return err
 	}
+	queued := false
 	err := s.inTx(ctx, "config catalog command", func(ctx context.Context, tx *sql.Tx) error {
+		// A revoked agent is asked for nothing: it stops, and with it its catalog.
+		gone, err := s.removalOfRevoked(ctx, tx, command)
+		if err != nil {
+			return err
+		}
+		queued = !gone
+		if gone {
+			delivery = resource.CatalogRemoved
+		}
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_catalogs SET delivery=?, operation_id=?, command_expires_at=?, command_delivered=0
 			WHERE workspace_id=? AND assignment_id=? AND host_id=? AND revision=? AND operation_id=?`),
 			string(delivery), command.AgentOperationID, sqldialect.Time(command.ExpiresAt),
@@ -195,13 +215,35 @@ func (s *Store) QueueConfigCatalogCommand(ctx context.Context, c *resource.Confi
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
+		if gone {
+			return nil
+		}
 		return s.queueStandalone(ctx, tx, command)
 	})
 	if err != nil {
 		return err
 	}
-	s.agentQueued(command.AgentID)
+	if queued {
+		s.agentQueued(command.AgentID)
+	}
 	return nil
+}
+
+// removalOfRevoked reports a catalog.remove for an agent that is revoked
+// (ADR-134 §5).
+func (s *Store) removalOfRevoked(ctx context.Context, tx *sql.Tx, command resource.AgentCommand) (bool, error) {
+	if command.Type != resource.AgentCommandCatalogRemove {
+		return false, nil
+	}
+	var revoked sql.NullString
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT revoked_at FROM agents WHERE id=?`), command.AgentID).Scan(&revoked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the agent of a catalog: %w", err)
+	}
+	return revoked.Valid, nil
 }
 
 // RecordConfigCatalogResult implements resource.ConfigCatalogRepository. A

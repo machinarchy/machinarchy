@@ -55,7 +55,7 @@ func (g *Gateway) secretValues(ctx context.Context, data []byte, cert ClientCert
 	if !withinClockSkew(request.SentAt) {
 		return nil, ErrNotAuthorized
 	}
-	agent, err := g.liveAgent(ctx, request.AgentID)
+	agent, err := g.workingAgent(ctx, request.AgentID)
 	if err != nil {
 		return nil, err
 	}

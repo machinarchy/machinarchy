@@ -26,6 +26,7 @@ type hostService interface {
 	ListHosts(ctx context.Context, principal domain.Principal, query service.HostQuery) (*resource.Page[resource.Host], error)
 	PreviewTargets(ctx context.Context, principal domain.Principal, rule domain.TargetRule) (*resource.HostTargetSet, error)
 	SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error)
+	TrustAgentIdentity(ctx context.Context, principal domain.Principal, id resource.ID, expectedRevision uint64) (*resource.Host, error)
 	TrustHostKeys(ctx context.Context, principal domain.Principal, id resource.ID, expectedGeneration uint64,
 		fingerprints []string, replace bool) (*resource.Host, error)
 	UpdateHostInEnvironment(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, environmentID int, spec resource.HostSpec) error

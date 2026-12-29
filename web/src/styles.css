@@ -33,6 +33,8 @@ a.btn { text-decoration: none; }
 .field { height: 36px; width: 100%; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
 label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; }
 label.check { flex-direction: row; align-items: center; gap: var(--space-2); }
+.settle { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); max-width: 420px; }
+.settle label { align-self: stretch; }
 fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 legend { font-size: 13px; padding: 0; margin-bottom: var(--space-1); }
 

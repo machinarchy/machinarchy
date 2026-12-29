@@ -68,6 +68,8 @@ type ManagedResourceDeps struct {
 	MemberRoles domain.MemberEnvironmentRoleStore
 	// AgentBindings lets acceptance cover which agent serves a Host.
 	AgentBindings AgentBindings
+	// AgentTrust lets an owner settle a shared agent identity (ADR-134 §3).
+	AgentTrust resource.AgentTrustStore
 
 	// Optional by role.
 

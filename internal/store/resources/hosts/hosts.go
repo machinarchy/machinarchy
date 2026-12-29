@@ -434,7 +434,8 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID domain.WorkspaceID, 
 			domain.AuditTargetResourceHost, string(id), map[string]string{"name": host.Metadata.Name}); err != nil {
 			return err
 		}
-		if err := s.deleteHostRelationshipsOf(ctx, tx, workspaceID, id); err != nil {
+		// Before the deletion takes the agent's binding with it.
+		if err := s.endWhatEndsWithHost(ctx, tx, workspaceID, id); err != nil {
 			return err
 		}
 		result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM managed_hosts WHERE workspace_id = ? AND id = ? AND revision = ?`),
@@ -452,6 +453,25 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID domain.WorkspaceID, 
 		}
 		return nil
 	})
+}
+
+// endWhatEndsWithHost deletes the relationships of a Host that is being removed
+// and revokes its agent's identity (ADR-134 §5).
+func (s *Store) endWhatEndsWithHost(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID) error {
+	if err := s.deleteHostRelationshipsOf(ctx, tx, workspaceID, id); err != nil {
+		return err
+	}
+	ended, err := EndAgentIdentities(ctx, tx, s.dialect, string(id), "", time.Now())
+	if err != nil {
+		return err
+	}
+	for _, agent := range ended {
+		if err := s.audit(ctx, tx, workspaceID, domain.AuditAgentRevoked, domain.AuditTargetAgent, agent,
+			map[string]string{"host_id": string(id), "reason": "host removed"}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // requireIdleHost refuses the deletion of a Host with unfinished Operations.

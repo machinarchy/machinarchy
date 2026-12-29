@@ -18,6 +18,8 @@ definitions:
     type: object
   agents.agentView:
     properties:
+      address:
+        type: string
       agentVersion:
         type: string
       architecture:
@@ -48,10 +50,23 @@ definitions:
         type: string
       os:
         type: string
+      otherAddress:
+        type: string
       registeredAt:
         type: string
       revokedAt:
         type: string
+      sharedSince:
+        description: |-
+          SharedSince is set while two machines use this identity (ADR-134);
+          Address is where the last lease renewal came from, OtherAddress where
+          the other machine's did.
+        type: string
+      unused:
+        description: |-
+          Unused is true for an identity that is not revoked and has no host
+          (ADR-134 §5), apart from development agents of the shared token.
+        type: boolean
     type: object
   agents.controllerKeyResponse:
     properties:
@@ -1501,6 +1516,17 @@ definitions:
         $ref: '#/definitions/resource.TaskSpec'
       timetable:
         $ref: '#/definitions/resource.ScheduleTimetable'
+    type: object
+  managedresource.trustAgentRequest:
+    properties:
+      confirmEnvironment:
+        description: ConfirmEnvironment names the host's environment when it is protected.
+        items:
+          type: string
+        type: array
+      expectedRevision:
+        description: ExpectedRevision is the revision of the Host the caller saw.
+        type: integer
     type: object
   managedresource.trustRequest:
     properties:
@@ -11316,6 +11342,75 @@ paths:
       security:
       - BearerAuth: []
       summary: Trust a host's SSH host keys
+      tags:
+      - Managed
+  /api/v1/managed/hosts/{id}/trust-agent:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one
+        of them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with
+        agent_on_two_machines while the other was seen within that time; the message names both addresses.
+        A copy that comes back is found again.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The revision the caller saw
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.trustAgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Host'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Settle which machine is a Host
       tags:
       - Managed
   /api/v1/managed/hosts/batch:

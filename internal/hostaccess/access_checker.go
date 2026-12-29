@@ -21,11 +21,12 @@ type ProfileReader interface {
 // AccessChecker resolves the latest profile revision and verifies that the
 // managed Host can authenticate to its endpoint. It performs no remote mutation.
 type AccessChecker struct {
-	profiles       ProfileReader
-	connector      HostConnector
-	defaultPolicy  resource.HostKeyPolicy
-	rescanInterval time.Duration
-	now            func() time.Time
+	agentGraceUntil time.Time
+	profiles        ProfileReader
+	connector       HostConnector
+	defaultPolicy   resource.HostKeyPolicy
+	rescanInterval  time.Duration
+	now             func() time.Time
 	// agents reports the agent bound to an agent-connector Host; nil when
 	// the agent gateway is off.
 	agents AgentBindings
@@ -65,6 +66,12 @@ type AgentBindings interface {
 // is enrolled and connected.
 func WithAgentBindings(bindings AgentBindings) Option {
 	return func(r *AccessChecker) { r.agents = bindings }
+}
+
+// WithAgentGrace keeps a Host ready whose agent has no live lease until the
+// given time: right after a start the agents had no time to come back.
+func WithAgentGrace(until time.Time) Option {
+	return func(r *AccessChecker) { r.agentGraceUntil = until }
 }
 
 // DefaultHostKeyRescanInterval is how long a host-key scan is reused. Every
@@ -264,6 +271,9 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		return observation(phase, conditions, nil)
 	}
 	agent, err := r.agents.HostAgent(ctx, host.Metadata.WorkspaceID, string(host.Metadata.ID))
+	if err == nil && !agent.Connected(r.now()) && agent.RevokedAt == nil && r.now().Before(r.agentGraceUntil) && heldByAgent(host) {
+		return observation(host.Status.Phase, host.Status.Conditions, nil)
+	}
 	switch {
 	case errors.Is(err, resource.ErrHostNotBound):
 		conditions[0].Reason = "AgentNotEnrolled"
@@ -271,9 +281,16 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		conditions[1].Status, conditions[1].Reason = resource.ConditionUnknown, "AgentNotEnrolled"
 	case err != nil:
 		conditions[0].Reason, conditions[1].Reason = "AgentBindingUnavailable", "AgentBindingUnavailable"
+	case agent.RevokedAt == nil && !agent.Connected(r.now()) && agent.ClockOffAt != nil && r.now().Sub(*agent.ClockOffAt) < clockSaidFor:
+		conditions[0].Reason, conditions[0].Message = "AgentClockWrong", clockMessage(agent.ClockOff)
+		conditions[1].Reason = "AgentClockWrong"
 	case !agent.Connected(r.now()):
 		conditions[0].Reason, conditions[0].Message = "AgentDisconnected", "agent "+agent.ID+" has no live lease"
 		conditions[1].Reason = "AgentDisconnected"
+	case agent.SharedSince != nil:
+		conditions[0].Reason = "AgentOnTwoMachines"
+		conditions[0].Message = sharedMessage(agent)
+		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "AgentOnTwoMachines"
 	default:
 		conditions[0].Status, conditions[0].Reason, conditions[0].Message = resource.ConditionTrue, "AgentConnected", "agent "+agent.ID
 		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "AgentConnected"
@@ -282,6 +299,38 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		}
 	}
 	return observation(phase, conditions, nil)
+}
+
+// heldByAgent reports that the Host's stored state rests on a live agent.
+func heldByAgent(host *resource.Host) bool {
+	reason := resource.ReadyReason(host.Status.Conditions)
+	return reason == "AgentConnected" || reason == "AgentOnTwoMachines"
+}
+
+// clockSaidFor is how long after the last refused renewal a Host still says
+// that its clock is wrong: an agent that runs is refused far more often.
+const clockSaidFor = 3 * time.Minute
+
+// clockMessage says how far the clock of a Host is off and how to set it.
+func clockMessage(off time.Duration) string {
+	direction := "ahead of"
+	if off < 0 {
+		off, direction = -off, "behind"
+	}
+	return "the clock of this host is " + off.Round(time.Second).String() + " " + direction +
+		" the server's, so its agent is refused; set it, for example with `sudo timedatectl set-ntp true`"
+}
+
+// sharedMessage says since when two machines use an identity and where they
+// are, in an order that does not change with whoever renewed last.
+func sharedMessage(agent *resource.Agent) string {
+	addresses := slices.DeleteFunc([]string{agent.Address, agent.OtherAddress}, func(a string) bool { return a == "" })
+	slices.Sort(addresses)
+	message := "two machines use the identity of agent " + agent.ID + " since " + agent.SharedSince.UTC().Format(time.RFC3339)
+	if addresses = slices.Compact(addresses); len(addresses) > 0 {
+		message += ", at " + strings.Join(addresses, " and ")
+	}
+	return message + "; it gets no work until an owner has settled it"
 }
 
 // scan returns the host's keys, reusing the last scan while it is recent,
