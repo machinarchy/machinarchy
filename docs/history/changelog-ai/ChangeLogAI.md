@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The race tests no longer run into the 10-minute limit
+
+- **Fixed (tests):** `Race tests (rest)` timed out after 10 minutes in `internal/bootstrap`. #244 raised the bcrypt cost from 10 to 12, and these tests sign in many times, which is slow under the race detector. They now use the lowest cost, through `service.UseCheapPasswordHashesInTests` in a `TestMain`.
+- **Not changed:** a server still hashes with cost 12, which a new test in `internal/service` holds. The function panics outside a test binary.
+- **Affects:** `internal/service/password_hash.go`, `internal/bootstrap/main_test.go`.
+
 ## 2026-12-28 — Phases 104, 151 (first part), 156 and 157 are brought together
 
 - **Changed:** the four branches are merged on top of `main`. The key rotation covers the keys of second factors and the sealed texts of configurations and imports; reading a standing approval joins the transaction of an import; `web/src/news.ts` has one line each for two-factor sign-in, the import and inviting people.

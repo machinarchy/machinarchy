@@ -4,14 +4,26 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"testing"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 // passwordCost is the bcrypt cost of new password hashes. One comparison takes
 // about 0.2 s on one CPU of a small server. An account with a cheaper hash gets
-// a new one at its next sign-in.
-const passwordCost = 12
+// a new one at its next sign-in. Only UseCheapPasswordHashesInTests changes it.
+var passwordCost = 12
+
+// UseCheapPasswordHashesInTests makes sign-ins quick for the tests of a whole
+// server: at the real cost, one takes seconds under the race detector. Call it
+// from TestMain, before anything reads the cost. It panics outside a test
+// binary, so no server can weaken its hashes with it.
+func UseCheapPasswordHashesInTests() {
+	if !testing.Testing() {
+		panic("cheap password hashes are for tests only")
+	}
+	passwordCost = bcrypt.MinCost
+}
 
 func hashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
