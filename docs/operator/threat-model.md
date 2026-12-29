@@ -238,7 +238,9 @@ the controller accordingly.
   files, never with anything the caller sends, and refuses expired, replayed and
   wrongly addressed requests. Whoever controls the agent's user or an SSH login
   in `machinarchy-exec` can submit requests, delay them and read what they carry,
-  but cannot forge, replay or redirect them.
+  but cannot forge, replay or redirect them. A host access entry that gets
+  another user name does not take the old login out of that group; the result of
+  `hosts prepare` names it.
 - The controller marks a task privileged by its name only; input cannot raise
   it. A privileged request never runs unprivileged: an older executor refuses it,
   and an older agent is not sent it.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,7 +50,7 @@ stat() {
 	esac
 	echo "$say"
 }
-getent() { step; }
+getent() { step && { [ ! -e "ROOT/members" ] || cat "ROOT/members"; }; }
 groupadd() { step; }
 usermod() { step; }
 gpasswd() { step; }
@@ -324,6 +325,22 @@ func TestRootScriptsRunOneAfterTheOther(t *testing.T) {
 				t.Fatalf("first %q, second %q, list %q", firstState, secondState, got)
 			}
 		})
+	}
+}
+
+// A login of before stays in the group, so it is named (review 151.3, finding 12).
+func TestRootScriptNamesOtherMembers(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"install", "remove"} {
+		old := oldList
+		h := newScriptHost(t, &old)
+		h.write("members", "machinarchy-exec:x:990:olddeploy,deploy,backup\n", 0o644)
+		sum, build := testBuild()
+		out, _ := h.run(0, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, sum, "deploy", "host-1", "a2V5",
+			base64.StdEncoding.EncodeToString([]byte(newList)), sumOf(oldList), sumOf(newList), "[Socket]\n", "[Service]\n"), build)
+		if got := otherMembers(out); !slices.Equal(got, []string{"olddeploy", "backup"}) {
+			t.Errorf("%s: others %q in %q", mode, got, out)
+		}
 	}
 }
 

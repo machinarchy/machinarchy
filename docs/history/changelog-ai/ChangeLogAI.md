@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — `hosts prepare` names the other accounts that may use the root service (151.3c, finding 12)
+
+- **Fixed:** when a host's access entry got another user name, the old login stayed in `machinarchy-exec` and nothing said so. After a preparation or a removal the host's result now lists every other member as `otherLogins`. They are not taken out.
+- **Affects:** `internal/hostaccess/executor/`, `internal/dispatch/ssh/prepare.go`, `docs/operator/`, ADR-133 notes.
+- **Checks:** Go tests with the race detector of `internal/hostaccess/executor` and `internal/dispatch`. Not run: the container test on a host with systemd, a security review.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

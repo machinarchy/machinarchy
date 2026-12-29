@@ -339,6 +339,9 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 - with `--remove`, stops and deletes the service and takes the login out of
   `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
   group are kept;
+- names in the host's result (`otherLogins`) every other account that is still
+  in `machinarchy-exec`, such as the login of an earlier preparation. They stay
+  members: to take one out, run `gpasswd -d NAME machinarchy-exec` on the host;
 - refuses a host that has the `machinarchy-agent` unit: use the agent's
   installer there;
 - records an `executor.prepare` audit event (host, version, key fingerprint, lines

@@ -182,6 +182,7 @@ Different from the text above:
 - The run holds the name, login and revision of the access entry with `sudo`, and whoever approves sees them. When the entry changed since, nothing is sent.
 - The CLI compares what was stored with what it had shown, and says so when they differ.
 - A run whose lists a newer version would work out differently can be read, but does not start.
+- A login of before stays in `machinarchy-exec`. The script does not take it out, because nobody approved that; the run's result names every other member.
 - More groups, files and folders are marked as leading to root, and more characters that cannot be seen are refused. It is still a help and not a guarantee.
 
 ## Consequences

@@ -34,7 +34,7 @@ func (p *preparingExecutor) Prepare(_ context.Context, host *resource.Host, prof
 	}
 	p.got = append(p.got, request)
 	p.profiles = append(p.profiles, host.Spec.AccessProfileID, profile.ProfileID)
-	written := executor.PrepareResult{Version: "v0.4.0", KeyFingerprint: "SHA256:key"}
+	written := executor.PrepareResult{Version: "v0.4.0", KeyFingerprint: "SHA256:key", OtherLogins: []string{"olddeploy"}}
 	if err := request.Before(written); err != nil {
 		return written, err
 	}
@@ -252,6 +252,10 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 					t.Fatalf("a confirmed prepare logged in: %+v with %v", fake.got, fake.profiles)
 				}
 				return
+			}
+			// A login of before still may use the service, so the result names it.
+			if tc.state == resource.TargetSucceeded && !strings.Contains(got.Result.Output, `"otherLogins":["olddeploy"]`) {
+				t.Fatalf("output %s", got.Result.Output)
 			}
 			if len(fake.got) != 1 || fake.got[0].LoginUser != "deploy" || fake.got[0].Remove != tc.remove ||
 				fake.got[0].BeforeSum != list.BeforeSum || fake.got[0].AfterSum != list.AfterSum || fake.got[0].List != after || !strings.HasPrefix(after, "system.facts\n") {

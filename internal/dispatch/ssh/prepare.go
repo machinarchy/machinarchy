@@ -241,7 +241,10 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		Added           int    `json:"added"`
 		Dropped         int    `json:"dropped"`
 		Removed         bool   `json:"removed"`
-	}{written.Version, written.KeyFingerprint, login, change.AfterSum, len(change.Add), len(change.Drop), input.Remove})
+		// OtherLogins still may use the root service: whoever wants only
+		// LoginUser there takes them out of the group machinarchy-exec.
+		OtherLogins []string `json:"otherLogins,omitempty"`
+	}{written.Version, written.KeyFingerprint, login, change.AfterSum, len(change.Add), len(change.Drop), input.Remove, written.OtherLogins})
 	if err != nil {
 		return failed(resource.ErrorClassPrepareFailed)
 	}

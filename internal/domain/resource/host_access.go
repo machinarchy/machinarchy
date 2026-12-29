@@ -76,6 +76,9 @@ type PrepareRequest struct {
 type PrepareResult struct {
 	Version        string
 	KeyFingerprint string
+	// OtherLogins may use the service besides the approved login, such as the
+	// login of an earlier preparation.
+	OtherLogins []string
 }
 
 // ErrAgentNotAuthorized reports a request whose signature, agent or lease does
