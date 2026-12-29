@@ -432,21 +432,8 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	}
 	id := created.Metadata.ID
 
-	// A second owner approves.
-	var link struct {
-		ID    int    `json:"id"`
-		Token string `json:"token"`
-	}
-	if status := client.do(t, http.MethodPost, "/api/v1/members", map[string]any{"username": "second", "role": "operator"}, &link); status != http.StatusCreated {
-		t.Fatalf("add member: %d", status)
-	}
-	password := randomText(t, 24)
-	anonymous := &api{base: client.base}
-	if status := anonymous.do(t, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": link.Token, "username": "second", "password": password}, nil); status >= 300 || status == 0 {
-		t.Fatalf("accept invitation: %d", status)
-	}
-	// Making an owner takes a fresh code (ADR-123), so the first one sets up a
-	// second factor. The code that confirms it is spent: send the next one.
+	// A fresh code (ADR-123) is needed to confirm alone and to make an owner. A
+	// used one is refused, so each takes the next step, at most one ahead.
 	var setup struct{ Key string }
 	if status := client.do(t, http.MethodPost, "/api/v1/me/second-factor", map[string]any{"password": "e2e-owner-secret-phrase"}, &setup); status != http.StatusOK {
 		t.Fatalf("set up second factor: %d", status)
@@ -459,18 +446,26 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	if status := client.do(t, http.MethodPost, "/api/v1/me/second-factor/confirm", map[string]any{"code": domain.TOTPCode(factor, step)}, nil); status != http.StatusOK {
 		t.Fatalf("confirm second factor: %d", status)
 	}
-	withCode := &api{base: client.base, token: client.token, code: domain.TOTPCode(factor, step+1)}
-	if status := withCode.do(t, http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", link.ID), map[string]any{"role": "owner"}, nil); status != http.StatusOK {
-		t.Fatalf("make owner: %d", status)
+	withCode := func() *api {
+		step = max(step+1, domain.TOTPStep(time.Now()))
+		for domain.TOTPStep(time.Now()) < step-1 {
+			time.Sleep(time.Second)
+		}
+		return &api{base: client.base, token: client.token, code: domain.TOTPCode(factor, step)}
 	}
-	var session struct {
-		Token string `json:"token"`
-	}
-	if status := anonymous.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "second", "password": password}, &session); status != http.StatusOK {
-		t.Fatalf("second login: %d", status)
-	}
-	second := &api{base: client.base, token: session.Token}
 
+	// The only owner confirms: from an assignment to a compliant host without
+	// editing a file on it (ADR-133 §5).
+	alone := func(path string) {
+		t.Helper()
+		if status := client.do(t, http.MethodPost, path, nil, nil); status != http.StatusForbidden {
+			t.Fatalf("without a code: %d", status)
+		}
+		if status := withCode().do(t, http.MethodPost, path, nil, nil); status != http.StatusOK {
+			t.Fatalf("confirmation: %d", status)
+		}
+	}
+	decide := alone
 	// change runs between the look and the approval.
 	change := func() {}
 	prepare := func(request map[string]any, state, class string) {
@@ -487,13 +482,7 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 			t.Fatalf("prepare %v: %d %+v", request, status, made)
 		}
 		change()
-		path := "/api/v1/managed/operations/" + made.Operation.ID + "/approve"
-		if status := client.do(t, http.MethodPost, path, nil, nil); status != http.StatusForbidden {
-			t.Fatalf("self-approval: %d", status)
-		}
-		if status := second.do(t, http.MethodPost, path, nil, nil); status != http.StatusOK {
-			t.Fatalf("approval: %d", status)
-		}
+		decide("/api/v1/managed/operations/" + made.Operation.ID + "/approve")
 		got := waitOperation(t, client, made.Operation.ID)
 		if gotState, output, gotClass := got.target(id); gotState != state || gotClass != class {
 			t.Fatalf("executor.prepare %v: %s %s %q, want %s %s", request, gotState, gotClass, output, state, class)
@@ -507,6 +496,77 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 		}
 	}
 	untouched := "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! getent group machinarchy-exec"
+
+	var configuration struct{ ID string }
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/configurations", map[string]any{"name": "e2e-prepared", "document": "apiVersion: " + configv1.APIVersion + `
+items:
+  - {id: file, type: file, spec: {path: /etc/prepared.conf, content: prepared}}
+`}, &configuration); status != http.StatusCreated {
+		t.Fatalf("create configuration: %d", status)
+	}
+	compliant := func() (assignmentID string) {
+		t.Helper()
+		var assignment struct{ ID string }
+		if status := client.do(t, http.MethodPost, "/api/v1/managed/config-assignments", map[string]any{"name": "e2e-prepared", "configurationId": configuration.ID,
+			"revision": 1, "targets": map[string]any{"include": []string{id}}, "maxTargets": 1}, &assignment); status != http.StatusCreated {
+			t.Fatalf("create assignment: %d", status)
+		}
+		prepare(map[string]any{"accessProfileId": sudo, "assignments": []string{"e2e-prepared"}}, "Succeeded", "")
+		plan := planOf(t, client, assignment.ID)
+		var applied service.ConfigApplyView
+		if status := client.do(t, http.MethodPost, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", map[string]any{"hash": plan.Hash}, &applied); status != http.StatusCreated {
+			t.Fatalf("apply: %d", status)
+		}
+		waitFor(t, time.Minute, "the apply", func() bool {
+			return client.do(t, http.MethodGet, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", nil, &applied) == http.StatusOK && applied.State != service.ConfigApplyPending
+		})
+		if again := planOf(t, client, assignment.ID); len(again.Hosts) != 1 || len(again.Hosts[0].Items) != 1 || again.Hosts[0].Items[0].Status != configv1.StatusCompliant {
+			t.Fatalf("after the apply: %+v", again)
+		}
+		host.sh(t, "grep -qx prepared /etc/prepared.conf")
+		return assignment.ID
+	}
+	remove := func(assignmentID string) {
+		t.Helper()
+		if status := client.do(t, http.MethodDelete, "/api/v1/managed/config-assignments/"+assignmentID+"?resourceVersion=1", nil, nil); status >= 300 {
+			t.Fatalf("delete assignment: %d", status)
+		}
+	}
+	remove(compliant())
+	prepare(map[string]any{"accessProfileId": sudo, "remove": true}, "Succeeded", "")
+	host.sh(t, "test ! -e /etc/machinarchy && groupdel machinarchy-exec && rm /etc/prepared.conf")
+
+	var link struct {
+		ID    int    `json:"id"`
+		Token string `json:"token"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/members", map[string]any{"username": "second", "role": "operator"}, &link); status != http.StatusCreated {
+		t.Fatalf("add member: %d", status)
+	}
+	password := randomText(t, 24)
+	anonymous := &api{base: client.base}
+	if status := anonymous.do(t, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": link.Token, "username": "second", "password": password}, nil); status >= 300 || status == 0 {
+		t.Fatalf("accept invitation: %d", status)
+	}
+	if status := withCode().do(t, http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", link.ID), map[string]any{"role": "owner"}, nil); status != http.StatusOK {
+		t.Fatalf("make owner: %d", status)
+	}
+	var session struct {
+		Token string `json:"token"`
+	}
+	if status := anonymous.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "second", "password": password}, &session); status != http.StatusOK {
+		t.Fatalf("second login: %d", status)
+	}
+	second := &api{base: client.base, token: session.Token}
+	decide = func(path string) {
+		t.Helper()
+		if status := client.do(t, http.MethodPost, path, nil, nil); status != http.StatusForbidden {
+			t.Fatalf("self-approval: %d", status)
+		}
+		if status := second.do(t, http.MethodPost, path, nil, nil); status != http.StatusOK {
+			t.Fatalf("approval: %d", status)
+		}
+	}
 
 	// A login without sudo changes nothing.
 	prepare(map[string]any{"accessProfileId": noSudo, "allow": []string{"executor.probe"}}, "Failed", "sudo_unavailable")
@@ -525,35 +585,10 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 		host.sh(t, "head -c $(wc -c </tmp/mine) "+allow+" | cmp - /tmp/mine")
 	}
 
-	// From an assignment to a compliant host without editing a file on it.
-	var configuration, assignment struct{ ID string }
-	if status := client.do(t, http.MethodPost, "/api/v1/managed/configurations", map[string]any{"name": "e2e-prepared", "document": "apiVersion: " + configv1.APIVersion + `
-items:
-  - {id: file, type: file, spec: {path: /etc/prepared.conf, content: prepared}}
-`}, &configuration); status != http.StatusCreated {
-		t.Fatalf("create configuration: %d", status)
-	}
-	if status := client.do(t, http.MethodPost, "/api/v1/managed/config-assignments", map[string]any{"name": "e2e-prepared", "configurationId": configuration.ID,
-		"revision": 1, "targets": map[string]any{"include": []string{id}}, "maxTargets": 1}, &assignment); status != http.StatusCreated {
-		t.Fatalf("create assignment: %d", status)
-	}
-	prepare(map[string]any{"accessProfileId": sudo, "assignments": []string{"e2e-prepared"}}, "Succeeded", "")
+	// The same with a second owner's approval.
+	assigned := compliant()
 	mine()
-	plan := planOf(t, client, assignment.ID)
-	var applied service.ConfigApplyView
-	if status := client.do(t, http.MethodPost, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", map[string]any{"hash": plan.Hash}, &applied); status != http.StatusCreated {
-		t.Fatalf("apply: %d", status)
-	}
-	waitFor(t, time.Minute, "the apply", func() bool {
-		return client.do(t, http.MethodGet, "/api/v1/managed/config-plans/"+string(plan.ID)+"/apply", nil, &applied) == http.StatusOK && applied.State != service.ConfigApplyPending
-	})
-	if again := planOf(t, client, assignment.ID); len(again.Hosts) != 1 || len(again.Hosts[0].Items) != 1 || again.Hosts[0].Items[0].Status != configv1.StatusCompliant {
-		t.Fatalf("after the apply: %+v", again)
-	}
-	host.sh(t, "grep -qx prepared /etc/prepared.conf")
-	if status := client.do(t, http.MethodDelete, "/api/v1/managed/config-assignments/"+assignment.ID+"?resourceVersion=1", nil, nil); status >= 300 {
-		t.Fatalf("delete assignment: %d", status)
-	}
+	remove(assigned)
 
 	// A list that somebody changed after the look is not touched.
 	change = func() { host.sh(t, "echo '# later' >>"+allow+"; sha256sum "+allow+" >/tmp/later") }

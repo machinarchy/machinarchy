@@ -121,6 +121,20 @@ type ImportEffect struct {
 type ImportTodo struct {
 	Kind  string   `json:"kind" yaml:"kind"`
 	Names []string `json:"names" yaml:"names"`
+	// The rest is for "prepare". Assignments are those whose lines hosts of
+	// Names lack; Agent are the hosts of Names with the agent, where the lines
+	// of AgentAssignments are added by hand; Seen says how old the list of a
+	// host is that lacks lines.
+	Assignments      []string         `json:"assignments,omitempty" yaml:"assignments,omitempty"`
+	Agent            []string         `json:"agent,omitempty" yaml:"agent,omitempty"`
+	AgentAssignments []string         `json:"agentAssignments,omitempty" yaml:"agentAssignments,omitempty"`
+	Seen             []ImportHostSeen `json:"seen,omitempty" yaml:"seen,omitempty"`
+}
+
+// ImportHostSeen is when the allow list of a host was last read or written.
+type ImportHostSeen struct {
+	Host string    `json:"host" yaml:"host"`
+	At   time.Time `json:"at" yaml:"at"`
 }
 
 // ImportResult is the list of an import, and what a save did.

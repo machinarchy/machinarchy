@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
@@ -168,14 +169,8 @@ func writeTodo(out io.Writer, list *api.ImportResult) {
 	if hosts := todo(list, "trust"); len(hosts) > 0 {
 		add("Approve the SSH key of "+shared.Summarize(hosts, 5)+":", "hosts trust --all-pending")
 	}
-	if hosts := todo(list, "prepare"); len(hosts) > 0 {
-		var commands []string
-		for _, line := range list.Lines {
-			if line.Kind == "assignment" && line.Action != "left" && len(commands) < 3 {
-				commands = append(commands, "assignments allow-list "+shared.ShellQuote(sanitize.Line(line.Name)))
-			}
-		}
-		add("Prepare "+shared.Summarize(hosts, 5)+" for configurations. What to allow there:", commands...)
+	if i := slices.IndexFunc(list.LeftToDo, func(one api.ImportTodo) bool { return one.Kind == "prepare" }); i >= 0 {
+		writePrepare(add, list, list.LeftToDo[i])
 	}
 	if names := todo(list, "plan"); len(names) > 0 {
 		commands := make([]string, len(names))
@@ -220,4 +215,45 @@ func refusal(f *cli.Factory, problems []beside.Problem, err error) error {
 	}
 
 	return shared.FileMistakes(f, mistakes)
+}
+
+// writePrepare says how the hosts of one get the lines their assignments need.
+func writePrepare(add func(text string, commands ...string), list *api.ImportResult, one api.ImportTodo) {
+	command := func(format, name string) string { return fmt.Sprintf(format, shared.ShellQuote(sanitize.Line(name))) }
+	var commands []string
+	// A server from before it kept the last lists names the hosts only.
+	if len(one.Assignments) == 0 && len(one.AgentAssignments) == 0 {
+		for _, line := range list.Lines {
+			if line.Kind == "assignment" && line.Action != "left" && len(commands) < 3 {
+				commands = append(commands, command("assignments allow-list %s", line.Name))
+			}
+		}
+		add("Prepare "+shared.Summarize(one.Names, 5)+" for configurations. What to allow there:", commands...)
+
+		return
+	}
+	hosts := slices.DeleteFunc(slices.Clone(one.Names), func(name string) bool { return slices.Contains(one.Agent, name) })
+	if len(hosts) > 0 {
+		for _, name := range one.Assignments {
+			commands = append(commands, command("hosts prepare --for %s --access ENTRY", name))
+		}
+		text := "Prepare " + shared.Summarize(hosts, 5) + " for configurations. ENTRY is an access entry whose login can use sudo:"
+		for i, seen := range one.Seen {
+			if i < 5 && slices.Contains(hosts, seen.Host) {
+				text += "\n    " + sanitize.Line(seen.Host) + " lacked lines in its list of " + shared.LocalTime(seen.At)
+			}
+		}
+		add(text, commands...)
+	}
+	if len(one.Agent) > 0 {
+		commands = nil
+		for _, name := range one.AgentAssignments {
+			commands = append(commands, command("assignments allow-list %s", name))
+		}
+		verb := " have"
+		if len(one.Agent) == 1 {
+			verb = " has"
+		}
+		add(shared.Summarize(one.Agent, 5)+verb+" the agent: add the lines by hand there. What they are:", commands...)
+	}
 }

@@ -143,34 +143,30 @@ func (r *importRun) leftToDo() error {
 			todo["trust"] = append(todo["trust"], name)
 		}
 	}
-	configured := map[resource.ID]bool{}
+	reaching := map[resource.ID][]importedRule{}
 	for _, rule := range r.rules {
 		reached, err := r.among(rule.rule, hosts)
 		if err != nil {
 			return err
 		}
 		for id := range reached {
-			configured[id] = true
+			reaching[id] = append(reaching[id], rule)
 		}
 		if rule.changed && !rule.waiting && rule.mode == resource.ModeDetect {
 			todo["plan"] = append(todo["plan"], rule.name)
 		}
 	}
-	for i := range hosts {
-		if !configured[hosts[i].Metadata.ID] || r.executors == nil {
-			continue
-		}
-		found, err := r.executors.GetHostRootExecutor(r.ctx, r.principal.WorkspaceID, hosts[i].Metadata.ID)
-		if err != nil && !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
-			return err
-		}
-		if err != nil || found.State != resource.RootExecutorPresent {
-			todo["prepare"] = append(todo["prepare"], hosts[i].Metadata.Name)
-		}
+	prepare, err := r.leftToPrepare(hosts, reaching)
+	if err != nil {
+		return err
 	}
 	for _, kind := range []string{"access", "trust", "prepare", "plan"} {
-		if names := todo[kind]; len(names) > 0 {
-			r.result.LeftToDo = append(r.result.LeftToDo, ImportTodo{Kind: kind, Names: names})
+		one := ImportTodo{Kind: kind, Names: todo[kind]}
+		if kind == "prepare" {
+			one = prepare
+		}
+		if len(one.Names) > 0 {
+			r.result.LeftToDo = append(r.result.LeftToDo, one)
 		}
 	}
 	return nil
@@ -182,13 +178,8 @@ func (r *importRun) needsKeyApproval(host *resource.Host) (bool, error) {
 	if len(host.Spec.AccessTarget.Trust) > 0 {
 		return false, nil
 	}
-	index := slices.IndexFunc(r.profiles, func(profile resource.AccessProfile) bool { return profile.ID == host.Spec.AccessProfileID })
-	if index < 0 {
-		return false, nil
-	}
-	profile := r.profiles[index]
-	revision, err := r.host.profiles.GetAccessProfileRevision(r.ctx, r.principal.WorkspaceID, profile.ID, profile.CurrentRevision)
-	if err != nil {
+	revision, err := r.accessRevision(host)
+	if err != nil || revision == nil {
 		return false, err
 	}
 	policy := revision.Spec.EffectiveHostKeyPolicy(r.hostKeyPolicy)

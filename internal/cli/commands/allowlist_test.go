@@ -1,6 +1,7 @@
 package commands_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -55,5 +56,36 @@ func TestAssignmentAllowListCommand(t *testing.T) {
 	}
 	if got = run("../x"); got.code != 2 {
 		t.Errorf("bad name = %+v", got)
+	}
+}
+
+// A refusing host with the agent gets its lines printed: hosts prepare does not
+// change it (ADR-133 §8).
+func TestPlanPrintsTheLinesForAnAgentHost(t *testing.T) {
+	base := planServer(t, pendingPlan, "Succeeded", planJSON("complete", "", planHostJSON("web-03", "failed", `,"errorClass":"task_not_allowed_on_host"`)))
+	for name, tc := range map[string]struct {
+		agent bool
+		want  []string
+	}{
+		"agent": {agent: true, want: []string{"web-03 has the agent", "config.apply file /etc/mo\\u{200b}td"}},
+		"ssh":   {want: []string{"machinarchy hosts prepare --for a1 --access ENTRY"}},
+	} {
+		server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/allow-list") {
+				jsonReply(http.StatusOK, fmt.Sprintf(`{"assignmentId":"a1","name":"web-motd","revision":2,"lines":["config.apply file /etc/mo\u200btd"],`+
+					`"hosts":[{"hostId":"h-web-03","name":"web-03","agent":%t}]}`, tc.agent))(w, r)
+				return
+			}
+			base.Config.Handler.ServeHTTP(w, r)
+		})
+		got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "assignments", "plan", "--id", "p1")
+		for _, want := range tc.want {
+			if !strings.Contains(got.stdout+got.stderr, want) {
+				t.Errorf("%s: does not say %q:\n%s%s", name, want, got.stdout, got.stderr)
+			}
+		}
+		if !tc.agent && strings.Contains(got.stdout+got.stderr, "has the agent") {
+			t.Errorf("%s: %s", name, got.stdout)
+		}
 	}
 }

@@ -23,6 +23,12 @@ type FreshCodes interface {
 	SpendFreshCode(ctx context.Context, principal Principal, use SecondFactorUse) error
 }
 
+// ConfirmationNotices tells the only owner what they have just confirmed
+// alone, where the change gives root (ADR-133 §6). It never fails the request.
+type ConfirmationNotices interface {
+	TellPrepareConfirmed(ctx context.Context, principal Principal, run string, hosts []string)
+}
+
 type freshCodeKey struct{}
 
 // WithFreshCode keeps the code that came with a request.

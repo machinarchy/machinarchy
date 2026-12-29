@@ -33,6 +33,7 @@ type ImportService struct {
 	schedules    scheduleStore
 	imports      resource.ImportRepository
 	executors    resource.HostRootExecutorRepository
+	allowLists   resource.HostAllowListRepository
 	workflows    resource.WorkflowRepository
 	// hostKeyPolicy is that of access entries that choose none.
 	hostKeyPolicy resource.HostKeyPolicy
@@ -109,6 +110,21 @@ type ImportTodo struct {
 	// "plan" (assignments whose plan to look at).
 	Kind  string   `json:"kind" enums:"access,trust,prepare,plan"`
 	Names []string `json:"names"`
+	// The rest is for "prepare" (ADR-133 §8). Assignments are those whose lines
+	// hosts of Names lack: prepare each with hosts prepare --for. Agent are the
+	// hosts of Names with the agent, where the lines of AgentAssignments are
+	// added by hand. Seen says how old the list of a host is that lacks lines;
+	// of the other hosts nothing current is known.
+	Assignments      []string         `json:"assignments,omitempty"`
+	Agent            []string         `json:"agent,omitempty"`
+	AgentAssignments []string         `json:"agentAssignments,omitempty"`
+	Seen             []ImportHostSeen `json:"seen,omitempty"`
+}
+
+// ImportHostSeen is when the allow list of a host was last read or written.
+type ImportHostSeen struct {
+	Host string    `json:"host"`
+	At   time.Time `json:"at"`
 }
 
 // ImportResult is the list of an import.
@@ -284,6 +300,7 @@ type importedRule struct {
 	name    string
 	rule    domain.TargetRule
 	mode    string
+	spec    resource.ConfigAssignmentSpec
 	changed bool
 	// waiting says that no host matches yet, so there is nothing to plan.
 	waiting bool

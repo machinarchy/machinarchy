@@ -14,8 +14,7 @@ export function useWaiting({ id: me, role }: Pick<Me, "id" | "role">) {
   const count = (runs.data?.length ?? 0) + (rollouts.data?.length ?? 0) + (workflows.data?.items.length ?? 0) + (enforcement.data?.items.length ?? 0);
   const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: role === "owner" && count > 0, retry: false });
   const alone = role === "owner" && members.data?.filter((member) => member.role === "owner").length === 1;
-  // Preparing a host is never confirmed alone.
-  const [runsForYou, runsYours] = split(runs.data, (r) => r.createdBy?.userId !== me || (alone && r.task !== "executor.prepare"));
+  const [runsForYou, runsYours] = split(runs.data, (r) => alone || r.createdBy?.userId !== me);
   const [rolloutsForYou, rolloutsYours] = split(rollouts.data, (r) => alone || r.actor?.userId !== me);
   // Neither whoever started a workflow run nor whoever last resumed it may decide.
   const yours = (r: WaitingWorkflowRun) => r.createdByUserId === me || r.actor?.userId === me;

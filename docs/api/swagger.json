@@ -6121,7 +6121,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
+                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, or for the only owner to confirm it (at most 10 hosts), whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8538,7 +8538,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
                 "produces": [
                     "application/json"
                 ],
@@ -20487,6 +20487,10 @@
         "service.ConfigAllowListHost": {
             "type": "object",
             "properties": {
+                "agent": {
+                    "description": "Agent says that the Host has the agent, which hosts prepare does not\nchange: its lines are added by hand (ADR-133 §8).",
+                    "type": "boolean"
+                },
                 "hostId": {
                     "type": "string"
                 },
@@ -21839,6 +21843,17 @@
                 }
             }
         },
+        "service.ImportHostSeen": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
+                }
+            }
+        },
         "service.ImportLeftOut": {
             "type": "object",
             "properties": {
@@ -22114,6 +22129,25 @@
         "service.ImportTodo": {
             "type": "object",
             "properties": {
+                "agent": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "agentAssignments": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "assignments": {
+                    "description": "The rest is for \"prepare\" (ADR-133 §8). Assignments are those whose lines\nhosts of Names lack: prepare each with hosts prepare --for. Agent are the\nhosts of Names with the agent, where the lines of AgentAssignments are\nadded by hand. Seen says how old the list of a host is that lacks lines;\nof the other hosts nothing current is known.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "kind": {
                     "description": "Kind is \"access\" (hosts without an access entry), \"trust\" (SSH keys to\napprove), \"prepare\" (hosts that are not prepared for configurations) or\n\"plan\" (assignments whose plan to look at).",
                     "type": "string",
@@ -22128,6 +22162,12 @@
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                },
+                "seen": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportHostSeen"
                     }
                 }
             }

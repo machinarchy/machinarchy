@@ -27,6 +27,9 @@ type ConfigAllowListView struct {
 type ConfigAllowListHost struct {
 	HostID resource.ID `json:"hostId"`
 	Name   string      `json:"name"`
+	// Agent says that the Host has the agent, which hosts prepare does not
+	// change: its lines are added by hand (ADR-133 §8).
+	Agent bool `json:"agent,omitempty"`
 }
 
 // GetConfigAllowList says what the Hosts of an assignment must allow. It reads
@@ -53,8 +56,35 @@ func (s *ConfigAssignmentService) GetConfigAllowList(ctx context.Context, princi
 	}
 	view := &ConfigAllowListView{AssignmentID: assignment.ID, Name: assignment.Name, Revision: assignment.Revision,
 		Hosts: []ConfigAllowListHost{}, Lines: list.Lines, UsersWithUnknownGroups: list.UsersWithUnknownGroups}
+	agents := map[resource.ID]bool{}
 	for i := range set.Matched {
-		view.Hosts = append(view.Hosts, ConfigAllowListHost{HostID: set.Matched[i].Metadata.ID, Name: set.Matched[i].Metadata.Name})
+		host := &set.Matched[i]
+		profile := host.Spec.AccessProfileID
+		agent, known := agents[profile]
+		if !known && profile != "" {
+			if agent, err = s.usesAgent(ctx, principal.WorkspaceID, profile); err != nil {
+				return nil, err
+			}
+			agents[profile] = agent
+		}
+		view.Hosts = append(view.Hosts, ConfigAllowListHost{HostID: host.Metadata.ID, Name: host.Metadata.Name, Agent: agent})
 	}
 	return view, nil
+}
+
+// usesAgent says that the access entry reaches its Hosts through the agent. One
+// that is gone does not.
+func (s *ConfigAssignmentService) usesAgent(ctx context.Context, workspaceID domain.WorkspaceID, profileID resource.ID) (bool, error) {
+	profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, profileID)
+	if errors.Is(err, resource.ErrAccessProfileNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+	if err != nil {
+		return false, err
+	}
+	return revision.Spec.Connector == resource.ConnectorAgent, nil
 }

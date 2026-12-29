@@ -238,7 +238,9 @@ the controller accordingly.
   files, never with anything the caller sends, and refuses expired, replayed and
   wrongly addressed requests. Whoever controls the agent's user or an SSH login
   in `machinarchy-exec` can submit requests, delay them and read what they carry,
-  but cannot forge, replay or redirect them.
+  but cannot forge, replay or redirect them. A host access entry that gets
+  another user name does not take the old login out of that group; the result of
+  `hosts prepare` names it.
 - The controller marks a task privileged by its name only; input cannot raise
   it. A privileged request never runs unprivileged: an older executor refuses it,
   and an older agent is not sent it.
@@ -273,14 +275,24 @@ the host's allow list.
   marked. This is a help and not a guarantee.
 - Folder lines, `exec.run` and `executor.upgrade` are never added.
 
-- Owner only, always approved by a second owner. The submission service, the
-  store, the credential authorizer and the dispatcher each check it.
+- Owner only, and never without a second yes: another owner's approval, or in a
+  workspace with one owner that owner's confirmation with a fresh code, for at
+  most 10 hosts (ADR-133 §5). The store, the credential authorizer and the
+  dispatcher each check it on their own, and the store counts the owners where it
+  writes the confirmation. A stolen session of the only owner can leave a run
+  waiting, and without a code it changes no host. A code that was phished covers
+  one run. No rule that asks for a second person accepts a confirmation.
 - The credential authorizer releases an Access Profile that is not the Host's own
-  only to the dispatcher, for a running, approved `executor.prepare` that
+  only to the dispatcher, for a running `executor.prepare`, approved or confirmed, that
   names that profile and captured that Host generation.
 - Only the list (as base64) and its SHA-256, the host ID, the login user name and
   the controller's public key reach the command line. The build is read from standard
   input into a root-owned file and checksummed there.
+- The server keeps the last allow list seen on each host (`managed_host_allow_lists`,
+  lines without comments). It is not encrypted and no API returns it; only the
+  names of hosts and assignments that are derived from it are answered, to those
+  who may import. It decides nothing: whoever changes it in the database can only
+  change what is suggested.
 - The audit event holds no credential. The host's `sudo` log shows the script,
   which holds no secret.
 - The access entry itself is not limited to this task: do not bind hosts to it.

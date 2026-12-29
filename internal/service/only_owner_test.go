@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,9 +217,77 @@ func TestTheOnlyOwnerIsCountedWhenItIsStored(t *testing.T) {
 	}
 }
 
-// Preparing a host gives root on it: only a second person allows that, and no
-// rule that asks for one accepts a confirmation.
-func TestPreparingAHostIsNotConfirmed(t *testing.T) {
+// noticed records who was told of a confirmation.
+type noticed struct{ runs, hosts []string }
+
+func (n *noticed) TellPrepareConfirmed(_ context.Context, _ domain.Principal, run string, hosts []string) {
+	n.runs, n.hosts = append(n.runs, run), append(n.hosts, hosts...)
+}
+
+// The only owner confirms a preparation with a fresh code (ADR-133 §5). It is
+// no approval: no rule that asks for a second person accepts it.
+func TestTheOnlyOwnerConfirmsAPreparation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, request := range map[string]func(r *HostPrepareRequest){
+		"add":    func(r *HostPrepareRequest) { r.Allow = []string{"executor.probe"} },
+		"remove": func(r *HostPrepareRequest) { r.Remove = true },
+		"drop":   func(r *HostPrepareRequest) { r.Drop = []string{"system.facts"} },
+		"unused": func(r *HostPrepareRequest) { r.DropUnused = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			onEngines(t, func(t *testing.T, f *managedFixture) {
+				p := newPeople(t, f)
+				p.alone()
+				codes, told := &freshFake{}, &noticed{}
+				setDependency(t, f.service, "fresh", codes)
+				setDependency(t, f.service, "notices", told)
+				op := heldPrepareWith(t, f, 1, request)
+
+				for why, refusal := range map[string]error{"no code": domain.ErrFreshCodeRequired, "a used code": domain.ErrWrongCode,
+					"a recovery code": domain.ErrRecoveryCodeNotFresh, "no second factor": domain.ErrFreshCodeNeedsFactor} {
+					codes.err = refusal
+					if _, err := f.service.ApproveOperation(ctx, f.owner, op.ID); !errors.Is(err, refusal) {
+						t.Fatalf("%s: %v, want %v", why, err, refusal)
+					}
+				}
+				codes.err = nil
+				asked := len(codes.uses)
+				for why, who := range map[string]domain.Principal{"an API token": tokenOf(f.owner), "an operator": f.operator} {
+					if _, err := f.service.ApproveOperation(ctx, who, op.ID); err == nil {
+						t.Fatalf("%s confirmed it", why)
+					}
+				}
+				if len(codes.uses) != asked || len(told.runs) != 0 {
+					t.Fatalf("refusals used %d codes and told %v", len(codes.uses)-asked, told.runs)
+				}
+
+				done, err := f.service.ApproveOperation(ctx, f.owner, op.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				approval := done.Status.Approval
+				if approval.Decision != resource.ApprovalConfirmed || !strings.HasPrefix(approval.Note, "confirmed by the only owner") {
+					t.Fatalf("approval %+v", approval)
+				}
+				if done.ApprovedBySecondPerson() || !done.MayPrepareHosts() {
+					t.Fatal("a confirmation must let the preparation run and pass for no second person")
+				}
+				if len(auditedAny(t, f, []string{domain.AuditOperationConfirmed})) != 1 || len(auditedAny(t, f, []string{domain.AuditOperationApproved})) != 0 {
+					t.Fatal("it is recorded as an approval")
+				}
+				if !slices.Equal(told.runs, []string{string(op.ID)}) || len(told.hosts) != 1 {
+					t.Fatalf("told %v of %v", told.runs, told.hosts)
+				}
+			})
+		})
+	}
+}
+
+// A confirmation covers at most 10 hosts, and none beside another owner or
+// within 7 days after one was lost.
+func TestTheOnlyOwnerPreparesAtMostTenHosts(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
@@ -226,25 +295,51 @@ func TestPreparingAHostIsNotConfirmed(t *testing.T) {
 	p.alone()
 	codes := &freshFake{}
 	setDependency(t, f.service, "fresh", codes)
-	op := heldPrepare(t, f)
-	if _, err := f.service.ApproveOperation(ctx, f.owner, op.ID); !errors.Is(err, resource.ErrPrepareNeedsApproval) || len(codes.uses) != 0 {
-		t.Fatalf("confirming a preparation = %v, codes %v", err, codes.uses)
+	hosts := approvalHosts(t, f, resource.MaxPrepareHostsAlone+1)
+	lists := map[resource.ID]string{}
+	for _, id := range hosts {
+		lists[id] = ""
 	}
-	if err := op.Release(f.operator.UserID, time.Now(), "confirmed by the only owner; maria set up sam"); err != nil {
+	request := HostPrepareRequest{LookID: lookAt(t, f, hosts, lists), HostIDs: hosts, AccessProfileID: sudoProfile(t, f), Allow: []string{"executor.probe"}}
+	if _, err := f.service.PrepareHosts(ctx, f.owner, request, false); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "10 hosts") {
+		t.Fatalf("11 hosts for one owner: %v", err)
+	}
+
+	// Asked for while there were two owners, then left alone.
+	anna := p.old("anna")
+	made, err := f.service.PrepareHosts(ctx, f.owner, request, false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if op.ApprovedBySecondPerson() {
-		t.Fatal("a confirmation passes for the approval of a second person")
+	id := made.Operation.ID
+	if _, err := f.service.ApproveOperation(ctx, f.owner, id); !errors.Is(err, resource.ErrSelfApproval) {
+		t.Fatalf("beside another owner: %v", err)
+	}
+	p.raise(f.owner, anna, domain.RoleOperator)
+	if _, err := f.service.ApproveOperation(ctx, f.owner, id); !errors.Is(err, domain.ErrOnlyOwnerWait) {
+		t.Fatalf("after an owner was lost: %v", err)
+	}
+	p.alone()
+	if _, err := f.service.ApproveOperation(ctx, f.owner, id); !errors.Is(err, resource.ErrPrepareNeedsApproval) {
+		t.Fatalf("11 hosts: %v", err)
+	}
+	if len(codes.uses) != 0 {
+		t.Fatalf("refusals used codes %v", codes.uses)
 	}
 }
 
-// heldPrepare is an executor.prepare that f.owner asked for.
-func heldPrepare(t *testing.T, f *managedFixture) *resource.Operation {
+// heldPrepareWith is an executor.prepare that f.owner asked for.
+func heldPrepareWith(t *testing.T, f *managedFixture, count int, change func(r *HostPrepareRequest)) *resource.Operation {
 	t.Helper()
 	ctx := context.Background()
-	hosts := approvalHosts(t, f, 1)
-	made, err := f.service.PrepareHosts(ctx, f.owner, HostPrepareRequest{LookID: lookAt(t, f, hosts, map[resource.ID]string{hosts[0]: ""}),
-		HostIDs: hosts, AccessProfileID: sudoProfile(t, f), Allow: []string{"executor.probe"}}, false)
+	hosts := approvalHosts(t, f, count)
+	lists := map[resource.ID]string{}
+	for _, id := range hosts {
+		lists[id] = "# machinarchy: begin. hosts prepare changes only what stands between these two lines.\n# added with --allow\nsystem.facts\n# machinarchy: end\n"
+	}
+	request := HostPrepareRequest{LookID: lookAt(t, f, hosts, lists), HostIDs: hosts, AccessProfileID: sudoProfile(t, f)}
+	change(&request)
+	made, err := f.service.PrepareHosts(ctx, f.owner, request, false)
 	if err != nil {
 		t.Fatal(err)
 	}

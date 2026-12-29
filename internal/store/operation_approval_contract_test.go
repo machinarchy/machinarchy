@@ -141,6 +141,78 @@ func testOperationApproval(t *testing.T, f *fixture) {
 		t.Fatalf("confirmed run = %+v, %v", got.Status, err)
 	}
 
+	// A preparation gives root on the host, so the store takes only the approval
+	// of a second person, or the only owner's confirmation of few hosts.
+	sudo, sudoRevision, err := resource.NewAccessProfile(workspaceID, "approval-sudo", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+		Username: "admin", Authentication: resource.AuthenticationPassword, Credential: resource.SecretReference{ID: "sudo-secret", Version: 1}, Enabled: true}, 7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.ResourceProfiles.CreateAccessProfile(ctx, sudo, sudoRevision); err != nil {
+		t.Fatal(err)
+	}
+	list, err := resource.NewPrepareList(resource.NewExecutorLook(false, false, ""), nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Hosts, list.Login = []resource.ID{host.Metadata.ID}, resource.PrepareLogin{User: "deploy", Profile: profile.ID, Revision: 1}
+	input, err := json.Marshal(resource.PrepareInput{Profile: sudo.ID, Look: sudo.ID, Lists: []resource.PrepareList{list}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepareTarget := target
+	prepareTarget.AccessProfileID, prepareTarget.AccessProfileRevision = sudo.ID, sudoRevision.Revision
+	prepare, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: owner}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{prepareTarget}, Task: resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: input, TimeoutSeconds: 30}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = prepare.RequireApproval(now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.Operations.CreateOperation(ctx, prepare); err != nil {
+		t.Fatal(err)
+	}
+	decide := func(change func(*resource.Operation)) error {
+		op, err := f.stores.Operations.GetOperation(ctx, workspaceID, prepare.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revision := op.Revision
+		change(op)
+		return approvals.DecideOperationApproval(ctx, op, revision, nil)
+	}
+	release := func(by int, note string, extra int) func(*resource.Operation) {
+		return func(op *resource.Operation) {
+			if err := op.Release(by, now, note); err != nil {
+				t.Fatal(err)
+			}
+			for range extra {
+				id, err := resource.NewResourceID()
+				if err != nil {
+					t.Fatal(err)
+				}
+				more := op.Spec.Targets[0]
+				more.HostID = id
+				op.Spec.Targets = append(op.Spec.Targets, more)
+				op.Status.Targets = append(op.Status.Targets, resource.OperationTarget{Spec: more, State: resource.TargetPending})
+			}
+		}
+	}
+	for name, change := range map[string]func(*resource.Operation){
+		"approved by who asked": release(owner, "", 0),
+		"too many hosts":        release(owner, note, resource.MaxPrepareHostsAlone),
+	} {
+		if err = decide(change); !errors.Is(err, resource.ErrConflict) || queued()[prepare.ID] {
+			t.Fatalf("%s = %v, want ErrConflict", name, err)
+		}
+	}
+	confirmation := func() error { return decide(release(owner, note, 0)) }
+	f.onlyOwnerIsCounted(t, workspaceID, owner, now, confirmation)
+	if err = confirmation(); err != nil || !queued()[prepare.ID] {
+		t.Fatalf("confirmed preparation = %v", err)
+	}
+
 	// Rejection cancels the targets; expiry lists only runs still pending.
 	third := pending(now.Add(time.Hour))
 	rejected, _ := f.stores.Operations.GetOperation(ctx, workspaceID, third.ID)

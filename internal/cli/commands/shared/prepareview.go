@@ -3,6 +3,7 @@ package shared
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
@@ -107,6 +108,19 @@ func prepareRows(list api.PrepareList) [][3]string {
 	}
 
 	return rows
+}
+
+// PrepareConfirmName is what the only owner types to confirm a preparation: the
+// host, for several hosts the assignment it is for, and without one their number.
+func PrepareConfirmName(input api.PrepareInput, hosts []string) string {
+	switch {
+	case len(hosts) == 1:
+		return hosts[0]
+	case len(input.Assignments) == 1:
+		return input.Assignments[0].Name
+	}
+
+	return strconv.Itoa(len(hosts))
 }
 
 // PrepareHostNames maps the IDs of a run's hosts to their names.

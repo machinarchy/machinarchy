@@ -4,6 +4,17 @@ import { visible } from "../visible";
 
 export const PREPARE = "executor.prepare";
 
+/** How many hosts one confirmation by the only owner covers. */
+export const MAX_PREPARE_ALONE = 10;
+
+/** What the only owner types: the host, for several the assignment, without one their number. */
+export function confirmWord(operation: Operation) {
+  const hosts = operation.status.targets;
+  const assignments = operation.spec?.task?.input?.assignments ?? [];
+  if (hosts.length === 1) return hosts[0].spec.displayName;
+  return assignments.length === 1 ? assignments[0].name : String(hosts.length);
+}
+
 const about: Record<string, string> = {
   hand: "written by hand",
   machinarchy: "by hosts prepare",

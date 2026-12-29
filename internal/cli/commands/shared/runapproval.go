@@ -12,9 +12,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 )
 
-// prepareTask gives root on a host; the only owner cannot confirm it.
-const prepareTask = "executor.prepare"
-
 // pendingApprovalText says that a run waits and what an owner does about it.
 func PendingApprovalText(op *api.Operation) string {
 	short := ShortRunID(op.ID)
@@ -26,20 +23,19 @@ func PendingApprovalText(op *api.Operation) string {
 	return text
 }
 
-// SoleOwnerNote says what the only owner does about a held run: nobody else can
-// approve it, so they confirm it, except where only a second person may. Only an
-// owner signed in with a password can list members, so a refusal or a client
-// without the call says nothing; the note is a hint, never an error.
-func SoleOwnerNote(ctx context.Context, client api.Client, op *api.Operation) string {
+// SoleOwner says whether the workspace has exactly one owner. Only an owner
+// signed in with a password can list members, so a refusal or a client without
+// the call says no; the server judges it either way.
+func SoleOwner(ctx context.Context, client api.Client) bool {
 	members, ok := client.(interface {
 		ListMembers(ctx context.Context) ([]api.Member, error)
 	})
 	if !ok {
-		return ""
+		return false
 	}
 	list, err := members.ListMembers(ctx)
 	if err != nil {
-		return ""
+		return false
 	}
 	owners := 0
 	for _, member := range list {
@@ -47,12 +43,14 @@ func SoleOwnerNote(ctx context.Context, client api.Client, op *api.Operation) st
 			owners++
 		}
 	}
-	if owners != 1 {
-		return ""
-	}
+	return owners == 1
+}
 
-	if op.Spec.Task.Name == prepareTask {
-		return "Warning: this workspace has one owner, and preparing a host needs a second one to approve it, so it will be cancelled when the time runs out. Add a second owner:  machinarchy members"
+// SoleOwnerNote says what the only owner does about a held run: nobody else can
+// approve it, so they confirm it. It is a hint, never an error.
+func SoleOwnerNote(ctx context.Context, client api.Client) string {
+	if !SoleOwner(ctx, client) {
+		return ""
 	}
 
 	return "You are the only owner, so nobody else can approve it. The same command confirms it, with a code from your authenticator app. With a second owner, they decide:  machinarchy members"
@@ -70,7 +68,7 @@ func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 			}
 		} else {
 			WriteLine(f.Streams.ErrOut, PendingApprovalText(op))
-			if note := SoleOwnerNote(command.Context(), client, op); note != "" {
+			if note := SoleOwnerNote(command.Context(), client); note != "" {
 				WriteLine(f.Streams.ErrOut, note)
 			}
 			WriteRunAddress(command.Context(), f, client, op.ID)

@@ -144,7 +144,8 @@ func TestImportListThenSaveThenSame(t *testing.T) {
 		if got := actions(list); !slices.Equal(got, fresh) {
 			t.Fatalf("list = %v", got)
 		}
-		want := []ImportTodo{{"access", []string{"web-02"}}, {"trust", []string{"web-01"}}, {"prepare", []string{"web-01", "web-02"}}, {"plan", []string{"web-nginx"}}}
+		want := []ImportTodo{{Kind: "access", Names: []string{"web-02"}}, {Kind: "trust", Names: []string{"web-01"}},
+			{Kind: "prepare", Names: []string{"web-01", "web-02"}, Assignments: []string{"web-nginx"}}, {Kind: "plan", Names: []string{"web-nginx"}}}
 		if fmt.Sprint(list.LeftToDo) != fmt.Sprint(want) || len(list.Afterwards) != 0 || list.Hash == "" {
 			t.Errorf("list = %+v", list)
 		}

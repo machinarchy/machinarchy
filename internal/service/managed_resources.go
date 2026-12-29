@@ -61,6 +61,8 @@ type ManagedResourceDeps struct {
 	// FreshCodes lets the only owner confirm a held change (ADR-123 §6); nil:
 	// nobody can.
 	FreshCodes domain.FreshCodes
+	// ConfirmationNotices mails the only owner what they confirmed; nil: no mail.
+	ConfirmationNotices domain.ConfirmationNotices
 	// MemberRoles gives a stored member's environment roles (ADR-111 §6); nil
 	// means none, so stored work is judged by the workspace role alone.
 	MemberRoles domain.MemberEnvironmentRoleStore
@@ -691,13 +693,13 @@ func (s *OperationService) shownTo(ctx context.Context, principal domain.Princip
 // only owner with a fresh code (ADR-123 §6); the decision is audited with the
 // decider as actor.
 func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
+	decided, err := s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
 		note, err := s.approvers.mayRelease(ctx, principal, now, resource.ErrSelfApproval, op.CreatedBy.UserID)
 		if err != nil {
 			return nil, err
 		}
-		// Preparing a host gives root on it: only a second person allows that.
-		if note != "" && op.Spec.Task.Name == resource.TaskExecutorPrepare {
+		// Preparing a host gives root on it: one confirmation covers few hosts.
+		if note != "" && op.Spec.Task.Name == resource.TaskExecutorPrepare && len(op.Spec.Targets) > resource.MaxPrepareHostsAlone {
 			return nil, resource.ErrPrepareNeedsApproval
 		}
 		decision, err := s.applyService.checkApplyApproval(ctx, principal, op)
@@ -709,6 +711,24 @@ func (s *OperationService) ApproveOperation(ctx context.Context, principal domai
 		}
 		return decision, op.Release(principal.UserID, now, note)
 	})
+	if err != nil {
+		return nil, err
+	}
+	s.tellConfirmed(ctx, principal, decided)
+	return decided, nil
+}
+
+// tellConfirmed mails the only owner about hosts they have just confirmed alone.
+func (s *OperationService) tellConfirmed(ctx context.Context, principal domain.Principal, op *resource.Operation) {
+	approval := op.Status.Approval
+	if s.approvers.notices == nil || op.Spec.Task.Name != resource.TaskExecutorPrepare || approval == nil || approval.Decision != resource.ApprovalConfirmed {
+		return
+	}
+	hosts := make([]string, len(op.Spec.Targets))
+	for i, target := range op.Spec.Targets {
+		hosts[i] = target.DisplayName
+	}
+	s.approvers.notices.TellPrepareConfirmed(ctx, principal, string(op.ID), hosts)
 }
 
 // RejectOperation cancels a run that waits for approval; nothing has run.

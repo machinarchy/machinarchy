@@ -2,6 +2,40 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The checks that waited for Docker (151.3b to 151.3d)
+
+- **Checks, on the code of `f22c7faa`:** `make test-postgres` (with `-timeout 40m`; the default 10 minutes ran out on a loaded machine), the `service` and `dispatch` packages on PostgreSQL, and the root executor container test (`RootExecutorService` in `test/e2e`, SQLite, agent v0.13.5) pass.
+- **Not run:** the container test on PostgreSQL, a browser in both themes, a real server, the security review.
+
+## 2026-12-29 — The public plan says what is built (151.3e)
+
+- **Changed:** `docs/product/next.md` no longer lists the code at sign-in and prepared hosts as planned, says which parts of them are in 0.62.0, and has lines for a role in one environment (159) and servers that join by themselves (158). Rows M5 and M6 of `docs/product/product-vision.md` say the same. Planned work is described as planned.
+- **Affects:** `docs/product/`.
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-29 — The last allow list of each host, and the finished `hosts prepare` command (151.3d)
+
+- **Added:** after a look and after a prepare the server keeps the lines of the host's allow list and the time (migration 62, both engines). An import names only hosts that lack a line or of which nothing is known, with `machinarchy hosts prepare --for NAME --access ENTRY`; hosts with the agent get `assignments allow-list NAME`, and `plan`, `apply` and `hosts prepare --for` print their lines. The explanations of a missing root service or line name the command.
+- **Limit:** the list only shows what is left; nothing is allowed or skipped because of it, and no API returns it. `ENTRY` stays a placeholder.
+- **API:** `leftToDo` of an import gains `assignments`, `agent`, `agentAssignments`, `seen`; hosts of `allow-list` gain `agent`.
+- **Affects:** `internal/domain/resource/`, `internal/store/`, `internal/dispatch/`, `internal/service/`, `internal/cli/`, `web/src/reasons.ts`, `docs/`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, `TestLoginTimingDoesNotRevealAccounts`, is a timing test on a loaded machine and passes alone), golangci-lint, `make api-docs`, `make api-compat`, the web tests of configuration, app and results, and the type check.
+- **Not run:** `make test-postgres` (Docker on this machine did not answer), a real server.
+
+## 2026-12-29 — The only owner confirms a preparation with a fresh code (151.3b)
+
+- **Changed:** a workspace with one owner can use `hosts prepare` (ADR-133 §5): the owner types the name of the host (or of the assignment, or the number of hosts) and a fresh code, for at most 10 hosts, not within 7 days after an owner was lost. It is recorded as `confirmed`, never as approved, and mailed when mail is set up. The audit event before the change now says `decision`, and `confirmed_by` instead of `approved_by` for a confirmation.
+- **Checked three times:** the store, the credential authorizer and the dispatcher each ask `MayPrepareHosts`; `ApprovedBySecondPerson` stays false for a confirmation. An older replica refuses such a run.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/resources/operations/`, `internal/secrets/`, `internal/dispatch/ssh/`, `internal/mailer/`, `internal/cli/`, `web/src/`, `docs/operator/`, `docs/user/commands.md`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, a file over 600 lines, fixed and that test rerun), golangci-lint, `make api-docs` and `make api-compat`, web tests (531; 2 of `shortid.test.tsx` timed out in the full run on a loaded machine and pass alone) and type check.
+- **Not run:** `make test-postgres` and the container test (`test/e2e`, extended with the only owner's preparation; it only compiles): Docker on this machine did not answer. A browser in both themes, a real server, a security review.
+
+## 2026-12-29 — `hosts prepare` names the other accounts that may use the root service (151.3c, finding 12)
+
+- **Fixed:** when a host's access entry got another user name, the old login stayed in `machinarchy-exec` and nothing said so. After a preparation or a removal the host's result now lists every other member as `otherLogins`. They are not taken out.
+- **Affects:** `internal/hostaccess/executor/`, `internal/dispatch/ssh/prepare.go`, `docs/operator/`, ADR-133 notes.
+- **Checks:** Go tests with the race detector of `internal/hostaccess/executor` and `internal/dispatch`. Not run: the container test on a host with systemd, a security review.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

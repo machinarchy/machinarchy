@@ -21,6 +21,7 @@ type HostStore interface {
 	HostRelationshipRepository
 	HostExecutorRepository
 	HostRootExecutorRepository
+	HostAllowListRepository
 	ConfigurationRepository
 	ConfigPolicyRepository
 	ConfigRolloutRepository
@@ -59,6 +60,7 @@ type DispatchStore interface {
 	CapabilityRepository
 	HostFactsRepository
 	HostRootExecutorRepository
+	HostAllowListRepository
 	ConfigCatalogRepository
 	SecretResolutionAuditor
 	ExecutorPrepareAuditor

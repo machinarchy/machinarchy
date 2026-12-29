@@ -189,6 +189,7 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 			}
 		} else {
 			showApply(command.OutOrStdout(), apply)
+			writeAgentLines(ctx, configurations, command.OutOrStdout(), apply.AssignmentID, refusedApplyHosts(apply))
 		}
 	}
 	if code := applyExitCode(apply); code != clierr.ExitOK {
@@ -236,6 +237,7 @@ func submitApply(command *cobra.Command, f *cli.Factory, client api.Client, conf
 	}
 	// The plan goes to stderr: stdout carries the result of the apply.
 	showPlan(f.Streams.ErrOut, plan, "")
+	writeAgentLines(ctx, configurations, f.Streams.ErrOut, plan.AssignmentID, refusedPlanHosts(plan))
 	if len(ids) == 0 {
 		shared.WriteLine(f.Streams.ErrOut, "Nothing to apply: the plan found no drifted item.")
 		// A failed host or a conflict is not "nothing to do".
@@ -352,6 +354,18 @@ func applyExitCode(apply *api.ConfigApply) int {
 	}
 
 	return clierr.ExitOK
+}
+
+// refusedApplyHosts are the hosts whose allow list refused something.
+func refusedApplyHosts(apply *api.ConfigApply) []string {
+	var ids []string
+	for _, host := range apply.Hosts {
+		if host.ErrorClass == taskNotAllowed || slices.ContainsFunc(host.Items, func(item api.ConfigApplyItem) bool { return itemNotAllowed(item.Error) }) {
+			ids = append(ids, host.HostID)
+		}
+	}
+
+	return ids
 }
 
 // showApply prints an apply for people; every string from the server or a host
