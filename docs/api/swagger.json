@@ -7592,7 +7592,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one\nof them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with\nagent_on_two_machines while the other was seen within that time; the message names both addresses.\nA copy that comes back is found again.",
+                "description": "Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one\nof them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with\nagent_on_two_machines while the other was seen within that time; the message names both addresses.\nThe request names the agent and the address the caller saw; when another machine renews now, it is refused\nand the message says where that one is. A copy that comes back is found again.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14504,6 +14504,10 @@
                 "architecture": {
                     "type": "string"
                 },
+                "canSettle": {
+                    "description": "CanSettle is true once one machine of a shared identity has renewed alone\nfor ten minutes; until then Address is only the last of two.",
+                    "type": "boolean"
+                },
                 "capabilities": {
                     "type": "array",
                     "items": {
@@ -16432,12 +16436,19 @@
         "managedresource.trustAgentRequest": {
             "type": "object",
             "properties": {
+                "agentId": {
+                    "description": "AgentID and ExpectedAddress are the agent of the host and the address of\nthe machine that the caller saw, \"\" when the server did not know it.",
+                    "type": "string"
+                },
                 "confirmEnvironment": {
                     "description": "ConfirmEnvironment names the host's environment when it is protected.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "expectedAddress": {
+                    "type": "string"
                 },
                 "expectedRevision": {
                     "description": "ExpectedRevision is the revision of the Host the caller saw.",

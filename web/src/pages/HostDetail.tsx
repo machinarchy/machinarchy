@@ -397,11 +397,14 @@ function addresses(facts: HostFacts): [string, string][] {
 function SettleAgent({ host, environments }: { host: Host; environments: Environment[] }) {
   const { id, name, revision } = host.metadata;
   const queries = useQueryClient();
-  const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents });
-  const [typed, setTyped] = useState("");
+  // Read again while the page is open: which machine reports can change.
+  const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents, refetchInterval: 5_000 });
+  // What was typed counts only for the address it was typed under.
+  const [entry, setEntry] = useState({ address: "", name: "" });
   const confirmation = useConfirmation();
   const trust = useMutation({
-    mutationFn: () => api.trustAgent(id, { expectedRevision: revision, ...confirmation.body }),
+    mutationFn: (seen: { agentId: string; expectedAddress: string }) =>
+      api.trustAgent(id, { expectedRevision: revision, ...seen, ...confirmation.body }),
     onSettled: () => {
       void queries.invalidateQueries({ queryKey: ["hosts"] });
       void queries.invalidateQueries({ queryKey: ["host", id] });
@@ -410,22 +413,33 @@ function SettleAgent({ host, environments }: { host: Host; environments: Environ
   const agent = agents.data?.find((a) => a.hostId === id && !a.revokedAt && a.sharedSince);
   if (agents.error) return <Failure title="Couldn't read its agent" error={agents.error} onRetry={() => void agents.refetch()} />;
   if (!agent) return null;
+  const address = agent.address ?? "";
+  if (!agent.canSettle) {
+    return (
+      <p className="settle">
+        Two addresses still report: <span className="mono">{address || "an unknown address"}</span> and{" "}
+        <span className="mono">{agent.otherAddress || "an unknown address"}</span>. Switch off the machine that is not this host, or
+        remove its agent. Ten minutes after it was last seen, you can let the other one go on here.
+      </p>
+    );
+  }
+  const typed = entry.address === address ? entry.name : "";
   const guarded = protectedNames([host], environments).length > 0;
   const ready = typed === name && (!guarded || confirmation.confirm.trim() !== "");
   const send = (event: FormEvent) => {
     event.preventDefault();
-    if (ready && !trust.isPending) trust.mutate();
+    if (ready && !trust.isPending) trust.mutate({ agentId: agent.id, expectedAddress: address });
   };
   return (
     <form onSubmit={send} className="settle">
       <p>
-        Switch off the machine that is not this host, or remove its agent. After ten minutes you can let the one at{" "}
-        <span className="mono">{agent.address || "an unknown address"}</span> go on. The other one was at{" "}
+        One machine alone has reported for ten minutes. You can let the one at{" "}
+        <span className="mono">{address || "an unknown address"}</span> go on. The other one was at{" "}
         <span className="mono">{agent.otherAddress || "an unknown address"}</span>.
       </p>
       <label>
         Type {name} to say that this machine is it
-        <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+        <input className="field mono" value={typed} onChange={(e) => setEntry({ address, name: e.target.value })} autoComplete="off" autoCapitalize="off" spellCheck={false} />
       </label>
       {guarded && (
         <label>

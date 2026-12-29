@@ -29,6 +29,9 @@ type Agent struct {
 	ClientCert bool `json:"clientCertificate"`
 	// SharedSince is when two machines were found to use this identity
 	// (ADR-134 §1). It gets no work until an owner has settled it.
+	// AloneSince is when a second machine last showed while the identity is
+	// shared: since then one machine alone has renewed.
+	AloneSince *time.Time
 	// ClockOff is how far the agent's clock was ahead of the server's (behind
 	// when negative) when a renewal was last refused for it, at ClockOffAt.
 	ClockOff    time.Duration
@@ -98,9 +101,33 @@ type AgentStore interface {
 type TrustAgentCommand struct {
 	WorkspaceID domain.WorkspaceID
 	HostID      ID
+	// AgentID and ExpectedAddress are the agent and the machine the owner was
+	// shown: only that one is let go on.
+	AgentID         string
+	ExpectedAddress string
 	// AloneFor is how long one machine alone must have renewed.
 	AloneFor time.Duration
 	Now      time.Time
+}
+
+// AgentAloneFor is how long one machine alone must have renewed before an
+// owner lets it go on (ADR-134 §3).
+const AgentAloneFor = 10 * time.Minute
+
+// CanSettle reports whether one machine of a shared identity has renewed alone
+// for long enough to be let go on.
+func (a Agent) CanSettle(now time.Time) bool {
+	return a.RevokedAt == nil && a.SharedSince != nil && a.AloneSince != nil &&
+		now.Sub(*a.AloneSince) >= AgentAloneFor && a.Connected(now)
+}
+
+// ErrAgentMoved reports that the machine which renews now is not the one the
+// owner was shown.
+var ErrAgentMoved = errors.New("the machine to let go on has changed")
+
+// AgentMoved refuses to settle and says where the machine that renews now is.
+func AgentMoved(address string) error {
+	return fmt.Errorf("%w: the one that reports now is at %s. Nothing was changed; look again", ErrAgentMoved, orUnknown(address))
 }
 
 // AgentTrustStore lets the Host of a shared identity go on (ADR-134 §3).

@@ -23,7 +23,7 @@ type InventoryClient interface {
 	RevokeAgent(ctx context.Context, id string) error
 	// TrustAgentIdentity lets a Host whose agent identity two machines used go
 	// on with the one that is left (ADR-134 §3).
-	TrustAgentIdentity(ctx context.Context, hostID string, expectedRevision uint64) error
+	TrustAgentIdentity(ctx context.Context, hostID, agentID, address string, expectedRevision uint64) error
 	ControllerKey(ctx context.Context) (*ControllerKey, error)
 }
 

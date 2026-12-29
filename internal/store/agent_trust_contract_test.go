@@ -49,8 +49,11 @@ func testAgentIdentityTrust(t *testing.T, f *fixture) {
 		}
 		held[machine] = next
 	}
+	command := func(hostID resource.ID, at time.Time) resource.TrustAgentCommand {
+		return resource.TrustAgentCommand{WorkspaceID: w.ws, HostID: hostID, AgentID: id, ExpectedAddress: address["a"], AloneFor: 10 * time.Minute, Now: at}
+	}
 	trust := func(hostID resource.ID, at time.Time) error {
-		_, err := f.stores.Agents.TrustAgentIdentity(ctx, resource.TrustAgentCommand{WorkspaceID: w.ws, HostID: hostID, AloneFor: 10 * time.Minute, Now: at})
+		_, err := f.stores.Agents.TrustAgentIdentity(ctx, command(hostID, at))
 		return err
 	}
 	shared := func() bool {
@@ -105,7 +108,22 @@ func testAgentIdentityTrust(t *testing.T, f *fixture) {
 		at = at.Add(50 * time.Second)
 		renew("a", at)
 	}
-	agent, err := f.stores.Agents.TrustAgentIdentity(ctx, resource.TrustAgentCommand{WorkspaceID: w.ws, HostID: host, AloneFor: 10 * time.Minute, Now: at})
+	// The owner lets go on what they were shown: another machine, or another
+	// agent, is refused and named.
+	for name, change := range map[string]func(*resource.TrustAgentCommand){
+		"another address": func(c *resource.TrustAgentCommand) { c.ExpectedAddress = address["b"] },
+		"another agent":   func(c *resource.TrustAgentCommand) { c.AgentID = "agent-before" },
+	} {
+		cmd := command(host, at)
+		change(&cmd)
+		if _, err := f.stores.Agents.TrustAgentIdentity(ctx, cmd); !errors.Is(err, resource.ErrAgentMoved) || !strings.Contains(err.Error(), address["a"]) {
+			t.Fatalf("trust of %s = %v", name, err)
+		}
+		if !shared() {
+			t.Fatalf("a refused trust (%s) ended the shared state", name)
+		}
+	}
+	agent, err := f.stores.Agents.TrustAgentIdentity(ctx, command(host, at))
 	if err != nil || agent.ID != id || shared() {
 		t.Fatalf("trust after ten minutes alone = %+v, %v", agent, err)
 	}

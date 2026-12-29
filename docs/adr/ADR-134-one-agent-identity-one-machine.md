@@ -43,7 +43,7 @@ Runs from the seconds before stay as they were reported. The event has the time,
 ### 3. An owner settles it
 
 - **Join the right machine again.** `machinarchy hosts enroll web-01` gives a command for it. The machine gets a new key, and the old identity is revoked (§5). The agent on the other machine then stops by itself.
-- **Or the other machine is gone already.** `machinarchy hosts trust web-01` lets the host go on, and nothing has to be done on it. That works only when a single machine has renewed for ten minutes. The CLI shows its name and its address, and the owner types the name of the host.
+- **Or the other machine is gone already.** `machinarchy hosts trust web-01` lets the host go on, and nothing has to be done on it. That works only when a single machine has renewed for ten minutes. The CLI shows its name and its address, and the owner types the name of the host. The request names that agent and address, and is refused when another machine reports by then.
 
 It never settles by itself, because the copy may only be switched off for the night. If it comes back after `hosts trust`, it is found again.
 

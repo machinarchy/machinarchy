@@ -345,8 +345,8 @@ func (c *HTTPClient) TrustHostKeys(ctx context.Context, id string, generation ui
 }
 
 // TrustAgentIdentity implements InventoryClient.
-func (c *HTTPClient) TrustAgentIdentity(ctx context.Context, hostID string, expectedRevision uint64) error {
-	body := map[string]any{"expectedRevision": expectedRevision}
+func (c *HTTPClient) TrustAgentIdentity(ctx context.Context, hostID, agentID, address string, expectedRevision uint64) error {
+	body := map[string]any{"expectedRevision": expectedRevision, "agentId": agentID, "expectedAddress": address}
 	if confirmed := c.confirmedEnvs(); len(confirmed) > 0 {
 		body["confirmEnvironment"] = confirmed
 	}

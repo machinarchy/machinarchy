@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30: `hosts trust` settles only the machine that was shown (roadmap 161, security review finding 2)
+
+- **Fixed:** the request carried only the host's revision, so whoever renewed at that moment was trusted. It now names `agentId` and `expectedAddress` and is refused (409) with the current address when they differ. The agent list has `canSettle`; until it is true the CLI and the host page show both addresses and offer neither, and the page reads them again every 5 s. Machines behind one NAT address still look alike.
+- **Checks:** contract, service, CLI and web tests; `make api-compat`.
+
 ## 2026-12-30: Three or more copies of an agent are noticed (roadmap 161, security review finding 1)
 
 - **Fixed:** the server kept one passed-over lease, so three machines renewing in turn were never noticed, and `hosts trust` could end a detected state while three still renewed. It now remembers the last 32 (up to 33 machines; more only by chance), and each counts once. The unreleased migration 63 changed: `orphan_lease_id` is `orphan_lease_ids`.

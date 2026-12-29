@@ -291,8 +291,13 @@ settles it in one of two ways.
 
 **Without touching the right machine:** switch the other one off, or remove its
 agent, and wait ten minutes. Then run `machinarchy hosts trust NAME`, or use
-the host's page. It shows the address that still reports and asks for the name
-of the host; in a script it is `--confirm NAME`. Only an owner who signed in
+the host's page. Until then both addresses are shown and neither is offered;
+after it, the one that still reports is shown with a question for the name of
+the host, and only that one goes on: if another machine reports by then, you are
+refused and told where it is. Behind a load balancer or NAT both can show one
+address, so make sure that the right machine is the one left running. In the
+CLI the name is typed; in a script it is `--confirm NAME`. Only an owner who
+signed in
 can do this, not an API token. It is refused while the other machine was seen
 within the last ten minutes, and also while neither reports. The host takes
 work again within half a minute, and the audit trail has
