@@ -100,6 +100,7 @@ type Engine struct {
 	started      bool
 	ready        atomic.Bool
 	initialScan  atomic.Bool
+	agentWatch   *AgentLeaseWatch // nil: no agents
 }
 
 // registration is one controller with its own queue and rate limit, so one
@@ -278,6 +279,10 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 	}
 	background.Add(2)
 	go func() { defer background.Done(); e.dispatchLoop(admissionCtx) }()
+	if e.agentWatch != nil {
+		background.Add(1)
+		go func() { defer background.Done(); e.agentLeaseLoop(admissionCtx) }()
+	}
 	go func() { defer background.Done(); e.pruneLoop(admissionCtx, defaultPruneTimes) }()
 
 	// Each controller is scanned on its own goroutine, so a long or blocked

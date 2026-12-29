@@ -37,7 +37,7 @@ func HostCountState(phase HostPhase, status ConditionStatus, reason string) stri
 		return HostCountChecking
 	}
 	switch reason {
-	case "ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed":
+	case "ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed", "AgentDisconnected":
 		return HostCountUnreachable
 	}
 	return HostCountAttention

@@ -94,3 +94,44 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		})
 	}
 }
+
+// Right after the server started nobody is called gone: the agents had no
+// time to come back (roadmap 161.6).
+func TestAgentHostIsNotCalledGoneRightAfterAStart(t *testing.T) {
+	now := time.Now()
+	profile, revision, err := resource.NewAccessProfile(1, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true}, 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := resource.NewHost(1, 0, "agent-0", nil, resource.HostSpec{AccessProfileID: profile.ID}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Second)}}
+	before := []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "AgentConnected"}}
+	for _, c := range []struct {
+		name  string
+		until time.Time
+		had   []resource.Condition
+		want  string
+	}{
+		{"was ready, just started", now.Add(time.Minute), before, "AgentConnected"},
+		{"was ready, started long ago", now.Add(-time.Minute), before, "AgentDisconnected"},
+		{"never looked at", now.Add(time.Minute), nil, "AgentDisconnected"},
+	} {
+		reconciler, err := hostaccess.NewAccessChecker(agentProfiles{profile, revision}, sshForbidden{t},
+			hostaccess.WithAgentBindings(gone), hostaccess.WithAgentGrace(c.until))
+		if err != nil {
+			t.Fatal(err)
+		}
+		looked := *host
+		looked.Status.Conditions = c.had
+		observed, err := reconciler.ReconcileHost(context.Background(), &looked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resource.ReadyReason(observed.Conditions); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

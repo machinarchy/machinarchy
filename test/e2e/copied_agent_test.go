@@ -160,6 +160,17 @@ func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 	mustStop(t, clone, "the copy")
 	waitFor(t, 30*time.Second, "the right machine to be ready", func() bool { reason, _ := ready(); return reason == "AgentConnected" })
 
+	// An agent that is gone: the host says so within twenty seconds after its
+	// lease of twelve seconds ended, and is ready soon after the agent is back.
+	_ = original.stop(t)
+	began = time.Now()
+	waitFor(t, 32*time.Second, "the host of the stopped agent to say so", func() bool { reason, _ := ready(); return reason == "AgentDisconnected" })
+	t.Logf("called gone %s after the agent stopped", time.Since(began).Round(time.Second))
+	began = time.Now()
+	original = start(t, agentBinary, agentEnv(state), filepath.Join(work, "agent-back.log"))
+	waitFor(t, 15*time.Second, "the host to be ready again", func() bool { reason, _ := ready(); return reason == "AgentConnected" })
+	t.Logf("ready %s after the agent started again", time.Since(began).Round(time.Second))
+
 	// A removed host ends the identity of its agent.
 	var view struct {
 		Metadata struct {

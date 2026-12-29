@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29: The status of a host follows its agent (roadmap 161.6)
+
+- **Changed:** a host is checked as soon as its agent comes back after its lease ran out, and within 15 seconds after a lease ends (one server looks). `AgentDisconnected` counts as `unreachable` in the metric, the CLI ("cannot connect") and the web UI. For one lease time after a start, a ready agent host is not called gone.
+
 ## 2026-12-29: An owner settles a shared agent identity (ADR-134 §3, roadmap 161.5)
 
 - **Added:** `POST /api/v1/managed/hosts/{id}/trust-agent`, `hosts trust NAME` on a host with the agent and a form on the host's page. Only an owner in a login session; only when one machine alone has renewed for ten minutes (a gap longer than its lease starts the ten minutes again); the refusal names both addresses; audit `agent.identity_trusted`. A copy that comes back is noticed again.

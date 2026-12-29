@@ -379,6 +379,10 @@ A run that cannot connect to a Host asks for a check of it at once, at most
 once a minute for each Host, so the reason does not wait for the next
 scheduled check.
 
+A host reached through its agent follows the agent: `AgentDisconnected` ("cannot
+connect") within about 20 seconds after its lease ended, and ready again seconds
+after it is back. Check that the machine is on and the agent is running.
+
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |

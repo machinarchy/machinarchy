@@ -8,5 +8,6 @@ export const NEWS = {
   lines: [
     "A server that was copied with its agent is noticed: neither machine gets work until an owner has settled it.",
     "An owner settles it on the host's page, or with `hosts trust`, without touching the right machine.",
+    "A host whose agent is gone says \"Can't connect\" within seconds, and is ready again as soon as the agent is back.",
   ],
 };

@@ -3,6 +3,7 @@
 package bootstrap
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"errors"
@@ -74,8 +75,10 @@ type Runtime struct {
 	// server of this process also serves on /metrics.
 	metrics      *prometheus.Registry
 	agentGateway *agentgateway.Gateway
-	agentGRPC    *agentGRPC
-	agentKeys    *agentkeys.Manager
+	// agentLeaseTTL is how long an agent has to renew its lease.
+	agentLeaseTTL time.Duration
+	agentGRPC     *agentGRPC
+	agentKeys     *agentkeys.Manager
 	// anchorer sends audit head hashes to the external sink (ADR-063); nil when
 	// anchoring is off. anchorGuard is set only when anchoring is required.
 	anchorer    *job.Anchorer
@@ -250,6 +253,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gateway failure", stores.Close()))
 	}
+	agentLeaseTTL := cmp.Or(cfg.AgentGateway.LeaseTTL, agentgateway.DefaultLeaseTTL)
 	if agentKeys == nil {
 		// No gateway here (an API replica): serve the keys agents pin and the
 		// rotation endpoints from the shared store, without the private key
@@ -273,7 +277,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	watchCtx, cancel := context.WithCancel(ctx)
 	runtime := &Runtime{requireAllowedCIDRs: cfg.Environment == bootconfig.Production, executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, itemSecrets: itemSecretService, agentSecrets: agentSecrets, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
-		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
+		metrics: metrics, agentLeaseTTL: agentLeaseTTL, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
 		runtime.sqlitePath = cfg.Database.Path
 	}
@@ -370,7 +374,7 @@ func (r *Runtime) Close() error {
 
 // newAccessChecker builds the SSH Host verifier used by the control manager
 // and by the on-demand host check, each with its own connector and limit.
-func (r *Runtime) newAccessChecker() (*hostaccess.AccessChecker, error) {
+func (r *Runtime) newAccessChecker(more ...hostaccess.Option) (*hostaccess.AccessChecker, error) {
 	sshLimit := defaultSSHConcurrency
 	// One SSH call of a reconcile gets the whole reconcile budget
 	// (reconciliation.timeoutSeconds); a fixed 30 s used to cap it.
@@ -390,7 +394,7 @@ func (r *Runtime) newAccessChecker() (*hostaccess.AccessChecker, error) {
 	if r.agentGateway != nil {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithAgentBindings(r.stores.Agents))
 	}
-	converger, err := hostaccess.NewAccessChecker(r.stores.ResourceProfiles, connector, reconcilerOptions...)
+	converger, err := hostaccess.NewAccessChecker(r.stores.ResourceProfiles, connector, append(reconcilerOptions, more...)...)
 	if err != nil {
 		return nil, fmt.Errorf("construct managed Host reconciler: %w", err)
 	}
@@ -442,9 +446,14 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		hostResync = time.Duration(snap.Revision.Config.Reconciliation.ManagedHostResyncSeconds) * time.Second
 		sshCheck = snap.Revision.Config.Reconciliation.SSHHostCheckInterval()
 	}
-	converger, err := r.newAccessChecker()
+	// Agents have one lease from now to come back before one is called gone.
+	agentsBack := time.Now().Add(r.agentLeaseTTL)
+	converger, err := r.newAccessChecker(hostaccess.WithAgentGrace(agentsBack))
 	if err != nil {
 		return nil, err
+	}
+	if r.agentGateway != nil {
+		engine.WatchAgentLeases(controlmanager.NewAgentLeaseWatch(r.stores.Agents, controlmanager.AgentLeaseInterval, agentsBack))
 	}
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,

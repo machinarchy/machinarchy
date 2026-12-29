@@ -11,7 +11,7 @@ export interface HostState {
 
 // The reasons of internal/hostaccess/access_checker.go for a host that was not
 // reached.
-const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed"]);
+const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed", "AgentDisconnected"]);
 
 // hostState follows the CLI's reading of the Ready condition
 // (internal/cli/commands/shared/hostsgroup.go), so both name a host alike.

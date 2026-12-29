@@ -21,11 +21,12 @@ type ProfileReader interface {
 // AccessChecker resolves the latest profile revision and verifies that the
 // managed Host can authenticate to its endpoint. It performs no remote mutation.
 type AccessChecker struct {
-	profiles       ProfileReader
-	connector      HostConnector
-	defaultPolicy  resource.HostKeyPolicy
-	rescanInterval time.Duration
-	now            func() time.Time
+	agentGraceUntil time.Time
+	profiles        ProfileReader
+	connector       HostConnector
+	defaultPolicy   resource.HostKeyPolicy
+	rescanInterval  time.Duration
+	now             func() time.Time
 	// agents reports the agent bound to an agent-connector Host; nil when
 	// the agent gateway is off.
 	agents AgentBindings
@@ -65,6 +66,12 @@ type AgentBindings interface {
 // is enrolled and connected.
 func WithAgentBindings(bindings AgentBindings) Option {
 	return func(r *AccessChecker) { r.agents = bindings }
+}
+
+// WithAgentGrace keeps a Host ready whose agent has no live lease until the
+// given time: right after a start the agents had no time to come back.
+func WithAgentGrace(until time.Time) Option {
+	return func(r *AccessChecker) { r.agentGraceUntil = until }
 }
 
 // DefaultHostKeyRescanInterval is how long a host-key scan is reused. Every
@@ -264,6 +271,9 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		return observation(phase, conditions, nil)
 	}
 	agent, err := r.agents.HostAgent(ctx, host.Metadata.WorkspaceID, string(host.Metadata.ID))
+	if err == nil && !agent.Connected(r.now()) && agent.RevokedAt == nil && r.now().Before(r.agentGraceUntil) && heldByAgent(host) {
+		return observation(host.Status.Phase, host.Status.Conditions, nil)
+	}
 	switch {
 	case errors.Is(err, resource.ErrHostNotBound):
 		conditions[0].Reason = "AgentNotEnrolled"
@@ -286,6 +296,12 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		}
 	}
 	return observation(phase, conditions, nil)
+}
+
+// heldByAgent reports that the Host's stored state rests on a live agent.
+func heldByAgent(host *resource.Host) bool {
+	reason := resource.ReadyReason(host.Status.Conditions)
+	return reason == "AgentConnected" || reason == "AgentOnTwoMachines"
 }
 
 // sharedMessage says since when two machines use an identity and where they

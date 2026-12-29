@@ -15,7 +15,7 @@
     "HostKeyRejected": {"cli": "needs attention", "ui": "Needs attention"},
     "AccessProfileRequired": {"cli": "needs attention", "ui": "Needs attention"},
     "AccessProfileDisabled": {"cli": "needs attention", "ui": "Needs attention"},
-    "AgentDisconnected": {"cli": "needs attention", "ui": "Needs attention"},
+    "AgentDisconnected": {"cli": "cannot connect", "ui": "Can't connect"},
     "AgentOnTwoMachines": {"cli": "needs attention", "ui": "Needs attention"}
   }
 }

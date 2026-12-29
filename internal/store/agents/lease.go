@@ -36,11 +36,17 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 	// A renewal after the lease ran out is a reconnect: the config assignments
 	// of the bound Host are checked early (vision F5). It is recorded before the
 	// renewal, so a failure leaves the lease expired and the retry records it.
-	if _, err := s.db.ExecContext(ctx, s.dialect.Bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at)
+	reconnect, err := s.db.ExecContext(ctx, s.dialect.Bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at)
 		SELECT b.host_id, b.workspace_id, CAST(? AS TEXT) FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
 		WHERE a.id = ? AND a.revoked_at IS NULL AND a.lease_expires_at < ?
 		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`),
-		sqldialect.Time(now), id, sqldialect.Time(now)); err != nil {
+		sqldialect.Time(now), id, sqldialect.Time(now))
+	if err != nil {
+		return fmt.Errorf("record agent reconnect: %w", err)
+	}
+	// No row: the lease had not run out, or the agent has no Host.
+	back, err := reconnect.RowsAffected()
+	if err != nil {
 		return fmt.Errorf("record agent reconnect: %w", err)
 	}
 	// Every expression reads the row as it was before the update, so two
@@ -48,7 +54,7 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 	// the other.
 	var shared sql.NullString
 	named, at := cmd.NamedLeaseID, sqldialect.Time(now)
-	err := s.db.QueryRowContext(ctx, s.dialect.Bind(`UPDATE agents SET
+	err = s.db.QueryRowContext(ctx, s.dialect.Bind(`UPDATE agents SET
 		shared_since = CASE WHEN CAST(? AS TEXT) <> '' AND orphan_lease_id = CAST(? AS TEXT) AND shared_since IS NULL
 			AND orphan_named_at > CAST(? AS TEXT) THEN CAST(? AS TEXT) ELSE shared_since END,
 		orphan_named_at = CASE WHEN CAST(? AS TEXT) <> '' AND orphan_lease_id = CAST(? AS TEXT) THEN CAST(? AS TEXT)
@@ -63,6 +69,12 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 		named, cmd.Address,
 		leaseID, sqldialect.Time(expiresAt), at, clientCert, cmd.AgentVersion, cmd.AgentVersion, id).Scan(&shared)
 	if err == nil {
+		// Only after the renewal: the check must find the lease live.
+		if back > 0 {
+			if err := s.checkReconnected(ctx, id, now); err != nil {
+				return err
+			}
+		}
 		if shared.String == at {
 			return s.recordShared(ctx, id, now)
 		}
