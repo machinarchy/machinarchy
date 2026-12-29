@@ -31,15 +31,28 @@ func allowOnlyPrinted(t *testing.T, client *api, assignment string, hosts ...roo
 // planOf requests a plan of the assignment and waits for it.
 func planOf(t *testing.T, client *api, assignment string) service.ConfigPlanView {
 	t.Helper()
-	var plan service.ConfigPlanView
-	if got := client.do(t, "POST", "/api/v1/managed/config-assignments/"+assignment+"/plans", nil, &plan); got != 201 {
-		t.Fatalf("plan: status %d", got)
-	}
+	plan := requestPlan(t, client, assignment)
 	waitFor(t, time.Minute, "the plan", func() bool {
 		if got := client.do(t, "GET", "/api/v1/managed/config-plans/"+string(plan.ID), nil, &plan); got != 200 {
 			t.Fatalf("read plan: status %d", got)
 		}
 		return plan.State != service.ConfigPlanPending
+	})
+	return plan
+}
+
+// requestPlan asks for a plan of the assignment. The drift checker plans the
+// same assignments, and one plan runs at a time: it waits while the server
+// answers 409 for that.
+func requestPlan(t *testing.T, client *api, assignment string) service.ConfigPlanView {
+	t.Helper()
+	var plan service.ConfigPlanView
+	waitFor(t, time.Minute, "no other plan of the assignment", func() bool {
+		got := client.do(t, "POST", "/api/v1/managed/config-assignments/"+assignment+"/plans", nil, &plan)
+		if got != 201 && got != 409 {
+			t.Fatalf("plan: status %d", got)
+		}
+		return got == 201
 	})
 	return plan
 }

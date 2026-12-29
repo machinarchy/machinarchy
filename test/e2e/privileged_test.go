@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base32"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/service"
 )
 
@@ -443,7 +445,22 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	if status := anonymous.do(t, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": link.Token, "username": "second", "password": password}, nil); status >= 300 || status == 0 {
 		t.Fatalf("accept invitation: %d", status)
 	}
-	if status := client.do(t, http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", link.ID), map[string]any{"role": "owner"}, nil); status != http.StatusOK {
+	// Making an owner takes a fresh code (ADR-123), so the first one sets up a
+	// second factor. The code that confirms it is spent: send the next one.
+	var setup struct{ Key string }
+	if status := client.do(t, http.MethodPost, "/api/v1/me/second-factor", map[string]any{"password": "e2e-owner-secret-phrase"}, &setup); status != http.StatusOK {
+		t.Fatalf("set up second factor: %d", status)
+	}
+	factor, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ReplaceAll(setup.Key, " ", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := domain.TOTPStep(time.Now())
+	if status := client.do(t, http.MethodPost, "/api/v1/me/second-factor/confirm", map[string]any{"code": domain.TOTPCode(factor, step)}, nil); status != http.StatusOK {
+		t.Fatalf("confirm second factor: %d", status)
+	}
+	withCode := &api{base: client.base, token: client.token, code: domain.TOTPCode(factor, step+1)}
+	if status := withCode.do(t, http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", link.ID), map[string]any{"role": "owner"}, nil); status != http.StatusOK {
 		t.Fatalf("make owner: %d", status)
 	}
 	var session struct {

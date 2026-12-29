@@ -259,8 +259,7 @@ func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...r
 		"\nitems:\n  - id: app\n    type: file\n    spec:\n      path: /etc/myapp/planned.conf\n      content: " + configContent + "\n"}, 201, &configuration)
 	call("POST", "config-assignments", map[string]any{"name": "e2e-plan", "configurationId": configuration.ID,
 		"revision": 1, "targets": map[string]any{"include": []string{sshID, agentID}}, "maxTargets": 2}, 201, &assignment)
-	var plan service.ConfigPlanView
-	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	plan := requestPlan(t, client, assignment.ID)
 	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("plan stayed pending: %+v", plan)
@@ -308,7 +307,7 @@ func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...r
 	}
 	apply(configv1.StatusChanged)
 	apply(configv1.StatusUnchanged)
-	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	plan = requestPlan(t, client, assignment.ID)
 	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("second plan stayed pending: %+v", plan)
@@ -351,8 +350,7 @@ func testSecretPlan(t *testing.T, client *api, sshID, agentID string, hosts ...r
 	for _, h := range hosts {
 		h.sh(t, "umask 077; printf '%s' '"+value+"' >/etc/myapp/secret.key")
 	}
-	var plan service.ConfigPlanView
-	call("POST", "managed/config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	plan := requestPlan(t, client, assignment.ID)
 	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("plan stayed pending: %+v", plan)

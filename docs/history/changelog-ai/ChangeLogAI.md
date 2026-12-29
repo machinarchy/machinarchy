@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The store race tests no longer run into the 10-minute limit
+
+- **Fixed (tests):** `Race tests (store)` timed out in `internal/store`, for the same reason as `internal/bootstrap` before. The package now uses cheap password hashes too. It was already slow on `main` (317 to 517 s), so this adds room, not a guarantee.
+- **Affects:** `internal/store/main_test.go`.
+- **Checks:** `go test -race` on the package with SQLite and PostgreSQL 16 on a Mac: 724 s before, 479 s after. `TestRestoreExercise` was left out of the second run: its PostgreSQL half needs a `pg_dump` 16, and this machine has 15. Not run: the time in CI.
+
+## 2026-12-29 — The root executor end-to-end test makes its second owner with a fresh code
+
+- **Fixed (tests):** both `Real systemd Hosts` jobs failed with `make owner: 403`. Making an owner takes a fresh code (ADR-123), and the test sent none. It now gives the first owner a second factor and sends a code with the role change.
+- **Not changed:** the server still refuses without a code.
+- **Fixed (tests, not new in this PR):** a test could ask for a config plan while the drift checker's own plan of that assignment was running, and failed on the 409. The tests now wait and ask again.
+- **Affects:** `test/e2e/`.
+
 ## 2026-12-29 — The race tests no longer run into the 10-minute limit
 
 - **Fixed (tests):** `Race tests (rest)` timed out after 10 minutes in `internal/bootstrap`. #244 raised the bcrypt cost from 10 to 12, and these tests sign in many times, which is slow under the race detector. They now use the lowest cost, through `service.UseCheapPasswordHashesInTests` in a `TestMain`.

@@ -47,8 +47,7 @@ func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID st
 	allowOnlyPrinted(t, client, assignment.ID, hosts...)
 
 	// Plan: both Hosts differ, neither is changed.
-	var plan service.ConfigPlanView
-	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	plan := requestPlan(t, client, assignment.ID)
 	waitFor(t, time.Minute, "the plan", func() bool {
 		call("GET", "config-plans/"+string(plan.ID), nil, 200, &plan)
 		return plan.State != service.ConfigPlanPending
@@ -100,8 +99,7 @@ func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID st
 	}
 
 	// A repeat plan after the apply has nothing left to change (vision §8).
-	var repeat service.ConfigPlanView
-	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &repeat)
+	repeat := requestPlan(t, client, assignment.ID)
 	waitFor(t, time.Minute, "the repeat plan", func() bool {
 		call("GET", "config-plans/"+string(repeat.ID), nil, 200, &repeat)
 		return repeat.State != service.ConfigPlanPending
