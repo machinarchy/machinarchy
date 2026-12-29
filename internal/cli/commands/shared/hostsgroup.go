@@ -36,6 +36,7 @@ var unreachable = map[string]bool{
 	"ConnectionFailed": true, "ConnectionRefused": true, "ConnectionTimedOut": true,
 	"HostNameNotResolved": true, "TargetNotAllowed": true,
 	"AgentDisconnected": true,
+	"AgentClockWrong":   true,
 }
 
 // hostReadiness maps a host's conditions and phase to a plain status and the

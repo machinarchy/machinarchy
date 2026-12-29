@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29: A wrong clock is called a wrong clock (roadmap 161.7)
+
+- **Added:** a renewal refused for the agent's clock, signed by a known agent that is not revoked, is kept (only while the agent holds no live lease, at most once a minute) and the host says `AgentClockWrong` with how far it is off and how to set it. The refusal is unchanged; the server's time is in the gRPC trailer `machinarchy-server-time`, not a protocol field, because agents refuse unknown fields. Migration 63 (unreleased) gains two columns.
+
 ## 2026-12-29: The status of a host follows its agent (roadmap 161.6)
 
 - **Changed:** a host is checked as soon as its agent comes back after its lease ran out, and within 15 seconds after a lease ends (one server looks). `AgentDisconnected` counts as `unreachable` in the metric, the CLI ("cannot connect") and the web UI. For one lease time after a start, a ready agent host is not called gone.

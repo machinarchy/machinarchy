@@ -16,7 +16,7 @@ import (
 // editing or deleting one needs that deprecation and an ADR note.
 var publishedReasons = []string{
 	"AccessProfileDisabled", "AccessProfileRequired", "AccessProfileUnavailable", "AccessUnavailable",
-	"AgentBindingUnavailable", "AgentConnected", "AgentDisconnected", "AgentGatewayDisabled", "AgentNotEnrolled", "AgentOnTwoMachines",
+	"AgentBindingUnavailable", "AgentClockWrong", "AgentConnected", "AgentDisconnected", "AgentGatewayDisabled", "AgentNotEnrolled", "AgentOnTwoMachines",
 	"AuthenticationFailed", "ConfigurationPresent", "ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut",
 	"ConnectorAtCapacity", "HostKeyChanged", "HostKeyNotTrusted", "HostKeyPendingApproval", "HostKeyRejected",
 	"HostKeyTrusting", "HostNameNotResolved", "Reachable", "SSHVerified", "TargetNotAllowed", "AccessNotVerified",

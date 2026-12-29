@@ -51,7 +51,7 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	revoked := now.Add(-time.Minute)
-	sharedAt := now.Add(-time.Minute)
+	sharedAt, longAgo := now.Add(-time.Minute), now.Add(-time.Hour)
 	cases := []struct {
 		name      string
 		bindings  *agentBinding
@@ -63,6 +63,10 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		{"not enrolled", &agentBinding{err: resource.ErrHostNotBound}, resource.ConditionFalse, "AgentNotEnrolled", resource.ConditionUnknown},
 		{"store error", &agentBinding{err: errors.New("database is locked")}, resource.ConditionFalse, "AgentBindingUnavailable", resource.ConditionFalse},
 		{"lease expired", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Second)}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
+		{"wrong clock", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Minute), ClockOff: -5 * time.Minute,
+			ClockOffAt: &sharedAt}}, resource.ConditionFalse, "AgentClockWrong", resource.ConditionFalse},
+		{"clock was wrong long ago", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Hour), ClockOff: -5 * time.Minute,
+			ClockOffAt: &longAgo}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
 		{"revoked", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), RevokedAt: &revoked}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
 		{"two machines", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), SharedSince: &sharedAt,
 			Address: "203.0.113.9", OtherAddress: "198.51.100.1"}}, resource.ConditionFalse, "AgentOnTwoMachines", resource.ConditionTrue},
@@ -88,6 +92,9 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 			}
 			// Since when and where, in an order that stays when the other renews.
 			want := "since " + sharedAt.UTC().Format(time.RFC3339) + ", at 198.51.100.1 and 203.0.113.9;"
+			if c.reason == "AgentClockWrong" && !strings.Contains(ready.Message, "5m0s behind") {
+				t.Fatalf("message = %q, want how far the clock is off", ready.Message)
+			}
 			if c.reason == "AgentOnTwoMachines" && !strings.Contains(ready.Message, want) {
 				t.Fatalf("message = %q, want %q in it", ready.Message, want)
 			}

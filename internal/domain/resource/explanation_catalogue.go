@@ -311,6 +311,8 @@ var hostExplanations = map[string]Explanation{
 		Why: "Its database did not answer.", Next: "Test it again in a moment.", Command: checkHost},
 	"AgentDisconnected": {Summary: "The host's agent stopped reporting.",
 		Why: "The machine is off, or its agent or network is not working.", Next: "Check that the machine is on and the agent is running, then test it.", Command: checkHost},
+	"AgentClockWrong": {Summary: "The host's clock is wrong.",
+		Why: "Its agent is refused while the time differs from the server's by more than two minutes.", Next: "Set the clock of the machine, for example with sudo timedatectl set-ntp true, then test it.", Command: checkHost},
 	"AgentOnTwoMachines": {Summary: "Two machines say that they are this host.",
 		Why: "The machine was copied with its agent, or a backup of it runs beside it.", Next: "Switch off the wrong machine, wait ten minutes and let the right one go on. Installing its agent anew also ends this.", Command: "machinarchy hosts trust {host}"},
 	"ExecutorPlatformUnsupported": {Summary: "Commands cannot run on this host.",

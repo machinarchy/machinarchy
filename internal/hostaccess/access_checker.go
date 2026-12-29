@@ -281,6 +281,9 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		conditions[1].Status, conditions[1].Reason = resource.ConditionUnknown, "AgentNotEnrolled"
 	case err != nil:
 		conditions[0].Reason, conditions[1].Reason = "AgentBindingUnavailable", "AgentBindingUnavailable"
+	case agent.RevokedAt == nil && !agent.Connected(r.now()) && agent.ClockOffAt != nil && r.now().Sub(*agent.ClockOffAt) < clockSaidFor:
+		conditions[0].Reason, conditions[0].Message = "AgentClockWrong", clockMessage(agent.ClockOff)
+		conditions[1].Reason = "AgentClockWrong"
 	case !agent.Connected(r.now()):
 		conditions[0].Reason, conditions[0].Message = "AgentDisconnected", "agent "+agent.ID+" has no live lease"
 		conditions[1].Reason = "AgentDisconnected"
@@ -302,6 +305,20 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 func heldByAgent(host *resource.Host) bool {
 	reason := resource.ReadyReason(host.Status.Conditions)
 	return reason == "AgentConnected" || reason == "AgentOnTwoMachines"
+}
+
+// clockSaidFor is how long after the last refused renewal a Host still says
+// that its clock is wrong: an agent that runs is refused far more often.
+const clockSaidFor = 3 * time.Minute
+
+// clockMessage says how far the clock of a Host is off and how to set it.
+func clockMessage(off time.Duration) string {
+	direction := "ahead of"
+	if off < 0 {
+		off, direction = -off, "behind"
+	}
+	return "the clock of this host is " + off.Round(time.Second).String() + " " + direction +
+		" the server's, so its agent is refused; set it, for example with `sudo timedatectl set-ntp true`"
 }
 
 // sharedMessage says since when two machines use an identity and where they

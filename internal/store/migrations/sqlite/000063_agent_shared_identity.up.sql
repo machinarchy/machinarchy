@@ -11,3 +11,7 @@ ALTER TABLE agents ADD COLUMN other_address TEXT NOT NULL DEFAULT '';
 -- Agents of the shared development token never have a host, so they are not
 -- counted as unused identities (ADR-134 §5).
 ALTER TABLE agents ADD COLUMN shared_enrollment BOOLEAN NOT NULL DEFAULT FALSE;
+-- A renewal refused for the host's clock is remembered, so that the host can
+-- say so (roadmap 161.7).
+ALTER TABLE agents ADD COLUMN clock_off_seconds INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents ADD COLUMN clock_off_at TEXT;

@@ -11,7 +11,7 @@ export interface HostState {
 
 // The reasons of internal/hostaccess/access_checker.go for a host that was not
 // reached.
-const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed", "AgentDisconnected"]);
+const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed", "AgentDisconnected", "AgentClockWrong"]);
 
 // hostState follows the CLI's reading of the Ready condition
 // (internal/cli/commands/shared/hostsgroup.go), so both name a host alike.
@@ -51,6 +51,7 @@ const shortReasons: Record<string, string> = {
   AgentGatewayDisabled: "Agents are off on this server",
   AgentNotEnrolled: "Agent has not reported yet",
   AgentDisconnected: "Agent stopped reporting",
+  AgentClockWrong: "Its clock is wrong",
   AgentOnTwoMachines: "Two machines say they are this host",
   AgentBindingUnavailable: "Its agent could not be looked up",
   AccessProfileUnavailable: "Access profile is missing",

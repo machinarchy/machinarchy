@@ -818,6 +818,7 @@ test.each([
   "AccessUnavailable",
   "AgentBindingUnavailable",
   "AgentDisconnected",
+  "AgentClockWrong",
   "AgentGatewayDisabled",
   "AgentNotEnrolled",
   "AgentOnTwoMachines",

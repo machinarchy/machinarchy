@@ -29,6 +29,10 @@ type Agent struct {
 	ClientCert bool `json:"clientCertificate"`
 	// SharedSince is when two machines were found to use this identity
 	// (ADR-134 §1). It gets no work until an owner has settled it.
+	// ClockOff is how far the agent's clock was ahead of the server's (behind
+	// when negative) when a renewal was last refused for it, at ClockOffAt.
+	ClockOff    time.Duration
+	ClockOffAt  *time.Time
 	SharedSince *time.Time `json:"sharedSince,omitempty"`
 	// Address is where the last registration or lease renewal came from, as the
 	// server saw it: a proxy's when one is in between. "" when unknown.
@@ -81,6 +85,10 @@ type AgentStore interface {
 	// of the next one, "" on the last.
 	ListAgents(ctx context.Context, cursor string, limit int) ([]Agent, string, error)
 	RevokeAgent(ctx context.Context, id string, now time.Time) error
+	// RecordAgentClock remembers that a renewal was refused because the
+	// agent's clock is off from the server's by off. It writes only for an
+	// agent that is not revoked and holds no live lease, at most once a minute.
+	RecordAgentClock(ctx context.Context, id string, off time.Duration, now time.Time) error
 	// HostAgent returns the live (not revoked) agent bound to a managed host;
 	// ErrHostNotBound when there is none.
 	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*Agent, error)

@@ -143,7 +143,7 @@ export function HostDetail() {
             <>
               <h2 className="heading">{shortReason(problem.reason) ?? state.label}</h2>
               {problem.explanation ? (
-                <Explained explanation={problem.explanation} message={problem.reason === "TargetNotAllowed" || problem.reason === "AgentOnTwoMachines" ? problem.message : undefined} />
+                <Explained explanation={problem.explanation} message={["TargetNotAllowed", "AgentOnTwoMachines", "AgentClockWrong"].includes(problem.reason) ? problem.message : undefined} />
               ) : (
                 <p>{explain(problem)}</p>
               )}

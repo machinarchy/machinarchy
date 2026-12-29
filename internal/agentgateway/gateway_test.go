@@ -145,6 +145,15 @@ func (s *memStore) ListAgents(context.Context, string, int) ([]resource.Agent, s
 	return list, "", nil
 }
 
+func (s *memStore) RecordAgentClock(_ context.Context, id string, off time.Duration, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if agent, ok := s.agents[id]; ok {
+		agent.ClockOff, agent.ClockOffAt = off, &now
+	}
+	return nil
+}
+
 func (s *memStore) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	return nil, resource.ErrHostNotBound
 }

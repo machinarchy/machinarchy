@@ -37,6 +37,16 @@ func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert, allow
 	return g.handleRenew(ctx, data, cert, allow)
 }
 
+// ClockError refuses a renewal of a known agent, signed by it and not revoked,
+// whose time is outside the allowed skew. It is an ErrNotAuthorized; a
+// transport may tell the agent the time of the server beside the refusal.
+type ClockError struct{ ServerTime time.Time }
+
+func (e *ClockError) Error() string { return "the agent's clock is wrong" }
+
+// Unwrap makes it the same refusal as every other.
+func (e *ClockError) Unwrap() error { return ErrNotAuthorized }
+
 // withinClockSkew reports whether a signed request dated sentAt is recent
 // enough to be the agent's own and not a captured one sent again.
 func withinClockSkew(sentAt time.Time) bool {

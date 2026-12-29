@@ -370,7 +370,16 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 	if !withinClockSkew(request.SentAt) {
 		g.metrics.renewals.WithLabelValues("clock").Inc()
 		g.logger.Warn("agent lease renewal refused: replayed, or the host's clock is wrong", "agent_id", request.AgentID, "sent_at", request.SentAt)
-		return nil, ErrNotAuthorized
+		if agent.RevokedAt != nil {
+			return nil, ErrNotAuthorized
+		}
+		now := g.now().UTC()
+		storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+		defer cancel()
+		if err := g.store.RecordAgentClock(storeCtx, request.AgentID, request.SentAt.Sub(now), now); err != nil {
+			g.logger.Warn("could not keep that an agent's clock is wrong", "agent_id", request.AgentID, "error", err)
+		}
+		return nil, &ClockError{ServerTime: now}
 	}
 	if allow != nil && !allow(request.AgentID) {
 		g.metrics.renewals.WithLabelValues("limited").Inc()
