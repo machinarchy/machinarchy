@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The public plan says what is built (151.3e)
+
+- **Changed:** `docs/product/next.md` no longer lists the code at sign-in and prepared hosts as planned, says which parts of them are in 0.62.0, and has lines for a role in one environment (159) and servers that join by themselves (158). Rows M5 and M6 of `docs/product/product-vision.md` say the same. Planned work is described as planned.
+- **Affects:** `docs/product/`.
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-29 — The last allow list of each host, and the finished `hosts prepare` command (151.3d)
 
 - **Added:** after a look and after a prepare the server keeps the lines of the host's allow list and the time (migration 62, both engines). An import names only hosts that lack a line or of which nothing is known, with `machinarchy hosts prepare --for NAME --access ENTRY`; hosts with the agent get `assignments allow-list NAME`, and `plan`, `apply` and `hosts prepare --for` print their lines. The explanations of a missing root service or line name the command.
