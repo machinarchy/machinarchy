@@ -37,6 +37,9 @@ const (
 	// witnesses is how many hosts that are not watched are asked when no
 	// watched one answers.
 	witnesses = 3
+	// manySilent is how many silent hosts, when they are also most of the
+	// watched ones, look like a fault of a network rather than gone servers.
+	manySilent = 3
 )
 
 // Hosts reads and removes hosts.
@@ -88,7 +91,7 @@ func New(stores Stores, checker Checker, registerer prometheus.Registerer, logge
 		forgotten: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_hosts_forgotten_total",
 			Help: "Hosts removed because they did not answer for as long as their join token allows."}),
 		held: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_forget_held_total",
-			Help: "Passes that counted no silence because no SSH host answered: the fault may be the network of this server."}),
+			Help: "Passes that counted no silence because no SSH host answered or most watched hosts were silent: a network may be down."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_forget_failures_total",
 			Help: "Passes over the joined hosts that failed and will be repeated."}),
 		panics: telemetry.NewJobPanics(registerer, logger, "join-forget")}
@@ -127,7 +130,7 @@ func (s *Sweeper) At(ctx context.Context, now time.Time) error {
 	}
 	if p.held {
 		s.held.Inc()
-		s.logger.Warn("no SSH host answers, so no silent host is counted or removed; check the network of this server")
+		s.logger.Warn("no SSH host answers, or most watched hosts are silent: none of them is counted or removed; check the network, or remove gone hosts yourself")
 	}
 	return failed
 }
@@ -223,7 +226,7 @@ func (p *pass) look(ctx context.Context, w *watched) error {
 		if err != nil {
 			return err
 		}
-		if !up {
+		if !up || p.mostSilent(joined.WorkspaceID) {
 			p.held = true
 			break
 		}
@@ -239,6 +242,22 @@ func (p *pass) look(ctx context.Context, w *watched) error {
 	case resource.ProbeSaysNothing:
 	}
 	return s.stores.Joined.RecordJoinHostCheck(ctx, joined, unanswered, p.now)
+}
+
+// mostSilent reports whether so much of the workspace's watched hosts is silent
+// that part of a network may be down.
+func (p *pass) mostSilent(workspaceID domain.WorkspaceID) bool {
+	all, silent := 0, 0
+	for _, w := range p.watched {
+		if w.joined.WorkspaceID != workspaceID {
+			continue
+		}
+		all++
+		if w.answer == resource.ProbeUnanswered {
+			silent++
+		}
+	}
+	return silent >= manySilent && silent*2 > all
 }
 
 // networkUp reports whether an SSH host answers now. Without one, the silence

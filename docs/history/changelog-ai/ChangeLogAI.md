@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — `--forget-after` holds when most watched hosts are silent (second review, F2)
+
+- **Fixed:** one host that answered was enough to remove every silent host, so a broken route to a site deleted it. Now nothing is counted while three or more watched hosts, and more than half of them, are silent.
+- **Known limits:** after a large scale-down the gone hosts stay until removed by hand or others join; an outage of a smaller part is not noticed.
+- **Checks:** a new test failed first, then passes (SQLite).
+
 ## 2026-12-30 — Hosts are checked at the moment of a removal (second security review, N1)
 
 - **Fixed:** a join and `--forget-after` trusted a stored probe at most 15 minutes old, while check intervals may be days: a rebuilt server could not join, and forgetting stalled. Both now check the host themselves, with nothing stored. The job moved to the Control Manager's setup, which builds the checks.

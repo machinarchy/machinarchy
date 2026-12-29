@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -284,5 +285,32 @@ func TestForgetAsksTheHostAfresh(t *testing.T) {
 		}
 		f.gone("silent-now")
 		f.there("answers-now")
+	})
+}
+
+// When most watched hosts are silent, a part of the network may be down: the
+// others answering does not make it safe to remove them.
+func TestForgetNothingWhileMostWatchedHostsAreSilent(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		f := newForgetSetup(t, engine)
+		token := f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
+		for i, name := range []string{"one", "two", "three", "four"} {
+			f.add(token, name, fmt.Sprintf("203.0.113.%d", i+1))
+		}
+		f.answers = map[string]resource.Condition{"one": silent, "two": silent, "three": silent, "four": answering}
+		for range 12 {
+			f.pass(tick)
+		}
+		f.there("one", "two", "three", "four")
+
+		// Half is not most: the silent ones are counted again.
+		f.answers["three"] = answering
+		for range 3 {
+			f.pass(tick)
+		}
+		f.there("one", "two")
+		f.pass(tick)
+		f.gone("one", "two")
+		f.there("three", "four")
 	})
 }
