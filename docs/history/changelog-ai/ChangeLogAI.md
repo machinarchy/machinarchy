@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — Two machines with one agent identity are noticed and get no work (161.3, ADR-134 §1 and §2)
+
+- **Added:** each lease renewal is compared with the lease it names (one `UPDATE`, so also with several servers). A passed-over lease named twice within eight heartbeats means two machines. Then no stream, command, secret or signed catalog goes out; results of work under way are still taken; renewals go on.
+- **Added:** new runs, templates, schedules, plans, applies and rollouts for such a host are refused at once (409 `agent_on_two_machines`). The host says `AgentOnTwoMachines`, since when and from which addresses (CLI, web UI, API); audit `agent.shared_identity`. Migration 63.
+- **Upgrade:** where two machines share an identity today, both stop getting work after the update. An owner settles it by installing the agent anew; the one-command ways come with 161.4 and 161.5.
+- **Known limits:** addresses are the ones the server sees (a load balancer's own behind one). A copy that runs only while the original is off is not noticed.
+- **Affects:** `internal/store/`, `internal/agentgateway/`, `internal/transport/`, `internal/service/`, `internal/hostaccess/`, `web/`, `docs/`.
+- **Checks:** Go tests of the touched packages on SQLite; the end-to-end copied agent (agent v0.13.5, noticed after 10 s); 531 web tests (under machine load only with longer timeouts) and the type check; golangci-lint; `make api-compat`. Not run: PostgreSQL, the two-server scenario (`test/ha`) and the race detector (Docker did not answer, or later), a browser, the security review.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

@@ -233,6 +233,11 @@ func (s *Server) clientCert(ctx context.Context) agentgateway.ClientCert {
 	if !ok {
 		return cert
 	}
+	if p.Addr != nil {
+		if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
+			cert.Address = host
+		}
+	}
 	info, ok := p.AuthInfo.(credentials.TLSInfo)
 	if !ok || len(info.State.PeerCertificates) == 0 {
 		return cert

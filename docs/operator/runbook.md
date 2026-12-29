@@ -404,7 +404,7 @@ scheduled check.
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
 | `ConnectionRefused`, `ConnectionTimedOut`, `HostNameNotResolved`, `ConnectionFailed` | nothing listening, no answer in time, the name is not in DNS, or another network error | check the port, the network path, or the spelling of the address |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
-| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentConnected` | agent hosts only | see the agent runbook section |
+| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentOnTwoMachines`, `AgentConnected` | agent hosts only | see the agent runbook section |
 
 **Stability promise (ADR-064).** Within a major version these reason names are
 a public contract for scripts and dashboards: names are added, never renamed
@@ -440,6 +440,7 @@ or a broken credential).
 | Agent listed but `connected: false`, `lease_renewals_total{outcome="clock"}` rising | The server logs `agent lease renewal refused` with `agent_id` and `sent_at`; compare the host's clock with the server's. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
 | Agent listed but `connected: false` | Lease expired: no renewals arrive. | Agent down or partitioned; on the agent host `machinarchy-agent --healthcheck` exits 1 with the expiry time. |
 | Agent stops after a renewal with exit code 78; if restarted it is refused (`enrollment_rejected`), gateway metric `registrations_total{outcome="revoked"}` | An owner revoked it; revoked keys are never re-admitted. | Intended. The systemd unit does not restart on 78; under compose, stop the service. To re-admit the host, delete its state file (a new key is generated) and let it enrol again. |
+| Host says `AgentOnTwoMachines`, runs are refused with `agent_on_two_machines`, audit has `agent.shared_identity` | Two machines use one agent identity: a cloned machine or a restored snapshot runs beside the original. The host's condition names the addresses. | [Install the agent anew on the right machine](agents.md#two-machines-with-one-identity). Switching the copy off does not end it. A restored server database or a rejoin with the same key does not cause it. |
 | Invoke returns 503 | This process does not run the gateway, or the agent has no live lease. | Call a monolith/Control Manager; check `connected`. |
 | Invoke returns 504 | The agent did not answer within the timeout. | Check the agent log for the operation ID; results that arrive later are ignored. |
 | Result `rejected` / `capability_unavailable` | The agent does not offer that capability. | Only `runtime.info`, `system.facts` and opt-in `service.*` exist. |

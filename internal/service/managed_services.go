@@ -77,6 +77,7 @@ type operationBuilder struct {
 	scope    *inventoryScope
 	hosts    resource.HostStore
 	profiles resource.AccessProfileRepository
+	agents   AgentBindings // nil: no agent gateway
 }
 
 // actorDirectory rebuilds who a stored actor is now.
@@ -349,7 +350,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		runRules:         &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
 		targetResolver:   &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
 		inventoryScope:   &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
-		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles, agents: deps.AgentBindings},
 		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
 		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
 			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},

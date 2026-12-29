@@ -26,6 +26,15 @@ type Agent struct {
 	// ClientCert is true when the agent's last registration or lease renewal
 	// presented its client certificate (ADR-069).
 	ClientCert bool `json:"clientCertificate"`
+	// SharedSince is when two machines were found to use this identity
+	// (ADR-134 §1). It gets no work until an owner has settled it.
+	SharedSince *time.Time `json:"sharedSince,omitempty"`
+	// Address is where the last registration or lease renewal came from, as the
+	// server saw it: a proxy's when one is in between. "" when unknown.
+	Address string `json:"address,omitempty"`
+	// OtherAddress is where the other machine renews from; set only while two
+	// machines use the identity.
+	OtherAddress string `json:"otherAddress,omitempty"`
 	// BindingEpoch is the creation time of the host binding, set only by
 	// HostAgent (ADR-069 section 2).
 	BindingEpoch int64 `json:"-"`
@@ -43,6 +52,10 @@ func (a Agent) Connected(now time.Time) bool {
 var (
 	ErrAgentNotFound = errors.New("agent not found")
 	ErrAgentRevoked  = errors.New("agent has been revoked")
+	// ErrAgentOnTwoMachines: two machines use the identity of a host's agent, so
+	// nothing new is asked for the host (ADR-134 §2). It is also an
+	// ErrInvalidResource, for those that decide by that.
+	ErrAgentOnTwoMachines error = agentOnTwoMachines{}
 )
 
 // AgentStore persists agents. RegisterAgent looks agents up by public key:
@@ -67,3 +80,9 @@ type AgentStore interface {
 
 // ErrHostNotBound reports a managed host with no enrolled agent.
 var ErrHostNotBound = errors.New("no agent is bound to this host")
+
+type agentOnTwoMachines struct{}
+
+func (agentOnTwoMachines) Error() string { return "two machines say that they are one host" }
+
+func (agentOnTwoMachines) Is(target error) bool { return target == ErrInvalidResource }

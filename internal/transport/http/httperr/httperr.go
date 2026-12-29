@@ -30,6 +30,9 @@ const (
 	CodePermissionDenied = "permission_denied"
 	CodeNotFound         = "not_found"
 	CodeConflict         = "conflict"
+	// CodeAgentOnTwoMachines: two machines use the agent identity of a host that
+	// was asked for something (ADR-134 §2).
+	CodeAgentOnTwoMachines = "agent_on_two_machines"
 	// CodeAlreadyExists: a resource with that name exists (a 409 that a
 	// newer revision cannot fix).
 	CodeAlreadyExists  = "already_exists"
@@ -255,6 +258,9 @@ var common = []Mapping{
 	{domain.ErrAuditAnchorStale, http.StatusConflict, CodeConflict, domain.ErrAuditAnchorStale.Error()},
 	{domain.ErrEnvironmentInUse, http.StatusConflict, CodeConflict, domain.ErrEnvironmentInUse.Error()},
 	{domain.ErrDefaultEnvironment, http.StatusConflict, CodeConflict, domain.ErrDefaultEnvironment.Error()},
+	// Before ErrInvalidResource, which it also is. The message names the hosts
+	// the caller asked for.
+	{resource.ErrAgentOnTwoMachines, http.StatusConflict, CodeAgentOnTwoMachines, ""},
 	{domain.ErrInvalidInput, http.StatusBadRequest, CodeInvalidRequest, ""},
 	{resource.ErrInvalidResource, http.StatusBadRequest, CodeInvalidRequest, "invalid resource request"},
 }

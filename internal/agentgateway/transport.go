@@ -58,6 +58,19 @@ func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*resource.Agen
 	return agent, nil
 }
 
+// workingAgent is liveAgent for an identity that may get work: not one that
+// two machines use (ADR-134 §2). Results of work under way are still taken.
+func (g *Gateway) workingAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
+	agent, err := g.liveAgent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if agent.SharedSince != nil {
+		return nil, ErrNotAuthorized
+	}
+	return agent, nil
+}
+
 // ReceiveResult verifies a result signed by an enrolled agent that holds a
 // live lease and hands it to the result handler. The agent identity is the
 // signed agent ID: a result signed by agent A that names agent B fails the
@@ -98,7 +111,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 	if !withinClockSkew(request.SentAt) {
 		return "", ErrNotAuthorized
 	}
-	agent, err := g.liveAgent(ctx, request.AgentID)
+	agent, err := g.workingAgent(ctx, request.AgentID)
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +131,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 // is still enrolled, not revoked and its (renewed) lease has not expired.
 // ErrNotAuthorized says that it may not, ErrUnavailable that nobody knows.
 func (g *Gateway) CheckStream(ctx context.Context, agentID string) error {
-	_, err := g.liveAgent(ctx, agentID)
+	_, err := g.workingAgent(ctx, agentID)
 	return err
 }
 

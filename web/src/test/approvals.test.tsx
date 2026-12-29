@@ -820,6 +820,7 @@ test.each([
   "AgentDisconnected",
   "AgentGatewayDisabled",
   "AgentNotEnrolled",
+  "AgentOnTwoMachines",
   "AuthenticationFailed",
   "ConnectionFailed",
   "ConnectionRefused",

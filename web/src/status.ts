@@ -51,6 +51,7 @@ const shortReasons: Record<string, string> = {
   AgentGatewayDisabled: "Agents are off on this server",
   AgentNotEnrolled: "Agent has not reported yet",
   AgentDisconnected: "Agent stopped reporting",
+  AgentOnTwoMachines: "Two machines say they are this host",
   AgentBindingUnavailable: "Its agent could not be looked up",
   AccessProfileUnavailable: "Access profile is missing",
   AccessUnavailable: "The server could not check it",

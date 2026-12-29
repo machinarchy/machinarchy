@@ -13,6 +13,9 @@ type ClientCert struct {
 	Key ed25519.PublicKey
 	// Required refuses a call without a certificate.
 	Required bool
+	// Address is the IP address the call came from, "" when unknown. It is not
+	// part of the certificate; it says where a machine is (ADR-134 §2).
+	Address string
 }
 
 // Certificate check outcomes, also the metric label values.

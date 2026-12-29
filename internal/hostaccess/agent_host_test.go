@@ -3,6 +3,7 @@ package hostaccess_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +51,7 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	revoked := now.Add(-time.Minute)
+	sharedAt := now.Add(-time.Minute)
 	cases := []struct {
 		name      string
 		bindings  *agentBinding
@@ -62,6 +64,8 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		{"store error", &agentBinding{err: errors.New("database is locked")}, resource.ConditionFalse, "AgentBindingUnavailable", resource.ConditionFalse},
 		{"lease expired", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Second)}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
 		{"revoked", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), RevokedAt: &revoked}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
+		{"two machines", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), SharedSince: &sharedAt,
+			Address: "203.0.113.9", OtherAddress: "198.51.100.1"}}, resource.ConditionFalse, "AgentOnTwoMachines", resource.ConditionTrue},
 		{"connected", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour)}}, resource.ConditionTrue, "AgentConnected", resource.ConditionTrue},
 	}
 	for _, c := range cases {
@@ -81,6 +85,11 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 			ready, reachable := observed.Conditions[0], observed.Conditions[1]
 			if ready.Type != "Ready" || ready.Status != c.ready || ready.Reason != c.reason || reachable.Status != c.reachable {
 				t.Fatalf("conditions = %+v", observed.Conditions)
+			}
+			// Since when and where, in an order that stays when the other renews.
+			want := "since " + sharedAt.UTC().Format(time.RFC3339) + ", at 198.51.100.1 and 203.0.113.9;"
+			if c.reason == "AgentOnTwoMachines" && !strings.Contains(ready.Message, want) {
+				t.Fatalf("message = %q, want %q in it", ready.Message, want)
 			}
 		})
 	}

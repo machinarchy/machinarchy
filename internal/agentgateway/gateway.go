@@ -231,7 +231,7 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 				AgentVersion: request.AgentVersion, OS: request.OS, Architecture: request.Architecture,
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
-				ClientCert: cert.Presented}, request.RequestID, enrollment)
+				ClientCert: cert.Presented, Address: cert.Address}, request.RequestID, enrollment)
 			if err == nil && agent.ID != id {
 				// A known key re-enrolled: record the lease it is about to get.
 				err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
@@ -240,6 +240,7 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 					ExpiresAt:  lease.ExpiresAt,
 					Now:        now,
 					ClientCert: cert.Presented,
+					Address:    cert.Address,
 				})
 			}
 			if err == nil {
@@ -343,6 +344,11 @@ func outcomeOf(err error) string {
 	return "invalid"
 }
 
+// sharedRenewals is how many renewals fit into the time in which a lease that
+// was passed over has to be named twice to prove two machines (ADR-134 §1): two
+// minutes with the default heartbeat, and more when agents renew more rarely.
+const sharedRenewals = 8
+
 func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert, allow func(string) bool) ([]byte, error) {
 	var request agentv1.RenewRequest
 	// Revoked agents are accepted, so they learn they are revoked from a signed
@@ -384,6 +390,9 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 			ClientCert: cert.Presented,
 
 			AgentVersion: request.AgentVersion,
+			NamedLeaseID: request.LeaseID,
+			Address:      cert.Address,
+			SharedWindow: sharedRenewals * g.cfg.Heartbeat,
 		})
 	}
 	switch {

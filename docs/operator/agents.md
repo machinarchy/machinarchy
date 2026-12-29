@@ -260,6 +260,38 @@ environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in 
 that line, or the agent refuses to start. Use an agent release whose protocol the controller
 supports; a version mismatch shows up when the agent registers.
 
+### Two machines with one identity
+
+An agent makes a key when it joins and keeps it in its state file. A machine
+that is copied with that file (a cloned virtual machine, a snapshot started
+beside the original, an image made after the first start) is the same agent to
+the server. The server notices it
+([ADR-134](../adr/ADR-134-one-agent-identity-one-machine.md)): each renewal
+names the lease the agent got last, and two machines pass over each other's
+leases. When a passed-over lease is named twice within eight heartbeats (two
+minutes by default), neither machine gets work any more.
+
+| What | What happens |
+|---|---|
+| Commands, configurations, signed catalogs, secrets | Neither machine gets any. A signed catalog already on a machine goes on until it ends, at most four hours. |
+| Anything new asked for the host | Refused at once (HTTP 409, code `agent_on_two_machines`). |
+| Results of work already sent | Taken as always. |
+| Renewals | Go on, so both machines stay visible. |
+| The host | Needs attention, reason `AgentOnTwoMachines`, with the time and the addresses. |
+| Audit trail | `agent.shared_identity`, once. |
+
+The addresses are the ones the server sees. Behind a load balancer or NAT they
+are its own, and both machines can show the same one. Runs from the seconds
+before the detection stay as they were reported.
+
+It does not end by itself, not even when the copy is switched off. Install the
+agent anew on the right machine: stop the agent there, delete its state file,
+and enrol it with a new token (`machinarchy hosts enroll NAME`). Then revoke
+the old identity so that the other machine stops
+(`machinarchy hosts revoke-agent --agent-id ID`, or see
+[replaced agents](#enrolling-a-host)). A copy that runs only while the original
+is off looks like a restart and is not noticed.
+
 ### Capability Operations
 
 Agent work is an Operation like an SSH run ([ADR-057](../adr/ADR-057-capability-operations.md)):

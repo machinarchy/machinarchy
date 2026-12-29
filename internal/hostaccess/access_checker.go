@@ -274,6 +274,10 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 	case !agent.Connected(r.now()):
 		conditions[0].Reason, conditions[0].Message = "AgentDisconnected", "agent "+agent.ID+" has no live lease"
 		conditions[1].Reason = "AgentDisconnected"
+	case agent.SharedSince != nil:
+		conditions[0].Reason = "AgentOnTwoMachines"
+		conditions[0].Message = sharedMessage(agent)
+		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "AgentOnTwoMachines"
 	default:
 		conditions[0].Status, conditions[0].Reason, conditions[0].Message = resource.ConditionTrue, "AgentConnected", "agent "+agent.ID
 		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "AgentConnected"
@@ -282,6 +286,18 @@ func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.H
 		}
 	}
 	return observation(phase, conditions, nil)
+}
+
+// sharedMessage says since when two machines use an identity and where they
+// are, in an order that does not change with whoever renewed last.
+func sharedMessage(agent *resource.Agent) string {
+	addresses := slices.DeleteFunc([]string{agent.Address, agent.OtherAddress}, func(a string) bool { return a == "" })
+	slices.Sort(addresses)
+	message := "two machines use the identity of agent " + agent.ID + " since " + agent.SharedSince.UTC().Format(time.RFC3339)
+	if addresses = slices.Compact(addresses); len(addresses) > 0 {
+		message += ", at " + strings.Join(addresses, " and ")
+	}
+	return message + "; it gets no work until an owner has settled it"
 }
 
 // scan returns the host's keys, reusing the last scan while it is recent,
