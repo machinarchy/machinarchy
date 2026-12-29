@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Container and HA checks for server join
+
+- **Checks:** the start script on Debian 13, Ubuntu 24.04 and Rocky Linux 9 containers passes (first and second run, owner and mode, SSH login with the key, planted links in `.ssh` leave their targets unchanged). Not covered: starting the SSH server through systemd, SELinux enforcing, a cloud-init run. `make test-ha` passes through NATS and RabbitMQ; through database delivery all scenarios passed, but the load profile once got 503 (PostgreSQL connection refused, cause unknown) and passed when rerun alone.
+
 ## 2026-12-29 — The join tests run on PostgreSQL
 
 - **Fixed (tests only):** their probe results were written without the host lease, which PostgreSQL requires.
