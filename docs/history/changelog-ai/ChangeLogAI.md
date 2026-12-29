@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A join no longer removes a live host (security review F1, ADR-129)
+
+- **Fixed:** a join from the address of a host of the same token deleted that host whenever the host keys differed, so two servers behind one address removed each other. Now a shared key means the same server, and replacement needs an unchanged host that a probe of the last 15 minutes shows gone, or whose address presents the joining key; else 409. The start script tries 30 times instead of 6.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL not run.
+
 ## 2026-12-29 — Silent servers are forgotten (158.4, ADR-129)
 
 - **Added:** `--forget-after` (API `forgetAfterSeconds`, 1h to 90d) on a join token. A job (`join-forget`, every 15 minutes) removes a host that came in with the token and has not answered for so long, audited as `resource_host.forgotten`; metrics `machinarchy_join_hosts_forgotten_total` and `_join_forget_failures_total`.

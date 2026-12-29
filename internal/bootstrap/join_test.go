@@ -213,7 +213,9 @@ func TestJoin(t *testing.T) {
 			t.Errorf("a taken name = %d %s", taken.status, taken.body)
 		}
 
-		// The same address with other keys: a new server takes the place.
+		// The same address with other keys: a new server takes the place of
+		// one that no longer answers.
+		newProbes(t, s).silent("web-01")
 		renewed, renewedFingerprint := hostKey(t)
 		replaced := s.join("203.0.113.10", "", request(web.Token, "web-01", renewed))
 		if replaced.status != http.StatusCreated || replaced.HostID == first.HostID || replaced.Name != "web-01" {

@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -25,18 +24,10 @@ import (
 
 const (
 	interval = 15 * time.Minute
-	// maxGap is the longest time one pass can count, and how old a probe
-	// result may be to count. Silent hosts are probed every few minutes.
+	// maxGap is the longest time one pass can count.
 	maxGap = 2 * interval
 	batch  = 200
 )
-
-// silentReasons are the probe results of a server that gave no answer at all.
-// A refused login or another host key is an answer, and a probe that could not
-// be made says nothing.
-var silentReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved"}
-
-var answeredReasons = []string{"AuthenticationFailed", "HostKeyRejected"}
 
 // Hosts reads and removes hosts.
 type Hosts interface {
@@ -133,19 +124,19 @@ func (s *Sweeper) look(ctx context.Context, joined resource.JoinedHost, now time
 		return err
 	}
 	unanswered := joined.Unanswered
-	found := probeResult(host, now)
+	found := host.LastAnswer(now)
 	switch found {
-	case answer:
+	case resource.ProbeAnswered:
 		unanswered = 0
-	case noAnswer:
+	case resource.ProbeUnanswered:
 		if joined.CheckedAt != nil {
 			if since := now.Sub(*joined.CheckedAt); since > 0 && since <= maxGap {
 				unanswered += since
 			}
 		}
-	case nothing:
+	case resource.ProbeSaysNothing:
 	}
-	if found == noAnswer && unanswered >= joined.ForgetAfter {
+	if found == resource.ProbeUnanswered && unanswered >= joined.ForgetAfter {
 		joined.Unanswered = unanswered
 		return s.forget(ctx, joined, host)
 	}
@@ -175,33 +166,4 @@ func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *
 	s.forgotten.Inc()
 	s.logger.Info("silent host removed", "host", host.Metadata.Name, "join_token", joined.TokenName, "unanswered", joined.Unanswered)
 	return nil
-}
-
-type probed int
-
-const (
-	nothing probed = iota
-	answer
-	noAnswer
-)
-
-// probeResult is what a recent probe of the host as it is now found.
-func probeResult(host *resource.Host, now time.Time) probed {
-	observed := host.Status.LastObservedAt
-	if host.Status.ObservedGeneration != host.Metadata.Generation || observed == nil || now.Sub(*observed) > maxGap {
-		return nothing
-	}
-	for _, condition := range host.Status.Conditions {
-		if condition.Type != "Reachable" {
-			continue
-		}
-		switch {
-		case condition.Status == resource.ConditionTrue,
-			condition.Status == resource.ConditionFalse && slices.Contains(answeredReasons, condition.Reason):
-			return answer
-		case condition.Status == resource.ConditionFalse && slices.Contains(silentReasons, condition.Reason):
-			return noAnswer
-		}
-	}
-	return nothing
 }

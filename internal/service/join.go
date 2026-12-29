@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -132,18 +133,20 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 	if slices.ContainsFunc(found, func(h resource.HostAtAddress) bool { return h.TokenID != token.ID }) {
 		return nil, resource.ErrJoinAddressTaken
 	}
-	var replaced resource.ID
-	inside := token.Hosts
+	// A key in common says that this is the same server again.
 	for _, old := range found {
-		if slices.Equal(old.HostKeys, keys) {
+		if slices.ContainsFunc(old.HostKeys, func(key string) bool { return slices.Contains(keys, key) }) {
 			host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
 			if err != nil {
 				return nil, err
 			}
 			return &Joined{HostID: old.ID, Name: host.Metadata.Name}, nil
 		}
-		// The address was given to a new server.
-		if err := s.joinHosts.DeleteHost(ctx, token.WorkspaceID, old.ID, old.Revision); err != nil {
+	}
+	var replaced resource.ID
+	inside := token.Hosts
+	for _, old := range found {
+		if err := s.replaceHost(ctx, *token, old, keys); err != nil {
 			return nil, err
 		}
 		replaced, inside = old.ID, inside-1
@@ -169,6 +172,24 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 		return nil, err
 	}
 	return &Joined{HostID: host.Metadata.ID, Name: free, Created: true}, nil
+}
+
+// replaceHost removes the host whose address a new server now has. It does so
+// only for a host that is as the token made it and that is shown to be gone:
+// it did not answer of late, or its address presents the new server's key.
+func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinToken, old resource.HostAtAddress, keys []string) error {
+	host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	unchanged := host.Metadata.Generation == 1 && host.Metadata.EnvironmentID == token.EnvironmentID &&
+		maps.Equal(host.Metadata.Labels, token.Labels)
+	gone := host.LastAnswer(now) == resource.ProbeUnanswered || host.PresentsKey(keys, now)
+	if !unchanged || !gone {
+		return resource.ErrJoinAddressTaken
+	}
+	return s.joinHosts.DeleteHost(ctx, token.WorkspaceID, old.ID, old.Revision)
 }
 
 // usableEntry refuses a token whose access entry can no longer be joined.
