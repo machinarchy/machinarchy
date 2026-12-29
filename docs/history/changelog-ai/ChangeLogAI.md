@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A write on SQLite waits for another process instead of failing at once
+
+- **Fixed:** a transaction that read before it wrote failed at once with `database is locked` when another process was writing to the same SQLite file; the busy timeout does not hold there. Transactions now take the write lock when they begin (`_txlock=immediate`), where SQLite does wait. Read-only ones do not take it.
+- **Who saw it:** `Real systemd Hosts (containers, sqlite)`, whose test writes to the database of the running server. A command that opens the database beside the server, such as the reset of a second factor, could fail in the same way.
+- **Affects:** `internal/store/sqlite/`.
+- **Checks:** a new test with two connections, which failed with the same error before the fix; the package under the race detector; `store`, `service` and `bootstrap` on SQLite; the root executor end-to-end test on SQLite on a Mac; golangci-lint on the package. Not run: PostgreSQL, which this does not touch, and CI.
+
 ## 2026-12-29 — The store race tests no longer run into the 10-minute limit
 
 - **Fixed (tests):** `Race tests (store)` timed out in `internal/store`, for the same reason as `internal/bootstrap` before. The package now uses cheap password hashes too. It was already slow on `main` (317 to 517 s), so this adds room, not a guarantee.

@@ -62,7 +62,12 @@ func OpenDB(cfg Config) (*sql.DB, error) {
 	}
 	// Connection-scoped settings go in the DSN, so the driver applies them to
 	// every connection it opens, including after a reconnect (AUDIT Q-10).
-	dsn := fmt.Sprintf("%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)", absolutePath, busy.Milliseconds())
+	//
+	// A transaction takes the write lock when it begins, unless it is read-only.
+	// SQLite does not wait for the lock, whatever the busy timeout, when a
+	// transaction that has already read wants to write: it would fail at once
+	// beside another process, such as a command run next to the server.
+	dsn := fmt.Sprintf("%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_txlock=immediate", absolutePath, busy.Milliseconds())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open SQLite database: %w", err)
