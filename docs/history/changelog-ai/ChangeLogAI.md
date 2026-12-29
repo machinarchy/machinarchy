@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — CI reads the agent version from a repository variable
+
+- **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.
+- **Reverses part of step 118.2:** the agent is no longer pinned to a commit in the file, by the maintainer's decision. A new release, or a moved tag, can change what a run builds.
+- **Affects:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`.
+- **Checks:** `make lint-workflows`. Not run: CI itself.
+
 ## 2026-12-29 — A write on SQLite waits for another process instead of failing at once
 
 - **Fixed:** a transaction that read before it wrote failed at once with `database is locked` when another process was writing to the same SQLite file; the busy timeout does not hold there. Transactions now take the write lock when they begin (`_txlock=immediate`), where SQLite does wait. Read-only ones do not take it.
