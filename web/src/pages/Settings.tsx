@@ -7,6 +7,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Table } from "../components/Table";
+import { may, rolesInWords } from "../may";
 
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
 // data: nothing here calls an owner-only endpoint (98.2).
@@ -19,7 +20,7 @@ const ownerOnly: { name: string; what: string; cli?: string; to?: string }[] = [
 export function SettingsWorkspace() {
   const { me, hosts, hostsLoaded } = useShell();
   const environments = useQuery({ queryKey: ["environments"], queryFn: api.environments });
-  const owner = me.role === "owner";
+  const owner = may(me).owner;
   return (
     <div className="page">
       <header className="page-head">
@@ -40,7 +41,7 @@ export function SettingsWorkspace() {
             </>
           )}
           <dt className="label">Role</dt>
-          <dd>{me.role ?? "unknown"}</dd>
+          <dd>{rolesInWords(me)}</dd>
           <dt className="label">Hosts</dt>
           <dd>{hostsLoaded ? hosts.length : "…"}</dd>
         </dl>

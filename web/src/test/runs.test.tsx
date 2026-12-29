@@ -261,3 +261,33 @@ test("selected hosts are listed in the order of the Hosts table", async () => {
   await userEvent.selectOptions(add, "2");
   expect(rows()).toEqual(["web-01", "web-02", "web-03"]);
 });
+
+// A role in one environment turns the buttons on (ADR-131 §3); the server
+// decides for the hosts that are chosen.
+const stagingOperator = {
+  id: 2,
+  username: "rita",
+  role: "reader",
+  environmentRoles: [{ environmentId: 2, environment: "staging", role: "operator" }],
+};
+
+test("a reader who is operator in staging can retry, and sees the output of staging hosts", async () => {
+  finished();
+  replies["/api/v1/me"] = stagingOperator;
+  replies["/api/v1/managed/hosts?limit=100"] = {
+    items: ["1", "2", "3", "4", "5", "6"].map((id) => ({ metadata: { id, name: `host-${id}`, environmentId: 2 }, spec: {}, status: {} })),
+  };
+  mount("/runs/op-1");
+  expect(await screen.findByRole("button", { name: "Retry failed hosts" })).toBeEnabled();
+  expect(screen.queryByText(/An operator or owner can retry/)).toBeNull();
+  expect(screen.queryByText("Output is shown to operators and owners.")).toBeNull();
+});
+
+test("a reader who is operator in staging sees no output of hosts elsewhere", async () => {
+  replies["/api/v1/me"] = stagingOperator;
+  replies["/api/v1/managed/hosts?limit=100"] = {
+    items: ["1", "2"].map((id) => ({ metadata: { id, name: `host-${id}`, environmentId: 1 }, spec: {}, status: {} })),
+  };
+  mount("/runs/op-1");
+  expect(await screen.findByText("Output is shown to operators and owners.")).toBeInTheDocument();
+});

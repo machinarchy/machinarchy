@@ -10,6 +10,7 @@ import type { useWaiting } from "../run/waiting";
 import { compareHosts, hostState, keyPending, shortReason, type LampState } from "../status";
 import { visible } from "../visible";
 import { Ago } from "./Ago";
+import { may } from "../may";
 
 const SHOWN = 5;
 
@@ -77,7 +78,7 @@ export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, 
         <Group name="Hosts" count={needy.length} to="/hosts?view=needs" noun={["host", "hosts"]} onClose={onClose}>
           <Failed lists={[hostList]} />
           {needy.slice(0, SHOWN).map((host) => (
-            <HostRow key={host.metadata.id} host={host} owner={me.role === "owner"} onTrust={onTrust} onClose={onClose} />
+            <HostRow key={host.metadata.id} host={host} owner={may(me).owner} onTrust={onTrust} onClose={onClose} />
           ))}
         </Group>
       )}

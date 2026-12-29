@@ -30,6 +30,7 @@ type Handler struct {
 	signupProvider func() bool
 	tokens         TokenLookup
 	ownerFactor    middleware.SecondFactorReader
+	environments   domain.EnvironmentStore
 }
 
 // TokenLookup finds the API token a request was made with, for GET /me.
@@ -53,6 +54,9 @@ type MeResponse struct {
 	domain.UserResponse
 	// Role is the caller's effective role in the workspace.
 	Role domain.Role `json:"role,omitempty"`
+	// EnvironmentRoles are a signed-in member's roles in single environments
+	// (ADR-131 §3). They only add to Role.
+	EnvironmentRoles []domain.MemberEnvironmentRole `json:"environmentRoles,omitempty"`
 	// AuthMethod is "session" (a login session) or "api_token".
 	AuthMethod string `json:"authMethod,omitempty"`
 	TokenID    int    `json:"tokenId,omitempty"`
@@ -72,6 +76,10 @@ func NewHandler(as domain.AuthService, secureCookie, signupEnabled bool, session
 	h.signupEnabled.Store(signupEnabled)
 	return h
 }
+
+// SetEnvironments gives the handler the names of the environments that a
+// member has a role in.
+func (h *Handler) SetEnvironments(store domain.EnvironmentStore) { h.environments = store }
 
 func (h *Handler) SetSignupEnabledProvider(provider func() bool) { h.signupProvider = provider }
 
@@ -278,6 +286,13 @@ func (h *Handler) GetMe(c echo.Context) error {
 			me.AuthMethod = "api_token"
 			me.TokenID = principal.APITokenID
 			h.describeToken(ctx, principal, &me)
+		}
+		if len(principal.EnvironmentRoles) > 0 && h.environments != nil {
+			environments, err := h.environments.ListEnvironments(ctx, principal.WorkspaceID)
+			if err != nil {
+				return httperr.FromError(c, err)
+			}
+			me.EnvironmentRoles = domain.NamedEnvironmentRoles(principal.EnvironmentRoles, environments)
 		}
 		if h.ownerFactor != nil && principal.Role == domain.RoleOwner && principal.APITokenID == 0 {
 			state, err := h.ownerFactor.GetSecondFactor(ctx, principal.UserID, time.Now())

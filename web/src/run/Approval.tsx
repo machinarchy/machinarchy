@@ -21,6 +21,7 @@ import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
 import { quote } from "./shared";
 import { visible } from "../visible";
+import { may } from "../may";
 
 const APPLY = "config.apply";
 
@@ -43,11 +44,11 @@ export { visible };
 
 export function Approval({ operation, decision }: { operation: Operation; decision: Decision }) {
   const { me } = useShell();
-  const canSee = me.role === "owner" || me.role === "operator";
+  const canSee = may(me).somewhere;
   const starter = operation.createdBy?.userId === me.id;
   const task = operation.spec?.task;
   const apply = useApply(operation, canSee);
-  const owner = me.role === "owner" && !starter;
+  const owner = may(me).owner && !starter;
   // An owner may read who the members are: who asked, and whether another owner exists.
   const { members, alone, confirms: codeAsked } = useOnlyOwner(operation.id, starter, decision);
   const asker = members?.find((member) => member.id === operation.createdBy?.userId)?.username;

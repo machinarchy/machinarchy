@@ -91,6 +91,7 @@ func RegisterRoutes(
 	}
 
 	authHandler.SetOwnerSecondFactor(repos.OwnerSecondFactor)
+	authHandler.SetEnvironments(repos.Environments)
 	if repos.Access != nil {
 		authHandler.SetTokenLookup(repos.Access)
 	}
@@ -103,7 +104,7 @@ func RegisterRoutes(
 		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, secureCookies, repos.Access, repos.Sessions, repos.TokenAudit)}
 	if repos.Users != nil {
 		// Before AuditActor and the denial auditor, which read the principal.
-		chain = append(chain, middleware.EnvironmentRoles(repos.Users))
+		chain = append(chain, middleware.EnvironmentRoles(repos.Users), middleware.ExplainRefusals(repos.Environments))
 	}
 	chain = append(chain, middleware.AuditActor(), middleware.FreshCode())
 	if repos.DenialAudit != nil {

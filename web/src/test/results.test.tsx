@@ -28,7 +28,7 @@ function show(op: Operation, output: Output, { role = "operator", at = "/runs/op
   const view = (o: Operation, out: Output) => (
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[at]}>
-        <ShellContext value={{ me: { id: 1, username: "olena", role } } as never}>
+        <ShellContext value={{ me: { id: 1, username: "olena", role }, hosts: [] } as never}>
           <RunResults operation={o} progress={{ operation: o, output: out, finished, lost: false }} />
           <Address />
         </ShellContext>

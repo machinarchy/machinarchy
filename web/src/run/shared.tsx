@@ -9,6 +9,7 @@ import { environmentsOf, Where } from "../components/Where";
 import { compareHosts, hostState, via } from "../status";
 import { Careful } from "./Careful";
 import { caution } from "./caution";
+import { useMay } from "../may";
 
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
@@ -165,8 +166,7 @@ function CopyCliCommand({ command }: { command: string }) {
 }
 
 export function useCanRun() {
-  const { me } = useShell();
-  return me.role === "owner" || me.role === "operator";
+  return useMay().somewhere;
 }
 
 // AllowHint says how a refused program gets allowed. The command's arguments are

@@ -10,6 +10,7 @@ import { visible } from "./Approval";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { quote } from "./shared";
+import { may } from "../may";
 
 type Vars = { id: string; version: number; code?: string };
 export type EnforcementDecision = UseMutationResult<ConfigAssignment, Error, Vars>;
@@ -24,9 +25,9 @@ export function useEnforcementApproval(): EnforcementDecision {
 
 export function EnforcementApproval({ assignment, decision }: { assignment: ConfigAssignment; decision: EnforcementDecision }) {
   const { me } = useShell();
-  const canSee = me.role === "owner" || me.role === "operator";
+  const canSee = may(me).somewhere;
   const editor = assignment.updatedBy === me.id;
-  const owner = me.role === "owner" && !editor;
+  const owner = may(me).owner && !editor;
   const { confirms } = useOnlyOwner(assignment.id, editor, decision);
   const environments = useQuery({ queryKey: ["environments"], queryFn: api.environments });
   const revision = useQuery({

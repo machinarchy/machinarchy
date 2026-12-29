@@ -159,12 +159,41 @@ type User struct {
 	Email    string `json:"email" yaml:"email"`
 	// Role, AuthMethod ("session" or "api_token"), TokenName and ExpiresAt are
 	// empty when the server does not report them (an older server).
-	Role       string     `json:"role,omitempty" yaml:"role,omitempty"`
-	AuthMethod string     `json:"authMethod,omitempty" yaml:"authMethod,omitempty"`
-	TokenName  string     `json:"tokenName,omitempty" yaml:"tokenName,omitempty"`
-	ExpiresAt  *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
+	Role string `json:"role,omitempty" yaml:"role,omitempty"`
+	// EnvironmentRoles are the roles in single environments (ADR-131 §3).
+	EnvironmentRoles []EnvironmentRole `json:"environmentRoles,omitempty" yaml:"environmentRoles,omitempty"`
+	AuthMethod       string            `json:"authMethod,omitempty" yaml:"authMethod,omitempty"`
+	TokenName        string            `json:"tokenName,omitempty" yaml:"tokenName,omitempty"`
+	ExpiresAt        *time.Time        `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
 	// SecondFactorSetupRequired: the session can only set up a second factor.
 	SecondFactorSetupRequired bool `json:"secondFactorSetupRequired,omitempty" yaml:"secondFactorSetupRequired,omitempty"`
+}
+
+// EnvironmentRole is a role in one environment.
+type EnvironmentRole struct {
+	EnvironmentID int    `json:"environmentId" yaml:"environmentId"`
+	Environment   string `json:"environment" yaml:"environment"`
+	Role          string `json:"role" yaml:"role"`
+}
+
+// RoleInWords says the workspace role and where environment roles add to it:
+// "reader, and operator in staging". Only an operator role adds anything.
+func RoleInWords(role string, environments []EnvironmentRole) string {
+	var raised []string
+	for _, e := range environments {
+		if role == "reader" && e.Role == "operator" {
+			raised = append(raised, e.Environment)
+		}
+	}
+	if len(raised) == 0 {
+		return role
+	}
+	where := raised[len(raised)-1]
+	if first := raised[:len(raised)-1]; len(first) > 0 {
+		where = strings.Join(first, ", ") + " and " + where
+	}
+
+	return role + ", and operator in " + where
 }
 
 // Label returns the name to show for the user.

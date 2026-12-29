@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { api, ApiError } from "../api";
 import { FactorNeeded, FreshCode, useFreshCode } from "../components/FreshCode";
 import { useShell } from "../components/Frame";
+import { may } from "../may";
 
 type Decision = Pick<UseMutationResult<unknown, Error, { id: string }>, "error" | "variables">;
 
@@ -19,10 +20,10 @@ export const aboutCode = (error: unknown) => error instanceof ApiError && /^(fre
  */
 export function useOnlyOwner(id: string, mine: boolean, decision: Decision) {
   const { me } = useShell();
-  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner", retry: false });
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: may(me).owner, retry: false });
   const [asked, setAsked] = useState(false);
   if (!asked && decision.variables?.id === id && aboutCode(decision.error)) setAsked(true);
-  const alone = me.role === "owner" && members.data?.filter((member) => member.role === "owner").length === 1;
+  const alone = may(me).owner && members.data?.filter((member) => member.role === "owner").length === 1;
   return { members: members.data, alone, confirms: asked || (alone && mine) };
 }
 

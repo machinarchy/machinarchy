@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — People see their own rights (159.2)
+
+- **Added (ADR-131 §3):** `GET /api/v1/me` has `environmentRoles`; `whoami` says "reader, and operator in staging"; a request refused because of a signed-in person's role says what is missing and who can help. One list in `internal/domain/rights.go` names what each role may do and on which routes; a test holds it against both authorization matrices.
+- **Changed:** the web UI asks one helper (`web/src/may.ts`) instead of `me.role`: run, configuration and assignment buttons are on with the operator role in one environment; output is announced by the run's own hosts. The server still decides every request.
+- **Unchanged:** refusals to API tokens, and results that list refused items of a batch, keep their old text.
+- **Checks:** `go test ./...`: all pass, except that `internal/service` failed once on a loaded machine and passed when run again; `make lint` 0 issues; web `tsc` and 532 tests pass; `make api-docs`; checked in the browser as reader, operator in staging, operator and owner. No PostgreSQL run.
+
 ## 2026-12-29 — A role in one environment covers the work there (159.1, takes in 147.9)
 
 - **Changed (ADR-131 §2):** a member who is operator in an environment can now plan, see what would change, apply, roll out, pause, promote and go back there, and read the arguments, output and export of runs there. Each needs the role in the environment of every host concerned, as it is now; a host that is gone leaves it to the workspace role. With the role somewhere they can make, check and publish configurations and read run templates and workflows in full. **People with such a role can do more after the upgrade** (upgrade notes).

@@ -4,15 +4,14 @@ import { useNavigate } from "react-router";
 import { api, type AssignmentBody, type ConfigAssignment, type PauseBody, type TargetRule } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
-import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { quote } from "../run/shared";
+import { useMay } from "../may";
 
 // The server lets an owner or an operator write an assignment and pause it; a
 // reader sees who can (ADR-110 §3).
 export function useCanWriteAssignments() {
-  const role = useShell().me.role;
-  return role === "owner" || role === "operator";
+  return useMay().somewhere;
 }
 
 export const ASSIGNMENT_WRITERS_NOTE = "An owner or an operator can create, change and pause assignments.";

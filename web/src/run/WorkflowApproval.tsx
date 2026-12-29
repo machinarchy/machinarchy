@@ -10,6 +10,7 @@ import { Items, visible } from "./Approval";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { quote } from "./shared";
+import { may } from "../may";
 
 type Vars = { id: string; decision: "approve" | "reject"; stepId: string; code?: string };
 export type WorkflowDecision = UseMutationResult<WorkflowRun, Error, Vars>;
@@ -30,9 +31,9 @@ interface Planned {
 
 export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision: WorkflowDecision }) {
   const { me } = useShell();
-  const canSee = me.role === "owner" || me.role === "operator";
+  const canSee = may(me).somewhere;
   const starter = run.actor.userId === me.id || run.createdByUserId === me.id;
-  const owner = me.role === "owner" && !starter;
+  const owner = may(me).owner && !starter;
   const { confirms } = useOnlyOwner(run.id, starter, decision);
   const version = useQuery({
     queryKey: ["workflow-version", run.workflowId, run.workflowVersion],

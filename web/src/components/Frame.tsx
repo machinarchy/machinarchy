@@ -28,6 +28,7 @@ import { Sidebar } from "./Sidebar";
 import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
 import { WhatsNew } from "./WhatsNew";
+import { rolesInWords } from "../may";
 
 const themes = [
   { value: "system", label: "System" },
@@ -213,7 +214,7 @@ export function Frame({ me }: { me: Me }) {
         </span>
         <div className="mx-menu-who">
           <div className="mx-menu-name">{me.username}</div>
-          {me.role && <div className="mx-hint">{roleLine[me.role] ?? me.role}</div>}
+          {me.role && <div className="mx-hint">{(me.environmentRoles?.length ? rolesInWords(me) : roleLine[me.role]) ?? me.role}</div>}
         </div>
       </div>
       <div className="mx-menu-group">

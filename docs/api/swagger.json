@@ -14634,6 +14634,13 @@
                 "email": {
                     "type": "string"
                 },
+                "environmentRoles": {
+                    "description": "EnvironmentRoles are a signed-in member's roles in single environments\n(ADR-131 §3). They only add to Role.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.MemberEnvironmentRole"
+                    }
+                },
                 "expiresAt": {
                     "description": "ExpiresAt is when the API token stops working.",
                     "type": "string"

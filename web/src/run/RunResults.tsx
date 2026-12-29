@@ -12,9 +12,9 @@ import type { RunProgress } from "../live";
 import { usePhone } from "../phone";
 import { visible } from "../visible";
 import { FactsTable, factRows } from "./FactsTable";
-import { useCanRun } from "./shared";
 import { runActive, runFailed, targetLook } from "./states";
 import { TargetOutput } from "./TargetOutput";
+import { useMay } from "../may";
 
 type Target = Operation["status"]["targets"][number];
 
@@ -80,7 +80,7 @@ function readable(text: string): string {
 export function RunResults({ operation, progress }: { operation: Operation; progress: RunProgress }) {
   const { targets } = operation.status;
   const { output } = progress;
-  const canSee = useCanRun();
+  const canSee = useMay().onHosts(targets.map((t) => t.spec.hostId));
   const [params, setParams] = useSearchParams();
   const [choice, setChoice] = useState<boolean>();
   const [opened, setOpened] = useState<string>();
