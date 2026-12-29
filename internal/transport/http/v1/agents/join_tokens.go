@@ -38,6 +38,9 @@ type createJoinTokenRequest struct {
 	MaxHosts int `json:"maxHosts" validate:"required"`
 	// TTLSeconds is how long servers get in; 0 means 24 hours, at most 90 days.
 	TTLSeconds int64 `json:"ttlSeconds,omitempty"`
+	// ForgetAfterSeconds removes a host that came in with the token and has
+	// not answered for so long, 1 hour to 90 days; 0 keeps every host.
+	ForgetAfterSeconds int64 `json:"forgetAfterSeconds,omitempty"`
 	// ConfirmEnvironment names the environment when it is protected.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty" swaggertype:"array,string"`
 }
@@ -55,6 +58,8 @@ type joinTokenView struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	ExpiresAt time.Time  `json:"expiresAt"`
 	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+	// ForgetAfterSeconds is 0 when every host is kept.
+	ForgetAfterSeconds int64 `json:"forgetAfterSeconds,omitempty"`
 	// Refused counts the joins the token refused.
 	Refused       int        `json:"refused"`
 	LastRefusedAt *time.Time `json:"lastRefusedAt,omitempty"`
@@ -70,7 +75,7 @@ func viewJoinToken(t resource.JoinToken) joinTokenView {
 	return joinTokenView{ID: t.ID, Name: t.Name, EnvironmentID: t.EnvironmentID, Labels: labels,
 		AccessProfileID: string(t.AccessProfileID), MaxHosts: t.MaxHosts, Hosts: t.Hosts, CreatedBy: t.CreatedBy,
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, RevokedAt: t.RevokedAt, Refused: t.Refused, LastRefusedAt: t.LastRefusedAt,
-		Warnings: t.Warnings(time.Now())}
+		Warnings: t.Warnings(time.Now()), ForgetAfterSeconds: int64(t.ForgetAfter / time.Second)}
 }
 
 type createJoinTokenResponse struct {
@@ -131,13 +136,17 @@ func (h *Handler) CreateJoinToken(c echo.Context) error {
 	if request.TTLSeconds < 0 || request.TTLSeconds > int64(resource.MaxJoinTokenTTL/time.Second) {
 		return httperr.BadRequest(c, "ttlSeconds must be 60 to 90 days")
 	}
+	if request.ForgetAfterSeconds < 0 || request.ForgetAfterSeconds > int64(resource.MaxForgetAfter/time.Second) {
+		return httperr.BadRequest(c, "forgetAfterSeconds must be 1 hour to 90 days")
+	}
 	ctx := c.Request().Context()
 	if len(request.ConfirmEnvironment) > 0 {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
 	}
 	created, err := h.join.CreateJoinToken(ctx, principal, resource.JoinTokenSpec{Name: request.Name,
 		EnvironmentID: request.EnvironmentID, Labels: request.Labels, AccessProfileID: resource.ID(request.AccessProfileID),
-		MaxHosts: request.MaxHosts, Lifetime: time.Duration(request.TTLSeconds) * time.Second})
+		MaxHosts: request.MaxHosts, Lifetime: time.Duration(request.TTLSeconds) * time.Second,
+		ForgetAfter: time.Duration(request.ForgetAfterSeconds) * time.Second})
 	if err != nil {
 		return respondError(c, err)
 	}

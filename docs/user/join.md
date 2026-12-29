@@ -23,6 +23,7 @@ The script is the only thing on standard output. On standard error the command l
 | `--tag KEY=VALUE` | Tag of every server that joins (repeatable) |
 | `--env NAME` | Environment of the servers; a protected one needs its name (`--confirm-env NAME` in a script) |
 | `--expires 12h` or `7d` | How long the token lasts: 1m to 90d, 24h without the flag |
+| `--forget-after 7d` | Remove a host that joined with this token and has not answered for so long: 1h to 90d; without the flag nothing is removed |
 | `--url https://...` | The address the new servers use, if it differs from the one you use |
 
 **`join.sh` holds the token.** Whoever has it can add servers until the token ends, is full or is revoked. Keep it out of Git.
@@ -56,6 +57,10 @@ machinarchy hosts join-tokens revoke web --confirm web # no more servers can joi
 ```
 
 STATE says when a token ends within seven days, is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
+
+## Servers that are gone
+
+A server that you delete stays in the list as `cannot connect`. With `--forget-after 7d`, Machinarchy removes a host that came in with that token and has not answered for seven days. Only time in which Machinarchy itself was running and asking counts, so a Machinarchy that was off for a week removes nobody when it starts. A server that answers, even with a refused login, is not gone. The machine is never touched, its runs stay, and the audit trail says why the host went (`resource_host.forgotten`). The token keeps removing after it has ended or was revoked. A host with unfinished runs waits for them.
 
 ## Limits
 

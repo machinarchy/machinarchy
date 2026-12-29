@@ -20,17 +20,20 @@ import (
 
 var _ resource.JoinTokenStore = (*Store)(nil)
 
+var _ resource.JoinForgetStore = (*Store)(nil)
+
 // #nosec G101 -- column names, not credentials
 const joinTokenColumns = `id, workspace_id, name, environment_id, labels, access_profile_id, max_hosts, created_by,
-	created_at, expires_at, revoked_at, refused_count, last_refused_at,
+	created_at, expires_at, revoked_at, refused_count, last_refused_at, forget_after_seconds,
 	(SELECT COUNT(*) FROM join_hosts h WHERE h.token_id = join_tokens.id)`
 
 func scanJoinToken(row interface{ Scan(...any) error }) (*resource.JoinToken, error) {
 	var token resource.JoinToken
 	var labels, profile, created, expires string
 	var revoked, refused sql.NullString
+	var forgetAfter int64
 	if err := row.Scan(&token.ID, &token.WorkspaceID, &token.Name, &token.EnvironmentID, &labels, &profile, &token.MaxHosts,
-		&token.CreatedBy, &created, &expires, &revoked, &token.Refused, &refused, &token.Hosts); err != nil {
+		&token.CreatedBy, &created, &expires, &revoked, &token.Refused, &refused, &forgetAfter, &token.Hosts); err != nil {
 		return nil, err
 	}
 	token.AccessProfileID = resource.ID(profile)
@@ -51,6 +54,7 @@ func scanJoinToken(row interface{ Scan(...any) error }) (*resource.JoinToken, er
 		return nil, err
 	}
 	token.Lifetime = token.ExpiresAt.Sub(token.CreatedAt)
+	token.ForgetAfter = time.Duration(forgetAfter) * time.Second
 	return &token, nil
 }
 
@@ -72,10 +76,10 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 			return fmt.Errorf("retire ended join token: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO join_tokens (id, workspace_id, name, token_hash,
-			environment_id, labels, access_profile_id, max_hosts, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
+			environment_id, labels, access_profile_id, max_hosts, created_by, created_at, expires_at, forget_after_seconds)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
 			string(labels), string(token.AccessProfileID), token.MaxHosts, token.CreatedBy, sqldialect.Time(token.CreatedAt),
-			sqldialect.Time(token.ExpiresAt)); err != nil {
+			sqldialect.Time(token.ExpiresAt), int64(token.ForgetAfter/time.Second)); err != nil {
 			if sqldialect.IsUniqueViolation(err) {
 				return taken
 			}
@@ -85,7 +89,8 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 			Action: domain.AuditJoinTokenCreated, TargetType: domain.AuditTargetJoinToken, TargetID: token.ID,
 			Details: map[string]string{"name": token.Name, "environment_id": strconv.Itoa(token.EnvironmentID),
 				"labels": string(labels), "access_profile_id": string(token.AccessProfileID),
-				"max_hosts": strconv.Itoa(token.MaxHosts), "expires_at": sqldialect.Time(token.ExpiresAt)}})
+				"max_hosts": strconv.Itoa(token.MaxHosts), "expires_at": sqldialect.Time(token.ExpiresAt),
+				"forget_after": token.ForgetAfter.String()}})
 	})
 }
 
@@ -240,5 +245,60 @@ func (s *Store) RevokeJoinToken(ctx context.Context, workspaceID domain.Workspac
 		return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, ActorUserID: actorID,
 			Action: domain.AuditJoinTokenRevoked, TargetType: domain.AuditTargetJoinToken, TargetID: id,
 			Details: map[string]string{"name": name}})
+	})
+}
+
+// ListForgettableHosts implements resource.JoinForgetStore. A revoked or ended
+// token still forgets: its end only stops new servers.
+func (s *Store) ListForgettableHosts(ctx context.Context, after resource.ID, limit int) (hosts []resource.JoinedHost, err error) {
+	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.dialect.Bind(`SELECT h.workspace_id, h.host_id, t.id, t.name,
+		t.forget_after_seconds, h.unanswered_seconds, h.checked_at
+		FROM join_hosts h JOIN join_tokens t ON t.id = h.token_id
+		WHERE t.forget_after_seconds > 0 AND h.host_id > ? ORDER BY h.host_id LIMIT ?`), string(after), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list joined hosts: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var host resource.JoinedHost
+		var id string
+		var forgetAfter, unanswered int64
+		var checked sql.NullString
+		if err := rows.Scan(&host.WorkspaceID, &id, &host.TokenID, &host.TokenName, &forgetAfter, &unanswered, &checked); err != nil {
+			return nil, fmt.Errorf("read joined host: %w", err)
+		}
+		host.HostID = resource.ID(id)
+		host.ForgetAfter, host.Unanswered = time.Duration(forgetAfter)*time.Second, time.Duration(unanswered)*time.Second
+		if host.CheckedAt, err = sqldialect.ParseNullTime(checked); err != nil {
+			return nil, err
+		}
+		hosts = append(hosts, host)
+	}
+	return hosts, rows.Err()
+}
+
+// RecordJoinHostCheck implements resource.JoinForgetStore.
+func (s *Store) RecordJoinHostCheck(ctx context.Context, host resource.JoinedHost, unanswered time.Duration, now time.Time) error {
+	previous := ""
+	if host.CheckedAt != nil {
+		previous = sqldialect.Time(*host.CheckedAt)
+	}
+	return s.inTx(ctx, "joined host check", func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE join_hosts SET unanswered_seconds = ?, checked_at = ?
+			WHERE host_id = ? AND COALESCE(checked_at, '') = ?`), int64(unanswered/time.Second), sqldialect.Time(now),
+			string(host.HostID), previous); err != nil {
+			return fmt.Errorf("record joined host check: %w", err)
+		}
+		return nil
+	})
+}
+
+// RecordForgottenHost implements resource.JoinForgetStore.
+func (s *Store) RecordForgottenHost(ctx context.Context, host resource.JoinedHost, name string) error {
+	return s.inTx(ctx, "forget joined host", func(ctx context.Context, tx *sql.Tx) error {
+		return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: host.WorkspaceID, Action: domain.AuditResourceHostForgotten,
+			TargetType: domain.AuditTargetResourceHost, TargetID: string(host.HostID), Details: map[string]string{
+				"name": name, "token_id": host.TokenID, "token_name": host.TokenName,
+				"forget_after": host.ForgetAfter.String(), "unanswered": host.Unanswered.String()}})
 	})
 }

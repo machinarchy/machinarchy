@@ -52,6 +52,9 @@ const (
 	AuditResourceHostJoined  = "resource_host.joined"
 	AuditResourceHostUpdated = "resource_host.updated"
 	AuditResourceHostDeleted = "resource_host.deleted"
+	// AuditResourceHostForgotten records why a host that stayed silent was
+	// removed (ADR-129 §5).
+	AuditResourceHostForgotten = "resource_host.forgotten"
 	// AuditResourceHostKeyTrusted records pinned SSH host keys and who trusted them.
 	AuditResourceHostKeyTrusted = "resource_host.host_key_trusted"
 	// AuditSessionRevoked records one login session ended before its expiry

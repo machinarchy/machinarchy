@@ -47,6 +47,9 @@ type JoinTokenSpec struct {
 	MaxHosts int
 	// Lifetime is how long new servers get in; 0 means DefaultJoinTokenTTL.
 	Lifetime time.Duration
+	// ForgetAfter is how long a host that came in with the token may stay
+	// silent before it is removed; 0 keeps every host.
+	ForgetAfter time.Duration
 }
 
 // Usable reports whether new servers may still join with the token at now.
@@ -90,6 +93,8 @@ const (
 	MinJoinTokenTTL     = time.Minute
 	MaxJoinTokenTTL     = 90 * 24 * time.Hour
 	MaxJoinTokenHosts   = 200
+	MinForgetAfter      = time.Hour
+	MaxForgetAfter      = 90 * 24 * time.Hour
 	joinTokenPrefix     = "maj_"
 )
 
@@ -123,6 +128,9 @@ func NewJoinToken(workspaceID domain.WorkspaceID, spec JoinTokenSpec, createdBy 
 	}
 	if spec.Lifetime < MinJoinTokenTTL || spec.Lifetime > MaxJoinTokenTTL {
 		return invalid("a join token lasts 1 minute to 90 days")
+	}
+	if spec.ForgetAfter != 0 && (spec.ForgetAfter < MinForgetAfter || spec.ForgetAfter > MaxForgetAfter) {
+		return invalid("forget after is 1 hour to 90 days")
 	}
 	if err := domain.ValidateAddedLabelKeys(nil, spec.Labels); err != nil {
 		return "", JoinToken{}, err
@@ -205,4 +213,28 @@ type JoinTokenStore interface {
 	AddJoinHost(ctx context.Context, token JoinToken, host Host, hostKeys []string, address netip.Addr, replaced ID) error
 	// RecordJoinRefusal counts a join the token refused.
 	RecordJoinRefusal(ctx context.Context, id string, now time.Time) error
+}
+
+// JoinedHost is a host that came in with a token that forgets the silent ones.
+type JoinedHost struct {
+	WorkspaceID domain.WorkspaceID
+	HostID      ID
+	TokenID     string
+	TokenName   string
+	ForgetAfter time.Duration
+	// Unanswered is how long it was watched without an answer.
+	Unanswered time.Duration
+	// CheckedAt is when the watch last looked; nil before the first look.
+	CheckedAt *time.Time
+}
+
+// JoinForgetStore keeps the watch over the hosts that may be forgotten.
+type JoinForgetStore interface {
+	// ListForgettableHosts returns one page, in the order of the host IDs.
+	ListForgettableHosts(ctx context.Context, after ID, limit int) ([]JoinedHost, error)
+	// RecordJoinHostCheck stores what a look found. It does nothing when
+	// somebody else looked since host was read.
+	RecordJoinHostCheck(ctx context.Context, host JoinedHost, unanswered time.Duration, now time.Time) error
+	// RecordForgottenHost audits why the host went.
+	RecordForgottenHost(ctx context.Context, host JoinedHost, name string) error
 }

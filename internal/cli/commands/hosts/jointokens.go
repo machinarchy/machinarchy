@@ -28,6 +28,8 @@ const (
 	minJoinLifetime = time.Minute
 	maxJoinLifetime = 90 * 24 * time.Hour
 	maxJoinHosts    = 200
+	minForgetAfter  = time.Hour
+	maxForgetAfter  = 90 * 24 * time.Hour
 )
 
 //go:embed join.sh.tmpl
@@ -58,18 +60,25 @@ func renderJoinScript(serverURL string, issued *api.IssuedJoinToken) (string, er
 	return b.String(), nil
 }
 
-// parseLifetime reads "7d" or a duration such as 36h.
-func parseLifetime(value string) (time.Duration, error) {
-	lifetime, err := time.ParseDuration(value)
+// parseDays reads "7d" or a duration such as 36h.
+func parseDays(value string) (time.Duration, error) {
 	if days, ok := strings.CutSuffix(value, "d"); ok {
-		n, atoiErr := strconv.ParseUint(days, 10, 16)
-		lifetime, err = time.Duration(n)*24*time.Hour, atoiErr
-	}
-	if err != nil || lifetime < minJoinLifetime || lifetime > maxJoinLifetime {
-		return 0, clierr.Usagef("--expires must be between 1m and 90d, such as 12h or 7d")
+		n, err := strconv.ParseUint(days, 10, 16)
+
+		return time.Duration(n) * 24 * time.Hour, err
 	}
 
-	return lifetime, nil
+	return time.ParseDuration(value)
+}
+
+// boundedDays is parseDays for a flag with limits.
+func boundedDays(flag, value, limits string, from, to time.Duration) (int64, error) {
+	duration, err := parseDays(value)
+	if err != nil || duration < from || duration > to {
+		return 0, clierr.Usagef("%s must be between %s, such as 12h or 7d", flag, limits)
+	}
+
+	return int64(duration.Seconds()), nil
 }
 
 // joinServerURL checks the address the new server will call.
@@ -225,6 +234,7 @@ func joinTokenState(t api.JoinToken, now time.Time) string {
 
 type joinCreateOptions struct {
 	access, expires, url string
+	forgetAfter          string
 	tags                 []string
 	max                  int
 }
@@ -239,12 +249,16 @@ func (o joinCreateOptions) input(name string) (api.JoinTokenInput, error) {
 	if o.max < 1 || o.max > maxJoinHosts {
 		return input, clierr.Usagef("--max is how many servers may join, from 1 to %d", maxJoinHosts)
 	}
+	var err error
 	if o.expires != "" {
-		lifetime, err := parseLifetime(o.expires)
-		if err != nil {
+		if input.TTLSeconds, err = boundedDays("--expires", o.expires, "1m and 90d", minJoinLifetime, maxJoinLifetime); err != nil {
 			return input, err
 		}
-		input.TTLSeconds = int64(lifetime.Seconds())
+	}
+	if o.forgetAfter != "" {
+		if input.ForgetAfterSeconds, err = boundedDays("--forget-after", o.forgetAfter, "1h and 90d", minForgetAfter, maxForgetAfter); err != nil {
+			return input, err
+		}
 	}
 	labels, removals, err := parseLabels(o.tags)
 	if err != nil {
@@ -266,7 +280,8 @@ func newJoinTokenCreateCommand(f *cli.Factory) *cobra.Command {
 		Long: "Makes a join token and prints a start script on standard output: give it to the new server as its start script\n" +
 			"(cloud-init or Terraform user data), or run it there as root. It installs the SSH server if needed, makes the login of\n" +
 			"the access entry with its public key, and adds the server to --env with the tags of --tag. The entry signs in with an\n" +
-			"SSH key. The script holds the token and is printed only once: keep it with > join.sh. What the servers will get is listed on standard error.",
+			"SSH key. The script holds the token and is printed only once: keep it with > join.sh. With --forget-after a host that joined and\n" +
+			"then stays silent is removed again; without it nothing is removed. What the servers will get is listed on standard error.",
 		Example: "  machinarchy hosts join-tokens create web --access deploy --max 20 --tag tier=web\n" +
 			"  machinarchy hosts join-tokens create build --access deploy --max 3 --expires 7d --url https://machinarchy.example.com",
 		Args: cobra.ExactArgs(1),
@@ -276,6 +291,7 @@ func newJoinTokenCreateCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().IntVar(&o.max, "max", 0, "How many servers may join (1 to 200)")
 	command.Flags().StringArrayVar(&o.tags, "tag", nil, "Tag of every server that joins, KEY=VALUE (repeatable)")
 	command.Flags().StringVar(&o.expires, "expires", "", "How long the token lasts, such as 12h or 7d (1m to 90d, default 24h)")
+	command.Flags().StringVar(&o.forgetAfter, "forget-after", "", "Remove a host that joined and has not answered for this long, such as 7d (1h to 90d)")
 	command.Flags().StringVar(&o.url, "url", "", "Address the new servers use to reach Machinarchy, if it differs from the server URL")
 	cli.CompleteFlag(command, "access", shared.CompleteAccessNames(f, false))
 

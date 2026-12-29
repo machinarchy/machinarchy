@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — Silent servers are forgotten (158.4, ADR-129)
+
+- **Added:** `--forget-after` (API `forgetAfterSeconds`, 1h to 90d) on a join token. A job (`join-forget`, every 15 minutes) removes a host that came in with the token and has not answered for so long, audited as `resource_host.forgotten`; metrics `machinarchy_join_hosts_forgotten_total` and `_join_forget_failures_total`.
+- **Rules:** only no answer counts (timeout, refused connection, unknown name, connection failed): a refused login or changed key is an answer, and a probe that could not be made says nothing. Only a probe at most 30 minutes old counts, and a pause between passes longer than that adds nothing, so downtime forgets nobody. A host that changed since it was read, or has unfinished runs, stays.
+- **Known limit:** when Machinarchy loses its own network for longer than the limit, the silent hosts of such tokens are removed.
+- **Checks:** forgetting, downtime and API-limit tests and the CLI flag test failed first, then pass (SQLite).
+
 ## 2026-12-29 — `hosts join-tokens` and the start script (158.3, ADR-129)
 
 - **Added:** `machinarchy hosts join-tokens` (list), `create` (prints a POSIX start script for Debian, Ubuntu, Rocky; standard error lists the assignments and schedules the servers will get and warns about their target limits) and `revoke`. New page `docs/user/join.md`; What's new line.

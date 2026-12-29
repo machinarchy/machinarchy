@@ -130,11 +130,13 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 	t.Helper()
 	const password = "join-owner-secret-phrase"
 	var database bootconfig.DatabaseConfig
+	full := new(bootconfig.Config)
 	c := newEngineServer(t, engine, "join", password, func(cfg *bootconfig.Config) {
 		cfg.HTTP.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
 		cfg.SSHTargetPolicy.AllowedPorts = []uint16{22}
 		cfg.Execution.Enabled, cfg.Execution.AllowAny = true, true
 		database = cfg.Database
+		*full = *cfg
 	})
 	owner := ownerLogin(c, password)
 	driver, source := "sqlite", database.Path
@@ -146,7 +148,7 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return joinSetup{c: c, owner: owner, profile: generatedProfile(c, owner, "deploy")}, db
+	return joinSetup{c: c, owner: owner, profile: generatedProfile(c, owner, "deploy"), cfg: full}, db
 }
 
 func TestJoin(t *testing.T) {

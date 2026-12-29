@@ -109,6 +109,9 @@ func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers 
 	if r.sessionPruner != nil {
 		workers = append(workers, r.sessionPruner)
 	}
+	if r.joinForgetter != nil {
+		workers = append(workers, r.joinForgetter)
+	}
 	if r.agentGateway != nil {
 		workers = append(workers, r.agentGateway)
 	}

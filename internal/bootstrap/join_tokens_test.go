@@ -25,6 +25,7 @@ type joinSetup struct {
 	c       apiClient
 	owner   string
 	profile string // SSH entry with a generated key
+	cfg     *bootconfig.Config
 }
 
 func ownerLogin(c apiClient, password string) string {

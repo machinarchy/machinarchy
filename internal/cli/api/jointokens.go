@@ -27,6 +27,8 @@ type JoinTokenInput struct {
 	AccessProfileID string            `json:"accessProfileId"`
 	MaxHosts        int               `json:"maxHosts"`
 	TTLSeconds      int64             `json:"ttlSeconds,omitempty"`
+	// ForgetAfterSeconds removes a host that has not answered for so long.
+	ForgetAfterSeconds int64 `json:"forgetAfterSeconds,omitempty"`
 	// ConfirmEnvironment names the environment when it is protected.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 }
@@ -40,12 +42,14 @@ type JoinToken struct {
 	AccessProfileID string            `json:"accessProfileId" yaml:"accessProfileId"`
 	MaxHosts        int               `json:"maxHosts" yaml:"maxHosts"`
 	// Hosts is how many servers that came in with it are still hosts.
-	Hosts         int        `json:"hosts" yaml:"hosts"`
-	CreatedAt     time.Time  `json:"createdAt" yaml:"createdAt"`
-	ExpiresAt     time.Time  `json:"expiresAt" yaml:"expiresAt"`
-	RevokedAt     *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
-	Refused       int        `json:"refused" yaml:"refused"`
-	LastRefusedAt *time.Time `json:"lastRefusedAt,omitempty" yaml:"lastRefusedAt,omitempty"`
+	Hosts     int        `json:"hosts" yaml:"hosts"`
+	CreatedAt time.Time  `json:"createdAt" yaml:"createdAt"`
+	ExpiresAt time.Time  `json:"expiresAt" yaml:"expiresAt"`
+	RevokedAt *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
+	Refused   int        `json:"refused" yaml:"refused"`
+	// ForgetAfterSeconds is 0 when every host is kept.
+	ForgetAfterSeconds int64      `json:"forgetAfterSeconds,omitempty" yaml:"forgetAfterSeconds,omitempty"`
+	LastRefusedAt      *time.Time `json:"lastRefusedAt,omitempty" yaml:"lastRefusedAt,omitempty"`
 	// Warnings are "ends-soon", "full" and "refused".
 	Warnings []string `json:"warnings,omitempty" yaml:"warnings,omitempty"`
 }

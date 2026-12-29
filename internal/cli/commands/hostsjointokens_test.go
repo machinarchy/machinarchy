@@ -58,12 +58,12 @@ func joinTokenServer(t *testing.T, deleted *[]string) *apiServer {
 func TestHostsJoinTokensCreatePrintsTheStartScript(t *testing.T) {
 	server := joinTokenServer(t, new([]string))
 	got := agentRun(t, server, false, "", "hosts", "join-tokens", "create", "web", "--access", "deploy", "--max", "20",
-		"--tag", "tier=web", "--expires", "7d", "--url", "https://machinarchy.example.com/", "--no-input")
+		"--tag", "tier=web", "--expires", "7d", "--forget-after", "7d", "--url", "https://machinarchy.example.com/", "--no-input")
 	if got.code != 0 {
 		t.Fatalf("create = %+v", got)
 	}
 	sent := sentJoinTokens(server)
-	if len(sent) != 1 || sent[0]["accessProfileId"] != "prof-1" || sent[0]["maxHosts"] != float64(20) || sent[0]["ttlSeconds"] != float64(7*24*3600) ||
+	if len(sent) != 1 || sent[0]["accessProfileId"] != "prof-1" || sent[0]["maxHosts"] != float64(20) || sent[0]["ttlSeconds"] != float64(7*24*3600) || sent[0]["forgetAfterSeconds"] != float64(7*24*3600) ||
 		sent[0]["labels"].(map[string]any)["tier"] != "web" {
 		t.Errorf("sent = %v", sent)
 	}
@@ -92,12 +92,13 @@ func TestHostsJoinTokensCreateChecksItsInput(t *testing.T) {
 	server := joinTokenServer(t, new([]string))
 	base := []string{"hosts", "join-tokens", "create", "web", "--no-input"}
 	for says, args := range map[string][]string{
-		"--access":      {"--max", "1"},
-		"--max":         {"--access", "deploy"},
-		"--expires":     {"--access", "deploy", "--max", "1", "--expires", "soon"},
-		"--confirm-env": {"--access", "deploy", "--max", "1", "--env", "prod"},
-		"--url":         {"--access", "deploy", "--max", "1", "--url", "ftp://x"},
-		"KEY=VALUE":     {"--access", "deploy", "--max", "1", "--tag", "web"},
+		"--access":       {"--max", "1"},
+		"--max":          {"--access", "deploy"},
+		"--expires":      {"--access", "deploy", "--max", "1", "--expires", "soon"},
+		"--confirm-env":  {"--access", "deploy", "--max", "1", "--env", "prod"},
+		"--forget-after": {"--access", "deploy", "--max", "1", "--forget-after", "30m"},
+		"--url":          {"--access", "deploy", "--max", "1", "--url", "ftp://x"},
+		"KEY=VALUE":      {"--access", "deploy", "--max", "1", "--tag", "web"},
 	} {
 		got := agentRun(t, server, false, "", append(append([]string{}, base...), args...)...)
 		if got.code == 0 || !strings.Contains(got.stderr, says) {

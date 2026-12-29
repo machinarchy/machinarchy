@@ -33,6 +33,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	job "github.com/machinarchy/machinarchy/internal/jobs/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
+	"github.com/machinarchy/machinarchy/internal/jobs/joinforget"
 	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
 	"github.com/machinarchy/machinarchy/internal/jobs/sessionprune"
 	"github.com/machinarchy/machinarchy/internal/jobs/workretention"
@@ -86,6 +87,8 @@ type Runtime struct {
 	workSweeper *workretention.Sweeper
 	// factsHistorySweeper prunes old fact history; nil when retention is off.
 	factsHistorySweeper *factshistory.Sweeper
+	// joinForgetter removes silent hosts of join tokens that ask for it.
+	joinForgetter *joinforget.Sweeper
 	// sessionPruner deletes long-ended login sessions of all users.
 	sessionPruner *sessionprune.Sweeper
 	// factsRefresher asks Hosts for their facts again; nil when off.

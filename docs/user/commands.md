@@ -264,7 +264,7 @@ machinarchy hosts import inventory.ini        # the hosts of an Ansible inventor
 machinarchy hosts add web-01 --agent          # register an agent host and print its install blob (owner)
 machinarchy hosts packages web-01             # installed packages an agent host last reported
 machinarchy hosts join-tokens                 # tokens with which new servers add themselves (owner)
-machinarchy hosts join-tokens create web --access deploy --max 20 --tag tier=web > join.sh
+machinarchy hosts join-tokens create web --access deploy --max 20 --tag tier=web > join.sh   # --forget-after 7d removes servers that are gone
 machinarchy hosts enroll web-01 --ttl 1h --token-out web-01.blob   # also --revoke-old, --show-controller-key
 machinarchy hosts revoke-agent web-01                 # type the name; --yes is not enough
 machinarchy hosts revoke-agent web-01 --agent-id ID   # when the host has several agents

@@ -14778,6 +14778,10 @@
                     "description": "EnvironmentID is where the servers land; 0 is the default environment.",
                     "type": "integer"
                 },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds removes a host that came in with the token and has\nnot answered for so long, 1 hour to 90 days; 0 keeps every host.",
+                    "type": "integer"
+                },
                 "labels": {
                     "type": "object",
                     "additionalProperties": {
@@ -14814,6 +14818,10 @@
                 },
                 "expiresAt": {
                     "type": "string"
+                },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds is 0 when every host is kept.",
+                    "type": "integer"
                 },
                 "hosts": {
                     "description": "Hosts counts those that came in with the token and still exist.",
@@ -15009,6 +15017,10 @@
                 },
                 "expiresAt": {
                     "type": "string"
+                },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds is 0 when every host is kept.",
+                    "type": "integer"
                 },
                 "hosts": {
                     "description": "Hosts counts those that came in with the token and still exist.",

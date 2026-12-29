@@ -31,7 +31,7 @@ var nothingForFlags = map[string]string{
 	"review-url": invented, "reviewed-by": invented, "url": invented, "service": invented, "tag": invented, "time-zone": invented,
 	"user": invented, "username": invented, "allow": invented, "old-key-id": invented,
 
-	"concurrency": amount, "expires": amount, "groups": amount, "request-timeout": amount, "retry-backoff": amount,
+	"concurrency": amount, "expires": amount, "forget-after": amount, "groups": amount, "request-timeout": amount, "retry-backoff": amount,
 	"starting-deadline": amount, "timeout": amount, "until": amount, "wait-timeout": amount, "revision": amount, "to": amount,
 
 	"agent-id": asksMore, "configuration": asksMore, "environment": asksMore, "fingerprint": asksMore, "from-run": asksMore,

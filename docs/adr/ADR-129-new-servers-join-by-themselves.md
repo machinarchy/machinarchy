@@ -1,6 +1,6 @@
 # ADR-129: New servers join by themselves with a join token, which decides their environment and tags
 
-**Status:** Accepted 2026-12-26 (owner), as proposed that day. What a check from the side of its users showed is written in. Being built (roadmap 158): join tokens (158.1), joining over SSH (158.2) and the CLI with its start script (158.3).
+**Status:** Accepted 2026-12-26 (owner), as proposed that day. What a check from the side of its users showed is written in. Being built (roadmap 158): join tokens (158.1), joining over SSH (158.2) the CLI with its start script (158.3) and `--forget-after` (158.4).
 **Date:** 2026-12-26
 **Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, not built yet): §2 and §6, the installer finds out the ID of the host by itself, and can prepare the server for configurations
 **Amended by:** [ADR-134](ADR-134-one-agent-identity-one-machine.md) (2026-12-27, not built yet): Consequences, a copied server that has a join token becomes a host of its own
