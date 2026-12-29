@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The join tests run on PostgreSQL
+
+- **Fixed (tests only):** their probe results were written without the host lease, which PostgreSQL requires.
+- **Checks:** `internal/bootstrap` and `internal/store/...` pass on PostgreSQL 16.
+
 ## 2026-12-29 — A join no longer believes a forwarded address it cannot trust (security review F4, ADR-129)
 
 - **Fixed:** with a trusted range that also held servers, a token holder could name any host address with `X-Forwarded-For`. `POST /api/v1/join` now answers 400, naming `MACHINARCHY_TRUSTED_PROXIES`, when the header comes from an unlisted peer or the address found is inside the list.

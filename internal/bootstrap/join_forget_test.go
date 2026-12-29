@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -49,14 +50,32 @@ func (f *forgetSetup) pass(after time.Duration) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.stores.ResourceHosts.ObserveHost(context.Background(), resource.ObserveHostCommand{
+		observeHost(t, f.stores, resource.ObserveHostCommand{
 			WorkspaceID: domain.DefaultWorkspaceID, ID: id, ExpectedGeneration: current.Metadata.Generation,
 			Phase: resource.HostActive, Conditions: []resource.Condition{condition}, Now: f.now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 	}
 	if err := f.job.At(context.Background(), f.now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// observeHost stores a probe result as the Control Manager does: PostgreSQL
+// takes it only from the holder of the host's lease.
+func observeHost(t *testing.T, stores *store.Stores, command resource.ObserveHostCommand) {
+	t.Helper()
+	ctx := context.Background()
+	err := stores.ResourceHosts.ObserveHost(ctx, command)
+	if errors.Is(err, resource.ErrLeaseRequired) {
+		lease, ok, acquireErr := stores.ResourceLeases.AcquireResourceLease(ctx, resource.Lease{
+			Kind: "host", WorkspaceID: command.WorkspaceID, ID: string(command.ID), Owner: "test"}, time.Now(), time.Minute)
+		if acquireErr != nil || !ok {
+			t.Fatalf("acquire the host's lease = %v, %v", ok, acquireErr)
+		}
+		defer func() { _ = stores.ResourceLeases.ReleaseResourceLease(ctx, lease) }()
+		err = stores.ResourceHosts.ObserveHost(resource.WithLeaseFence(ctx, lease.Fence()), command)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }

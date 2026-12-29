@@ -43,15 +43,13 @@ func (p probes) probed(name, ready, reachableReason string, status resource.Cond
 	for _, key := range keys {
 		observed = append(observed, resource.ObservedHostKey{Algorithm: "ssh-ed25519", Fingerprint: key, FirstSeenAt: now, LastSeenAt: now})
 	}
-	if err := p.stores.ResourceHosts.ObserveHost(context.Background(), resource.ObserveHostCommand{
+	observeHost(t, p.stores, resource.ObserveHostCommand{
 		WorkspaceID: domain.DefaultWorkspaceID, ID: id, ExpectedGeneration: host.Metadata.Generation, Phase: resource.HostActive,
 		Conditions: []resource.Condition{
 			{Type: "Ready", Status: resource.ConditionFalse, Reason: ready},
 			{Type: "Reachable", Status: status, Reason: reachableReason},
 		}, Keys: observed, Now: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 }
 
 func (p probes) silent(name string) {
