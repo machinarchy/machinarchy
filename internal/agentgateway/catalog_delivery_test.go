@@ -2,6 +2,7 @@ package agentgateway_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -79,7 +80,7 @@ func localAssignment(t *testing.T, r *replica) *resource.ConfigAssignment {
 // A Host's catalog holds its configuration: once the Host has another agent,
 // the old one no longer gets a queued install, but is still told to forget
 // what it holds (finding G3).
-func TestReplacedAgentGetsNoCatalogButItsRemoval(t *testing.T) {
+func TestReplacedAgentIsAskedForNothing(t *testing.T) {
 	ctx := context.Background()
 	i := sqliteInstallation(t, delivery.Database)
 	r := i.start(options{})
@@ -127,6 +128,31 @@ func TestReplacedAgentGetsNoCatalogButItsRemoval(t *testing.T) {
 	if settled, err := capabilities.SettleAgentCommand(ctx, unsettled[0], resource.AgentCommandExpired); err != nil || !settled {
 		t.Fatalf("settle = %v, %v", settled, err)
 	}
-	expect(t, r, replaced, remove.CommandID).delivery.Ack()
+	// The removal was not queued: the replaced agent is revoked, and it stops
+	// with everything it does (ADR-134 §5).
 	none(t, r, replaced)
+
+	// A catalog of an agent that is revoked later is not asked to be removed
+	// either: it says "removed" and not "removing" for hours.
+	if err := r.stores.Agents.RevokeAgent(ctx, replacement, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := catalogs.GetConfigCatalog(ctx, 1, assignment.ID, resource.ID(hostID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := resource.AgentCommand{CommandID: "cmd-remove-0002", AgentID: replacement, AgentOperationID: "op-remove-0002",
+		Type: resource.AgentCommandCatalogRemove, Input: []byte(`{"catalog_id":"cat-1"}`), CreatedAt: now, ExpiresAt: now.Add(time.Minute)}
+	if err := catalogs.QueueConfigCatalogCommand(ctx, stored, resource.CatalogRemoving, late); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := catalogs.GetConfigCatalog(ctx, 1, assignment.ID, resource.ID(hostID)); err != nil || after.Delivery != resource.CatalogRemoved {
+		t.Fatalf("catalog of a revoked agent = %+v, %v", after, err)
+	}
+	if left, err := capabilities.ListUnsettledAgentCommands(ctx, time.Now(), 10); err != nil ||
+		slices.ContainsFunc(left, func(c resource.AgentCommand) bool {
+			return c.CommandID == late.CommandID || c.CommandID == remove.CommandID
+		}) {
+		t.Fatalf("a removal was queued for a revoked agent: %+v, %v", left, err)
+	}
 }

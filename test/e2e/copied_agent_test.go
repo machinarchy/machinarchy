@@ -3,9 +3,11 @@ package e2e
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 
 // A machine that is copied with its agent: the server notices two machines
 // with one identity, gives neither of them work and says so on the host, and
-// both agents go on (ADR-134 §1, §2).
+// both agents go on until one machine joins again (ADR-134 §1 to §3, §5).
 func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 	if testing.Short() {
 		t.Skip("end-to-end test")
@@ -116,7 +118,7 @@ func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 	clone := start(t, agentBinary, agentEnv(copyState), filepath.Join(work, "copy.log"))
 	defer func() {
 		if t.Failed() {
-			original.dump(t)
+			original.dump(t) // the one that runs last
 			clone.dump(t)
 		}
 	}()
@@ -144,4 +146,47 @@ func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 		default:
 		}
 	}
+
+	// The right machine joins again with a new key: the identity both used is
+	// revoked, so the copy stops by itself (ADR-134 §3, §5).
+	_ = original.stop(t)
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tokenFile, []byte(hostToken(t, client, host, hostname)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original = start(t, agentBinary, agentEnv(state), filepath.Join(work, "agent-again.log"))
+	mustStop(t, clone, "the copy")
+	waitFor(t, 30*time.Second, "the right machine to be ready", func() bool { reason, _ := ready(); return reason == "AgentConnected" })
+
+	// A removed host ends the identity of its agent.
+	var view struct {
+		Metadata struct {
+			Revision uint64 `json:"revision"`
+		} `json:"metadata"`
+	}
+	if status := client.do(t, http.MethodGet, "/api/v1/managed/hosts/"+host, nil, &view); status != http.StatusOK {
+		t.Fatalf("read the host: %d", status)
+	}
+	if status := client.do(t, http.MethodDelete, fmt.Sprintf("/api/v1/managed/hosts/%s?revision=%d", host, view.Metadata.Revision), nil, nil); status != http.StatusNoContent {
+		t.Fatalf("remove the host: %d", status)
+	}
+	mustStop(t, original, "the agent of the removed host")
+}
+
+// mustStop waits for an agent whose identity was revoked: it exits with 78.
+func mustStop(t *testing.T, p *process, what string) {
+	t.Helper()
+	began := time.Now()
+	select {
+	case <-p.exited:
+	case <-time.After(45 * time.Second):
+		t.Fatalf("%s did not stop", what)
+	}
+	var exit *exec.ExitError
+	if !errors.As(p.err, &exit) || exit.ExitCode() != 78 {
+		t.Fatalf("%s exited with %v, want status 78", what, p.err)
+	}
+	t.Logf("%s stopped after %s", what, time.Since(began).Round(time.Second))
 }

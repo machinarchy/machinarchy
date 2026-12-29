@@ -270,7 +270,8 @@ func testAgentListNamesTheHost(t *testing.T, f *fixture) {
 		}
 	}
 	agents, _, err := f.stores.Agents.ListAgents(ctx, "", 0)
-	if err != nil || len(agents) != 2 || agents[0].BoundHostID != token.HostID || agents[1].BoundHostID != "" {
+	if err != nil || len(agents) != 2 || agents[0].BoundHostID != token.HostID || agents[1].BoundHostID != "" ||
+		agents[0].SharedEnrollment || !agents[1].SharedEnrollment {
 		t.Fatalf("agents = %+v, %v", agents, err)
 	}
 }

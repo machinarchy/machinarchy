@@ -8,3 +8,6 @@ ALTER TABLE agents ADD COLUMN orphan_named_at TEXT;
 ALTER TABLE agents ADD COLUMN shared_since TEXT;
 ALTER TABLE agents ADD COLUMN lease_address TEXT NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN other_address TEXT NOT NULL DEFAULT '';
+-- Agents of the shared development token never have a host, so they are not
+-- counted as unused identities (ADR-134 §5).
+ALTER TABLE agents ADD COLUMN shared_enrollment BOOLEAN NOT NULL DEFAULT FALSE;

@@ -52,6 +52,11 @@ definitions:
         type: string
       revokedAt:
         type: string
+      unused:
+        description: |-
+          Unused is true for an identity that is not revoked and has no host
+          (ADR-134 §5), apart from development agents of the shared token.
+        type: boolean
     type: object
   agents.controllerKeyResponse:
     properties:

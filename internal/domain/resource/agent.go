@@ -35,6 +35,9 @@ type Agent struct {
 	// OtherAddress is where the other machine renews from; set only while two
 	// machines use the identity.
 	OtherAddress string `json:"otherAddress,omitempty"`
+	// SharedEnrollment: it joined with the shared token of development, which
+	// never gives an agent a host.
+	SharedEnrollment bool `json:"-"`
 	// BindingEpoch is the creation time of the host binding, set only by
 	// HostAgent (ADR-069 section 2).
 	BindingEpoch int64 `json:"-"`

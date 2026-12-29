@@ -286,11 +286,10 @@ before the detection stay as they were reported.
 
 It does not end by itself, not even when the copy is switched off. Install the
 agent anew on the right machine: stop the agent there, delete its state file,
-and enrol it with a new token (`machinarchy hosts enroll NAME`). Then revoke
-the old identity so that the other machine stops
-(`machinarchy hosts revoke-agent --agent-id ID`, or see
-[replaced agents](#enrolling-a-host)). A copy that runs only while the original
-is off looks like a restart and is not noticed.
+and enrol it with a new token (`machinarchy hosts enroll NAME`). The new
+identity takes the host's place, the old one is revoked, and the other machine
+stops by itself. A copy that runs only while the original is off looks like a
+restart and is not noticed.
 
 ### Capability Operations
 
@@ -335,7 +334,28 @@ A command is tied to the host binding it was issued under (ADR-069). Enrolling
 again for the host, even with the same agent key, starts a new binding, so the
 outcome of outstanding work is reported as unknown. A command that was already
 published can still **run** on a replaced machine until it expires; only its
-result is refused. Revoke a replaced agent.
+result is refused.
+
+### An identity ends with its host
+
+`hosts remove`, and another machine taking the place of a host, revoke the
+agent's identity in the same transaction
+([ADR-134](../adr/ADR-134-one-agent-identity-one-machine.md) §5), audited as
+`agent.revoked` with the host and the reason. The agent stops within about 15
+seconds with exit code 78; the program stays on the machine (the agent's
+`uninstall-systemd.sh` removes it). The same machine joining again with its key
+keeps it. A replaced agent is not asked to remove its signed catalog: it stops,
+and with it everything it does; a machine that is off keeps the catalog until it
+connects again or the catalog ends.
+
+An identity without a host is revoked by ID
+(`machinarchy hosts revoke-agent --agent-id ID`). `hosts revoke-agent --unused`
+shows every identity that has no host and revokes them after asking; agents of
+the shared development token are left out. The upgrade itself revokes nothing.
+
+To let a revoked machine join again, issue a new token with `hosts enroll NAME`.
+With an agent older than 0.14 also delete its state file first: a revoked key is
+never let in again.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.

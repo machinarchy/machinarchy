@@ -1,6 +1,6 @@
 # ADR-134: One agent identity belongs to one machine, and it ends with its host
 
-**Status:** Accepted 2026-12-27 (owner), as proposed that day. The main parts were tried in a throwaway copy. §1 and §2 are built (roadmap 161.3); the rest is not yet.
+**Status:** Accepted 2026-12-27 (owner), as proposed that day. The main parts were tried in a throwaway copy. §1, §2 and §5 are built (roadmap 161.3, 161.4; `--forget-after` comes with ADR-129); the rest is not yet.
 **Date:** 2026-12-27
 **Decides:** what happens when two machines use the same agent identity, and when an identity ends
 **Amends:** ADR-050 (an identity belongs to one machine and ends with its host), ADR-069 (§2: a replaced agent is revoked without anybody asking), ADR-095 (§1: a replaced agent stops, it is not sent `catalog.remove`), ADR-129 (Consequences: a copied server that has a join token becomes a host of its own)

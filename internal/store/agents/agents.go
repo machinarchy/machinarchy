@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
+	"github.com/machinarchy/machinarchy/internal/store/resources/hosts"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
@@ -47,7 +48,7 @@ func (s *Store) inTx(ctx context.Context, what string, write func(context.Contex
 }
 
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
-	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert, shared_since, lease_address, other_address`
+	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert, shared_since, lease_address, other_address, shared_enrollment`
 
 // scanAgent reads agentColumns and then more.
 func scanAgent(row interface{ Scan(...any) error }, more ...any) (*resource.Agent, error) {
@@ -55,7 +56,7 @@ func scanAgent(row interface{ Scan(...any) error }, more ...any) (*resource.Agen
 	var key, capabilities, leaseExpires, registered, lastSeen string
 	var revoked, shared sql.NullString
 	if err := row.Scan(append([]any{&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
-		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert, &shared, &agent.Address, &agent.OtherAddress}, more...)...); err != nil {
+		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert, &shared, &agent.Address, &agent.OtherAddress, &agent.SharedEnrollment}, more...)...); err != nil {
 		return nil, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(key)
@@ -124,8 +125,8 @@ func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Ag
 		// An upgraded or moved agent enrols again: keep what it says now, and
 		// the request ID, so a lost answer can be retried with the same token.
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET request_id = ?, hostname = ?, agent_version = ?, os = ?,
-			architecture = ?, capabilities = ? WHERE id = ? AND revoked_at IS NULL`),
-			requestID, agent.Hostname, agent.AgentVersion, agent.OS, agent.Architecture, capabilities, existingID); err != nil {
+			architecture = ?, capabilities = ?, shared_enrollment = ? WHERE id = ? AND revoked_at IS NULL`),
+			requestID, agent.Hostname, agent.AgentVersion, agent.OS, agent.Architecture, capabilities, enrollment.Shared, existingID); err != nil {
 			return resource.Agent{}, fmt.Errorf("update re-enrolled agent: %w", err)
 		}
 		if err := s.bindHost(ctx, tx, consumed, existingID, agent.RegisteredAt); err != nil {
@@ -153,11 +154,11 @@ func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Ag
 		return resource.Agent{}, err
 	}
 	_, err = tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agents (id, workspace_id, request_id, public_key, hostname,
-		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at, client_cert, lease_address)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at, client_cert, lease_address, shared_enrollment)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		agent.ID, domain.DefaultWorkspaceID, requestID, publicKey, agent.Hostname,
 		agent.AgentVersion, agent.OS, agent.Architecture, capabilities, agent.LeaseID, sqldialect.Time(agent.LeaseExpiresAt),
-		sqldialect.Time(agent.RegisteredAt), sqldialect.Time(agent.LastSeenAt), agent.ClientCert, agent.Address)
+		sqldialect.Time(agent.RegisteredAt), sqldialect.Time(agent.LastSeenAt), agent.ClientCert, agent.Address, enrollment.Shared)
 	if err != nil {
 		return resource.Agent{}, fmt.Errorf("insert agent: %w", err)
 	}
@@ -428,6 +429,16 @@ func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment re
 func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrollment, agentID string, now time.Time) error {
 	if consumed.hostID == "" {
 		return nil
+	}
+	ended, err := hosts.EndAgentIdentities(ctx, tx, s.dialect, consumed.hostID, agentID, now)
+	if err != nil {
+		return err
+	}
+	for _, id := range ended {
+		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: consumed.workspaceID, Action: domain.AuditAgentRevoked,
+			TargetType: domain.AuditTargetAgent, TargetID: id, Details: map[string]string{"host_id": consumed.hostID, "reason": "replaced"}}); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`DELETE FROM agent_host_bindings WHERE host_id = ? OR agent_id = ?`), consumed.hostID, agentID); err != nil {
 		return fmt.Errorf("replace host binding: %w", err)

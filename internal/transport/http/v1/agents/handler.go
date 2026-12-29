@@ -222,6 +222,9 @@ type agentView struct {
 	// ClientCertificate is true when the last registration or lease renewal
 	// presented the agent's TLS client certificate.
 	ClientCertificate bool `json:"clientCertificate"`
+	// Unused is true for an identity that is not revoked and has no host
+	// (ADR-134 §5), apart from development agents of the shared token.
+	Unused bool `json:"unused"`
 }
 
 // agentList is the response of GET /api/v1/agents.
@@ -260,7 +263,8 @@ func (h *Handler) List(c echo.Context) error {
 		items[i] = agentView{ID: agent.ID, Hostname: agent.Hostname, AgentVersion: agent.AgentVersion, OS: agent.OS,
 			Architecture: agent.Architecture, HostID: agent.BoundHostID, Capabilities: agent.Capabilities, LeaseExpiresAt: agent.LeaseExpiresAt,
 			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
-			ClientCertificate: agent.ClientCert}
+			ClientCertificate: agent.ClientCert,
+			Unused:            agent.RevokedAt == nil && agent.BoundHostID == "" && !agent.SharedEnrollment}
 	}
 	return c.JSON(http.StatusOK, agentList{Items: items, NextCursor: next})
 }

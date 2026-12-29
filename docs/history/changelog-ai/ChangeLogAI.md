@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — An agent identity ends with its host (161.4, ADR-134 §5)
+
+- **Changed:** `hosts remove`, and another machine taking a host's place, revoke the agent in the same transaction (audit `agent.revoked` with host and reason). The same machine joining again keeps its identity. No `catalog.remove` is queued for a revoked agent; its catalog shows `removed`.
+- **Added:** `hosts revoke-agent --agent-id ID` without a NAME, and `--unused`; `unused` in `GET /api/v1/agents`. The texts of `hosts remove` and `revoke-agent` say what happens and what to do next.
+- **Upgrade:** removing and adding a host now means joining it again. Nothing is revoked by the update. Development agents of the shared token that joined before this update cannot be told apart and are listed by `--unused`.
+- **Affects:** `internal/store/`, `internal/cli/`, `internal/transport/http/v1/agents/`, `docs/`.
+- **Checks:** Go tests of store, services, gateway, CLI and HTTP on SQLite; the end-to-end copied agent (the copy stops after the rejoin, the agent of a removed host stops). Not run: PostgreSQL (Docker did not answer), the security review.
+
 ## 2026-12-29 — Two machines with one agent identity are noticed and get no work (161.3, ADR-134 §1 and §2)
 
 - **Added:** each lease renewal is compared with the lease it names (one `UPDATE`, so also with several servers). A passed-over lease named twice within eight heartbeats means two machines. Then no stream, command, secret or signed catalog goes out; results of work under way are still taken; renewals go on.
