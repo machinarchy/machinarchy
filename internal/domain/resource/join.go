@@ -26,9 +26,12 @@ type JoinToken struct {
 	WorkspaceID domain.WorkspaceID
 	JoinTokenSpec
 	CreatedBy int
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	RevokedAt *time.Time
+	// ProtectionConfirmed: the environment was protected when the token was
+	// made, and the maker confirmed it.
+	ProtectionConfirmed bool
+	CreatedAt           time.Time
+	ExpiresAt           time.Time
+	RevokedAt           *time.Time
 	// Hosts counts those that came in with the token and still exist.
 	Hosts int
 	// Refused counts the joins the token refused.

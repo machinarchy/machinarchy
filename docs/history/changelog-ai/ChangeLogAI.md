@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A join rechecks the token's maker and environment (security review F6)
+
+- **Fixed:** a token of up to 90 days kept admitting servers after its maker lost ownership, or after its environment was protected. Such a join is now refused like a wrong token. New column `join_tokens.protection_confirmed`, added to the unreleased migration 64.
+- **Upgrade note:** a development database that already ran migration 64 of this branch has to be recreated.
+- **Checks:** new tests failed first, then pass (SQLite).
+
 ## 2026-12-30 — A join takes one forwarded address only (second review, F4)
 
 - **Fixed:** a caller inside a trusted range could put an address of its choice before its own in `X-Forwarded-For`, through the proxy. A join with more than one forwarded address is now refused; the outer of two proxies has to overwrite the header.

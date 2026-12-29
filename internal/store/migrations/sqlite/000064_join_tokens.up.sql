@@ -12,6 +12,8 @@ CREATE TABLE join_tokens (
     max_hosts INTEGER NOT NULL CHECK (max_hosts BETWEEN 1 AND 200),
     forget_after_seconds INTEGER NOT NULL DEFAULT 0 CHECK (forget_after_seconds >= 0),
     created_by INTEGER NOT NULL,
+    -- 1 when the environment was protected at creation, so the maker confirmed it.
+    protection_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (protection_confirmed IN (0, 1)),
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     revoked_at TEXT,

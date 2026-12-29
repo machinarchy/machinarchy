@@ -75,6 +75,11 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 	if !token.Usable(time.Now()) {
 		return nil, s.rejectJoin(ctx, address, token)
 	}
+	if allowed, err := s.stillAllowed(ctx, *token); err != nil {
+		return nil, err
+	} else if !allowed {
+		return nil, s.rejectJoin(ctx, address, token)
+	}
 
 	joined, err := s.joinHost(ctx, *token, name, keys, address)
 	switch {
@@ -84,6 +89,27 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 		s.countRefusal(ctx, token)
 	}
 	return joined, err
+}
+
+// stillAllowed reports whether the token may still admit servers: its maker is
+// an owner of the workspace, and its environment was not protected since.
+func (s *JoinTokenService) stillAllowed(ctx context.Context, token resource.JoinToken) (bool, error) {
+	if s.identities == nil {
+		return false, errors.New("joining needs the members of the workspace")
+	}
+	role, err := s.identities.GetWorkspaceRole(ctx, token.CreatedBy, token.WorkspaceID)
+	if errors.Is(err, domain.ErrMembershipNotFound) || err == nil && !role.Allows(domain.PermissionAccessProfilesManage) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if token.ProtectionConfirmed {
+		return true, nil
+	}
+	protected, err := s.scope.isProtected(ctx, token.WorkspaceID, token.EnvironmentID)
+
+	return !protected, err
 }
 
 // joinCheckTimeout bounds the check of a host a join may replace; the start

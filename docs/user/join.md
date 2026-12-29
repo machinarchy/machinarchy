@@ -7,6 +7,7 @@ A **join token** lets a new server add itself as a host. You make the token once
 - An [access entry](commands.md#access-how-machinarchy-reaches-machines) that signs in over SSH with a key whose public half the server knows. The start script lets that key in. Password entries and agent entries cannot be joined.
 - The new servers reach Machinarchy over HTTPS, and Machinarchy reaches them on port 22. The address it stores is the one the request comes from, so the [SSH network rules](../operator/settings.md) must allow it: for servers on a private network, allow that network, and keep 22 in `ssh.allowedPorts`.
 - Behind a reverse proxy, `MACHINARCHY_TRUSTED_PROXIES` names the proxy, else every join is refused. For a join `X-Forwarded-For` has to name one address. One proxy that appends or overwrites does so, as the start script sends no such header; with two in a chain, the outer one has to overwrite it and the inner one pass it on unchanged. Name the proxies only, never a range that also holds servers: a server inside a listed range cannot join through the proxy, and whoever holds a token and connects from inside it can name an address of their choice.
+- A token stops working when its maker is no longer an owner of the workspace, or when its environment becomes protected after the token was made: make a new one.
 - An owner who is signed in. An API token cannot make or revoke join tokens.
 
 ## Make a token

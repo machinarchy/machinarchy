@@ -52,6 +52,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 - Environment, tags and access entry come from the token. The machine can neither choose nor change them, because tags decide what a server receives.
 - The name comes from the machine. A name that is taken is never taken over: the new host gets a short ending, such as `web-01-3f2a`.
+- A join is refused like a wrong token when the token's maker is no longer a workspace owner, or when its environment is protected and was not when the token was made (decided 2026-12-30 after the security review). A token made for a protected environment keeps the confirmation given then.
 - When a host already has this address:
   - It came in with the same token and shares a host key: it is the same server. Nothing is added, so the script may run twice, also after the server gained a key type.
   - It came in with the same token, has only other host keys, is as the token made it (not edited, same environment and tags) and is shown to be gone: a check made for this join got no answer, or found the address presenting one of the new server's keys. The cloud has given the address to a new server, which takes the place of the old one. Else the join is refused. Decided 2026-12-29 after the security review: two servers behind one address must not remove each other. The start script asks again for about 15 minutes, while the old server may still be going. Decided 2026-12-30 after the second review: the stored probe is not used, because its age depends on the check intervals, which may be days.
