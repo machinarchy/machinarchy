@@ -21,6 +21,7 @@ import { gib, used } from "../size";
 import { conditionText, explain, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
 import { CollectDetails } from "./CollectDetails";
+import { may } from "../may";
 
 export function HostDetail() {
   const { id = "" } = useParams();
@@ -131,7 +132,7 @@ export function HostDetail() {
             <>
               <h2 className="heading">Its key waits for you</h2>
               <p>This host sent its SSH key for the first time. Compare it once before Machinarchy talks to it.</p>
-              {me.role === "owner" ? (
+              {may(me).owner ? (
                 <button type="button" className="btn btn-primary" onClick={() => openTrust(host.metadata.id)}>
                   Check the key
                 </button>

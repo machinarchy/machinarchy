@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/environments"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/managedresource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/members"
+	"github.com/machinarchy/machinarchy/internal/transport/http/v1/rights"
 	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/tokens"
 )
@@ -91,6 +92,7 @@ func RegisterRoutes(
 	}
 
 	authHandler.SetOwnerSecondFactor(repos.OwnerSecondFactor)
+	authHandler.SetEnvironments(repos.Environments)
 	if repos.Access != nil {
 		authHandler.SetTokenLookup(repos.Access)
 	}
@@ -103,7 +105,7 @@ func RegisterRoutes(
 		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, secureCookies, repos.Access, repos.Sessions, repos.TokenAudit)}
 	if repos.Users != nil {
 		// Before AuditActor and the denial auditor, which read the principal.
-		chain = append(chain, middleware.EnvironmentRoles(repos.Users))
+		chain = append(chain, middleware.EnvironmentRoles(repos.Users), middleware.ExplainRefusals(repos.Environments))
 	}
 	chain = append(chain, middleware.AuditActor(), middleware.FreshCode())
 	if repos.DenialAudit != nil {
@@ -123,6 +125,10 @@ func RegisterRoutes(
 	}
 	environments.RegisterRoutes(v1, environment)
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
+	// Without all three stores there is nothing to say.
+	if who, err := service.NewRightsService(repos.Users, repos.Access, repos.Environments); err == nil {
+		rights.RegisterRoutes(v1, rights.NewHandler(who))
+	}
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
 	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))
 	if repos.Invitations != nil {

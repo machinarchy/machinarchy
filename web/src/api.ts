@@ -85,6 +85,8 @@ export interface Me {
   username: string;
   email?: string;
   role?: string;
+  /** Roles in single environments, which add to role (ADR-131 §3). */
+  environmentRoles?: { environmentId: number; environment: string; role: string }[];
   /** The server requires a second factor of its owners, and this one has none: the session can only set it up. */
   secondFactorSetupRequired?: boolean;
 }

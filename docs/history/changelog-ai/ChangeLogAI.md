@@ -36,6 +36,35 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `internal/hostaccess/executor/`, `internal/dispatch/ssh/prepare.go`, `docs/operator/`, ADR-133 notes.
 - **Checks:** Go tests with the race detector of `internal/hostaccess/executor` and `internal/dispatch`. Not run: the container test on a host with systemd, a security review.
 
+## 2026-12-29 — `machinarchy files` (159.4)
+
+- **Added (ADR-132 §2):** `GET /api/v1/managed/files` and `/files/entry?path=`, and `machinarchy files [--host NAME]` and `files show PATH`. One line for each path and configuration with the version in each environment, the hosts and the last check; `show` adds the versions in which the file changed, with who and the commit, and the newest text. Readers get no text. Everything is read from configurations, assignments and checks; no migration.
+- **Not in it:** the pages of the web UI.
+- **Affects:** `internal/service/managed_files.go`, `managed_file_history.go`, `managed_services.go` (one field), `internal/transport/http/v1/managedresource/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** `go test ./...` passes; `make lint` 0 issues; `make api-docs`. With 200 checked assignments the list answered in 0.55 s on SQLite. Negative tests: readers get no text, unknown host, path and cursor, no principal. `make test-postgres` not run (Docker did not answer); security review not run.
+
+## 2026-12-29 — `machinarchy rights` (159.3)
+
+- **Added (ADR-131 §4):** `GET /api/v1/rights` and `machinarchy rights [WHO] [--env NAME]`. A signed-in owner sees every member and working API token with the role that counts in each environment and where it comes from; everybody else, and any token, sees only their own line. The list of what each role may do now names every route that needs a sign-in, and both authorization matrices are checked against it.
+- **Not in it:** the page Members in the web UI. Tokens limited to environments or to imports cannot call the route.
+- **Affects:** `internal/domain/`, `internal/service/rights_service.go`, `internal/transport/http/v1/rights/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`. No migration.
+- **Checks:** `go test ./...` passes after the two CLI command lists were given `rights`; `make lint` 0 issues; `make api-docs`. Negative tests: others’ lines, scoped and unknown values, no sign-in. `make test-postgres` not run (Docker did not answer); security review not run.
+
+## 2026-12-29 — People see their own rights (159.2)
+
+- **Added (ADR-131 §3):** `GET /api/v1/me` has `environmentRoles`; `whoami` says "reader, and operator in staging"; a request refused because of a signed-in person's role says what is missing and who can help. One list in `internal/domain/rights.go` names what each role may do and on which routes; a test holds it against both authorization matrices.
+- **Changed:** the web UI asks one helper (`web/src/may.ts`) instead of `me.role`: run, configuration and assignment buttons are on with the operator role in one environment; output is announced by the run's own hosts. The server still decides every request.
+- **Unchanged:** refusals to API tokens, and results that list refused items of a batch, keep their old text.
+- **Checks:** `go test ./...`: all pass, except that `internal/service` failed once on a loaded machine and passed when run again; `make lint` 0 issues; web `tsc` and 532 tests pass; `make api-docs`; checked in the browser as reader, operator in staging, operator and owner. No PostgreSQL run.
+
+## 2026-12-29 — A role in one environment covers the work there (159.1, takes in 147.9)
+
+- **Changed (ADR-131 §2):** a member who is operator in an environment can now plan, see what would change, apply, roll out, pause, promote and go back there, and read the arguments, output and export of runs there. Each needs the role in the environment of every host concerned, as it is now; a host that is gone leaves it to the workspace role. With the role somewhere they can make, check and publish configurations and read run templates and workflows in full. **People with such a role can do more after the upgrade** (upgrade notes).
+- **Added:** approving a held config apply is refused when whoever asked for it may no longer run on its hosts.
+- **Unchanged:** deleting configurations and writing templates, workflows, groups and relationships need the workspace role; secrets, approvals and members stay with owners; tokens limited to environments get nothing new. `hosts explain` and an assignment's item explanation still show plan changes only to the workspace role.
+- **Affects:** `internal/service/` (new `environment_work.go`), both environment matrix tests, `docs/user/commands.md`, `docs/operator/`. No migration, no new route.
+- **Checks:** `go test ./...` and `make lint` pass. `-race` on `internal/...` passes; five packages hit time limits on a machine with a load average near 370 and passed when run again (four with `-timeout 40m`). Not run: `make test-postgres` (Docker did not answer) and a security review in a fresh session.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

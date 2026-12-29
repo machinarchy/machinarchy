@@ -215,6 +215,7 @@ var common = []Mapping{
 	{resource.ErrHostRelationshipHostLimit, http.StatusConflict, CodeConflict, resource.ErrHostRelationshipHostLimit.Error()},
 	{resource.ErrScheduleNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigurationNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrFileNotFound, http.StatusNotFound, CodeNotFound, resource.ErrFileNotFound.Error()},
 	{resource.ErrCompliancePackNotFound, http.StatusNotFound, CodeNotFound, resource.ErrCompliancePackNotFound.Error()},
 	{resource.ErrConfigPolicyNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigPolicyRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
@@ -267,7 +268,23 @@ func FromError(c echo.Context, err error, mappings ...Mapping) error {
 	if errors.As(err, &stopped) {
 		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(stopped.RetryAfter.Seconds()))))
 	}
-	return respond(c, lookup(c, err, mappings))
+	m := lookup(c, err, mappings)
+	if explain, ok := c.Get(refusalExplainer).(func(error) string); ok &&
+		(errors.Is(m.Target, domain.ErrPermissionDenied) || errors.Is(m.Target, domain.ErrEnvironmentRoleMissing)) {
+		if said := explain(err); said != "" {
+			m.Message += ". " + said
+		}
+	}
+	return respond(c, m)
+}
+
+const refusalExplainer = "httperr.refusalExplainer"
+
+// SetRefusalExplainer makes FromError add to a refused request what explain
+// says about it: what is missing and who can help (ADR-131 §3). Message stays
+// as it is, for results that are compared as text.
+func SetRefusalExplainer(c echo.Context, explain func(error) string) {
+	c.Set(refusalExplainer, explain)
 }
 
 // Unexpected answers a failure no caller can cause: like FromError, with

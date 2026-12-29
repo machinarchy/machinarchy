@@ -94,6 +94,7 @@ type configReader struct {
 	operations     resource.ApplicationOperationStore
 	profiles       resource.AccessProfileRepository
 	itemKeys       *revisionKeyCache
+	scope          *inventoryScope
 }
 
 // policyGate applies Config Policies to what is about to run.
@@ -190,6 +191,7 @@ type ConfigPlanService struct {
 
 // ConfigApplyService applies reviewed plans.
 type ConfigApplyService struct {
+	actors         *actorDirectory
 	rules          *runRules
 	targets        *targetResolver
 	builder        *operationBuilder
@@ -295,6 +297,7 @@ type ConfigReportService struct {
 	hosts           resource.HostStore
 	operations      resource.ApplicationOperationStore
 	reconciliations resource.ConfigReconciliationRepository
+	members         memberDirectory // nil: versions name nobody
 }
 
 // WorkflowService holds the use cases of Workflows and their versions.
@@ -371,7 +374,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
-		ConfigReportService:      &ConfigReportService{auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
+		ConfigReportService:      &ConfigReportService{members: asMemberDirectory(deps.MemberRoles), auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
 		WorkflowService:          &WorkflowService{workflows: deps.Operations},
 		RunTemplateService:       &RunTemplateService{templates: deps.Operations},
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
@@ -388,6 +391,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.operationBuilder.scope = s.inventoryScope
 	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader
+	s.configReader.scope = s.inventoryScope
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
 	s.HostGroupService.targets = s.targetResolver
@@ -416,6 +420,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.ConfigPlanService.builder = s.operationBuilder
 	s.ConfigPlanService.reader = s.configReader
 	s.ConfigApplyService.rules = s.runRules
+	s.ConfigApplyService.actors = s.actorDirectory
 	s.ConfigApplyService.targets = s.targetResolver
 	s.ConfigApplyService.builder = s.operationBuilder
 	s.ConfigApplyService.reader = s.configReader

@@ -59,6 +59,7 @@ var matrix = map[string]access{
 	"PUT /api/v1/environments/{id}": writers, "DELETE /api/v1/environments/{id}": writers,
 
 	"GET /api/v1/tokens": ownerHuman, "POST /api/v1/tokens": ownerHuman, "DELETE /api/v1/tokens/{id}": ownerHuman,
+	"GET /api/v1/rights":  readers,
 	"GET /api/v1/members": ownerHuman, "PUT /api/v1/members/{id}/role": ownerHuman, "DELETE /api/v1/members/{id}": ownerHuman,
 	"DELETE /api/v1/members/{id}/second-factor":                  ownerHuman,
 	"PUT /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman, "DELETE /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman,
@@ -107,7 +108,8 @@ var matrix = map[string]access{
 	"DELETE /api/v1/managed/schedules/{id}":          writers,
 	"POST /api/v1/managed/schedules/{id}/enable":     writers,
 	"POST /api/v1/managed/schedules/{id}/disable":    writers,
-	"GET /api/v1/managed/configurations":             readers, "GET /api/v1/managed/configurations/{id}": readers,
+	"GET /api/v1/managed/files":                      readers, "GET /api/v1/managed/files/entry": readers,
+	"GET /api/v1/managed/configurations": readers, "GET /api/v1/managed/configurations/{id}": readers,
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"POST /api/v1/managed/configurations/validate": writers, // as create

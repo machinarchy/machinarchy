@@ -8,6 +8,7 @@ import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
 import { hostState } from "../status";
 import { ConnectionTest, HostForm, useAddedHost, useKeys } from "./AddHost";
+import { may } from "../may";
 
 // The page for the first host (ADR-108 §5, ADR-102): over SSH, with a summary of
 // what will happen beside the fields, or with an agent, in numbered steps. The
@@ -16,7 +17,7 @@ export function AddHostSteps() {
   const { me, hosts } = useShell();
   const [params, setParams] = useSearchParams();
   const how = params.get("how") === "agent" ? "agent" : "ssh";
-  const owner = me.role === "owner";
+  const owner = may(me).owner;
 
   return (
     <div className="page">

@@ -36,6 +36,7 @@ import { Words } from "./pages/Words";
 import { firstDay } from "./people";
 import { usePreference } from "./prefs";
 import { QuietContext, Voice } from "./quiet";
+import { may } from "./may";
 
 const signedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
 
@@ -108,7 +109,7 @@ function Session() {
   if (settingUp) return <MustSetUp me={me.data} onDone={() => (setSettingUp(false), void queries.resetQueries())} />;
   return (
     <>
-    {arrived && me.data.role === "owner" && <AskForFactor id={me.data.id} onAsked={() => setArrived(false)} />}
+    {arrived && may(me.data).owner && <AskForFactor id={me.data.id} onAsked={() => setArrived(false)} />}
     <Routes>
       <Route element={<Frame me={me.data} />}>
         <Route index element={<Navigate to="/hosts" replace />} />

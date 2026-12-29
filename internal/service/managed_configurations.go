@@ -134,7 +134,7 @@ func (s *ConfigurationService) checkItemSecret(ctx context.Context, principal do
 // review who they say reviewed it, which needs a source (ADR-094).
 func (s *ConfigurationService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
 	source *resource.ConfigSource, review *resource.ConfigReview) (*resource.Configuration, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	if err := validateOrigin(source, review); err != nil {
@@ -167,7 +167,7 @@ type ConfigurationCheck struct {
 // ValidateConfiguration checks a document as CreateConfiguration does, for the
 // callers who may create one, and stores nothing.
 func (s *ConfigurationService) ValidateConfiguration(ctx context.Context, principal domain.Principal, document []byte) (*ConfigurationCheck, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	parsed, err := s.parseForPublish(ctx, principal, document)
@@ -184,7 +184,7 @@ func (s *ConfigurationService) ValidateConfiguration(ctx context.Context, princi
 // review and this publish does: then the review is recorded (ADR-094 §1).
 func (s *ConfigurationService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64, document []byte, source *resource.ConfigSource, review *resource.ConfigReview, ifChanged bool) (*resource.ConfigurationRevision, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	if err := validateOrigin(source, review); err != nil {

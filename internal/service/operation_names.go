@@ -10,7 +10,9 @@ import (
 // ListOperations lists runs, newest first, each with what ran and who asked as
 // far as the principal may know.
 func (s *OperationService) ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
-	filter.HostEnvironments = principal.Scoped()
+	// Whose role differs by environment needs to know where each run went.
+	filter.HostEnvironments = principal.Scoped() ||
+		!principal.Role.Allows(domain.PermissionRunsExecute) && principal.AllowsSomewhere(domain.PermissionRunsExecute)
 	page, err := s.listOperations(ctx, principal, filter)
 	if err != nil {
 		return nil, err
@@ -25,7 +27,8 @@ func (s *OperationService) ListOperations(ctx context.Context, principal domain.
 // rule of GetOperation (mayShowOutput), and who asked to who may list members.
 func nameOperation(principal domain.Principal, summary *resource.OperationSummary) {
 	shown := principal.Role.Allows(domain.PermissionRunsExecute)
-	if principal.Scoped() {
+	if principal.Scoped() || !shown {
+		// A Host that is gone reads as environment 0: the workspace role's.
 		shown = len(summary.HostEnvironments) > 0 && mayReadOutput(principal, summary.HostEnvironments)
 	}
 	if shown {

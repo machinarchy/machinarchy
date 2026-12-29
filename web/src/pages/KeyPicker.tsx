@@ -5,10 +5,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type AccessProfile, type GeneratedProfile } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
-import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
+import { useMay } from "../may";
 
 // installCommand is the one command ADR-108 §2 shows, as the CLI prints it.
 export function installCommand(publicKey: string): string {
@@ -96,7 +96,7 @@ export function NewKey({
   onRefresh: () => void;
   onBack?: () => void;
 }) {
-  const owner = useShell().me.role === "owner";
+  const owner = useMay().owner;
   const [own, setOwn] = useState(false);
   const [user, setUser] = useState("");
   const [typedName, setName] = useState<string>();

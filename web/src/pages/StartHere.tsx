@@ -12,6 +12,7 @@ import { quote, useCanRun } from "../run/shared";
 import { hostState, keyPending } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
+import { may } from "../may";
 
 // What the product does, before anything is asked of the person.
 const how: { icon: IconName; title: string; text: string }[] = [
@@ -27,7 +28,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
   const { hosts, me, openRun, openTrust } = useShell();
   const navigate = useNavigate();
   const canRun = useCanRun();
-  const owner = me.role === "owner";
+  const owner = may(me).owner;
   const [guide, setGuide] = usePreference("guide", "on");
   const runs = useRuns();
   const first = guide === "on" ? firstSuccess(runs.data) : undefined;

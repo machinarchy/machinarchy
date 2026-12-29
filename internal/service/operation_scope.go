@@ -74,17 +74,34 @@ func mayReadOutput(principal domain.Principal, environmentIDs []int) bool {
 
 // mayShowOutput reports whether arguments and output of op may be shown to the
 // principal. A scoped token needs the op to be visible (otherwise it does not
-// exist for the token) and runs:execute in every environment it touches.
+// exist for the token).
 func (s *OperationService) mayShowOutput(ctx context.Context, principal domain.Principal, op *resource.Operation) (bool, error) {
+	err := s.requireOutput(ctx, principal, op)
+	if errors.Is(err, domain.ErrPermissionDenied) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// requireOutput needs runs:execute in the environment of every Host of op, as
+// they are now (ADR-131 §2). The refusal names what is missing.
+func (s *OperationService) requireOutput(ctx context.Context, principal domain.Principal, op *resource.Operation) error {
 	if !principal.Scoped() {
-		return principal.Role.Allows(domain.PermissionRunsExecute), nil
+		ids := make([]resource.ID, len(op.Status.Targets))
+		for i := range op.Status.Targets {
+			ids[i] = op.Status.Targets[i].Spec.HostID
+		}
+		return requireOnHosts(ctx, s.scope.environments, s.scope.hosts, principal, domain.PermissionRunsExecute, ids)
 	}
 	environmentIDs, visible, err := s.operationEnvironments(ctx, principal, newHostEnvironments(s.scope), op)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !visible {
-		return false, resource.ErrOperationNotFound // other environments do not exist for the token (ADR-111 §5)
+		return resource.ErrOperationNotFound // other environments do not exist for the token (ADR-111 §5)
 	}
-	return mayReadOutput(principal, environmentIDs), nil
+	if !mayReadOutput(principal, environmentIDs) {
+		return domain.ErrPermissionDenied
+	}
+	return nil
 }

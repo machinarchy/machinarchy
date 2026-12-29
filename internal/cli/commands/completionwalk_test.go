@@ -66,7 +66,7 @@ var nothingFor = map[string]string{
 	"tokens create": invented, "workflows create": invented,
 	"assignments plans": asksMore, "assignments rollout": asksMore, "compliance packs": asksMore, "compliance report": asksMore,
 	"hosts agent-tokens": asksMore, "hosts drift": asksMore, "hosts packages": asksMore, "hosts prepare": asksMore, "hosts relationships delete": asksMore,
-	"members": asksMore, "policies": asksMore, "secret": asksMore, "templates": asksMore, "tokens revoke": asksMore, "workflows": asksMore,
+	"members": asksMore, "policies": asksMore, "rights": asksMore, "files show": asksMore, "secret": asksMore, "templates": asksMore, "tokens revoke": asksMore, "workflows": asksMore,
 }
 
 // cutLast cuts the last word of text off.

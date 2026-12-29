@@ -28,15 +28,17 @@ const notReported = "not reported by this server"
 
 // whoamiDocument is the stable machine-readable form of `whoami`.
 type whoamiDocument struct {
-	Server      string     `json:"server" yaml:"server"`
-	URL         string     `json:"url" yaml:"url"`
-	User        string     `json:"user" yaml:"user"`
-	Email       string     `json:"email,omitempty" yaml:"email,omitempty"`
-	Method      string     `json:"method" yaml:"method"`
-	TokenName   string     `json:"tokenName,omitempty" yaml:"tokenName,omitempty"`
-	Role        string     `json:"role,omitempty" yaml:"role,omitempty"`
-	ExpiresAt   *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
-	Environment string     `json:"environment,omitempty" yaml:"environment,omitempty"`
+	Server    string `json:"server" yaml:"server"`
+	URL       string `json:"url" yaml:"url"`
+	User      string `json:"user" yaml:"user"`
+	Email     string `json:"email,omitempty" yaml:"email,omitempty"`
+	Method    string `json:"method" yaml:"method"`
+	TokenName string `json:"tokenName,omitempty" yaml:"tokenName,omitempty"`
+	Role      string `json:"role,omitempty" yaml:"role,omitempty"`
+	// EnvironmentRoles are the roles in single environments, which add to Role.
+	EnvironmentRoles []api.EnvironmentRole `json:"environmentRoles,omitempty" yaml:"environmentRoles,omitempty"`
+	ExpiresAt        *time.Time            `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
+	Environment      string                `json:"environment,omitempty" yaml:"environment,omitempty"`
 }
 
 // NewWhoamiCommand shows who the CLI is signed in as, and how.
@@ -79,6 +81,7 @@ func NewWhoamiCommand(f *cli.Factory) *cobra.Command {
 			if user.Role != "" {
 				doc.Role = user.Role
 			}
+			doc.EnvironmentRoles = user.EnvironmentRoles
 			if user.TokenName != "" {
 				doc.TokenName = user.TokenName
 			}
@@ -149,6 +152,8 @@ func printWhoami(command *cobra.Command, f *cli.Factory, doc whoamiDocument) err
 	role := doc.Role
 	if role == "" {
 		role = notReported
+	} else {
+		role = api.RoleInWords(role, doc.EnvironmentRoles)
 	}
 	expires := "unknown"
 	if doc.ExpiresAt != nil {

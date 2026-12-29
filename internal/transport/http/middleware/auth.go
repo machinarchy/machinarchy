@@ -115,6 +115,32 @@ func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFu
 	}
 }
 
+// ExplainRefusals makes a refused request of a signed-in member say what is
+// missing and who can help (ADR-131 §3). Place it after EnvironmentRoles. The
+// environments are read only when a request is refused.
+func ExplainRefusals(environments domain.EnvironmentStore) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			httperr.SetRefusalExplainer(c, func(err error) string {
+				principal, ok := Principal(c)
+				if !ok {
+					return ""
+				}
+				var roles []domain.MemberEnvironmentRole
+				if len(principal.EnvironmentRoles) > 0 && environments != nil {
+					all, listErr := environments.ListEnvironments(c.Request().Context(), principal.WorkspaceID)
+					if listErr != nil {
+						return ""
+					}
+					roles = domain.NamedEnvironmentRoles(principal.EnvironmentRoles, all)
+				}
+				return domain.Refusal(c.Request().Method, c.Path(), principal, roles, err)
+			})
+			return next(c)
+		}
+	}
+}
+
 // scopedTokenRoutes are the only routes a token limited to some environments
 // may call (ADR-111 §5). Each one filters or checks by environment in its
 // service. Every other route is refused, so a route that does not know about
@@ -191,7 +217,7 @@ func RequirePermission(permission domain.Permission) echo.MiddlewareFunc {
 			}
 			if !principal.Role.Allows(permission) {
 				markDenied(c, string(permission))
-				return httperr.Status(c, http.StatusForbidden, "permission denied")
+				return httperr.FromError(c, domain.ErrPermissionDenied)
 			}
 			return next(c)
 		}
@@ -227,7 +253,7 @@ func RequireOwner() echo.MiddlewareFunc {
 			}
 			if principal.Role != domain.RoleOwner || principal.APITokenID != 0 {
 				markDenied(c, DeniedOwnerOnly)
-				return httperr.Status(c, http.StatusForbidden, "permission denied")
+				return httperr.FromError(c, domain.ErrPermissionDenied)
 			}
 			return next(c)
 		}

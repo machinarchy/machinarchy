@@ -189,6 +189,13 @@ definitions:
         type: string
       email:
         type: string
+      environmentRoles:
+        description: |-
+          EnvironmentRoles are a signed-in member's roles in single environments
+          (ADR-131 §3). They only add to Role.
+        items:
+          $ref: '#/definitions/domain.MemberEnvironmentRole'
+        type: array
       expiresAt:
         description: ExpiresAt is when the API token stops working.
         type: string
@@ -540,6 +547,78 @@ definitions:
         - operator
         - reader
     type: object
+  domain.RightsInEnvironment:
+    properties:
+      environment:
+        type: string
+      environmentId:
+        type: integer
+      from:
+        description: |-
+          From says where the role comes from: the workspace role, a role in this
+          environment, or the allow-list of a token.
+        enum:
+        - workspace
+        - environment
+        - token
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - owner
+        - operator
+        - reader
+    type: object
+  domain.RightsSubject:
+    properties:
+      environments:
+        items:
+          $ref: '#/definitions/domain.RightsInEnvironment'
+        type: array
+      id:
+        type: integer
+      kind:
+        enum:
+        - member
+        - token
+        type: string
+      limited:
+        description: Limited says that a token is limited to the environments listed.
+        type: boolean
+      name:
+        description: Name is the member's user name or the token's name.
+        type: string
+      only:
+        description: Only is what a token is made for; empty means everything its
+          role allows.
+        enum:
+        - import
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        description: |-
+          Role is the role in the workspace. For a token limited to some
+          environments it is the most the token can have in one of them.
+        enum:
+        - owner
+        - operator
+        - reader
+      user:
+        description: User is whose token it is; empty for a member.
+        type: string
+    type: object
+  domain.RightsWhere:
+    enum:
+    - workspace
+    - somewhere
+    - environments
+    type: string
+    x-enum-varnames:
+    - RightsInWorkspace
+    - RightsSomewhere
+    - RightsInEnvironments
   domain.Role:
     enum:
     - owner
@@ -1007,6 +1086,15 @@ definitions:
     properties:
       expectedResourceVersion:
         type: integer
+    type: object
+  managedresource.filesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/service.FileEntry'
+        type: array
+      nextCursor:
+        type: string
     type: object
   managedresource.groupRequest:
     properties:
@@ -3959,6 +4047,41 @@ definitions:
       workspaceId:
         $ref: '#/definitions/domain.WorkspaceID'
     type: object
+  rights.May:
+    properties:
+      needs:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - owner
+        - operator
+        - reader
+      text:
+        type: string
+      where:
+        allOf:
+        - $ref: '#/definitions/domain.RightsWhere'
+        description: |-
+          Where is "workspace", "somewhere" (one environment is enough) or
+          "environments" (every environment of the hosts concerned).
+        enum:
+        - workspace
+        - somewhere
+        - environments
+    type: object
+  rights.Response:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/domain.RightsSubject'
+        type: array
+      may:
+        items:
+          $ref: '#/definitions/rights.May'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   runtimeconfig.Config:
     properties:
       controlManager:
@@ -5234,6 +5357,137 @@ definitions:
       truncated:
         description: 'Truncated: more assignments or Hosts exist than are listed.'
         type: boolean
+    type: object
+  service.File:
+    properties:
+      configurations:
+        items:
+          $ref: '#/definitions/service.FileOfConfiguration'
+        type: array
+      path:
+        type: string
+    type: object
+  service.FileChange:
+    properties:
+      at:
+        type: string
+      by:
+        description: |-
+          By is the user name of whoever published the version; empty when the
+          account is gone.
+        type: string
+      change:
+        enum:
+        - added
+        - changed
+        - removed
+        type: string
+      commit:
+        type: string
+      version:
+        type: integer
+    type: object
+  service.FileEntry:
+    properties:
+      checkedAt:
+        description: CheckedAt is the oldest of the latest checks that State rests
+          on.
+        type: string
+      configuration:
+        type: string
+      configurationId:
+        type: string
+      environments:
+        items:
+          $ref: '#/definitions/service.FileEnvironment'
+        type: array
+      hosts:
+        type: integer
+      latestVersion:
+        type: integer
+      path:
+        type: string
+      state:
+        description: |-
+          State is what the latest checks found: "drift" when a host differs,
+          "error" when one could not be checked, "compliant" when every host was the
+          same, and otherwise "unknown".
+        enum:
+        - compliant
+        - drift
+        - error
+        - unknown
+        type: string
+    type: object
+  service.FileEnvironment:
+    properties:
+      environment:
+        type: string
+      hosts:
+        type: integer
+      versions:
+        description: Versions are the configuration versions that the assignments
+          there use.
+        items:
+          type: integer
+        type: array
+    type: object
+  service.FileOfConfiguration:
+    properties:
+      changes:
+        description: Changes are newest first.
+        items:
+          $ref: '#/definitions/service.FileChange'
+        type: array
+      checkedAt:
+        description: CheckedAt is the oldest of the latest checks that State rests
+          on.
+        type: string
+      configuration:
+        type: string
+      configurationId:
+        type: string
+      environments:
+        items:
+          $ref: '#/definitions/service.FileEnvironment'
+        type: array
+      fromSecret:
+        type: boolean
+      group:
+        type: string
+      hosts:
+        type: integer
+      latestVersion:
+        type: integer
+      mode:
+        type: string
+      owner:
+        type: string
+      path:
+        type: string
+      state:
+        description: |-
+          State is what the latest checks found: "drift" when a host differs,
+          "error" when one could not be checked, "compliant" when every host was the
+          same, and otherwise "unknown".
+        enum:
+        - compliant
+        - drift
+        - error
+        - unknown
+        type: string
+      text:
+        description: |-
+          Text is nil where the caller may not read it, and where the content is
+          not text of the configuration.
+        type: string
+      textHidden:
+        type: boolean
+      version:
+        description: |-
+          Version is the newest version that has the file: Text, Mode, Owner and
+          Group are of this one.
+        type: integer
     type: object
   service.HostCheck:
     properties:
@@ -9798,6 +10052,109 @@ paths:
       security:
       - BearerAuth: []
       summary: Export an import file
+      tags:
+      - Managed
+  /api/v1/managed/files:
+    get:
+      description: One line for each path and configuration, with the version in each
+        environment, how many hosts have it and what the latest checks found. Read
+        from configurations, assignments and checks; no text. Needs inventory:read
+        and operations:read.
+      parameters:
+      - description: Only the files of this host (ID)
+        in: query
+        name: host
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, default 100, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.filesPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the files that configurations name
+      tags:
+      - Managed
+  /api/v1/managed/files/entry:
+    get:
+      description: 'The path in every configuration that names it now or in an assigned
+        version: where it is, the versions in which it changed with who and the commit,
+        and its text. The text needs runs:execute in at least one environment, else
+        textHidden is true (ADR-132 §4). Needs inventory:read and operations:read.'
+      parameters:
+      - description: Path of the file on the hosts
+        in: query
+        name: path
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.File'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Show one file
       tags:
       - Managed
   /api/v1/managed/groups:
@@ -14462,6 +14819,60 @@ paths:
       summary: Revoke a pending invitation
       tags:
       - Members
+  /api/v1/rights:
+    get:
+      description: A signed-in owner sees every member and API token; everybody else
+        sees their own line. A token limited to some environments or to imports cannot
+        call it.
+      parameters:
+      - description: Only the member or token of this name
+        in: query
+        name: who
+        type: string
+      - description: Only the roles in this environment
+        in: query
+        name: environment
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, default 100, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rights.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Who may do what
+      tags:
+      - Auth
   /api/v1/runtime-config:
     get:
       description: Workspace owner, human session only.

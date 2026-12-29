@@ -17,6 +17,7 @@ import { firstDay, mayApproveFrom } from "../people";
 import { quote } from "../run/shared";
 import { visible } from "../visible";
 import { joinLink } from "./Join";
+import { may } from "../may";
 
 const roles = [
   { value: "reader", name: "Reader", may: "Looks at hosts and runs. Changes nothing." },
@@ -31,7 +32,7 @@ const time = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "
 export function Members() {
   const { me } = useShell();
   const queries = useQueryClient();
-  const owner = me.role === "owner";
+  const owner = may(me).owner;
   const members = useQuery({
     queryKey: ["members"],
     queryFn: api.members,

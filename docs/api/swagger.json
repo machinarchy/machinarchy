@@ -5716,6 +5716,157 @@
                 }
             }
         },
+        "/api/v1/managed/files": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One line for each path and configuration, with the version in each environment, how many hosts have it and what the latest checks found. Read from configurations, assignments and checks; no text. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the files that configurations name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the files of this host (ID)",
+                        "name": "host",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.filesPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/files/entry": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The path in every configuration that names it now or in an assigned version: where it is, the versions in which it changed with who and the commit, and its text. The text needs runs:execute in at least one environment, else textHidden is true (ADR-132 §4). Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Show one file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Path of the file on the hosts",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.File"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/groups": {
             "get": {
                 "security": [
@@ -12664,6 +12815,87 @@
                 }
             }
         },
+        "/api/v1/rights": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A signed-in owner sees every member and API token; everybody else sees their own line. A token limited to some environments or to imports cannot call it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Who may do what",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the member or token of this name",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the roles in this environment",
+                        "name": "environment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/rights.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/runtime-config": {
             "get": {
                 "security": [
@@ -14634,6 +14866,13 @@
                 "email": {
                     "type": "string"
                 },
+                "environmentRoles": {
+                    "description": "EnvironmentRoles are a signed-in member's roles in single environments\n(ADR-131 §3). They only add to Role.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.MemberEnvironmentRole"
+                    }
+                },
                 "expiresAt": {
                     "description": "ExpiresAt is when the API token stops working.",
                     "type": "string"
@@ -15135,6 +15374,104 @@
                     ]
                 }
             }
+        },
+        "domain.RightsInEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "from": {
+                    "description": "From says where the role comes from: the workspace role, a role in this\nenvironment, or the allow-list of a token.",
+                    "type": "string",
+                    "enum": [
+                        "workspace",
+                        "environment",
+                        "token"
+                    ]
+                },
+                "role": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                }
+            }
+        },
+        "domain.RightsSubject": {
+            "type": "object",
+            "properties": {
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsInEnvironment"
+                    }
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "member",
+                        "token"
+                    ]
+                },
+                "limited": {
+                    "description": "Limited says that a token is limited to the environments listed.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name is the member's user name or the token's name.",
+                    "type": "string"
+                },
+                "only": {
+                    "description": "Only is what a token is made for; empty means everything its role allows.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
+                "role": {
+                    "description": "Role is the role in the workspace. For a token limited to some\nenvironments it is the most the token can have in one of them.",
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "user": {
+                    "description": "User is whose token it is; empty for a member.",
+                    "type": "string"
+                }
+            }
+        },
+        "domain.RightsWhere": {
+            "type": "string",
+            "enum": [
+                "workspace",
+                "somewhere",
+                "environments"
+            ],
+            "x-enum-varnames": [
+                "RightsInWorkspace",
+                "RightsSomewhere",
+                "RightsInEnvironments"
+            ]
         },
         "domain.Role": {
             "type": "string",
@@ -15752,6 +16089,20 @@
             "properties": {
                 "expectedResourceVersion": {
                     "type": "integer"
+                }
+            }
+        },
+        "managedresource.filesPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEntry"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
                 }
             }
         },
@@ -19795,6 +20146,59 @@
                 }
             }
         },
+        "rights.May": {
+            "type": "object",
+            "properties": {
+                "needs": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "text": {
+                    "type": "string"
+                },
+                "where": {
+                    "description": "Where is \"workspace\", \"somewhere\" (one environment is enough) or\n\"environments\" (every environment of the hosts concerned).",
+                    "enum": [
+                        "workspace",
+                        "somewhere",
+                        "environments"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.RightsWhere"
+                        }
+                    ]
+                }
+            }
+        },
+        "rights.Response": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsSubject"
+                    }
+                },
+                "may": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/rights.May"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "runtimeconfig.Config": {
             "type": "object",
             "properties": {
@@ -21580,6 +21984,174 @@
                 "truncated": {
                     "description": "Truncated: more assignments or Hosts exist than are listed.",
                     "type": "boolean"
+                }
+            }
+        },
+        "service.File": {
+            "type": "object",
+            "properties": {
+                "configurations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileOfConfiguration"
+                    }
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.FileChange": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "description": "By is the user name of whoever published the version; empty when the\naccount is gone.",
+                    "type": "string"
+                },
+                "change": {
+                    "type": "string",
+                    "enum": [
+                        "added",
+                        "changed",
+                        "removed"
+                    ]
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.FileEntry": {
+            "type": "object",
+            "properties": {
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "service.FileEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "versions": {
+                    "description": "Versions are the configuration versions that the assignments there use.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "service.FileOfConfiguration": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes are newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileChange"
+                    }
+                },
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "fromSecret": {
+                    "type": "boolean"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                },
+                "text": {
+                    "description": "Text is nil where the caller may not read it, and where the content is\nnot text of the configuration.",
+                    "type": "string"
+                },
+                "textHidden": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "description": "Version is the newest version that has the file: Text, Mode, Owner and\nGroup are of this one.",
+                    "type": "integer"
                 }
             }
         },

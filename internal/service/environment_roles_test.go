@@ -582,21 +582,17 @@ func TestRetryDoesNotConfirmHiddenArguments(t *testing.T) {
 		check("finished")
 	}
 
-	// Whoever sees the arguments retries as before. A member whose right is only
-	// an environment role sees none, not even of their own run.
+	// Whoever sees the arguments retries as before, also a member whose right
+	// is only the role where the run went (ADR-131 §2).
 	own, err := s.SubmitOperation(ctx, f.member, []resource.ID{f.stagingHost}, run("echo", "own"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	finishOperation(t, f.managedFixture, own, f.stagingHost)
-	for who, principal := range map[string]domain.Principal{"operator": f.operator, "token": token} {
+	for who, principal := range map[string]domain.Principal{"operator": f.operator, "token": token, "member": f.member} {
 		if err := retry(principal, own.ID, "own"); err != nil {
 			t.Errorf("%s retries a visible run = %v", who, err)
 		}
-	}
-	right, wrong := retry(f.member, own.ID, "own"), retry(f.member, own.ID, "guess")
-	if !errors.Is(right, domain.ErrInvalidInput) || !errors.Is(wrong, domain.ErrInvalidInput) || right.Error() != wrong.Error() {
-		t.Errorf("member, own run: right = %v, wrong = %v", right, wrong)
 	}
 }
 
