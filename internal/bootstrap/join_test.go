@@ -133,6 +133,7 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 	c := newEngineServer(t, engine, "join", password, func(cfg *bootconfig.Config) {
 		cfg.HTTP.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
 		cfg.SSHTargetPolicy.AllowedPorts = []uint16{22}
+		cfg.Execution.Enabled, cfg.Execution.AllowAny = true, true
 		database = cfg.Database
 	})
 	owner := ownerLogin(c, password)
@@ -378,6 +379,73 @@ func TestJoinAtOnce(t *testing.T) {
 		}
 		if hosts, _ := s.tokenState(web.ID); hosts != 5 || len(s.hosts()) != 5 {
 			t.Errorf("hosts = %d of the token, %d in all", hosts, len(s.hosts()))
+		}
+	})
+}
+
+// Making a token says what its servers will get, with the limits, and the list
+// says what needs a look.
+func TestJoinTokenSaysWhatServersWillGet(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s, _ := joinServer(t, engine)
+		c, owner := s.c, s.owner
+		var configuration, group struct {
+			ID string `json:"id"`
+		}
+		c.mustJSON(http.MethodPost, "/api/v1/managed/configurations", owner, map[string]any{"name": "motd",
+			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
+			http.StatusCreated, &configuration)
+		c.mustJSON(http.MethodPost, "/api/v1/managed/groups", owner, map[string]any{"name": "web-tier", "selector": "tier=web"}, http.StatusCreated, &group)
+		for name, rule := range map[string]map[string]any{
+			"web":    {"selector": "environment=default,tier=web"},
+			"others": {"selector": "environment=default,tier=db"},
+		} {
+			c.mustJSON(http.MethodPost, "/api/v1/managed/config-assignments", owner, map[string]any{"name": name, "configurationId": configuration.ID,
+				"revision": 1, "targets": rule, "maxTargets": 5, "waitForHosts": true}, http.StatusCreated, nil)
+		}
+		key, _ := hostKey(t)
+		first := s.token("first", map[string]any{"labels": map[string]string{"tier": "web"}, "maxHosts": 1})
+		if got := s.join("203.0.113.1", "", map[string]any{"token": first.Token, "name": "a", "hostKeys": []string{key}}); got.status != http.StatusCreated {
+			t.Fatalf("join = %d %s", got.status, got.body)
+		}
+		c.mustJSON(http.MethodPost, "/api/v1/managed/schedules", owner, map[string]any{"name": "nightly",
+			"timetable": map[string]any{"cron": "0 3 * * *", "timeZone": "UTC"},
+			"task":      map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 1,
+			"targets": map[string]any{"groups": []string{"web-tier"}}, "maxTargets": 3}, http.StatusCreated, nil)
+
+		var made struct {
+			Reaches []struct {
+				Kind     string `json:"kind"`
+				Name     string `json:"name"`
+				Hosts    int    `json:"hosts"`
+				MaxHosts int    `json:"maxTargets"`
+			} `json:"reaches"`
+		}
+		c.mustJSON(http.MethodPost, "/api/v1/agents/join-tokens", owner, map[string]any{"name": "web", "accessProfileId": s.profile,
+			"maxHosts": 20, "labels": map[string]string{"tier": "web"}}, http.StatusCreated, &made)
+		var got []string
+		for _, reach := range made.Reaches {
+			got = append(got, fmt.Sprintf("%s %s %d/%d", reach.Kind, reach.Name, reach.Hosts, reach.MaxHosts))
+		}
+		if !slices.Equal(got, []string{"assignment web 1/5", "schedule nightly 1/3"}) {
+			t.Errorf("reaches = %v", got)
+		}
+
+		var list struct {
+			Items []struct {
+				Name     string   `json:"name"`
+				Warnings []string `json:"warnings"`
+			} `json:"items"`
+		}
+		c.mustJSON(http.MethodGet, "/api/v1/agents/join-tokens", owner, nil, http.StatusOK, &list)
+		for _, item := range list.Items {
+			want := []string{"ends-soon"}
+			if item.Name == "first" {
+				want = []string{"ends-soon", "full"}
+			}
+			if !slices.Equal(item.Warnings, want) {
+				t.Errorf("%s: warnings = %v, want %v", item.Name, item.Warnings, want)
+			}
 		}
 	})
 }

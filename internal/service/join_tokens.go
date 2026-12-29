@@ -1,9 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -25,6 +28,11 @@ type JoinTokenService struct {
 	joinPolicy     func() netpolicy.Policy
 	throttle       domain.LoginThrottleStore
 	throttlePolicy domain.LoginThrottlePolicy
+
+	// What says which work reaches the servers of a token.
+	targets     *targetResolver
+	assignments resource.ConfigurationRepository
+	timetables  resource.ScheduleRepository
 }
 
 // JoinTokenCreated is a new token. Token is its secret, shown only now;
@@ -34,6 +42,18 @@ type JoinTokenCreated struct {
 	Token     string
 	Username  string
 	PublicKey string
+	// Reaches are the assignments and schedules that select the token's
+	// environment and tags.
+	Reaches []JoinReach
+}
+
+// JoinReach is an assignment or an enabled schedule that the servers of a token
+// will get. Hosts is how many it matches now, MaxTargets how many it allows.
+type JoinReach struct {
+	Kind       string
+	Name       string
+	Hosts      int
+	MaxTargets int
 }
 
 // secretVersions lists the versions of a secret; the secret store does.
@@ -77,7 +97,93 @@ func (s *JoinTokenService) CreateJoinToken(ctx context.Context, principal domain
 	if err := s.tokens.CreateJoinToken(ctx, token); err != nil {
 		return nil, err
 	}
-	return &JoinTokenCreated{JoinToken: token, Token: secret, Username: login, PublicKey: publicKey}, nil
+	created := &JoinTokenCreated{JoinToken: token, Token: secret, Username: login, PublicKey: publicKey}
+	// The token is made: its secret must not be lost for a failure here.
+	if created.Reaches, err = s.reaches(ctx, token); err != nil {
+		slog.Warn("work out what a join token reaches", "token", token.ID, "error", err)
+	}
+	return created, nil
+}
+
+// reaches lists the assignments and enabled schedules whose rule selects a new
+// server of the token. A rule that picks by name or by facts cannot tell yet.
+func (s *JoinTokenService) reaches(ctx context.Context, token resource.JoinToken) ([]JoinReach, error) {
+	environments, err := s.targets.environmentNames(ctx, token.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	id, err := resource.NewResourceID()
+	if err != nil {
+		return nil, err
+	}
+	server := []resource.Host{{Metadata: resource.HostMetadata{ID: id, WorkspaceID: token.WorkspaceID,
+		EnvironmentID: token.EnvironmentID, Labels: token.Labels}, Spec: resource.HostSpec{AccessProfileID: token.AccessProfileID}}}
+	var reaches []JoinReach
+	add := func(kind, name string, rule domain.TargetRule, maxTargets int) error {
+		match, err := s.targets.resolveAmong(ctx, token.WorkspaceID, rule, server, environments)
+		if err != nil || len(match.Matched) == 0 {
+			// A rule that does not resolve reaches nobody.
+			return nil //nolint:nilerr // see above
+		}
+		current, err := s.targets.resolveTargets(ctx, token.WorkspaceID, rule)
+		if err != nil {
+			return err
+		}
+		reaches = append(reaches, JoinReach{Kind: kind, Name: name, Hosts: len(current.Matched), MaxTargets: maxTargets})
+		return nil
+	}
+	if err := s.eachAssignmentRule(ctx, token.WorkspaceID, add); err != nil {
+		return nil, err
+	}
+	if err := s.eachScheduleRule(ctx, token.WorkspaceID, add); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(reaches, func(a, b JoinReach) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
+	})
+	return reaches, nil
+}
+
+// ruleVisitor is told of one rule that acts on hosts.
+type ruleVisitor func(kind, name string, rule domain.TargetRule, maxTargets int) error
+
+func (s *JoinTokenService) eachAssignmentRule(ctx context.Context, workspaceID domain.WorkspaceID, visit ruleVisitor) error {
+	for after := resource.ID(""); ; {
+		page, err := s.assignments.ListConfigAssignments(ctx, workspaceID, after, resource.MaxPageSize)
+		if err != nil {
+			return err
+		}
+		for _, a := range page {
+			if err := visit("assignment", a.Name, a.Targets, a.MaxTargets); err != nil {
+				return err
+			}
+			after = a.ID
+		}
+		if len(page) < resource.MaxPageSize {
+			return nil
+		}
+	}
+}
+
+func (s *JoinTokenService) eachScheduleRule(ctx context.Context, workspaceID domain.WorkspaceID, visit ruleVisitor) error {
+	for after := resource.ID(""); ; {
+		page, err := s.timetables.ListSchedules(ctx, workspaceID, after, resource.MaxPageSize)
+		if err != nil {
+			return err
+		}
+		for _, schedule := range page {
+			after = schedule.ID
+			if !schedule.Enabled || schedule.Spec.Targets == nil {
+				continue
+			}
+			if err := visit("schedule", schedule.Name, *schedule.Spec.Targets, schedule.Spec.MaxTargets); err != nil {
+				return err
+			}
+		}
+		if len(page) < resource.MaxPageSize {
+			return nil
+		}
+	}
 }
 
 // joinLogin returns the user and public key a new server needs for the access

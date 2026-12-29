@@ -54,6 +54,36 @@ func (t JoinToken) Usable(now time.Time) bool {
 	return t.RevokedAt == nil && now.Before(t.ExpiresAt)
 }
 
+// What an owner has to look at (ADR-129 §1): a group that grows would else
+// have servers that nobody manages.
+const (
+	JoinTokenEndsSoon = "ends-soon"
+	JoinTokenFull     = "full"
+	JoinTokenRefused  = "refused"
+	// joinTokenNotice is how early the end is said, and how long a refusal is.
+	joinTokenNotice = 7 * 24 * time.Hour
+)
+
+// Warnings are what an owner has to look at. A revoked token has none.
+func (t JoinToken) Warnings(now time.Time) []string {
+	if t.RevokedAt != nil {
+		return nil
+	}
+	var warnings []string
+	if t.Usable(now) {
+		if t.ExpiresAt.Sub(now) < joinTokenNotice {
+			warnings = append(warnings, JoinTokenEndsSoon)
+		}
+		if t.Hosts >= t.MaxHosts {
+			warnings = append(warnings, JoinTokenFull)
+		}
+	}
+	if t.LastRefusedAt != nil && now.Sub(*t.LastRefusedAt) < joinTokenNotice {
+		warnings = append(warnings, JoinTokenRefused)
+	}
+	return warnings
+}
+
 // Join token limits.
 const (
 	DefaultJoinTokenTTL = 24 * time.Hour

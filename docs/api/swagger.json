@@ -14840,6 +14840,13 @@
                 "publicKey": {
                     "type": "string"
                 },
+                "reaches": {
+                    "description": "Reaches are the assignments and enabled schedules these servers will get.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agents.joinReachView"
+                    }
+                },
                 "refused": {
                     "description": "Refused counts the joins the token refused.",
                     "type": "integer"
@@ -14854,6 +14861,13 @@
                 "username": {
                     "description": "Username and PublicKey are the login the server has to let in.",
                     "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings is what needs a look: ends-soon, full, refused.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -14906,6 +14920,25 @@
                     "type": "string"
                 },
                 "usedByAgent": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinReachView": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "description": "Hosts is how many it matches now; past MaxTargets it stops for all.",
+                    "type": "integer"
+                },
+                "kind": {
+                    "description": "Kind is assignment or schedule.",
+                    "type": "string"
+                },
+                "maxTargets": {
+                    "type": "integer"
+                },
+                "name": {
                     "type": "string"
                 }
             }
@@ -15005,6 +15038,13 @@
                 },
                 "revokedAt": {
                     "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings is what needs a look: ends-soon, full, refused.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

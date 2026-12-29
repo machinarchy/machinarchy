@@ -295,6 +295,10 @@ func init() {
 		Primary: "Agent {agent} of host {host} revoked.",
 		Why:     "It can no longer serve commands. Not done: the host is still in the inventory, the agent software is still on the machine, and the machine was not touched.",
 		Next:    "machinarchy hosts show {host}"})
+	register(Message{ID: "host.join_token_revoked", Kind: KindSuccess,
+		Primary: "Join token {name} revoked.",
+		Why:     "No more servers can join with it. The hosts that came in with it stay.",
+		Next:    "machinarchy hosts join-tokens"})
 	register(Message{ID: "host.registered", Kind: KindInfo,
 		Primary: "{host} registered."})
 	register(Message{ID: "host.no_pending", Kind: KindInfo,

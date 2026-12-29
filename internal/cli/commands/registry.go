@@ -39,7 +39,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Title: "Get started",
 			Commands: []cli.CommandBuilder{
 				account.NewLoginCommand,
-				owner(hosts.NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
+				owner(hosts.NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent", "join-tokens"),
 				imports.NewImportCommand(assignments.Plan),
 				runs.NewRunCommand,
 				server.NewServerCommand,

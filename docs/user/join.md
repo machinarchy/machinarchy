@@ -1,0 +1,68 @@
+# New servers that add themselves
+
+A **join token** lets a new server add itself as a host. You make the token once, give its start script to the servers you create, and they show up in `machinarchy hosts`. Nobody types an address or approves a host key.
+
+## Before you start
+
+- An [access entry](commands.md#access-how-machinarchy-reaches-machines) that signs in over SSH with a key whose public half the server knows. The start script lets that key in. Password entries and agent entries cannot be joined.
+- The new servers reach Machinarchy over HTTPS, and Machinarchy reaches them on port 22. The address it stores is the one the request comes from, so the [SSH network rules](../operator/settings.md) must allow it: for servers on a private network, allow that network, and keep 22 in `ssh.allowedPorts`.
+- An owner who is signed in. An API token cannot make or revoke join tokens.
+
+## Make a token
+
+```sh
+machinarchy hosts join-tokens create web --access deploy --max 20 --tag tier=web > join.sh
+```
+
+The script is the only thing on standard output. On standard error the command lists the assignments and schedules that these servers will get, and warns when they would go over a limit of targets. Rules that pick hosts by name or by facts are not listed: nobody knows either before the server joins.
+
+| Flag | Meaning |
+|---|---|
+| `--access ENTRY` | The access entry Machinarchy signs in with |
+| `--max N` | How many servers may join, 1 to 200 |
+| `--tag KEY=VALUE` | Tag of every server that joins (repeatable) |
+| `--env NAME` | Environment of the servers; a protected one needs its name (`--confirm-env NAME` in a script) |
+| `--expires 12h` or `7d` | How long the token lasts: 1m to 90d, 24h without the flag |
+| `--url https://...` | The address the new servers use, if it differs from the one you use |
+
+**`join.sh` holds the token.** Whoever has it can add servers until the token ends, is full or is revoked. Keep it out of Git.
+
+## Run the script
+
+It runs as root on Debian, Ubuntu, Rocky and other systems with `apt-get`, `dnf` or `yum`. It installs the SSH server and `curl` if they are missing, makes the login of the access entry without a password, lets in its key, and sends the server's name and SSH host keys to Machinarchy. Running it again changes nothing. It waits and tries again while Machinarchy is not reachable.
+
+**cloud-init**: give the file as the user data of the server. cloud-init runs a user data file that starts with `#!` once, as root, on the first start.
+
+**Terraform** (the same idea for any provider with user data):
+
+```hcl
+resource "aws_instance" "web" {
+  count     = 3
+  ami       = var.ami
+  user_data = file("join.sh")
+  # ...
+}
+```
+
+The user data is kept in the Terraform state, and most clouds let the server read its own user data. Treat both as secrets, use one token for each group of servers, give it a short life and revoke it when the servers are up.
+
+**By hand**: copy the file to the server and run `sudo sh join.sh`.
+
+## Watch and end
+
+```sh
+machinarchy hosts join-tokens                          # NAME ENV TAGS ACCESS HOSTS ENDS STATE
+machinarchy hosts join-tokens revoke web --confirm web # no more servers can join; the hosts stay
+```
+
+STATE says when a token ends within seven days, is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
+
+## Limits
+
+- Each server needs its own address. Servers that leave through one NAT address cannot all join.
+- A server that is built again at the same address replaces the host that came with the same token. A host that was added another way, or with another token, is never replaced: the join is refused until you remove it.
+- A name that a host already has gets a short ending, such as `web-1f3a`.
+- When you change the key of the access entry, old scripts let in the old key. Make a new token.
+- Unknown, ended, full and revoked tokens all get the same answer, so read the state with `hosts join-tokens`.
+
+What a stolen token can do is in the [threat model](../operator/threat-model.md).

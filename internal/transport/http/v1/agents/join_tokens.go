@@ -58,6 +58,8 @@ type joinTokenView struct {
 	// Refused counts the joins the token refused.
 	Refused       int        `json:"refused"`
 	LastRefusedAt *time.Time `json:"lastRefusedAt,omitempty"`
+	// Warnings is what needs a look: ends-soon, full, refused.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func viewJoinToken(t resource.JoinToken) joinTokenView {
@@ -67,7 +69,8 @@ func viewJoinToken(t resource.JoinToken) joinTokenView {
 	}
 	return joinTokenView{ID: t.ID, Name: t.Name, EnvironmentID: t.EnvironmentID, Labels: labels,
 		AccessProfileID: string(t.AccessProfileID), MaxHosts: t.MaxHosts, Hosts: t.Hosts, CreatedBy: t.CreatedBy,
-		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, RevokedAt: t.RevokedAt, Refused: t.Refused, LastRefusedAt: t.LastRefusedAt}
+		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, RevokedAt: t.RevokedAt, Refused: t.Refused, LastRefusedAt: t.LastRefusedAt,
+		Warnings: t.Warnings(time.Now())}
 }
 
 type createJoinTokenResponse struct {
@@ -77,6 +80,17 @@ type createJoinTokenResponse struct {
 	// Username and PublicKey are the login the server has to let in.
 	Username  string `json:"username"`
 	PublicKey string `json:"publicKey"`
+	// Reaches are the assignments and enabled schedules these servers will get.
+	Reaches []joinReachView `json:"reaches"`
+}
+
+type joinReachView struct {
+	// Kind is assignment or schedule.
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// Hosts is how many it matches now; past MaxTargets it stops for all.
+	Hosts      int `json:"hosts"`
+	MaxTargets int `json:"maxTargets"`
 }
 
 type joinTokenList struct {
@@ -127,8 +141,12 @@ func (h *Handler) CreateJoinToken(c echo.Context) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	reaches := make([]joinReachView, 0, len(created.Reaches))
+	for _, reach := range created.Reaches {
+		reaches = append(reaches, joinReachView(reach))
+	}
 	return c.JSON(http.StatusCreated, createJoinTokenResponse{joinTokenView: viewJoinToken(created.JoinToken),
-		Token: created.Token, Username: created.Username, PublicKey: created.PublicKey})
+		Token: created.Token, Username: created.Username, PublicKey: created.PublicKey, Reaches: reaches})
 }
 
 // listJoinTokens godoc

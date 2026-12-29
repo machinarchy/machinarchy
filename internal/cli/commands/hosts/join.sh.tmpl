@@ -1,0 +1,99 @@
+#!/bin/sh
+# Adds this server to Machinarchy with the join token {{.Name}}.
+# Run it as root: as the start script of a cloud server (cloud-init), from
+# Terraform, or by hand. Running it again changes nothing.
+#
+# This file holds the token. Whoever has it can add servers until the token
+# ends or is revoked.
+set -eu
+
+url={{.URL}}
+token={{.Token}}
+login={{.Login}}
+key={{.PublicKey}}
+
+fail() {
+	echo "machinarchy join: $*" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "run this script as root"
+
+# install PACKAGE... with the package manager of the system.
+install_packages() {
+	if command -v apt-get >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive apt-get update -qq
+		DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@"
+	elif command -v dnf >/dev/null 2>&1; then
+		dnf install -y -q "$@"
+	elif command -v yum >/dev/null 2>&1; then
+		yum install -y -q "$@"
+	else
+		fail "no apt-get, dnf or yum; install $* and run this again"
+	fi
+}
+
+sshd_there() { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }
+
+packages=""
+sshd_there || packages="$packages openssh-server"
+command -v curl >/dev/null 2>&1 || packages="$packages curl ca-certificates"
+if ! command -v useradd >/dev/null 2>&1; then
+	if command -v apt-get >/dev/null 2>&1; then packages="$packages passwd"; else packages="$packages shadow-utils"; fi
+fi
+# shellcheck disable=SC2086 # the list is split on purpose
+[ -z "$packages" ] || install_packages $packages
+
+# The login Machinarchy signs in as: keys let it in, no password does. An
+# account that is there already keeps its settings.
+id "$login" >/dev/null 2>&1 || useradd -m -s /bin/sh -p '*' "$login"
+home=$(awk -F: -v user="$login" '$1 == user { print $6 }' /etc/passwd)
+[ -n "$home" ] || fail "the account $login has no home directory in /etc/passwd"
+group=$(id -gn "$login")
+mkdir -p "$home/.ssh"
+touch "$home/.ssh/authorized_keys"
+if ! grep -qxF "$key" "$home/.ssh/authorized_keys"; then
+	# A last line without a newline would swallow the key.
+	[ -z "$(tail -c 1 "$home/.ssh/authorized_keys")" ] || echo >>"$home/.ssh/authorized_keys"
+	printf '%s\n' "$key" >>"$home/.ssh/authorized_keys"
+fi
+chown "$login:$group" "$home/.ssh" "$home/.ssh/authorized_keys"
+chmod 700 "$home/.ssh"
+chmod 600 "$home/.ssh/authorized_keys"
+command -v restorecon >/dev/null 2>&1 && restorecon -R "$home/.ssh" || true
+
+# A new server may run this before its host keys are made.
+ssh-keygen -A >/dev/null
+if [ -d /run/systemd/system ]; then
+	systemctl enable --now ssh >/dev/null 2>&1 || systemctl enable --now sshd >/dev/null 2>&1 ||
+		echo "machinarchy join: could not start the SSH server; start it yourself" >&2
+fi
+
+keys=""
+for file in /etc/ssh/ssh_host_*_key.pub; do
+	[ -f "$file" ] || continue
+	# Type and key only: the comment is not needed and could hold anything.
+	line=$(awk 'NR == 1 { print $1 " " $2 }' "$file")
+	keys="$keys${keys:+,}\"$line\""
+done
+[ -n "$keys" ] || fail "this server has no SSH host keys in /etc/ssh"
+name=$(uname -n | tr -cd 'A-Za-z0-9.-')
+body="{\"token\":\"$token\",\"name\":\"$name\",\"hostKeys\":[$keys]}"
+
+answer=$(mktemp)
+trap 'rm -f "$answer"' EXIT
+attempt=1
+while :; do
+	# The token goes in on standard input, not where other users see it.
+	status=$(printf '%s' "$body" | curl -sS -o "$answer" -w '%{http_code}' --max-time 60 \
+		-H 'Content-Type: application/json' --data-binary @- "$url/api/v1/join") || status=000
+	case $status in
+	200 | 201) break ;;
+	000 | 409 | 429 | 5??) ;;
+	*) fail "refused ($status): $(cat "$answer")" ;;
+	esac
+	[ "$attempt" -lt 6 ] || fail "gave up after $attempt attempts ($status): $(cat "$answer")"
+	attempt=$((attempt + 1))
+	sleep "${MACHINARCHY_JOIN_WAIT:-30}"
+done
+echo "machinarchy join: this server is in: $(cat "$answer")"

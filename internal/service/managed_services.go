@@ -393,6 +393,8 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
 	s.JoinTokenService.scope = s.inventoryScope
+	s.JoinTokenService.targets = s.targetResolver
+	s.JoinTokenService.assignments, s.timetables = deps.Hosts, deps.Operations
 	s.HostGroupService.targets = s.targetResolver
 	s.HostPrepareService.rules = s.runRules
 	s.HostPrepareService.targets = s.targetResolver

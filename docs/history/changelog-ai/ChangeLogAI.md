@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — `hosts join-tokens` and the start script (158.3, ADR-129)
+
+- **Added:** `machinarchy hosts join-tokens` (list), `create` (prints a POSIX start script for Debian, Ubuntu, Rocky; standard error lists the assignments and schedules the servers will get and warns about their target limits) and `revoke`. New page `docs/user/join.md`; What's new line.
+- **Added:** join tokens answer `warnings` (`ends-soon` within 7 days, `full`, `refused`), creation answers `reaches`; metric `machinarchy_join_tokens_needing_attention{reason}`.
+- **Known limits:** rules that pick by name or facts are not listed. The script has not been run on Debian, Ubuntu or Rocky (Docker did not answer); only `sh -n`, `dash -n` and shellcheck on a rendered copy.
+- **Checks:** new CLI, domain, metric and API tests failed first, then pass (SQLite); `go test` of `./internal/{bootstrap,service,cli,controlmanager,domain,transport}/...`, golangci-lint on changed areas, `make api-docs`, web `news` test and Prettier. PostgreSQL, race, e2e not run.
+
 ## 2026-12-29 — A new server can join over SSH (158.2, ADR-129)
 
 - **Added:** `POST /api/v1/join`, without sign-in. With a join token and its public SSH host keys a server becomes a host of the token's environment, tags and access entry, at the address the request comes from, port 22, with those keys trusted. Host, keys, place in the token and audit events are one transaction.

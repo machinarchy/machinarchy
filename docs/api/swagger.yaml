@@ -126,6 +126,12 @@ definitions:
         type: string
       publicKey:
         type: string
+      reaches:
+        description: Reaches are the assignments and enabled schedules these servers
+          will get.
+        items:
+          $ref: '#/definitions/agents.joinReachView'
+        type: array
       refused:
         description: Refused counts the joins the token refused.
         type: integer
@@ -137,6 +143,11 @@ definitions:
       username:
         description: Username and PublicKey are the login the server has to let in.
         type: string
+      warnings:
+        description: 'Warnings is what needs a look: ends-soon, full, refused.'
+        items:
+          type: string
+        type: array
     type: object
   agents.createTokenRequest:
     properties:
@@ -175,6 +186,20 @@ definitions:
       usedAt:
         type: string
       usedByAgent:
+        type: string
+    type: object
+  agents.joinReachView:
+    properties:
+      hosts:
+        description: Hosts is how many it matches now; past MaxTargets it stops for
+          all.
+        type: integer
+      kind:
+        description: Kind is assignment or schedule.
+        type: string
+      maxTargets:
+        type: integer
+      name:
         type: string
     type: object
   agents.joinRequest:
@@ -243,6 +268,11 @@ definitions:
         type: integer
       revokedAt:
         type: string
+      warnings:
+        description: 'Warnings is what needs a look: ends-soon, full, refused.'
+        items:
+          type: string
+        type: array
     type: object
   agents.signingKeyView:
     properties:
