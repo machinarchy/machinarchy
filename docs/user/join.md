@@ -30,7 +30,7 @@ The script is the only thing on standard output. On standard error the command l
 
 ## Run the script
 
-It runs as root on Debian, Ubuntu, Rocky and other systems with `apt-get`, `dnf` or `yum`. It installs the SSH server and `curl` if they are missing, makes the login of the access entry without a password, lets in its key, and sends the server's name and SSH host keys to Machinarchy. Running it again changes nothing. It waits and tries again while Machinarchy is not reachable.
+It runs as root on Debian, Ubuntu, Rocky and other systems with `apt-get`, `dnf` or `yum`. It installs the SSH server and `curl` if they are missing, makes the login of the access entry without a password, lets in its key (working as that account, so a link in its home cannot make root write elsewhere), and sends the server's name and SSH host keys to Machinarchy. Running it again changes nothing. It waits and tries again while Machinarchy is not reachable.
 
 **cloud-init**: give the file as the user data of the server. cloud-init runs a user data file that starts with `#!` once, as root, on the first start.
 

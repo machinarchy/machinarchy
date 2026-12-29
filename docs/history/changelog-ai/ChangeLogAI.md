@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The start script no longer writes as root into the login's home (security review F3)
+
+- **Fixed:** for an account that was there already, `authorized_keys` was written and `chown`ed as root, so its holder could plant a symbolic link and take over any file. All of it now runs as that account through `su`; the key goes on standard input.
+- **Checks:** a test that runs the script with stand-in system commands failed first, then passes; `sh -n`, `dash -n`, shellcheck. Not run on Debian, Ubuntu or Rocky, including a planted link: the images are not on this machine.
+
 ## 2026-12-29 — `--forget-after` holds when the network is down (security review F2, ADR-129)
 
 - **Fixed:** a network failure of the server itself removed every watched host, and a live server with a failing SSH handshake, or a credential that could not be used, counted as silent. Now nothing is counted while no SSH host answered in the last 15 minutes (`machinarchy_join_forget_held_total`), and the `Reachable` condition says `HandshakeFailed` or `NotDialed` (new reasons), neither of which is silence.

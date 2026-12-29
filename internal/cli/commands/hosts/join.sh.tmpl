@@ -38,6 +38,7 @@ sshd_there() { command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; }
 packages=""
 sshd_there || packages="$packages openssh-server"
 command -v curl >/dev/null 2>&1 || packages="$packages curl ca-certificates"
+command -v su >/dev/null 2>&1 || packages="$packages util-linux"
 if ! command -v useradd >/dev/null 2>&1; then
 	if command -v apt-get >/dev/null 2>&1; then packages="$packages passwd"; else packages="$packages shadow-utils"; fi
 fi
@@ -47,20 +48,26 @@ fi
 # The login Machinarchy signs in as: keys let it in, no password does. An
 # account that is there already keeps its settings.
 id "$login" >/dev/null 2>&1 || useradd -m -s /bin/sh -p '*' "$login"
-home=$(awk -F: -v user="$login" '$1 == user { print $6 }' /etc/passwd)
-[ -n "$home" ] || fail "the account $login has no home directory in /etc/passwd"
-group=$(id -gn "$login")
-mkdir -p "$home/.ssh"
-touch "$home/.ssh/authorized_keys"
-if ! grep -qxF "$key" "$home/.ssh/authorized_keys"; then
+# The account may be there already and belong to somebody who is not root, who
+# could put a link where root would write. So its files are touched only as
+# that account, with the key on standard input.
+# shellcheck disable=SC2016 # that account's shell expands them
+printf '%s\n' "$key" | su -s /bin/sh "$login" -c '
+set -eu
+umask 077
+cd "$HOME"
+mkdir -p .ssh
+touch .ssh/authorized_keys
+IFS= read -r key
+if ! grep -qxF -e "$key" .ssh/authorized_keys; then
 	# A last line without a newline would swallow the key.
-	[ -z "$(tail -c 1 "$home/.ssh/authorized_keys")" ] || echo >>"$home/.ssh/authorized_keys"
-	printf '%s\n' "$key" >>"$home/.ssh/authorized_keys"
+	[ -z "$(tail -c 1 .ssh/authorized_keys)" ] || echo >>.ssh/authorized_keys
+	printf "%s\n" "$key" >>.ssh/authorized_keys
 fi
-chown "$login:$group" "$home/.ssh" "$home/.ssh/authorized_keys"
-chmod 700 "$home/.ssh"
-chmod 600 "$home/.ssh/authorized_keys"
-command -v restorecon >/dev/null 2>&1 && restorecon -R "$home/.ssh" || true
+chmod 700 .ssh
+chmod 600 .ssh/authorized_keys
+if command -v restorecon >/dev/null 2>&1; then restorecon -R .ssh || true; fi
+' || fail "could not add the key for the account $login; it needs a home directory that it can write"
 
 # A new server may run this before its host keys are made.
 ssh-keygen -A >/dev/null
