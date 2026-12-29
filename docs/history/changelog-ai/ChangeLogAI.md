@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The checks that waited for Docker (151.3b to 151.3d)
+
+- **Checks, on the code of `f22c7faa`:** `make test-postgres` (with `-timeout 40m`; the default 10 minutes ran out on a loaded machine), the `service` and `dispatch` packages on PostgreSQL, and the root executor container test (`RootExecutorService` in `test/e2e`, SQLite, agent v0.13.5) pass.
+- **Not run:** the container test on PostgreSQL, a browser in both themes, a real server, the security review.
+
 ## 2026-12-29 — The public plan says what is built (151.3e)
 
 - **Changed:** `docs/product/next.md` no longer lists the code at sign-in and prepared hosts as planned, says which parts of them are in 0.62.0, and has lines for a role in one environment (159) and servers that join by themselves (158). Rows M5 and M6 of `docs/product/product-vision.md` say the same. Planned work is described as planned.
