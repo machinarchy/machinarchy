@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — ADR-129 states what the address check misses (security review F5)
+
+- **Docs only:** hosts registered by name are not compared with a joining server's address, and two tokens joining from one address at once can both make a host. The record said any other host is refused. No code change.
+
 ## 2026-12-30 — A join rechecks the token's maker and environment (security review F6)
 
 - **Fixed:** a token of up to 90 days kept admitting servers after its maker lost ownership, or after its environment was protected. Such a join is now refused like a wrong token. New column `join_tokens.protection_confirmed`, added to the unreleased migration 64.

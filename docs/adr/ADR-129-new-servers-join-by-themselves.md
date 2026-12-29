@@ -57,6 +57,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
   - It came in with the same token and shares a host key: it is the same server. Nothing is added, so the script may run twice, also after the server gained a key type.
   - It came in with the same token, has only other host keys, is as the token made it (not edited, same environment and tags) and is shown to be gone: a check made for this join got no answer, or found the address presenting one of the new server's keys. The cloud has given the address to a new server, which takes the place of the old one. Else the join is refused. Decided 2026-12-29 after the security review: two servers behind one address must not remove each other. The start script asks again for about 15 minutes, while the old server may still be going. Decided 2026-12-30 after the second review: the stored probe is not used, because its age depends on the check intervals, which may be days.
   - Any other host: the join is refused.
+- **Limits of this check** (security review, recorded 2026-12-30): only hosts whose endpoint is written as an IP address are compared. A host added by a name that leads to the address is not found, so the server joins as a second host with the token's tags and environment. Two joins from one address with two tokens at the same moment can also both make a host, as the lock is per token. Resolving names and a unique address are later work.
 
 ### 4. What reaches the new server
 
