@@ -37,10 +37,16 @@ func (noHosts) ListHosts(context.Context, resource.HostListFilter) ([]resource.H
 	return nil, nil
 }
 
+type noChecks struct{}
+
+func (noChecks) ReconcileHost(context.Context, *resource.Host) (resource.HostObservation, error) {
+	return resource.HostObservation{}, nil
+}
+
 func TestAPanicDoesNotEndTheJob(t *testing.T) {
 	jobtest.SurvivesPanic(t, "join-forget", func(registerer prometheus.Registerer, logger *slog.Logger, work func()) func(context.Context) error {
 		s, err := New(Stores{Joined: joined{during: work}, Hosts: noHosts{},
-			InOneStep: func(context.Context, string, func(context.Context) error) error { return nil }}, registerer, logger)
+			InOneStep: func(context.Context, string, func(context.Context) error) error { return nil }}, noChecks{}, registerer, logger)
 		if err != nil {
 			t.Fatal(err)
 		}

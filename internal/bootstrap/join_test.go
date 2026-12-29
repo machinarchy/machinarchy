@@ -153,6 +153,7 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 
 func TestJoin(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		checks := useFakeChecks(t)
 		s, _ := joinServer(t, engine)
 		web := s.token("web", nil)
 		key, fingerprint := hostKey(t)
@@ -202,6 +203,9 @@ func TestJoin(t *testing.T) {
 			"a header of its own":             {"203.0.113.13", "198.51.100.99"},
 			"a caller inside a trusted range": {"10.0.0.5", "10.0.0.9"},
 			"every entry is trusted":          {"10.0.0.2", "10.0.0.7, 10.0.0.5"},
+			// The proxy adds its caller after what the caller sent.
+			"a caller's own entry before the proxy's": {"10.0.0.2", "198.51.100.99, 10.0.0.5"},
+			"two entries": {"10.0.0.2", "198.51.100.99, 203.0.113.14"},
 		} {
 			forged, _ := hostKey(t)
 			got := s.join(from[0], from[1], request(web.Token, "forged", forged))
@@ -227,7 +231,7 @@ func TestJoin(t *testing.T) {
 
 		// The same address with other keys: a new server takes the place of
 		// one that no longer answers.
-		newProbes(t, s).silent("web-01")
+		checks.silent("web-01")
 		renewed, renewedFingerprint := hostKey(t)
 		replaced := s.join("203.0.113.10", "", request(web.Token, "web-01", renewed))
 		if replaced.status != http.StatusCreated || replaced.HostID == first.HostID || replaced.Name != "web-01" {

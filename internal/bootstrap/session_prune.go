@@ -12,7 +12,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
-	"github.com/machinarchy/machinarchy/internal/jobs/joinforget"
 	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
 	"github.com/machinarchy/machinarchy/internal/jobs/sessionprune"
 	"github.com/machinarchy/machinarchy/internal/jobs/workretention"
@@ -59,11 +58,6 @@ func (r *Runtime) newSweepers(ctx context.Context, cfg bootconfig.Config, stores
 		if r.sessionPruner, err = sessionprune.New(ended, metrics, componentLogger("session-prune")); err != nil {
 			return fmt.Errorf("session prune: %w", err)
 		}
-	}
-	// Forgetting hosts is asked for per join token; without one it finds nothing.
-	if r.joinForgetter, err = joinforget.New(joinforget.Stores{Joined: stores.Agents, Hosts: stores.ResourceHosts,
-		InOneStep: stores.InOneStep}, metrics, componentLogger("join-forget")); err != nil {
-		return fmt.Errorf("forget silent hosts: %w", err)
 	}
 	return nil
 }

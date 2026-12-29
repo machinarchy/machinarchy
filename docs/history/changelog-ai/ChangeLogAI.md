@@ -105,6 +105,33 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `internal/store/`, `internal/agentgateway/`, `internal/transport/`, `internal/service/`, `internal/hostaccess/`, `web/`, `docs/`.
 - **Checks:** Go tests of the touched packages on SQLite; the end-to-end copied agent (agent v0.13.5, noticed after 10 s); 531 web tests (under machine load only with longer timeouts) and the type check; golangci-lint; `make api-compat`. Not run: PostgreSQL, the two-server scenario (`test/ha`) and the race detector (Docker did not answer, or later), a browser, the security review.
 
+## 2026-12-30 — ADR-129 states what the address check misses (security review F5)
+
+- **Docs only:** hosts registered by name are not compared with a joining server's address, and two tokens joining from one address at once can both make a host. The record said any other host is refused. No code change.
+
+## 2026-12-30 — A join rechecks the token's maker and environment (security review F6)
+
+- **Fixed:** a token of up to 90 days kept admitting servers after its maker lost ownership, or after its environment was protected. Such a join is now refused like a wrong token. New column `join_tokens.protection_confirmed`, added to the unreleased migration 64.
+- **Upgrade note:** a development database that already ran migration 64 of this branch has to be recreated.
+- **Checks:** new tests failed first, then pass (SQLite).
+
+## 2026-12-30 — A join takes one forwarded address only (second review, F4)
+
+- **Fixed:** a caller inside a trusted range could put an address of its choice before its own in `X-Forwarded-For`, through the proxy. A join with more than one forwarded address is now refused; the outer of two proxies has to overwrite the header.
+- **Known limit:** a caller inside a listed range that connects itself still cannot be told from a proxy.
+- **Checks:** tests failed first, then pass (SQLite).
+
+## 2026-12-30 — `--forget-after` holds when most watched hosts are silent (second review, F2)
+
+- **Fixed:** one host that answered was enough to remove every silent host, so a broken route to a site deleted it. Now nothing is counted while three or more watched hosts, and more than half of them, are silent.
+- **Known limits:** after a large scale-down the gone hosts stay until removed by hand or others join; an outage of a smaller part is not noticed.
+- **Checks:** a new test failed first, then passes (SQLite).
+
+## 2026-12-30 — Hosts are checked at the moment of a removal (second security review, N1)
+
+- **Fixed:** a join and `--forget-after` trusted a stored probe at most 15 minutes old, while check intervals may be days: a rebuilt server could not join, and forgetting stalled. Both now check the host themselves, with nothing stored. The job moved to the Control Manager's setup, which builds the checks.
+- **Checks:** new tests failed first, then pass (SQLite).
+
 ## 2026-12-30 — Container and HA checks for server join
 
 - **Checks:** the start script on Debian 13, Ubuntu 24.04 and Rocky Linux 9 containers passes (first and second run, owner and mode, SSH login with the key, planted links in `.ssh` leave their targets unchanged). Not covered: starting the SSH server through systemd, SELinux enforcing, a cloud-init run. `make test-ha` passes through NATS and RabbitMQ; through database delivery all scenarios passed, but the load profile once got 503 (PostgreSQL connection refused, cause unknown) and passed when rerun alone.

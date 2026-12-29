@@ -23,6 +23,8 @@ type JoinTokenService struct {
 	secretReader SecretReferenceReader
 
 	// What joining needs, beside the above.
+	joinCheck      HostChecker
+	identities     ScheduleIdentities
 	joinHosts      resource.HostStore
 	inOneStep      func(ctx context.Context, what string, run func(context.Context) error) error
 	joinPolicy     func() netpolicy.Policy
@@ -92,6 +94,9 @@ func (s *JoinTokenService) CreateJoinToken(ctx context.Context, principal domain
 		return nil, err
 	}
 	if err := s.scope.guardEnvironments(ctx, principal.WorkspaceID, environmentID); err != nil {
+		return nil, err
+	}
+	if token.ProtectionConfirmed, err = s.scope.isProtected(ctx, principal.WorkspaceID, environmentID); err != nil {
 		return nil, err
 	}
 	if err := s.tokens.CreateJoinToken(ctx, token); err != nil {

@@ -23,7 +23,7 @@ var _ resource.JoinTokenStore = (*Store)(nil)
 var _ resource.JoinForgetStore = (*Store)(nil)
 
 // #nosec G101 -- column names, not credentials
-const joinTokenColumns = `id, workspace_id, name, environment_id, labels, access_profile_id, max_hosts, created_by,
+const joinTokenColumns = `id, workspace_id, name, environment_id, labels, access_profile_id, max_hosts, created_by, protection_confirmed,
 	created_at, expires_at, revoked_at, refused_count, last_refused_at, forget_after_seconds,
 	(SELECT COUNT(*) FROM join_hosts h WHERE h.token_id = join_tokens.id)`
 
@@ -31,12 +31,13 @@ func scanJoinToken(row interface{ Scan(...any) error }) (*resource.JoinToken, er
 	var token resource.JoinToken
 	var labels, profile, created, expires string
 	var revoked, refused sql.NullString
-	var forgetAfter int64
+	var forgetAfter, confirmed int64
 	if err := row.Scan(&token.ID, &token.WorkspaceID, &token.Name, &token.EnvironmentID, &labels, &profile, &token.MaxHosts,
-		&token.CreatedBy, &created, &expires, &revoked, &token.Refused, &refused, &forgetAfter, &token.Hosts); err != nil {
+		&token.CreatedBy, &confirmed, &created, &expires, &revoked, &token.Refused, &refused, &forgetAfter, &token.Hosts); err != nil {
 		return nil, err
 	}
 	token.AccessProfileID = resource.ID(profile)
+	token.ProtectionConfirmed = confirmed == 1
 	if err := json.Unmarshal([]byte(labels), &token.Labels); err != nil {
 		return nil, fmt.Errorf("decode join token labels: %w", err)
 	}
@@ -69,6 +70,10 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 		return err
 	}
 	taken := fmt.Errorf("%w: a join token named %q is still usable; revoke it first", resource.ErrAlreadyExists, token.Name)
+	confirmed := 0
+	if token.ProtectionConfirmed {
+		confirmed = 1
+	}
 	return s.inTx(ctx, "join token", func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE join_tokens SET holds_name = 0
 			WHERE workspace_id = ? AND name = ? AND holds_name = 1 AND expires_at <= ?`),
@@ -76,10 +81,10 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 			return fmt.Errorf("retire ended join token: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO join_tokens (id, workspace_id, name, token_hash,
-			environment_id, labels, access_profile_id, max_hosts, created_by, created_at, expires_at, forget_after_seconds)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
+			environment_id, labels, access_profile_id, max_hosts, created_by, created_at, expires_at, forget_after_seconds,
+			protection_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
 			string(labels), string(token.AccessProfileID), token.MaxHosts, token.CreatedBy, sqldialect.Time(token.CreatedAt),
-			sqldialect.Time(token.ExpiresAt), int64(token.ForgetAfter/time.Second)); err != nil {
+			sqldialect.Time(token.ExpiresAt), int64(token.ForgetAfter/time.Second), confirmed); err != nil {
 			if sqldialect.IsUniqueViolation(err) {
 				return taken
 			}
