@@ -108,6 +108,7 @@ func (a *Adapter) lookTarget(ctx context.Context, key resource.OperationKey, d r
 	if err != nil || len(output) > resource.MaxTargetOutputBytes {
 		return failed(resource.ErrorClassAllowListUnreadable)
 	}
+	a.sink.RecordAllowList(context.WithoutCancel(ctx), key.WorkspaceID, d.Target, look.Service, look.List)
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}
 }
 
@@ -253,6 +254,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		code, version = agentv1.CodePrivilegedExecutorMissing, ""
 	}
 	a.recordRootExecutor(ctx, key, d.Target, code, version)
+	a.sink.RecordAllowList(context.WithoutCancel(ctx), key.WorkspaceID, d.Target, !input.Remove, list)
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}
 }
 

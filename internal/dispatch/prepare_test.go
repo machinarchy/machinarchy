@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +103,10 @@ func TestExecutorLookDispatch(t *testing.T) {
 				if look, err := resource.ParseExecutorLook(got.Result.Output); err != nil || look.List != "# <mine>\nexecutor.probe\n" {
 					t.Fatalf("%q, %v", got.Result.Output, err)
 				}
+			}
+			// Only a list that was read is kept (ADR-133 §8).
+			if lines, service := e.seenList(host); (tc.err == nil) != service || (tc.err == nil) != slices.Equal(lines, []string{"executor.probe"}) {
+				t.Fatalf("kept %q, service %v", lines, service)
 			}
 			if len(fake.profiles) != 1 || fake.profiles[0] != e.profile.ID {
 				t.Fatalf("logged in with %v", fake.profiles)
@@ -260,6 +266,13 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			if state, _ := e.rootExecutor(host); state != tc.record {
 				t.Fatalf("record %q, want %q", state, tc.record)
 			}
+			want := resource.NewHostAllowList(1, host.Metadata.ID, 1, !tc.remove, after, time.Now()).Lines
+			if tc.state != resource.TargetSucceeded {
+				want = nil
+			}
+			if lines, service := e.seenList(host); !slices.Equal(lines, want) || service != (tc.state == resource.TargetSucceeded && !tc.remove) {
+				t.Fatalf("kept %q, service %v; want %q", lines, service, want)
+			}
 			by, notBy, decision := "approved_by", "confirmed_by", resource.ApprovalApproved
 			if tc.note != "" {
 				by, notBy, decision = notBy, by, resource.ApprovalConfirmed
@@ -401,4 +414,17 @@ func TestPrepareWithoutAValidDecision(t *testing.T) {
 			}
 		})
 	}
+}
+
+// seenList is what is kept of the Host's allow list; nothing when none was seen.
+func (e *capabilityEnv) seenList(host *resource.Host) ([]string, bool) {
+	e.t.Helper()
+	list, err := e.stores.ResourceHosts.(resource.HostAllowListRepository).GetHostAllowList(e.ctx, 1, host.Metadata.ID)
+	if errors.Is(err, resource.ErrHostAllowListNotFound) {
+		return nil, false
+	}
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return list.Lines, list.Service
 }

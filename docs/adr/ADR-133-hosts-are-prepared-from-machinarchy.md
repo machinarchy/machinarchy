@@ -163,6 +163,8 @@ A security review by somebody who did not write the code comes before the merge.
 
 2026-12-26 (151.3, first part). Built: the look, the marked block, `--for`, `--allow`, `--drop`, `--drop-unused`, `--remove`, `--dry-run`, the lists in the CLI, the web UI and the API, both audit events, and the approval by a second owner. **Not built:** the confirmation by the only owner (it needs phase 104), so also its limits of 10 hosts, the typed name and the mail; the last list seen for each host (§8); the command after an import (it needs phase 157).
 
+2026-12-29 (151.3d). Built: the last list seen for each host (§8, migration 62), the finished command after an import and in the explanations, and for hosts with the agent the printed lines. Narrower than §8 says: the stored lines have no comments; the import compares with all assignments of the file that reach a host, not only the changed ones; `ENTRY` stays a placeholder, because Machinarchy does not know which login has `sudo`; `not_allowed` has no entry of its own in the explanation catalogue, so `plan` and `apply` name the command for it.
+
 Different from the text above:
 
 - A list may be at most 48 KiB, not 64: a look has to fit into the result of a run.

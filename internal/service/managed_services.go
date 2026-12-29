@@ -173,6 +173,7 @@ type ConfigAssignmentService struct {
 	hosts                resource.HostStore
 	reconciliations      resource.ConfigReconciliationRepository
 	standing             resource.ConfigStandingApprovalRepository
+	profiles             resource.AccessProfileRepository
 }
 
 // ConfigPlanService makes and shows config plans.
@@ -362,7 +363,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		OperationService:         &OperationService{operations: deps.Operations},
 		ScheduleService:          &ScheduleService{identities: deps.Identities, schedules: deps.Operations},
 		ConfigurationService:     &ConfigurationService{configurations: deps.Hosts, secretReader: deps.Secrets},
-		ConfigAssignmentService:  &ConfigAssignmentService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
+		ConfigAssignmentService:  &ConfigAssignmentService{profiles: deps.Profiles, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigPlanService:        &ConfigPlanService{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts, relationships: deps.Hosts},
 		ConfigApplyService:       &ConfigApplyService{configurations: deps.Hosts, operations: deps.Operations, rollouts: deps.Hosts, workflowRuns: deps.Operations},
 		ConfigRolloutService:     &ConfigRolloutService{configurations: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, operations: deps.Operations, rollouts: deps.Hosts},
@@ -378,7 +379,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	}
 	s.ImportService = &ImportService{inOneStep: deps.InOneStep, environments: deps.EnvironmentStore, host: s.HostService, targets: s.targetResolver,
 		scope: s.inventoryScope, reader: s.configReader, secrets: s.ConfigurationService, assignments: s.ConfigAssignmentService,
-		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
+		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, allowLists: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
 	s.operationBuilder.rules = s.runRules
 	s.OperationService.approvers = s.approverRule
 	s.ConfigRolloutService.approvers = s.approverRule

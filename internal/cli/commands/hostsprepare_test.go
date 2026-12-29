@@ -219,3 +219,31 @@ func TestTheOnlyOwnerNamesWhatGetsRoot(t *testing.T) {
 		t.Errorf("asking = %+v", asked)
 	}
 }
+
+// --for takes the hosts of the assignment that can be prepared: one with the
+// agent gets the lines to add by hand.
+func TestHostsPrepareForLeavesOutAgentHosts(t *testing.T) {
+	inner := prepareServer(t, lookedAt)
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/managed/config-assignments/web-motd/allow-list" {
+			jsonReply(http.StatusOK, `{"assignmentId":"a1","name":"web-motd","revision":2,"lines":["config.apply file /etc/motd"],`+
+				`"hosts":[{"hostId":"h1","name":"web-01"},{"hostId":"h9","name":"web-09","agent":true}]}`)(w, r)
+			return
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	})
+	got := execute(t, nil, "", "--config", writeConfig(t, server.URL, "tok"), "hosts", "prepare", "--for", "web-motd", "--access", "sudo-admin", "--dry-run")
+	for _, want := range []string{"web-09 has the agent", "config.apply file /etc/motd", "/etc/machinarchy/executor/allow"} {
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("does not say %q:\n%s", want, got.stderr)
+		}
+	}
+	if got.code != 0 {
+		t.Fatalf("%+v", got)
+	}
+	for _, request := range server.requests {
+		if strings.HasSuffix(request.Path, "/preview") && strings.Contains(string(request.Body), "h9") {
+			t.Errorf("asked for the agent host: %s", request.Body)
+		}
+	}
+}

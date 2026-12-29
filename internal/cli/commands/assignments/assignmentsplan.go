@@ -146,6 +146,7 @@ func followPlan(command *cobra.Command, f *cli.Factory, printer *output.Printer,
 			}
 		} else {
 			showPlan(command.OutOrStdout(), plan, assignment)
+			writeAgentLines(ctx, configurations, command.OutOrStdout(), plan.AssignmentID, refusedPlanHosts(plan))
 		}
 	}
 	if code := planExitCode(plan); code != clierr.ExitOK {
@@ -337,6 +338,18 @@ func planExitCode(plan *api.ConfigPlan) int {
 	}
 
 	return clierr.ExitOK
+}
+
+// refusedPlanHosts are the hosts whose allow list refused something.
+func refusedPlanHosts(plan *api.ConfigPlan) []string {
+	var ids []string
+	for _, host := range plan.Hosts {
+		if host.ErrorClass == taskNotAllowed || slices.ContainsFunc(host.Items, func(item api.ConfigPlanItem) bool { return itemNotAllowed(item.Error) }) {
+			ids = append(ids, host.HostID)
+		}
+	}
+
+	return ids
 }
 
 // showPlan prints a plan for people. Every string in it comes from the server

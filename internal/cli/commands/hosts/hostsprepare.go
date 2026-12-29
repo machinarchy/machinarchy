@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -134,7 +135,7 @@ func prepareHosts(command *cobra.Command, f *cli.Factory, args []string, o prepa
 	}
 	rule := api.TargetRule{Include: args, Selector: o.selector}
 	if len(args) == 0 && o.selector == "" {
-		if rule.Include, err = assignmentHosts(ctx, client, o.assignments); err != nil {
+		if rule.Include, err = assignmentHosts(ctx, client, out, o.assignments); err != nil {
 			return err
 		}
 	}
@@ -217,23 +218,34 @@ func prepareHosts(command *cobra.Command, f *cli.Factory, args []string, o prepa
 	return pending
 }
 
-// assignmentHosts are the hosts that the assignments match now.
-func assignmentHosts(ctx context.Context, client api.Client, assignments []string) ([]string, error) {
+// assignmentHosts are the hosts that the assignments match now and that can be
+// prepared. For those with the agent it prints the lines to add by hand.
+func assignmentHosts(ctx context.Context, client api.Client, out io.Writer, assignments []string) ([]string, error) {
 	configurations, ok := client.(api.ConfigurationClient)
 	if !ok {
 		return nil, clierr.Newf(clierr.ExitFailure, "", "this client cannot work with configurations")
 	}
 	var ids []string
+	withAgent := 0
 	for _, name := range assignments {
 		list, err := configurations.GetConfigAllowList(ctx, name)
 		if err != nil {
 			return nil, fmt.Errorf("read what assignment %s needs: %w", sanitize.Line(name), err)
 		}
+		var agents []string
 		for _, host := range list.Hosts {
-			if !slices.Contains(ids, host.HostID) {
+			switch {
+			case host.Agent:
+				agents = append(agents, host.Name)
+			case !slices.Contains(ids, host.HostID):
 				ids = append(ids, host.HostID)
 			}
 		}
+		shared.WriteAgentLines(out, agents, list.Lines)
+		withAgent += len(agents)
+	}
+	if len(ids) == 0 && withAgent > 0 {
+		return nil, clierr.Newf(clierr.ExitNotFound, "machinarchy assignments allow-list "+sanitize.Line(assignments[0]), "every matching host has the agent, so there is nothing to prepare")
 	}
 	if len(ids) == 0 {
 		return nil, clierr.Newf(clierr.ExitNotFound, "machinarchy assignments show "+sanitize.Line(assignments[0]), "no host matches now, so there is nothing to prepare")

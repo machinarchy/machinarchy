@@ -4446,6 +4446,11 @@ definitions:
     type: object
   service.ConfigAllowListHost:
     properties:
+      agent:
+        description: |-
+          Agent says that the Host has the agent, which hosts prepare does not
+          change: its lines are added by hand (ADR-133 §8).
+        type: boolean
       hostId:
         type: string
       name:
@@ -5412,6 +5417,13 @@ definitions:
           type: string
         type: array
     type: object
+  service.ImportHostSeen:
+    properties:
+      at:
+        type: string
+      host:
+        type: string
+    type: object
   service.ImportLeftOut:
     properties:
       env:
@@ -5614,6 +5626,24 @@ definitions:
     type: object
   service.ImportTodo:
     properties:
+      agent:
+        items:
+          type: string
+        type: array
+      agentAssignments:
+        items:
+          type: string
+        type: array
+      assignments:
+        description: |-
+          The rest is for "prepare" (ADR-133 §8). Assignments are those whose lines
+          hosts of Names lack: prepare each with hosts prepare --for. Agent are the
+          hosts of Names with the agent, where the lines of AgentAssignments are
+          added by hand. Seen says how old the list of a host is that lacks lines;
+          of the other hosts nothing current is known.
+        items:
+          type: string
+        type: array
       kind:
         description: |-
           Kind is "access" (hosts without an access entry), "trust" (SSH keys to
@@ -5628,6 +5658,10 @@ definitions:
       names:
         items:
           type: string
+        type: array
+      seen:
+        items:
+          $ref: '#/definitions/service.ImportHostSeen'
         type: array
     type: object
   service.RunTemplateCheck:

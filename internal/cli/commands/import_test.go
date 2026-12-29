@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
@@ -28,8 +29,9 @@ func shopList() api.ImportResult {
 		{Action: "same", Kind: "template", Name: "disk-space"},
 		{Action: "left", Kind: "host", Name: "web-02", Env: "staging"},
 	}, Afterwards: []api.ImportEffect{{Kind: "schedule", Name: "nightly-check", Hosts: []string{"web-03"}}},
-		LeftToDo: []api.ImportTodo{{Kind: "trust", Names: []string{"web-03"}}, {Kind: "prepare", Names: []string{"web-03"}}, {Kind: "plan", Names: []string{"web-nginx"}}},
-		Notes:    []string{"nginx.conf has the line ends of Windows\x1b[31m; it is stored as it is"}}
+		LeftToDo: []api.ImportTodo{{Kind: "trust", Names: []string{"web-03"}}, {Kind: "prepare", Names: []string{"web-01", "web-03", "web-04"}, Assignments: []string{"web-nginx"},
+			Agent: []string{"web-04"}, AgentAssignments: []string{"web-nginx"}, Seen: []api.ImportHostSeen{{Host: "web-01", At: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}}}, {Kind: "plan", Names: []string{"web-nginx"}}},
+		Notes: []string{"nginx.conf has the line ends of Windows\x1b[31m; it is stored as it is"}}
 }
 
 // importsServer answers `import` with list, and a save with what save gives; nil
@@ -113,13 +115,15 @@ func TestImportShowsTheListAndSaves(t *testing.T) {
 		"Afterwards, by itself: the schedule nightly-check also runs on web-03\n",
 		"No server is changed now.\nSave? [y/N]:",
 		"Note: nginx.conf has the line ends of Windows",
-		"Left to do:", "machinarchy hosts trust --all-pending", "machinarchy assignments allow-list web-nginx", "machinarchy assignments plan web-nginx",
+		"Left to do:", "machinarchy hosts trust --all-pending", "machinarchy assignments plan web-nginx",
+		"Prepare web-01, web-03 for configurations", "\n      machinarchy hosts prepare --for web-nginx --access ENTRY\n", "2026-12-20",
+		"web-04 has the agent", "\n      machinarchy assignments allow-list web-nginx\n",
 	} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("no %q in:\n%s", want, got.stderr)
 		}
 	}
-	if strings.Contains(got.stderr, "\x1b") || strings.Contains(got.stderr, "--for") {
+	if strings.Contains(got.stderr, "\x1b") {
 		t.Errorf("printed %q", got.stderr)
 	}
 	sent := requests()
@@ -348,5 +352,16 @@ func TestImportExampleAndOtherWords(t *testing.T) {
 	}
 	if got := execute(t, nil, "", "--config", config, "upgrade"); !strings.Contains(got.stderr, "machinarchy import FILE") {
 		t.Errorf("result = %+v", got)
+	}
+}
+
+// A server from before the last lists were kept names the hosts only.
+func TestImportLeftToPrepareFromAnOlderServer(t *testing.T) {
+	list := shopList()
+	list.LeftToDo = []api.ImportTodo{{Kind: "prepare", Names: []string{"web-03"}}}
+	server, _ := importsServer(t, list, nil)
+	got := runAuth(t, authRun{config: twoCredentials(t, server), terminal: true, stdin: "y\n"}, "import", shopFolder(t))
+	if !strings.Contains(got.stderr, "machinarchy assignments allow-list web-nginx") || strings.Contains(got.stderr, "--for") {
+		t.Errorf("printed %q", got.stderr)
 	}
 }

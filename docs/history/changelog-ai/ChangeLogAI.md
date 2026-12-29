@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — The last allow list of each host, and the finished `hosts prepare` command (151.3d)
+
+- **Added:** after a look and after a prepare the server keeps the lines of the host's allow list and the time (migration 62, both engines). An import names only hosts that lack a line or of which nothing is known, with `machinarchy hosts prepare --for NAME --access ENTRY`; hosts with the agent get `assignments allow-list NAME`, and `plan`, `apply` and `hosts prepare --for` print their lines. The explanations of a missing root service or line name the command.
+- **Limit:** the list only shows what is left; nothing is allowed or skipped because of it, and no API returns it. `ENTRY` stays a placeholder.
+- **API:** `leftToDo` of an import gains `assignments`, `agent`, `agentAssignments`, `seen`; hosts of `allow-list` gain `agent`.
+- **Affects:** `internal/domain/resource/`, `internal/store/`, `internal/dispatch/`, `internal/service/`, `internal/cli/`, `web/src/reasons.ts`, `docs/`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, `TestLoginTimingDoesNotRevealAccounts`, is a timing test on a loaded machine and passes alone), golangci-lint, `make api-docs`, `make api-compat`, the web tests of configuration, app and results, and the type check.
+- **Not run:** `make test-postgres` (Docker on this machine did not answer), a real server.
+
 ## 2026-12-29 — The only owner confirms a preparation with a fresh code (151.3b)
 
 - **Changed:** a workspace with one owner can use `hosts prepare` (ADR-133 §5): the owner types the name of the host (or of the assignment, or the number of hosts) and a fresh code, for at most 10 hosts, not within 7 days after an owner was lost. It is recorded as `confirmed`, never as approved, and mailed when mail is set up. The audit event before the change now says `decision`, and `confirmed_by` instead of `approved_by` for a confirmation.

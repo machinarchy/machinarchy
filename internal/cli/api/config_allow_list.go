@@ -18,6 +18,9 @@ type ConfigAllowList struct {
 type ConfigAllowListHost struct {
 	HostID string `json:"hostId" yaml:"hostId"`
 	Name   string `json:"name" yaml:"name"`
+	// Agent says that the host has the agent, which hosts prepare does not
+	// change. A server from before it says nothing.
+	Agent bool `json:"agent,omitempty" yaml:"agent,omitempty"`
 }
 
 func (c *HTTPClient) GetConfigAllowList(ctx context.Context, assignment string) (*ConfigAllowList, error) {

@@ -425,6 +425,15 @@ For every other host the command may have run in part.
 
 **Avoid changing a Host during a run.** A change to the Host's spec (endpoint, trust) means the credential check no longer matches the Operation, so polls stop and the target ends `Lost`.
 
+**The last list seen.** After a look and after a prepare the server keeps the
+lines of each host's allow list, without comments, and the time (ADR-133 §8). It
+is used only to say what is left: an import names the hosts that lack a line, or
+of which nothing is known. A change made by hand on the host is not seen until
+the next look. Nothing is allowed or skipped because of it, and it is removed
+with the host. With `--for`, hosts that have the agent are left out and their
+lines are printed; `assignments plan` and `apply` print them when such a host
+refuses.
+
 ## Batched rollouts
 
 An apply of a config plan may be released in batches

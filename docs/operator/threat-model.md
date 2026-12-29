@@ -288,6 +288,11 @@ the host's allow list.
 - Only the list (as base64) and its SHA-256, the host ID, the login user name and
   the controller's public key reach the command line. The build is read from standard
   input into a root-owned file and checksummed there.
+- The server keeps the last allow list seen on each host (`managed_host_allow_lists`,
+  lines without comments). It is not encrypted and no API returns it; only the
+  names of hosts and assignments that are derived from it are answered, to those
+  who may import. It decides nothing: whoever changes it in the database can only
+  change what is suggested.
 - The audit event holds no credential. The host's `sudo` log shows the script,
   which holds no secret.
 - The access entry itself is not limited to this task: do not bind hosts to it.
