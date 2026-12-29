@@ -7,6 +7,12 @@ import (
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
+// RegisterJoinRoute mounts POST /v1/join on the group without sign-in: the
+// join token in the body is the permission (ADR-129).
+func RegisterJoinRoute(api *echo.Group, h *Handler) {
+	api.POST("/v1/join", h.Join)
+}
+
 // RegisterRoutes mounts /agents on the authenticated v1 group: reading needs
 // inventory:read, everything that changes agents or keys the workspace owner.
 // Agent work runs as capability Operations (/api/v1/managed/operations), not

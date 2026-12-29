@@ -1673,6 +1673,88 @@
                 }
             }
         },
+        "/api/v1/join": {
+            "post": {
+                "description": "Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of\nthe token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and\ntrusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is\nunknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Add the calling server as a host",
+                "parameters": [
+                    {
+                        "description": "The server",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinResponse"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/access-profiles": {
             "get": {
                 "security": [
@@ -14824,6 +14906,41 @@
                     "type": "string"
                 },
                 "usedByAgent": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinRequest": {
+            "type": "object",
+            "required": [
+                "hostKeys",
+                "name",
+                "token"
+            ],
+            "properties": {
+                "hostKeys": {
+                    "description": "HostKeys are the lines of /etc/ssh/ssh_host_*_key.pub, 1 to 8.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "description": "Name is what the server calls itself; a taken name gets a short ending.",
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinResponse": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
                     "type": "string"
                 }
             }

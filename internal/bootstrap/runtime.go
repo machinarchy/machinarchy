@@ -749,6 +749,7 @@ func (r *Runtime) NewAPIServer(
 		deps.EnvironmentStore, deps.HostKeyPolicy = r.stores.Environments, resource.HostKeyPolicy(r.hostKeyPolicy)
 		deps.InOneStep = r.stores.InOneStep
 		deps.JoinTokens = r.stores.Agents
+		deps.JoinThrottle, deps.JoinThrottlePolicy = r.stores.LoginThrottle, throttle
 	})
 	if err != nil {
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)

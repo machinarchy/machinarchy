@@ -7,8 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -61,6 +66,14 @@ const (
 // ErrJoinTokenNotFound reports a token that is not there or already revoked.
 var ErrJoinTokenNotFound = errors.New("join token not found")
 
+// ErrJoinRejected is the one answer for a token that is unknown, full, over or
+// revoked, so that whoever guesses learns nothing.
+var ErrJoinRejected = errors.New("this join token does not let the server in")
+
+// ErrJoinAddressTaken refuses an address that a host has which did not come
+// with the same token.
+var ErrJoinAddressTaken = fmt.Errorf("%w: another host already has the address of this server", ErrConflict)
+
 var joinTokenName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // NewJoinToken creates a token record and its secret. The secret is shown
@@ -98,6 +111,48 @@ func NewJoinToken(workspaceID domain.WorkspaceID, spec JoinTokenSpec, createdBy 
 		CreatedBy: createdBy, CreatedAt: now, ExpiresAt: now.Add(spec.Lifetime), Hash: HashEnrollmentToken(secret)}, nil
 }
 
+// JoinServerName is the host name a joining server asks for.
+func JoinServerName(name string) (string, error) {
+	name = NormalizeHostname(name)
+	if name == "" || !validHostname(name) {
+		return "", fmt.Errorf("%w: name must be a DNS name of letters, digits, hyphens and dots", domain.ErrInvalidInput)
+	}
+	// Room for the ending of a name that is taken.
+	return strings.TrimRight(name[:min(len(name), 248)], ".-"), nil
+}
+
+// HostKeyFingerprints are the fingerprints of the public SSH host key lines a
+// joining server sends, in order and without repeats.
+func HostKeyFingerprints(lines []string) ([]string, error) {
+	invalid := fmt.Errorf("%w: hostKeys must be 1 to %d public SSH host keys, as in /etc/ssh/ssh_host_*_key.pub", domain.ErrInvalidInput, MaxTrustedHostKeys)
+	if len(lines) == 0 || len(lines) > MaxTrustedHostKeys {
+		return nil, invalid
+	}
+	prints := make([]string, 0, len(lines))
+	for _, line := range lines {
+		key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(strings.TrimSpace(line)))
+		if err != nil || len(options) > 0 || len(rest) > 0 {
+			return nil, invalid
+		}
+		if _, certificate := key.(*ssh.Certificate); certificate {
+			return nil, invalid
+		}
+		prints = append(prints, ssh.FingerprintSHA256(key))
+	}
+	slices.Sort(prints)
+	return slices.Compact(prints), nil
+}
+
+// HostAtAddress is a host whose endpoint names an address.
+type HostAtAddress struct {
+	ID       ID
+	Revision uint64
+	// TokenID is the join token it came in with, "" for any other host.
+	TokenID string
+	// HostKeys are the fingerprints it came in with.
+	HostKeys []string
+}
+
 // JoinTokenStore persists join tokens.
 type JoinTokenStore interface {
 	// CreateJoinToken stores a new token; ErrAlreadyExists when a usable one
@@ -107,4 +162,17 @@ type JoinTokenStore interface {
 	// cursor of the next one, "" on the last.
 	ListJoinTokens(ctx context.Context, workspaceID domain.WorkspaceID, cursor string, limit int) ([]JoinToken, string, error)
 	RevokeJoinToken(ctx context.Context, workspaceID domain.WorkspaceID, id string, actorID int, now time.Time) error
+	// FindJoinToken returns the token with the hash, ended and revoked ones
+	// too; ErrJoinTokenNotFound when there is none.
+	FindJoinToken(ctx context.Context, hash string) (*JoinToken, error)
+	// LockJoinToken reads the token and, until the transaction ends, makes
+	// other joins with it wait.
+	LockJoinToken(ctx context.Context, id string) (*JoinToken, error)
+	HostsAtAddress(ctx context.Context, workspaceID domain.WorkspaceID, address netip.Addr) ([]HostAtAddress, error)
+	HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceID, name string) (bool, error)
+	// AddJoinHost records that host came in with the token, and audits it.
+	// replaced is the host whose place it took, if any.
+	AddJoinHost(ctx context.Context, token JoinToken, host Host, hostKeys []string, address netip.Addr, replaced ID) error
+	// RecordJoinRefusal counts a join the token refused.
+	RecordJoinRefusal(ctx context.Context, id string, now time.Time) error
 }

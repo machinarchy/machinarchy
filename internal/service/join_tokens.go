@@ -9,6 +9,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
+	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
 
 // JoinTokenService holds the use cases of join tokens (ADR-129).
@@ -17,6 +18,13 @@ type JoinTokenService struct {
 	profiles     resource.AccessProfileRepository
 	scope        *inventoryScope
 	secretReader SecretReferenceReader
+
+	// What joining needs, beside the above.
+	joinHosts      resource.HostStore
+	inOneStep      func(ctx context.Context, what string, run func(context.Context) error) error
+	joinPolicy     func() netpolicy.Policy
+	throttle       domain.LoginThrottleStore
+	throttlePolicy domain.LoginThrottlePolicy
 }
 
 // JoinTokenCreated is a new token. Token is its secret, shown only now;

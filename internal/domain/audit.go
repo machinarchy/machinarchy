@@ -47,6 +47,9 @@ const (
 	AuditHostDeleted         = "host.deleted"
 	AuditHostLabelsPatched   = "host.labels_patched"
 	AuditResourceHostCreated = "resource_host.created"
+	// AuditResourceHostJoined records a server that added itself with a join
+	// token (ADR-129).
+	AuditResourceHostJoined  = "resource_host.joined"
 	AuditResourceHostUpdated = "resource_host.updated"
 	AuditResourceHostDeleted = "resource_host.deleted"
 	// AuditResourceHostKeyTrusted records pinned SSH host keys and who trusted them.

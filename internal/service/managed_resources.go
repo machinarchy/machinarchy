@@ -85,6 +85,9 @@ type ManagedResourceDeps struct {
 	HostKeyPolicy resource.HostKeyPolicy
 	// JoinTokens keeps the join tokens (API).
 	JoinTokens resource.JoinTokenStore
+	// JoinThrottle slows down wrong join tokens (API).
+	JoinThrottle       domain.LoginThrottleStore
+	JoinThrottlePolicy domain.LoginThrottlePolicy
 }
 
 func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {

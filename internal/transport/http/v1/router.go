@@ -139,6 +139,7 @@ func RegisterRoutes(
 		handler := agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys)
 		if repos.ManagedResources != nil {
 			handler.WithJoinTokens(repos.ManagedResources)
+			agents.RegisterJoinRoute(api, handler)
 		}
 		agents.RegisterRoutes(v1, handler)
 	}

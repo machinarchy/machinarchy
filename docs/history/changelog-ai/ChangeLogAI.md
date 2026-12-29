@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — A new server can join over SSH (158.2, ADR-129)
+
+- **Added:** `POST /api/v1/join`, without sign-in. With a join token and its public SSH host keys a server becomes a host of the token's environment, tags and access entry, at the address the request comes from, port 22, with those keys trusted. Host, keys, place in the token and audit events are one transaction.
+- **Rules:** the same server again adds nothing; new keys at the same address replace the host of the same token; any other host there refuses; a taken name gets an ending. Unknown, full, over and revoked tokens get the same 401; wrong ones are slowed down per client network.
+- **Limitations:** no CLI yet (158.3). A host added by hand with a DNS name is not matched by address.
+
 ## 2026-12-29 — Join tokens can be made, listed and revoked (158.1, ADR-129)
 
 - **Added:** `POST`, `GET` and `DELETE /api/v1/agents/join-tokens`, for an owner in a login session. A token has a name, environment, tags, SSH access entry, a limit of 1 to 200 hosts and an end (24 hours, at most 90 days). Only the hash of its secret is kept. A protected environment has to be named. Migration 64 adds `join_tokens` and `join_hosts`.

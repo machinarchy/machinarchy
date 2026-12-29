@@ -40,6 +40,7 @@ const (
 // route without an entry here fails the test.
 var matrix = map[string]access{
 	// Join tokens decide where a credential is used (ADR-129).
+	"POST /api/v1/join":               public, // the token in the body is the permission
 	"POST /api/v1/agents/join-tokens": ownerHuman, "GET /api/v1/agents/join-tokens": ownerHuman,
 	"DELETE /api/v1/agents/join-tokens/{id}": ownerHuman,
 	"GET /healthz":                           public,

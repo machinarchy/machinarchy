@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 var _ resource.JoinTokenStore = (*Store)(nil)
@@ -82,6 +86,117 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 			Details: map[string]string{"name": token.Name, "environment_id": strconv.Itoa(token.EnvironmentID),
 				"labels": string(labels), "access_profile_id": string(token.AccessProfileID),
 				"max_hosts": strconv.Itoa(token.MaxHosts), "expires_at": sqldialect.Time(token.ExpiresAt)}})
+	})
+}
+
+func (s *Store) readJoinToken(ctx context.Context, where string, value string) (*resource.JoinToken, error) {
+	// #nosec G202 -- joinTokenColumns and where are constants; the value is bound.
+	token, err := scanJoinToken(txn.Reader(ctx, s.db).QueryRowContext(ctx, s.dialect.Bind(`SELECT `+joinTokenColumns+
+		` FROM join_tokens WHERE `+where+` AND workspace_id = ?`), value, domain.DefaultWorkspaceID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, resource.ErrJoinTokenNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read join token: %w", err)
+	}
+	return token, nil
+}
+
+// FindJoinToken implements resource.JoinTokenStore.
+func (s *Store) FindJoinToken(ctx context.Context, hash string) (*resource.JoinToken, error) {
+	return s.readJoinToken(ctx, `token_hash = ?`, hash)
+}
+
+// LockJoinToken implements resource.JoinTokenStore: the write locks the row.
+func (s *Store) LockJoinToken(ctx context.Context, id string) (*resource.JoinToken, error) {
+	var token *resource.JoinToken
+	err := s.inTx(ctx, "join token lock", func(ctx context.Context, tx *sql.Tx) (err error) {
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE join_tokens SET holds_name = holds_name WHERE id = ?`), id); err != nil {
+			return fmt.Errorf("lock join token: %w", err)
+		}
+		token, err = s.readJoinToken(ctx, `id = ?`, id)
+		return err
+	})
+	return token, err
+}
+
+// HostsAtAddress implements resource.JoinTokenStore. A host whose endpoint is
+// a name is not resolved.
+func (s *Store) HostsAtAddress(ctx context.Context, workspaceID domain.WorkspaceID, address netip.Addr) ([]resource.HostAtAddress, error) {
+	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.dialect.Bind(`SELECT h.id, h.revision, h.access_target,
+		COALESCE(j.token_id, ''), COALESCE(j.host_keys, '[]') FROM managed_hosts h
+		LEFT JOIN join_hosts j ON j.host_id = h.id WHERE h.workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read hosts at the address: %w", err)
+	}
+	defer func() { sqldialect.CloseRows(rows, s.logger, "hosts at an address") }()
+	var found []resource.HostAtAddress
+	for rows.Next() {
+		var host resource.HostAtAddress
+		var target, keys string
+		if err := rows.Scan(&host.ID, &host.Revision, &target, &host.TokenID, &keys); err != nil {
+			return nil, fmt.Errorf("read hosts at the address: %w", err)
+		}
+		var access resource.HostAccessTarget
+		if err := json.Unmarshal([]byte(target), &access); err != nil {
+			return nil, fmt.Errorf("decode access target of host %s: %w", host.ID, err)
+		}
+		name, _, err := net.SplitHostPort(access.Endpoint)
+		if err != nil {
+			name = strings.Trim(access.Endpoint, "[]")
+		}
+		if at, err := netip.ParseAddr(name); err != nil || at.Unmap() != address {
+			continue
+		}
+		if err := json.Unmarshal([]byte(keys), &host.HostKeys); err != nil {
+			return nil, fmt.Errorf("decode host keys of host %s: %w", host.ID, err)
+		}
+		found = append(found, host)
+	}
+	return found, rows.Err()
+}
+
+// HostNameTaken implements resource.JoinTokenStore.
+func (s *Store) HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceID, name string) (bool, error) {
+	var count int
+	if err := txn.Reader(ctx, s.db).QueryRowContext(ctx, s.dialect.Bind(`SELECT COUNT(*) FROM managed_hosts
+		WHERE workspace_id = ? AND name = ?`), workspaceID, name).Scan(&count); err != nil {
+		return false, fmt.Errorf("look up host name: %w", err)
+	}
+	return count > 0, nil
+}
+
+// AddJoinHost implements resource.JoinTokenStore.
+func (s *Store) AddJoinHost(ctx context.Context, token resource.JoinToken, host resource.Host, hostKeys []string, address netip.Addr, replaced resource.ID) error {
+	keys, err := json.Marshal(hostKeys)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, "join", func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO join_hosts (host_id, workspace_id, token_id, host_keys, joined_at)
+			VALUES (?, ?, ?, ?, ?)`), string(host.Metadata.ID), token.WorkspaceID, token.ID, string(keys),
+			sqldialect.Time(host.Metadata.CreatedAt)); err != nil {
+			return fmt.Errorf("record joined host: %w", err)
+		}
+		details := map[string]string{"name": host.Metadata.Name, "token_id": token.ID, "token_name": token.Name,
+			"address": address.String(), "host_keys": strings.Join(hostKeys, " "),
+			"trust": "host keys sent by the server with a join token"}
+		if replaced != "" {
+			details["replaced_host_id"] = string(replaced)
+		}
+		return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: token.WorkspaceID, Action: domain.AuditResourceHostJoined,
+			TargetType: domain.AuditTargetResourceHost, TargetID: string(host.Metadata.ID), Details: details})
+	})
+}
+
+// RecordJoinRefusal implements resource.JoinTokenStore.
+func (s *Store) RecordJoinRefusal(ctx context.Context, id string, now time.Time) error {
+	return s.inTx(ctx, "join refusal", func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE join_tokens SET refused_count = refused_count + 1, last_refused_at = ?
+			WHERE id = ?`), sqldialect.Time(now), id); err != nil {
+			return fmt.Errorf("count join refusal: %w", err)
+		}
+		return nil
 	})
 }
 

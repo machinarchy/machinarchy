@@ -2,7 +2,11 @@ package agents
 
 import (
 	"context"
+	"errors"
+	"math"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -21,6 +25,7 @@ type JoinTokens interface {
 	CreateJoinToken(ctx context.Context, principal domain.Principal, spec resource.JoinTokenSpec) (*service.JoinTokenCreated, error)
 	ListJoinTokens(ctx context.Context, principal domain.Principal, cursor string, limit int) ([]resource.JoinToken, string, error)
 	RevokeJoinToken(ctx context.Context, principal domain.Principal, id string) error
+	Join(ctx context.Context, request service.JoinRequest) (*service.Joined, error)
 }
 
 type createJoinTokenRequest struct {
@@ -183,4 +188,61 @@ func (h *Handler) RevokeJoinToken(c echo.Context) error {
 		return respondError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+type joinRequest struct {
+	Token string `json:"token" validate:"required"`
+	// Name is what the server calls itself; a taken name gets a short ending.
+	Name string `json:"name" validate:"required"`
+	// HostKeys are the lines of /etc/ssh/ssh_host_*_key.pub, 1 to 8.
+	HostKeys []string `json:"hostKeys" validate:"required"`
+}
+
+type joinResponse struct {
+	HostID string `json:"hostId"`
+	Name   string `json:"name"`
+}
+
+// join godoc
+// @Summary Add the calling server as a host
+// @Description Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
+// @Description the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
+// @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
+// @Description unknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Param request body joinRequest true "The server"
+// @Success 201 {object} joinResponse
+// @Success 200 {object} joinResponse
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/join [post]
+func (h *Handler) Join(c echo.Context) error {
+	var request joinRequest
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
+	}
+	// The zero Addr of an address that does not parse is refused below.
+	address, _ := netip.ParseAddr(c.RealIP()) //nolint:errcheck // see above
+	joined, err := h.join.Join(c.Request().Context(), service.JoinRequest{Token: request.Token, Name: request.Name,
+		HostKeys: request.HostKeys, Address: address})
+	var limited *domain.ThrottledError
+	if errors.As(err, &limited) {
+		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds()))))
+		return httperr.Status(c, http.StatusTooManyRequests, "too many wrong join tokens from this network; retry after the time in Retry-After")
+	}
+	if err != nil {
+		return respondError(c, err)
+	}
+	response := joinResponse{HostID: string(joined.HostID), Name: joined.Name}
+	if joined.Created {
+		return c.JSON(http.StatusCreated, response)
+	}
+	return c.JSON(http.StatusOK, response)
 }
