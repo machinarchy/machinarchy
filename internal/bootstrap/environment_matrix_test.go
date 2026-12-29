@@ -66,6 +66,8 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"GET /api/v1/managed/config-rollouts":                              {why: read},
 	"GET /api/v1/managed/config-rollouts/{id}":                         {why: read},
 	"GET /api/v1/managed/configurations":                               {why: read},
+	"GET /api/v1/managed/files":                                        {why: read},
+	"GET /api/v1/managed/files/entry":                                  {why: read},
 	"GET /api/v1/managed/configurations/{id}":                          {why: read},
 	"GET /api/v1/managed/configurations/{id}/revisions":                {why: read},
 	"GET /api/v1/managed/configurations/{id}/revisions/{number}":       {why: read},

@@ -21,6 +21,8 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/hosts/:id/trust", h.TrustHostKeys)
 	g.POST("/hosts/:id/check", h.CheckHost)
 	g.GET("/export", h.Export)
+	g.GET("/files", h.ListFiles)
+	g.GET("/files/entry", h.ShowFile)
 	g.GET("/imports", h.ListImports)
 	g.POST("/imports", h.Import)
 	g.GET("/imports/:id", h.GetImport)

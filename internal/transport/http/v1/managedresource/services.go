@@ -182,6 +182,8 @@ type configReportService interface {
 	GetComplianceReport(ctx context.Context, principal domain.Principal, query service.ComplianceQuery) (*service.ComplianceReport, error)
 	GetConfigPlanProvenance(ctx context.Context, principal domain.Principal, planID resource.ID) (*service.ConfigProvenance, error)
 	GetOperationProvenance(ctx context.Context, principal domain.Principal, operationID resource.ID) (*service.ConfigProvenance, error)
+	ListFiles(context.Context, domain.Principal, service.FileQuery) ([]service.FileEntry, string, error)
+	ShowFile(context.Context, domain.Principal, string) (*service.File, error)
 }
 
 type runTemplateService interface {

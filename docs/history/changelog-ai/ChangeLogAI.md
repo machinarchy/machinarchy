@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-29 — `machinarchy files` (159.4)
+
+- **Added (ADR-132 §2):** `GET /api/v1/managed/files` and `/files/entry?path=`, and `machinarchy files [--host NAME]` and `files show PATH`. One line for each path and configuration with the version in each environment, the hosts and the last check; `show` adds the versions in which the file changed, with who and the commit, and the newest text. Readers get no text. Everything is read from configurations, assignments and checks; no migration.
+- **Not in it:** the pages of the web UI.
+- **Affects:** `internal/service/managed_files.go`, `managed_file_history.go`, `managed_services.go` (one field), `internal/transport/http/v1/managedresource/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** `go test ./...` passes; `make lint` 0 issues; `make api-docs`. With 200 checked assignments the list answered in 0.55 s on SQLite. Negative tests: readers get no text, unknown host, path and cursor, no principal. `make test-postgres` not run (Docker did not answer); security review not run.
+
 ## 2026-12-29 — `machinarchy rights` (159.3)
 
 - **Added (ADR-131 §4):** `GET /api/v1/rights` and `machinarchy rights [WHO] [--env NAME]`. A signed-in owner sees every member and working API token with the role that counts in each environment and where it comes from; everybody else, and any token, sees only their own line. The list of what each role may do now names every route that needs a sign-in, and both authorization matrices are checked against it.

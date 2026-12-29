@@ -5716,6 +5716,157 @@
                 }
             }
         },
+        "/api/v1/managed/files": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One line for each path and configuration, with the version in each environment, how many hosts have it and what the latest checks found. Read from configurations, assignments and checks; no text. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the files that configurations name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the files of this host (ID)",
+                        "name": "host",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.filesPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/files/entry": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The path in every configuration that names it now or in an assigned version: where it is, the versions in which it changed with who and the commit, and its text. The text needs runs:execute in at least one environment, else textHidden is true (ADR-132 §4). Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Show one file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Path of the file on the hosts",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.File"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/groups": {
             "get": {
                 "security": [
@@ -15941,6 +16092,20 @@
                 }
             }
         },
+        "managedresource.filesPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEntry"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.groupRequest": {
             "type": "object",
             "properties": {
@@ -21815,6 +21980,174 @@
                 "truncated": {
                     "description": "Truncated: more assignments or Hosts exist than are listed.",
                     "type": "boolean"
+                }
+            }
+        },
+        "service.File": {
+            "type": "object",
+            "properties": {
+                "configurations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileOfConfiguration"
+                    }
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.FileChange": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "description": "By is the user name of whoever published the version; empty when the\naccount is gone.",
+                    "type": "string"
+                },
+                "change": {
+                    "type": "string",
+                    "enum": [
+                        "added",
+                        "changed",
+                        "removed"
+                    ]
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.FileEntry": {
+            "type": "object",
+            "properties": {
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "service.FileEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "versions": {
+                    "description": "Versions are the configuration versions that the assignments there use.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "service.FileOfConfiguration": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes are newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileChange"
+                    }
+                },
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "fromSecret": {
+                    "type": "boolean"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                },
+                "text": {
+                    "description": "Text is nil where the caller may not read it, and where the content is\nnot text of the configuration.",
+                    "type": "string"
+                },
+                "textHidden": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "description": "Version is the newest version that has the file: Text, Mode, Owner and\nGroup are of this one.",
+                    "type": "integer"
                 }
             }
         },

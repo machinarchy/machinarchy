@@ -572,6 +572,18 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 
 **Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
 
+### Files
+
+```sh
+machinarchy files                               # path, configuration, versions, hosts, last check
+machinarchy files --host web-01                 # what Machinarchy keeps on this host
+machinarchy files show /etc/nginx/nginx.conf    # who changed it when, where it is, and its text
+```
+
+A file is here when a configuration names it, in its newest version or in one that is assigned; Machinarchy reads no other files on a server. There is one line for each path and configuration. `IN USE` says which version of the configuration the assignments in each environment use, `HOSTS` how many hosts those assignments match now, and `LAST CHECK` what the latest checks found: `same` only when every one of those hosts was checked and matched, `differs` when one did not, `check failed` when one could not be checked, else `not checked`.
+
+`files show` lists, for each configuration, the versions in which this file changed, with who published them and the commit, and prints the newest text without the characters that would steer a terminal. Readers see all of it but the text. What differs between two versions is shown by `machinarchy configs diff`.
+
 ### What a host must allow
 
 A host checks and changes nothing that its own list, `/etc/machinarchy/executor/allow`, does not name. On SSH hosts an owner adds what an assignment needs with `machinarchy hosts prepare --for NAME --access ENTRY`, and another owner approves it. On a host with the agent, or to do it yourself, add the lines as root; `machinarchy assignments allow-list NAME` prints them:

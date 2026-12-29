@@ -10,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/account"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/files"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/rights"
 )
 
@@ -92,4 +93,53 @@ func TestRightsCommand(t *testing.T) {
 	if got.code != clierr.ExitNotFound || !strings.Contains(got.stderr, `no member or token is named "nobody"`) {
 		t.Errorf("exit = %d:\n%s", got.code, got.stderr)
 	}
+}
+
+// files lists what configurations name, and shows one file (ADR-132 §2).
+func TestFilesCommand(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		asked = append(asked, r.URL.RequestURI())
+		switch r.URL.Path {
+		case "/api/v1/managed/hosts":
+			_, _ = w.Write([]byte(`{"items":[{"metadata":{"id":"h1","name":"web-01"},"spec":{},"status":{}}]}`))
+		case "/api/v1/managed/files":
+			_, _ = w.Write([]byte(`{"items":[{"path":"/etc/nginx/nginx.conf","configurationId":"c1","configuration":"nginx","latestVersion":4,"environments":[{"environment":"production","versions":[3],"hosts":2},{"environment":"staging","versions":[4],"hosts":1}],"hosts":3,"state":"drift","checkedAt":"2026-12-29T10:00:00Z"},{"path":"/etc/nginx/nginx.conf","configurationId":"c2","configuration":"spare","latestVersion":1,"environments":[],"hosts":0,"state":"unknown"}]}`))
+		case "/api/v1/managed/files/entry":
+			if r.URL.Query().Get("path") == "/etc/hidden" {
+				_, _ = w.Write([]byte(`{"path":"/etc/hidden","configurations":[{"path":"/etc/hidden","configuration":"nginx","latestVersion":1,"version":1,"textHidden":true,"environments":[],"hosts":0,"state":"unknown","changes":[]}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"path":"/etc/nginx/nginx.conf","configurations":[{"path":"/etc/nginx/nginx.conf","configuration":"nginx","latestVersion":4,"version":4,"mode":"0644","owner":"root","text":"server {\n  \u001b[31mlisten 80;\n}\n","environments":[{"environment":"staging","versions":[4],"hosts":1}],"hosts":1,"state":"compliant","changes":[{"version":4,"change":"changed","at":"2026-12-20T09:00:00Z","by":"dev","commit":"0123456789abcdef0123456789abcdef01234567"},{"version":1,"change":"added","at":"2026-12-01T09:00:00Z","by":"admin"}]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	options := cli.Options{Groups: []cli.CommandGroup{{ID: "test", Title: "Test", Commands: []cli.CommandBuilder{files.NewFilesCommand}}}}
+	path := writeConfig(t, server.URL, "secret")
+	has := func(got result, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if got.code != 0 || !strings.Contains(got.stdout, want) {
+				t.Errorf("exit %d, output lacks %q:\n%s%s", got.code, want, got.stdout, got.stderr)
+			}
+		}
+	}
+
+	has(run(t, options, "--config", path, "files"), "/etc/nginx/nginx.conf", "nginx", "spare",
+		"production: 3, staging: 4", "differs", "not checked")
+	has(run(t, options, "--config", path, "files", "--host", "web-01"), "differs")
+	if asked[len(asked)-1] != "/api/v1/managed/files?host=h1" {
+		t.Errorf("asked %v", asked)
+	}
+	shown := run(t, options, "--config", path, "files", "show", "/etc/nginx/nginx.conf")
+	has(shown, "nginx, version 4", "mode 0644, owner root", "staging: version 4 on 1 host", "same",
+		"0123456789ab", "dev", "added", "  listen 80;")
+	if strings.Contains(shown.stdout, "\x1b") {
+		t.Errorf("an escape sequence of the file reaches the terminal: %q", shown.stdout)
+	}
+	has(run(t, options, "--config", path, "files", "show", "/etc/hidden"), "Your role does not show the text")
+	has(run(t, options, "--config", path, "files", "show", "/etc/nginx/nginx.conf", "-o", "json"), `"changes"`)
 }

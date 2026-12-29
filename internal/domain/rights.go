@@ -85,7 +85,7 @@ func Rights() []RightsLine {
 			"GET config-plans", "GET config-plans/{id}", "GET config-plans/{id}/apply", "GET config-plans/{id}/provenance",
 			"GET config-rollouts", "GET config-rollouts/{id}", "GET config-policies", "GET config-policies/{id}",
 			"GET config-policies/{id}/revisions", "GET config-policies/{id}/revisions/{number}", "POST config-policy-tests",
-			"GET compliance-packs", "GET compliance-report", "GET imports", "GET imports/{id}", "GET imports/{id}/numbers",
+			"GET files", "GET files/entry", "GET compliance-packs", "GET compliance-report", "GET imports", "GET imports/{id}", "GET imports/{id}/numbers",
 			"GET imports/{id}/numbers/{number}"),
 		operatorThere("Add, change, move, check and remove hosts",
 			"POST hosts", "POST hosts/batch", "PUT hosts/{id}", "PATCH hosts/{id}/labels", "DELETE hosts/{id}", "POST hosts/{id}/check"),

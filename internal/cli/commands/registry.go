@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/commands/configs"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/envs"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/explain"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/files"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/home"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/hosts"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/imports"
@@ -54,6 +55,7 @@ func DefaultGroups() []cli.CommandGroup {
 				schedules.NewSchedulesCommand,
 				templates.NewTemplatesCommand,
 				configs.NewConfigsCommand,
+				files.NewFilesCommand,
 				assignments.NewAssignmentsCommand,
 				owner(policies.NewPoliciesCommand, "create", "publish", "delete"),
 				compliance.NewComplianceCommand,

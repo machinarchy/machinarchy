@@ -296,6 +296,7 @@ type ConfigReportService struct {
 	hosts           resource.HostStore
 	operations      resource.ApplicationOperationStore
 	reconciliations resource.ConfigReconciliationRepository
+	members         memberDirectory // nil: versions name nobody
 }
 
 // WorkflowService holds the use cases of Workflows and their versions.
@@ -372,7 +373,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
-		ConfigReportService:      &ConfigReportService{auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
+		ConfigReportService:      &ConfigReportService{members: asMemberDirectory(deps.MemberRoles), auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
 		WorkflowService:          &WorkflowService{workflows: deps.Operations},
 		RunTemplateService:       &RunTemplateService{templates: deps.Operations},
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
