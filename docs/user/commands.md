@@ -126,6 +126,7 @@ printf '%s\n%s\n' "$TOKEN" "$PASSWORD" | machinarchy login https://machinarchy.e
 
 - A **token is checked with the server before it is saved**; a token the server rejects is not saved.
 - After a password sign-in on a terminal it asks "Stay signed in on this computer?" (default yes): that saves a **90-day operator device token** next to the session, named `device-<computer>-<date>`. In a script it is off unless you pass `--stay-signed-in`. Owner actions still use the password session while it lasts, because an API token can never act as the owner.
+- After a password sign-in it says on stderr when and from where you signed in the time before, and how many tries failed since then. The first sign-in says nothing, and with `-q` only failed tries are told.
 - A session lasts the server's `MACHINARCHY_SESSION_TTL` (24 hours by default); the expiry comes from the server.
 - `GET /api/v1/me` reports the role, how you signed in (`authMethod`: `session` or `api_token`) and, for an API token, its name, ID and expiry; `whoami` and `login --with-token` show them. A server that predates this returns only the account, and the CLI then prints "not reported by this server" instead of guessing. A session's expiry still comes from the saved credential or the session list. A role in a single environment is part of the answer (`environmentRoles`), and `whoami` says it: "reader, and operator in staging". A refusal because of your role says what is missing and who can help: "This needs the operator role. You are a reader. An owner can change that."
 - `--name NAME` chooses the name the server is saved under. `--insecure-http` allows plain `http://` to a host that is not on this computer (saved for that server). `--ca-file ca.pem` trusts a private CA for that server. There is no way to skip certificate verification.
@@ -142,10 +143,13 @@ machinarchy switch            # list your servers; choose the active one
 machinarchy switch staging
 machinarchy logout            # end the session on the server, revoke the device token, forget both here
 machinarchy logout --everywhere   # end every login session of your account (asks first; --yes answers)
+machinarchy sessions          # where you are signed in; "sessions end ID" ends one
 machinarchy password          # change your password (--revoke-tokens also ends your API tokens)
 ```
 
 `logout` tells the server to end the session and revokes the device token this CLI created, then removes the credentials from this computer. If the server cannot be reached the credentials are still removed and the command exits 4, saying the session may still be active. An API token you supplied yourself is only removed from this computer; it keeps working until it expires or is revoked.
+
+`sessions` lists where your account is signed in with its password: browser or CLI, address and since when. `sessions end ID` ends one of them at once; the beginning of the ID is enough. Ending the one the CLI uses signs you out, as `logout` does. It needs a login session. API tokens, device tokens included, are not in the list: see `machinarchy tokens`.
 
 `password` changes the password of your account on the active server. It needs a login session (an API token is refused before anything is asked) and your current password; the new one is 12 to 72 bytes. Both are typed without echo, or read with `--password-stdin` (current on the first line, new on the second); neither is ever a flag. Every login session of your account then ends, on every computer, so sign in again with `machinarchy login NAME`. API tokens, device tokens included, keep working: the answer says how many, and `--revoke-tokens` ends them all (on a terminal it asks, default no). If the password may be known to someone else, end them. Schedules made with a login session keep running after the change, also with `--revoke-tokens`: look through `machinarchy schedules` and stop what should not run with `machinarchy schedules disable NAME`.
 
@@ -182,7 +186,7 @@ New tokens are issued by `hosts add --agent` and `hosts enroll`. The command nee
 ## API tokens (owner)
 
 ```sh
-machinarchy tokens                                              # list: name, role, created, expires, last used, environments, state
+machinarchy tokens                                              # list: name, role, created, expires, last used, environments, state, and a mark on those unused for 90 days or never, or ending within 14
 machinarchy tokens create ci-deploy --role operator --expires 90d
 machinarchy tokens create ci-read --role reader -q > ci-read.token   # the token alone, for a pipe
 machinarchy tokens create ci-read --role reader --out ci-read.token  # or into a private file

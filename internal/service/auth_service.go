@@ -138,7 +138,7 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 		user = nil
 	}
 
-	failure := domain.LoginFailure{Account: "name:" + identifier, Network: domain.ClientKey(req.Client.IP)}
+	failure := domain.LoginFailure{Account: "name:" + identifier, Network: domain.ClientKey(req.Client.IP), SignIn: true}
 	hash := ""
 	if user != nil {
 		failure.Account, failure.UserID, failure.WorkspaceID = userAccount(user.ID), user.ID, user.WorkspaceID
@@ -275,6 +275,7 @@ func (s *authService) ListSessions(ctx context.Context, principal domain.Princip
 	}
 	for i := range sessions {
 		sessions[i].Current = sessions[i].ID == principal.SessionID
+		sessions[i].Client = domain.ClientName(sessions[i].UserAgent)
 	}
 	return sessions, nil
 }
@@ -350,8 +351,9 @@ func (s *authService) startSession(ctx context.Context, user *domain.User, clien
 	// expire at the same instant.
 	now := s.now().UTC().Truncate(time.Second)
 	expires := now.Add(s.tokenTTL)
-	if err := s.sessions.CreateSession(ctx, domain.Session{ID: sessionID, UserID: user.ID, WorkspaceID: user.WorkspaceID,
-		CreatedAt: now, ExpiresAt: expires, UserAgent: client.UserAgent, ClientIP: client.IP}); err != nil {
+	previous, err := s.sessions.CreateSession(ctx, domain.Session{ID: sessionID, UserID: user.ID, WorkspaceID: user.WorkspaceID,
+		CreatedAt: now, ExpiresAt: expires, UserAgent: client.UserAgent, ClientIP: client.IP})
+	if err != nil {
 		return nil, fmt.Errorf("record session: %w", err)
 	}
 	claims := &domain.JWTCustomClaims{
@@ -379,5 +381,6 @@ func (s *authService) startSession(ctx context.Context, user *domain.User, clien
 			Username: user.Username,
 			Email:    user.Email,
 		},
+		PreviousSignIn: previous,
 	}, nil
 }

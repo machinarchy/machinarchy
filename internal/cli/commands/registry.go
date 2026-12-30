@@ -78,6 +78,7 @@ func DefaultGroups() []cli.CommandGroup {
 				rights.NewRightsCommand,
 				account.NewSwitchCommand,
 				account.NewPasswordCommand,
+				account.NewSessionsCommand,
 				account.NewLogoutCommand,
 			},
 		},

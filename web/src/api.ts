@@ -124,6 +124,26 @@ export interface FactorSetup {
   expiresAt: string;
 }
 
+/** One of the caller's sign-ins with the password. */
+export interface SignInSession {
+  id: string;
+  /** The one this browser uses. */
+  current: boolean;
+  createdAt: string;
+  clientIp?: string;
+  /** "Firefox on macOS" or "CLI on Linux". An older server does not say it. */
+  client?: string;
+}
+
+/** The sign-in before the one just made, told to who made it. */
+export interface PreviousSignIn {
+  at: string;
+  client: string;
+  clientIp?: string;
+  /** Refused since then for a wrong password or code. */
+  failedTries: number;
+}
+
 /** What a password change left of the caller's API tokens. */
 export interface PasswordChange {
   revokedTokens: number;
@@ -891,13 +911,18 @@ export const api = {
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
   ready: () => fetch("/healthz/ready").then((response) => response.ok),
-  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. */
+  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. Gives the sign-in before this one. */
   login: (login: string, password: string, code?: string) =>
-    request("/api/auth/login", {
+    request<{ previousSignIn?: PreviousSignIn } | undefined>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
-    }),
+    }).then((answer) => answer?.previousSignIn),
   logout: () => request("/api/auth/logout", { method: "POST" }),
+  /** Where the caller is signed in. API tokens are not among them. */
+  sessions: () => request<{ items: SignInSession[] }>("/api/v1/sessions").then((found) => found.items),
+  endSession: (id: string) => request(`/api/v1/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Ends every login session of the caller, this one included. */
+  endAllSessions: () => request("/api/v1/sessions", { method: "DELETE" }),
   /** Ends every login session of the caller, this one included. */
   changePassword: (currentPassword: string, newPassword: string, revokeTokens: boolean) =>
     request<PasswordChange>("/api/v1/me/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword, revokeTokens }) }),

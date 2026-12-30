@@ -295,6 +295,13 @@ export class DemoServer {
       switch (area) {
         case "me":
           return ok(id === "second-factor" ? { enabled: true, since: "2026-11-03T09:00:00Z", recoveryCodesLeft: 9 } : me);
+        case "sessions":
+          return ok({
+            items: [
+              { id: "s1", current: true, client: "Firefox on macOS", clientIp: "203.0.113.24", createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString() },
+              { id: "s2", current: false, client: "CLI on Linux", clientIp: "198.51.100.7", createdAt: new Date(Date.now() - 9 * 3_600_000).toISOString() },
+            ],
+          });
         case "agents":
           if (id === "controller-key") return ok({ publicKey: "demo", publicKeys: ["demo"], agentUrl: "https://machinarchy.example.com:9443" });
           return missing();

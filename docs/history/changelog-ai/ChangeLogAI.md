@@ -2,6 +2,30 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — `machinarchy tokens` marks tokens to look at (135.4)
+
+- After the state, an active token shows "never used", "not used for N days" (90 or more) or "ends in N days" (14 or less). `-o json`, `-o yaml` and `-q` are unchanged, and nothing is revoked by itself. A token made a moment ago is also "never used".
+- Affected: `internal/cli/commands/tokens/tokens.go`, its docs.
+
+Checks: a new test failed first; `go test ./internal/cli/...` and `golangci-lint` on the commands pass; tried against a local server.
+
+## 2026-12-31 — After signing in: the sign-in before, and failed tries since (135.3)
+
+- The answer to a sign-in gains `previousSignIn`: time, program, address, and how many tries failed since for a wrong password or code. The web UI shows it above the page, `machinarchy login` on stderr. Nothing at the first sign-in; a refused one tells nothing.
+- Kept in a new table with one row per account (`last_sign_ins`, migration 68), because ended sessions go after 7 days. Removing the member deletes the row. The first sign-in after the upgrade has nothing to tell.
+- Limits: a try refused because it had to wait is not counted, and a right password without the code is not either. Nothing is backfilled.
+- Affected: `internal/store/accounts/last_sign_in.go`, `internal/service`, `internal/cli/commands/account/last_sign_in.go`, `web/src/components/LastSignIn.tsx`, API docs, docs, news.
+
+Checks: `go vet`; `go test ./...` passes, `TestManagedHostAndOperationEndToEnd` only alone, because it timed out under load. The PostgreSQL store suite passes in parts; as one `make test-postgres` it hit Go's 10-minute limit on the busy machine. Web tests, `tsc`, `golangci-lint` on the touched packages and `make api-docs` pass. Tried on a local server with the CLI and a browser (1280 px and 390 px). Own security review of the diff; no independent one.
+
+## 2026-12-31 — See where you are signed in, and end it (135.2)
+
+- **Change password** is now **Your account** (`/account`; the old address leads there) and lists your sign-ins: browser or CLI, address, since when. One can be ended, or all; ending this one signs you out. New `machinarchy sessions` and `sessions end ID`. `GET /api/v1/sessions` gains `client`, the User-Agent in fixed words.
+- Not shown, because the server does not know it: the place and the last activity. API tokens are not in the list, and the page says so.
+- Affected: `internal/domain/session_client.go`, `internal/cli/commands/account/sessions.go`, `web/src/pages/Account.tsx`, docs, design parity, news.
+
+Checks: new tests in `internal/domain`, `internal/bootstrap`, the CLI and the web UI. `go vet` and `go test ./...` ran under heavy load: only `TestManagedHostAndOperationEndToEnd` and `TestSSHSystemFacts` timed out, and both passed alone. Web tests and `tsc` pass; `golangci-lint` is clean on the touched packages (the whole-repo run hit its time limit); `make api-docs` ran. Tried by hand on a local server with the CLI and a browser. Not run: PostgreSQL (no query changed).
+
 ## 2026-12-31 — The pages say how to trust a server without a file (166.8)
 
 - Install page: step 4 is now "Compare the fingerprint", step 5 signs in with the question or `--ca-fingerprint`, "Restore" says that every CLI stops until it gets the new fingerprint, and two rows more in the table of faults. The browser still warns, and `ca.crt` for browsers stays.

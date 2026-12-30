@@ -87,7 +87,7 @@
         },
         "/api/auth/login": {
             "post": {
-                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now.",
+                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now. previousSignIn in the answer is the account's sign-in before this one and the tries that failed since; it is absent at the first sign-in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15937,6 +15937,14 @@
         "domain.AuthTokenResponse": {
             "type": "object",
             "properties": {
+                "previousSignIn": {
+                    "description": "PreviousSignIn is absent at the first sign-in.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.PreviousSignIn"
+                        }
+                    ]
+                },
                 "token": {
                     "type": "string"
                 },
@@ -16064,6 +16072,25 @@
                             "$ref": "#/definitions/domain.Role"
                         }
                     ]
+                }
+            }
+        },
+        "domain.PreviousSignIn": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "client": {
+                    "description": "Client is what it was made with, in words (ClientName).",
+                    "type": "string"
+                },
+                "clientIp": {
+                    "type": "string"
+                },
+                "failedTries": {
+                    "description": "FailedTries counts the sign-ins since then that were refused for a wrong\npassword or code. One that had to wait was not checked and is not counted.",
+                    "type": "integer"
                 }
             }
         },
@@ -16201,6 +16228,10 @@
         "domain.Session": {
             "type": "object",
             "properties": {
+                "client": {
+                    "description": "Client is UserAgent in words (ClientName), set when sessions are listed.",
+                    "type": "string"
+                },
                 "clientIp": {
                     "type": "string"
                 },

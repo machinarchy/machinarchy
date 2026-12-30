@@ -256,6 +256,9 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 	if err := s.dropOnboarding(ctx, tx, workspaceID, userID); err != nil {
 		return err
 	}
+	if err := s.dropLastSignIn(ctx, tx, userID); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM workspace_memberships
 		WHERE workspace_id = ? AND user_id = ?
 		AND (role <> 'owner'

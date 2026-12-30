@@ -59,9 +59,13 @@ func runPassword(command *cobra.Command, f *cli.Factory, o passwordOptions) erro
 	if err != nil {
 		return err
 	}
-	name, client, err := sessionClient(f)
+	name, session, err := sessionClient(f, "changing your password", "change a password")
 	if err != nil {
 		return err
+	}
+	client, ok := session.(api.PasswordClient)
+	if !ok {
+		return errors.New("this client cannot change a password")
 	}
 
 	current, replacement, err := readPasswordChange(command, f.Prompter(), &o)
@@ -94,8 +98,8 @@ func runPassword(command *cobra.Command, f *cli.Factory, o passwordOptions) erro
 
 // sessionClient returns a client that uses the saved login session of the
 // selected server, whatever other credential is at hand: only a session may
-// change a password.
-func sessionClient(f *cli.Factory) (string, api.PasswordClient, error) {
+// change a password or manage sessions. doing and do name that for the refusal.
+func sessionClient(f *cli.Factory, doing, do string) (string, api.Client, error) {
 	store := f.Config()
 	name := store.ResolveServerName()
 	server, saved := store.Server(name)
@@ -113,8 +117,8 @@ func sessionClient(f *cli.Factory) (string, api.PasswordClient, error) {
 			next += " " + name
 		}
 
-		return "", nil, clierr.Detailed(clierr.ExitAuth, errors.New("changing your password needs a login session"),
-			"an API token cannot change a password, and no session that still works is saved", next)
+		return "", nil, clierr.Detailed(clierr.ExitAuth, errors.New(doing+" needs a login session"),
+			"an API token cannot "+do+", and no session that still works is saved", next)
 	}
 	if err := profile.CheckTransport(server.URL, server.InsecureHTTP); err != nil {
 		return "", nil, err
@@ -125,12 +129,8 @@ func sessionClient(f *cli.Factory) (string, api.PasswordClient, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	changer, ok := client.(api.PasswordClient)
-	if !ok {
-		return "", nil, errors.New("this client cannot change a password")
-	}
 
-	return name, changer, nil
+	return name, client, nil
 }
 
 // readPasswordChange reads the current and the new password, from stdin or from

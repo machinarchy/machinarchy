@@ -36,6 +36,8 @@ type AuthLoginRequest struct {
 type AuthTokenResponse struct {
 	Token string       `json:"token"`
 	User  UserResponse `json:"user"`
+	// PreviousSignIn is absent at the first sign-in.
+	PreviousSignIn *PreviousSignIn `json:"previousSignIn,omitempty"`
 }
 
 // AuthService defines the interface for authentication-related operations.

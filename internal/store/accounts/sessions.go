@@ -26,14 +26,14 @@ var (
 const sessionHistory = domain.SessionHistory
 
 // CreateSession implements domain.SessionStore.
-func (s *Store) CreateSession(ctx context.Context, session domain.Session) error {
+func (s *Store) CreateSession(ctx context.Context, session domain.Session) (*domain.PreviousSignIn, error) {
 	if !domain.ValidSessionID(session.ID) || session.UserID <= 0 || session.WorkspaceID <= 0 ||
 		session.CreatedAt.IsZero() || !session.ExpiresAt.After(session.CreatedAt) {
-		return fmt.Errorf("%w: invalid session", domain.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: invalid session", domain.ErrInvalidInput)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin create session: %w", err)
+		return nil, fmt.Errorf("begin create session: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "create session")
 	now := session.CreatedAt.UnixNano()
@@ -41,13 +41,13 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM user_sessions
 		WHERE user_id = ? AND (expires_at_ns < ? OR (revoked_at_ns > 0 AND revoked_at_ns < ?))`),
 		session.UserID, now-int64(sessionHistory), now-int64(sessionHistory)); err != nil {
-		return fmt.Errorf("prune old sessions: %w", err)
+		return nil, fmt.Errorf("prune old sessions: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO user_sessions
 		(id, user_id, workspace_id, created_at_ns, expires_at_ns, user_agent, client_ip) VALUES (?, ?, ?, ?, ?, ?, ?)`),
 		session.ID, session.UserID, session.WorkspaceID, now, session.ExpiresAt.UnixNano(),
 		truncate(session.UserAgent, 256), truncate(session.ClientIP, 64)); err != nil {
-		return fmt.Errorf("insert session: %w", err)
+		return nil, fmt.Errorf("insert session: %w", err)
 	}
 	// Bound active sessions: revoke the oldest past the limit. ("LIMIT -1"
 	// is SQLite's "no limit"; PostgreSQL spells it "LIMIT ALL".)
@@ -59,12 +59,16 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 		WHERE id IN (SELECT id FROM user_sessions WHERE user_id = ? AND revoked_at_ns = 0 AND expires_at_ns > ?
 			ORDER BY created_at_ns DESC, id DESC `+noLimit+` OFFSET ?)`),
 		now, domain.SessionRevokedLimit, session.UserID, now, domain.MaxActiveSessionsPerUser); err != nil {
-		return fmt.Errorf("bound active sessions: %w", err)
+		return nil, fmt.Errorf("bound active sessions: %w", err)
+	}
+	previous, err := s.replaceLastSignIn(ctx, tx, session)
+	if err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit session: %w", err)
+		return nil, fmt.Errorf("commit session: %w", err)
 	}
-	return nil
+	return previous, nil
 }
 
 // PruneSessions implements domain.SessionPruner: one bounded delete, so a

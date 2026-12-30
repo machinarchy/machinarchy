@@ -95,6 +95,9 @@ type LoginFailure struct {
 	UserID      int
 	// Reason is one of the LoginFailed constants; "" is a wrong password.
 	Reason string
+	// SignIn says that this was a sign-in, not a password asked again: the
+	// person is told at their next one (PreviousSignIn).
+	SignIn bool
 }
 
 // Why a sign-in failed, in audit events.

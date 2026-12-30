@@ -13,6 +13,7 @@ machinarchy logout [--everywhere]
 machinarchy whoami
 machinarchy switch [SERVER]
 machinarchy password [--revoke-tokens] [--password-stdin]
+machinarchy sessions | sessions end ID
 machinarchy tokens | tokens create NAME | tokens revoke NAME
 machinarchy envs | envs add NAME | envs use NAME | envs remove NAME
 machinarchy hosts | hosts add NAME ADDRESS | hosts show NAME | hosts tag NAME TAG... |
@@ -29,7 +30,7 @@ machinarchy admin settings ... | admin secrets ...
 (listed under Advanced, 15.5) machinarchy completion bash|zsh|fish|install
 ```
 
-Help groups: **Get started** (`login`, `hosts`, `run`, and `server` since ADR-120), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `logout`), **Advanced** (`admin`).
+Help groups: **Get started** (`login`, `hosts`, `run`, and `server` since ADR-120), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `sessions`, `logout`), **Advanced** (`admin`).
 
 ## 2. Conventions shared by every command
 
@@ -137,7 +138,7 @@ Next:  machinarchy login
 | Non-interactive | `SERVER-URL` required. Password: `--email` plus `--password-stdin`. Token: `--with-token` reads the token from stdin. No question is ever asked; a missing value names the flag. An account that needs a code cannot sign in here: the error names `--with-token`. `--stay-signed-in` is off unless given. |
 | Validation | Token: `GET /api/v1/me` with the token before anything is saved (it accepts both session and API tokens, `middleware/auth.go:32`). Password: `POST /api/auth/login` (`email` or `username`). |
 | Saved | Server name and URL, and the credential in the credential store (`05-architecture.md`). The device token (see below) is saved too. The password is never saved. |
-| Shows | User, role, and expiry. Session expiry comes from `GET /api/v1/sessions` (the item with `current: true`, field `expiresAt`). Token role and expiry are **not** returned by `/me`; until C-03 ships the CLI shows `role: not reported by this server` and `expires: unknown` for a token rather than guessing. |
+| Shows | User, role, and expiry. Session expiry comes from `GET /api/v1/sessions` (the item with `current: true`, field `expiresAt`). Token role and expiry are **not** returned by `/me`; until C-03 ships the CLI shows `role: not reported by this server` and `expires: unknown` for a token rather than guessing. After a password sign-in, on stderr: when, with what and from where the account signed in before, and the failed tries since (`previousSignIn` of the login response); nothing at the first sign-in, and with `-q` only failed tries. |
 | Stay signed in | Creates an API token named `device-HOSTNAME-DATE`, role **operator**, 90 days (`POST /api/v1/tokens`, human session, max 365 d), saves it for this server, and keeps the session as well. Because a token cannot do owner actions (`tokens/routes.go:13`, `agents/routes.go:16`), the CLI uses the session for owner commands while it lasts and the token afterwards. When the session has expired and an owner action is needed the CLI says so (section 2.6). |
 | Permissions | none. A device token can only be created by a human session. |
 | Errors | Wrong password: `HTTP 401 Invalid credentials`, "Check the email and password" and the `login` command again; the response does not say which of the two was wrong, and neither does the CLI. Throttled (HTTP 429): shows the wait. Non-loopback `http://`: refused, "Use https://", and `--insecure-http` only on `login` for lab networks, per server, remembered per server. Self-signed certificate: see `04-security.md` T6; `--ca-file FILE` is accepted on `login` and saved per server, and so is `--ca-fingerprint` for a server that hands out its authority's certificate (ADR-136): the authority is compared before a password or token is asked for, only it counts for that sign-in, and it is saved after the sign-in has worked. Exit 4 for another fingerprint or no authority offered, exit 2 for a part of a fingerprint, both flags, an `http://` address, or a certificate the computer trusts that needs no flag. Server not Machinarchy: "that address did not answer like a Machinarchy server". |
@@ -164,7 +165,7 @@ Lists saved servers and makes one active. No argument on a terminal: a numbered 
 
 | Command | Behaviour | API | Permission |
 |---|---|---|---|
-| `tokens` | Lists the user's API tokens (name, role, created, expires, last used, revoked). | `GET /api/v1/tokens` | session of any role with token rights (owner; `PermissionTokenManage`) |
+| `tokens` | Lists the user's API tokens (name, role, created, expires, last used, state). Marks an active token that nobody used for 90 days or ever, and one that ends within 14 days; `-o json` has no marks, and nothing is revoked by itself. | `GET /api/v1/tokens` | session of any role with token rights (owner; `PermissionTokenManage`) |
 | `tokens create NAME --role reader\|operator [--expires 90d]` | Creates a token. **The token is printed once**, on stdout alone when `-q`, otherwise with a one-time notice. Default expiry 90 d (server default is 30 d; max 365 d). | `POST /api/v1/tokens` | owner session |
 | `tokens revoke NAME` | Finds the token by name in the list, confirms (type the name), revokes. | `DELETE /api/v1/tokens/{id}` | owner session |
 
@@ -356,6 +357,14 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | Interactive | Current password, new password twice (no echo), then "Also end your API tokens?" `[y/N]` unless `--revoke-tokens` was given. |
 | Non-interactive | `--password-stdin`: current password on the first line, new one on the second. Never a flag. |
 | Errors | No login session: exit 3, nothing is asked or sent. Wrong current password: exit 3, nothing changed. A refused new password: exit 2 with the server's rule. Throttled: shows the wait. No answer: says the password may or may not have changed. An older server that counts no tokens: says they may all still work, and keeps the device token. |
+
+### 3.15 `sessions`, `sessions end ID`
+
+| | |
+|---|---|
+| Purpose | See where you are signed in, and end one of these sign-ins. |
+| Behaviour | `GET /api/v1/sessions` with the saved login session, also when an API token is saved too: what it was made with, address, since when, and which one is this. `end` takes an ID or its beginning and sends `DELETE /api/v1/sessions/{id}`; for the session the CLI uses it does what `logout` does. All at once: `logout --everywhere`. |
+| Errors | No login session: exit 3, nothing is sent. No such ID: exit 6. A beginning that fits several: exit 2, nothing ends. |
 
 ## 4. Decisions on the open items
 

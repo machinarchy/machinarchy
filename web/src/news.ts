@@ -6,7 +6,7 @@
 export const NEWS = {
   id: "2026-12-31",
   lines: [
-    "A new server from `machinarchy server init` takes agents at port 9443, and there is no certificate to make for it.",
-    "Signing in to a server with an IP address needs no certificate file: compare the fingerprint that the CLI shows.",
+    "Your account shows where you are signed in, and ends one sign-in or all of them. In the CLI: `machinarchy sessions`.",
+    "After signing in you see when and from where you signed in before, and how many tries failed since.",
   ],
 };

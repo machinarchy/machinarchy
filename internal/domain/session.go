@@ -31,8 +31,22 @@ type Session struct {
 	ExpiresAt   time.Time   `json:"expiresAt"`
 	UserAgent   string      `json:"userAgent,omitempty"`
 	ClientIP    string      `json:"clientIp,omitempty"`
+	// Client is UserAgent in words (ClientName), set when sessions are listed.
+	Client string `json:"client,omitempty"`
 	// Current marks the session the request was made with.
 	Current bool `json:"current"`
+}
+
+// PreviousSignIn is the sign-in before this one, told to the person who has
+// just signed in, so that they notice one that was not theirs.
+type PreviousSignIn struct {
+	At time.Time `json:"at"`
+	// Client is what it was made with, in words (ClientName).
+	Client   string `json:"client"`
+	ClientIP string `json:"clientIp,omitempty"`
+	// FailedTries counts the sign-ins since then that were refused for a wrong
+	// password or code. One that had to wait was not checked and is not counted.
+	FailedTries int `json:"failedTries"`
 }
 
 // Session revocation reasons, recorded with the session and in audit events.
@@ -50,8 +64,10 @@ const (
 // SessionStore persists sessions.
 type SessionStore interface {
 	// CreateSession stores a new active session. Past
-	// MaxActiveSessionsPerUser it revokes the user's oldest active session.
-	CreateSession(ctx context.Context, session Session) error
+	// MaxActiveSessionsPerUser it revokes the user's oldest active session. It
+	// returns the user's sign-in before this one, nil when none is known, and
+	// starts counting failed tries anew.
+	CreateSession(ctx context.Context, session Session) (*PreviousSignIn, error)
 	// GetSessionRole returns the user's workspace role if the session is
 	// active and belongs to that user and workspace; ErrSessionNotFound
 	// otherwise. It is the per-request check.
