@@ -82,6 +82,12 @@ make images   # api, controlmanager, monolith, cli
   refuses looser permissions. Mount a volume there for SQLite.
 - The agent protocol is a tagged module version in `go.mod` (ADR-068), so the
   build needs no sibling checkout, only network access to the Go module proxy.
+- `/licenses` holds `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`: the
+  licenses of Go, the Go modules, the web packages and fonts, and the files of
+  others in this repository. Not in it: the packages inside the bundle of the API
+  reference (Scalar; its own license is there), and the base image, which
+  keeps its licenses in `/usr/share/doc`. A release has the same three files
+  for the CLI. `docker cp CONTAINER:/licenses .` copies them out.
 
 `docker compose up` (`docker-compose.yml`) sets `stop_grace_period: 30s`.
 

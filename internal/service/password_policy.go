@@ -10,8 +10,9 @@ import (
 
 // common_passwords.txt: the 10,000 most frequent passwords of 12 to 72 bytes
 // in the xato-net-10-million-passwords list of SecLists (MIT licence,
-// Copyright (c) 2018 Daniel Miessler), lowercased, one per line. Shorter
-// entries are not listed because the length rule already refuses them.
+// Copyright (c) 2018 Daniel Miessler; common_passwords.LICENSE), lowercased,
+// one per line. Shorter entries are not listed because the length rule already
+// refuses them.
 //
 //go:embed common_passwords.txt
 var commonPasswordsRaw string

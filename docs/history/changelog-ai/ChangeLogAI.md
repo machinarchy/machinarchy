@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Images and releases carry their license files
+
+- **Added:** every image has `/licenses` with `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`; from the next release on, the same three files are attached to a GitHub release. Before, no download or image held a license, neither ours (Apache 2.0, section 4) nor those of the Go modules, npm packages and fonts in it.
+- `scripts/release/third-party-notices.sh` makes the third file during the build, so it is not committed and cannot go stale. It fails for a module or package without a license file and for a platform that Go does not know. The licenses of the two vendored files (Scalar, the SecLists passwords) are now beside them.
+- **Docs:** `upgrade-notes.md` names the change from MIT to Apache 2.0 in 0.63.0, and so do the release notes of 0.63.0 on GitHub (added by hand after the release).
+- The release attests the three files with the binaries; they are not in `checksums.txt`. CI looks for them in all four images. The four upgrade notes of 0.63.0 no longer say "next after 0.62.0".
+- Known limits: Scalar's bundle has packages of others inside, and only Scalar's own license is listed. A file of others copied into the repository without its license is not noticed.
+- Checks: `go test ./...`, `make vet` and `make tidy-check` passed before the last small fixes. After them: the script's tests (now in `make test-hooks`), `make shellcheck`, `make fmt-check`, actionlint, `go test ./docs/...` and the password tests pass, and the four images were built and passed the new CI step. Not run: zizmor, `make lint`, `make smoke`, PostgreSQL, HA, race, and the release workflow itself (its license and checksum commands were tried by hand, the attestation was not).
+
 ## 2026-12-30 — Smoke test follows the new list of what is left after an import
 
 - `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.

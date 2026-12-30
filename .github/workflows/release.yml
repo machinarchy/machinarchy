@@ -116,7 +116,7 @@ jobs:
           cache-dependency-path: machinarchy/go.sum
 
       - if: ${{ steps.pending.outputs.release_tag != '' }}
-        name: Build CLI binaries
+        name: Build CLI binaries and collect the license files
         working-directory: machinarchy
         env:
           RELEASE_TAG: ${{ steps.pending.outputs.release_tag }}
@@ -146,6 +146,12 @@ jobs:
           build_binary windows amd64 ./cmd/machinarchy machinarchy-windows-amd64.exe
           build_binary windows arm64 ./cmd/machinarchy machinarchy-windows-arm64.exe
 
+          # Whoever passes a binary on needs these with it.
+          cp LICENSE NOTICE ../dist-binaries/
+          scripts/release/third-party-notices.sh go ./cmd/machinarchy \
+            linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 \
+            > ../dist-binaries/THIRD_PARTY_NOTICES.txt
+
       - if: ${{ steps.pending.outputs.release_tag != '' }}
         name: Generate SHA-256 checksums
         shell: bash
@@ -156,10 +162,14 @@ jobs:
           machinarchy/scripts/release/checksums.sh dist-binaries
 
       - if: ${{ steps.pending.outputs.release_tag != '' }}
-        name: Attest release binaries
+        name: Attest release binaries and license files
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist-binaries/machinarchy-*
+          subject-path: |
+            dist-binaries/machinarchy-*
+            dist-binaries/LICENSE
+            dist-binaries/NOTICE
+            dist-binaries/THIRD_PARTY_NOTICES.txt
 
       - if: ${{ steps.pending.outputs.release_tag != '' }}
         name: Keep the binaries for the upload
@@ -455,7 +465,10 @@ jobs:
               machinarchy-darwin-arm64 \
               machinarchy-windows-amd64.exe \
               machinarchy-windows-arm64.exe \
-              checksums.txt; do
+              checksums.txt \
+              LICENSE \
+              NOTICE \
+              THIRD_PARTY_NOTICES.txt; do
               printf -- '- [%s](https://github.com/%s/releases/download/%s/%s)\n' \
                 "$asset" "$REPOSITORY" "$RELEASE_TAG" "$asset"
             done
@@ -482,7 +495,7 @@ jobs:
             --title "Machinarchy $RELEASE_TAG" \
             --notes-file CUSTOM_RELEASE_NOTES.md
 
-      - name: Upload binaries and checksums
+      - name: Upload binaries, checksums and license files
         env:
           GH_TOKEN: ${{ steps.upload_token.outputs.token }}
           RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}

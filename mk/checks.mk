@@ -57,12 +57,13 @@ api-compat: ## Fail if API clients of the last release would break (BASE, PR_TIT
 	OASDIFF_VERSION=$(OASDIFF_VERSION) ./scripts/api/check-compat.sh
 
 ##@ Testing
-test-hooks: ## Test the Git and Claude Code hooks and the scripts in scripts/dev (needs jq)
+test-hooks: ## Test the Git and Claude Code hooks, the scripts in scripts/dev and the license notices (needs jq)
 	bash scripts/dev/test-claude-guard.sh
 	bash scripts/dev/test-claude-gofmt.sh
 	bash scripts/dev/test-githooks.sh
 	bash scripts/dev/test-rotate-changelog.sh
 	bash scripts/dev/test-download-executors.sh
+	bash scripts/release/third-party-notices_test.sh
 
 test-api-compat: ## Test the API compatibility check (needs jq)
 	OASDIFF_VERSION=$(OASDIFF_VERSION) bash scripts/api/test-check-compat.sh
