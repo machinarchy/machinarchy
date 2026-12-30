@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Five files split to get under the size limit
+
+- No behaviour change. Moved: process logging (`internal/bootstrap/logging.go`), the server choice of `login` (`login_server.go`), the run preview (`runpreview.go`), runs on a target rule (`managed_rule_runs.go`) and the handler's input error (`input.go`). The five files had grown past their limit with phases 163 and 166.
+
+Checks: `make verify` and `make test-race`.
+
 ## 2026-12-30 — The wrapper option reader split for lint
 
 - No behaviour change: the function that reads a wrapper's options was over the complexity limit and is now four.
