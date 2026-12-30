@@ -131,6 +131,9 @@ type ResultOptions struct {
 	groups      string
 	failOnDrift bool
 	quiet       bool
+	// Describe adds to the document of -o json and yaml what only some
+	// commands show.
+	Describe func(*group.Document)
 }
 
 // maxGroups reads --groups: a number, or "all".
@@ -182,6 +185,10 @@ func printResult(command *cobra.Command, f *cli.Factory, client api.Client, op *
 		doc.Exit = code
 		for _, host := range op.Spec.LeftOut {
 			doc.LeftOut = append(doc.LeftOut, group.DocumentLeftOut{Host: host.DisplayName, Reason: host.Reason})
+		}
+
+		if o.Describe != nil {
+			o.Describe(&doc)
 		}
 
 		return code, printer.Document(doc)

@@ -129,12 +129,16 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	if err := shared.CheckOperation(op, "GET /api/v1/managed/operations/"+id); err != nil {
 		return err
 	}
+	result := o.Result()
 	if !f.Config().Quiet() {
 		writeReason(f, op)
+		people := shared.NewPeople(command.Context(), f, client)
+		writeDecision(f, people, op)
+		result.Describe = func(doc *group.Document) { describeDecision(doc, people, op) }
 	}
 	// Printed after the result, also when the run did not succeed.
 	defer shared.WriteRunAddress(command.Context(), f, client, op.ID)
-	if err := shared.PrintAndExit(command, f, client, op, o.Result()); err != nil {
+	if err := shared.PrintAndExit(command, f, client, op, result); err != nil {
 		return err
 	}
 	if op.Status.State == "PendingApproval" && !f.Config().Quiet() {
@@ -147,6 +151,53 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	}
 
 	return nil
+}
+
+// writeDecision prints what ran, who asked and who decided, as far as the
+// server showed it to this caller.
+func writeDecision(f *cli.Factory, people *shared.People, op *api.Operation) {
+	line := func(text string) { shared.WriteLine(f.Streams.ErrOut, text) }
+	if run := op.Spec.Program(); run != nil && len(run.Argv) > 0 {
+		words := make([]string, len(run.Argv))
+		for i, arg := range run.Argv {
+			words[i] = shared.ShellQuote(sanitize.Line(arg))
+		}
+		line("Command: " + strings.Join(words, " "))
+	}
+	if op.CreatedBy != nil {
+		line("Asked by: " + people.Actor(api.PlanActor{UserID: op.CreatedBy.UserID, APITokenID: op.CreatedBy.APITokenID}))
+	}
+	approval := op.Status.Approval
+	if approval == nil || approval.Decision == "" {
+		return
+	}
+	text := "Approval: " + sanitize.Line(approval.Decision)
+	if approval.DecidedByUserID != 0 {
+		decision := sanitize.Line(approval.Decision)
+		text = strings.ToUpper(decision[:1]) + decision[1:] + " by: " + people.Name(approval.DecidedByUserID)
+	}
+	if approval.DecidedAt != nil {
+		text += ", " + shared.LocalTime(*approval.DecidedAt)
+	}
+	line(text)
+	if approval.Note != "" {
+		line("Note: " + sanitize.Line(approval.Note))
+	}
+}
+
+// describeDecision puts the same into the document of -o json and yaml.
+func describeDecision(doc *group.Document, people *shared.People, op *api.Operation) {
+	if run := op.Spec.Program(); run != nil {
+		doc.Command = run.Argv
+	}
+	if by := op.CreatedBy; by != nil {
+		doc.CreatedBy = &group.DocumentActor{UserID: by.UserID, APITokenID: by.APITokenID}
+		doc.CreatedByName = people.Known(by.UserID)
+	}
+	if a := op.Status.Approval; a != nil {
+		doc.Approval = &group.DocumentApproval{Decision: a.Decision, DecidedByUserID: a.DecidedByUserID,
+			DecidedByName: people.Known(a.DecidedByUserID), DecidedAt: a.DecidedAt, ExpiresAt: a.ExpiresAt, Note: a.Note}
+	}
 }
 
 // selectTarget finds the host of a run by its name or ID.

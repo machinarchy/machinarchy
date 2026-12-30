@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — `machinarchy run ID` says who asked and who decided
+
+- It now prints the command, who asked, and who approved, rejected or confirmed the run and when; `-o json` and `-o yaml` gain `command`, `createdBy`, `createdByName` and `approval` (keys added only). Arguments and names stay hidden from who may not see them; `-q` is unchanged.
+
+Checks: a new CLI test (failed before, passes after); all CLI tests, including the output schema test.
+
 ## 2026-12-30 — Approving your own run says who has to decide
 
 - The CLI answered with the general advice about runtime configuration and secrets. It now says that another owner has to approve, and how to cancel.

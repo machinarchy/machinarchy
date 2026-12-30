@@ -38,8 +38,10 @@ type OperationInput struct {
 }
 
 type Operation struct {
-	ID        string          `json:"id" yaml:"id"`
-	CreatedAt time.Time       `json:"createdAt" yaml:"createdAt"`
+	ID        string    `json:"id" yaml:"id"`
+	CreatedAt time.Time `json:"createdAt" yaml:"createdAt"`
+	// CreatedBy is who started it; nil from a server that does not say.
+	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
 	Spec      OperationSpec   `json:"spec" yaml:"spec"`
 	Status    OperationStatus `json:"status" yaml:"status"`
 	// IdempotencyKey echoes the key the Operation was submitted with.
