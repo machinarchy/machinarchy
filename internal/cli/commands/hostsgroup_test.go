@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -228,6 +229,14 @@ func TestHostsRemoveIsInventoryOnlyAndGuarded(t *testing.T) {
 	if got.code != 0 || !server.saw(http.MethodDelete, "/api/v1/managed/hosts/h1") ||
 		!strings.Contains(got.stdout, "Not done") || !strings.Contains(got.stdout, "machine was not touched") {
 		t.Fatalf("remove = %+v", got)
+	}
+	// What is left on the machine has a page of its own, and it is there.
+	const page = "docs/user/remove-from-host.md"
+	if !strings.Contains(got.stdout, "https://github.com/machinarchy/machinarchy/blob/main/"+page) {
+		t.Fatalf("remove does not name the page: %s", got.stdout)
+	}
+	if _, err := os.Stat("../../../" + page); err != nil {
+		t.Fatal(err)
 	}
 }
 

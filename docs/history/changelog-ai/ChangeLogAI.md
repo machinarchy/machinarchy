@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A page: remove Machinarchy from a host
+
+- New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.
+- Tried by hand on two Debian 13 containers with systemd: over SSH with a password, and with the released agent 0.15.0. Files, units, users, groups and sudo rules were compared before and after. Not tried: a key in `authorized_keys`, the start script of a join token, a server that is not a container.
+
+Checks: `go test ./docs/...`, `./internal/cli/msg/...` and `./internal/cli/commands/...` pass (the message test failed before the change), `go vet ./internal/cli/...`, `make fmt`. Not run: the rest of the suite, race, e2e.
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

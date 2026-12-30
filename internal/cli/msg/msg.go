@@ -286,7 +286,7 @@ func init() {
 		Next:    "machinarchy hosts show {host}"})
 	register(Message{ID: "host.removed", Kind: KindSuccess,
 		Primary: "Host {host} removed from the inventory.",
-		Why:     "If the host had an agent, its identity is revoked: it stops within about 15 seconds, and joining again needs a new enrolment. Not done: the agent program stays on the machine (its uninstall-systemd.sh removes it), the access entry and its credentials were kept, and the machine was not touched.",
+		Why:     "If the host had an agent, its identity is revoked: it stops within about 15 seconds, and joining again needs a new enrolment. Not done: the access entry and its credentials were kept, and the machine was not touched. What is still on it, and how to take it away: https://github.com/machinarchy/machinarchy/blob/main/docs/user/remove-from-host.md",
 		Next:    "machinarchy access"})
 	register(Message{ID: "host.agent_token_revoked", Kind: KindSuccess,
 		Primary: "Agent enrolment token {id} revoked.",
