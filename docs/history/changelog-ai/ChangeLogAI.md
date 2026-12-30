@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The server knows the address for agents (162.2, ADR-135 §2)
+
+- New `MACHINARCHY_AGENT_GATEWAY_URL`; else the host of `MACHINARCHY_PUBLIC_URL` (now read without mail too) with the port for agents. The answers for a new enrolment token and for the controller key carry it as `agentUrl`; `hosts add --agent` and `hosts enroll` use it, `--agent-url` still wins, and an older server changes nothing.
+- The CLI and the web UI's agent steps warn about an address only the same machine reaches (upgrade notes).
+
+## 2026-12-30 — The server makes the certificate of the agent port itself (162.1, ADR-135 §1)
+
+- With agents on, the port always has TLS: a certificate signed by the controller signing key, valid 7 days, new every day and with a new signing key, private key in memory only. Production starts without certificate files, also with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`. Files, where set, stay for agents that do not offer `machinarchy-pinned` in ALPN.
+- Plain text needs the new `MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true`, in development only (upgrade notes). New metric `machinarchy_agent_gateway_certificate_not_after_seconds`.
+- No released agent accepts the certificate yet (agent 6.2 is not built). The e2e rotation without files skips with such an agent, CI's included.
+
 ## 2026-12-30 — Fixes after the review of 159.7 to 159.9
 
 - A rule that cannot be resolved (a deleted group) counted as matching nothing, so the last saver paused and resumed it without any role there. It takes the role in the workspace now. The ADR rows 096 and 112 and the upgrade notes say what 159 narrowed.

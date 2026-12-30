@@ -31,12 +31,16 @@ func newAgentGRPC(cfg bootconfig.AgentGatewayConfig, gateway *agentgateway.Gatew
 	}
 	service := grpc.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == bootconfig.ClientCertRequired,
 		MaxConnections: cfg.GRPCMaxConnections, MaxConnectionsPerAddress: cfg.GRPCMaxConnectionsPerAddress, Registerer: registerer}
-	if cfg.GRPCCertFile != "" {
-		certificate, err := tls.LoadX509KeyPair(cfg.GRPCCertFile, cfg.GRPCKeyFile)
-		if err != nil {
-			return nil, fmt.Errorf("load the agent gRPC TLS certificate: %w", err)
+	if !cfg.GRPCPlaintext {
+		var files *tls.Certificate
+		if cfg.GRPCCertFile != "" {
+			certificate, err := tls.LoadX509KeyPair(cfg.GRPCCertFile, cfg.GRPCKeyFile)
+			if err != nil {
+				return nil, fmt.Errorf("load the agent gRPC TLS certificate: %w", err)
+			}
+			files = &certificate
 		}
-		service.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS13}
+		service.TLS = &tls.Config{GetCertificate: gateway.NewServerCertificates(files, registerer).Get, MinVersion: tls.VersionTLS13}
 	}
 	srv, err := grpc.New(service)
 	if err != nil {
@@ -53,7 +57,7 @@ func (a *agentGRPC) Start(ctx context.Context) error {
 		return fmt.Errorf("listen for agents on %s: %w", a.addr, err)
 	}
 	if !a.tls {
-		slog.Warn("agent gRPC listener has no TLS (development only)", "addr", a.addr)
+		slog.Warn("agent gRPC listener has no TLS, because MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT is set (development only)", "addr", a.addr)
 	}
 	slog.Info("agent gRPC service listening", "addr", a.addr, "tls", a.tls)
 	done := make(chan error, 1)

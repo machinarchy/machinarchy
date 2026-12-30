@@ -45,15 +45,23 @@ type SigningKeys interface {
 }
 
 type Handler struct {
-	lister  Lister
-	gateway Gateway
-	keys    SigningKeys
-	join    JoinTokens
+	lister   Lister
+	gateway  Gateway
+	keys     SigningKeys
+	join     JoinTokens
+	agentURL string
 }
 
 // WithJoinTokens adds the join token routes.
 func (h *Handler) WithJoinTokens(join JoinTokens) *Handler {
 	h.join = join
+	return h
+}
+
+// WithAgentURL adds the address agents connect to to the answers that tell how
+// to enrol one (ADR-135 §2); empty when the server knows none.
+func (h *Handler) WithAgentURL(url string) *Handler {
+	h.agentURL = url
 	return h
 }
 
@@ -97,6 +105,8 @@ type createTokenResponse struct {
 	tokenView
 	// Token is the secret, shown only in this response.
 	Token string `json:"token"`
+	// AgentURL is the address agents connect to, when the server knows one.
+	AgentURL string `json:"agentUrl,omitempty"`
 }
 
 type tokenList struct {
@@ -148,7 +158,7 @@ func (h *Handler) CreateToken(c echo.Context) error {
 	if err := h.lister.CreateEnrollmentToken(c.Request().Context(), token); err != nil {
 		return respondError(c, err)
 	}
-	return c.JSON(http.StatusCreated, createTokenResponse{tokenView: viewToken(token), Token: secret})
+	return c.JSON(http.StatusCreated, createTokenResponse{tokenView: viewToken(token), Token: secret, AgentURL: h.agentURL})
 }
 
 // listTokens godoc
@@ -309,7 +319,7 @@ func (h *Handler) ControllerKey(c echo.Context) error {
 	if len(keys) == 0 {
 		return httperr.Status(c, http.StatusServiceUnavailable, "the agent gateway is not configured")
 	}
-	response := controllerKeyResponse{PublicKey: keys[0], PublicKeys: keys}
+	response := controllerKeyResponse{PublicKey: keys[0], PublicKeys: keys, AgentURL: h.agentURL}
 	if len(keys) > 1 {
 		response.NextPublicKey = keys[1]
 	}
@@ -326,6 +336,8 @@ type controllerKeyResponse struct {
 	NextPublicKey string `json:"nextPublicKey,omitempty"`
 	// PublicKeys is the value for MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY.
 	PublicKeys []string `json:"publicKeys"`
+	// AgentURL is the address agents connect to, when the server knows one.
+	AgentURL string `json:"agentUrl,omitempty"`
 }
 
 // revoke godoc

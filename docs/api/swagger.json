@@ -15095,6 +15095,10 @@
         "agents.controllerKeyResponse": {
             "type": "object",
             "properties": {
+                "agentUrl": {
+                    "description": "AgentURL is the address agents connect to, when the server knows one.",
+                    "type": "string"
+                },
                 "nextPublicKey": {
                     "description": "NextPublicKey is announced for a rotation; empty otherwise.",
                     "type": "string"
@@ -15255,6 +15259,10 @@
         "agents.createTokenResponse": {
             "type": "object",
             "properties": {
+                "agentUrl": {
+                    "description": "AgentURL is the address agents connect to, when the server knows one.",
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },

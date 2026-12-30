@@ -312,3 +312,25 @@ func TestAgentsAndEnrollmentTokensAreListedInPages(t *testing.T) {
 		}
 	}
 }
+
+// ADR-135 §2: the server says which address agents use, when it knows one.
+func TestAgentURLInAnswers(t *testing.T) {
+	for url, want := range map[string]string{"": "", "https://ops.example.com:9443": `"agentUrl":"https://ops.example.com:9443"`} {
+		e := echo.New()
+		RegisterRoutes(e.Group("/api/v1", func(next echo.HandlerFunc) echo.HandlerFunc {
+			return func(c echo.Context) error {
+				middleware.SetPrincipal(c, domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
+				return next(c)
+			}
+		}), NewHandler(&fakeStore{}, nil, &fakeKeys{pins: []string{"current"}}).WithAgentURL(url))
+		for _, got := range []*httptest.ResponseRecorder{
+			call(e, http.MethodPost, "/api/v1/agents/enrollment-tokens", ""),
+			call(e, http.MethodGet, "/api/v1/agents/controller-key", ""),
+		} {
+			body := got.Body.String()
+			if (want == "" && strings.Contains(body, "agentUrl")) || !strings.Contains(body, want) {
+				t.Errorf("agent URL %q: %d %s", url, got.Code, body)
+			}
+		}
+	}
+}
