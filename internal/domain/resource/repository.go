@@ -13,6 +13,9 @@ import (
 type HostRepository interface {
 	CreateHost(context.Context, *Host) error
 	GetHost(context.Context, domain.WorkspaceID, ID) (*Host, error)
+	// HostEnvironments reads with one query the environment that each of the
+	// Hosts is in. A Host that the workspace does not have is left out.
+	HostEnvironments(context.Context, domain.WorkspaceID, []ID) (map[ID]int, error)
 	// ListHosts returns one page of Hosts ordered by ID (see HostListFilter).
 	ListHosts(context.Context, HostListFilter) ([]Host, error)
 	ListHostKeys(context.Context, HostKeyCursor) ([]HostKey, error)

@@ -45,6 +45,8 @@ type FileOfConfiguration struct {
 	Owner      string       `json:"owner,omitempty" yaml:"owner,omitempty"`
 	Group      string       `json:"group,omitempty" yaml:"group,omitempty"`
 	Changes    []FileChange `json:"changes" yaml:"changes"`
+	// OlderVersionsLeftOut says that Changes does not reach back to the first version.
+	OlderVersionsLeftOut bool `json:"olderVersionsLeftOut,omitempty" yaml:"olderVersionsLeftOut,omitempty"`
 }
 
 // File is one path in every configuration that names it.

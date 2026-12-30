@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -39,6 +40,28 @@ func (h *hostEnvironments) of(ctx context.Context, workspaceID domain.WorkspaceI
 	return environmentID, true, nil
 }
 
+// load reads with one query the environments of the hosts not yet known.
+func (h *hostEnvironments) load(ctx context.Context, workspaceID domain.WorkspaceID, ids []resource.ID) error {
+	missing := slices.DeleteFunc(slices.Clone(ids), func(id resource.ID) bool {
+		_, known := h.cache[id]
+		return known
+	})
+	if len(missing) == 0 {
+		return nil
+	}
+	found, err := h.scope.hosts.HostEnvironments(ctx, workspaceID, missing)
+	if err != nil {
+		return err
+	}
+	for _, id := range missing {
+		h.cache[id] = nil
+		if environment, ok := found[id]; ok {
+			h.cache[id] = &environment
+		}
+	}
+	return nil
+}
+
 // operationEnvironments returns the environments an Operation's targets are in
 // now. It reports false when the Operation is not visible to a scoped token:
 // it has no targets, a target's Host is deleted, or any Host is in an
@@ -46,6 +69,13 @@ func (h *hostEnvironments) of(ctx context.Context, workspaceID domain.WorkspaceI
 func (s *OperationService) operationEnvironments(ctx context.Context, principal domain.Principal, hosts *hostEnvironments, op *resource.Operation) ([]int, bool, error) {
 	if len(op.Status.Targets) == 0 {
 		return nil, false, nil
+	}
+	ids := make([]resource.ID, len(op.Status.Targets))
+	for i := range op.Status.Targets {
+		ids[i] = op.Status.Targets[i].Spec.HostID
+	}
+	if err := hosts.load(ctx, principal.WorkspaceID, ids); err != nil {
+		return nil, false, err
 	}
 	environmentIDs := make([]int, 0, len(op.Status.Targets))
 	for _, target := range op.Status.Targets {

@@ -209,6 +209,11 @@ func show(out io.Writer, printer *output.Printer, in api.FileOfConfiguration) er
 	if err := printer.Table([]string{"VERSION", "CHANGE", "WHEN", "WHO", "COMMIT"}, rows); err != nil {
 		return err
 	}
+	if in.OlderVersionsLeftOut {
+		if _, err := fmt.Fprintln(out, "Older versions were left out: machinarchy configs revisions "+sanitize.Line(in.Configuration)+" lists all of them."); err != nil {
+			return err
+		}
+	}
 
 	return body(out, in)
 }

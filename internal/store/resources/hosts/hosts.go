@@ -80,6 +80,38 @@ func (s *Store) GetHost(ctx context.Context, workspaceID domain.WorkspaceID, id 
 	return s.getHost(ctx, s.core.Reader(ctx), workspaceID, id)
 }
 
+// HostEnvironments reads the environments of a set of Hosts with one query
+// (the checks of a role in one environment ask on every read of a run).
+func (s *Store) HostEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, ids []resource.ID) (map[resource.ID]int, error) {
+	out := make(map[resource.ID]int, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := []any{workspaceID}
+	for _, id := range ids {
+		args = append(args, string(id))
+	}
+	// #nosec G202 -- only placeholders are added; the IDs are bound.
+	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT id, environment_id FROM managed_hosts
+		WHERE workspace_id = ? AND id IN (`+placeholders(len(ids))+`)`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query Host environments: %w", err)
+	}
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query host environments") }()
+	for rows.Next() {
+		var id string
+		var environment sql.NullInt64
+		if err := rows.Scan(&id, &environment); err != nil {
+			return nil, fmt.Errorf("read Host environment: %w", err)
+		}
+		out[resource.ID(id)] = int(environment.Int64)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate Host environments: %w", err)
+	}
+	return out, nil
+}
+
 const hostColumns = `id, workspace_id, environment_id, name, labels, desired_presence, access_profile_id, access_target,
 		access_profile_revision, generation, revision, observed_generation, phase, conditions,
 		last_observed_at, deletion_timestamp, created_at, updated_at, observed_host_keys`

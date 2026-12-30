@@ -104,18 +104,11 @@ func (s *actorDirectory) hostEnvironments(ctx context.Context, workspaceID domai
 	if s.hosts == nil {
 		return nil, nil
 	}
-	out := make([]int, 0, len(hostIDs))
-	for _, id := range hostIDs {
-		host, err := s.hosts.GetHost(ctx, workspaceID, id)
-		if errors.Is(err, resource.ErrHostNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, host.Metadata.EnvironmentID)
+	found, err := s.hosts.HostEnvironments(ctx, workspaceID, hostIDs)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return presentEnvironments(found, hostIDs), nil
 }
 
 // environmentNamed returns the ID of the environment with this name, ignoring
@@ -172,17 +165,11 @@ func requireStopWork(ctx context.Context, environments EnvironmentNames, hosts r
 		}
 		return domain.ErrPermissionDenied
 	}
-	ids := make([]int, 0, len(hostIDs))
-	for _, id := range hostIDs {
-		host, err := hosts.GetHost(ctx, principal.WorkspaceID, id)
-		if errors.Is(err, resource.ErrHostNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		ids = append(ids, host.Metadata.EnvironmentID)
+	found, err := hosts.HostEnvironments(ctx, principal.WorkspaceID, hostIDs)
+	if err != nil {
+		return err
 	}
+	ids := presentEnvironments(found, hostIDs)
 	if len(ids) == 0 {
 		if principal.Role.Allows(permission) {
 			return nil
@@ -190,4 +177,16 @@ func requireStopWork(ctx context.Context, environments EnvironmentNames, hosts r
 		return domain.ErrPermissionDenied
 	}
 	return requireInEnvironments(ctx, environments, principal, permission, ids...)
+}
+
+// presentEnvironments lists, in the order of hostIDs, the environment of every
+// Host that found has; a Host that is gone adds nothing.
+func presentEnvironments(found map[resource.ID]int, hostIDs []resource.ID) []int {
+	out := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		if environment, ok := found[id]; ok {
+			out = append(out, environment)
+		}
+	}
+	return out
 }

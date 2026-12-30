@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The checks of the environment stay cheap (159.9)
+
+- A member with a role in one environment paid one query for each host of a run on every output read and every second of a run stream (200 for the largest run). It is one query now (`HostEnvironments`), also for stopping runs, stored work and limited tokens.
+- `files show` read and opened every version of a configuration for any reader. It reads the newest 100 and the answer says when older ones were left out (`olderVersionsLeftOut`, API and CLI).
+
 ## 2026-12-30 — The only owner always types the name before a preparation (159.8)
 
 - When `run ID --approve` could not list the members (rate limit, timeout), it took the workspace for one with two owners, and `--yes` answered for root. It now asks for the name whenever the list cannot be read; a script gives `--confirm NAME`.
