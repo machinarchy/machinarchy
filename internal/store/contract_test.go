@@ -299,6 +299,7 @@ var contractTests = []struct {
 	{"agent identity on two machines", testAgentSharedIdentity},
 	{"more than two copies of an agent", testAgentManyCopies},
 	{"an agent renewal sent again", testAgentRepeatedRenewal},
+	{"an identity on two machines is recorded with its state", testAgentSharedIdentityIsRecorded},
 	{"agent identity ends with its host", testAgentIdentityEndsWithHost},
 	{"an owner settles a shared agent identity", testAgentIdentityTrust},
 	{"the hosts of ended agent leases", testAgentLeaseEnds},

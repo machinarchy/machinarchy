@@ -78,21 +78,19 @@ func renewalMark(requestID string) string {
 }
 
 // recordShared audits that two machines use one identity, and has the state
-// of its Host looked at again.
-func (s *Store) recordShared(ctx context.Context, id string, now time.Time) error {
-	return s.inTx(ctx, "shared agent identity", func(ctx context.Context, tx *sql.Tx) error {
-		host, err := s.boundHostID(ctx, tx, id)
-		if err != nil {
+// of its Host looked at again. It is part of the renewal that found it.
+func (s *Store) recordShared(ctx context.Context, tx *sql.Tx, id string, now time.Time) error {
+	host, err := s.boundHostID(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if host != "" {
+		if err := s.queueHostReconcile(ctx, tx, host, "agent-shared", now); err != nil {
 			return err
 		}
-		if host != "" {
-			if err := s.queueHostReconcile(ctx, tx, host, "agent-shared", now); err != nil {
-				return err
-			}
-		}
-		return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentShared,
-			TargetType: domain.AuditTargetAgent, TargetID: id, Details: map[string]string{"host_id": host}})
-	})
+	}
+	return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentShared,
+		TargetType: domain.AuditTargetAgent, TargetID: id, Details: map[string]string{"host_id": host}})
 }
 
 // RenewAgentLease extends a live agent's lease.
@@ -133,7 +131,10 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 	// commas and IDs of the last passedOverLeases.
 	keep := passedOverLeases*(len(leaseID)+1) + 1
 	appended := `(CASE WHEN ` + rest + ` = '' THEN ',' ELSE ` + rest + ` END || lease_id || ',')`
-	err = s.db.QueryRowContext(ctx, s.dialect.Bind(`UPDATE agents SET
+	// One transaction: when the audit event of two machines cannot be written,
+	// the state is not set either, and the next renewal finds them again.
+	err = s.inTx(ctx, "agent lease renewal", func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, s.dialect.Bind(`UPDATE agents SET
 		renewal_ids = CASE WHEN CAST(? AS TEXT) = '' THEN renewal_ids ELSE `+takenMarks()+` END,
 		shared_since = CASE WHEN `+rest+` <> orphan_lease_ids AND shared_since IS NULL
 			AND orphan_named_at > CAST(? AS TEXT) THEN CAST(? AS TEXT) ELSE shared_since END,
@@ -149,24 +150,26 @@ func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeas
 		agent_version = CASE WHEN ? = '' THEN agent_version ELSE ? END
 		WHERE id = ? AND revoked_at IS NULL AND `+notTaken+`
 		RETURNING shared_since, orphan_marked_at, lease_address, other_address`),
-		mark, mark, mark, mark, // renewal_ids
-		named, sqldialect.Time(now.Add(-cmd.SharedWindow)), at, named, at, at, at,
-		named, at, // orphan_marked_at
-		named, named, named, named, named, named, named, // orphan_lease_ids
-		named, cmd.Address,
-		leaseID, sqldialect.Time(expiresAt), at, clientCert, cmd.AgentVersion, cmd.AgentVersion, id, mark).Scan(&shared, &marked, &address, &otherAddress)
+			mark, mark, mark, mark, // renewal_ids
+			named, sqldialect.Time(now.Add(-cmd.SharedWindow)), at, named, at, at, at,
+			named, at, // orphan_marked_at
+			named, named, named, named, named, named, named, // orphan_lease_ids
+			named, cmd.Address,
+			leaseID, sqldialect.Time(expiresAt), at, clientCert, cmd.AgentVersion, cmd.AgentVersion, id, mark).Scan(&shared, &marked, &address, &otherAddress); err != nil {
+			return err
+		}
+		if shared.String == at {
+			return s.recordShared(ctx, tx, id, now)
+		}
+		return nil
+	})
 	if err == nil {
 		if marked.String == at && cmd.OnMark != nil {
 			cmd.OnMark(address, otherAddress)
 		}
 		// Only after the renewal: the check must find the lease live.
 		if back > 0 {
-			if err := s.checkReconnected(ctx, id, now); err != nil {
-				return err
-			}
-		}
-		if shared.String == at {
-			return s.recordShared(ctx, id, now)
+			return s.checkReconnected(ctx, id, now)
 		}
 		return nil
 	}

@@ -275,3 +275,67 @@ func testAgentRepeatedRenewal(t *testing.T, f *fixture) {
 		t.Fatal("a renewal after the lease ran out was not recorded")
 	}
 }
+
+// testAgentSharedIdentityIsRecorded: the state, its audit event and the check
+// of the Host are written together or not at all (161.12).
+func testAgentSharedIdentityIsRecorded(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	start := time.Now().UTC().Truncate(time.Microsecond)
+	seed := sha256.Sum256([]byte("recorded"))
+	id := fmt.Sprintf("agent-%x", seed[:12])
+	if _, err := f.stores.Agents.RegisterAgent(ctx, resource.Agent{ID: id, Hostname: "web-01", OS: "linux", Architecture: "amd64",
+		PublicKey: ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey), LeaseID: "L0", LeaseExpiresAt: start.Add(time.Minute),
+		RegisteredAt: start, LastSeenAt: start}, "req-"+id, resource.Enrollment{Shared: true}); err != nil {
+		t.Fatal(err)
+	}
+	renew := func(step int, named string) error {
+		now := start.Add(time.Duration(step) * 7 * time.Second)
+		return f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{AgentID: id, RequestID: fmt.Sprintf("renew-%d", step),
+			NamedLeaseID: named, LeaseID: fmt.Sprintf("L%d", step), ExpiresAt: now.Add(time.Minute), Now: now, SharedWindow: 2 * time.Minute})
+	}
+	count := func(query string) (n int) {
+		t.Helper()
+		if err := f.stores.DB.QueryRowContext(ctx, query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	audits := `SELECT COUNT(*) FROM audit_events WHERE action = 'agent.shared_identity'`
+	everything := `SELECT COUNT(*) FROM audit_events`
+	written := count(everything)
+	// Two machines: the second mark, at step 4, is the one that proves it.
+	for step, named := range []string{"L0", "L0", "L1"} {
+		if err := renew(step+1, named); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(everything); got != written {
+		t.Fatalf("ordinary renewals wrote %d audit events", got-written)
+	}
+	exec := func(statement string) {
+		t.Helper()
+		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE audit_events RENAME TO audit_events_away`)
+	err := renew(4, "L2")
+	exec(`ALTER TABLE audit_events_away RENAME TO audit_events`)
+	if err == nil {
+		t.Fatal("a renewal whose audit event failed was taken")
+	}
+	agent, err := f.stores.Agents.GetAgent(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent.SharedSince != nil || agent.LeaseID != "L3" {
+		t.Fatalf("shared since %v with lease %s, want neither written", agent.SharedSince, agent.LeaseID)
+	}
+	// The machine sends its next renewal, and that one records it.
+	if err := renew(5, "L2"); err != nil {
+		t.Fatal(err)
+	}
+	if agent, err = f.stores.Agents.GetAgent(ctx, id); err != nil || agent.SharedSince == nil || count(audits) != 1 {
+		t.Fatalf("shared since %v, %d audit events, %v", agent.SharedSince, count(audits), err)
+	}
+}

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Two machines are recorded with their state (161.12)
+
+- The mark, its audit event and the check of the host are one transaction: when the audit write fails the identity is not marked, and the next renewal does it again.
+
+Checks: the new test failed before the fix; store and gateway tests with `-race`, `make lint`, `make test-postgres` and `make test-ha` pass.
+
 ## 2026-12-30 — The path of a wrong clock is limited (161.11)
 
 - A renewal outside the clock window starts no write while the lease is live or the clock was noted less than a minute ago, is held to one write a minute by a limit of its own that leaves the agent's rate limit alone, and a distance too large for the column is written as the largest that fits (PostgreSQL refused it).
