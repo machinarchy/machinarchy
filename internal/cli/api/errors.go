@@ -135,6 +135,9 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "you and the person who asked count as one person"):
 		return "Accounts that one person set up in the last 7 days count as one person for an approval.",
 			"Ask another owner to approve it, or approve it yourself from the time above. Rejecting does not wait."
+	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "the person who started a run cannot decide its approval"):
+		return "What you started yourself waits for somebody else, also when you are an owner.",
+			"Another owner has to approve it. To withdraw it, cancel it: machinarchy run ID --cancel (or abort the workflow run or rollout)."
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "another owner was removed or lost the role"):
 		return "The only owner confirms changes alone, but not right after another owner is gone.",
 			"Wait until the time above, or add a second owner, who can approve it: machinarchy members"

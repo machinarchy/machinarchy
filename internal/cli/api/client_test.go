@@ -1040,3 +1040,13 @@ func TestLongRefusalKeepsItsEnd(t *testing.T) {
 		t.Fatalf("message ends with %q", got.Message[len(got.Message)-40:])
 	}
 }
+
+// Approving your own run is not a matter of configuration or secrets.
+func TestSelfApprovalSaysWhoHasToDecide(t *testing.T) {
+	body := `{"error":"the person who started a run cannot decide its approval","code":"permission_denied"}`
+	got := newError(&http.Response{StatusCode: http.StatusForbidden}, http.MethodPost, "/", []byte(body))
+	advice := got.ErrorWhy() + " " + got.ErrorHint()
+	if !strings.Contains(advice, "Another owner") || !strings.Contains(advice, "--cancel") || strings.Contains(advice, "secrets") {
+		t.Fatalf("advice = %q", advice)
+	}
+}

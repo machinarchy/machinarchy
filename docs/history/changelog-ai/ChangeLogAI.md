@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Approving your own run says who has to decide
+
+- The CLI answered with the general advice about runtime configuration and secrets. It now says that another owner has to approve, and how to cancel.
+
+Checks: a new CLI test (failed before, passes after).
+
 ## 2026-12-30 — A join token error names a command that exists
 
 - For an access entry without a known public key the server suggested `machinarchy access create …`, which does not exist. It now says `machinarchy access add NAME --how ssh-key --user USER --generate-key`. A new test checks every command the server names against the CLI; no other was wrong.
