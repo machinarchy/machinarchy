@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Checks of 158.7 and 158.8
+
+- At cd803f28: `./internal/bootstrap` and `./internal/domain/...` pass with the race detector, the join tests also on PostgreSQL; `golangci-lint` and `make api-compat` pass. The whole repository's race run was made during the last fixes (from 46d9f7cd on): two tests failed on a busy machine (opening a database and a parse time limit) and passed in the second run. The PostgreSQL store tests pass. HA, a real cloud server, cloud-init and SELinux enforcing were not run.
+
 ## 2026-12-30 — A refused join says why in its own words (158.8)
 
 - The 403 and 409 answers of `POST /api/v1/join` began with "resource revision conflict:", which the start script printed to the person running it. They now say only the reason.
