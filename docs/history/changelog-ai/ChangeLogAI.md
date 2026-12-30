@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A refused join says why in its own words (158.8)
+
+- The 403 and 409 answers of `POST /api/v1/join` began with "resource revision conflict:", which the start script printed to the person running it. They now say only the reason.
+- Checks: the start script ran in containers against a real server (Debian 13, Ubuntu 24.04, Rocky 9 joined; a rejoin with a new ed25519 key listed it as untrusted; an address held by a hand-added host was refused with 403 at once; a rebuilt Ubuntu server replaced its old host after 318 s on the 11th try, with the token full). The join tests pass on SQLite.
+
 ## 2026-12-30 — Joins racing for one address are asked to try again (158.8, security review)
 
 - A host removed while a join was checking it (another join, an owner, `--forget-after`) gave 500 or 404, and 404 stops the start script. It is now 409. The 429 text no longer says "wrong tokens", since attempts at once are bounded for good tokens too.

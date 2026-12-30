@@ -250,7 +250,7 @@ func TestJoin(t *testing.T) {
 		var manual joinedHost
 		s.c.mustJSON(http.MethodPost, "/api/v1/managed/hosts", s.owner, map[string]any{"name": "by-hand",
 			"spec": map[string]any{"accessTarget": map[string]any{"endpoint": "203.0.113.20"}}}, http.StatusCreated, &manual)
-		if got := s.join("203.0.113.20", "", request(web.Token, "intruder", key)); got.status != http.StatusForbidden || !strings.Contains(got.body, "an owner") {
+		if got := s.join("203.0.113.20", "", request(web.Token, "intruder", key)); got.status != http.StatusForbidden || !strings.Contains(got.body, "an owner") || strings.Contains(got.body, "revision") {
 			t.Errorf("the address of another host = %d %s, want 403", got.status, got.body)
 		}
 		other := s.token("other-group", nil)
