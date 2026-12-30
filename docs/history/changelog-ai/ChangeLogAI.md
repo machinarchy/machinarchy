@@ -4,6 +4,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-30 — Checks of 158.7 and 158.8
 
+- The index row of ADR-129 says what 158.7 and 158.8 changed.
 - At cd803f28: `./internal/bootstrap` and `./internal/domain/...` pass with the race detector, the join tests also on PostgreSQL; `golangci-lint` and `make api-compat` pass. The whole repository's race run was made during the last fixes (from 46d9f7cd on): two tests failed on a busy machine (opening a database and a parse time limit) and passed in the second run. The PostgreSQL store tests pass. HA, a real cloud server, cloud-init and SELinux enforcing were not run.
 
 ## 2026-12-30 — A refused join says why in its own words (158.8)
