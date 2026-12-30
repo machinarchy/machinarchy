@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The path of a wrong clock is limited (161.11)
+
+- A renewal outside the clock window starts no write while the lease is live or the clock was noted less than a minute ago, is held to one write a minute by a limit of its own that leaves the agent's rate limit alone, and a distance too large for the column is written as the largest that fits (PostgreSQL refused it).
+
 ## 2026-12-30 — A renewal that is sent again changes nothing (161.10)
 
 - The server remembers the last 128 renewals and stream opens of each agent (migration 65) and takes each once, at every replica: a repeat extends no lease, marks no second machine and opens no stream. A registration sent again no longer replaces the lease.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"math"
 	"testing"
 	"time"
 
@@ -55,5 +56,14 @@ func testAgentClock(t *testing.T, f *fixture) {
 	}
 	if off, _ := record(-7*time.Minute, first.Add(61*time.Second)); off != -7*time.Minute {
 		t.Fatalf("not written after a minute: %s", off)
+	}
+	// A distance that does not fit the column is written as the largest that does.
+	for i, test := range []struct {
+		off  time.Duration
+		want time.Duration
+	}{{math.MaxInt64, math.MaxInt32 * time.Second}, {math.MinInt64, math.MinInt32 * time.Second}} {
+		if off, _ := record(test.off, first.Add(time.Duration(i+2)*2*time.Minute)); off != test.want {
+			t.Fatalf("an unbounded distance was written as %s, want %s", off, test.want)
+		}
 	}
 }

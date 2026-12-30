@@ -29,6 +29,10 @@ type memStore struct {
 	requests map[string]string // agent ID -> registration request ID
 	tokens   map[string]*resource.EnrollmentToken
 	renewed  map[string]bool // agent ID and request ID of the renewals taken
+	// clockWrites counts the calls of RecordAgentClock, one write each.
+	clockWrites int
+	// forgetClockNotes keeps the row as if no write had reached it yet.
+	forgetClockNotes bool
 }
 
 func newMemStore() *memStore {
@@ -175,7 +179,8 @@ func (s *memStore) ListAgents(context.Context, string, int) ([]resource.Agent, s
 func (s *memStore) RecordAgentClock(_ context.Context, id string, off time.Duration, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if agent, ok := s.agents[id]; ok {
+	s.clockWrites++
+	if agent, ok := s.agents[id]; ok && !s.forgetClockNotes {
 		agent.ClockOff, agent.ClockOffAt = off, &now
 	}
 	return nil
