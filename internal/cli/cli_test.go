@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -779,6 +781,51 @@ func TestCLIStaysAnAPIClient(t *testing.T) {
 
 	if checked < 10 {
 		t.Fatalf("only %d source files were inspected; the guard is not looking in the right place", checked)
+	}
+}
+
+// ADR-136 §2: one connection of the CLI does not check the certificate, to
+// fetch a server's authority, and it can do only that. No other code may switch
+// the check off, and there is no flag that does.
+func TestOnlyOneConnectionSkipsTheCertificateCheck(t *testing.T) {
+	want := []string{filepath.Join("api", "authority.go") + " fetchOfferedCertificate"}
+
+	var found []string
+	for _, root := range []string{".", filepath.Join("..", "..", "cmd", "machinarchy")} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			for _, declaration := range file.Decls {
+				name := ""
+				if function, ok := declaration.(*ast.FuncDecl); ok {
+					name = function.Name.Name
+				}
+				ast.Inspect(declaration, func(node ast.Node) bool {
+					if ident, ok := node.(*ast.Ident); ok && ident.Name == "InsecureSkipVerify" {
+						found = append(found, path+" "+name)
+					}
+
+					return true
+				})
+			}
+
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+
+	if !slices.Equal(found, want) {
+		t.Errorf("InsecureSkipVerify appears in %q, want only %q", found, want)
 	}
 }
 

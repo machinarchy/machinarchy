@@ -80,7 +80,6 @@ configs:
     content: |
       {
         admin off
-        skip_install_trust
         # HTTP/3 needs a UDP port, which is not published.
         servers {
           protocols h1 h2
@@ -90,7 +89,18 @@ configs:
       }
       https://{$$ADDRESS} {
         {$$TLS}
-        reverse_proxy machinarchy:8080
+        # The certificate of Caddy's own authority, which is no secret
+        # (ADR-136): a connection does not bring it, and the CLI checks its
+        # fingerprint. Empty with a certificate from elsewhere. It names this
+        # one file on purpose: the private key lies in the same folder, so never
+        # serve the folder.
+        handle /install/ca.crt {
+          header Content-Type application/x-pem-file
+          respond "{file./data/caddy/pki/authorities/local/root.crt}"
+        }
+        handle {
+          reverse_proxy machinarchy:8080
+        }
       }
 
 secrets:

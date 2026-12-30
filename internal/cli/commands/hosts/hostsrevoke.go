@@ -159,7 +159,10 @@ type listedAgent struct {
 	Address      string     `json:"address"`
 	OtherAddress string     `json:"otherAddress"`
 	// CanSettle is true once one of the two has renewed alone long enough.
-	CanSettle bool `json:"canSettle"`
+	CanSettle    bool   `json:"canSettle"`
+	AgentVersion string `json:"agentVersion"`
+	// AvailableVersion is the newer release the server carries, "" if none.
+	AvailableVersion string `json:"availableVersion"`
 }
 
 func listAgents(ctx context.Context, inventory api.InventoryClient) ([]listedAgent, error) {

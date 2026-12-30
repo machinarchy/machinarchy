@@ -32,7 +32,7 @@
 
 - A **window** is set ahead, covers the whole assignment, lasts at most 7 days and starts within a year. A **suppression** starts when set, lasts at most 30 days and covers the assignment or one Host. At most 20 pauses that have not ended per assignment; a reason of 1 to 200 characters is required.
 - During a pause drift is still checked and reported; nothing is applied and no attempt is counted. Edits to the assignment do not end a pause.
-- Anyone who may edit assignments may set or end one, because a pause only lowers what the controller does. Both are audited.
+- Anyone who may edit assignments may set or end one, because a pause only lowers what the controller does. Both are audited. Narrowed by ADR-131 §2 (159.7): whoever saved the assignment last needs the role where it acts too.
 - Times are absolute UTC instants. There is no recurrence, time zone or per-item pause.
 
 ### 4. Event triggers (F5)

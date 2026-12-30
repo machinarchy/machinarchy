@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -789,12 +788,18 @@ func (r *Runtime) NewAPIServer(
 		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, componentLogger("denial-audit")), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, componentLogger("token-audit")), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: r.stores.Operations, ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
+		AgentURL:  cfg.AgentGateway.URL,
 		SignupEnabled: func() bool {
 			if snapshot, ok := r.configuration.Snapshot(); ok {
 				return snapshot.Revision.Config.Features.SignupEnabled
 			}
 			return cfg.SignupEnabled
 		},
+	}
+
+	// The builds in MACHINARCHY_EXECUTOR_DIR are refused unless they are these.
+	if r.executorDir != "" {
+		repositories.AgentRelease = executor.PinnedVersion()
 	}
 
 	if cfg.OwnerSecondFactorRequired {
@@ -829,54 +834,6 @@ func (r *Runtime) NewControlManagerOperationsServer(
 	}
 	server.AddMetrics(r.metrics)
 	return server, nil
-}
-
-// ConfigureLogging installs the common structured JSON logger.
-func ConfigureLogging(level string) {
-	processLogLevel.Set(parseLogLevel(level))
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout,
-		&slog.HandlerOptions{Level: processLogLevel})))
-}
-
-var processLogLevel = &slog.LevelVar{}
-
-// componentLogger is the process logger for one part of it: every line carries
-// the component. The broker, delivery, gateway and gRPC packages add their own,
-// so they get the process logger as it is.
-func componentLogger(component string) *slog.Logger {
-	return slog.Default().With("component", component)
-}
-
-func parseLogLevel(level string) slog.Level {
-	switch level {
-	case "debug":
-		return slog.LevelDebug
-	case "warn":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
-}
-
-// logLevelApplier applies logging.level of the runtime configuration. When
-// pinned, the level set at start stays.
-type logLevelApplier struct {
-	level  *slog.LevelVar
-	pinned bool
-}
-
-func (a logLevelApplier) Prepare(_ context.Context, s runtimeconfig.Snapshot) (runtimeconfig.PreparedApply, error) {
-	if a.level == nil {
-		return runtimeconfig.PreparedApply{}, errors.New("logger level adapter is unavailable")
-	}
-	if a.pinned {
-		return runtimeconfig.PreparedApply{Commit: func() error { return nil }, Rollback: func() {}}, nil
-	}
-	next := parseLogLevel(s.Revision.Config.Logging.Level)
-	previous := a.level.Level()
-	return runtimeconfig.PreparedApply{Commit: func() error { a.level.Set(next); return nil }, Rollback: func() { a.level.Set(previous) }}, nil
 }
 
 func wrapCloseError(operation string, err error) error {

@@ -406,6 +406,8 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if err := cfg.AgentGateway.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
+	// The public URL names the address for agents also where no mail is set up.
+	cfg.AgentGateway = cfg.AgentGateway.WithURLFrom(get("MACHINARCHY_PUBLIC_URL"))
 
 	// Log System Levels Check
 	switch cfg.LogLevel {

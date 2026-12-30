@@ -24,6 +24,11 @@ definitions:
         type: string
       architecture:
         type: string
+      availableVersion:
+        description: |-
+          AvailableVersion is the newer agent release the server carries, without
+          a "v"; missing when the agent is not behind it or is revoked.
+        type: string
       canSettle:
         description: |-
           CanSettle is true once one machine of a shared identity has renewed alone
@@ -75,6 +80,10 @@ definitions:
     type: object
   agents.controllerKeyResponse:
     properties:
+      agentUrl:
+        description: AgentURL is the address agents connect to, when the server knows
+          one.
+        type: string
       nextPublicKey:
         description: NextPublicKey is announced for a rotation; empty otherwise.
         type: string
@@ -194,6 +203,10 @@ definitions:
     type: object
   agents.createTokenResponse:
     properties:
+      agentUrl:
+        description: AgentURL is the address agents connect to, when the server knows
+          one.
+        type: string
       createdAt:
         type: string
       createdBy:
@@ -254,6 +267,16 @@ definitions:
         type: string
       name:
         type: string
+      note:
+        description: Note says what is left to do, when something is.
+        type: string
+      untrustedHostKeys:
+        description: |-
+          UntrustedHostKeys are the fingerprints sent that the host, which was
+          there already, does not trust.
+        items:
+          type: string
+        type: array
     type: object
   agents.joinTokenList:
     properties:
@@ -1546,6 +1569,11 @@ definitions:
           have been its target and not have succeeded, and the task must be the
           same program or the same capability input.
         type: string
+      skipUnsupported:
+        description: |-
+          SkipUnsupported leaves out the hosts of targets that cannot run the
+          program; it needs expectTargetsHash from a preview that names the task.
+        type: boolean
       targets:
         $ref: '#/definitions/domain.TargetRule'
       task:
@@ -1561,6 +1589,11 @@ definitions:
     properties:
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        description: |-
+          Task names what would run. For exec.run the answer names apart, in
+          leftOut, the hosts that cannot run programs.
+        type: string
     type: object
   managedresource.profileRequest:
     properties:
@@ -3160,6 +3193,13 @@ definitions:
         items:
           $ref: '#/definitions/resource.Host'
         type: array
+      leftOut:
+        description: |-
+          LeftOut are the hosts the rule selects that the previewed task cannot
+          run on. Only a preview of a program has any.
+        items:
+          $ref: '#/definitions/resource.LeftOutHost'
+        type: array
       targetsHash:
         description: |-
           TargetsHash identifies the exact Host IDs and generations matched, so a
@@ -3234,6 +3274,15 @@ definitions:
         description: Root is the state root used at launch ("" = the default).
         type: string
       unit:
+        type: string
+    type: object
+  resource.LeftOutHost:
+    properties:
+      displayName:
+        type: string
+      hostId:
+        type: string
+      reason:
         type: string
     type: object
   resource.NetworkInterface:
@@ -3331,6 +3380,13 @@ definitions:
         type: integer
       deadline:
         type: string
+      leftOut:
+        description: |-
+          LeftOut are the hosts the rule selected that this run did not take,
+          because the caller asked for them to be left out.
+        items:
+          $ref: '#/definitions/resource.LeftOutHost'
+        type: array
       reason:
         description: |-
           Reason says why, for whoever approves or reads the run later. It is set
@@ -5678,6 +5734,11 @@ definitions:
         type: integer
       mode:
         type: string
+      olderVersionsLeftOut:
+        description: |-
+          OlderVersionsLeftOut says that the configuration has more versions than
+          are read for this answer, so Changes does not reach back to the first.
+        type: boolean
       owner:
         type: string
       path:
@@ -7527,8 +7588,10 @@ paths:
       description: |-
         Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
         the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
-        trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
-        unknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.
+        trusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and
+        untrustedHostKeys lists what was sent beside them. A token that is
+        unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
+        that would let the server in does not wait.
       parameters:
       - description: The server
         in: body
@@ -7555,8 +7618,12 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/httperr.Body'
+        "403":
+          description: 'An owner has to act: trying again changes nothing'
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "409":
-          description: Conflict
+          description: Try again later
           schema:
             $ref: '#/definitions/httperr.Body'
         "413":

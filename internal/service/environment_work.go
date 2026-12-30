@@ -35,16 +35,17 @@ func requireOnHosts(ctx context.Context, environments EnvironmentNames, hosts re
 	if !worksSomewhere(principal, permission) || hosts == nil || len(hostIDs) == 0 {
 		return domain.ErrPermissionDenied
 	}
+	found, err := hosts.HostEnvironments(ctx, principal.WorkspaceID, hostIDs)
+	if err != nil {
+		return err
+	}
 	ids := make([]int, len(hostIDs))
 	for i, id := range hostIDs {
-		host, err := hosts.GetHost(ctx, principal.WorkspaceID, id)
-		if errors.Is(err, resource.ErrHostNotFound) {
+		environment, ok := found[id]
+		if !ok {
 			return domain.ErrPermissionDenied
 		}
-		if err != nil {
-			return err
-		}
-		ids[i] = host.Metadata.EnvironmentID
+		ids[i] = environment
 	}
 	return requireInEnvironments(ctx, environments, principal, permission, ids...)
 }

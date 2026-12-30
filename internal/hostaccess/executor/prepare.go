@@ -294,7 +294,7 @@ name_others() {
 	set -f
 	IFS=,
 	for member in ${members##*:}; do
-		[ "$member" = "$login" ] || echo "member=$member"
+		[ "$member" = "$login" ] || printf 'member=%s\n' "$member"
 	done
 	unset IFS
 }

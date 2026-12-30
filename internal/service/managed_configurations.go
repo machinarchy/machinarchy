@@ -86,7 +86,9 @@ func (s *ConfigurationService) parseForPublish(ctx context.Context, principal do
 // the document, by the rules of an import (ADR-132 §1). A document that comes
 // alone stays as it is.
 func (s *ConfigurationService) DocumentWithFiles(principal domain.Principal, document importfile.File, files []importfile.File) ([]byte, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	// The same right as create, publish and validate, which follow it: an
+	// operator of one environment writes configurations (ADR-131).
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {

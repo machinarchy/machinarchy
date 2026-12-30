@@ -66,7 +66,8 @@ const (
 	JoinTokenEndsSoon = "ends-soon"
 	JoinTokenFull     = "full"
 	JoinTokenRefused  = "refused"
-	// joinTokenNotice is how early the end is said, and how long a refusal is.
+	// joinTokenNotice is how long a refusal is said, and the earliest that the
+	// end of a long-lived token is.
 	joinTokenNotice = 7 * 24 * time.Hour
 )
 
@@ -77,7 +78,9 @@ func (t JoinToken) Warnings(now time.Time) []string {
 	}
 	var warnings []string
 	if t.Usable(now) {
-		if t.ExpiresAt.Sub(now) < joinTokenNotice {
+		// In the last quarter of the token's own life: a token of one day
+		// would else be ending from the moment it was made.
+		if t.ExpiresAt.Sub(now) < min(t.ExpiresAt.Sub(t.CreatedAt)/4, joinTokenNotice) {
 			warnings = append(warnings, JoinTokenEndsSoon)
 		}
 		if t.Hosts >= t.MaxHosts {
@@ -108,9 +111,24 @@ var ErrJoinTokenNotFound = errors.New("join token not found")
 // revoked, so that whoever guesses learns nothing.
 var ErrJoinRejected = errors.New("this join token does not let the server in")
 
-// ErrJoinAddressTaken refuses an address that a host has which did not come
-// with the same token.
-var ErrJoinAddressTaken = fmt.Errorf("%w: another host already has the address of this server", ErrConflict)
+// joinConflict is a conflict that says only its own words: the server that
+// joins prints them.
+type joinConflict string
+
+func (e joinConflict) Error() string { return string(e) }
+func (joinConflict) Unwrap() error   { return ErrConflict }
+
+// ErrJoinAddressTaken refuses, for now, an address whose host may give it up:
+// it came with the same token and may be gone.
+var ErrJoinAddressTaken error = joinConflict("the host that has the address of this server may still be there")
+
+// ErrJoinAddressHeld and ErrJoinEntryUnusable refuse for as long as nobody
+// acts, so whoever asks must not wait for another answer.
+var (
+	ErrJoinAddressHeld error = joinConflict("another host has the address of this server, or the host there was changed or has relationships; " +
+		"an owner removes it first")
+	ErrJoinEntryUnusable error = joinConflict("the access entry of this join token cannot be used any more; an owner makes a new token")
+)
 
 var joinTokenName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
@@ -211,6 +229,15 @@ type JoinTokenStore interface {
 	LockJoinToken(ctx context.Context, id string) (*JoinToken, error)
 	HostsAtAddress(ctx context.Context, workspaceID domain.WorkspaceID, address netip.Addr) ([]HostAtAddress, error)
 	HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceID, name string) (bool, error)
+	// NoteJoinSilence records that a check made for a join got no answer from
+	// the host, and returns since when the checks have got none. The time
+	// starts again when the check before is older than gap.
+	NoteJoinSilence(ctx context.Context, hostID ID, now time.Time, gap time.Duration) (time.Time, error)
+	// HostHasRelationships reports whether a relationship names the host,
+	// and, until the transaction ends, makes new ones wait.
+	HostHasRelationships(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (bool, error)
+	// ForgetJoinSilence records that the host answered.
+	ForgetJoinSilence(ctx context.Context, hostID ID) error
 	// AddJoinHost records that host came in with the token, and audits it.
 	// replaced is the host whose place it took, if any.
 	AddJoinHost(ctx context.Context, token JoinToken, host Host, hostKeys []string, address netip.Addr, replaced ID) error

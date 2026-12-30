@@ -48,6 +48,9 @@ type ConfigurationError struct{ Errors configv1.Errors }
 
 func (e *ConfigurationError) Error() string {
 	message := e.Errors.Error()
+	if slices.ContainsFunc(e.Errors, func(refusal configv1.FieldError) bool { return refusal.Field == "/apiVersion" }) {
+		message += "; apiVersion must be " + configv1.APIVersion
+	}
 	said := map[configv1.Code]bool{}
 	for _, refusal := range e.Errors {
 		if hint := configurationHints[refusal.Code]; hint != "" && !said[refusal.Code] {

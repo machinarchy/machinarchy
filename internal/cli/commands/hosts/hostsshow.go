@@ -39,16 +39,25 @@ func newHostsShowCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("read host: %w", err)
 			}
-			if printer.Format() != output.FormatTable {
-				return printer.Document(hostDetail{Metadata: host.Metadata, Spec: host.Spec, Status: host.Status, Facts: host.Facts})
-			}
 			facts, err := loadHostFacts(command.Context(), client, []api.Host{*host})
+			if printer.Format() != output.FormatTable {
+				// A document is printed also when the lookups fail.
+				document := hostDetail{Metadata: host.Metadata, Spec: host.Spec, Status: host.Status, Facts: host.Facts}
+				if err == nil {
+					if agent, ok := loadAgents(command.Context(), client, facts, []api.Host{*host}).byHost[host.Metadata.ID]; ok {
+						document.Agent = &agent
+					}
+				}
+
+				return printer.Document(document)
+			}
 			if err != nil {
 				return err
 			}
+			agents := loadAgents(command.Context(), client, facts, []api.Host{*host})
 			runs, runsErr := client.ListOperations(command.Context(), api.OperationQuery{HostID: host.Metadata.ID, Limit: 5})
 
-			_, err = fmt.Fprint(command.OutOrStdout(), renderHost(*host, facts, runs.Items, runsErr))
+			_, err = fmt.Fprint(command.OutOrStdout(), renderHost(*host, facts, agents, runs.Items, runsErr))
 
 			return err
 		},
@@ -62,6 +71,8 @@ type hostDetail struct {
 	Spec     api.HostSpec     `json:"spec" yaml:"spec"`
 	Status   api.HostStatus   `json:"status" yaml:"status"`
 	Facts    *api.HostFacts   `json:"facts" yaml:"facts"`
+	// Agent is the agent of a host that is reached through one.
+	Agent *hostAgent `json:"agent,omitempty" yaml:"agent,omitempty"`
 }
 
 // renderFacts writes the facts a host reported, which are untrusted text.
@@ -140,7 +151,7 @@ func formatBytes(n uint64) string {
 }
 
 // renderHost shows the separate things a person needs to tell apart.
-func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, runsErr error) string {
+func renderHost(host api.Host, facts *hostFacts, agents agentHosts, runs []api.OperationSummary, runsErr error) string {
 	var b strings.Builder
 	plain, reason := shared.HostReadiness(host)
 	line := func(label, value string) { fmt.Fprintf(&b, "%-14s %s\n", label+":", value) }
@@ -159,6 +170,12 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 	}
 	line("Address", sanitize.Line(address))
 	line("How", facts.howOf(host))
+	if agents.asked {
+		line("Agent", agents.text(host.Metadata.ID))
+		if tag := agents.updateTag([]api.Host{host}); tag != "" {
+			line("Update", "on the machine: "+updateAgentCommand(tag))
+		}
+	}
 	line("Tags", shared.ValueOrDash(sanitize.Line(formatTags(host.Metadata.Labels))))
 	for _, condition := range host.Status.Conditions {
 		text := condition.Status

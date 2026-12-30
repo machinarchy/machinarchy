@@ -6,6 +6,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -45,15 +48,32 @@ type SigningKeys interface {
 }
 
 type Handler struct {
-	lister  Lister
-	gateway Gateway
-	keys    SigningKeys
-	join    JoinTokens
+	lister   Lister
+	gateway  Gateway
+	keys     SigningKeys
+	join     JoinTokens
+	agentURL string
+	// release is the agent release the server carries; "" when it carries none.
+	release string
+}
+
+// WithAgentRelease names the agent release the server carries, so the list can
+// say which agents are behind it. Nobody outside is asked.
+func (h *Handler) WithAgentRelease(version string) *Handler {
+	h.release = version
+	return h
 }
 
 // WithJoinTokens adds the join token routes.
 func (h *Handler) WithJoinTokens(join JoinTokens) *Handler {
 	h.join = join
+	return h
+}
+
+// WithAgentURL adds the address agents connect to to the answers that tell how
+// to enrol one (ADR-135 §2); empty when the server knows none.
+func (h *Handler) WithAgentURL(url string) *Handler {
+	h.agentURL = url
 	return h
 }
 
@@ -97,6 +117,8 @@ type createTokenResponse struct {
 	tokenView
 	// Token is the secret, shown only in this response.
 	Token string `json:"token"`
+	// AgentURL is the address agents connect to, when the server knows one.
+	AgentURL string `json:"agentUrl,omitempty"`
 }
 
 type tokenList struct {
@@ -148,7 +170,7 @@ func (h *Handler) CreateToken(c echo.Context) error {
 	if err := h.lister.CreateEnrollmentToken(c.Request().Context(), token); err != nil {
 		return respondError(c, err)
 	}
-	return c.JSON(http.StatusCreated, createTokenResponse{tokenView: viewToken(token), Token: secret})
+	return c.JSON(http.StatusCreated, createTokenResponse{tokenView: viewToken(token), Token: secret, AgentURL: h.agentURL})
 }
 
 // listTokens godoc
@@ -215,8 +237,11 @@ type agentView struct {
 	ID           string `json:"id"`
 	Hostname     string `json:"hostname"`
 	AgentVersion string `json:"agentVersion"`
-	OS           string `json:"os"`
-	Architecture string `json:"architecture"`
+	// AvailableVersion is the newer agent release the server carries, without
+	// a "v"; missing when the agent is not behind it or is revoked.
+	AvailableVersion string `json:"availableVersion,omitempty"`
+	OS               string `json:"os"`
+	Architecture     string `json:"architecture"`
 	// HostID is the managed host the agent is bound to.
 	HostID         string     `json:"hostId,omitempty"`
 	Capabilities   []string   `json:"capabilities"`
@@ -281,6 +306,9 @@ func (h *Handler) List(c echo.Context) error {
 			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
 			ClientCertificate: agent.ClientCert,
 			Unused:            agent.RevokedAt == nil && agent.BoundHostID == "" && !agent.SharedEnrollment}
+		if agent.RevokedAt == nil && newerRelease(h.release, agent.AgentVersion) {
+			items[i].AvailableVersion = h.release
+		}
 		// Addresses are told only when there is something to settle.
 		if agent.SharedSince != nil {
 			items[i].SharedSince, items[i].Address, items[i].OtherAddress = agent.SharedSince, agent.Address, agent.OtherAddress
@@ -309,7 +337,7 @@ func (h *Handler) ControllerKey(c echo.Context) error {
 	if len(keys) == 0 {
 		return httperr.Status(c, http.StatusServiceUnavailable, "the agent gateway is not configured")
 	}
-	response := controllerKeyResponse{PublicKey: keys[0], PublicKeys: keys}
+	response := controllerKeyResponse{PublicKey: keys[0], PublicKeys: keys, AgentURL: h.agentURL}
 	if len(keys) > 1 {
 		response.NextPublicKey = keys[1]
 	}
@@ -326,6 +354,8 @@ type controllerKeyResponse struct {
 	NextPublicKey string `json:"nextPublicKey,omitempty"`
 	// PublicKeys is the value for MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY.
 	PublicKeys []string `json:"publicKeys"`
+	// AgentURL is the address agents connect to, when the server knows one.
+	AgentURL string `json:"agentUrl,omitempty"`
 }
 
 // revoke godoc
@@ -357,6 +387,10 @@ var errorMappings = []httperr.Mapping{
 	httperr.Map(domain.ErrEnvironmentUnknown, http.StatusBadRequest, ""),
 	{Target: domain.ErrProtectedEnvironmentConfirmation, Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment},
 	httperr.Map(resource.ErrJoinRejected, http.StatusUnauthorized, ""),
+	// The start script tries again after a 409, and stops after a 403.
+	httperr.Map(resource.ErrJoinAddressHeld, http.StatusForbidden, ""),
+	httperr.Map(resource.ErrJoinEntryUnusable, http.StatusForbidden, ""),
+	httperr.Map(resource.ErrJoinAddressTaken, http.StatusConflict, ""),
 	httperr.Map(resource.ErrJoinTokenNotFound, http.StatusNotFound, "no join token with this ID that is not revoked"),
 	httperr.Map(resource.ErrBrokerUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),
@@ -495,4 +529,28 @@ func (h *Handler) DiscardSigningKey(c echo.Context) error {
 	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (resource.SigningKey, error) {
 		return h.keys.Discard(ctx, p)
 	}, http.StatusOK)
+}
+
+// releaseNumber reads "1.2.3" or "v1.2.3". Anything else, such as a
+// development build, is not a release.
+func releaseNumber(version string) (number [3]int, ok bool) {
+	parts := strings.Split(strings.TrimPrefix(version, "v"), ".")
+	if len(parts) != len(number) {
+		return number, false
+	}
+	for i, part := range parts {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return number, false
+		}
+		number[i] = n
+	}
+	return number, true
+}
+
+// newerRelease reports whether carried is a later release than reported.
+func newerRelease(carried, reported string) bool {
+	have, haveOK := releaseNumber(reported)
+	want, wantOK := releaseNumber(carried)
+	return haveOK && wantOK && slices.Compare(want[:], have[:]) > 0
 }

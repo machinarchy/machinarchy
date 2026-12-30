@@ -460,7 +460,19 @@ func trustNewHost(command *cobra.Command, f *cli.Factory, client api.Client, hos
 	if o.trustFingerprint == "" && !f.Prompter().Interactive {
 		return false, nil
 	}
+	env, protected, err := hostEnvName(command.Context(), f, client, *host)
+	if err != nil {
+		return false, err
+	}
 	if err := showKeys(command, *host, check, false); err != nil {
+		return false, err
+	}
+	// As in hosts trust: the server takes a key in a protected env only with
+	// the env confirmed.
+	if err := shared.ConfirmProtectedEnv(f, env, protected); err != nil {
+		// The host stays registered but untrusted: say how to come back.
+		_, _ = fmt.Fprintf(command.ErrOrStderr(), "%s is registered but its key is not trusted yet.\nNext:  %s --confirm-env %s\n", name, later, sanitize.Line(env))
+
 		return false, err
 	}
 	trust := []string{o.trustFingerprint}

@@ -8,6 +8,252 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - Affected: `docs/adr/` (ADR-137, its row, the "Amended by" line in ADR-135).
 - Checks: `GOWORK=off go test ./docs/...` passes (ADR index, back links, links). Piping the installer, a cut-off script, who can see the token, the sizes, and `curl` that unpacks (Rocky Linux 9) were tried on scratch copies; a whole join was not. No security review of the design.
 
+## 2026-12-30 — Five files split to get under the size limit
+
+- No behaviour change. Moved: process logging (`internal/bootstrap/logging.go`), the server choice of `login` (`login_server.go`), the run preview (`runpreview.go`), runs on a target rule (`managed_rule_runs.go`) and the handler's input error (`input.go`). The five files had grown past their limit with phases 163 and 166.
+
+Checks: `make verify` and `make test-race`.
+
+## 2026-12-30 — The wrapper option reader split for lint
+
+- No behaviour change: the function that reads a wrapper's options was over the complexity limit and is now four.
+
+Checks: domain tests and `golangci-lint` pass.
+
+## 2026-12-30 — Five more ways around the approval list closed (security review)
+
+- While a program list is set, these now wait too: `env -- - PROGRAM`, `xargs --max-lines PROGRAM`, any `sudo -i` or `-s` (the shell expands `$`), `systemd-run` with `$` in the command or with an `Exec…` property, and `csh`, `tcsh`, `fish`, `hush` and `rbash` running a string. Listed program behind a wrapper otherwise as before. ADR-066 updated.
+
+Checks: the domain tests with the new cases (14 of them failed before the fix).
+
+## 2026-12-30 — A new join token no longer "ends soon" at once
+
+- The warning came seven days before the end, but a token lives 24 hours by default. It now comes in the last quarter of the token's own life, at most seven days before its end. The list, the web UI and `machinarchy_join_tokens_needing_attention` use the same rule; `docs/user/join.md` and the observability page say so.
+
+Checks: a new domain test (failed before, passes after); the older bootstrap test now expects no warning for a new token.
+
+## 2026-12-30 — A wrong apiVersion names the right one; an example configuration
+
+- A refusal of `apiVersion` now ends with `apiVersion must be machinarchy.io/config/v1`. New tested example `docs/user/examples/configuration.yaml`, linked from `configs create --help` and the command reference.
+
+Checks: two new domain tests (failed before, pass after).
+
+## 2026-12-30 — `machinarchy run ID` says who asked and who decided
+
+- It now prints the command, who asked, and who approved, rejected or confirmed the run and when; `-o json` and `-o yaml` gain `command`, `createdBy`, `createdByName` and `approval` (keys added only). Arguments and names stay hidden from who may not see them; `-q` is unchanged.
+
+Checks: a new CLI test (failed before, passes after); all CLI tests, including the output schema test.
+
+## 2026-12-30 — Approving your own run says who has to decide
+
+- The CLI answered with the general advice about runtime configuration and secrets. It now says that another owner has to approve, and how to cancel.
+
+Checks: a new CLI test (failed before, passes after).
+
+## 2026-12-30 — A join token error names a command that exists
+
+- For an access entry without a known public key the server suggested `machinarchy access create …`, which does not exist. It now says `machinarchy access add NAME --how ssh-key --user USER --generate-key`. A new test checks every command the server names against the CLI; no other was wrong.
+
+Checks: the new test (failed before, passes after).
+
+## 2026-12-30 — `hosts add` can trust a key in a protected environment
+
+- It never sent the confirmation of the environment, so the server refused the key, and the CLI reported that as "the host changed while you were working on it". `hosts add` now takes `--confirm-env`, asks for the name at a terminal, and names the flag when it is missing, as `hosts trust` does. No command reports a missing confirmation as a changed host any more.
+
+Checks: a new CLI test (failed before, passes after); the `hosts add` and `hosts trust` tests.
+
+## 2026-12-30 — An operator of one environment can write configurations
+
+- `configs create`, `publish` and `validate` answered 403 to a member who is operator in one environment, against ADR-131: the step that puts named files into a document asked for the workspace role. It now asks for the same right as the steps after it. A plain reader and a token limited to environments are still refused; a secret reference still needs an owner.
+- The bootstrap check of managed routes only called routes that have a written reason, so it missed this. It now also calls every changing route with rows as such a member.
+
+Checks: the new HTTP test and the route check (both failed before, pass after, on SQLite).
+
+## 2026-12-30 — Run approval looks behind sudo and other wrappers
+
+- With `MACHINARCHY_RUN_APPROVAL_PROGRAMS=systemctl`, `sudo -n systemctl restart …` started at once. The list is now matched against what stands behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`; a run whose program cannot be told (`sh -c`, `su`/`runuser` with arguments, an unknown option) waits while a list is set. ADR-066 amended.
+
+Checks: domain and service tests of this change (failed before, pass after); docs tests.
+
+## 2026-12-30 — The public plan says what 0.63.0 has (161.16)
+
+- `docs/product/next.md` lists the copied server, the role in one environment, joining over SSH and preparing with one owner as released in 0.63.0; the one paste and joining through the agent are under **Now**, the web pages for rights and files under **Then**. Row M6 of the product vision matches.
+
+Checks: docs tests pass.
+
+## 2026-12-30 — The load of the status checks with 2,000 agents (161.15)
+
+- New `TestAgentFleetStatusLoad` (the real server on PostgreSQL, simulated agents) and its figures in the observability page. Against 0.62.1: about 16% more statements while all are connected, none instead of 281 to 302 hosts wrongly called gone after a restart, the server ready 3 to 6 seconds later (68 to 69 s).
+- Not measured: with runs under way, with real agents, or on separate machines.
+
+Checks: the measurement as above; the three restarts per version ran with the final harness, the other figures with the version before its reconnect wait was matched to the agent. Lint and docs tests pass.
+
+## 2026-12-30 — A trusted agent and a wrong clock, with a real agent (161.14)
+
+- Two end-to-end tests: after `hosts trust` the host takes a run again within 30 seconds (the ten quiet minutes are moved back in the test database), and a host 5 minutes off says so on both sides and comes back when set (the agent is built from its source with only the times it signs shifted). Tests only; the copied-agent test shares their server setup.
+
+Checks: the three tests pass on SQLite with agent v0.14.0; not run on PostgreSQL.
+
+## 2026-12-30 — The texts about ending an identity say what is true (161.13)
+
+- `hosts revoke-agent --unused` also lists development agents that joined before 0.63.0; removing a host revokes its agent for good, also with an API token or by an import; the refusal `agent_on_two_machines` and its explanation name the old state file. Operator pages, one service message and one catalogue text.
+
+Checks: `go test` of the domain, service, CLI and docs packages passes.
+
+## 2026-12-30 — Two machines are recorded with their state (161.12)
+
+- The mark, its audit event and the check of the host are one transaction: when the audit write fails the identity is not marked, and the next renewal does it again.
+
+Checks: the new test failed before the fix; store and gateway tests with `-race`, `make lint`, `make test-postgres` and `make test-ha` pass.
+
+## 2026-12-30 — The path of a wrong clock is limited (161.11)
+
+- A renewal outside the clock window starts no write while the lease is live or the clock was noted less than a minute ago, is held to one write a minute by a limit of its own that leaves the agent's rate limit alone, and a distance too large for the column is written as the largest that fits (PostgreSQL refused it).
+
+## 2026-12-30 — A renewal that is sent again changes nothing (161.10)
+
+- The server remembers the last 128 renewals and stream opens of each agent (migration 65) and takes each once, at every replica: a repeat extends no lease, marks no second machine and opens no stream. A registration sent again no longer replaces the lease.
+- Checks: lint, `test-race` (with e2e, agent v0.14.0), `test-postgres`, `test-ha` (database, NATS, RabbitMQ), `govulncheck`, shellcheck, hooks and alerts pass. `gosec` alone reports six findings in files that were not touched.
+
+## 2026-12-30 — A run can leave out hosts that cannot run programs (164.1)
+
+- A run of a program on a target with hosts that cannot run programs (agent hosts) no longer only refuses (164.1). The preview with `task: exec.run` names them in `leftOut` and its hash covers both lists; `skipUnsupported` with that hash runs on the others and records `spec.leftOut`. The CLI asks, or refuses in a script without `--skip-unsupported`; the web run panel needs a tick. Schedules and workflows never leave a host out. Hosts with no, a removed or a disabled access profile still refuse the run.
+- A security review by a separate agent found two gaps, fixed here: the web panel could pass over a picked host that was deleted meanwhile, and after a typed environment name the CLI did not ask about leaving hosts out.
+- Checks: `go test` for `internal/cli`, `internal/service`, `internal/domain`, `internal/transport` and `docs`; `golangci-lint` on those; `make api-docs`; `npm test` (546); `npm run build`; browser check of a demo build with a made-up agent host (run panel and run page, light 1280 px, dark 390 px). `make test-postgres`: `internal/store` hit the 10-minute limit on a loaded machine and was run again alone with 30 minutes and passed (621 s); the other packages passed. Not run: race, e2e.
+
+## 2026-12-30 — Hosts say which agent they run (163.1)
+
+- **Added:** `hosts`, `hosts show` (also `-o json`) and the page of a host name the version of its agent. `GET /api/v1/agents` has a new `availableVersion` when the server carries a newer agent release (the pinned one it installs on SSH hosts); the CLI and the web UI then say so and give the command that updates it. Nobody outside is asked; a server without `MACHINARCHY_EXECUTOR_DIR` says nothing.
+- **Docs:** `operator/agents.md` says where the version is shown and how to update; it no longer says that no agent release publishes `install.sh`.
+- Known limits: the pinned release is 0.12.0, so only agents older than that are told. The update command was checked against the published installer's text, not run on a machine.
+- Checks: `go test` for `internal/cli/...`, `internal/transport/http/...`, `internal/bootstrap`, the executor package and `docs`; `golangci-lint` for the CLI; `make api-docs`; `npm test` (one Run-window test failed once under load and passed alone) and `npm run build`; the host page in a browser (demo build with a made-up agent host), both themes, 1280 and 390 px.
+
+## 2026-12-30 — A changed authority stops every command (ADR-136 §5)
+
+- A saved server whose certificate now has an unknown signer ends every command with exit code 4 and an alarm: the trusted fingerprint, how to get the new one, never the new one, no question. The same for a server saved with a public certificate.
+- `login NAME --ca-fingerprint` replaces the saved authority after the sign-in worked, and then removes the credentials saved for the old one: a kept device token would have been preferred to the new session.
+- `config show` shows the fingerprint of a saved authority (`caFingerprint` with `-o json`).
+- Affected: `internal/cli` (`api`, `account`, `settings`), `docs/user/`, cli-spec 04 and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes; tried by hand against a server whose Caddy was made anew. Windows tests not run. A security review found that `login --ca-file` could keep the old token and send it to the new authority, and that `logout`, `password` and `version --remote` did not raise the alarm; all are fixed, with tests.
+- Known limits: the home screen shows only the alarm's first line. An address given with `--server` that is not a saved name is not treated as saved, and nothing is sent either way.
+
+## 2026-12-30 — The first sign-in asks about a server's own authority (ADR-136 §3)
+
+- On a terminal, `login` to an IP address or an inner name that is not saved yet shows the fingerprint of the authority the server hands out; only `yes` or the whole fingerprint goes on. No question for other names, saved servers, `--no-input` or with `--ca-file`.
+- The list of inner names moved from `server` to `internal/cli/profile` (`IsInner`), used by both.
+- Affected: `internal/cli` (`account`, `msg`, `profile`, `commands/server`), `docs/user/configuration.md`, `troubleshooting.md`.
+- Checks: `go test -race ./internal/cli/...` passes on macOS; tried on a real terminal against a server behind the pinned Caddy. Windows not tried. A security review found three small gaps, now closed: a name written with other dots counted as inner, another spelling of a saved server (such as `[::ffff:…]`) counted as new, and no test held that only an unknown signer leads to the question.
+
+## 2026-12-30 — `login --ca-fingerprint` (ADR-136 §4)
+
+- A script signs in to a server with its own certificate without a file: the CLI fetches the authority, compares the SHA-256 fingerprint, trusts only it for the sign-in, and saves `ca/NAME.pem` after the sign-in worked. A trusted certificate with no matching authority ends with "not needed".
+- **Fixed:** a server name such as `../x` given to `login` wrote the CA file outside `ca/` before it was refused (also with `--ca-file`). The name is now checked first.
+- The message for an unknown authority now names the flag; exit code 4 as before, also with `--yes`.
+- Affected: `internal/cli` (`account`, `api`, `profile.Target`), `docs/user/commands.md`, cli-spec 02, 04 (T6) and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes. Tried by hand against a server behind the pinned Caddy. A security review found the file name fault and a missing test for "only that authority"; both are fixed. Windows tests not run.
+
+## 2026-12-30 — The CLI can fetch a server's authority and check it (ADR-136 §2)
+
+- `internal/cli/api/authority.go`: one connection without a certificate check asks for `/install/ca.crt` (no credential, no redirect, 64 KiB); the answer must be one certificate of an authority, and a second connection with the full check and that authority alone must work. No command uses it yet.
+- **Fixed:** on macOS a certificate of an unknown authority, such as the production Caddy's, was reported as "cannot reach"; it is now named as not trusted, with the `--ca-file` advice.
+- Difference from ADR-136 §8: through an `https://` proxy the authority is not fetched, because Go would not check the proxy either and would send it its password. `--ca-file` works there.
+- A security review found the proxy fault and that a password in the address reached the second connection; both are fixed, with tests.
+- Checks: `go test -race ./internal/cli/api/ ./internal/cli/` and `golangci-lint` on `internal/cli/...` pass on macOS; `GOOS=windows go vet` passes. Windows tests were not run.
+
+## 2026-12-30 — The production Caddy hands out its authority's certificate (ADR-136 §1)
+
+- `deployments/production/docker-compose.yml` answers `/install/ca.crt` with Caddy's root certificate, by a fixed answer that names this one file. Caddy drops the file's last newline; the certificate is the same. No command uses it yet.
+- `skip_install_trust` is gone from the Caddyfile: with it, the real Caddy made an authority even with a certificate from elsewhere and would have handed it out. Caddy now adds its root to its own container's trust list when it uses its own authority.
+- Known limit: a volume that once held an own authority (every server set up before this change) keeps its file, so such a server hands it out with a public certificate too. Nothing uses it.
+- New `test/e2e/caddy_authority_test.go` tries the pinned Caddy (`MACHINARCHY_E2E_CADDY=1`), and CI runs it in the SQLite leg of the real-hosts job.
+- Checks: `go test ./docs/` and the new container test pass on Docker Desktop for macOS; both failed first. The CI step has not run.
+
+## 2026-12-30 — ADR-136 accepted: the CLI trusts a server's own authority by its fingerprint
+
+- Accepted by the owner as proposed; nothing is built. With an IP address or an inner name, `login` would show the fingerprint of the certificate authority and ask, `--ca-fingerprint` would be for scripts, and `server init` would print it, so nobody copies `ca.crt` for the CLI. Caddy stays, the browser still warns, and the server gets no HTTPS of its own for now.
+- Affected: `docs/adr/` (ADR-136, its row, the "Amended by" line in ADR-120).
+- Checks: `go test ./docs/...` passes (ADR index and links, with the new file). That a connection does not bring Caddy's root certificate was read in the source of Caddy 2.11.9, not tried with a running one. No security review of the design.
+
+## 2026-12-30 — The server knows the address for agents (162.2, ADR-135 §2)
+
+- New `MACHINARCHY_AGENT_GATEWAY_URL`; else the host of `MACHINARCHY_PUBLIC_URL` (now read without mail too) with the port for agents. The answers for a new enrolment token and for the controller key carry it as `agentUrl`; `hosts add --agent` and `hosts enroll` use it, `--agent-url` still wins, and an older server changes nothing.
+- The CLI and the web UI's agent steps warn about an address only the same machine reaches (upgrade notes).
+
+## 2026-12-30 — The server makes the certificate of the agent port itself (162.1, ADR-135 §1)
+
+- With agents on, the port always has TLS: a certificate signed by the controller signing key, valid 7 days, new every day and with a new signing key, private key in memory only. Production starts without certificate files, also with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`. Files, where set, stay for agents that do not offer `machinarchy-pinned` in ALPN.
+- Plain text needs the new `MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true`, in development only (upgrade notes). New metric `machinarchy_agent_gateway_certificate_not_after_seconds`.
+- No released agent accepts the certificate yet (agent 6.2 is not built). The e2e rotation without files skips with such an agent, CI's included.
+
+## 2026-12-30 — Fixes after the review of 159.7 to 159.9
+
+- A rule that cannot be resolved (a deleted group) counted as matching nothing, so the last saver paused and resumed it without any role there. It takes the role in the workspace now. The ADR rows 096 and 112 and the upgrade notes say what 159 narrowed.
+- Checks: the new test failed first; `./internal/service` passes on SQLite, `golangci-lint` passes. PostgreSQL, race and containers were not run for this change.
+
+## 2026-12-30 — The checks of the environment stay cheap (159.9)
+
+- A member with a role in one environment paid one query for each host of a run on every output read and every second of a run stream (200 for the largest run). It is one query now (`HostEnvironments`), also for stopping runs, stored work and limited tokens.
+- `files show` read and opened every version of a configuration for any reader. It reads the newest 100 and the answer says when older ones were left out (`olderVersionsLeftOut`, API and CLI).
+- Checks, as recorded for the step: L2 pass, with 200 hosts, the most a run holds. The race detector was not run.
+
+## 2026-12-30 — The only owner always types the name before a preparation (159.8)
+
+- When `run ID --approve` could not list the members (rate limit, timeout), it took the workspace for one with two owners, and `--yes` answered for root. It now asks for the name whenever the list cannot be read; a script gives `--confirm NAME`.
+- The script that prepares a host names other members of the group with `printf`, so a name with a backslash (`CORP\name`) stays whole.
+- Checks, as recorded for the step: L2 pass; the container test passed on its third run, the first two timed out on a busy machine. The race detector was not run.
+
+## 2026-12-30 — Pausing and resuming an assignment need the role, also from its last saver (159.7)
+
+- Whoever saved an assignment last could pause and resume it after its host moved to production, or after they lost the role there, and so remove a freeze that an owner set. They now need the role on every host the rule matches; a rule that matches nothing stays theirs (`requirePauser`). Changing and deleting keep ADR-112 §2.
+- ADR-131, ADR-132 and the threat model say this, and that readers see the user names of publishers.
+- Checks, as recorded for the step: L2 pass. The race detector was not run.
+
+## 2026-12-30 — Fixes after the review of 158.7 and 158.8
+
+- With a full token, a host removed while the join looked at it answered 404, which stops the start script; it is 409 now. `join.md` says what a full token answers, and the upgrade notes name the 409 that became 403.
+- Checks: the new test failed first; `./internal/service` and the join tests of `./internal/bootstrap` pass on SQLite, `golangci-lint` passes. PostgreSQL, race, HA and containers were not run for this change.
+
+## 2026-12-30 — Checks of 158.7 and 158.8
+
+- The index row of ADR-129 says what 158.7 and 158.8 changed.
+- At cd803f28: `./internal/bootstrap` and `./internal/domain/...` pass with the race detector, the join tests also on PostgreSQL; `golangci-lint` and `make api-compat` pass. The whole repository's race run was made during the last fixes (from 46d9f7cd on): two tests failed on a busy machine (opening a database and a parse time limit) and passed in the second run. The PostgreSQL store tests pass. HA, a real cloud server, cloud-init and SELinux enforcing were not run.
+
+## 2026-12-30 — A refused join says why in its own words (158.8)
+
+- The 403 and 409 answers of `POST /api/v1/join` began with "resource revision conflict:", which the start script printed to the person running it. They now say only the reason.
+- Checks: the start script ran in containers against a real server (Debian 13, Ubuntu 24.04, Rocky 9 joined; a rejoin with a new ed25519 key listed it as untrusted; an address held by a hand-added host was refused with 403 at once; a rebuilt Ubuntu server replaced its old host after 318 s on the 11th try, with the token full). The join tests pass on SQLite.
+
+## 2026-12-30 — Joins racing for one address are asked to try again (158.8, security review)
+
+- A host removed while a join was checking it (another join, an owner, `--forget-after`) gave 500 or 404, and 404 stops the start script. It is now 409. The 429 text no longer says "wrong tokens", since attempts at once are bounded for good tokens too.
+- Security review of 158.7 and 158.8 (fresh context): no High or Medium. Left open, Low: silence is sampled only by join checks, so a host that answers between them can still be replaced after 5 minutes of join retries; a revoked, ended or full token is no longer slowed down (only unknown ones are, as planned); a silent host with a run waiting for approval answers 409, not 403.
+
+## 2026-12-30 — The join script stops at an answer that will not change (158.8)
+
+- `POST /api/v1/join` answers 403 with the reason where only an owner can change the outcome (another host has the address, the host there was edited or has relationships, the access entry is unusable); 409 now means "try again". The script already stops at anything but 409, 429 and 5xx, so scripts made with 0.63.0 gain this too.
+- Checks: see the next entry.
+
+## 2026-12-30 — A server that joins again is told which of its keys are not trusted (158.8)
+
+- A join that matched a host by one shared key answered 200 and left a new key untrusted without saying so; the script reported success while the host could stay `HostKeyChanged`. The answer now has `untrustedHostKeys` and a `note` naming `machinarchy hosts trust NAME`. Nothing is trusted by it: anyone can read a public host key.
+- Checks: the test failed first; the join tests pass on SQLite.
+
+## 2026-12-30 — A join no longer replaces a host that relationships name (158.8)
+
+- Replacing a host drops the relationships that name it, and an owner declared them. Such a host now stays, like an edited one, and the join is refused.
+- Checks: the test failed first; the join tests pass on SQLite.
+
+## 2026-12-30 — A join no longer replaces a host after one unanswered check (158.8)
+
+- A host gives way to a new server at its address only when the checks made for joins got no answer from it for 5 minutes (an answer, or 2 minutes without a join asking, starts again), or its address presents the new server's key. One check could meet a server that was restarting. Schema migration 67 adds `join_hosts.silent_since` and `silent_seen_at`.
+- Checks: the test failed first; the join tests pass on SQLite. The runs for all of 158.8 are recorded in its last entry.
+
+## 2026-12-30 — Wrong join tokens no longer hold back a good one (158.7)
+
+- `POST /api/v1/join` looks the token up by its hash before the wait. Only unknown tokens count against the client's network; a token that lets a server in never waits, so wrong tokens from a shared address (NAT, proxy) no longer stop it. Attempts at once stay bounded per network. A token that refuses still waits with the others, so it cannot be told from an unknown one.
+- A full token answers like an unknown one whatever stands at the address (another host, the network rules), unless the join would add no host: the same server, or a host of its own that may give up its place.
+- Checks: the new tests failed first; the join tests pass with the race detector on SQLite and PostgreSQL, `golangci-lint` and `make api-compat` pass. In a race run of `./internal/service` on a busy machine two timing tests failed (login timing, many assignments) and passed alone without race. The security review comes with 158.8.
+
 ## 2026-12-30 — Images and releases carry their license files
 
 - **Added:** every image has `/licenses` with `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`; from the next release on, the same three files are attached to a GitHub release. Before, no download or image held a license, neither ours (Apache 2.0, section 4) nor those of the Go modules, npm packages and fonts in it.

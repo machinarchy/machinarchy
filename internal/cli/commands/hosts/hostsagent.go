@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -67,6 +68,37 @@ func validateAgentURL(raw string) error {
 }
 
 var agentURLShape = regexp.MustCompile(`^https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$`)
+
+// chooseAgentURL is --agent-url, else the address the server names, else the
+// one the CLI itself uses (ADR-135 §2). The server's goes into a settings file
+// on the machine, so it must have the shape the agent accepts.
+func chooseAgentURL(flag, server, own string) (string, error) {
+	switch {
+	case flag != "":
+		return flag, nil
+	case server == "":
+		return own, nil
+	case validateAgentURL(server) != nil:
+		return "", clierr.Detailed(clierr.ExitFailure, fmt.Errorf("the server named an address for agents that they would refuse: %q", sanitize.Line(server)),
+			"no install blob was made", "machinarchy hosts enroll NAME --agent-url https://HOST:PORT")
+	}
+	return server, nil
+}
+
+// sameMachineOnly says that no other machine reaches raw: localhost, a
+// loopback address or the unspecified one.
+func sameMachineOnly(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	address, err := netip.ParseAddr(host)
+	return err == nil && (address.Unmap().IsLoopback() || address.Unmap().IsUnspecified())
+}
 
 // agentGatewayKeys reads the controller's public keys; a server without an agent gateway says so.
 func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]string, error) {
@@ -176,9 +208,12 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 	if err != nil {
 		return fmt.Errorf("issue the enrolment token: %w", err)
 	}
-	agentURL := o.agentURL
-	if agentURL == "" {
-		agentURL = target.Server
+	agentURL, err := chooseAgentURL(o.agentURL, issued.AgentURL, target.Server)
+	if err != nil {
+		if revokeErr := access.RevokeEnrollmentToken(command.Context(), issued.ID); revokeErr != nil {
+			err = errors.Join(err, fmt.Errorf("the issued token %s could not be revoked either: %w", issued.ID, revokeErr))
+		}
+		return err
 	}
 	blob := installBlob(agentURL, issued.Token, keys)
 	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: keys}
@@ -197,6 +232,13 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 	}
 	if o.revokeOld {
 		if err := revokeOldTokens(command, access, host.Metadata.ID, issued.ID); err != nil {
+			return err
+		}
+	}
+
+	if sameMachineOnly(agentURL) {
+		if _, err := fmt.Fprintf(command.ErrOrStderr(), "Warning: agents are told to connect to %s, which only the machine it runs on can reach.\n"+
+			"Set MACHINARCHY_AGENT_GATEWAY_URL on the server, or pass --agent-url https://HOST:PORT.\n\n", sanitize.Line(agentURL)); err != nil {
 			return err
 		}
 	}

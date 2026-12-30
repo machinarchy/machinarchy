@@ -33,8 +33,9 @@ and nothing else. Never make it public.
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_refused_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed, and of the failed those the sink refused for good (check its address and token); age of the oldest audit head the sink has not acknowledged. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `error` those that could not be checked or stored because the database did not answer (the agent is told to try again), `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
+| `machinarchy_agent_gateway_certificate_not_after_seconds{certificate}` | When the certificate of the agent port ends, as a Unix time: `own` (made by the server, renewed daily) and `files`. See [the certificate of the agent port](agents.md#the-certificate-of-the-agent-port). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
-| `machinarchy_join_tokens_needing_attention{reason}` | Join tokens that `ends_soon` (within seven days), are `full` or have `refused` a server. See [new servers that add themselves](../user/join.md). |
+| `machinarchy_join_tokens_needing_attention{reason}` | Join tokens that `ends_soon` (the last quarter of their life, at most seven days), are `full` or have `refused` a server. See [new servers that add themselves](../user/join.md). |
 | `machinarchy_join_hosts_forgotten_total`, `machinarchy_join_forget_failures_total`, `machinarchy_join_forget_held_total` | Hosts removed by `--forget-after`, passes of that job that failed, and passes that counted nothing because no SSH host answered or most watched hosts were silent. Alert on the last: a network may be down, or hosts that are gone for good wait to be removed by hand. |
 | `machinarchy_job_panics_total{job}` | Passes of a background job that ended with a panic, which is a bug: also steps of a controller (`reconcile`), handled events (`outbox-dispatch`) and Host checks. The job runs again at its next interval. The log has the stack and the type of the value, not the value, which can quote a row or a secret. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
@@ -182,6 +183,29 @@ trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
 the interval. A Control Manager that crashes between receiving a recheck event
 and finishing the check leaves that Host to its interval.
 
+### 2,000 agent hosts
+
+Measured on 2026-12-30 with 2,000 simulated agents (heartbeat 15 s, lease one
+minute, command streams open, no runs), the server, the agents and PostgreSQL 16
+in Docker on one Intel i7-9750H laptop, against 0.62.1, which has no status
+check of its own for agents. Read the figures as a size, not as a promise.
+
+| | 0.62.1 | 0.63.0 and the fixes after it |
+|---|---|---|
+| Database statements a second, all connected | about 1,550 | about 1,800 |
+| Hosts called gone although their agent was back, after a restart (server away 90 s, three restarts) | 281 to 302 | none |
+| Server ready after a restart | 62 to 65 s | 68 to 69 s |
+| The last agent back after the server started | 31 to 33 s | 31 to 32 s |
+| Every agent gone at once: the last Host says so after | 8 minutes | 3.5 minutes |
+
+The added statements are mostly the start and end of the transaction a lease
+renewal now is. Most of the load in both is one read of the agent's row, by the
+command streams and the renewals. Execution time varied too much between runs on
+the shared machine to compare. Agents reach the gateway as soon as the server
+starts, before it is ready for the API, so a slow start does not by itself get
+hosts called gone. The measurement is `TestAgentFleetStatusLoad` in
+`test/bench`.
+
 ### Controller queues
 
 Each controller has its own bounded queue, workers, rate limit and step
@@ -258,6 +282,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
 | `agent_gateway_grpc_refused_total` | `reason` | The five limits; never the address. |
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
+| `agent_gateway_certificate_not_after_seconds` | `certificate` | `own` or `files`. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
 | `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `join-forget`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |

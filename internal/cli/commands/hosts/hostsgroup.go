@@ -195,6 +195,19 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 	if err != nil {
 		return err
 	}
+
+	return printHostTable(command, client, printer, facts, hosts)
+}
+
+// printHostTable prints the hosts. The agent has a column only when one of
+// them is reached through an agent, and the way to update one that is behind
+// goes to standard error.
+func printHostTable(command *cobra.Command, client api.Client, printer *output.Printer, facts *hostFacts, hosts []api.Host) error {
+	agents := loadAgents(command.Context(), client, facts, hosts)
+	headers := []string{"NAME", "ENV", "ADDRESS", "HOW", "STATUS", "CHECKED", "TAGS"}
+	if agents.asked {
+		headers = append(headers, "AGENT")
+	}
 	rows := make([][]string, 0, len(hosts))
 	for _, host := range hosts {
 		plain, _ := shared.HostReadiness(host)
@@ -202,11 +215,22 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 		if address == "" {
 			address = "-"
 		}
-		rows = append(rows, []string{sanitize.Line(host.Metadata.Name), sanitize.Line(facts.envOf(host)), sanitize.Line(address),
-			facts.howOf(host), plain, lastCheck(host), sanitize.Line(formatTags(host.Metadata.Labels))})
+		row := []string{sanitize.Line(host.Metadata.Name), sanitize.Line(facts.envOf(host)), sanitize.Line(address),
+			facts.howOf(host), plain, lastCheck(host), sanitize.Line(formatTags(host.Metadata.Labels))}
+		if agents.asked {
+			row = append(row, agents.text(host.Metadata.ID))
+		}
+		rows = append(rows, row)
+	}
+	err := printer.Table(headers, rows)
+	if err != nil {
+		return err
+	}
+	if tag := agents.updateTag(hosts); tag != "" {
+		_, err = fmt.Fprintf(command.ErrOrStderr(), "\nTo update an agent, run this on its machine:\n  %s\n", updateAgentCommand(tag))
 	}
 
-	return printer.Table([]string{"NAME", "ENV", "ADDRESS", "HOW", "STATUS", "CHECKED", "TAGS"}, rows)
+	return err
 }
 
 // envGuarded reports whether an env needs its name confirmed: the server holds
@@ -340,7 +364,9 @@ func setHostTags(ctx context.Context, f *cli.Factory, client api.Client, host ap
 // staleHost explains a revision conflict, which means somebody changed the host.
 func staleHost(err error) error {
 	var apiErr *api.Error
-	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitConflict {
+	// A missing confirmation is a conflict too, and says so itself: nothing
+	// about the host changed.
+	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitConflict && apiErr.Fields["code"] != "protected_environment_confirmation_required" {
 		return clierr.Detailed(clierr.ExitFailure, errors.New("the host changed while you were working on it"),
 			"someone or something else changed it first, so nothing was changed", "run the same command again")
 	}

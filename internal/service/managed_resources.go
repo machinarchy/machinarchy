@@ -462,7 +462,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 		return nil, err
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
+		resource.OperationSpec{Targets: targets, LeftOut: request.leftOut, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
 	if err != nil {
 		return nil, err
 	}
@@ -512,45 +512,6 @@ func (s *operationBuilder) elevateTargets(ctx context.Context, workspaceID domai
 		targets[i].AccessProfileID, targets[i].AccessProfileRevision = profile.ID, profile.CurrentRevision
 	}
 	return nil
-}
-
-func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
-	expectTargetsHash string, request TaskRequest) (*resource.Operation, error) {
-	ids, err := s.targets.ruleHosts(ctx, principal, rule, expectTargetsHash)
-	if err != nil {
-		return nil, err
-	}
-	return s.SubmitOperation(ctx, principal, ids, request)
-}
-
-func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
-	}
-	set, err := s.resolveTargetsFor(ctx, principal, rule)
-	if err != nil {
-		return nil, err
-	}
-	// The whole rule is refused when one matched host is out of reach, naming
-	// its environment; a host is never silently left out of a run.
-	matchedEnvironments := make([]int, len(set.Matched))
-	for i, host := range set.Matched {
-		matchedEnvironments[i] = host.Metadata.EnvironmentID
-	}
-	if err = requireInEnvironments(ctx, s.environments, principal, domain.PermissionRunsExecute, matchedEnvironments...); err != nil {
-		return nil, err
-	}
-	if expectTargetsHash != "" && expectTargetsHash != set.TargetsHash {
-		return nil, resource.ErrTargetsChanged
-	}
-	if len(set.Matched) == 0 {
-		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
-	}
-	ids := make([]resource.ID, len(set.Matched))
-	for i, host := range set.Matched {
-		ids[i] = host.Metadata.ID
-	}
-	return ids, nil
 }
 
 func (s *HostService) GetHost(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Host, error) {
@@ -687,14 +648,8 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 // shownTo is op as principal may read it: without arguments and output unless
 // they may run commands where it ran.
 func (s *OperationService) shownTo(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.Operation, error) {
-	execute, err := s.mayShowOutput(ctx, principal, op)
-	if err != nil {
-		return nil, err
-	}
-	if !execute {
-		return redactOperation(op), nil
-	}
-	return withoutPlanKey(op), nil
+	shown, _, err := s.shownOperation(ctx, principal, op)
+	return shown, err
 }
 
 // ApproveOperation releases a run that waits for approval to the queue

@@ -14,7 +14,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
@@ -214,132 +213,17 @@ func CheckTargetCount(count int) error {
 	return nil
 }
 
-// naturalNames lists host names sanitised, in natural order.
-func naturalNames(hosts []api.Host) []string {
-	names := make([]string, len(hosts))
-	for i, host := range hosts {
-		names[i] = sanitize.Line(host.Metadata.Name)
-	}
-
-	return group.SortNatural(names)
-}
-
-// showPreview prints the blast-radius preview on stderr (spec section 5).
-func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, index EnvIndex, protected []string) {
-	out := f.Streams.ErrOut
-	names := naturalNames(set.Hosts)
-	width := f.Width(out)
-
-	head := fmt.Sprintf("%s  %s %s: ", s.Line(), r.Title, Plural(len(names), "host"))
-	_, _ = fmt.Fprintf(out, "%s%s\n", head, group.CompressHosts(names, max(width-len([]rune(head)), 24)))
-
-	if len(r.Rule.Groups) > 0 {
-		_, _ = fmt.Fprintf(out, "  Groups    %s\n", sanitize.Line(strings.Join(r.Rule.Groups, ", ")))
-	}
-
-	switch {
-	case r.Run != nil:
-		line := CommandText(r.Run.Argv)
-		if r.Note != "" {
-			line += "    " + r.Note
-		}
-		_, _ = fmt.Fprintf(out, "  Command   %s\n", line)
-	case r.Do != nil:
-		line := "--do " + sanitize.Line(r.Do.Name)
-		if len(r.Do.Input) > 0 {
-			line += " " + sanitize.Line(string(r.Do.Input))
-		}
-		if r.Note != "" {
-			line += "    " + r.Note
-		}
-		_, _ = fmt.Fprintf(out, "  Command   %s\n", line)
-	}
-	if r.Reason != "" {
-		_, _ = fmt.Fprintf(out, "  Reason    %s\n", sanitize.Line(r.Reason))
-	}
-	for i, line := range r.Skipped {
-		label := "          "
-		if i == 0 {
-			label = "  Skipped   "
-		}
-		_, _ = fmt.Fprintf(out, "%s%s\n", label, line)
-	}
-	hosts := hostsLine(r, set, index, protected)
-	_, _ = fmt.Fprintf(out, "  Hosts     %s\n", hosts)
-	if strings.Contains(hosts, "no env ") {
-		_, _ = fmt.Fprintln(out, "            no env: hosts that are not in any environment")
-	}
-	if limits := limitsLine(r); limits != "" {
-		_, _ = fmt.Fprintf(out, "  Limits    %s\n", limits)
-	}
-	if caution := CautionForRun(r.Run, r.Do); caution != nil {
-		_, _ = fmt.Fprintf(out, "  Careful   %s\n            %s\n", caution.On(names), caution.Then)
-	}
-}
-
-// hostsLine says how many hosts of what the run reaches.
-func hostsLine(r *RunRequest, set *api.TargetSet, index EnvIndex, protected []string) string {
-	if r.Rule.All && r.EnvName == "" {
-		return fmt.Sprintf("All %d hosts on this server", len(set.Hosts))
-	}
-
-	counts := map[string]int{}
-	for _, host := range set.Hosts {
-		counts[index.nameOf(host.Metadata.EnvironmentID)]++
-	}
-	envs := make([]string, 0, len(counts))
-	for name := range counts {
-		envs = append(envs, name)
-	}
-	slices.Sort(envs)
-
-	tag := func(name string) string {
-		if slices.Contains(protected, name) {
-			return " (protected)"
-		}
-
-		return ""
-	}
-	if len(envs) == 1 && envs[0] != "" {
-		name := sanitize.Line(envs[0])
-		if r.EnvName != "" && r.EnvTotal >= counts[envs[0]] {
-			return fmt.Sprintf("%d of %d in %q%s", counts[envs[0]], r.EnvTotal, name, tag(envs[0]))
-		}
-
-		return fmt.Sprintf("%d in %q%s", counts[envs[0]], name, tag(envs[0]))
-	}
-
-	parts := make([]string, 0, len(envs))
-	for _, name := range envs {
-		label := sanitize.Line(name)
-		if name == "" {
-			label = "no env"
-		}
-		parts = append(parts, fmt.Sprintf("%s %d%s", label, counts[name], tag(name)))
-	}
-
-	return strings.Join(parts, ", ")
-}
-
-// limitsLine says how long and how wide the run goes.
-func limitsLine(r *RunRequest) string {
-	switch {
-	case r.Run != nil && r.Run.Detach:
-		return fmt.Sprintf("%s per host, %d at a time, runs on the hosts without this terminal", HumanSeconds(r.Run.TimeoutSeconds), r.Run.Concurrency)
-	case r.Run != nil:
-		return fmt.Sprintf("%s per host, %d at a time", HumanSeconds(r.Run.TimeoutSeconds), r.Run.Concurrency)
-	case r.Do != nil:
-		return HumanSeconds(r.Do.TimeoutSeconds) + " per host"
-	}
-
-	return ""
-}
-
 // confirmRun asks for the go-ahead: T1 (y/N, --yes) normally, the env's name
 // typed (or --confirm-env) in a protected env, and the number of hosts typed
 // for --on all outside any env. --yes alone never answers a typed question on
 // a terminal and never stands in for --confirm-env without one.
 func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []string, prompt string) error {
+	return confirmRun(f, r, set, protected, prompt, false)
+}
+
+// confirmRun is ConfirmRun. With mustAsk the prompt asks about something that a
+// typed name or number does not answer, so it follows them.
+func confirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []string, prompt string, mustAsk bool) error {
 	typed := false
 	for _, env := range protected {
 		byFlag := slices.Contains(f.ConfirmEnvs(), env)
@@ -349,17 +233,26 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 		typed = typed || !byFlag
 	}
 	if len(protected) > 0 && typed && f.Prompter().Interactive {
+		if mustAsk {
+			return f.RequireConfirmation(prompt)
+		}
+
 		return nil
 	}
 
 	if r.Rule.All && r.EnvName == "" && !f.Yes() && f.Prompter().Interactive {
 		count := strconv.Itoa(len(set.Hosts))
-		answer, err := f.Prompter().Line(fmt.Sprintf("This runs on every host on this server. Type %q to run it", count), "")
+		reach := "every host on this server"
+		if len(set.LeftOut) > 0 {
+			reach = Plural(len(set.Hosts), "host") + " on this server"
+		}
+		answer, err := f.Prompter().Line(fmt.Sprintf("This runs on %s. Type %q to run it", reach, count), "")
 		if err != nil || strings.TrimSpace(answer) != count {
 			return clierr.Newf(clierr.ExitFailure, "", "aborted; nothing was changed")
 		}
-
-		return nil
+		if !mustAsk {
+			return nil
+		}
 	}
 
 	return f.RequireConfirmation(prompt)
@@ -370,7 +263,8 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason}
+	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason,
+		SkipUnsupported: len(set.LeftOut) > 0}
 	if r.Template != nil {
 		input.Template = r.Template
 		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
@@ -559,6 +453,15 @@ func NewRunEnv(ctx context.Context, f *cli.Factory, client api.Client) (RunEnv, 
 // runPrepared shows the preview of a run, asks for the go-ahead and launches
 // it. With --dry-run it stops after the preview.
 func RunPrepared(command *cobra.Command, f *cli.Factory, client api.Client, renv RunEnv, r *RunRequest, set *api.TargetSet, o RunOptions) error {
+	if r.Run != nil {
+		var err error
+		if set, err = previewProgram(command.Context(), client, r.Rule, set); err != nil {
+			return err
+		}
+		if err = refuseLeftOut(f, set, o.SkipUnsupported, command.Flags().Lookup("skip-unsupported") != nil); err != nil {
+			return err
+		}
+	}
 	protected := ProtectedEnvsOf(f, renv.Index, set.Hosts)
 	ShowPreview(f, renv.Scope, r, set, renv.Index, protected)
 	if f.DryRun() {
@@ -566,7 +469,11 @@ func RunPrepared(command *cobra.Command, f *cli.Factory, client api.Client, renv
 
 		return nil
 	}
-	if err := ConfirmRun(f, r, set, protected, "Run it?"); err != nil {
+	question, leaving := "Run it?", len(set.LeftOut) > 0 && !o.SkipUnsupported
+	if leaving {
+		question = fmt.Sprintf("Leave %s out and run on %s?", Plural(len(set.LeftOut), "host"), Plural(len(set.Hosts), "host"))
+	}
+	if err := confirmRun(f, r, set, protected, question, leaving); err != nil {
 		return err
 	}
 

@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { api } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -89,6 +91,34 @@ function SSHHost() {
   return <HostForm keys={keys} onAdded={onAdded} page />;
 }
 
+// Addresses that only the machine itself reaches, as the CLI judges them.
+export function sameMachineOnly(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  return host === "localhost" || host.endsWith(".localhost") || /^127\./.test(host) || ["0.0.0.0", "[::1]", "[::]"].includes(host) || host.startsWith("[::ffff:7f");
+}
+
+// Without an address of its own the server leaves agents the one the CLI uses,
+// which is taken to be the one of this page.
+function AddressWarning() {
+  const { data } = useQuery({ queryKey: ["agent-server"], queryFn: api.agentServer, retry: false });
+  if (!data) return null;
+  const url = data.agentUrl || window.location.origin;
+  if (!sameMachineOnly(url)) return null;
+  return (
+    <p className="alert small">
+      {data.agentUrl ? "Agents are told to connect to " : "You reach this server at "}
+      <span className="mono">{url}</span>, which only the machine it runs on can reach. Before you add a host, set{" "}
+      <span className="mono">MACHINARCHY_AGENT_GATEWAY_URL</span> on the server, or add{" "}
+      <span className="mono">--agent-url https://HOST:PORT</span> to the command.
+    </p>
+  );
+}
+
 function AgentSteps() {
   const { hosts } = useShell();
   const [name, setName] = useState("");
@@ -111,6 +141,7 @@ function AgentSteps() {
           This adds the host and prints a one-time token with the command to run on the machine. The CLI makes it so the token is not kept in the
           browser.
         </p>
+        <AddressWarning />
         <CopyCommand command={`machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent`} />
       </Step>
       <Step n={3} title="Run it on the machine and wait">

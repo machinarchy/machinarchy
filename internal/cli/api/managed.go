@@ -153,6 +153,15 @@ type TargetSet struct {
 	TargetsHash     string   `json:"targetsHash" yaml:"targetsHash"`
 	// Groups echoes the rule's groups.
 	Groups []string `json:"groups,omitempty" yaml:"groups,omitempty"`
+	// LeftOut are the hosts the rule selects that the task cannot run on.
+	LeftOut []LeftOutHost `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
+}
+
+// LeftOutHost is a host a run does not take, and why.
+type LeftOutHost struct {
+	HostID      string `json:"hostId" yaml:"hostId"`
+	DisplayName string `json:"displayName" yaml:"displayName"`
+	Reason      string `json:"reason" yaml:"reason"`
 }
 
 // Page is one page of a list response.

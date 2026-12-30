@@ -123,6 +123,7 @@ func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Ag
 		if existing.BoundHostID, err = s.boundHostID(ctx, tx, existingID); err != nil {
 			return resource.Agent{}, err
 		}
+		existing.Repeated = true
 		return *existing, nil // a retried request
 	case err == nil:
 		// A known key enrolling again (an agent that lost its identity) must

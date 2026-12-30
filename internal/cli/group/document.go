@@ -3,6 +3,7 @@ package group
 import (
 	"encoding/json"
 	"io"
+	"time"
 )
 
 // Document is the stable machine-readable form of a Summary (-o json and
@@ -16,6 +17,36 @@ type Document struct {
 	Counts  DocumentCounts  `json:"counts" yaml:"counts"`
 	Drift   DocumentDrift   `json:"drift" yaml:"drift"`
 	Classes []DocumentClass `json:"classes" yaml:"classes"`
+	// LeftOut are the hosts the run did not take.
+	LeftOut []DocumentLeftOut `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
+	// Command, who asked and how it was decided, of a run that is looked at.
+	// Names are left out for a caller who may not know them.
+	Command       []string          `json:"command,omitempty" yaml:"command,omitempty"`
+	CreatedBy     *DocumentActor    `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
+	CreatedByName string            `json:"createdByName,omitempty" yaml:"createdByName,omitempty"`
+	Approval      *DocumentApproval `json:"approval,omitempty" yaml:"approval,omitempty"`
+}
+
+// DocumentActor is who started a run.
+type DocumentActor struct {
+	UserID     int `json:"userId" yaml:"userId"`
+	APITokenID int `json:"apiTokenId,omitempty" yaml:"apiTokenId,omitempty"`
+}
+
+// DocumentApproval is the approval record of a run that needed one.
+type DocumentApproval struct {
+	Decision        string     `json:"decision,omitempty" yaml:"decision,omitempty"`
+	DecidedByUserID int        `json:"decidedByUserId,omitempty" yaml:"decidedByUserId,omitempty"`
+	DecidedByName   string     `json:"decidedByName,omitempty" yaml:"decidedByName,omitempty"`
+	DecidedAt       *time.Time `json:"decidedAt,omitempty" yaml:"decidedAt,omitempty"`
+	ExpiresAt       time.Time  `json:"expiresAt" yaml:"expiresAt"`
+	Note            string     `json:"note,omitempty" yaml:"note,omitempty"`
+}
+
+// DocumentLeftOut is one host a run did not take.
+type DocumentLeftOut struct {
+	Host   string `json:"host" yaml:"host"`
+	Reason string `json:"reason" yaml:"reason"`
 }
 
 // DocumentCounts is the number of hosts per outcome class.

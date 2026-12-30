@@ -17,6 +17,15 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
   No spaces or wildcards. A capability run waits when its exact name is listed
   (for example `service.control`), read-only or not. Listing `exec.run` holds
   every program run.
+  A program that starts another one does not hide it: the list is also matched
+  against what stands behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`,
+  `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`, also nested
+  and after their options. While a list is set, a run also **waits when that
+  program cannot be told**: a shell runs a text (`sh -c`), `su` or `runuser`
+  is given more than a user name, or a wrapper has an option that is not known.
+  This is not a sandbox. A script, or a program not named here (such as `flock`,
+  `stdbuf`, `chroot`, `nsenter`, `watch`, `find -exec` or `ssh`), can still
+  start a listed one; list that program too if it matters.
 - `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.
@@ -321,7 +330,9 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
   confirm it. The only owner types the name of the host (for several hosts the name
   of the assignment, without one their number) and a fresh code, for at most 10
   hosts in one run, under the same limits as every confirmation. `--drop`,
-  `--drop-unused` and `--remove` need the same. A confirmation is mailed to that
+  `--drop-unused` and `--remove` need the same. When `machinarchy run ID
+  --approve` cannot read the list of members, it asks for that name too, also with
+  `--yes` (a script then gives `--confirm NAME`). A confirmation is mailed to that
   owner when mail is set up, and the audit event before the change says `decision`
   `confirmed`. A replica of an older version refuses to start such a run
   (`approval_missing`);

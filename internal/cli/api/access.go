@@ -109,6 +109,8 @@ type EnrollmentToken struct {
 type IssuedEnrollmentToken struct {
 	EnrollmentToken `yaml:",inline"`
 	Token           string `json:"token" yaml:"token"`
+	// AgentURL is the address agents connect to; older servers send none.
+	AgentURL string `json:"agentUrl,omitempty" yaml:"agentUrl,omitempty"`
 }
 
 func (c *HTTPClient) CreateAccessProfile(ctx context.Context, input AccessProfileInput) (*AccessProfile, error) {

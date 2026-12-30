@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -24,8 +25,10 @@ type addScenario struct {
 	afterTrust  string
 	duplicate   bool
 	failProfile bool
-	oldServer   bool // ignores environmentId, like a server before C-01
-	secondKey   bool // the server also saw keyB
+	oldServer   bool   // ignores environmentId, like a server before C-01
+	secondKey   bool   // the server also saw keyB
+	protected   bool   // the environment is protected
+	trustError  string // the code of a 409 the trust request gets
 }
 
 const addProfiles = `{"items":[{"id":"prof-1","name":"agents","currentRevision":1},{"id":"prof-2","name":"deploy","currentRevision":2},{"id":"prof-3","name":"lab","currentRevision":1}]}`
@@ -73,7 +76,7 @@ func addServer(t *testing.T, scenario addScenario) *apiServer {
 		defer mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/environments":
-			write(w, 200, `[{"id":1,"name":"prod","description":""}]`)
+			write(w, 200, fmt.Sprintf(`[{"id":1,"name":"prod","description":"","protected":%t}]`, scenario.protected))
 		case "GET /api/v1/managed/access-profiles":
 			write(w, 200, addProfiles)
 		case "GET /api/v1/managed/access-profiles/prof-1":
@@ -112,6 +115,10 @@ func addServer(t *testing.T, scenario addScenario) *apiServer {
 			}
 			write(w, 200, hostJSON(stage))
 		case "POST /api/v1/managed/hosts/h9/trust":
+			if scenario.trustError != "" {
+				write(w, 409, `{"error":"refused","code":"`+scenario.trustError+`"}`)
+				return
+			}
 			trusted = true
 			write(w, 200, hostJSON("ready"))
 		default:

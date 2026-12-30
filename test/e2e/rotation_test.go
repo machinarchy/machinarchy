@@ -21,8 +21,35 @@ import (
 // activates it without a restart, and the same agent process keeps serving
 // commands. A restart without the key file keeps the active key.
 func TestControllerSigningKeyRotation(t *testing.T) {
+	signingKeyRotation(t, false)
+}
+
+// TestControllerSigningKeyRotationWithoutFiles is the same over TLS with the
+// certificate the server makes itself (ADR-135 §1): an agent that pinned both
+// keys stays through the rotation, and one that skipped that step says why it
+// cannot connect.
+func TestControllerSigningKeyRotationWithoutFiles(t *testing.T) {
+	signingKeyRotation(t, true)
+}
+
+// acceptsPinnedCertificate reports whether the agent under test trusts a
+// certificate that the controller key signed; released agents up to 0.14.0 do
+// not.
+func acceptsPinnedCertificate(t *testing.T) bool {
+	t.Helper()
+	source, err := os.ReadFile(filepath.Join(agentSource(t), "internal", "transport", "transport.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(source), "machinarchy-pinned")
+}
+
+func signingKeyRotation(t *testing.T, pinnedTLS bool) {
 	if testing.Short() {
 		t.Skip("end-to-end test")
+	}
+	if pinnedTLS && !acceptsPinnedCertificate(t) {
+		t.Skip("this agent does not accept the certificate the server makes itself (ADR-135 §1)")
 	}
 	t.Parallel() // independent ports, database and work directory
 	monolith, agentBinary := builtBinaries(t)
@@ -50,6 +77,11 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
+	}
+	scheme := "https"
+	if !pinnedTLS {
+		scheme = "http"
+		common = append(common, "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true")
 	}
 	common = append(common, databaseEnv(t, work)...)
 	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
@@ -104,11 +136,12 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 	// 3. The agent pins both, exactly as the endpoint lists them. It serves
 	// one managed host, through a token bound to that host.
 	hostname, _ := os.Hostname()
-	hostID := agentHost(t, client, agentProfile(t, client), "rotation")
+	profile := agentProfile(t, client)
+	hostID := agentHost(t, client, profile, "rotation")
 	token := hostToken(t, client, hostID, hostname)
 	agent := start(t, agentBinary, []string{
 		"MACHINARCHY_ENVIRONMENT=development",
-		fmt.Sprintf("MACHINARCHY_AGENT_SERVER_URL=http://127.0.0.1:%d", grpcPort),
+		fmt.Sprintf("MACHINARCHY_AGENT_SERVER_URL=%s://127.0.0.1:%d", scheme, grpcPort),
 		"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + strings.Join(announced.PublicKeys, ","),
 		"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + secretFile(t, work, "agent.token", token),
 		"MACHINARCHY_AGENT_STATE_FILE=" + filepath.Join(work, "agent", "state.json"),
@@ -191,4 +224,20 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 			t.Fatalf("agent log mentions %q during the rotation", bad)
 		}
 	}
+	if !pinnedTLS {
+		return
+	}
+
+	// An agent that still pins only the old key is told why it cannot connect.
+	stale := start(t, agentBinary, []string{
+		"MACHINARCHY_ENVIRONMENT=development",
+		fmt.Sprintf("MACHINARCHY_AGENT_SERVER_URL=https://127.0.0.1:%d", grpcPort),
+		"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + keyA,
+		"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + secretFile(t, work, "stale.token", hostToken(t, client, agentHost(t, client, profile, "stale"), hostname)),
+		"MACHINARCHY_AGENT_STATE_FILE=" + filepath.Join(work, "stale", "state.json"),
+	}, filepath.Join(work, "stale.log"))
+	waitFor(t, 30*time.Second, "the refusal in the log of the stale agent", func() bool {
+		log, _ := os.ReadFile(stale.log)
+		return strings.Contains(string(log), "not signed by the pinned controller key")
+	})
 }

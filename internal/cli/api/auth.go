@@ -28,30 +28,52 @@ type Endpoint struct {
 	// CAFile is a PEM file of extra certificate authorities to trust for this
 	// server only.
 	CAFile string
+	// Authority, when set, is the only authority that counts for this server:
+	// neither CAFile nor what the computer knows (ADR-136).
+	Authority *Authority
+	// SavedAs is the name the server is saved under, empty for a new one. A
+	// saved server with a signer that is not known raises an alarm (ADR-136 §5).
+	SavedAs string
 }
 
 // httpClient builds the client for the endpoint: bounded, never following a
-// redirect (a password must not be replayed to another location), and, when a
-// CA file is given, trusting it in addition to the system roots. There is no
-// way to switch certificate verification off.
+// redirect (a password must not be replayed to another location). It trusts
+// Authority alone when there is one, else the system roots and the CA file.
+// There is no way to switch certificate verification off.
 func (e Endpoint) httpClient() (*http.Client, error) {
-	timeout := e.Timeout
-	if timeout <= 0 {
-		timeout = profile.DefaultRequestTimeout
-	}
-
 	client := &http.Client{
-		Timeout:       timeout,
+		Timeout:       e.timeout(),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 
-	transport, err := transportFor(e.CAFile)
+	var transport http.RoundTripper
+	var err error
+	if e.Authority != nil {
+		pool := x509.NewCertPool()
+		pool.AddCert(e.Authority.certificate)
+		transport, err = trusting(pool)
+	} else {
+		transport, err = transportFor(e.CAFile)
+	}
 	if err != nil {
 		return nil, err
 	}
 	client.Transport = transport
 
 	return client, nil
+}
+
+// transportOf is the transport of a target that names authorities.
+func transportOf(target profile.Target) (http.RoundTripper, error) {
+	if len(target.Authority) == 0 {
+		return transportFor(target.CAFile)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(target.Authority) {
+		return nil, errors.New("the authority of the server holds no certificate")
+	}
+
+	return trusting(pool)
 }
 
 // transportFor returns a transport that trusts the system roots plus the CA
@@ -75,11 +97,25 @@ func transportFor(caFile string) (http.RoundTripper, error) {
 			"Give a PEM file with the certificate of your server's CA.")
 	}
 
+	return trusting(pool)
+}
+
+// clonedTransport is the default transport, with its proxy settings, to change.
+func clonedTransport() (*http.Transport, error) {
 	transport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return nil, errors.New("the default HTTP transport is not an *http.Transport")
 	}
-	cloned := transport.Clone()
+
+	return transport.Clone(), nil
+}
+
+// trusting is a transport that accepts certificates that lead to pool.
+func trusting(pool *x509.CertPool) (http.RoundTripper, error) {
+	cloned, err := clonedTransport()
+	if err != nil {
+		return nil, err
+	}
 	cloned.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 
 	return cloned, nil
@@ -103,7 +139,7 @@ func Ping(ctx context.Context, e Endpoint) error {
 
 	response, err := client.Do(request)
 	if err != nil {
-		return connectError(e.URL, err)
+		return e.connectError(err)
 	}
 	_ = response.Body.Close()
 
@@ -122,11 +158,12 @@ func connectError(server string, err error) error {
 	var unknownAuthority x509.UnknownAuthorityError
 	var invalid x509.CertificateInvalidError
 	var hostname x509.HostnameError
-	if errors.As(err, &unknownAuthority) || errors.As(err, &invalid) || errors.As(err, &hostname) {
+	var refused *tls.CertificateVerificationError
+	if errors.As(err, &refused) || errors.As(err, &unknownAuthority) || errors.As(err, &invalid) || errors.As(err, &hostname) {
 		return clierr.Detailed(clierr.ExitUnavailable,
-			fmt.Errorf("the certificate of %s is not trusted (%s)", server, certificateReason(err)),
+			&certificateError{message: fmt.Sprintf("the certificate of %s is not trusted (%s)", server, certificateReason(server, err)), cause: err},
 			"the server's certificate was not signed by an authority this computer trusts, or does not match its name",
-			"If this is your own server, give the CA that signed it:\n  machinarchy login "+server+" --ca-file ca.pem")
+			certificateNext(server, err))
 	}
 
 	var timeout interface{ Timeout() bool }
@@ -139,11 +176,34 @@ func connectError(server string, err error) error {
 		"Check the address and that the server is running.")
 }
 
-func certificateReason(err error) string {
+// certificateNext says how to go on. A fingerprint helps only where the
+// authority is the one thing that is not known.
+func certificateNext(server string, err error) string {
+	file := "  machinarchy login " + server + " --ca-file ca.pem"
+	if !UnknownAuthority(server, err) {
+		return "If this is your own server, give the CA that signed it:\n" + file
+	}
+
+	return "If this is your own server, give the fingerprint of its authority, which `machinarchy server init` showed:\n" +
+		"  machinarchy login " + server + " --ca-fingerprint FINGERPRINT\n" +
+		"or give the certificate of the authority:\n" + file
+}
+
+// certificateError keeps why a certificate was refused, for what has to tell the
+// faults apart; its message says it in words.
+type certificateError struct {
+	message string
+	cause   error
+}
+
+func (e *certificateError) Error() string { return e.message }
+func (e *certificateError) Unwrap() error { return e.cause }
+
+func certificateReason(server string, err error) string {
 	var unknownAuthority x509.UnknownAuthorityError
 	var hostname x509.HostnameError
 	switch {
-	case errors.As(err, &unknownAuthority):
+	case UnknownAuthority(server, err) || errors.As(err, &unknownAuthority):
 		return "certificate signed by unknown authority"
 	case errors.As(err, &hostname):
 		return "the certificate does not match the address"
@@ -251,7 +311,7 @@ func LoginWithCode(ctx context.Context, e Endpoint, identifier, password, code s
 
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, connectError(e.URL, err)
+		return nil, e.connectError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -398,7 +458,7 @@ func AcceptInvitation(ctx context.Context, e Endpoint, token, username, password
 
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, connectError(e.URL, err)
+		return nil, e.connectError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 

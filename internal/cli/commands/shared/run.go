@@ -24,6 +24,8 @@ var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 // runOptions are the flags of `machinarchy run`.
 type RunOptions struct {
+	// SkipUnsupported leaves out the hosts that cannot run programs.
+	SkipUnsupported                  bool
 	On, Except, Do, InputJSON        string
 	Timeout, Concurrency             string
 	WaitTimeoutText, Groups          string
@@ -69,7 +71,7 @@ const (
 // allowedFlags are the flags each mode accepts; any other flag the person set
 // is refused rather than ignored.
 var allowedFlags = map[string][]string{
-	ModeExecute: {"on", "group", "except", "do", "input-json", "reason", "template", "revision", "param", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
+	ModeExecute: {"on", "group", "except", "do", "input-json", "reason", "template", "revision", "param", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift", "skip-unsupported"},
 	ModeList:    {"state", "host", "limit"},
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	ModeHost:    {"host", "stream", "raw", "follow"},

@@ -22,8 +22,10 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 | `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | The controller's NATS authentication and TLS. Production needs the credentials file or a client certificate. |
 | `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
-| `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
-| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `required` (default in production when the gRPC listener is served) or `optional` (default otherwise); `required` needs the TLS files above. See [agent client certificates](#agent-client-certificates). |
+| `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | Optional, set together. The listener always has TLS with a [certificate the server makes itself](#the-certificate-of-the-agent-port); these files are for agents that do not accept that one (up to 0.14.0). |
+| `MACHINARCHY_AGENT_GATEWAY_URL` | The address agents are told to connect to, `https://HOST[:PORT]` (`http` only in development). Set it on the process that serves the API. Unset: see [enrolling a host](#enrolling-a-host). |
+| `MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT` | `true` serves the listener without TLS. Development only: production refuses to start with it. Not together with the files. |
+| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `required` (default in production when the gRPC listener is served) or `optional` (default otherwise); `required` needs TLS on the listener, with or without files. See [agent client certificates](#agent-client-certificates). |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS` / `_PER_ADDRESS` | Connections the listener holds, in total and from one address. Default 10000 / 1000. A connection over a bound is closed. An agent holds one, so raise `_PER_ADDRESS` when more than about 900 agents reach the listener from one address (NAT, or a proxy that hides client addresses), and both for a larger fleet. |
 
 ### Agent gRPC service
@@ -38,6 +40,28 @@ over its own hides which caller is which: junk calls through it can block every
 agent behind it (refusals with the reason `rate`). Pass TLS through, or limit
 callers at the proxy. See the
 [threat model](threat-model.md#agent-gateway-before-identity).
+
+### The certificate of the agent port
+
+The server makes it itself and signs it with the controller signing key, which
+every agent pins already (ADR-135). There is no authority, no file and no date to
+remember. It is valid for 7 days, made new every day and at once when another
+signing key becomes active; connections that are open stay. Its private key is
+only in memory, and each replica has its own. An agent that accepts it says so
+when it connects (`machinarchy-pinned` beside `h2` in ALPN). It refuses a
+certificate that none of its pinned keys signed, so it needs the new key before
+you [activate it](#rotating-the-controller-signing-key).
+
+No released agent accepts it yet: agents up to 0.14.0 need
+`MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` and `_KEY_FILE`, and verify them
+against a public authority or the CA file they are given. With the files, one
+port serves both kinds. A renewed file is used after a restart.
+`machinarchy_agent_gateway_certificate_not_after_seconds{certificate="own"|"files"}`
+says when each certificate ends. A proxy that ends TLS must present a
+certificate the agents accept in the usual way; one that encrypts again towards
+the server must not pass the agent's ALPN list on, or it gets the server's own
+certificate. A host whose clock is more than an hour behind, or a week ahead,
+cannot connect to that certificate and says to check its clock.
 
 ### Agent client certificates
 
@@ -226,6 +250,18 @@ A known key that enrols again
 is audited as `agent.re_enrolled`, with the new and the previous host name, the
 version and the enrolment used.
 
+**Which version a host runs.** `machinarchy hosts`, `machinarchy hosts show NAME`
+and the page of the host name the version of its agent. When the server carries a
+newer agent release (the one it installs on SSH hosts), they add `0.15.0 is
+available` and the command that updates the agent. The server compares only with
+its own copy and asks nobody outside, so a release newer than that copy is not
+announced. To update, run the command on the machine; settings and identity stay,
+and a running agent is restarted:
+
+```sh
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh
+```
+
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
 distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
 print the install blob (server URL, controller public key, one-time token) and one command to run
@@ -235,15 +271,19 @@ on the machine:
 curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
 ```
 
-The blob's agent address is the CLI's server URL unless `--agent-url https://HOST[:PORT]` is
-given. Give it when agents reach `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` at another address, that
-is, unless a proxy serves the API and the gRPC service on the same URL.
+The blob's agent address is, in this order: `--agent-url https://HOST[:PORT]`;
+`MACHINARCHY_AGENT_GATEWAY_URL` on the server; the host name of
+`MACHINARCHY_PUBLIC_URL` with the port of `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`;
+else the URL the CLI itself uses. Set `MACHINARCHY_AGENT_GATEWAY_URL` when agents
+reach the port under another name or number, for example a published container
+port. The CLI and the web UI warn about an address that only the same machine
+reaches, such as `localhost`.
 
 Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
 registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 
-The command needs an agent release that publishes `install.sh`; **no release does yet** (v0.1.0
-does not). It runs the script as root trusting HTTPS and the agent repository; the agent
+The command needs an agent release that publishes `install.sh`; v0.1.0
+does not. It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.
 
 The controller does not serve agent downloads. For a release without `install.sh`, download
@@ -365,14 +405,18 @@ agent's identity in the same transaction
 `agent.revoked` with the host and the reason. The agent stops within about 15
 seconds with exit code 78; the program stays on the machine (the agent's
 `uninstall-systemd.sh` removes it). The same machine joining again with its key
-keeps it. A replaced agent is not asked to remove its signed catalog: it stops,
+keeps it. The revocation is for good: whoever may remove a host can do it, also
+with an API token or by removing it in an import, but the machine joins again
+only with a new key and a token that an owner made signed in. A replaced agent is not asked to remove its signed catalog: it stops,
 and with it everything it does; a machine that is off keeps the catalog until it
 connects again or the catalog ends.
 
 An identity without a host is revoked by ID
 (`machinarchy hosts revoke-agent --agent-id ID`). `hosts revoke-agent --unused`
-shows every identity that has no host and revokes them after asking; agents of
-the shared development token are left out. The upgrade itself revokes nothing.
+shows every identity that has no host and revokes them after asking. An agent of
+the shared development token is left out only when it has joined with that token
+on 0.63.0 or later; read the list before you confirm. The upgrade itself revokes
+nothing.
 
 To let a revoked machine join again, issue a new token with `hosts enroll NAME`.
 With an agent older than 0.14 also delete its state file first: a revoked key is

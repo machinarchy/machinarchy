@@ -74,7 +74,7 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 		return nil, err
 	}
 	if len(shared) > 0 {
-		return nil, fmt.Errorf("%w: %s; nothing is sent to it until an owner has settled it: machinarchy hosts enroll %s installs the agent anew on the right machine",
+		return nil, fmt.Errorf("%w: %s; nothing is sent to it until an owner has settled it: machinarchy hosts enroll %s installs the agent anew on the right machine (where the installer keeps the agent's state file, delete it first)",
 			resource.ErrAgentOnTwoMachines, someHosts(shared), shared[0])
 	}
 	return targets, nil

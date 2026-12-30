@@ -99,8 +99,9 @@ while :; do
 	000 | 409 | 429 | 5??) ;;
 	*) fail "refused ($status): $(cat "$answer")" ;;
 	esac
-	# While a server that had this address still answers, the answer is 409. It is
-	# checked on every try: wait long enough for it to go.
+	# While a server that had this address may still be there, the answer is 409.
+	# It is checked on every try, and has to be silent for 5 minutes: wait long
+	# enough. What only an owner can change is answered with 403, above.
 	[ "$attempt" -lt 30 ] || fail "gave up after $attempt attempts ($status): $(cat "$answer")"
 	attempt=$((attempt + 1))
 	sleep "${MACHINARCHY_JOIN_WAIT:-30}"

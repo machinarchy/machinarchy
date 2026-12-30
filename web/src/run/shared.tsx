@@ -1,8 +1,8 @@
 // What both ways of starting a run share: the hosts, the command preview and
 // the button with what can stop it.
-import { useMutation, type UseMutationOptions, type UseMutationResult } from "@tanstack/react-query";
+import { useMutation, useQuery, type UseMutationOptions, type UseMutationResult } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { ApiError, api, type Environment, type Host, type Operation } from "../api";
+import { ApiError, api, type Environment, type Host, type LeftOutHost, type Operation, type TargetRule } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { environmentsOf, Where } from "../components/Where";
@@ -50,16 +50,90 @@ export function quote(arg: string): string {
   return /^[A-Za-z0-9_./:=@%+,-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
+/** The rule to ask the server about picked hosts: only a host reached through an agent can be unable to run a program. */
+export const pickedRule = (picked: Host[]): TargetRule | undefined =>
+  picked.some((h) => via(h) === "Agent") ? { include: picked.map((h) => h.metadata.id) } : undefined;
+
+/**
+ * Asks the server what a program would run on. A host that cannot run one is
+ * left out only after the person agreed to the list they see (skipUnsupported).
+ */
+export function useRunTargets(rule: TargetRule | undefined) {
+  const preview = useQuery({
+    queryKey: ["run-targets", rule],
+    queryFn: () => api.previewTargets(rule!, "exec.run"),
+    enabled: !!rule,
+  });
+  const data = rule ? preview.data : undefined;
+  const [agreedTo, setAgreedTo] = useState("");
+  const leftOut = data?.leftOut ?? [];
+  // Picked hosts that the server no longer has. A rule that left hosts out
+  // would pass over them, so nothing runs until they are taken off the list.
+  const gone = rule?.include ? (data?.unknownIncludes ?? []) : [];
+  // Agreement is to one list: another one is asked about again.
+  const agreed = leftOut.length > 0 && agreedTo === data?.targetsHash;
+  return {
+    preview,
+    leftOut,
+    leftOutIds: new Set(leftOut.map((h) => h.hostId)),
+    gone,
+    agreed,
+    agree: (yes: boolean) => setAgreedTo(yes ? (data?.targetsHash ?? "") : ""),
+    waiting: (!!rule && preview.isLoading) || gone.length > 0 || (leftOut.length > 0 && !agreed),
+    /** What a run that leaves hosts out sends in place of its own targets. */
+    skipping: leftOut.length > 0 ? { targets: rule, expectTargetsHash: data?.targetsHash, skipUnsupported: true } : undefined,
+  };
+}
+
+export function LeftOut({ targets, count, picked }: { targets: ReturnType<typeof useRunTargets>; count: number; picked: Host[] }) {
+  const { leftOut, agreed, agree, gone } = targets;
+  if (gone.length > 0) {
+    const names = gone.map((id) => picked.find((h) => h.metadata.id === id)?.metadata.name ?? id).join(", ");
+    return (
+      <p className="alert" role="alert">
+        {names} {gone.length === 1 ? "is" : "are"} no longer there. Take {gone.length === 1 ? "it" : "them"} off the list to run.
+      </p>
+    );
+  }
+  if (leftOut.length === 0) return null;
+  return (
+    <div className="left-out" role="group" aria-label="Left out">
+      <LeftOutList hosts={leftOut} />
+      {count > 0 ? (
+        <label className="check">
+          <input type="checkbox" checked={agreed} onChange={(e) => agree(e.target.checked)} />
+          Leave {leftOut.length} {leftOut.length === 1 ? "host" : "hosts"} out and run on {count}
+        </label>
+      ) : (
+        <p className="small attention-text">None of these hosts can run a program.</p>
+      )}
+    </div>
+  );
+}
+
+/** Each reason once, with the hosts it holds for. */
+export function LeftOutList({ hosts }: { hosts: LeftOutHost[] }) {
+  return [...new Set(hosts.map((h) => h.reason))].map((reason) => (
+    <p key={reason} className="small attention-text">
+      Left out <span className="mono">{hosts.filter((h) => h.reason === reason).map((h) => h.displayName).join(", ")}</span>: {reason}
+    </p>
+  ));
+}
+
 export function HostPicker({
   picked,
   hostIds,
   onChange,
+  leftOut,
 }: {
   picked: Host[];
   hostIds: string[];
   onChange: (ids: string[]) => void;
+  /** The picked hosts the run does not go to. */
+  leftOut?: Set<string>;
 }) {
   const { hosts } = useShell();
+  const running = picked.filter((h) => !leftOut?.has(h.metadata.id));
   return (
     <fieldset>
       <legend>Hosts</legend>
@@ -92,13 +166,13 @@ export function HostPicker({
             </option>
           ))}
       </select>
-      {picked.length > 0 && (
+      {running.length > 0 && (
         <table className="table card will-run" aria-label="Will run on">
           <caption className="small">
-            Will run on {picked.length} {picked.length === 1 ? "host" : "hosts"}
+            Will run on {running.length} {running.length === 1 ? "host" : "hosts"}
           </caption>
           <tbody>
-            {picked.map((h) => {
+            {running.map((h) => {
               const state = hostState(h);
               return (
                 <tr key={h.metadata.id}>

@@ -42,6 +42,16 @@ type Release struct {
 	builds  map[string]build // by architecture
 }
 
+// PinnedVersion is the agent release this server is built to carry, without a
+// "v"; "" if the checksum list is not readable.
+func PinnedVersion() string {
+	first, _, _ := strings.Cut(strings.TrimSpace(pins), "\n")
+	if match := pinLine.FindStringSubmatch(first); match != nil {
+		return match[3]
+	}
+	return ""
+}
+
 // Load reads the pinned builds from dir. Any build that is missing or whose
 // checksum differs from the pinned one refuses the whole release.
 func Load(dir string) (*Release, error) { return LoadPinned(dir, pins) }

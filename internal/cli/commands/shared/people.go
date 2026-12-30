@@ -37,6 +37,15 @@ func (p *People) Name(id int) string {
 	return fmt.Sprintf("user %d", id)
 }
 
+// Known is the username of an account, empty when the caller may not know it.
+func (p *People) Known(id int) string {
+	if name := p.Name(id); name != fmt.Sprintf("user %d", id) {
+		return name
+	}
+
+	return ""
+}
+
 // Actor is who did something: a person, their API token, or the server.
 func (p *People) Actor(a api.PlanActor) string {
 	switch {

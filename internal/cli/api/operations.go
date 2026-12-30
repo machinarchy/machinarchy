@@ -28,6 +28,8 @@ type OperationInput struct {
 	// Reason says why. A server that predates it refuses the unknown field or
 	// ignores it.
 	Reason string `json:"reason,omitempty"`
+	// SkipUnsupported asks to leave out the hosts the preview named apart.
+	SkipUnsupported bool `json:"skipUnsupported,omitempty"`
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
@@ -36,8 +38,10 @@ type OperationInput struct {
 }
 
 type Operation struct {
-	ID        string          `json:"id" yaml:"id"`
-	CreatedAt time.Time       `json:"createdAt" yaml:"createdAt"`
+	ID        string    `json:"id" yaml:"id"`
+	CreatedAt time.Time `json:"createdAt" yaml:"createdAt"`
+	// CreatedBy is who started it; nil from a server that does not say.
+	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
 	Spec      OperationSpec   `json:"spec" yaml:"spec"`
 	Status    OperationStatus `json:"status" yaml:"status"`
 	// IdempotencyKey echoes the key the Operation was submitted with.
@@ -52,6 +56,8 @@ type OperationSpec struct {
 	RetryOf string `json:"retryOf,omitempty" yaml:"retryOf,omitempty"`
 	// Reason says why the run was started; hidden from who may not run.
 	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	// LeftOut are the hosts left out of the run when it was started.
+	LeftOut []LeftOutHost `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.
@@ -166,6 +172,16 @@ type OperationQuery struct {
 func (c *HTTPClient) PreviewTargets(ctx context.Context, rule TargetRule) (*TargetSet, error) {
 	var set TargetSet
 	if err := c.request(ctx, http.MethodPost, managedPath("operations", "preview"), map[string]any{"targets": rule}, &set); err != nil {
+		return nil, err
+	}
+	return &set, nil
+}
+
+// PreviewRun is PreviewTargets for a task: the server names apart, in LeftOut,
+// the hosts that cannot run it. An older server refuses the unknown field.
+func (c *HTTPClient) PreviewRun(ctx context.Context, rule TargetRule, task string) (*TargetSet, error) {
+	var set TargetSet
+	if err := c.request(ctx, http.MethodPost, managedPath("operations", "preview"), map[string]any{"targets": rule, "task": task}, &set); err != nil {
 		return nil, err
 	}
 	return &set, nil

@@ -59,6 +59,9 @@ export interface Agent {
   id: string;
   hostname: string;
   hostId?: string;
+  agentVersion?: string;
+  /** The newer agent release the server carries, without a "v". */
+  availableVersion?: string;
   revokedAt?: string;
   sharedSince?: string;
   address?: string;
@@ -396,6 +399,13 @@ export interface Provenance {
     | null;
 }
 
+/** A host a run does not go to, and why. */
+export interface LeftOutHost {
+  hostId: string;
+  displayName: string;
+  reason: string;
+}
+
 export interface Operation {
   id: string;
   createdAt?: string;
@@ -412,6 +422,8 @@ export interface Operation {
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
+    /** The hosts that cannot run its program, which it does not run on. */
+    leftOut?: LeftOutHost[];
     /** Why it was started; left out for a reader. */
     reason?: string;
   };
@@ -906,16 +918,19 @@ export const api = {
   trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
   agents: () => list<Agent>("/api/v1/agents"),
+  // agentUrl is the address the server tells agents, when it knows one.
+  agentServer: () => request<{ agentUrl?: string }>("/api/v1/agents/controller-key"),
   trustAgent: (id: string, body: { expectedRevision: number; agentId: string; expectedAddress: string; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust-agent`, { method: "POST", body: JSON.stringify(body) }),
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
   runTemplateRevision: (id: string, number: number) =>
     request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
-  previewTargets: (targets: TargetRule) =>
-    request<{ hosts: Host[] | null; unknownIncludes?: string[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
-      method: "POST",
-      body: JSON.stringify({ targets }),
-    }),
+  /** With the task, the hosts that cannot run it come apart, in leftOut. */
+  previewTargets: (targets: TargetRule, task?: "exec.run") =>
+    request<{ hosts: Host[] | null; leftOut?: LeftOutHost[]; unknownIncludes?: string[] | null; targetsHash: string }>(
+      "/api/v1/managed/operations/preview",
+      { method: "POST", body: JSON.stringify({ targets, task }) },
+    ),
   // One page at a time, newest first: a workspace keeps many runs.
   runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
     const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });

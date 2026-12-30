@@ -14,7 +14,7 @@ import { PREPARE, Preparation } from "../run/Preparation";
 import { NotRetried, RetryFailed } from "../run/RetryFailed";
 import { RunResults } from "../run/RunResults";
 import type { StartCommand } from "../run/command";
-import { CommandPreview, useCanRun } from "../run/shared";
+import { CommandPreview, LeftOutList, useCanRun } from "../run/shared";
 import { hostCounts, runActive, runCancellable, runFailed, runLook, runTitle as listedTitle, shortRun, shortRunPrefix, taskName } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
@@ -239,6 +239,7 @@ function Follow({ initial }: { initial: Operation }) {
             </p>
           )}
           {operation.spec?.reason && operation.status.state !== "PendingApproval" && <p className="small">Reason: {visible(operation.spec.reason)}</p>}
+          {operation.spec?.leftOut && <LeftOutList hosts={operation.spec.leftOut} />}
           {operation.spec?.template && (
             <p className="small muted">
               From template <span className="mono">{operation.spec.template.name}</span>, revision {operation.spec.template.revision}

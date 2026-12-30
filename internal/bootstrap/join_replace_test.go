@@ -2,7 +2,10 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,13 +21,33 @@ import (
 type fakeChecks struct {
 	mu    sync.Mutex
 	found map[string]resource.HostObservation
+	gate  chan struct{}
+	// during, when set, runs while a check is under way.
+	during func()
+}
+
+// hold makes checks wait until the returned release.
+func (f *fakeChecks) hold() (release func()) {
+	gate := make(chan struct{})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.gate = gate
+
+	return func() { close(gate) }
 }
 
 func (f *fakeChecks) ReconcileHost(_ context.Context, host *resource.Host) (resource.HostObservation, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	gate, found, during := f.gate, f.found[host.Metadata.Name], f.during
+	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	if gate != nil {
+		<-gate
+	}
 
-	return f.found[host.Metadata.Name], nil
+	return found, nil
 }
 
 // set says what a check of the named host finds now. keys are the fingerprints
@@ -143,11 +166,129 @@ func TestJoinDoesNotReplaceAHostThatWasChanged(t *testing.T) {
 			map[string]any{"revision": host.Metadata.Revision, "labels": map[string]string{"tier": "web", "keep": "me"}}, http.StatusOK, nil)
 		p.silent("kept")
 		b, _ := hostKey(t)
-		if got := s.join("203.0.113.60", "", map[string]any{"token": web.Token, "name": "new", "hostKeys": []string{b}}); got.status != http.StatusConflict {
-			t.Fatalf("join = %d %s, want 409", got.status, got.body)
+		if got := s.join("203.0.113.60", "", map[string]any{"token": web.Token, "name": "new", "hostKeys": []string{b}}); got.status != http.StatusForbidden ||
+			!strings.Contains(got.body, "an owner") {
+			t.Fatalf("join = %d %s, want 403: trying again changes nothing", got.status, got.body)
 		}
 		if _, there := s.hosts()["kept"]; !there {
 			t.Fatal("the changed host is gone")
+		}
+	})
+}
+
+// What an owner declared about the host would go with it: such a host stays.
+func TestJoinDoesNotReplaceAHostWithRelationships(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		p := useFakeChecks(t)
+		s, db := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(address, name, key string) joinAnswer {
+			return s.join(address, "", map[string]any{"token": web.Token, "name": name, "hostKeys": []string{key}})
+		}
+		old, _ := hostKey(t)
+		other, _ := hostKey(t)
+		first := join("203.0.113.61", "old", old)
+		second := join("203.0.113.62", "other", other)
+		if first.status != http.StatusCreated || second.status != http.StatusCreated {
+			t.Fatalf("join = %d %s, %d %s", first.status, first.body, second.status, second.body)
+		}
+		next, _ := hostKey(t)
+		again := func() joinAnswer { return join("203.0.113.61", "next", next) }
+		p.silent("old")
+		// Either end of a relationship keeps the host.
+		for _, ends := range [][2]string{{first.HostID, second.HostID}, {second.HostID, first.HostID}} {
+			var made struct {
+				ID string `json:"id"`
+			}
+			s.c.mustJSON(http.MethodPost, "/api/v1/managed/host-relationships", s.owner, map[string]any{
+				"from": map[string]any{"host": ends[0]}, "to": map[string]any{"host": ends[1]}}, http.StatusCreated, &made)
+			if got := s.joinUntilGone(db, again); got.status != http.StatusForbidden {
+				t.Fatalf("a host with a relationship: %d %s, want 403", got.status, got.body)
+			}
+			if got := s.hosts()["old"]; got.Metadata.ID != first.HostID {
+				t.Fatal("the host with a relationship is gone")
+			}
+			s.c.mustJSON(http.MethodDelete, "/api/v1/managed/host-relationships/"+made.ID, s.owner, nil, http.StatusNoContent, nil)
+		}
+		if got := s.joinUntilGone(db, again); got.status != http.StatusCreated {
+			t.Fatalf("without relationships = %d %s, want 201", got.status, got.body)
+		}
+	})
+}
+
+// A server that comes again with a key that Machinarchy does not trust is told
+// so: the script would else say that all is well while the check of the host
+// says that its key changed.
+func TestJoinAgainSaysWhichKeysAreNotTrusted(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s, _ := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(keys ...string) joinAnswer {
+			return s.join("203.0.113.63", "", map[string]any{"token": web.Token, "name": "n", "hostKeys": keys})
+		}
+		kept, keptFingerprint := hostKey(t)
+		fresh, freshFingerprint := hostKey(t)
+		if got := join(kept); got.status != http.StatusCreated || got.Note != "" || got.Untrusted != nil {
+			t.Fatalf("join = %d %s", got.status, got.body)
+		}
+		if got := join(kept); got.status != http.StatusOK || got.Note != "" || got.Untrusted != nil {
+			t.Errorf("the same keys again = %d %s", got.status, got.body)
+		}
+		got := join(kept, fresh)
+		if got.status != http.StatusOK || !slices.Equal(got.Untrusted, []string{freshFingerprint}) ||
+			!strings.Contains(got.Note, "machinarchy hosts trust n") {
+			t.Errorf("a key more = %d %s", got.status, got.body)
+		}
+		if trust := s.hosts()["n"].Spec.AccessTarget.Trust; !slices.Equal(trust, []string{keptFingerprint}) {
+			t.Errorf("trusted keys = %v: a join adds none", trust)
+		}
+	})
+}
+
+// A join token whose access entry cannot be joined any more says that waiting
+// does not help.
+func TestJoinWithAnUnusableEntryIsNotForTryingAgain(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s, db := joinServer(t, engine)
+		web := s.token("web", nil)
+		if _, err := db.Exec(`UPDATE join_tokens SET access_profile_id = 'gone'`); err != nil {
+			t.Fatal(err)
+		}
+		key, _ := hostKey(t)
+		got := s.join("203.0.113.64", "", map[string]any{"token": web.Token, "name": "n", "hostKeys": []string{key}})
+		if got.status != http.StatusForbidden || !strings.Contains(got.body, "access entry") {
+			t.Errorf("join = %d %s, want 403", got.status, got.body)
+		}
+	})
+}
+
+// Another join, an owner or the sweeper can remove the old host while it is
+// being checked: the answer is to try again, and the next try gets in.
+func TestJoinWhenTheHostItWouldReplaceGoesMeanwhile(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		checks := useFakeChecks(t)
+		s, _ := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(name, key string) joinAnswer {
+			return s.join("203.0.113.65", "", map[string]any{"token": web.Token, "name": name, "hostKeys": []string{key}})
+		}
+		old, _ := hostKey(t)
+		if got := join("old", old); got.status != http.StatusCreated {
+			t.Fatalf("join = %d %s", got.status, got.body)
+		}
+		host := s.hosts()["old"]
+		checks.silent("old")
+		checks.during = func() {
+			s.c.mustJSON(http.MethodDelete, fmt.Sprintf("/api/v1/managed/hosts/%s?revision=%d", host.Metadata.ID, host.Metadata.Revision),
+				s.owner, nil, http.StatusNoContent, nil)
+		}
+		next, _ := hostKey(t)
+		if got := join("next", next); got.status != http.StatusConflict {
+			t.Fatalf("join while the old host goes = %d %s, want 409", got.status, got.body)
+		}
+		checks.during = nil
+		if got := join("next", next); got.status != http.StatusCreated {
+			t.Errorf("the next try = %d %s, want 201", got.status, got.body)
 		}
 	})
 }

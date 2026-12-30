@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
@@ -61,14 +62,16 @@ type showCredential struct {
 }
 
 type showServer struct {
-	Name         string          `json:"name" yaml:"name"`
-	URL          string          `json:"url" yaml:"url"`
-	Active       bool            `json:"active" yaml:"active"`
-	InsecureHTTP bool            `json:"insecureHttp" yaml:"insecureHttp"`
-	CAFile       string          `json:"caFile,omitempty" yaml:"caFile,omitempty"`
-	Env          string          `json:"env,omitempty" yaml:"env,omitempty"`
-	Session      *showCredential `json:"session,omitempty" yaml:"session,omitempty"`
-	Token        *showCredential `json:"token,omitempty" yaml:"token,omitempty"`
+	Name         string `json:"name" yaml:"name"`
+	URL          string `json:"url" yaml:"url"`
+	Active       bool   `json:"active" yaml:"active"`
+	InsecureHTTP bool   `json:"insecureHttp" yaml:"insecureHttp"`
+	CAFile       string `json:"caFile,omitempty" yaml:"caFile,omitempty"`
+	// CAFingerprint is worked out from the file, not saved a second time.
+	CAFingerprint string          `json:"caFingerprint,omitempty" yaml:"caFingerprint,omitempty"`
+	Env           string          `json:"env,omitempty" yaml:"env,omitempty"`
+	Session       *showCredential `json:"session,omitempty" yaml:"session,omitempty"`
+	Token         *showCredential `json:"token,omitempty" yaml:"token,omitempty"`
 }
 
 type showOption struct {
@@ -126,7 +129,7 @@ func buildShow(f *cli.Factory) (showDocument, error) {
 		}
 		doc.Servers = append(doc.Servers, showServer{
 			Name: name, URL: server.URL, Active: name == store.ActiveName(), InsecureHTTP: server.InsecureHTTP,
-			CAFile: server.CAFile, Env: server.Env, Session: redact(entry.Session, now), Token: redact(entry.Token, now),
+			CAFile: server.CAFile, CAFingerprint: api.SavedFingerprint(store.CAPath(server.CAFile)), Env: server.Env, Session: redact(entry.Session, now), Token: redact(entry.Token, now),
 		})
 	}
 
@@ -185,6 +188,11 @@ func printShow(command *cobra.Command, doc showDocument) error {
 		}
 		if server.CAFile != "" {
 			if err := line("  CA file: %s", sanitize.Line(server.CAFile)); err != nil {
+				return err
+			}
+		}
+		if server.CAFingerprint != "" {
+			if err := line("  CA fingerprint (SHA-256): %s", server.CAFingerprint); err != nil {
 				return err
 			}
 		}

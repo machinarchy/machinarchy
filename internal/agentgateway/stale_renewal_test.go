@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 func renewalSentAt(t *testing.T, agent ed25519.PrivateKey, agentID string, sentAt time.Time) []byte {
 	t.Helper()
 	raw, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
-		RequestID: "renew-1", AgentID: agentID, LeaseID: "lease-x", AgentVersion: "0.1.0", SentAt: sentAt.UTC()})
+		RequestID: fmt.Sprintf("renew-%d", renewals.Add(1)), AgentID: agentID, LeaseID: "lease-x", AgentVersion: "0.1.0", SentAt: sentAt.UTC()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +97,10 @@ func TestRenewalWithinTheClockSkewIsAccepted(t *testing.T) {
 		"clock behind": -agentv1.MaxClockSkew + 10*time.Second,
 		"clock ahead":  agentv1.MaxClockSkew - time.Second,
 	} {
-		raw := renewalSentAt(t, key(2), registered.AgentID, time.Now().Add(offset))
-		// The second one is the retry of an agent that did not get the answer.
+		// The second one is the retry of an agent that did not get the answer:
+		// a new request, as the agent makes one for every attempt.
 		for _, attempt := range []string{"first", "retry"} {
+			raw := renewalSentAt(t, key(2), registered.AgentID, time.Now().Add(offset))
 			reply, err := f.gateway.Renew(context.Background(), raw, ClientCert{}, nil)
 			if err != nil {
 				t.Fatalf("%s, %s: %v", name, attempt, err)

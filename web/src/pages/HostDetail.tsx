@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Environment, type Host, type HostDrift, type HostFacts } from "../api";
 import { Ago } from "../components/Ago";
+import { CopyCommand } from "../components/CopyCommand";
 import { CheckAnswer } from "../components/CheckSteps";
 import { Explained } from "../components/Explained";
 import { Failure } from "../components/Failure";
@@ -374,8 +375,39 @@ function Details({ host, ready }: { host: Host; ready: boolean }) {
           </div>
         ))}
       </dl>
+      {via(host) === "Agent" && <AgentVersion hostId={host.metadata.id} />}
       {open && <CollectDetails host={host} onClose={close} />}
     </section>
+  );
+}
+
+/** The release of its agent, and how to update one that is behind the release
+ * the server carries. Somebody who may not read agents sees nothing. */
+function AgentVersion({ hostId }: { hostId: string }) {
+  const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents });
+  const agent = agents.data?.find((a) => a.hostId === hostId && !a.revokedAt);
+  if (!agent?.agentVersion) return null;
+  // Only a release number goes into a command that runs as root.
+  const newer = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(agent.availableVersion ?? "") ? agent.availableVersion : undefined;
+  return (
+    <div className="agent-version">
+      <p>
+        <span className="small muted">Agent </span>
+        <span className="mono">{visible(agent.agentVersion.replace(/^v/, ""))}</span>
+        {newer && (
+          <>
+            {" · "}
+            <span>{newer} is available</span>
+          </>
+        )}
+      </p>
+      {newer && (
+        <CopyCommand
+          label="To update it, run this on the machine. Its settings and identity stay."
+          command={`curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v${newer}/install.sh && sudo bash install.sh`}
+        />
+      )}
+    </div>
   );
 }
 

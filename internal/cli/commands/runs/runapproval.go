@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -42,13 +43,8 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if f.DryRun() {
 		return nil
 	}
-	if preparation, prepares := op.Spec.Capability().PrepareInput(); prepares && !o.Reject && shared.SoleOwner(ctx, client) {
-		names := make([]string, len(op.Status.Targets))
-		for i, target := range op.Status.Targets {
-			names[i] = target.Spec.DisplayName
-		}
-		err = f.ConfirmRoot("Confirm it alone? Root is given as shown, and a code from your authenticator app is asked next.",
-			shared.PrepareConfirmName(preparation, names))
+	if preparation, prepares := op.Spec.Capability().PrepareInput(); prepares && !o.Reject {
+		err = confirmPreparation(ctx, f, client, op, preparation, prompt)
 	} else {
 		err = f.RequireConfirmation(prompt)
 	}
@@ -87,6 +83,26 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	return nil
 }
 
+// confirmPreparation asks before root is given. The only owner confirms alone,
+// so they name what gets root (ADR-133 §5). When the members cannot be read,
+// that may be so, and the name is asked too: --yes never answers it.
+func confirmPreparation(ctx context.Context, f *cli.Factory, client api.Client, op *api.Operation, preparation api.PrepareInput, prompt string) error {
+	owners, err := shared.CountOwners(ctx, client)
+	if err == nil && owners != 1 {
+		return f.RequireConfirmation(prompt)
+	}
+	what := "Confirm it alone? Root is given as shown, and a code from your authenticator app is asked next."
+	if err != nil {
+		what = "Approve it? The members could not be read, so you may be the only owner. Root is given as shown."
+	}
+	names := make([]string, len(op.Status.Targets))
+	for i, target := range op.Status.Targets {
+		names[i] = target.Spec.DisplayName
+	}
+
+	return f.ConfirmRoot(what, shared.PrepareConfirmName(preparation, names))
+}
+
 // showPending prints the command and hosts of a run waiting for a decision.
 func showPending(f *cli.Factory, op *api.Operation) {
 	out := f.Streams.ErrOut
@@ -117,6 +133,11 @@ func showPending(f *cli.Factory, op *api.Operation) {
 		names[i] = target.Spec.DisplayName
 	}
 	shared.WriteLine(out, fmt.Sprintf("Hosts (%d): %s", len(names), compressNames(names)))
+	for _, line := range strings.SplitAfter(shared.LeftOutText(op.Spec.LeftOut), "\n") {
+		if line != "" {
+			shared.WriteLine(out, strings.TrimSuffix(line, "\n"))
+		}
+	}
 	if caution := shared.CautionForRun(run, capability); caution != nil {
 		shared.WriteLine(out, "Careful: "+sanitize.Line(caution.On(names))+" "+caution.Then)
 	}

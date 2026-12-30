@@ -137,7 +137,11 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 		addr string
 	}{
 		"off by default":    {nil, true, ""},
-		"plain in dev":      {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443"}, true, ":8443"},
+		"tls without files": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443"}, true, ":8443"},
+		"plain in dev":      {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, true, ":8443"},
+		"plaintext typo":    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "yes please"}, false, ""},
+		"plaintext no addr": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, false, ""},
+		"plaintext files":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, false, ""},
 		"tls":               {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, true, ":8443"},
 		"cert without key":  {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c"}, false, ""},
 		"cert without addr": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, false, ""},
@@ -164,12 +168,17 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 	err := func() error {
 		cfg := AgentGatewayConfig{}
 		get := func(key string, _ ...string) string {
-			if key == "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR" {
+			switch key {
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR":
 				return ":8443"
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT":
+				return "true"
 			}
 			return ""
 		}
-		readAgentGRPC(&cfg, get)
+		if err := readAgentGRPC(&cfg, get); err != nil {
+			return err
+		}
 		return cfg.validateGRPC(Production)
 	}()
 	if err == nil || !strings.Contains(err.Error(), "TLS") {
@@ -213,15 +222,15 @@ func TestClientCertDefault(t *testing.T) {
 			}
 		})
 	}
-	// Required in production still needs the TLS files, which production
-	// already demands for a served listener.
+	// Required works with the certificate the server makes itself, and not
+	// without TLS.
 	cfg := read("").WithClientCertDefault(Production)
-	if err := cfg.validateGRPC(Production); err == nil || !strings.Contains(err.Error(), "CERT_FILE") {
-		t.Fatalf("production default without TLS files = %v, want a TLS files error", err)
-	}
-	cfg.GRPCCertFile, cfg.GRPCKeyFile = "/c", "/k"
 	if err := cfg.validateGRPC(Production); err != nil {
-		t.Fatalf("production default with TLS files = %v, want nil", err)
+		t.Fatalf("production default without TLS files = %v, want nil", err)
+	}
+	cfg.GRPCPlaintext = true
+	if err := cfg.validateGRPC(Development); err == nil || !strings.Contains(err.Error(), "CLIENT_CERT=required") {
+		t.Fatalf("required without TLS = %v, want an error", err)
 	}
 }
 
@@ -252,5 +261,57 @@ func TestAgentGRPCConnectionLimits(t *testing.T) {
 		if _, err := read("", bad); err == nil {
 			t.Errorf("per address %q accepted", bad)
 		}
+	}
+}
+
+// The address for agents (ADR-135 §2): the setting, else the name in the
+// public URL with the port for agents, else none.
+func TestAgentGatewayURL(t *testing.T) {
+	base := map[string]string{
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED":   "true",
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":9443",
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+		ok   bool
+	}{
+		"nothing set":             {nil, "", true},
+		"setting":                 {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://agents.example.com:8443/", "MACHINARCHY_PUBLIC_URL": "https://ops.example.com"}, "https://agents.example.com:8443", true},
+		"public url without mail": {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com:8443/machinarchy"}, "https://ops.example.com:9443", true},
+		"IPv6":                    {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://[2001:db8::1]"}, "https://[2001:db8::1]:9443", true},
+		"plaintext port":          {map[string]string{"MACHINARCHY_PUBLIC_URL": "http://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, "http://ops.example.com:9443", true},
+		"unusable public url":     {map[string]string{"MACHINARCHY_PUBLIC_URL": "ops.example.com"}, "", true},
+		"no port for agents":      {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ""}, "", true},
+		"gateway off":             {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_ENABLED": "false"}, "", true},
+		"path":                    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://agents.example.com/x"}, "", false},
+		"credentials":             {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://u:p@agents.example.com"}, "", false},
+		"no scheme":               {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "agents.example.com:9443"}, "", false},
+		"shell characters":        {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://a;reboot"}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setCommonEnv(t)
+			for _, key := range []string{"MACHINARCHY_AGENT_GATEWAY_URL", "MACHINARCHY_PUBLIC_URL", "MACHINARCHY_SMTP_HOST", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT"} {
+				t.Setenv(key, "")
+			}
+			for k, v := range base {
+				t.Setenv(k, v)
+			}
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := Load()
+			if (err == nil) != tc.ok {
+				t.Fatalf("Load() error = %v, want ok=%v", err, tc.ok)
+			}
+			if tc.ok && cfg.AgentGateway.URL != tc.want {
+				t.Fatalf("URL = %q, want %q", cfg.AgentGateway.URL, tc.want)
+			}
+		})
+	}
+	// Production takes agents over TLS only.
+	cfg := AgentGatewayConfig{On: true, URL: "http://ops.example.com:9443", Heartbeat: DefaultAgentHeartbeat, LeaseTTL: DefaultAgentLeaseTTL}
+	if err := cfg.Validate(Production); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("http in production = %v", err)
 	}
 }

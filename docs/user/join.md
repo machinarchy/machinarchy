@@ -58,7 +58,7 @@ machinarchy hosts join-tokens                          # NAME ENV TAGS ACCESS HO
 machinarchy hosts join-tokens revoke web --confirm web # no more servers can join; the hosts stay
 ```
 
-STATE says when a token ends within seven days, is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
+STATE says when a token is in the last quarter of its life (at most seven days before its end, so six hours for a token of one day), is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
 
 ## Servers that are gone
 
@@ -68,9 +68,11 @@ A server that you delete stays in the list as `cannot connect`. With `--forget-a
 
 - Each server needs its own address. Servers that leave through one NAT address cannot all join.
 - "A host has this address" means a host registered with the IP address itself. A host you added by name is not recognized: its server can join a second time, as another host with the token's tags.
-- A server that is built again at the same address replaces the host that came with the same token, if the old server is gone: Machinarchy checks it at that moment, and it gives no answer, or the address shows the new server's key. The script waits for that, up to about 15 minutes. A host that still answers, or that you have edited (tags or environment), is never replaced. A host that was added another way, or with another token, is never replaced: the join is refused until you remove it.
+- A server that is built again at the same address replaces the host that came with the same token, if the old server is gone: Machinarchy checks it on each try, and it has given no answer for 5 minutes, or the address shows the new server's key. The script waits for that, up to about 15 minutes. A host that still answers, that you have edited (tags or environment), or that a [relationship](commands.md) names is never replaced. A host that was added another way, or with another token, is never replaced: the join is refused until you remove it. Where only you can change the answer (such a host, one you edited or one in a relationship, or an access entry that cannot be used any more), the script says why and stops at once; run it again after you have acted. A token that is full says only that it does not let the server in, as an unknown one does.
+- A server that runs the script again after it got another host key is the same host, as long as one key is the same. The new key is not trusted by this: a public host key is no proof of being the server. The script prints which keys are not trusted; check them with `machinarchy hosts trust NAME`.
 - A name that a host already has gets a short ending, such as `web-1f3a`.
 - When you change the key of the access entry, old scripts let in the old key. Make a new token.
 - Unknown, ended, full and revoked tokens all get the same answer, so read the state with `hosts join-tokens`.
+- After several unknown tokens, the address they came from waits longer and longer. A token that lets a server in does not wait, so servers behind a shared address are not held back.
 
 What a stolen token can do is in the [threat model](../operator/threat-model.md).

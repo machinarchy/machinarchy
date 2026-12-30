@@ -185,6 +185,9 @@ type RenewAgentLeaseCommand struct {
 	ClientCert bool
 	// AgentVersion is what the agent says about itself; "" keeps the stored one.
 	AgentVersion string
+	// RequestID tells a renewal from the same one sent again, which the store
+	// ignores with ErrRenewalRepeated; "" is never taken for a repeat.
+	RequestID string
 	// NamedLeaseID is the lease that the renewal names as its last one; ""
 	// for a registration (ADR-134 §1).
 	NamedLeaseID string

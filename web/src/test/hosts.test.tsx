@@ -18,6 +18,7 @@ function serve({
   create = 201,
   keyError = "",
   existing = true,
+  agentUrl = "",
 } = {}) {
   const writes: { path: string; body?: unknown }[] = [];
   const hosts: unknown[] = existing
@@ -50,6 +51,7 @@ function serve({
       "/api/v1/managed/operations?limit=50": { items: [] },
       [HOSTS]: { items: hosts },
       [PROFILES]: { items: profiles },
+      "/api/v1/agents/controller-key": { publicKey: "k", publicKeys: ["k"], agentUrl: agentUrl || undefined },
     };
     return path in replies ? json(replies[path]) : json({}, 404);
   });
@@ -299,6 +301,21 @@ test("the agent path shows the CLI command and sends nothing", async () => {
   expect(steps.getByText("machinarchy hosts add edge-01 --agent")).toBeInTheDocument();
   expect(steps.getByText("The host appears here once the agent reports in.")).toBeInTheDocument();
   expect(writes).toEqual([]);
+});
+
+test("the agent path warns about an address that only the server's own machine reaches", async () => {
+  serve({ existing: false, agentUrl: "https://localhost:9443" });
+  mount("/hosts/new?how=agent");
+  const warning = await screen.findByText(/only the machine it runs on can reach/);
+  expect(warning).toHaveTextContent("https://localhost:9443");
+  expect(warning).toHaveTextContent("MACHINARCHY_AGENT_GATEWAY_URL");
+});
+
+test("the agent path does not warn when the server names a reachable address", async () => {
+  serve({ existing: false, agentUrl: "https://ops.example.com:9443" });
+  mount("/hosts/new?how=agent");
+  await screen.findByRole("list", { name: "Steps" });
+  await vi.waitFor(() => expect(screen.queryByText(/only the machine it runs on can reach/)).toBeNull());
 });
 
 test("a reader on the page is told an owner can add hosts", async () => {

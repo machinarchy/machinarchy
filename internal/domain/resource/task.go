@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"slices"
 	"strings"
 
@@ -225,13 +224,15 @@ func (t TaskSpec) MaxConcurrency() int {
 func (t TaskSpec) EmptyInput() bool { return len(t.Input) == 0 || string(t.Input) == "{}" }
 
 // ApprovalNames are what an approval program list is matched against
-// (ADR-081 §2): the task name, and a command's program and its base name.
+// (ADR-081 §2): the task name, and every program a command line starts, also
+// behind sudo, env and the like (ADR-066).
 func (t TaskSpec) ApprovalNames() []string {
-	names := []string{t.Name}
-	if argv := t.Argv(); len(argv) > 0 {
-		names = append(names, argv[0], path.Base(argv[0]))
-	}
-	return names
+	names, _ := t.approvalPrograms()
+	return append([]string{t.Name}, names...)
+}
+
+func (t TaskSpec) approvalPrograms() (names []string, hidden bool) {
+	return programsOf(t.Argv())
 }
 
 // NeedsApproval reports whether the task on targets hosts waits for a second
@@ -239,7 +240,14 @@ func (t TaskSpec) ApprovalNames() []string {
 func (t TaskSpec) NeedsApproval(policy domain.RunApprovalPolicy, targets int) bool {
 	definition, err := t.Definition()
 	// No setting turns approval off for an elevation task.
-	return (err == nil && definition.Elevation) || policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
+	if err == nil && definition.Elevation {
+		return true
+	}
+	// With a program list, a command whose program cannot be told waits.
+	if _, hidden := t.approvalPrograms(); hidden && len(policy.Programs) > 0 {
+		return true
+	}
+	return policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
 }
 
 // CheckPolicy applies the execution setting and allow list to the tasks they

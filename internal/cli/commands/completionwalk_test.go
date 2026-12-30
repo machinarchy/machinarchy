@@ -28,7 +28,7 @@ var nothingForFlags = map[string]string{
 	"access-name": invented, "action": invented, "address": invented, "agent-url": invented, "change-note": invented,
 	"confirm": invented, "confirm-env": invented, "cron": invented, "description": invented, "email": invented, "git-repository": invented, "git-rev": invented,
 	"idempotency-key": invented, "input-json": invented, "name": invented, "on-service": invented, "param": invented, "reason": invented,
-	"review-url": invented, "reviewed-by": invented, "url": invented, "service": invented, "tag": invented, "time-zone": invented,
+	"ca-fingerprint": invented, "review-url": invented, "reviewed-by": invented, "url": invented, "service": invented, "tag": invented, "time-zone": invented,
 	"user": invented, "username": invented, "allow": invented, "old-key-id": invented,
 
 	"concurrency": amount, "expires": amount, "forget-after": amount, "groups": amount, "request-timeout": amount, "retry-backoff": amount,
