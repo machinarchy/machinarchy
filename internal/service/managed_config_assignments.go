@@ -178,13 +178,21 @@ func (s *ConfigAssignmentService) requireStoredAssignment(ctx context.Context, p
 // the role: a pause and its end say what happens on the Hosts, so whoever does
 // it needs the rights in every environment the rule matches now (ADR-131 §2).
 // A rule that matches nothing has no Host to ask about, so its last saver may.
+// One that cannot be resolved (a deleted group) is not such a rule: it takes the
+// role in the workspace.
 func (s *ConfigAssignmentService) requirePauser(ctx context.Context, principal domain.Principal, assignment *resource.ConfigAssignment) error {
-	environments, err := s.targets.ruleEnvironments(ctx, principal.WorkspaceID, assignment.Targets)
-	if err != nil {
+	var environments []int
+	set, err := s.targets.resolveTargets(ctx, principal.WorkspaceID, assignment.Targets)
+	switch {
+	case errors.Is(err, domain.ErrInvalidInput): // no Hosts known: the workspace role
+	case err != nil:
 		return err
-	}
-	if len(environments) == 0 && sameActor(principal, assignment.UpdatedBy, assignment.UpdatedByTokenID) {
+	case len(set.Matched) == 0 && sameActor(principal, assignment.UpdatedBy, assignment.UpdatedByTokenID):
 		return nil
+	default:
+		for i := range set.Matched {
+			environments = append(environments, set.Matched[i].Metadata.EnvironmentID)
+		}
 	}
 	return s.actors.requireStoredWork(ctx, principal, environments, domain.PermissionInventoryWrite, domain.PermissionRunsExecute)
 }

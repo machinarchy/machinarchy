@@ -264,3 +264,31 @@ func savedByMember(t *testing.T, f *envFixture, rule domain.TargetRule) *resourc
 	}
 	return updated
 }
+
+// A rule that cannot be resolved is not a rule that matches nothing: its group
+// was deleted, so which Hosts it acted on is not known.
+func TestPausingAnAssignmentThatCannotBeResolvedNeedsTheRole(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	group, err := s.CreateHostGroup(ctx, f.owner, "staged", resource.HostGroupSpec{Selector: "environment=staging"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := savedByMember(t, f, domain.TargetRule{Groups: []string{group.Name}})
+	pause := func(who domain.Principal) error {
+		_, err := s.PauseConfigEnforcement(ctx, who, saved.Name, resource.PauseSuppression, "", time.Time{}, time.Now().Add(time.Hour), "freeze")
+		return err
+	}
+	if err := s.DeleteHostGroup(ctx, f.owner, group.ID, group.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := pause(f.member); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Errorf("last saver with a role in one environment = %v, want permission denied", err)
+	}
+	// Whoever has the role in the workspace can still stop it.
+	if err := pause(f.owner); err != nil {
+		t.Errorf("owner = %v", err)
+	}
+}
