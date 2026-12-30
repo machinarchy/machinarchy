@@ -797,6 +797,11 @@ func (r *Runtime) NewAPIServer(
 		},
 	}
 
+	// The builds in MACHINARCHY_EXECUTOR_DIR are refused unless they are these.
+	if r.executorDir != "" {
+		repositories.AgentRelease = executor.PinnedVersion()
+	}
+
 	if cfg.OwnerSecondFactorRequired {
 		repositories.OwnerSecondFactor = r.stores.SecondFactors
 	}

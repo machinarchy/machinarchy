@@ -24,6 +24,11 @@ definitions:
         type: string
       architecture:
         type: string
+      availableVersion:
+        description: |-
+          AvailableVersion is the newer agent release the server carries, without
+          a "v"; missing when the agent is not behind it or is revoked.
+        type: string
       canSettle:
         description: |-
           CanSettle is true once one machine of a shared identity has renewed alone

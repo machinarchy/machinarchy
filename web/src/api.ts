@@ -59,6 +59,9 @@ export interface Agent {
   id: string;
   hostname: string;
   hostId?: string;
+  agentVersion?: string;
+  /** The newer agent release the server carries, without a "v". */
+  availableVersion?: string;
   revokedAt?: string;
   sharedSince?: string;
   address?: string;

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Hosts say which agent they run (163.1)
+
+- **Added:** `hosts`, `hosts show` (also `-o json`) and the page of a host name the version of its agent. `GET /api/v1/agents` has a new `availableVersion` when the server carries a newer agent release (the pinned one it installs on SSH hosts); the CLI and the web UI then say so and give the command that updates it. Nobody outside is asked; a server without `MACHINARCHY_EXECUTOR_DIR` says nothing.
+- **Docs:** `operator/agents.md` says where the version is shown and how to update; it no longer says that no agent release publishes `install.sh`.
+- Known limits: the pinned release is 0.12.0, so only agents older than that are told. The update command was checked against the published installer's text, not run on a machine.
+- Checks: `go test` for `internal/cli/...`, `internal/transport/http/...`, `internal/bootstrap`, the executor package and `docs`; `golangci-lint` for the CLI; `make api-docs`; `npm test` (one Run-window test failed once under load and passed alone) and `npm run build`; the host page in a browser (demo build with a made-up agent host), both themes, 1280 and 390 px.
+
 ## 2026-12-30 — Images and releases carry their license files
 
 - **Added:** every image has `/licenses` with `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`; from the next release on, the same three files are attached to a GitHub release. Before, no download or image held a license, neither ours (Apache 2.0, section 4) nor those of the Go modules, npm packages and fonts in it.

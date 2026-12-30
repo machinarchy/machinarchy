@@ -759,6 +759,8 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 .lane li > a { overflow-wrap: anywhere; }
 .details dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-4); margin: 0; padding: var(--space-1) var(--space-4) var(--space-4); }
 .details dd { margin: 0; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.agent-version { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); }
+.agent-version p { margin: 0; font-size: 13px; line-height: 20px; }
 
 /* Members, and the page an invited person opens */
 .members { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-6); align-items: start; }
