@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — An operator of one environment can write configurations
+
+- `configs create`, `publish` and `validate` answered 403 to a member who is operator in one environment, against ADR-131: the step that puts named files into a document asked for the workspace role. It now asks for the same right as the steps after it. A plain reader and a token limited to environments are still refused; a secret reference still needs an owner.
+- The bootstrap check of managed routes only called routes that have a written reason, so it missed this. It now also calls every changing route with rows as such a member.
+
+Checks: the new HTTP test and the route check (both failed before, pass after, on SQLite).
+
 ## 2026-12-30 — Run approval looks behind sudo and other wrappers
 
 - With `MACHINARCHY_RUN_APPROVAL_PROGRAMS=systemctl`, `sudo -n systemctl restart …` started at once. The list is now matched against what stands behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`; a run whose program cannot be told (`sh -c`, `su`/`runuser` with arguments, an unknown option) waits while a list is set. ADR-066 amended.

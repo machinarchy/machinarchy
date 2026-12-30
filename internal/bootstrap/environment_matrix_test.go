@@ -20,7 +20,8 @@ import (
 // written reason why the environment does not matter. A reason is not taken on
 // trust: the routes are called here, and a route a limited token can reach
 // needs rows, and a change that needs the workspace role must refuse a member
-// who is operator in one environment.
+// who is operator in one environment. A change with rows is also called, to see
+// that such a member is not refused outright before the service is asked.
 
 type environmentVerdict struct {
 	rows string // names of rows in the service matrix, separated by spaces
@@ -250,6 +251,13 @@ func runEnvironmentVerdicts(t *testing.T, c apiClient, known map[string]bool) {
 		case verdict.why != "" && method != http.MethodGet && verdict.why != read:
 			if status, body := c.call(method, target, member, nil); status != http.StatusForbidden {
 				t.Errorf("%s: a member who is operator in staging got %d %s, want 403 (%s)", route, status, body, verdict.why)
+			}
+		case verdict.rows != "" && method != http.MethodGet:
+			// The rows try the service. The handler in front of it must not ask
+			// for more: a member who is operator in staging gets past it. An
+			// empty body then fails for what it lacks, not for who asks.
+			if status, body := c.call(method, target, member, map[string]any{}); status == http.StatusForbidden && strings.Contains(string(body), `"permission denied"`) {
+				t.Errorf("%s: a member who is operator in staging is refused as a reader, before anything is read: %s", route, body)
 			}
 		}
 	}
