@@ -125,6 +125,10 @@ func (s *JoinTokenService) mayAddNoHost(ctx context.Context, token resource.Join
 	}
 	for _, old := range found {
 		host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
+		// Removed since the look above: the next try finds what is there.
+		if errors.Is(err, resource.ErrHostNotFound) {
+			return false, resource.ErrJoinAddressTaken
+		}
 		if err != nil {
 			return false, err
 		}

@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Fixes after the review of 158.7 and 158.8
+
+- With a full token, a host removed while the join looked at it answered 404, which stops the start script; it is 409 now. `join.md` says what a full token answers, and the upgrade notes name the 409 that became 403.
+- Checks: the new test failed first; `./internal/service` and the join tests of `./internal/bootstrap` pass on SQLite, `golangci-lint` passes. PostgreSQL, race, HA and containers were not run for this change.
+
 ## 2026-12-30 — Checks of 158.7 and 158.8
 
 - The index row of ADR-129 says what 158.7 and 158.8 changed.
