@@ -1,0 +1,27 @@
+# A configuration: what a host should have. Check it and save it:
+#   machinarchy configs validate configuration.yaml
+#   machinarchy configs create web --file configuration.yaml
+apiVersion: machinarchy.io/config/v1
+items:
+  - id: nginx
+    type: package
+    spec:
+      name: nginx
+  - id: site
+    type: file
+    requires: [nginx]
+    spec:
+      path: /etc/nginx/conf.d/site.conf
+      content: |
+        server {
+          listen 80;
+          root /var/www/html;
+        }
+      mode: "0644"
+  - id: web
+    type: service
+    requires: [site]
+    spec:
+      name: nginx.service
+      enabled: true
+      state: running

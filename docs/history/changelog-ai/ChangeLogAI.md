@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A wrong apiVersion names the right one; an example configuration
+
+- A refusal of `apiVersion` now ends with `apiVersion must be machinarchy.io/config/v1`. New tested example `docs/user/examples/configuration.yaml`, linked from `configs create --help` and the command reference.
+
+Checks: two new domain tests (failed before, pass after).
+
 ## 2026-12-30 — `machinarchy run ID` says who asked and who decided
 
 - It now prints the command, who asked, and who approved, rejected or confirmed the run and when; `-o json` and `-o yaml` gain `command`, `createdBy`, `createdByName` and `approval` (keys added only). Arguments and names stay hidden from who may not see them; `-q` is unchanged.

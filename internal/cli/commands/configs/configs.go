@@ -274,6 +274,8 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "create NAME --file FILE",
 		Short: "Create a configuration with its first revision",
+		Long: "Creates a configuration with its first revision from a YAML or JSON file. A complete example:\n" +
+			"https://github.com/machinarchy/machinarchy/blob/main/docs/user/examples/configuration.yaml",
 		Example: "  machinarchy configs create motd --file motd.yaml\n  cat motd.yaml | machinarchy configs create motd --file -\n" +
 			"  machinarchy configs create motd --file motd.yaml --git",
 		Args: cobra.ExactArgs(1),
