@@ -61,6 +61,27 @@ func (s *Store) CountOwners(ctx context.Context, workspaceID domain.WorkspaceID)
 	return core.CountOwners(ctx, s.db, s.dialect, workspaceID)
 }
 
+// ListOwners implements domain.MemberGrantStore.
+func (s *Store) ListOwners(ctx context.Context, workspaceID domain.WorkspaceID) ([]int, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT user_id FROM workspace_memberships WHERE workspace_id = ? AND role = 'owner' ORDER BY user_id`), workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list owners: %w", err)
+	}
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list owners") }()
+	var owners []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan owner: %w", err)
+		}
+		owners = append(owners, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list owners: %w", err)
+	}
+	return owners, nil
+}
+
 // recordOwnerLost writes in tx that the workspace lost an owner now.
 func (s *Store) recordOwnerLost(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID) error {
 	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE workspaces SET owner_lost_at = ? WHERE id = ?`), sqldialect.Time(time.Now()), workspaceID); err != nil {

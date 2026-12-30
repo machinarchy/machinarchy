@@ -43,6 +43,8 @@ type TemplateRunRequest struct {
 	Reason            string
 	// SkipUnsupported: see TaskRequest.
 	SkipUnsupported bool
+	// AskApproval: see TaskRequest.
+	AskApproval bool
 }
 
 func (s *RunTemplateService) authorizeRunTemplates(principal domain.Principal, permission domain.Permission) error {
@@ -169,6 +171,33 @@ func (s *RunTemplateService) GetRunTemplateRevision(ctx context.Context, princip
 	return s.templates.GetRunTemplateRevision(ctx, principal.WorkspaceID, template.ID, number)
 }
 
+// templateTask is the task that run makes from its template.
+func (s *OperationService) templateTask(ctx context.Context, workspaceID domain.WorkspaceID, run TemplateRun) (*resource.RunTemplate,
+	*resource.RunTemplateRevision, resource.TaskSpec, error) {
+	var none resource.TaskSpec
+	template, err := s.operations.GetRunTemplate(ctx, workspaceID, run.Ref)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	number := run.Revision
+	if number == 0 {
+		number = template.LatestRevision
+	}
+	revision, err := s.operations.GetRunTemplateRevision(ctx, workspaceID, template.ID, number)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	argv, err := revision.Spec.Argv(run.Values)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	timeout := run.TimeoutSeconds
+	if timeout == 0 {
+		timeout = revision.Spec.TimeoutSeconds
+	}
+	return template, revision, resource.ExecTask(argv, run.Detach, timeout), nil
+}
+
 // SubmitFromTemplate builds a run from a stored revision and submits it as any
 // run: the template grants nothing (ADR-106 §2).
 func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal domain.Principal, request TemplateRunRequest) (*resource.Operation, error) {
@@ -176,27 +205,11 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 		return nil, domain.ErrPermissionDenied
 	}
 	run := request.Template
-	template, err := s.operations.GetRunTemplate(ctx, principal.WorkspaceID, run.Ref)
-	if err != nil {
-		return nil, err
-	}
-	number := run.Revision
-	if number == 0 {
-		number = template.LatestRevision
-	}
-	revision, err := s.operations.GetRunTemplateRevision(ctx, principal.WorkspaceID, template.ID, number)
+	template, revision, task, err := s.templateTask(ctx, principal.WorkspaceID, run)
 	if err != nil {
 		return nil, err
 	}
 	spec := revision.Spec
-	argv, err := spec.Argv(run.Values)
-	if err != nil {
-		return nil, err
-	}
-	timeout := run.TimeoutSeconds
-	if timeout == 0 {
-		timeout = spec.TimeoutSeconds
-	}
 	retry := request.Retry
 	// A detached run takes no retry, so the template's default is left out.
 	if retry == nil && !run.Detach {
@@ -233,11 +246,11 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 	}
 
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs,
-		TaskRequest{Task: resource.ExecTask(argv, run.Detach, timeout), Concurrency: concurrency, Retry: retry, Reason: request.Reason, leftOut: leftOut})
+		TaskRequest{Task: task, Concurrency: concurrency, Retry: retry, Reason: request.Reason, AskApproval: request.AskApproval, leftOut: leftOut})
 	if err != nil {
 		return nil, err
 	}
-	operation.Spec.Template = &resource.RunTemplateRef{ID: template.ID, Name: template.Name, Revision: number}
+	operation.Spec.Template = &resource.RunTemplateRef{ID: template.ID, Name: template.Name, Revision: revision.Number}
 	if err := s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {
 		return nil, err
 	}

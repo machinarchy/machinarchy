@@ -50,6 +50,8 @@ type RunRequest struct {
 	IdempotencyKey string
 	// Reason is --reason, "" for none.
 	Reason string
+	// AskApproval is --ask-approval.
+	AskApproval bool
 }
 
 // scope is the server and env of a command, as the context line says them.
@@ -264,7 +266,7 @@ func confirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
 	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason,
-		SkipUnsupported: len(set.LeftOut) > 0}
+		SkipUnsupported: len(set.LeftOut) > 0, AskApproval: r.AskApproval}
 	if r.Template != nil {
 		input.Template = r.Template
 		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
@@ -294,6 +296,10 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 			WriteLine(f.Streams.ErrOut, "Warning: the server ignored --reason. The run was created without it.")
 		}
 
+		if r.AskApproval && op.Status.State != pendingApproval && len(op.Spec.ApprovalReasons) == 0 {
+			WriteLine(f.Streams.ErrOut, "Warning: the server ignored --ask-approval. The run was created and does not wait for anybody.")
+		}
+
 		if r.Run != nil && r.Run.Retry != nil && op.Spec.Retry == nil {
 			WriteLine(f.Streams.ErrOut, "Warning: the server ignored --retry. The run was created and runs once.")
 		}
@@ -308,6 +314,9 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 	var apiErr *api.Error
 	if errors.As(err, &apiErr) {
 		switch {
+		case r.AskApproval && unreadableRequest(err):
+			return nil, clierr.Newf(clierr.ExitFailure, "upgrade the server, or ask somebody before you run it without the flag",
+				"the server does not know --ask-approval. Nothing ran")
 		case apiErr.Status == 409 && apiErr.Field("code") == "targets_changed":
 			return nil, clierr.Newf(clierr.ExitConflict, "run the command again to see the new set of hosts",
 				"the set of hosts changed while you were deciding. Nothing ran")
@@ -366,7 +375,7 @@ func launch(command *cobra.Command, f *cli.Factory, client api.Client, r *RunReq
 	}
 	id := op.ID
 	quiet := f.Config().Quiet()
-	if op.Status.State == "PendingApproval" {
+	if op.Status.State == pendingApproval {
 		return ReportPendingApproval(command, f, client, op, quiet)
 	}
 

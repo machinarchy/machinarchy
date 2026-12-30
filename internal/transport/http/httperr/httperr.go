@@ -198,6 +198,7 @@ var common = []Mapping{
 	{resource.ErrNotPendingApproval, http.StatusConflict, CodeConflict, resource.ErrNotPendingApproval.Error()},
 	{resource.ErrApprovalExpired, http.StatusConflict, CodeConflict, resource.ErrApprovalExpired.Error()},
 	{resource.ErrSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrSelfApproval.Error()},
+	{resource.ErrNobodyCanApprove, http.StatusConflict, CodeConflict, resource.ErrNobodyCanApprove.Error()},
 	{resource.ErrPrepareNeedsApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrPrepareNeedsApproval.Error()},
 	{domain.ErrOnlyOwnerWait, http.StatusForbidden, CodePermissionDenied, ""},
 	{resource.ErrEnforceSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrEnforceSelfApproval.Error()},

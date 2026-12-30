@@ -30,6 +30,19 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.
 
+Whoever starts a run can also **ask for approval by choice** (`askApproval` in the
+API, `machinarchy run --ask-approval`): the run is held in the same way though no
+rule asks. When no other owner could approve it, it is refused with 409 instead of
+waiting for nobody. A schedule cannot ask.
+
+A held run says why it waits in `spec.approvalReasons`: `program`,
+`program_unknown`, `hosts`, `root`, and `asked` for by choice. Who may not see the
+arguments sees `asked` only. `POST /api/v1/managed/operations/preview` with `run`
+(a task or a template) says the same before the run is sent, with who could
+approve it (`other`, `self` for the only owner, `nobody`) and whether the program
+is allowed. It answers this only for a caller who may run on all of these hosts,
+and the submission decides again.
+
 A held run has the state `PendingApproval`; the Operation controller only
 starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
 (or `/reject`) needs the owner-only permission `runs:approve` and is refused for
@@ -37,7 +50,8 @@ the person who started the run, even an owner. In a workspace with one owner,
 that owner [confirms](#a-workspace-with-one-owner) it instead. Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
 (`operation.approved`, `operation.confirmed`, `operation.rejected`, `operation.approval_expired`; the
-creation event carries `approval: required`). A host with a waiting run cannot be
+creation event carries `approval: required`, and `approval_asked: by_choice` when
+its actor asked). A host with a waiting run cannot be
 deleted. The controller's own fact refresh is never held.
 
 **Accounts one person set up count as one person for 7 days** (ADR-122), so that

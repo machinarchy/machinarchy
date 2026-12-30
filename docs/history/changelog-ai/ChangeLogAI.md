@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A preview says whether a run needs approval, and a run can ask for it
+
+- `POST /managed/operations/preview` takes an optional `run` (a task or a template) and then also says whether the run needs approval, why, who could give it (another owner, only you with a code, nobody) and whether the program is allowed. The preview and the submission use the same functions, and the submission decides. Who may not run on all of these hosts gets no such answer. Without `run` the preview answers as before.
+- `askApproval` in a submission, and `machinarchy run --ask-approval`, hold a run though no rule asks. It is refused (409) when nobody else could approve it. Schedules cannot set it; the fingerprint of an idempotency key without it is unchanged.
+- A held run keeps why it waits (`spec.approvalReasons`, in the encrypted spec, so no migration); a reader sees only that somebody asked. The audit event says `approval_asked: by_choice`. `run ID` and `run ID --approve` print the reasons.
+- Affected: `internal/domain/`, `internal/service/` (`operation_forecast.go`, `approver_rule.go`), `internal/store/`, the managed API and its docs, `internal/cli/`, `docs/user/commands.md`, `docs/operator/execution.md`.
+
+Checks: `go test -race` on `internal/domain`, `service`, `transport` and `cli`; two tests with a time budget failed there while the computer was overloaded and pass alone, with race. PostgreSQL: all of `internal/store` (the package itself ran into the 10 minute limit under load and passes alone) and `internal/service`. `golangci-lint`, `make api-docs`, docs and authorization tests pass. The change was reviewed for security by its author; nothing found. No migration.
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

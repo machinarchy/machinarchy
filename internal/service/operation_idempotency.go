@@ -25,6 +25,9 @@ type TaskRequest struct {
 	// SkipUnsupported asks to leave out the hosts of a rule that cannot run
 	// the program, and to record them on the run. A schedule never sets it.
 	SkipUnsupported bool `json:"skipUnsupported,omitempty"`
+	// AskApproval holds the run for a second person though no rule asks. A
+	// schedule never sets it.
+	AskApproval bool `json:"askApproval,omitempty"`
 	// leftOut is what the rule's resolution left out.
 	leftOut []resource.LeftOutHost
 }

@@ -79,6 +79,8 @@ type operationBuilder struct {
 	hosts    resource.HostStore
 	profiles resource.AccessProfileRepository
 	agents   AgentBindings // nil: no agent gateway
+	// approvers says whether anybody could approve a run that asks by choice.
+	approvers *approverRule
 }
 
 // actorDirectory rebuilds who a stored actor is now.
@@ -394,6 +396,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.WorkflowRunService.approvers = s.approverRule
 	s.ConfigEnforcementService.approvers = s.approverRule
 	s.operationBuilder.scope = s.inventoryScope
+	s.operationBuilder.approvers = s.approverRule
 	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader
 	s.configReader.scope = s.inventoryScope

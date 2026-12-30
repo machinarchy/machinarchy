@@ -434,22 +434,9 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	task, err := request.Task.Normalized()
+	task, definition, err := checkTask(request.Task)
 	if err != nil {
 		return nil, err
-	}
-	definition, err := task.Definition()
-	if err != nil {
-		return nil, err
-	}
-	if definition.Internal {
-		return nil, errInternalTask(task.Name)
-	}
-	// A bad command is reported as such, before the policy refuses it.
-	if definition.ExecutionPolicy {
-		if err = domain.ValidateArgv(task.Argv()); err != nil {
-			return nil, err
-		}
 	}
 	if err = task.CheckPolicy(s.rules.policy()); err != nil {
 		return nil, err
@@ -466,12 +453,20 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 	if err != nil {
 		return nil, err
 	}
-	if task.NeedsApproval(s.rules.approval, len(targets)) {
-		ttl := s.rules.approval.TTL
-		if ttl <= 0 {
-			ttl = time.Hour
+	reasons := task.ApprovalReasons(s.rules.approval, len(targets))
+	if request.AskApproval {
+		approver, err := s.approvers.whoCanApprove(ctx, principal, s.rules.now().Add(s.rules.approvalTTL()))
+		if err != nil {
+			return nil, err
 		}
-		if err = operation.RequireApproval(s.rules.now().Add(ttl)); err != nil {
+		if approver != resource.ApproverOther {
+			return nil, resource.ErrNobodyCanApprove
+		}
+		reasons = append(reasons, resource.ApprovalReason{Code: resource.ApprovalAsked})
+	}
+	if len(reasons) > 0 {
+		operation.Spec.ApprovalReasons = reasons
+		if err = operation.RequireApproval(s.rules.now().Add(s.rules.approvalTTL())); err != nil {
 			return nil, err
 		}
 	}
