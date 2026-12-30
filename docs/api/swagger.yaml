@@ -24,6 +24,11 @@ definitions:
         type: string
       architecture:
         type: string
+      canSettle:
+        description: |-
+          CanSettle is true once one machine of a shared identity has renewed alone
+          for ten minutes; until then Address is only the last of two.
+        type: boolean
       capabilities:
         items:
           type: string
@@ -1698,11 +1703,18 @@ definitions:
     type: object
   managedresource.trustAgentRequest:
     properties:
+      agentId:
+        description: |-
+          AgentID and ExpectedAddress are the agent of the host and the address of
+          the machine that the caller saw, "" when the server did not know it.
+        type: string
       confirmEnvironment:
         description: ConfirmEnvironment names the host's environment when it is protected.
         items:
           type: string
         type: array
+      expectedAddress:
+        type: string
       expectedRevision:
         description: ExpectedRevision is the revision of the Host the caller saw.
         type: integer
@@ -11730,7 +11742,8 @@ paths:
         Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one
         of them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with
         agent_on_two_machines while the other was seen within that time; the message names both addresses.
-        A copy that comes back is found again.
+        The request names the agent and the address the caller saw; when another machine renews now, it is refused
+        and the message says where that one is. A copy that comes back is found again.
       parameters:
       - description: Host ID
         in: path

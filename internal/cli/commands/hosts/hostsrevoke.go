@@ -158,6 +158,8 @@ type listedAgent struct {
 	SharedSince  *time.Time `json:"sharedSince"`
 	Address      string     `json:"address"`
 	OtherAddress string     `json:"otherAddress"`
+	// CanSettle is true once one of the two has renewed alone long enough.
+	CanSettle bool `json:"canSettle"`
 }
 
 func listAgents(ctx context.Context, inventory api.InventoryClient) ([]listedAgent, error) {

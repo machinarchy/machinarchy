@@ -48,16 +48,16 @@ func (s *Store) inTx(ctx context.Context, what string, write func(context.Contex
 }
 
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
-	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert, shared_since, lease_address, other_address, shared_enrollment, clock_off_seconds, clock_off_at`
+	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert, shared_since, lease_address, other_address, shared_enrollment, clock_off_seconds, clock_off_at, orphan_named_at`
 
 // scanAgent reads agentColumns and then more.
 func scanAgent(row interface{ Scan(...any) error }, more ...any) (*resource.Agent, error) {
 	var agent resource.Agent
 	var key, capabilities, leaseExpires, registered, lastSeen string
-	var revoked, shared, clockAt sql.NullString
+	var revoked, shared, clockAt, namedAt sql.NullString
 	var clockSeconds int64
 	if err := row.Scan(append([]any{&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
-		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert, &shared, &agent.Address, &agent.OtherAddress, &agent.SharedEnrollment, &clockSeconds, &clockAt}, more...)...); err != nil {
+		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert, &shared, &agent.Address, &agent.OtherAddress, &agent.SharedEnrollment, &clockSeconds, &clockAt, &namedAt}, more...)...); err != nil {
 		return nil, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(key)
@@ -83,7 +83,11 @@ func scanAgent(row interface{ Scan(...any) error }, more ...any) (*resource.Agen
 		return nil, err
 	}
 	agent.ClockOff = time.Duration(clockSeconds) * time.Second
+	if agent.AloneSince, err = sqldialect.ParseNullTime(namedAt); err != nil {
+		return nil, err
+	}
 	if agent.SharedSince == nil {
+		agent.AloneSince = nil
 		agent.OtherAddress = ""
 	}
 	return &agent, nil

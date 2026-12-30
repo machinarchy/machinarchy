@@ -231,7 +231,7 @@ test("a reader sees who can collect them", async () => {
 // ADR-134 §3: the owner sees who would go on, and types the name of the host.
 test("an owner settles which machine a host is, by typing its name", async () => {
   Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
-  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9" }];
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9", canSettle: true }];
   answer = { status: 200, body: host };
   mount();
   const says = await region("How it is");
@@ -241,12 +241,21 @@ test("an owner settles which machine a host is, by typing its name", async () =>
   expect(go).toBeDisabled();
   await userEvent.type(says.getByLabelText(/Type db-01/), "db-01");
   await userEvent.click(go);
-  expect(sent).toEqual([{ path: "/api/v1/managed/hosts/h-1/trust-agent", body: { expectedRevision: 4 } }]);
+  expect(sent).toEqual([{ path: "/api/v1/managed/hosts/h-1/trust-agent", body: { expectedRevision: 4, agentId: "agent-a", expectedAddress: "198.51.100.1" } }]);
+});
+
+test("while both machines report, neither is offered", async () => {
+  Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9" }];
+  mount();
+  const says = await region("How it is");
+  expect(await says.findByText(/Two addresses still report/)).toBeInTheDocument();
+  expect(says.queryByRole("button", { name: "Let it go on" })).not.toBeInTheDocument();
 });
 
 test("a refusal to settle says which addresses are still there, and others are told who can", async () => {
   Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
-  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9" }];
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9", canSettle: true }];
   answer = { status: 409, body: { error: "renewals still came from both", code: "agent_on_two_machines" } };
   mount();
   const says = await region("How it is");

@@ -238,6 +238,9 @@ type agentView struct {
 	SharedSince  *time.Time `json:"sharedSince,omitempty"`
 	Address      string     `json:"address,omitempty"`
 	OtherAddress string     `json:"otherAddress,omitempty"`
+	// CanSettle is true once one machine of a shared identity has renewed alone
+	// for ten minutes; until then Address is only the last of two.
+	CanSettle bool `json:"canSettle,omitempty"`
 }
 
 // agentList is the response of GET /api/v1/agents.
@@ -281,6 +284,7 @@ func (h *Handler) List(c echo.Context) error {
 		// Addresses are told only when there is something to settle.
 		if agent.SharedSince != nil {
 			items[i].SharedSince, items[i].Address, items[i].OtherAddress = agent.SharedSince, agent.Address, agent.OtherAddress
+			items[i].CanSettle = agent.CanSettle(now)
 		}
 	}
 	return c.JSON(http.StatusOK, agentList{Items: items, NextCursor: next})

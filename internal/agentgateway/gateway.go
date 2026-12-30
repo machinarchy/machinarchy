@@ -402,6 +402,10 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 			NamedLeaseID: request.LeaseID,
 			Address:      cert.Address,
 			SharedWindow: sharedRenewals * g.cfg.Heartbeat,
+			OnMark: func(address, otherAddress string) {
+				g.logger.Warn("agent renewed with a passed-over lease: a late request, or a second machine holds its key",
+					"agent_id", request.AgentID, "address", address, "other_address", otherAddress)
+			},
 		})
 	}
 	switch {

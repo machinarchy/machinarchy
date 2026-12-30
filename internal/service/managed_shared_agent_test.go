@@ -91,7 +91,7 @@ func TestOnlyAnOwnerInASessionSettlesASharedIdentity(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	trust := func(f *managedFixture, p domain.Principal, host *resource.Host, revision uint64) error {
-		_, err := f.service.TrustAgentIdentity(ctx, p, host.Metadata.ID, revision)
+		_, err := f.service.TrustAgentIdentity(ctx, p, host.Metadata.ID, "agent-web-01", "", revision)
 		return err
 	}
 	current := func(f *managedFixture, host *resource.Host) uint64 {

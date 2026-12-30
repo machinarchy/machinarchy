@@ -121,6 +121,14 @@ func trustAgentHost(command *cobra.Command, f *cli.Factory, host api.Host) (hand
 			fmt.Errorf("%q has nothing to settle: one machine alone uses the identity of its agent", name),
 			"", "machinarchy hosts show "+host.Metadata.Name)
 	}
+	// While both report, the last address is either one's: none is offered.
+	if !agent.CanSettle {
+		return true, clierr.Detailed(clierr.ExitFailure,
+			fmt.Errorf("%q cannot be settled yet: renewals came from %s and %s", name,
+				sanitize.Line(agent.Address), sanitize.Line(agent.OtherAddress)),
+			"switch off the machine that is not this host, or remove its agent, and wait ten minutes",
+			"machinarchy hosts trust "+host.Metadata.Name)
+	}
 	env, protected, err := hostEnvName(ctx, f, client, host)
 	if err != nil {
 		return true, err
@@ -150,7 +158,7 @@ func trustAgentHost(command *cobra.Command, f *cli.Factory, host api.Host) (hand
 	if current.Metadata.ID != host.Metadata.ID {
 		return true, clierr.Newf(clierr.ExitFailure, "", "%q is another host now; nothing was changed", name)
 	}
-	if err := inventory.TrustAgentIdentity(ctx, current.Metadata.ID, current.Metadata.Revision); err != nil {
+	if err := inventory.TrustAgentIdentity(ctx, current.Metadata.ID, agent.ID, agent.Address, current.Metadata.Revision); err != nil {
 		return true, fmt.Errorf("trust the agent of the host: %w", err)
 	}
 

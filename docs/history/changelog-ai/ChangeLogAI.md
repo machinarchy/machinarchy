@@ -75,6 +75,21 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Affects:** `internal/service/` (new `environment_work.go`), both environment matrix tests, `docs/user/commands.md`, `docs/operator/`. No migration, no new route.
 - **Checks:** `go test ./...` and `make lint` pass. `-race` on `internal/...` passes; five packages hit time limits on a machine with a load average near 370 and passed when run again (four with `-timeout 40m`). Not run: `make test-postgres` (Docker did not answer) and a security review in a fresh session.
 
+## 2026-12-30: Every passed-over lease is logged; the stolen-key case is documented (roadmap 161, security review finding 3)
+
+- **Added:** a warning with `agent_id`, `address` and `other_address` for each renewal that names a passed-over lease (migration 63 gains `orphan_marked_at`).
+- **Documented:** the threat model says that a deliberate holder of an agent key who renews rarely, naming a made-up lease, is not noticed, leaves no such log line and can receive queued work and secrets. No rule was made stricter.
+
+## 2026-12-30: `hosts trust` settles only the machine that was shown (roadmap 161, security review finding 2)
+
+- **Fixed:** the request carried only the host's revision, so whoever renewed at that moment was trusted. It now names `agentId` and `expectedAddress` and is refused (409) with the current address when they differ. The agent list has `canSettle`; until it is true the CLI and the host page show both addresses and offer neither, and the page reads them again every 5 s. Machines behind one NAT address still look alike.
+- **Checks:** contract, service, CLI and web tests; `make api-compat`.
+
+## 2026-12-30: Three or more copies of an agent are noticed (roadmap 161, security review finding 1)
+
+- **Fixed:** the server kept one passed-over lease, so three machines renewing in turn were never noticed, and `hosts trust` could end a detected state while three still renewed. It now remembers the last 32 (up to 33 machines; more only by chance), and each counts once. The unreleased migration 63 changed: `orphan_lease_id` is `orphan_lease_ids`.
+- **Checks:** contract tests on SQLite for 2, 3, 4, 33 and 34 machines and `trust` with three renewing.
+
 ## 2026-12-29: A wrong clock is called a wrong clock (roadmap 161.7)
 
 - **Added:** a renewal refused for the agent's clock, signed by a known agent that is not revoked, is kept (only while the agent holds no live lease, at most once a minute) and the host says `AgentClockWrong` with how far it is off and how to set it. The refusal is unchanged; the server's time is in the gRPC trailer `machinarchy-server-time`, not a protocol field, because agents refuse unknown fields. Migration 63 (unreleased) gains two columns.

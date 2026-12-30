@@ -262,6 +262,7 @@ var common = []Mapping{
 	// Before ErrInvalidResource, which it also is. The message names the hosts
 	// the caller asked for.
 	{resource.ErrAgentOnTwoMachines, http.StatusConflict, CodeAgentOnTwoMachines, ""},
+	{resource.ErrAgentMoved, http.StatusConflict, CodeConflict, ""},
 	{resource.ErrHostNotBound, http.StatusConflict, CodeConflict, resource.ErrHostNotBound.Error()},
 	{resource.ErrAgentNotShared, http.StatusConflict, CodeConflict, resource.ErrAgentNotShared.Error()},
 	{resource.ErrAgentNotConnected, http.StatusConflict, CodeConflict, resource.ErrAgentNotConnected.Error()},
