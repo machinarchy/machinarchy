@@ -34,6 +34,12 @@ steps again, **The words used here** says in one sentence each what a host, a ru
 a plan or a rollout is, **What's new** and **Report a problem** are explained
 below, as is **Your account**, and **Sign out** ends the session.
 
+From your second sign-in on, a line above the page says when you signed in the
+time before, with what and from which address. If somebody typed a wrong password
+or code for your account since then, it says how many times. That line stays until
+you close it; without failed tries it goes with the next page. If the sign-in was
+not yours, change your password.
+
 After an update, **What's new** stands once above the page: up to three lines
 about what you will notice, and a link to all changes. **Got it** closes it for
 good, for you in this browser. A new server has none, and Quiet mode hides it;

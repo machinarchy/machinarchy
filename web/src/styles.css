@@ -462,6 +462,8 @@ strong.ink { font-weight: 600; }
 
 .splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); }
 /* What changed, above the page it is read on. */
+.last-sign-in { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin: var(--space-6) var(--space-8) calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); max-width: 720px; font-size: 14px; line-height: 21px; }
+.last-sign-in p { margin: 0; padding: 5px 0; }
 .news { margin: var(--space-6) var(--space-8) calc(-1 * var(--space-2)); padding: var(--space-3) var(--space-4) var(--space-4); max-width: 720px; }
 .news header { display: flex; justify-content: space-between; align-items: center; }
 .news h2 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
@@ -605,6 +607,7 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .fix .lamp { flex: none; }
   .copy-line { padding-block: var(--space-2); }
   .copy-line .btn { height: 44px; margin-block: calc(-1 * var(--space-2)); }
+  .last-sign-in { margin: var(--space-4) var(--space-4) 0; }
   .news { margin: var(--space-4) var(--space-4) 0; }
   /* Everything can be tapped: it is 44 px high, or the room around it counts too. */
   .btn { height: 44px; }
@@ -620,7 +623,7 @@ p.cli.mono::before { content: "$ " / ""; opacity: .7; }
   .run-filters label { flex: 1 1 140px; }
   .run-filters label:first-child { flex-basis: 100%; }
   .run-filters label > .field { width: 100%; height: 44px; }
-  :is(.news, .modal-head, .drawer-head, .key-row) .icon-button { width: 44px; height: 44px; }
+  :is(.news, .last-sign-in, .modal-head, .drawer-head, .key-row) .icon-button { width: 44px; height: 44px; }
   .drawer-foot .btn-primary { flex: 1; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 

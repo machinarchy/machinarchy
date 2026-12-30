@@ -271,6 +271,16 @@ type LoginResult struct {
 	// Token is the session token. It is a secret.
 	Token string
 	User  User
+	// PreviousSignIn is nil at the first sign-in and from an older server.
+	PreviousSignIn *PreviousSignIn
+}
+
+// PreviousSignIn is the sign-in before the one just made.
+type PreviousSignIn struct {
+	At          time.Time `json:"at"`
+	Client      string    `json:"client"`
+	ClientIP    string    `json:"clientIp"`
+	FailedTries int       `json:"failedTries"`
 }
 
 // Login exchanges an email address or username and a password for a login
@@ -325,15 +335,16 @@ func LoginWithCode(ctx context.Context, e Endpoint, identifier, password, code s
 	}
 
 	var reply struct {
-		Token string `json:"token"`
-		User  User   `json:"user"`
+		Token          string          `json:"token"`
+		User           User            `json:"user"`
+		PreviousSignIn *PreviousSignIn `json:"previousSignIn"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil || reply.Token == "" {
 		return nil, clierr.Detailed(clierr.ExitUnavailable,
 			errors.New("that address did not answer like a Machinarchy server"), invalidResponseHint, "Check the address.")
 	}
 
-	return &LoginResult{Token: reply.Token, User: reply.User}, nil
+	return &LoginResult{Token: reply.Token, User: reply.User, PreviousSignIn: reply.PreviousSignIn}, nil
 }
 
 // Session is one login session of the signed-in user.

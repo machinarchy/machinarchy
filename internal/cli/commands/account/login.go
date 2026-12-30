@@ -293,6 +293,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	if err != nil {
 		return nil, "", loginFailed(err)
 	}
+	showPreviousSignIn(command, f, result.PreviousSignIn)
 	user := result.User.Label()
 	if user == "" {
 		user = identifier

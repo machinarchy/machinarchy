@@ -72,6 +72,8 @@ type authServer struct {
 	// otherSessions are the caller's sessions elsewhere, as JSON by ID. The one
 	// the caller uses is always "s1".
 	otherSessions map[string]string
+	// previousSignIn is what a sign-in answers about the one before, as JSON.
+	previousSignIn string
 }
 
 type fakeInvite struct {
@@ -223,7 +225,11 @@ func (s *authServer) login(w http.ResponseWriter, body []byte, reply func(int, s
 		secret := fmt.Sprintf("sess-%d", len(s.sessions)+1)
 		s.sessions[secret] = true
 		s.mu.Unlock()
-		reply(200, fmt.Sprintf(`{"token":%q,"user":{"id":1,"username":"maxim","email":%q}}`, secret, testEmail))
+		previous := ""
+		if s.previousSignIn != "" {
+			previous = `,"previousSignIn":` + s.previousSignIn
+		}
+		reply(200, fmt.Sprintf(`{"token":%q,"user":{"id":1,"username":"maxim","email":%q}%s}`, secret, testEmail, previous))
 	case s.accountPassword(identifier) != "" && s.accountPassword(identifier) == request["password"]:
 		s.mu.Lock()
 		secret := fmt.Sprintf("sess-%d", len(s.sessions)+1)

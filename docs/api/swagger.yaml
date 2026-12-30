@@ -675,6 +675,10 @@ definitions:
     type: object
   domain.AuthTokenResponse:
     properties:
+      previousSignIn:
+        allOf:
+        - $ref: '#/definitions/domain.PreviousSignIn'
+        description: PreviousSignIn is absent at the first sign-in.
       token:
         type: string
       user:
@@ -768,6 +772,21 @@ definitions:
         enum:
         - operator
         - reader
+    type: object
+  domain.PreviousSignIn:
+    properties:
+      at:
+        type: string
+      client:
+        description: Client is what it was made with, in words (ClientName).
+        type: string
+      clientIp:
+        type: string
+      failedTries:
+        description: |-
+          FailedTries counts the sign-ins since then that were refused for a wrong
+          password or code. One that had to wait was not checked and is not counted.
+        type: integer
     type: object
   domain.RightsInEnvironment:
     properties:
@@ -6539,7 +6558,8 @@ paths:
         also sends a code of the app or a recovery code: after a right password, 401
         second_factor_required asks for it, 401 second_factor_invalid means wrong
         or used, and 429 second_factor_locked that only a recovery code works for
-        now.'
+        now. previousSignIn in the answer is the account''s sign-in before this one
+        and the tries that failed since; it is absent at the first sign-in.'
       parameters:
       - description: Credentials
         in: body

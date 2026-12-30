@@ -135,6 +135,15 @@ export interface SignInSession {
   client?: string;
 }
 
+/** The sign-in before the one just made, told to who made it. */
+export interface PreviousSignIn {
+  at: string;
+  client: string;
+  clientIp?: string;
+  /** Refused since then for a wrong password or code. */
+  failedTries: number;
+}
+
 /** What a password change left of the caller's API tokens. */
 export interface PasswordChange {
   revokedTokens: number;
@@ -902,12 +911,12 @@ export const api = {
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
   ready: () => fetch("/healthz/ready").then((response) => response.ok),
-  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. */
+  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. Gives the sign-in before this one. */
   login: (login: string, password: string, code?: string) =>
-    request("/api/auth/login", {
+    request<{ previousSignIn?: PreviousSignIn } | undefined>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
-    }),
+    }).then((answer) => answer?.previousSignIn),
   logout: () => request("/api/auth/logout", { method: "POST" }),
   /** Where the caller is signed in. API tokens are not among them. */
   sessions: () => request<{ items: SignInSession[] }>("/api/v1/sessions").then((found) => found.items),

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
@@ -73,7 +73,7 @@ export function useShell(): Shell {
   return shell;
 }
 
-export function Frame({ me }: { me: Me }) {
+export function Frame({ me, notice }: { me: Me; /** A line above every page. */ notice?: ReactNode }) {
   useHostEvents();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -366,6 +366,7 @@ export function Frame({ me }: { me: Me }) {
         <div className="body">
           {!phone && sidebar}
           <main>
+            {notice}
             <WhatsNew asked={news} onClose={() => setNews(false)} />
             <Broken path={pathname}>
               <Outlet />

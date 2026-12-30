@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { api, ApiError } from "./api";
+import { api, ApiError, type PreviousSignIn } from "./api";
 import { Frame } from "./components/Frame";
+import { LastSignIn } from "./components/LastSignIn";
 import { AddHostSteps } from "./pages/AddHostSteps";
 import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
@@ -77,8 +78,11 @@ function Session() {
   if (me.data?.secondFactorSetupRequired && !settingUp) setSettingUp(true);
   // Set by a sign-in on this page, so a reload asks nothing.
   const [arrived, setArrived] = useState(false);
-  const signedIn = () => {
+  const [previous, setPrevious] = useState<PreviousSignIn>();
+  const closePrevious = useCallback(() => setPrevious(undefined), []);
+  const signedIn = (before?: PreviousSignIn) => {
     setArrived(true);
+    setPrevious(before);
     void queries.resetQueries();
     void navigate("/hosts", { replace: true });
     setNotice("");
@@ -89,8 +93,9 @@ function Session() {
   if (error && signedOut(error))
     return (
       <SignIn
-        onSignedIn={() => {
+        onSignedIn={(before) => {
           setArrived(true);
+          setPrevious(before);
           void queries.resetQueries();
         }}
       />
@@ -111,7 +116,7 @@ function Session() {
     <>
     {arrived && may(me.data).owner && <AskForFactor id={me.data.id} onAsked={() => setArrived(false)} />}
     <Routes>
-      <Route element={<Frame me={me.data} />}>
+      <Route element={<Frame me={me.data} notice={previous && <LastSignIn previous={previous} onClose={closePrevious} />} />}>
         <Route index element={<Navigate to="/hosts" replace />} />
         <Route path="start" element={<StartHere />} />
         <Route path="words" element={<Words />} />

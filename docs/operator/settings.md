@@ -178,6 +178,16 @@ after `MACHINARCHY_SESSION_TTL`. Upgrading from a release that named the
 production cookie `auth_token` signs browsers out once: log in again. Bearer
 tokens are not affected.
 
+The answer to a sign-in (`POST /api/auth/login`) also holds `previousSignIn`: the
+time, the program in fixed words (as "Firefox on macOS") and the address of the
+account's sign-in before, and how many tries failed since then for a wrong
+password or code. A try that was refused because it had to wait is not checked
+and not counted, so during an attack the number is too low; the audit trail has
+more. A refused sign-in never holds any of it. For this the server keeps one row
+per account, the last sign-in only, until the member is removed; ended
+sessions themselves still go after 7 days. The first sign-in after the
+upgrade that brings this has nothing to tell.
+
 These need a login session: API tokens are refused, and logout does not
 affect them (revoke them with `DELETE /api/v1/tokens/{id}`).
 

@@ -39,7 +39,7 @@ func (f *fixture) sessionOf(t *testing.T, user *domain.User, now time.Time) stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Sessions.CreateSession(context.Background(), domain.Session{ID: id, UserID: user.ID, WorkspaceID: user.WorkspaceID,
+	if _, err := f.stores.Sessions.CreateSession(context.Background(), domain.Session{ID: id, UserID: user.ID, WorkspaceID: user.WorkspaceID,
 		CreatedAt: now, ExpiresAt: now.Add(48 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

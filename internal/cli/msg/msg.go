@@ -201,6 +201,14 @@ func init() {
 		Primary: "This server requires a second factor of its owners. Until you set one up, this session can do nothing else.",
 		Why:     "A stolen password is then not enough to control every host.",
 		Next:    "Open {server} in a browser, sign in and follow the setup. Then: machinarchy login"})
+	register(Message{ID: "auth.previous_sign_in", Kind: KindInfo,
+		Primary: "You last signed in on {when} with {with}.",
+		Why:     "If that was not you, change your password.",
+		Next:    "machinarchy password"})
+	register(Message{ID: "auth.previous_sign_in_failures", Kind: KindWarning,
+		Primary: "{tries} failed since your last sign-in, with a wrong password or code.",
+		Why:     "That was on {when} with {with}. If it was not you, change your password.",
+		Next:    "machinarchy password"})
 	register(Message{ID: "auth.session_ended", Kind: KindSuccess,
 		Primary: "Ended your sign-in on {server} with {client}. It stopped working at once.",
 		Next:    "machinarchy sessions"})

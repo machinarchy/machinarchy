@@ -204,6 +204,7 @@ var contractTests = []struct {
 	{"second factor sign-in", testSecondFactorSignIn},
 	{"second factor sign-in throttle", testSecondFactorSignInThrottle},
 	{"second factor service wrong codes", testSecondFactorServiceWrongCodes},
+	{"last sign-in", testLastSignIn},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
 	{"login attempt never released", testLoginThrottleStaleAttempt},

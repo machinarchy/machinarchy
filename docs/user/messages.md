@@ -78,6 +78,18 @@ machinarchy login {server}
 machinarchy tokens revoke NAME
 ```
 
+### `auth.previous_sign_in_failures`
+
+{tries} failed since your last sign-in, with a wrong password or code.
+
+*Why:* That was on {when} with {with}. If it was not you, change your password.
+
+*Next:*
+
+```text
+machinarchy password
+```
+
 ### `auth.second_factor_setup`
 
 This server requires a second factor of its owners. Until you set one up, this session can do nothing else.
