@@ -318,7 +318,7 @@ var hostExplanations = map[string]Explanation{
 	"AgentClockWrong": {Summary: "The host's clock is wrong.",
 		Why: "Its agent is refused while the time differs from the server's by more than two minutes.", Next: "Set the clock of the machine, for example with sudo timedatectl set-ntp true, then test it.", Command: checkHost},
 	"AgentOnTwoMachines": {Summary: "Two machines say that they are this host.",
-		Why: "The machine was copied with its agent, or a backup of it runs beside it.", Next: "Switch off the wrong machine, wait ten minutes and let the right one go on. Installing its agent anew also ends this.", Command: "machinarchy hosts trust {host}"},
+		Why: "The machine was copied with its agent, or a backup of it runs beside it.", Next: "Switch off the wrong machine, wait ten minutes and let the right one go on. Installing its agent anew, without its old state file, also ends this.", Command: "machinarchy hosts trust {host}"},
 	"ExecutorPlatformUnsupported": {Summary: "Commands cannot run on this host.",
 		Why: "They need Linux on amd64 or arm64.", Next: "Keep the host for its details only, or use another one.", Command: showHost},
 	"ExecutorCannotRun": {Summary: "Commands cannot run on this host.",

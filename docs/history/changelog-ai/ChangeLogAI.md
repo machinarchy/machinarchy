@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The texts about ending an identity say what is true (161.13)
+
+- `hosts revoke-agent --unused` also lists development agents that joined before 0.63.0; removing a host revokes its agent for good, also with an API token or by an import; the refusal `agent_on_two_machines` and its explanation name the old state file. Operator pages, one service message and one catalogue text.
+
+Checks: `go test` of the domain, service, CLI and docs packages passes.
+
 ## 2026-12-30 — Two machines are recorded with their state (161.12)
 
 - The mark, its audit event and the check of the host are one transaction: when the audit write fails the identity is not marked, and the next renewal does it again.
