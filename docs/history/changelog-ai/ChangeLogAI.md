@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The server makes the certificate of the agent port itself (162.1, ADR-135 §1)
+
+- With agents on, the port always has TLS: a certificate signed by the controller signing key, valid 7 days, new every day and with a new signing key, private key in memory only. Production starts without certificate files, also with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`. Files, where set, stay for agents that do not offer `machinarchy-pinned` in ALPN.
+- Plain text needs the new `MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true`, in development only (upgrade notes). New metric `machinarchy_agent_gateway_certificate_not_after_seconds`.
+- No released agent accepts the certificate yet (agent 6.2 is not built). The e2e rotation without files skips with such an agent, CI's included.
+
 ## 2026-12-30 — Smoke test follows the new list of what is left after an import
 
 - `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.

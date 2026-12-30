@@ -25,11 +25,14 @@ type AgentGatewayConfig struct {
 	Heartbeat       time.Duration
 	// GRPCAddr is the listen address of the agent-facing gRPC service
 	// (MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR, ADR-059). Empty: not served.
-	// GRPCCertFile and GRPCKeyFile terminate TLS on it; production requires
-	// them.
-	GRPCAddr     string
-	GRPCCertFile string
-	GRPCKeyFile  string
+	// The port always has TLS with a certificate the server makes itself
+	// (ADR-135 §1). GRPCCertFile and GRPCKeyFile add one for agents and
+	// proxies that do not accept that one. GRPCPlaintext turns TLS off
+	// (MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT), in development only.
+	GRPCAddr      string
+	GRPCCertFile  string
+	GRPCKeyFile   string
+	GRPCPlaintext bool
 	// GRPCClientCert says whether agents must present their client
 	// certificate (MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT, ADR-069):
 	// ClientCertOptional or ClientCertRequired. Unset (""), it is resolved by
@@ -158,6 +161,13 @@ func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) 
 	cfg.GRPCCertFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE"))
 	cfg.GRPCKeyFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE"))
 	cfg.GRPCClientCert = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT"))
+	if raw := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")); raw != "" {
+		plaintext, err := strconv.ParseBool(raw)
+		if err != nil {
+			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT must be true or false")
+		}
+		cfg.GRPCPlaintext = plaintext
+	}
 	for key, field := range map[string]*int{
 		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS":             &cfg.GRPCMaxConnections,
 		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS_PER_ADDRESS": &cfg.GRPCMaxConnectionsPerAddress,
@@ -176,7 +186,7 @@ func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) 
 }
 
 // validateGRPC checks the gRPC listener settings. TLS is never optional in
-// production and a half-configured pair is refused.
+// production, and a half-configured pair or files without TLS are refused.
 func (c AgentGatewayConfig) validateGRPC(environment Environment) error {
 	if (c.GRPCCertFile == "") != (c.GRPCKeyFile == "") {
 		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE and _KEY_FILE must be set together")
@@ -184,13 +194,19 @@ func (c AgentGatewayConfig) validateGRPC(environment Environment) error {
 	switch c.GRPCClientCert {
 	case "", ClientCertOptional:
 	case ClientCertRequired:
-		if c.GRPCCertFile == "" {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required needs MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE and _KEY_FILE")
+		if c.GRPCPlaintext {
+			return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required needs TLS on the agent port: remove MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")
 		}
 	default:
 		return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT must be optional or required")
 	}
+	if c.GRPCPlaintext && c.GRPCCertFile != "" {
+		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT and the certificate files contradict each other: remove one")
+	}
 	if c.GRPCAddr == "" {
+		if c.GRPCPlaintext {
+			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR")
+		}
 		if c.GRPCCertFile != "" {
 			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR")
 		}
@@ -199,8 +215,8 @@ func (c AgentGatewayConfig) validateGRPC(environment Environment) error {
 	if _, _, err := net.SplitHostPort(c.GRPCAddr); err != nil {
 		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR must be host:port")
 	}
-	if environment == Production && c.GRPCCertFile == "" {
-		return errors.New("production requires TLS on the agent gRPC listener: set MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE and _KEY_FILE")
+	if environment == Production && c.GRPCPlaintext {
+		return errors.New("production requires TLS on the agent gRPC listener: remove MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")
 	}
 	return nil
 }

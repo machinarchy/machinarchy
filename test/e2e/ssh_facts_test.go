@@ -70,6 +70,7 @@ func TestSystemFactsAreTheSameOverSSHAndAgent(t *testing.T) {
 		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
 		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
 		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true",
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-owner-secret-phrase",

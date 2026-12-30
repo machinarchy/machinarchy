@@ -17,7 +17,8 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
       # Agent gateway (gRPC) for agents running on this machine, outside Docker.
-      # Needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9090 in the env file.
+      # Needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9090 in the env file, and
+      # MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT=true for agents that use http://.
       - "127.0.0.1:9090:9090"
     environment:
       # Local stack only: plain HTTP and a non-TLS PostgreSQL connection.

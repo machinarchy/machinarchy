@@ -137,7 +137,11 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 		addr string
 	}{
 		"off by default":    {nil, true, ""},
-		"plain in dev":      {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443"}, true, ":8443"},
+		"tls without files": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443"}, true, ":8443"},
+		"plain in dev":      {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, true, ":8443"},
+		"plaintext typo":    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "yes please"}, false, ""},
+		"plaintext no addr": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, false, ""},
+		"plaintext files":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, false, ""},
 		"tls":               {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, true, ":8443"},
 		"cert without key":  {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":8443", "MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c"}, false, ""},
 		"cert without addr": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE": "/c", "MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE": "/k"}, false, ""},
@@ -164,12 +168,17 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 	err := func() error {
 		cfg := AgentGatewayConfig{}
 		get := func(key string, _ ...string) string {
-			if key == "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR" {
+			switch key {
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR":
 				return ":8443"
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT":
+				return "true"
 			}
 			return ""
 		}
-		readAgentGRPC(&cfg, get)
+		if err := readAgentGRPC(&cfg, get); err != nil {
+			return err
+		}
 		return cfg.validateGRPC(Production)
 	}()
 	if err == nil || !strings.Contains(err.Error(), "TLS") {
@@ -213,15 +222,15 @@ func TestClientCertDefault(t *testing.T) {
 			}
 		})
 	}
-	// Required in production still needs the TLS files, which production
-	// already demands for a served listener.
+	// Required works with the certificate the server makes itself, and not
+	// without TLS.
 	cfg := read("").WithClientCertDefault(Production)
-	if err := cfg.validateGRPC(Production); err == nil || !strings.Contains(err.Error(), "CERT_FILE") {
-		t.Fatalf("production default without TLS files = %v, want a TLS files error", err)
-	}
-	cfg.GRPCCertFile, cfg.GRPCKeyFile = "/c", "/k"
 	if err := cfg.validateGRPC(Production); err != nil {
-		t.Fatalf("production default with TLS files = %v, want nil", err)
+		t.Fatalf("production default without TLS files = %v, want nil", err)
+	}
+	cfg.GRPCPlaintext = true
+	if err := cfg.validateGRPC(Development); err == nil || !strings.Contains(err.Error(), "CLIENT_CERT=required") {
+		t.Fatalf("required without TLS = %v, want an error", err)
 	}
 }
 

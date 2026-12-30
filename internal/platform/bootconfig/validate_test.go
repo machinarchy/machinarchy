@@ -127,14 +127,16 @@ func TestAgentGatewayConfigValidate(t *testing.T) {
 			c.GRPCCertFile = "c"
 			c.GRPCKeyFile = "k"
 		}).Validate(Production), "development only"},
-		"short token":                      {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = "short" }).Validate(Development), "32 to 256"},
-		"token whitespace":                 {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = token[:31] + " " }).Validate(Development), "32 to 256"},
-		"grpc without tls prod":            {natsProd(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443" }).Validate(Production), "TLS on the agent gRPC"},
-		"grpc half pair":                   {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCCertFile = "c" }).Validate(Development), "set together"},
-		"client cert required without TLS": {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCClientCert = ClientCertRequired }).Validate(Development), "_CLIENT_CERT=required needs"},
-		"unknown client cert mode":         {with(func(c *AgentGatewayConfig) { c.GRPCClientCert = "never" }).Validate(Development), "optional or required"},
-		"grpc cert without addr":           {with(func(c *AgentGatewayConfig) { c.GRPCCertFile = "c"; c.GRPCKeyFile = "k" }).Validate(Development), "needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"},
-		"grpc bad addr":                    {with(func(c *AgentGatewayConfig) { c.GRPCAddr = "nope" }).Validate(Development), "host:port"},
+		"short token":           {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = "short" }).Validate(Development), "32 to 256"},
+		"token whitespace":      {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = token[:31] + " " }).Validate(Development), "32 to 256"},
+		"grpc without tls prod": {natsProd(func(c *AgentGatewayConfig) { c.GRPCAddr, c.GRPCPlaintext = ":8443", true }).Validate(Production), "TLS on the agent gRPC"},
+		"grpc half pair":        {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCCertFile = "c" }).Validate(Development), "set together"},
+		"client cert required without TLS": {with(func(c *AgentGatewayConfig) {
+			c.GRPCAddr, c.GRPCClientCert, c.GRPCPlaintext = ":8443", ClientCertRequired, true
+		}).Validate(Development), "_CLIENT_CERT=required needs"},
+		"unknown client cert mode": {with(func(c *AgentGatewayConfig) { c.GRPCClientCert = "never" }).Validate(Development), "optional or required"},
+		"grpc cert without addr":   {with(func(c *AgentGatewayConfig) { c.GRPCCertFile = "c"; c.GRPCKeyFile = "k" }).Validate(Development), "needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"},
+		"grpc bad addr":            {with(func(c *AgentGatewayConfig) { c.GRPCAddr = "nope" }).Validate(Development), "host:port"},
 	})
 }
 
