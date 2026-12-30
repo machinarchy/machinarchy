@@ -79,7 +79,8 @@ func askAboutAuthority(ctx context.Context, p *ui.Prompter, out io.Writer, style
 
 	question := ui.Render(msg.Get("auth.own_authority"), style) +
 		"\n  Fingerprint of its authority (SHA-256):\n  " + authority.Fingerprint() + "\n\n" +
-		ui.Render(msg.Get("auth.compare_fingerprint"), style) + "\n"
+		ui.Render(msg.Get("auth.compare_fingerprint"), style) +
+		"\nOn the server's machine, in the folder of the server, this shows it:\n  " + api.FingerprintCommand + "\n\n"
 	if _, err := io.WriteString(out, question); err != nil {
 		return nil, err
 	}

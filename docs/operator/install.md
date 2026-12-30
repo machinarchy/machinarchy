@@ -103,8 +103,8 @@ settings:                          # any setting of the server
 - PostgreSQL has to be empty or this server's own, with `sslmode=verify-full`.
   `localhost` does not work there: the server runs in a container.
 - With `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":9443"` the port for agents is
-  open too, on `127.0.0.1` only when the address is `localhost`. Released agents
-  need a certificate of its own there (`…_GRPC_CERT_FILE`, `…_GRPC_KEY_FILE`,
+  open too, on `127.0.0.1` only when the address is `localhost`. Agents
+  older than 0.15.0 need a certificate of its own there (`…_GRPC_CERT_FILE`, `…_GRPC_KEY_FILE`,
   [why](agents.md#the-certificate-of-the-agent-port)).
 
 What differs from the files of this page is in `docker-compose.override.yml`.

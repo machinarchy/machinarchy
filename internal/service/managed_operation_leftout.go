@@ -46,6 +46,10 @@ func leaveOutHosts(ctx context.Context, profiles resource.AccessProfileRepositor
 			reasons[host.Metadata.ID] = resource.LeftOutAgent
 		}
 	}
+	if len(reasons) > resource.MaxLeftOutHosts {
+		return fmt.Errorf("%w: %d of the hosts cannot run programs, and a run leaves out at most %d; narrow the targets",
+			domain.ErrInvalidInput, len(reasons), resource.MaxLeftOutHosts)
+	}
 	set.LeaveOut(reasons)
 	return nil
 }
@@ -91,7 +95,14 @@ func (s *OperationService) withVisibleLeftOut(ctx context.Context, principal dom
 	if !principal.Scoped() || len(op.Spec.LeftOut) == 0 {
 		return op, nil
 	}
+	ids := make([]resource.ID, len(op.Spec.LeftOut))
+	for i, left := range op.Spec.LeftOut {
+		ids[i] = left.HostID
+	}
 	hosts := newHostEnvironments(s.scope)
+	if err := hosts.load(ctx, principal.WorkspaceID, ids); err != nil {
+		return nil, err
+	}
 	visible := make([]resource.LeftOutHost, 0, len(op.Spec.LeftOut))
 	for _, left := range op.Spec.LeftOut {
 		environmentID, found, err := hosts.of(ctx, principal.WorkspaceID, left.HostID)

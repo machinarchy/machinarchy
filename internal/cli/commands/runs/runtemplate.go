@@ -65,7 +65,7 @@ func executeTemplate(command *cobra.Command, f *cli.Factory, o *shared.RunOption
 		// Without a chosen env the preview must not claim that one limits the run.
 		renv.Scope.Env = ""
 		if to.Rule, err = defaultTargets(f, template.Name, spec.Targets); err == nil {
-			to.Set, err = shared.PreviewRule(ctx, client, to.Rule)
+			to.Set, err = shared.PreviewMatched(ctx, client, to.Rule)
 		}
 	}
 	if err != nil {

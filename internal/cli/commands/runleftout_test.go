@@ -153,3 +153,19 @@ func TestRunAsksAboutLeftOutHostsAfterTheEnvironmentIsTyped(t *testing.T) {
 		t.Fatalf("yes = %+v, sent %d", got, len(fake.submits))
 	}
 }
+
+// The most hosts a run takes counts those that run, not those left out.
+func TestTheHostLimitCountsOnlyWhatRuns(t *testing.T) {
+	for name, c := range map[string]struct {
+		web, code, sent int
+	}{"at the limit": {200, 0, 1}, "over the limit": {201, 2, 0}} {
+		fake := newRunFake(append(fleet("web", c.web, 3), fleet("agent", 5, 3)...)...)
+		fake.script = func(_ []api.Host) []api.Operation {
+			return []api.Operation{operation("", "Succeeded", target("web-01", "Succeeded", exit(0), "up\n", ""))}
+		}
+		got := runCLI(t, fake, runCfg{client: mixedFake{fake}}, "run", "--on", "web-*,agent-*", "--yes", "--skip-unsupported", "--", "uptime")
+		if got.code != c.code || len(fake.submits) != c.sent {
+			t.Errorf("%s = %d, sent %d:\n%s", name, got.code, len(fake.submits), got.stderr)
+		}
+	}
+}

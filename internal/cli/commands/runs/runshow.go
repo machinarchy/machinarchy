@@ -129,12 +129,13 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	if err := shared.CheckOperation(op, "GET /api/v1/managed/operations/"+id); err != nil {
 		return err
 	}
+	people := shared.NewPeople(command.Context(), f, client)
 	result := o.Result()
+	// --quiet drops the lines beside the result, not fields of the document.
+	result.Describe = func(doc *group.Document) { describeDecision(doc, people, op) }
 	if !f.Config().Quiet() {
 		writeReason(f, op)
-		people := shared.NewPeople(command.Context(), f, client)
 		writeDecision(f, people, op)
-		result.Describe = func(doc *group.Document) { describeDecision(doc, people, op) }
 	}
 	// Printed after the result, also when the run did not succeed.
 	defer shared.WriteRunAddress(command.Context(), f, client, op.ID)

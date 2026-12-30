@@ -110,7 +110,7 @@ It is written only after the sign-in has worked. The fingerprint is worked out f
 
 ### 8. Proxies
 
-- All connections go through the same proxy settings as today (`HTTPS_PROXY`).
+- All connections go through the same proxy settings as today (`HTTPS_PROXY`). As built, the authority is not fetched through a proxy whose own address is `https://`; `--ca-file` works there (2026-12-30).
 - A company proxy that opens the encryption has an authority that the company's computers know already. Then nothing is asked. If this computer does not know it, the certificate does not lead to the authority that the server hands out, and the CLI stops with that reason (§2, point 4).
 - A proxy of your own in front (`https: proxy`) works as today, with a public certificate or with `--ca-file`.
 

@@ -603,7 +603,7 @@ func TestNoNewComplexFunction(t *testing.T) {
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if name == "node_modules" || name == "testdata" || name != ".." && strings.HasPrefix(name, ".") {
+			if name == "testdata" || notOurSource(name) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -670,6 +670,13 @@ func TestCommandPackagesDoNotImportEachOther(t *testing.T) {
 	}
 }
 
+// notOurSource names folders of the repository that hold no source of this
+// checkout: packages of the web UI, and hidden ones, such as other worktrees
+// under .claude.
+func notOurSource(name string) bool {
+	return name == "node_modules" || name != ".." && strings.HasPrefix(name, ".")
+}
+
 // CI skips the real-Host tests for a pull request that changes only the CLI
 // (ci.yml, changes), so nothing outside the CLI may import it.
 func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
@@ -680,7 +687,7 @@ func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
 		}
 		slash := filepath.ToSlash(file)
 		if d.IsDir() {
-			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || d.Name() == "node_modules" {
+			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || notOurSource(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -732,7 +739,7 @@ func TestEveryFuzzFunctionIsAFuzzTarget(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && d.Name() == "node_modules" {
+		if d.IsDir() && notOurSource(d.Name()) {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(file, "_test.go") {

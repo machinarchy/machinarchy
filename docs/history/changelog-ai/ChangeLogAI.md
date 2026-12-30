@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Fixes after the review of 0.64.0 (#260)
+
+- **Tests:** the rotation test without certificate files (162.1) skipped itself also with agent 0.15.0, which has the feature under another name in its source, and waited for a sentence the agent does not say. It runs now, and where the end-to-end tests are required (CI) an agent without the feature fails instead of skipping. The fallback agent of CI is 0.15.0. Servers that tests start get ports outside the kernel's own range (`internal/testutil/porttest`), after "address already in use" on `main`. Two architecture tests no longer read hidden folders such as `.claude/worktrees`.
+- **Runs that leave hosts out:** a token limited to environments pays one query for all left-out hosts, not one each. A run leaves out at most 1,000 hosts; more is refused with the number, already in the preview. The CLI counts its limit of 200 hosts after leaving hosts out.
+- **CLI:** `run ID --quiet -o json` keeps `command`, `createdBy` and `approval`. The first sign-in, the certificate error and `--ca-fingerprint` no longer refer to a fingerprint that `server init` does not print yet (166.7); they show the command that prints it.
+- **Docs:** agents from 0.15.0 on need no certificate files; the upgrade notes name 0.64.0; ADR-120 and ADR-136 §8 say what is built. 0.64.0 was released without a "breaking changes" section; its breaking changes are in `docs/operator/upgrade-notes.md`.
+- Checks: `go test` for `internal`, `pkg`, `docs` and `cmd` (SQLite), race tests of the service, CLI and port packages, `golangci-lint`, `make test-ha-short`, and the rotation, copied-agent, trust and clock end-to-end tests with agent 0.15.0 pass; the new tests failed on the old code. Not run: PostgreSQL, the full HA run, the root-executor and Caddy end-to-end tests.
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

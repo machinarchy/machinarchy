@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -36,6 +35,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/porttest"
 )
 
 func required() bool { return os.Getenv("MACHINARCHY_E2E_REQUIRED") == "1" }
@@ -116,15 +116,7 @@ func goBuild(dir string, arguments ...string) error {
 	return nil
 }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
-}
+func freePort(t *testing.T) int { return porttest.Free(t) }
 
 func secretFile(t *testing.T, dir, name, content string) string {
 	t.Helper()

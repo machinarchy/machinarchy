@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -245,9 +247,51 @@ func TestLeftOutHostsOfOtherEnvironmentsStayHidden(t *testing.T) {
 	if seen, err := f.service.GetOperation(ctx, token, op.ID); err != nil || len(seen.Spec.LeftOut) != 1 {
 		t.Fatalf("token that sees production = %+v, %v", seen.Spec.LeftOut, err)
 	}
+	// One query for all of them, beside the one for the targets.
+	counting := countingHosts{HostStore: f.service.OperationService.scope.hosts, one: new(atomic.Int64), many: new(atomic.Int64)}
+	f.service.OperationService.scope.hosts = counting
+	if _, err := f.service.GetOperation(ctx, token, op.ID); err != nil || counting.one.Load() != 0 || counting.many.Load() != 2 {
+		t.Fatalf("%d reads of one host, %d of many, %v", counting.one.Load(), counting.many.Load(), err)
+	}
+	f.service.OperationService.scope.hosts = counting.HostStore
 	// Somebody who may not run in the environment of a left-out host may not
 	// leave it out either.
 	if _, err := f.service.SubmitOperationForRule(ctx, f.member, rule, split.TargetsHash, skip); !errors.Is(err, domain.ErrPermissionDenied) {
 		t.Fatalf("member without production = %v", err)
+	}
+}
+
+// oneAgentProfile answers for the access entry of an agent, whatever is asked.
+type oneAgentProfile struct {
+	resource.AccessProfileRepository
+}
+
+func (oneAgentProfile) GetAccessProfile(_ context.Context, _ domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
+	return &resource.AccessProfile{ID: id, CurrentRevision: 1}, nil
+}
+
+func (oneAgentProfile) GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
+	return &resource.AccessProfileRevision{Spec: resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true}}, nil
+}
+
+// A run keeps the names of what it left out, so there is a most of them. More
+// is refused with the number, never cut off.
+func TestARunLeavesOutABoundedNumberOfHosts(t *testing.T) {
+	t.Parallel()
+	set := func(n int) *resource.HostTargetSet {
+		hosts := make([]resource.Host, n)
+		for i := range hosts {
+			hosts[i].Metadata.ID = resource.ID(fmt.Sprintf("host-%d", i))
+			hosts[i].Spec = resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: "agents"}
+		}
+		return &resource.HostTargetSet{Matched: hosts}
+	}
+	most := set(resource.MaxLeftOutHosts)
+	if err := leaveOutHosts(context.Background(), oneAgentProfile{}, 1, most); err != nil || len(most.LeftOut) != resource.MaxLeftOutHosts {
+		t.Fatalf("the most = %d, %v", len(most.LeftOut), err)
+	}
+	more := set(resource.MaxLeftOutHosts + 1)
+	if err := leaveOutHosts(context.Background(), oneAgentProfile{}, 1, more); !errors.Is(err, domain.ErrInvalidInput) || len(more.LeftOut) != 0 {
+		t.Fatalf("one more = %d, %v", len(more.LeftOut), err)
 	}
 }

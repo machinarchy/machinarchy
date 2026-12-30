@@ -112,7 +112,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 	flags.BoolVar(&o.noStay, "no-stay-signed-in", false, "Do not offer to save a device token")
 	flags.BoolVar(&o.insecureHTTP, "insecure-http", false, "Allow plain http:// to a host that is not on this computer (a network you trust)")
 	flags.StringVar(&o.caFile, "ca-file", "", "PEM file with the certificate authority of this server (a private CA or self-signed certificate)")
-	flags.StringVar(&o.caFingerprint, "ca-fingerprint", "", "SHA-256 fingerprint of the server's own certificate authority, as `server init` shows it; only that authority is trusted")
+	flags.StringVar(&o.caFingerprint, "ca-fingerprint", "", "SHA-256 fingerprint of the server's own certificate authority; this sign-in trusts only that authority")
 	flags.BoolVar(&o.invite, "invite", false, "Accept an emailed invitation: create your account with the one-time token, then sign in")
 	flags.StringVar(&o.username, "username", "", "With --invite: the username to choose")
 	command.MarkFlagsMutuallyExclusive("stay-signed-in", "no-stay-signed-in")
