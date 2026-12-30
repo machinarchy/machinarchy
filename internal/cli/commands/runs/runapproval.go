@@ -117,6 +117,11 @@ func showPending(f *cli.Factory, op *api.Operation) {
 		names[i] = target.Spec.DisplayName
 	}
 	shared.WriteLine(out, fmt.Sprintf("Hosts (%d): %s", len(names), compressNames(names)))
+	for _, line := range strings.SplitAfter(shared.LeftOutText(op.Spec.LeftOut), "\n") {
+		if line != "" {
+			shared.WriteLine(out, strings.TrimSuffix(line, "\n"))
+		}
+	}
 	if caution := shared.CautionForRun(run, capability); caution != nil {
 		shared.WriteLine(out, "Careful: "+sanitize.Line(caution.On(names))+" "+caution.Then)
 	}

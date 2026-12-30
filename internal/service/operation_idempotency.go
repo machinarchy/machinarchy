@@ -22,6 +22,11 @@ type TaskRequest struct {
 	RetryOf resource.ID `json:"retryOf,omitempty"`
 	// Reason says why. A schedule never sets it, and a retry does not copy it.
 	Reason string `json:"reason,omitempty"`
+	// SkipUnsupported asks to leave out the hosts of a rule that cannot run
+	// the program, and to record them on the run. A schedule never sets it.
+	SkipUnsupported bool `json:"skipUnsupported,omitempty"`
+	// leftOut is what the rule's resolution left out.
+	leftOut []resource.LeftOutHost
 }
 
 // SubmitRequest is what an idempotency key stands for: the task, how it is
@@ -131,14 +136,8 @@ func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domai
 		if err != nil {
 			return nil, true, err
 		}
-		execute, err := s.mayShowOutput(ctx, principal, operation)
-		if err != nil {
-			return nil, true, err
-		}
-		if !execute {
-			return redactOperation(operation), true, nil
-		}
-		return withoutPlanKey(operation), true, nil
+		shown, _, err := s.shownOperation(ctx, principal, operation)
+		return shown, true, err
 	}
 	return replayOrCreate(replay, func() (*resource.Operation, error) {
 		return submit(context.WithValue(ctx, idempotencyContextKey{}, idempotency{key: key, fingerprint: fingerprint}))

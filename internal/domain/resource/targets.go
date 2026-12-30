@@ -163,6 +163,9 @@ type HostTargetSet struct {
 	// Groups echoes the rule's groups. A client that sends groups requires it:
 	// a server that does not resolve them drops the field (ADR-071 §3).
 	Groups []string `json:"groups,omitempty"`
+	// LeftOut are the hosts the rule selects that the previewed task cannot
+	// run on. Only a preview of a program has any.
+	LeftOut []LeftOutHost `json:"leftOut,omitempty"`
 }
 
 // ResolveHostTargets applies rule to hosts. Include and Exclude entries are

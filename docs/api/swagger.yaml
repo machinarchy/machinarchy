@@ -1551,6 +1551,11 @@ definitions:
           have been its target and not have succeeded, and the task must be the
           same program or the same capability input.
         type: string
+      skipUnsupported:
+        description: |-
+          SkipUnsupported leaves out the hosts of targets that cannot run the
+          program; it needs expectTargetsHash from a preview that names the task.
+        type: boolean
       targets:
         $ref: '#/definitions/domain.TargetRule'
       task:
@@ -1566,6 +1571,11 @@ definitions:
     properties:
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        description: |-
+          Task names what would run. For exec.run the answer names apart, in
+          leftOut, the hosts that cannot run programs.
+        type: string
     type: object
   managedresource.profileRequest:
     properties:
@@ -3165,6 +3175,13 @@ definitions:
         items:
           $ref: '#/definitions/resource.Host'
         type: array
+      leftOut:
+        description: |-
+          LeftOut are the hosts the rule selects that the previewed task cannot
+          run on. Only a preview of a program has any.
+        items:
+          $ref: '#/definitions/resource.LeftOutHost'
+        type: array
       targetsHash:
         description: |-
           TargetsHash identifies the exact Host IDs and generations matched, so a
@@ -3239,6 +3256,15 @@ definitions:
         description: Root is the state root used at launch ("" = the default).
         type: string
       unit:
+        type: string
+    type: object
+  resource.LeftOutHost:
+    properties:
+      displayName:
+        type: string
+      hostId:
+        type: string
+      reason:
         type: string
     type: object
   resource.NetworkInterface:
@@ -3336,6 +3362,13 @@ definitions:
         type: integer
       deadline:
         type: string
+      leftOut:
+        description: |-
+          LeftOut are the hosts the rule selected that this run did not take,
+          because the caller asked for them to be left out.
+        items:
+          $ref: '#/definitions/resource.LeftOutHost'
+        type: array
       reason:
         description: |-
           Reason says why, for whoever approves or reads the run later. It is set

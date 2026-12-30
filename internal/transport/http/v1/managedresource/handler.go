@@ -51,7 +51,10 @@ type operationRequest struct {
 	HostIDs           []resource.ID      `json:"hostIds,omitempty"`
 	Targets           *domain.TargetRule `json:"targets,omitempty"`
 	ExpectTargetsHash string             `json:"expectTargetsHash,omitempty"`
-	Task              resource.TaskSpec  `json:"task"`
+	// SkipUnsupported leaves out the hosts of targets that cannot run the
+	// program; it needs expectTargetsHash from a preview that names the task.
+	SkipUnsupported bool              `json:"skipUnsupported,omitempty"`
+	Task            resource.TaskSpec `json:"task"`
 	// Template builds the task from a run template, in place of task (ADR-106).
 	// Without hostIds and targets it runs on the template's default target.
 	Template    *service.TemplateRun `json:"template,omitempty"`
@@ -84,6 +87,9 @@ type trustRequest struct {
 }
 type previewRequest struct {
 	Targets domain.TargetRule `json:"targets"`
+	// Task names what would run. For exec.run the answer names apart, in
+	// leftOut, the hosts that cannot run programs.
+	Task string `json:"task,omitempty"`
 }
 
 // call runs one use case: it resolves the principal, lets parse read the
@@ -515,12 +521,14 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 			return nil, domain.ErrPermissionDenied
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
-		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason}
+		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
+			SkipUnsupported: request.SkipUnsupported}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Template != nil {
 				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
 					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
-					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason})
+					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
+					SkipUnsupported: request.SkipUnsupported})
 			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
@@ -537,6 +545,10 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		// A template's default target may be previewed and held to its hash.
 		case request.Template == nil && request.Targets == nil && request.ExpectTargetsHash != "":
 			return nil, domainInput("expectTargetsHash requires targets")
+		case request.SkipUnsupported && len(request.HostIDs) > 0:
+			return nil, domainInput("skipUnsupported is for targets; hostIds are never left out")
+		case request.SkipUnsupported && request.Targets == nil && request.Template == nil:
+			return nil, domainInput("skipUnsupported requires targets")
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
@@ -568,6 +580,9 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 func (h *Handler) PreviewOperation(c echo.Context) error {
 	var request previewRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostTargetSet, error) {
+		if request.Task != "" {
+			return h.hosts.PreviewRun(ctx, p, request.Targets, request.Task)
+		}
 		return h.hosts.PreviewTargets(ctx, p, request.Targets)
 	})
 }

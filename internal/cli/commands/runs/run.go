@@ -24,6 +24,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"The program is an argument list, never a shell string. You see the hosts first and confirm; the run is bound to\n" +
 			"the hosts you saw, so if the set changed meanwhile, nothing runs.\n\n" +
 			"  run --on TARGET [--except TARGET] -- PROGRAM [ARG...]    run it, wait, show the grouped result\n" +
+			"    hosts that cannot run programs are named first and asked about; in a script add --skip-unsupported\n" +
 			"  run --on TARGET --do CAPABILITY [KEY=VALUE...]           run an agent capability\n" +
 			"  run --template NAME [--param KEY=VALUE]... [--on TARGET] run a saved template (see templates)\n" +
 			"  run --group NAME [--on TAGS] -- PROGRAM [ARG...]         run on the hosts of a group (see hosts groups)\n" +
@@ -76,6 +77,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.StringVar(&o.Reason, "reason", "", "Why, in one line (at most 200 characters), for whoever approves or reads the run. Do not write passwords here")
 	flags.IntVar(&o.Retry, "retry", 0, "The program is safe to run again: try each host up to N times in all, 2 to 5")
 	flags.StringVar(&o.RetryBackoff, "retry-backoff", "", "With --retry: wait before the second try, doubling after, like 30s (default 5s, at most 5m)")
+	flags.BoolVar(&o.SkipUnsupported, "skip-unsupported", false, "Run a program on the hosts that can, and leave out those that cannot (an agent host); they are named")
 	flags.BoolVar(&o.Detach, "detach", false, "Return as soon as the run is accepted; it keeps going on the hosts")
 	flags.StringVar(&o.WaitTimeoutText, "wait-timeout", "", "Stop watching after this long and exit 5; the run keeps going")
 	flags.BoolVar(&o.NoGroups, "no-groups", false, "Show one block per host instead of grouping hosts that printed the same")

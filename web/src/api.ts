@@ -399,6 +399,13 @@ export interface Provenance {
     | null;
 }
 
+/** A host a run does not go to, and why. */
+export interface LeftOutHost {
+  hostId: string;
+  displayName: string;
+  reason: string;
+}
+
 export interface Operation {
   id: string;
   createdAt?: string;
@@ -415,6 +422,8 @@ export interface Operation {
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
+    /** The hosts that cannot run its program, which it does not run on. */
+    leftOut?: LeftOutHost[];
     /** Why it was started; left out for a reader. */
     reason?: string;
   };
@@ -914,11 +923,12 @@ export const api = {
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
   runTemplateRevision: (id: string, number: number) =>
     request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
-  previewTargets: (targets: TargetRule) =>
-    request<{ hosts: Host[] | null; unknownIncludes?: string[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
-      method: "POST",
-      body: JSON.stringify({ targets }),
-    }),
+  /** With the task, the hosts that cannot run it come apart, in leftOut. */
+  previewTargets: (targets: TargetRule, task?: "exec.run") =>
+    request<{ hosts: Host[] | null; leftOut?: LeftOutHost[]; unknownIncludes?: string[] | null; targetsHash: string }>(
+      "/api/v1/managed/operations/preview",
+      { method: "POST", body: JSON.stringify({ targets, task }) },
+    ),
   // One page at a time, newest first: a workspace keeps many runs.
   runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
     const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });

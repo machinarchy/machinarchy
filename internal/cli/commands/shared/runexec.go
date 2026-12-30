@@ -264,6 +264,11 @@ func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, ind
 		}
 		_, _ = fmt.Fprintf(out, "%s%s\n", label, line)
 	}
+	for _, line := range strings.SplitAfter(LeftOutText(set.LeftOut), "\n") {
+		if line != "" {
+			_, _ = fmt.Fprint(out, "  "+line)
+		}
+	}
 	hosts := hostsLine(r, set, index, protected)
 	_, _ = fmt.Fprintf(out, "  Hosts     %s\n", hosts)
 	if strings.Contains(hosts, "no env ") {
@@ -279,7 +284,7 @@ func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, ind
 
 // hostsLine says how many hosts of what the run reaches.
 func hostsLine(r *RunRequest, set *api.TargetSet, index EnvIndex, protected []string) string {
-	if r.Rule.All && r.EnvName == "" {
+	if r.Rule.All && r.EnvName == "" && len(set.LeftOut) == 0 {
 		return fmt.Sprintf("All %d hosts on this server", len(set.Hosts))
 	}
 
@@ -340,6 +345,12 @@ func limitsLine(r *RunRequest) string {
 // for --on all outside any env. --yes alone never answers a typed question on
 // a terminal and never stands in for --confirm-env without one.
 func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []string, prompt string) error {
+	return confirmRun(f, r, set, protected, prompt, false)
+}
+
+// confirmRun is ConfirmRun. With mustAsk the prompt asks about something that a
+// typed name or number does not answer, so it follows them.
+func confirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []string, prompt string, mustAsk bool) error {
 	typed := false
 	for _, env := range protected {
 		byFlag := slices.Contains(f.ConfirmEnvs(), env)
@@ -349,17 +360,26 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 		typed = typed || !byFlag
 	}
 	if len(protected) > 0 && typed && f.Prompter().Interactive {
+		if mustAsk {
+			return f.RequireConfirmation(prompt)
+		}
+
 		return nil
 	}
 
 	if r.Rule.All && r.EnvName == "" && !f.Yes() && f.Prompter().Interactive {
 		count := strconv.Itoa(len(set.Hosts))
-		answer, err := f.Prompter().Line(fmt.Sprintf("This runs on every host on this server. Type %q to run it", count), "")
+		reach := "every host on this server"
+		if len(set.LeftOut) > 0 {
+			reach = Plural(len(set.Hosts), "host") + " on this server"
+		}
+		answer, err := f.Prompter().Line(fmt.Sprintf("This runs on %s. Type %q to run it", reach, count), "")
 		if err != nil || strings.TrimSpace(answer) != count {
 			return clierr.Newf(clierr.ExitFailure, "", "aborted; nothing was changed")
 		}
-
-		return nil
+		if !mustAsk {
+			return nil
+		}
 	}
 
 	return f.RequireConfirmation(prompt)
@@ -370,7 +390,8 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason}
+	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey, Reason: r.Reason,
+		SkipUnsupported: len(set.LeftOut) > 0}
 	if r.Template != nil {
 		input.Template = r.Template
 		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
@@ -559,6 +580,15 @@ func NewRunEnv(ctx context.Context, f *cli.Factory, client api.Client) (RunEnv, 
 // runPrepared shows the preview of a run, asks for the go-ahead and launches
 // it. With --dry-run it stops after the preview.
 func RunPrepared(command *cobra.Command, f *cli.Factory, client api.Client, renv RunEnv, r *RunRequest, set *api.TargetSet, o RunOptions) error {
+	if r.Run != nil {
+		var err error
+		if set, err = previewProgram(command.Context(), client, r.Rule, set); err != nil {
+			return err
+		}
+		if err = refuseLeftOut(f, set, o.SkipUnsupported, command.Flags().Lookup("skip-unsupported") != nil); err != nil {
+			return err
+		}
+	}
 	protected := ProtectedEnvsOf(f, renv.Index, set.Hosts)
 	ShowPreview(f, renv.Scope, r, set, renv.Index, protected)
 	if f.DryRun() {
@@ -566,7 +596,11 @@ func RunPrepared(command *cobra.Command, f *cli.Factory, client api.Client, renv
 
 		return nil
 	}
-	if err := ConfirmRun(f, r, set, protected, "Run it?"); err != nil {
+	question, leaving := "Run it?", len(set.LeftOut) > 0 && !o.SkipUnsupported
+	if leaving {
+		question = fmt.Sprintf("Leave %s out and run on %s?", Plural(len(set.LeftOut), "host"), Plural(len(set.Hosts), "host"))
+	}
+	if err := confirmRun(f, r, set, protected, question, leaving); err != nil {
 		return err
 	}
 

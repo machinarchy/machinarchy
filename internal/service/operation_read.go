@@ -28,6 +28,9 @@ func (s *OperationService) shownOperation(ctx context.Context, principal domain.
 	if err != nil {
 		return nil, false, err
 	}
+	if op, err = s.withVisibleLeftOut(ctx, principal, op); err != nil {
+		return nil, false, err
+	}
 	if !execute {
 		return redactOperation(op), false, nil
 	}

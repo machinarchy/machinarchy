@@ -180,6 +180,9 @@ func printResult(command *cobra.Command, f *cli.Factory, client api.Client, op *
 	case printer.Format() != output.FormatTable:
 		doc := summary.Document()
 		doc.Exit = code
+		for _, host := range op.Spec.LeftOut {
+			doc.LeftOut = append(doc.LeftOut, group.DocumentLeftOut{Host: host.DisplayName, Reason: host.Reason})
+		}
 
 		return code, printer.Document(doc)
 	case o.quiet:
@@ -196,10 +199,15 @@ func printResult(command *cobra.Command, f *cli.Factory, client api.Client, op *
 		RunID: ShortRunID(op.ID), TimeoutLabel: timeoutLabel(op.Spec),
 	}
 	if o.noGroups {
-		return code, group.RenderPerHost(out, results, render)
+		err = group.RenderPerHost(out, results, render)
+	} else {
+		err = group.Render(out, summary, render)
+	}
+	if err == nil {
+		_, err = io.WriteString(out, LeftOutText(op.Spec.LeftOut))
 	}
 
-	return code, group.Render(out, summary, render)
+	return code, err
 }
 
 // writeLine writes text and a newline. Status text ignores a closed pipe.

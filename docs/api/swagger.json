@@ -17110,6 +17110,10 @@
                     "description": "RetryOf records that this run repeats a finished one: every host must\nhave been its target and not have succeeded, and the task must be the\nsame program or the same capability input.",
                     "type": "string"
                 },
+                "skipUnsupported": {
+                    "description": "SkipUnsupported leaves out the hosts of targets that cannot run the\nprogram; it needs expectTargetsHash from a preview that names the task.",
+                    "type": "boolean"
+                },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
                 },
@@ -17131,6 +17135,10 @@
             "properties": {
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "task": {
+                    "description": "Task names what would run. For exec.run the answer names apart, in\nleftOut, the hosts that cannot run programs.",
+                    "type": "string"
                 }
             }
         },
@@ -19296,6 +19304,13 @@
                         "$ref": "#/definitions/resource.Host"
                     }
                 },
+                "leftOut": {
+                    "description": "LeftOut are the hosts the rule selects that the previewed task cannot\nrun on. Only a preview of a program has any.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.LeftOutHost"
+                    }
+                },
                 "targetsHash": {
                     "description": "TargetsHash identifies the exact Host IDs and generations matched, so a\nsubmission can require that it runs on what was reviewed.",
                     "type": "string"
@@ -19391,6 +19406,20 @@
                     "type": "string"
                 },
                 "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.LeftOutHost": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "reason": {
                     "type": "string"
                 }
             }
@@ -19519,6 +19548,13 @@
                 },
                 "deadline": {
                     "type": "string"
+                },
+                "leftOut": {
+                    "description": "LeftOut are the hosts the rule selected that this run did not take,\nbecause the caller asked for them to be left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.LeftOutHost"
+                    }
                 },
                 "reason": {
                     "description": "Reason says why, for whoever approves or reads the run later. It is set\nat submission and never changes. People write secrets into such fields,\nso it is shown only to who may see the arguments.",

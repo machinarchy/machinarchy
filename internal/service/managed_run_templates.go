@@ -41,6 +41,8 @@ type TemplateRunRequest struct {
 	Retry             *resource.RetrySpec
 	RetryOf           resource.ID
 	Reason            string
+	// SkipUnsupported: see TaskRequest.
+	SkipUnsupported bool
 }
 
 func (s *RunTemplateService) authorizeRunTemplates(principal domain.Principal, permission domain.Permission) error {
@@ -207,10 +209,15 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 			return nil, fmt.Errorf("%w: give hostIds or targets; the template has no default target", domain.ErrInvalidInput)
 		}
 	}
-	if rule != nil {
-		if hostIDs, err = s.targets.ruleHosts(ctx, principal, *rule, request.ExpectTargetsHash); err != nil {
-			return nil, err
-		}
+	var leftOut []resource.LeftOutHost
+	switch {
+	case rule != nil && request.SkipUnsupported:
+		hostIDs, leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, principal, *rule, request.ExpectTargetsHash)
+	case rule != nil:
+		hostIDs, err = s.targets.ruleHosts(ctx, principal, *rule, request.ExpectTargetsHash)
+	}
+	if err != nil {
+		return nil, err
 	}
 	concurrency := request.Concurrency
 	if concurrency == 0 {
@@ -226,7 +233,7 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 	}
 
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs,
-		TaskRequest{Task: resource.ExecTask(argv, run.Detach, timeout), Concurrency: concurrency, Retry: retry, Reason: request.Reason})
+		TaskRequest{Task: resource.ExecTask(argv, run.Detach, timeout), Concurrency: concurrency, Retry: retry, Reason: request.Reason, leftOut: leftOut})
 	if err != nil {
 		return nil, err
 	}

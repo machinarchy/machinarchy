@@ -462,7 +462,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 		return nil, err
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
+		resource.OperationSpec{Targets: targets, LeftOut: request.leftOut, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
 	if err != nil {
 		return nil, err
 	}
@@ -516,7 +516,20 @@ func (s *operationBuilder) elevateTargets(ctx context.Context, workspaceID domai
 
 func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
 	expectTargetsHash string, request TaskRequest) (*resource.Operation, error) {
-	ids, err := s.targets.ruleHosts(ctx, principal, rule, expectTargetsHash)
+	var ids []resource.ID
+	var err error
+	if request.SkipUnsupported {
+		definition, definitionErr := request.Task.Definition()
+		if definitionErr != nil {
+			return nil, definitionErr
+		}
+		if !definition.Command {
+			return nil, fmt.Errorf("%w: skipUnsupported is for programs", domain.ErrInvalidInput)
+		}
+		ids, request.leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, principal, rule, expectTargetsHash)
+	} else {
+		ids, err = s.targets.ruleHosts(ctx, principal, rule, expectTargetsHash)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -524,6 +537,25 @@ func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal
 }
 
 func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
+	set, err := s.ruleSet(ctx, principal, rule, expectTargetsHash, nil)
+	if err != nil {
+		return nil, err
+	}
+	return hostIDsOf(set.Matched), nil
+}
+
+func hostIDsOf(hosts []resource.Host) []resource.ID {
+	ids := make([]resource.ID, len(hosts))
+	for i, host := range hosts {
+		ids[i] = host.Metadata.ID
+	}
+	return ids
+}
+
+// ruleSet resolves a rule for a run. adjust, when given, changes the set after
+// the caller's rights were checked and before it is held to the expected hash.
+func (s *targetResolver) ruleSet(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string,
+	adjust func(*resource.HostTargetSet) error) (*resource.HostTargetSet, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -540,17 +572,21 @@ func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Princip
 	if err = requireInEnvironments(ctx, s.environments, principal, domain.PermissionRunsExecute, matchedEnvironments...); err != nil {
 		return nil, err
 	}
+	if adjust != nil {
+		if err = adjust(set); err != nil {
+			return nil, err
+		}
+	}
 	if expectTargetsHash != "" && expectTargetsHash != set.TargetsHash {
 		return nil, resource.ErrTargetsChanged
 	}
 	if len(set.Matched) == 0 {
+		if len(set.LeftOut) > 0 {
+			return nil, fmt.Errorf("%w: none of the hosts the rule matches can run programs", domain.ErrInvalidInput)
+		}
 		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
 	}
-	ids := make([]resource.ID, len(set.Matched))
-	for i, host := range set.Matched {
-		ids[i] = host.Metadata.ID
-	}
-	return ids, nil
+	return set, nil
 }
 
 func (s *HostService) GetHost(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Host, error) {
@@ -687,14 +723,8 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 // shownTo is op as principal may read it: without arguments and output unless
 // they may run commands where it ran.
 func (s *OperationService) shownTo(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.Operation, error) {
-	execute, err := s.mayShowOutput(ctx, principal, op)
-	if err != nil {
-		return nil, err
-	}
-	if !execute {
-		return redactOperation(op), nil
-	}
-	return withoutPlanKey(op), nil
+	shown, _, err := s.shownOperation(ctx, principal, op)
+	return shown, err
 }
 
 // ApproveOperation releases a run that waits for approval to the queue
