@@ -113,6 +113,8 @@ func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) 
 	return &copied, nil
 }
 
+func (s *store) TakeStreamOpen(context.Context, string, string) error { return nil }
+
 func (s *store) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

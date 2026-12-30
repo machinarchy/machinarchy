@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A renewal that is sent again changes nothing (161.10)
+
+- The server remembers the last 128 renewals and stream opens of each agent (migration 65) and takes each once, at every replica: a repeat extends no lease, marks no second machine and opens no stream. A registration sent again no longer replaces the lease.
+- Checks: lint, `test-race` (with e2e, agent v0.14.0), `test-postgres`, `test-ha` (database, NATS, RabbitMQ), `govulncheck`, shellcheck, hooks and alerts pass. `gosec` alone reports six findings in files that were not touched.
+
 ## 2026-12-30 — Smoke test follows the new list of what is left after an import
 
 - `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.

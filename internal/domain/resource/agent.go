@@ -52,6 +52,8 @@ type Agent struct {
 	// BoundHostID is the managed Host resource the agent is bound to, set only
 	// by RegisterAgent and ListAgents; empty when the agent has no binding.
 	BoundHostID string `json:"-"`
+	// Repeated is set by RegisterAgent when the request was taken before.
+	Repeated bool `json:"-"`
 }
 
 // Connected reports whether the agent holds an unexpired, unrevoked lease.
@@ -63,6 +65,9 @@ func (a Agent) Connected(now time.Time) bool {
 var (
 	ErrAgentNotFound = errors.New("agent not found")
 	ErrAgentRevoked  = errors.New("agent has been revoked")
+	// ErrRenewalRepeated reports a renewal, or the request that opens a stream,
+	// that was taken before.
+	ErrRenewalRepeated = errors.New("the lease renewal was taken before")
 	// ErrAgentOnTwoMachines: two machines use the identity of a host's agent, so
 	// nothing new is asked for the host (ADR-134 §2). It is also an
 	// ErrInvalidResource, for those that decide by that.
@@ -84,6 +89,10 @@ type AgentStore interface {
 	RegisterAgent(ctx context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error)
 	GetAgent(ctx context.Context, id string) (*Agent, error)
 	RenewAgentLease(ctx context.Context, cmd RenewAgentLeaseCommand) error
+	// TakeStreamOpen records the request that opens a command stream, which has
+	// the shape of a renewal, so that it is taken once, as either:
+	// ErrRenewalRepeated when it was taken before.
+	TakeStreamOpen(ctx context.Context, id, requestID string) error
 	// ListAgents returns one page of the agents, oldest first, and the cursor
 	// of the next one, "" on the last.
 	ListAgents(ctx context.Context, cursor string, limit int) ([]Agent, string, error)

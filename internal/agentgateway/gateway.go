@@ -232,10 +232,14 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
 				ClientCert: cert.Presented, Address: cert.Address}, request.RequestID, enrollment)
-			if err == nil && agent.ID != id {
+			if err == nil && agent.ID != id && !agent.Repeated {
 				// A known key re-enrolled: record the lease it is about to get.
+				// A request sent again records none, whoever sends it: the lease
+				// of an agent that goes on stays, and an agent that retries gets
+				// its own with its first renewal.
 				err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
 					AgentID:    agent.ID,
+					RequestID:  request.RequestID,
 					LeaseID:    lease.LeaseID,
 					ExpiresAt:  lease.ExpiresAt,
 					Now:        now,
@@ -393,6 +397,7 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 		defer cancel()
 		err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
 			AgentID:    request.AgentID,
+			RequestID:  request.RequestID,
 			LeaseID:    lease.LeaseID,
 			ExpiresAt:  lease.ExpiresAt,
 			Now:        now,
@@ -412,6 +417,12 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 	case err == nil:
 		response.Lease = lease
 		g.metrics.renewals.WithLabelValues("renewed").Inc()
+	case errors.Is(err, resource.ErrRenewalRepeated):
+		// An agent never sends one again; if something between retried its
+		// request, it renews with a new one and goes on.
+		g.logger.Warn("agent lease renewal refused: it was taken before", "agent_id", request.AgentID, "address", cert.Address)
+		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
+		g.metrics.renewals.WithLabelValues("repeated").Inc()
 	case errors.Is(err, resource.ErrAgentRevoked):
 		response.Error = &agentv1.Error{Code: agentv1.ErrorLeaseRevoked}
 		g.metrics.renewals.WithLabelValues("revoked").Inc()
