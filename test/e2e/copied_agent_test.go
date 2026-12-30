@@ -22,85 +22,10 @@ func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 	}
 	t.Parallel()
 	monolith, agentBinary := builtBinaries(t)
-	work := t.TempDir()
-	if err := os.Chmod(work, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	seed := make([]byte, 32)
-	if _, err := rand.Read(seed); err != nil {
-		t.Fatal(err)
-	}
-	port, grpcPort := freePort(t), freePort(t)
-	server := start(t, monolith, append([]string{
-		"MACHINARCHY_ENVIRONMENT=development",
-		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
-		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
-		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
-		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
-		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
-		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-owner-secret-phrase",
-		"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE=" + secretFile(t, work, "signing.key", base64.StdEncoding.EncodeToString(seed)),
-		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=12s",
-		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
-	}, databaseEnv(t, work)...), filepath.Join(work, "server.log"))
-	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
-	defer func() {
-		if t.Failed() {
-			server.dump(t)
-		}
-	}()
-	waitFor(t, 30*time.Second, "machinarchy readiness", func() bool {
-		var ready map[string]any
-		return client.do(t, http.MethodGet, "/healthz/ready", nil, &ready) == http.StatusOK
-	})
-	var login struct {
-		Token string `json:"token"`
-	}
-	if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-owner-secret-phrase"}, &login); status != http.StatusOK {
-		t.Fatalf("login status %d", status)
-	}
-	client.token = login.Token
-	var key struct {
-		PublicKey string `json:"publicKey"`
-	}
-	if status := client.do(t, http.MethodGet, "/api/v1/agents/controller-key", nil, &key); status != http.StatusOK {
-		t.Fatalf("controller key: %d", status)
-	}
-	hostname, err := os.Hostname()
-	if err != nil {
-		t.Fatal(err)
-	}
-	host := agentHost(t, client, agentProfile(t, client), "web-01")
-	tokenFile := secretFile(t, work, "agent.token", hostToken(t, client, host, hostname))
-	agentEnv := func(state string) []string {
-		return []string{
-			"MACHINARCHY_ENVIRONMENT=development",
-			fmt.Sprintf("MACHINARCHY_AGENT_SERVER_URL=http://127.0.0.1:%d", grpcPort),
-			"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + key.PublicKey,
-			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + tokenFile,
-			"MACHINARCHY_AGENT_STATE_FILE=" + state,
-		}
-	}
+	f := startOneAgentHost(t, monolith)
+	work, client, host, hostname, tokenFile, ready, agentEnv := f.work, f.client, f.host, f.hostname, f.tokenFile, f.ready, f.agentEnv
 	state := filepath.Join(work, "agent", "state.json")
 	original := start(t, agentBinary, agentEnv(state), filepath.Join(work, "agent.log"))
-	ready := func() (reason, message string) {
-		var view struct {
-			Status struct {
-				Conditions []struct {
-					Type, Reason, Message string
-				} `json:"conditions"`
-			} `json:"status"`
-		}
-		if client.do(t, http.MethodGet, "/api/v1/managed/hosts/"+host, nil, &view) != http.StatusOK {
-			return "", ""
-		}
-		for _, c := range view.Status.Conditions {
-			if c.Type == "Ready" {
-				return c.Reason, c.Message
-			}
-		}
-		return "", ""
-	}
 	waitFor(t, 30*time.Second, "the host to be ready", func() bool { reason, _ := ready(); return reason == "AgentConnected" })
 
 	raw, err := os.ReadFile(state) // #nosec G304 -- the test's own file
@@ -184,6 +109,102 @@ func TestACopiedAgentIsNoticedAndGetsNoWork(t *testing.T) {
 		t.Fatalf("remove the host: %d", status)
 	}
 	mustStop(t, original, "the agent of the removed host")
+}
+
+// oneAgentHost is a server with an agent gateway and one host that waits for
+// its agent: a lease of twelve seconds, renewed every five.
+type oneAgentHost struct {
+	work, host, hostname, tokenFile string
+	database                        []string
+	client                          *api
+	// agentEnv is the environment of an agent that keeps its identity in state.
+	agentEnv func(state string) []string
+	// ready is the reason and message of the host's Ready condition.
+	ready func() (reason, message string)
+}
+
+func startOneAgentHost(t *testing.T, monolith string) oneAgentHost {
+	t.Helper()
+	work := t.TempDir()
+	if err := os.Chmod(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seed := make([]byte, 32)
+	if _, err := rand.Read(seed); err != nil {
+		t.Fatal(err)
+	}
+	port, grpcPort := freePort(t), freePort(t)
+	database := databaseEnv(t, work)
+	server := start(t, monolith, append([]string{
+		"MACHINARCHY_ENVIRONMENT=development",
+		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
+		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
+		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
+		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-owner-secret-phrase",
+		"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE=" + secretFile(t, work, "signing.key", base64.StdEncoding.EncodeToString(seed)),
+		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=12s",
+		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
+	}, database...), filepath.Join(work, "server.log"))
+	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
+	t.Cleanup(func() {
+		if t.Failed() {
+			server.dump(t)
+		}
+	})
+	waitFor(t, 30*time.Second, "machinarchy readiness", func() bool {
+		var ready map[string]any
+		return client.do(t, http.MethodGet, "/healthz/ready", nil, &ready) == http.StatusOK
+	})
+	var login struct {
+		Token string `json:"token"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-owner-secret-phrase"}, &login); status != http.StatusOK {
+		t.Fatalf("login status %d", status)
+	}
+	client.token = login.Token
+	var key struct {
+		PublicKey string `json:"publicKey"`
+	}
+	if status := client.do(t, http.MethodGet, "/api/v1/agents/controller-key", nil, &key); status != http.StatusOK {
+		t.Fatalf("controller key: %d", status)
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := agentHost(t, client, agentProfile(t, client), "web-01")
+	tokenFile := secretFile(t, work, "agent.token", hostToken(t, client, host, hostname))
+	agentEnv := func(state string) []string {
+		return []string{
+			"MACHINARCHY_ENVIRONMENT=development",
+			fmt.Sprintf("MACHINARCHY_AGENT_SERVER_URL=http://127.0.0.1:%d", grpcPort),
+			"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + key.PublicKey,
+			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + tokenFile,
+			"MACHINARCHY_AGENT_STATE_FILE=" + state,
+		}
+	}
+	ready := func() (reason, message string) {
+		var view struct {
+			Status struct {
+				Conditions []struct {
+					Type, Reason, Message string
+				} `json:"conditions"`
+			} `json:"status"`
+		}
+		if client.do(t, http.MethodGet, "/api/v1/managed/hosts/"+host, nil, &view) != http.StatusOK {
+			return "", ""
+		}
+		for _, c := range view.Status.Conditions {
+			if c.Type == "Ready" {
+				return c.Reason, c.Message
+			}
+		}
+		return "", ""
+	}
+	return oneAgentHost{work: work, host: host, hostname: hostname, tokenFile: tokenFile, database: database,
+		client: client, agentEnv: agentEnv, ready: ready}
 }
 
 // mustStop waits for an agent whose identity was revoked: it exits with 78.

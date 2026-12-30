@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A trusted agent and a wrong clock, with a real agent (161.14)
+
+- Two end-to-end tests: after `hosts trust` the host takes a run again within 30 seconds (the ten quiet minutes are moved back in the test database), and a host 5 minutes off says so on both sides and comes back when set (the agent is built from its source with only the times it signs shifted). Tests only; the copied-agent test shares their server setup.
+
+Checks: the three tests pass on SQLite with agent v0.14.0; not run on PostgreSQL.
+
 ## 2026-12-30 — The texts about ending an identity say what is true (161.13)
 
 - `hosts revoke-agent --unused` also lists development agents that joined before 0.63.0; removing a host revokes its agent for good, also with an API token or by an import; the refusal `agent_on_two_machines` and its explanation name the old state file. Operator pages, one service message and one catalogue text.
