@@ -167,3 +167,100 @@ func TestWaitingApplyOfSomebodyWhoLostTheRole(t *testing.T) {
 		})
 	}
 }
+
+// Being the last saver does not stand in for the role when the rule matches
+// Hosts (ADR-131 §2): it takes back what the owner stopped.
+func TestPausingByTheLastSaverNeedsTheRole(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, change := range map[string]func(*testing.T, *envFixture) domain.Principal{
+		"the host moved to production": func(t *testing.T, f *envFixture) domain.Principal {
+			f.move(t, f.stagingHost, f.production.ID)
+			return f.member
+		},
+		"the role was taken away": func(_ *testing.T, f *envFixture) domain.Principal {
+			// Still an operator somewhere, but not where the host is.
+			who := f.reader
+			who.EnvironmentRoles = map[int]domain.Role{f.production.ID: domain.RoleOperator}
+			return who
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newEnvFixture(t)
+			s := f.service
+			saved := savedByMember(t, f, domain.TargetRule{Include: []string{"staging-1"}})
+			until := time.Now().Add(time.Hour)
+			pause := func(who domain.Principal) (*resource.ConfigEnforcementPause, error) {
+				return s.PauseConfigEnforcement(ctx, who, saved.Name, resource.PauseSuppression, "", time.Time{}, until, "freeze")
+			}
+			held, err := pause(f.owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			who := change(t, f)
+			if _, err := pause(who); !errors.Is(err, domain.ErrPermissionDenied) {
+				t.Errorf("pause = %v, want permission denied", err)
+			}
+			if err := s.ResumeConfigEnforcement(ctx, who, saved.Name, string(held.ID)); !errors.Is(err, domain.ErrPermissionDenied) {
+				t.Errorf("resume = %v, want permission denied", err)
+			}
+			open, err := s.ListConfigEnforcementPauses(ctx, f.owner, saved.Name)
+			if err != nil || len(open) != 1 || open[0].ID != held.ID {
+				t.Fatalf("the owner's pause = %+v, %v", open, err)
+			}
+		})
+	}
+}
+
+// A rule that matches nothing acts nowhere, so its last saver needs the role in
+// one environment only. That is so for a selector without a match and for a
+// named Host that is gone.
+func TestPausingAnAssignmentThatMatchesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, rule := range map[string]domain.TargetRule{
+		"a selector":   {Selector: "environment=staging"},
+		"a named host": {Include: []string{"staging-1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newEnvFixture(t)
+			s := f.service
+			saved := savedByMember(t, f, rule)
+			revision, _, _ := hostRevision(t, f, f.stagingHost)
+			if err := s.DeleteHost(ctx, f.owner, f.stagingHost, revision); err != nil {
+				t.Fatal(err)
+			}
+			held, err := s.PauseConfigEnforcement(ctx, f.member, saved.Name, resource.PauseSuppression, "", time.Time{}, time.Now().Add(time.Hour), "freeze")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Only the last saver: with no Host to ask about, a role in one
+			// environment opens nothing to anybody else.
+			other := f.member
+			other.UserID = f.operator.UserID
+			other.Role = domain.RoleReader
+			if err := s.ResumeConfigEnforcement(ctx, other, saved.Name, string(held.ID)); !errors.Is(err, domain.ErrPermissionDenied) {
+				t.Errorf("resume by another member = %v, want permission denied", err)
+			}
+			if err := s.ResumeConfigEnforcement(ctx, f.member, saved.Name, string(held.ID)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// savedByMember is an assignment of rule that the member with a role in staging
+// saved last.
+func savedByMember(t *testing.T, f *envFixture, rule domain.TargetRule) *resource.ConfigAssignment {
+	t.Helper()
+	saved := f.saveAssignment(t, inStaging)
+	spec := saved.ConfigAssignmentSpec
+	spec.Targets = rule
+	updated, err := f.service.UpdateConfigAssignment(context.Background(), f.member, saved.ID, saved.ResourceVersion, spec, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updated
+}

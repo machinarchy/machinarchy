@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Pausing and resuming an assignment need the role, also from its last saver (159.7)
+
+- Whoever saved an assignment last could pause and resume it after its host moved to production, or after they lost the role there, and so remove a freeze that an owner set. They now need the role on every host the rule matches; a rule that matches nothing stays theirs (`requirePauser`). Changing and deleting keep ADR-112 §2.
+- ADR-131, ADR-132 and the threat model say this, and that readers see the user names of publishers.
+
 ## 2026-12-30 — Smoke test follows the new list of what is left after an import
 
 - `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.

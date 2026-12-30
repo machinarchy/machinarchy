@@ -76,6 +76,7 @@ machinarchy files show /etc/nginx/nginx.conf    # its text, who changed it when,
 | Owners, operators, and operators of a single environment (ADR-131) | The whole text |
 | Readers | For each item its name, its type and what it is about (for a file the path), and versions, who, when, the commit, hosts and state |
 
+- "Who" is the user name of the publisher. A reader gets it too, also with an API token: the question a file has to answer is who changed it. User names are also sign-in names.
 - That is the rule of templates (ADR-106 §3): who may run commands may read. It holds everywhere: the configuration, `explain`, the changed lines in the list of an import, `files` and `export`.
 - Whoever approves a change has to see it. When approving becomes a role of its own (stage M4 of the product vision), that role reads the texts it decides on.
 - **A token with the role `reader` cannot read texts any more.** That can break a script, so the upgrade notes say it.

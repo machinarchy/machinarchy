@@ -36,7 +36,7 @@
 
 | What | Where the operator role is needed |
 |---|---|
-| Save, change, pause and delete an assignment, promote to it, go back, plan, apply, roll out | In every environment its hosts are in (ADR-112 §2 stays for whoever saved it last) |
+| Save, change, pause and delete an assignment, promote to it, go back, plan, apply, roll out | In every environment its hosts are in (ADR-112 §2 stays for whoever saved it last, except for pausing and resuming: there they need the role too, unless the rule matches no host) |
 | See what a plan would change. Read the command and the output of a run, and export it | In every environment of its hosts. When a host is gone: in the workspace |
 | Make a configuration, check it, publish a new version | In one environment at least |
 | Read the text of a configuration (ADR-132 §4), and a template or a workflow in full | In one environment at least |
