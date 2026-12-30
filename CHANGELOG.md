@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.63.0](https://github.com/machinarchy/machinarchy/compare/v0.62.1...v0.63.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* roles per environment, servers that join by themselves, and one identity per machine ([#255](https://github.com/machinarchy/machinarchy/issues/255))
+
+### Features
+
+* roles per environment, servers that join by themselves, and one identity per machine ([#255](https://github.com/machinarchy/machinarchy/issues/255)) ([67bf7da](https://github.com/machinarchy/machinarchy/commit/67bf7da9e3ddef329e2de28b92c3a24576d8e370))
+
 ## [0.62.1](https://github.com/machinarchy/machinarchy/compare/v0.62.0...v0.62.1) (2026-12-29)
 
 
