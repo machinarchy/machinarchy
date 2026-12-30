@@ -13,7 +13,8 @@ For several servers, see
   and Compose 2.23.1 or later (`docker compose version`), and a user who may
   run `docker`;
 - `curl` and `openssl`;
-- ports 80 and 443 free on it;
+- ports 80 and 443 free on it, and 9443 for hosts that use the
+  [agent](agents.md);
 - a name or address that people open. With a **public name** that points to the
   machine, and ports 80 and 443 open to the internet, the certificate is a
   public one. With an **IP address or a name in your own network**, Caddy makes
@@ -39,7 +40,9 @@ It asks where you will open the server:
 - **only on this computer:** `http://127.0.0.1:8080`, no certificate needed.
   `--port` chooses another port.
 - **from other computers:** give the name or IP address that people type. It
-  opens ports 80 and 443, always with HTTPS.
+  opens ports 80 and 443, always with HTTPS, and port 9443 for
+  [agents](#agents). A firewall in front of the machine has to let all three
+  through.
 
 Everything else is chosen: the owner `admin` with a random password, random
 secrets, and the settings that step 2 lists. It writes the files of this page
@@ -102,10 +105,10 @@ settings:                          # any setting of the server
   starts; after a wrong one, correct the file and run the same command again.
 - PostgreSQL has to be empty or this server's own, with `sslmode=verify-full`.
   `localhost` does not work there: the server runs in a container.
-- With `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":9443"` the port for agents is
-  open too, on `127.0.0.1` only when the address is `localhost`. Released agents
-  need a certificate of its own there (`…_GRPC_CERT_FILE`, `…_GRPC_KEY_FILE`,
-  [why](agents.md#the-certificate-of-the-agent-port)).
+- Agents are on at port 9443, except with `localhost`.
+  `MACHINARCHY_AGENT_GATEWAY_ENABLED: "false"` turns them off, and
+  `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":7443"` takes another port. With
+  `localhost`, `"true"` opens the port on `127.0.0.1` only.
 
 What differs from the files of this page is in `docker-compose.override.yml`.
 Compose adds it by itself, so the commands below stay the same.
@@ -222,6 +225,43 @@ machinarchy run --on web-01 -- uptime
 The builds that the server uploads to hosts for longer runs are in the image
 already. There is nothing to download.
 
+## Agents
+
+Most hosts need nothing: the server reaches them over SSH. A host that it cannot
+reach connects to the server by itself, with the [agent](agents.md#enrolling-a-host),
+on port 9443. `machinarchy server init` has turned that on, unless the address
+is `localhost`. The server makes the certificate of this port itself, and there
+is nothing to renew. Agents older than 0.15.0 need
+[certificate files](agents.md#the-certificate-of-the-agent-port).
+
+Set up by hand, or before `init` did this? Then agents are off, and an update
+does not change that. To turn them on, in the folder of the server:
+
+```sh
+cat >> server.env <<'END'
+MACHINARCHY_AGENT_GATEWAY_ENABLED=true
+MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9443
+END
+(set -C; cat > docker-compose.override.yml <<'END'
+services:
+  machinarchy:
+    environment:
+      MACHINARCHY_AGENT_GATEWAY_URL: https://${INSTALL_ADDRESS}:9443
+    ports:
+      - 9443:9443
+END
+)
+docker compose up --detach --wait
+```
+
+If it says that the file exists, add these lines to the file that is there. If
+the name leads to a proxy on another machine, the proxy has to pass port 9443 on
+as it is (TCP), or `MACHINARCHY_AGENT_GATEWAY_URL` has to name this machine.
+
+To turn agents off, set `MACHINARCHY_AGENT_GATEWAY_ENABLED=false` in
+`server.env`, take the port out of `docker-compose.override.yml` and run the last
+command again.
+
 ## Back up
 
 Two things, kept in **different places**: the database, and `.env` with
@@ -306,7 +346,7 @@ docker compose logs --tail 30
 | `unauthorized` or `denied` while it gets the image | The version in `.env` does not exist. Look at the [releases](https://github.com/machinarchy/machinarchy/releases). |
 | `ENCRYPTION_SECRET_FILE must be a regular file` or the same for the signing key, in the log | The secret has no value in `.env`. If this server ran before, put back the saved value, not a new one. |
 | `The settings are not valid`, or a setting's name in the log | Correct it in `server.env`. To ask the server without starting it: `docker compose run --rm --no-deps machinarchy check-config`. |
-| `port is already allocated` or `address already in use` | Another program has port 80 or 443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). |
+| `port is already allocated` or `address already in use` | Another program has port 80, 443 or 9443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). Port 9443 is for [agents](#agents) and can be another one. |
 | `Pool overlaps with other one on this address space` | Another network uses `172.31.250.0/29`. Change the subnet and both addresses in `docker-compose.yml` together. |
 | `no workspace owner exists` in the log | The first start was without `first-start.yml`. Do step 3 again; nothing is lost. |
 | The browser warns about the certificate | With an IP address or an inner name: step 4. With a public name: `docker compose logs caddy` says why there is no certificate, most often the name points elsewhere or port 80 is closed. |

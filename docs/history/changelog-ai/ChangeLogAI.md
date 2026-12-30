@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — `server init` turns agents on (162.7)
+
+- A new server that other computers open has the agent gateway on, at port 9443, with no question about certificates (ADR-135 §2). `docker-compose.override.yml` publishes the port and names the address for agents, `https://ADDRESS:9443`; without it the CLI would give them the port of the web page. With `localhost` agents stay off.
+- `MACHINARCHY_AGENT_GATEWAY_ENABLED: "false"` in `server.yaml`, or one answer in `--advanced`, turns them off. `init` names the port beside 80 and 443, and refuses to start when another program has it.
+- Unchanged: servers that are there, `docker-compose.yml`, and an unfinished folder of an older command, whose server version may not start without certificate files.
+- Affected: `internal/cli/commands/server/`, install and agents pages, the news.
+
+Checks: new tests failed first and pass; tests of `internal/cli/...`, `docs` and the news, lint of `internal/cli`. By hand on a throwaway Linux machine (Docker in a container, server 0.64.0): `init` with an IP address, with agents off and with `localhost`, and the lines of the install page on a server set up by hand. An agent 0.15.0 on a second machine joined with the address that the server named. Not run: a real Linux server, a proxy on another machine.
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

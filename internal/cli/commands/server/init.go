@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -268,25 +269,32 @@ func (i *initializer) fromFile(ctx context.Context, version string, unfinished b
 	if err != nil {
 		return plan{}, err
 	}
+	var earlier *plan
+	if unfinished {
+		found, err := readPlan(i.dir)
+		if err != nil {
+			return plan{}, err
+		}
+		earlier = &found
+		// The folder keeps its version of the server. An older one may not
+		// start with agents on and no certificate for them, so they stay off.
+		if _, said := a.Settings[setAgents]; !said && found.version != version && found.agentPort == 0 {
+			a.set(setAgents, "false", "")
+		}
+	}
 	p, err := build(version, a)
 	if err != nil {
 		return plan{}, err
 	}
-	if !unfinished {
-		return i.finish(ctx, p, nil)
-	}
-	earlier, err := readPlan(i.dir)
-	if err != nil {
-		return plan{}, err
-	}
 
-	return i.finish(ctx, p, &earlier)
+	return i.finish(ctx, p, earlier)
 }
 
 // finish decides what the answers left open.
 func (i *initializer) finish(ctx context.Context, p plan, earlier *plan) (plan, error) {
 	if !p.site.local() {
 		i.chooseHTTPS(ctx, &p.site)
+		i.sayPorts(p)
 	}
 	random := i.pc.random
 	if i.factory.DryRun() {
@@ -355,19 +363,39 @@ func (i *initializer) chooseHTTPS(ctx context.Context, s *site) {
 		i.say("HTTPS: your certificate for %s. Nothing renews it by itself.", s.address)
 	case s.https == httpsProxy && s.proxyAddress == "":
 		i.say("HTTPS: your proxy on this computer. Let it pass https://%s on to http://%s:%d.", s.address, loopback, s.proxyPort)
-
-		return // no port is open to others
 	case s.https == httpsProxy:
 		i.say("HTTPS: your proxy at %s. Let it pass https://%s on to port %d of this computer. That way is not encrypted, and everybody who reaches the port can open it.", s.proxyAddress, s.address, s.proxyPort)
-		i.say("Docker opens port %d itself; a firewall such as ufw on this computer may not hold it back.", s.proxyPort)
-
-		return
 	case unknown:
 		i.say("HTTPS: a public certificate for %s. The name leads nowhere yet: it must point to this computer, and ports 80 and 443 must be open to the internet.", s.address)
 	default:
 		i.say("HTTPS: a public certificate for %s. Ports 80 and 443 must be open to the internet.", s.address)
 	}
-	i.say("Docker opens ports 80 and 443 itself; a firewall such as ufw on this computer may not hold them back.")
+}
+
+// sayPorts names the ports that others reach, all in one place, because a
+// firewall has to know them.
+func (i *initializer) sayPorts(p plan) {
+	var open []string
+	switch {
+	case p.site.https != httpsProxy:
+		open = []string{"80", "443"}
+	case p.site.proxyAddress != "":
+		open = []string{strconv.Itoa(p.site.proxyPort)}
+	}
+	if p.agentPort != 0 {
+		port := strconv.Itoa(p.agentPort)
+		open = append(open, port)
+		i.say("Agents: hosts can connect with the agent, on port %s. A firewall in front of this computer has to let them through.", port)
+		if p.site.proxyAddress != "" && p.settings[setAgentURL] == "" {
+			i.say("They are told to connect to the name that leads to your proxy: let it pass port %s on as it is (TCP), or give their address as %s.", port, setAgentURL)
+		}
+	}
+	switch last := len(open) - 1; {
+	case last == 0:
+		i.say("Docker opens port %s itself; a firewall such as ufw on this computer may not hold it back.", open[0])
+	case last > 0:
+		i.say("Docker opens ports %s and %s itself; a firewall such as ufw on this computer may not hold them back.", strings.Join(open[:last], ", "), open[last])
+	}
 }
 
 // check looks at the computer before anything is written or started.
@@ -393,6 +421,10 @@ func (i *initializer) check(ctx context.Context, p plan) error {
 	}
 	for _, port := range p.ports() {
 		if i.pc.portTaken(ctx, port) {
+			if port == p.agentPort && i.options.file == "" {
+				next = "Stop that program, then run the same command again. Or choose another port for agents, or none, with --advanced."
+			}
+
 			return clierr.Newf(clierr.ExitConflict, next, "another program uses port %d on this computer", port)
 		}
 	}

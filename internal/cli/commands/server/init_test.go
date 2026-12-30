@@ -224,8 +224,6 @@ var preflight = []string{
 const (
 	firstLocal = "compose --project-name machinarchy --env-file .env --env-file first-start.env --file docker-compose.yml --file docker-compose.override.yml --file first-start.yml "
 	laterLocal = "compose --project-name machinarchy --env-file .env --file docker-compose.yml --file docker-compose.override.yml "
-	firstWeb   = "compose --project-name machinarchy --env-file .env --env-file first-start.env --file docker-compose.yml --file first-start.yml "
-	laterWeb   = "compose --project-name machinarchy --env-file .env --file docker-compose.yml "
 )
 
 // One answer and Enter lead to a server for this computer.
@@ -286,12 +284,12 @@ func TestInitForOtherComputers(t *testing.T) {
 	}
 	dir := filepath.Join(l.work, defaultDir)
 	equalLines(t, l.calls(), append(append([]string{}, preflight...),
-		firstWeb+"pull --policy missing",
-		firstWeb+"run --rm --no-deps --no-TTY machinarchy check-config",
-		firstWeb+"up --detach --wait",
-		firstWeb+"cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt",
-		laterWeb+"up --detach --wait"))
-	if names := l.names(defaultDir); names != ".env ca.crt docker-compose.yml server.env" {
+		firstLocal+"pull --policy missing",
+		firstLocal+"run --rm --no-deps --no-TTY machinarchy check-config",
+		firstLocal+"up --detach --wait",
+		firstLocal+"cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt",
+		laterLocal+"up --detach --wait"))
+	if names := l.names(defaultDir); names != ".env ca.crt docker-compose.override.yml docker-compose.yml server.env" {
 		t.Errorf("files = %s", names)
 	}
 	var doc summary
@@ -341,6 +339,8 @@ func TestInitStopsBeforeItWrites(t *testing.T) {
 			clierr.ExitConflict, "--port 8081"},
 		"port 443 taken": {func(l *lab) { l.pc.portTaken = func(_ context.Context, p int) bool { return p == 443 } }, []string{"--address", "10.0.0.5"},
 			clierr.ExitConflict, "uses port 443"},
+		"port 9443 taken": {func(l *lab) { l.pc.portTaken = func(_ context.Context, p int) bool { return p == 9443 } }, []string{"--address", "10.0.0.5"},
+			clierr.ExitConflict, "with --advanced"},
 		"disk full":         {func(l *lab) { l.pc.freeSpace = func(string) uint64 { return 5 << 20 } }, nil, clierr.ExitFailure, "only 5 MB"},
 		"development build": {func(l *lab) { l.pc.version = "v1.2.3-4-gabcdef" }, nil, clierr.ExitFailure, "development build"},
 		"windows":           {func(l *lab) { l.pc.goos = "windows" }, nil, clierr.ExitFailure, "does not work on this system yet"},
