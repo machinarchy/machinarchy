@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The load of the status checks with 2,000 agents (161.15)
+
+- New `TestAgentFleetStatusLoad` (the real server on PostgreSQL, simulated agents) and its figures in the observability page. Against 0.62.1: about 16% more statements while all are connected, none instead of 281 to 302 hosts wrongly called gone after a restart, the server ready 3 to 6 seconds later (68 to 69 s).
+- Not measured: with runs under way, with real agents, or on separate machines.
+
+Checks: the measurement as above; the three restarts per version ran with the final harness, the other figures with the version before its reconnect wait was matched to the agent. Lint and docs tests pass.
+
 ## 2026-12-30 — A trusted agent and a wrong clock, with a real agent (161.14)
 
 - Two end-to-end tests: after `hosts trust` the host takes a run again within 30 seconds (the ten quiet minutes are moved back in the test database), and a host 5 minutes off says so on both sides and comes back when set (the agent is built from its source with only the times it signs shifted). Tests only; the copied-agent test shares their server setup.
