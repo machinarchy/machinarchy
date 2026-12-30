@@ -1,6 +1,10 @@
 package managedresource
 
-import "github.com/labstack/echo/v4"
+import (
+	"github.com/labstack/echo/v4"
+
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+)
 
 // RegisterRoutes mounts /managed on the authenticated v1 group. Access is
 // decided per call by the service from the caller's principal.
@@ -19,8 +23,11 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.DELETE("/hosts/:id", h.DeleteHost)
 	g.PATCH("/hosts/:id/labels", h.SetHostLabels)
 	g.POST("/hosts/:id/trust", h.TrustHostKeys)
+	g.POST("/hosts/:id/trust-agent", h.TrustAgentIdentity, middleware.RequireHuman())
 	g.POST("/hosts/:id/check", h.CheckHost)
 	g.GET("/export", h.Export)
+	g.GET("/files", h.ListFiles)
+	g.GET("/files/entry", h.ShowFile)
 	g.GET("/imports", h.ListImports)
 	g.POST("/imports", h.Import)
 	g.GET("/imports/:id", h.GetImport)

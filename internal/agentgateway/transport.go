@@ -37,6 +37,16 @@ func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert, allow
 	return g.handleRenew(ctx, data, cert, allow)
 }
 
+// ClockError refuses a renewal of a known agent, signed by it and not revoked,
+// whose time is outside the allowed skew. It is an ErrNotAuthorized; a
+// transport may tell the agent the time of the server beside the refusal.
+type ClockError struct{ ServerTime time.Time }
+
+func (e *ClockError) Error() string { return "the agent's clock is wrong" }
+
+// Unwrap makes it the same refusal as every other.
+func (e *ClockError) Unwrap() error { return ErrNotAuthorized }
+
 // withinClockSkew reports whether a signed request dated sentAt is recent
 // enough to be the agent's own and not a captured one sent again.
 func withinClockSkew(sentAt time.Time) bool {
@@ -53,6 +63,19 @@ func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*resource.Agen
 		return nil, err
 	}
 	if agent.RevokedAt != nil || !g.now().Before(agent.LeaseExpiresAt) {
+		return nil, ErrNotAuthorized
+	}
+	return agent, nil
+}
+
+// workingAgent is liveAgent for an identity that may get work: not one that
+// two machines use (ADR-134 §2). Results of work under way are still taken.
+func (g *Gateway) workingAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
+	agent, err := g.liveAgent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if agent.SharedSince != nil {
 		return nil, ErrNotAuthorized
 	}
 	return agent, nil
@@ -98,7 +121,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 	if !withinClockSkew(request.SentAt) {
 		return "", ErrNotAuthorized
 	}
-	agent, err := g.liveAgent(ctx, request.AgentID)
+	agent, err := g.workingAgent(ctx, request.AgentID)
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +141,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 // is still enrolled, not revoked and its (renewed) lease has not expired.
 // ErrNotAuthorized says that it may not, ErrUnavailable that nobody knows.
 func (g *Gateway) CheckStream(ctx context.Context, agentID string) error {
-	_, err := g.liveAgent(ctx, agentID)
+	_, err := g.workingAgent(ctx, agentID)
 	return err
 }
 

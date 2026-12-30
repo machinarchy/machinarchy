@@ -120,7 +120,7 @@ func (s *WorkflowService) GetWorkflowVersion(ctx context.Context, principal doma
 	if err != nil {
 		return nil, err
 	}
-	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if !worksSomewhere(principal, domain.PermissionRunsExecute) {
 		if err := version.Redact(); err != nil {
 			return nil, err
 		}

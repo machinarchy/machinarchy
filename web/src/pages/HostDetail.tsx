@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, type Host, type HostDrift, type HostFacts } from "../api";
+import { api, ApiError, type Environment, type Host, type HostDrift, type HostFacts } from "../api";
 import { Ago } from "../components/Ago";
 import { CheckAnswer } from "../components/CheckSteps";
 import { Explained } from "../components/Explained";
@@ -15,12 +15,13 @@ import { EnvironmentName } from "../components/Where";
 import { driftLook } from "../config/format";
 import { reasonWords } from "../reasons";
 import { rememberHost } from "../recent";
-import { quote, useCanRun } from "../run/shared";
+import { protectedNames, quote, useCanRun, useConfirmation } from "../run/shared";
 import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
 import { conditionText, explain, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
 import { CollectDetails } from "./CollectDetails";
+import { may } from "../may";
 
 export function HostDetail() {
   const { id = "" } = useParams();
@@ -131,7 +132,7 @@ export function HostDetail() {
             <>
               <h2 className="heading">Its key waits for you</h2>
               <p>This host sent its SSH key for the first time. Compare it once before Machinarchy talks to it.</p>
-              {me.role === "owner" ? (
+              {may(me).owner ? (
                 <button type="button" className="btn btn-primary" onClick={() => openTrust(host.metadata.id)}>
                   Check the key
                 </button>
@@ -143,10 +144,12 @@ export function HostDetail() {
             <>
               <h2 className="heading">{shortReason(problem.reason) ?? state.label}</h2>
               {problem.explanation ? (
-                <Explained explanation={problem.explanation} message={problem.reason === "TargetNotAllowed" ? problem.message : undefined} />
+                <Explained explanation={problem.explanation} message={["TargetNotAllowed", "AgentOnTwoMachines", "AgentClockWrong"].includes(problem.reason) ? problem.message : undefined} />
               ) : (
                 <p>{explain(problem)}</p>
               )}
+              {problem.reason === "AgentOnTwoMachines" &&
+                (me.role === "owner" ? <SettleAgent host={host} environments={environments} /> : <p className="small muted">An owner says which machine is this host.</p>)}
               <div className="chips">
                 <button type="button" className="btn btn-primary" disabled={check.isPending} onClick={() => check.mutate()}>
                   Check again
@@ -388,4 +391,71 @@ function addresses(facts: HostFacts): [string, string][] {
     .filter((i) => i.up && i.name !== "lo")
     .map((i): [string, string] => [`Address (${i.name})`, (i.addresses ?? []).filter((a) => !a.toLowerCase().startsWith("fe80:")).map((a) => a.split("/")[0]).join(", ")])
     .filter(([, found]) => found);
+}
+
+// SettleAgent lets an owner say that the machine that still reports is this
+// host (ADR-134 §3). The server refuses while the other one was seen lately.
+function SettleAgent({ host, environments }: { host: Host; environments: Environment[] }) {
+  const { id, name, revision } = host.metadata;
+  const queries = useQueryClient();
+  // Read again while the page is open: which machine reports can change.
+  const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents, refetchInterval: 5_000 });
+  // What was typed counts only for the address it was typed under.
+  const [entry, setEntry] = useState({ address: "", name: "" });
+  const confirmation = useConfirmation();
+  const trust = useMutation({
+    mutationFn: (seen: { agentId: string; expectedAddress: string }) =>
+      api.trustAgent(id, { expectedRevision: revision, ...seen, ...confirmation.body }),
+    onSettled: () => {
+      void queries.invalidateQueries({ queryKey: ["hosts"] });
+      void queries.invalidateQueries({ queryKey: ["host", id] });
+    },
+  });
+  const agent = agents.data?.find((a) => a.hostId === id && !a.revokedAt && a.sharedSince);
+  if (agents.error) return <Failure title="Couldn't read its agent" error={agents.error} onRetry={() => void agents.refetch()} />;
+  if (!agent) return null;
+  const address = agent.address ?? "";
+  if (!agent.canSettle) {
+    return (
+      <p className="settle">
+        Two addresses still report: <span className="mono">{address || "an unknown address"}</span> and{" "}
+        <span className="mono">{agent.otherAddress || "an unknown address"}</span>. Switch off the machine that is not this host, or
+        remove its agent. Ten minutes after it was last seen, you can let the other one go on here.
+      </p>
+    );
+  }
+  const typed = entry.address === address ? entry.name : "";
+  const guarded = protectedNames([host], environments).length > 0;
+  const ready = typed === name && (!guarded || confirmation.confirm.trim() !== "");
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (ready && !trust.isPending) trust.mutate({ agentId: agent.id, expectedAddress: address });
+  };
+  return (
+    <form onSubmit={send} className="settle">
+      <p>
+        One machine alone has reported for ten minutes. You can let the one at{" "}
+        <span className="mono">{address || "an unknown address"}</span> go on. The other one was at{" "}
+        <span className="mono">{agent.otherAddress || "an unknown address"}</span>.
+      </p>
+      <label>
+        Type {name} to say that this machine is it
+        <input className="field mono" value={typed} onChange={(e) => setEntry({ address, name: e.target.value })} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+      </label>
+      {guarded && (
+        <label>
+          Type the protected environment's name to confirm
+          <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
+        </label>
+      )}
+      {trust.error && (
+        <p className="alert" role="alert">
+          {trust.error.message}
+        </p>
+      )}
+      <button type="submit" className="btn" disabled={!ready || trust.isPending}>
+        Let it go on
+      </button>
+    </form>
+  );
 }

@@ -38,6 +38,7 @@ const run = (id: string, state: string, more: Record<string, unknown> = {}) => (
 let role: string;
 let host: Record<string, unknown>;
 let runs: unknown[];
+let agents: unknown[];
 let drift: { status: number; body: unknown };
 let answer: { status: number; body: unknown };
 let sent: { path: string; body: unknown }[];
@@ -66,6 +67,7 @@ beforeEach(() => {
   role = "owner";
   host = makeHost();
   runs = [];
+  agents = [];
   drift = { status: 200, body: { state: "unknown", assignments: [] } };
   answer = { status: 202, body: operation("Running") };
   sent = [];
@@ -79,6 +81,7 @@ beforeEach(() => {
     }
     if (path === "/api/v1/managed/hosts/h-1/drift") return json(drift.body, drift.status);
     const replies: Record<string, unknown> = {
+      "/api/v1/agents?limit=100": { items: agents },
       "/api/v1/me": { id: 1, username: "maria", role },
       "/api/v1/environments": [
         { id: 1, name: "production", protected: true },
@@ -223,4 +226,49 @@ test("a reader sees who can collect them", async () => {
   const button = (await region("Details")).getByRole("button", { name: "Collect details" });
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute("title", "An operator or owner can collect them");
+});
+
+// ADR-134 §3: the owner sees who would go on, and types the name of the host.
+test("an owner settles which machine a host is, by typing its name", async () => {
+  Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9", canSettle: true }];
+  answer = { status: 200, body: host };
+  mount();
+  const says = await region("How it is");
+  expect(await says.findByText("198.51.100.1")).toBeInTheDocument();
+  expect(says.getByText("203.0.113.9")).toBeInTheDocument();
+  const go = says.getByRole("button", { name: "Let it go on" });
+  expect(go).toBeDisabled();
+  await userEvent.type(says.getByLabelText(/Type db-01/), "db-01");
+  await userEvent.click(go);
+  expect(sent).toEqual([{ path: "/api/v1/managed/hosts/h-1/trust-agent", body: { expectedRevision: 4, agentId: "agent-a", expectedAddress: "198.51.100.1" } }]);
+});
+
+test("while both machines report, neither is offered", async () => {
+  Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9" }];
+  mount();
+  const says = await region("How it is");
+  expect(await says.findByText(/Two addresses still report/)).toBeInTheDocument();
+  expect(says.queryByRole("button", { name: "Let it go on" })).not.toBeInTheDocument();
+});
+
+test("a refusal to settle says which addresses are still there, and others are told who can", async () => {
+  Object.assign(host, makeHost("AgentOnTwoMachines"), { metadata: { id: "h-1", name: "db-01", generation: 1, revision: 4, environmentId: 2 } });
+  agents = [{ id: "agent-a", hostname: "db-01", hostId: "h-1", sharedSince: now(), address: "198.51.100.1", otherAddress: "203.0.113.9", canSettle: true }];
+  answer = { status: 409, body: { error: "renewals still came from both", code: "agent_on_two_machines" } };
+  mount();
+  const says = await region("How it is");
+  await userEvent.type(await says.findByLabelText(/Type db-01/), "db-01");
+  await userEvent.click(says.getByRole("button", { name: "Let it go on" }));
+  expect(await says.findByRole("alert")).toHaveTextContent("renewals still came from both");
+});
+
+test("somebody who is not an owner is told who settles it", async () => {
+  role = "operator";
+  host = makeHost("AgentOnTwoMachines");
+  mount();
+  const says = await region("How it is");
+  expect(says.getByText("An owner says which machine is this host.")).toBeInTheDocument();
+  expect(says.queryByRole("button", { name: "Let it go on" })).toBeNull();
 });

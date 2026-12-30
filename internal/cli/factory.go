@@ -342,6 +342,11 @@ func (f *Factory) ConfirmWidening(what, name string) error {
 	return f.confirmNamed(what, name, "allowing this much is confirmed by naming it")
 }
 
+// ConfirmRoot is ConfirmTyped for root on hosts that one person allows alone.
+func (f *Factory) ConfirmRoot(what, name string) error {
+	return f.confirmNamed(what, name, "allowing root on hosts alone is confirmed by naming it")
+}
+
 func (f *Factory) confirmNamed(what, name, why string) error {
 	if given := f.ConfirmName(); given != "" {
 		if given == name {

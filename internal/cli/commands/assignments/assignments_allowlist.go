@@ -1,9 +1,11 @@
 package assignments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -106,7 +108,27 @@ func itemNotAllowed(err *api.ConfigItemError) bool {
 // A host refuses some items whatever its list says, so it promises no more.
 func writeAllowListHint(out io.Writer, refused bool, assignment string) {
 	if refused {
-		shared.WriteLine(out, "Some hosts do not allow all of this. An owner adds the lines their list needs with: machinarchy hosts prepare --for "+sanitize.Line(assignment)+" --access ENTRY")
+		shared.WriteLine(out, "Some hosts do not allow all of this. An owner adds the lines an SSH host lacks with: machinarchy hosts prepare --for "+sanitize.Line(assignment)+" --access ENTRY")
 		shared.WriteLine(out, "To add them by hand instead: machinarchy assignments allow-list "+sanitize.Line(assignment))
 	}
+}
+
+// writeAgentLines prints the lines for the refusing hosts that have the agent:
+// hosts prepare does not change them. A list that cannot be read says nothing,
+// and the command above it still names the way.
+func writeAgentLines(ctx context.Context, configurations api.ConfigurationClient, out io.Writer, assignment string, refused []string) {
+	if len(refused) == 0 {
+		return
+	}
+	list, err := configurations.GetConfigAllowList(ctx, assignment)
+	if err != nil || list == nil {
+		return
+	}
+	var agents []string
+	for _, host := range list.Hosts {
+		if host.Agent && slices.Contains(refused, host.HostID) {
+			agents = append(agents, host.Name)
+		}
+	}
+	shared.WriteAgentLines(out, agents, list.Lines)
 }

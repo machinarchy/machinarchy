@@ -126,6 +126,11 @@ clients pick their address. Configure the proxy to append to, not pass
 through, `X-Forwarded-For`. The client address is used for rate limits,
 login throttling and the session list.
 
+[A server that joins](../user/join.md) is stricter, as its address becomes the
+address of a host: the header has to name one address. With two proxies in a
+chain the outer one has to overwrite the header and the inner one pass it on
+unchanged, else joins are refused with 400.
+
 ### Rate limits
 
 On `/api` each signed-in user and each API token has a token bucket, wherever

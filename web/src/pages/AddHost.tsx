@@ -14,11 +14,12 @@ import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
 import { explain, type LampState } from "../status";
 import { KeyPicker, NewKey } from "./KeyPicker";
+import { may, useMay } from "../may";
 
 // The server lets only an owner bind an access profile to a host, and a host
 // without one cannot be reached (the CLI's `hosts add` is owner only too).
 function useCanAdd() {
-  return useShell().me.role === "owner";
+  return useMay().owner;
 }
 
 // note={false} leaves out who can add, where the page already says it.
@@ -357,7 +358,7 @@ export function ConnectionTest({
             {!check.data.ready && <p className="small muted">{explain(check.data)}</p>}
             {answer.state === "attention" && (
               <>
-                {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (
+                {may(me).owner && check.data.reason === "HostKeyPendingApproval" && (
                   <button
                     type="button"
                     className="btn btn-primary"

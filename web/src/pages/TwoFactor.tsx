@@ -13,6 +13,7 @@ import { QrCode } from "../components/QrCode";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { visible } from "../visible";
+import { may } from "../may";
 
 const lost = "The server did not answer. Open this page again to see whether it was done.";
 const says = (error: unknown) => (error instanceof ApiError ? error.message : lost);
@@ -112,7 +113,7 @@ export function TwoFactor() {
                 {factor.data.recoveryCodesLeft === 1 ? "1 recovery code is" : `${factor.data.recoveryCodesLeft} recovery codes are`} left.
                 {factor.data.recoveryCodesLeft < 4 && " Set it up again before they run out: that gives you 10 new ones."}
               </p>
-              {me.role !== "owner" && <p className="small muted">Only owners are asked for a code when they sign in. Yours is ready for the day you become one.</p>}
+              {!may(me).owner && <p className="small muted">Only owners are asked for a code when they sign in. Yours is ready for the day you become one.</p>}
             </div>
             {factor.data.codesStoppedUntil && (
               <p className="alert" role="alert">
@@ -286,8 +287,8 @@ export function SetUp({ me, replaces, notNow, onCodes }: { me: Me; replaces: boo
             <li>Next you get 10 recovery codes, for the day the phone is gone.</li>
             <li>You are signed out everywhere else.</li>
             <li>API tokens work as before. They never ask for a code.</li>
-            {me.role === "owner" && <li>A script that signs in with your password stops working. Give it an API token before.</li>}
-            {me.role !== "owner" && <li>Only owners are asked for a code when they sign in.</li>}
+            {may(me).owner && <li>A script that signs in with your password stops working. Give it an API token before.</li>}
+            {!may(me).owner && <li>Only owners are asked for a code when they sign in.</li>}
           </ul>
         </aside>
       </div>

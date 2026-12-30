@@ -33,14 +33,16 @@ func newHostsTrustCommand(f *cli.Factory) *cobra.Command {
 	var fingerprints []string
 	command := &cobra.Command{
 		Use:   "trust NAME [--replace] [--fingerprint SHA256:...] | --all-pending [-l TAGS]",
-		Short: "Approve the SSH host keys a host presents (owner only)",
+		Short: "Approve the SSH host keys a host presents, or the machine of a shared agent (owner only)",
 		Long: "Shows the SSH host keys the server saw on a host and trusts them after you check them.\n" +
 			"On a terminal you are asked about each key: compare it with the machine and type yes, press Enter to leave it out,\n" +
 			"or type no to trust nothing; --yes does not answer this question.\n" +
 			"In a script, pass --fingerprint SHA256:... of each key you checked on the machine; each must be one the server saw.\n" +
 			"A host whose key changed is replaced with --replace: you also type the host's name (--confirm NAME in a script).\n" +
 			"--all-pending goes through the hosts waiting for approval one by one and needs a terminal.\n" +
-			"Only the keys you confirm or pass are trusted; one is enough to connect.",
+			"Only the keys you confirm or pass are trusted; one is enough to connect.\n\n" +
+			"On a host with the agent it settles that two machines used one identity: switch the wrong one off, wait ten\n" +
+			"minutes, then type the host's name (--confirm NAME in a script). Only an owner in a login session can.",
 		Example: "  machinarchy hosts trust web-01\n" +
 			"  machinarchy hosts trust web-01 --fingerprint SHA256:Qm3vL0xk2G7c9R1tYp8aWuHn5dEoZf4sBjIiK6cXe9k\n" +
 			"  machinarchy hosts trust web-01 --replace\n" +
@@ -76,6 +78,15 @@ func newHostsTrustCommand(f *cli.Factory) *cobra.Command {
 				return err
 			}
 
+			// A host with the agent presents no SSH key: what can be trusted
+			// there is which machine is the host (ADR-134 §3).
+			if len(host.Status.ObservedHostKeys) == 0 && !replace && len(fingerprints) == 0 {
+				settled, err := trustAgentHost(command, f, host)
+				if settled || err != nil {
+					return err
+				}
+			}
+
 			return trustHost(command, f, client, host, replace, fingerprints)
 		},
 	}
@@ -86,6 +97,72 @@ func newHostsTrustCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().StringArrayVar(&fingerprints, "fingerprint", nil, "The fingerprint you checked on the machine (repeatable)")
 
 	return command
+}
+
+// trustAgentHost settles the shared identity of the agent of a host. handled
+// is false for a host without an agent.
+func trustAgentHost(command *cobra.Command, f *cli.Factory, host api.Host) (handled bool, err error) {
+	ctx := command.Context()
+	client, _, inventory, err := shared.AccessClients(ctx, f)
+	if err != nil {
+		return false, err
+	}
+	agents, err := listAgents(ctx, inventory)
+	if err != nil {
+		return false, err
+	}
+	at := slices.IndexFunc(agents, func(a listedAgent) bool { return a.HostID == host.Metadata.ID && a.RevokedAt == nil })
+	if at < 0 {
+		return false, nil
+	}
+	agent, name := agents[at], sanitize.Line(host.Metadata.Name)
+	if agent.SharedSince == nil {
+		return true, clierr.Detailed(clierr.ExitUsage,
+			fmt.Errorf("%q has nothing to settle: one machine alone uses the identity of its agent", name),
+			"", "machinarchy hosts show "+host.Metadata.Name)
+	}
+	// While both report, the last address is either one's: none is offered.
+	if !agent.CanSettle {
+		return true, clierr.Detailed(clierr.ExitFailure,
+			fmt.Errorf("%q cannot be settled yet: renewals came from %s and %s", name,
+				sanitize.Line(agent.Address), sanitize.Line(agent.OtherAddress)),
+			"switch off the machine that is not this host, or remove its agent, and wait ten minutes",
+			"machinarchy hosts trust "+host.Metadata.Name)
+	}
+	env, protected, err := hostEnvName(ctx, f, client, host)
+	if err != nil {
+		return true, err
+	}
+	if err := shared.CheckProtectedConfirmation(f, env, protected); err != nil {
+		return true, err
+	}
+	if _, err := fmt.Fprintf(command.OutOrStdout(), "Two machines have used the agent identity of %s since %s.\n"+
+		"  Would go on   %s at %s\n  The other     %s\n",
+		name, shared.LocalTime(*agent.SharedSince), sanitize.Line(agent.Hostname), sanitize.Line(agent.Address),
+		sanitize.Line(agent.OtherAddress)); err != nil {
+		return true, err
+	}
+	if err := shared.ConfirmProtectedEnv(f, env, protected); err != nil {
+		return true, err
+	}
+	what := fmt.Sprintf("Let the machine at %s go on as host %s? The other one must be switched off or without its agent for ten minutes.",
+		sanitize.Line(agent.Address), name)
+	if err := f.ConfirmTyped(what, host.Metadata.Name); err != nil {
+		return true, err
+	}
+	// Read again: the host may have been written while the person was looking.
+	current, err := shared.FindHost(ctx, f, client, host.Metadata.Name)
+	if err != nil {
+		return true, err
+	}
+	if current.Metadata.ID != host.Metadata.ID {
+		return true, clierr.Newf(clierr.ExitFailure, "", "%q is another host now; nothing was changed", name)
+	}
+	if err := inventory.TrustAgentIdentity(ctx, current.Metadata.ID, agent.ID, agent.Address, current.Metadata.Revision); err != nil {
+		return true, fmt.Errorf("trust the agent of the host: %w", err)
+	}
+
+	return true, shared.PrintMessage(command, f, msg.Get("host.agent_trusted").With(msg.Vars{"host": name}))
 }
 
 // observedFingerprints returns the keys the server saw, refusing odd ones.

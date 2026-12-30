@@ -122,6 +122,10 @@ func (e *Error) advice() (why, next string) {
 		return "The server's execution policy does not allow this command.",
 			"An owner can allow it, naming the program and one pattern per argument, for example:\n" +
 				"machinarchy runtime-config allow \"systemctl is-active {unit}\""
+	// The server has said what is missing (ADR-131 §3).
+	case e.Status == http.StatusForbidden && strings.Contains(e.Message, ". This needs the "):
+		return "Your role is not enough for this.",
+			"An owner can change it (machinarchy members). See yours: machinarchy whoami"
 	case e.Status == http.StatusForbidden && strings.HasPrefix(e.Message, "permission denied in environment: "):
 		return "Your role does not cover every environment this touches.",
 			"Ask an owner, or someone with that role in the environments named above."

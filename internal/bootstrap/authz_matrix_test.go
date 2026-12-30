@@ -39,12 +39,16 @@ const (
 // matrix is the intended authorization of every documented route. A new
 // route without an entry here fails the test.
 var matrix = map[string]access{
-	"GET /healthz":         public,
-	"GET /healthz/live":    public,
-	"GET /api/v1/version":  public,
-	"GET /healthz/ready":   public,
-	"GET /metrics":         public,
-	"POST /api/auth/login": public, "POST /api/auth/logout": public, "POST /api/auth/signup": public,
+	// Join tokens decide where a credential is used (ADR-129).
+	"POST /api/v1/join":               public, // the token in the body is the permission
+	"POST /api/v1/agents/join-tokens": ownerHuman, "GET /api/v1/agents/join-tokens": ownerHuman,
+	"DELETE /api/v1/agents/join-tokens/{id}": ownerHuman,
+	"GET /healthz":                           public,
+	"GET /healthz/live":                      public,
+	"GET /api/v1/version":                    public,
+	"GET /healthz/ready":                     public,
+	"GET /metrics":                           public,
+	"POST /api/auth/login":                   public, "POST /api/auth/logout": public, "POST /api/auth/signup": public,
 	"POST /api/auth/invitations/accept": public,
 
 	"GET /api/v1/me": authenticated,
@@ -59,6 +63,7 @@ var matrix = map[string]access{
 	"PUT /api/v1/environments/{id}": writers, "DELETE /api/v1/environments/{id}": writers,
 
 	"GET /api/v1/tokens": ownerHuman, "POST /api/v1/tokens": ownerHuman, "DELETE /api/v1/tokens/{id}": ownerHuman,
+	"GET /api/v1/rights":  readers,
 	"GET /api/v1/members": ownerHuman, "PUT /api/v1/members/{id}/role": ownerHuman, "DELETE /api/v1/members/{id}": ownerHuman,
 	"DELETE /api/v1/members/{id}/second-factor":                  ownerHuman,
 	"PUT /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman, "DELETE /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman,
@@ -95,7 +100,9 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/hosts/{id}/check":  writers,    // opens an outbound SSH connection
 	"POST /api/v1/managed/host-preparations": ownerHuman, // prepares a change made with sudo (ADR-133)
 	"POST /api/v1/managed/hosts/{id}/trust":  ownerOnly,  // trusting keys decides where credentials go (S-02)
-	"GET /api/v1/managed/access-profiles":    readers, "GET /api/v1/managed/access-profiles/{id}": readers,
+	// decides which machine is the host (ADR-134 §3)
+	"POST /api/v1/managed/hosts/{id}/trust-agent": ownerHuman,
+	"GET /api/v1/managed/access-profiles":         readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
 	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
 	"GET /api/v1/managed/host-relationships": readers, "POST /api/v1/managed/host-relationships": writers,
@@ -107,7 +114,8 @@ var matrix = map[string]access{
 	"DELETE /api/v1/managed/schedules/{id}":          writers,
 	"POST /api/v1/managed/schedules/{id}/enable":     writers,
 	"POST /api/v1/managed/schedules/{id}/disable":    writers,
-	"GET /api/v1/managed/configurations":             readers, "GET /api/v1/managed/configurations/{id}": readers,
+	"GET /api/v1/managed/files":                      readers, "GET /api/v1/managed/files/entry": readers,
+	"GET /api/v1/managed/configurations": readers, "GET /api/v1/managed/configurations/{id}": readers,
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"POST /api/v1/managed/configurations/validate": writers, // as create
@@ -403,6 +411,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/imports/{id}":                string(missingOperation),
 		"/api/v1/managed/workflow-runs/{id}":          string(missingOperation),
 		"/api/v1/managed/host-relationships/{id}":     string(missingOperation),
+		"/api/v1/agents/join-tokens/{id}":             "join-missing",
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
 		"/api/v1/runtime-config/revisions/{revision}": "1",
 	}
@@ -418,11 +427,12 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.
 	bodies := map[string]any{
-		"POST /api/v1/environments":               map[string]string{"name": "matrix-new"},
-		"PUT /api/v1/environments/{id}":           map[string]string{"name": "matrix"},
-		"POST /api/v1/managed/hosts":              map[string]any{"name": "matrix-new", "spec": map[string]any{"presence": "Managed"}},
-		"POST /api/v1/managed/hosts/batch":        map[string]any{"hosts": []map[string]any{{"name": "matrix-batch", "spec": map[string]any{"presence": "Managed"}}}},
-		"PATCH /api/v1/managed/hosts/{id}/labels": map[string]any{"labels": map[string]string{"tier": "web"}},
+		"POST /api/v1/environments":                   map[string]string{"name": "matrix-new"},
+		"PUT /api/v1/environments/{id}":               map[string]string{"name": "matrix"},
+		"POST /api/v1/managed/hosts":                  map[string]any{"name": "matrix-new", "spec": map[string]any{"presence": "Managed"}},
+		"POST /api/v1/managed/hosts/batch":            map[string]any{"hosts": []map[string]any{{"name": "matrix-batch", "spec": map[string]any{"presence": "Managed"}}}},
+		"PATCH /api/v1/managed/hosts/{id}/labels":     map[string]any{"labels": map[string]string{"tier": "web"}},
+		"POST /api/v1/managed/hosts/{id}/trust-agent": map[string]any{"expectedRevision": 1},
 		"POST /api/v1/managed/hosts/{id}/trust": map[string]any{"generation": 1,
 			"fingerprints": []string{"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},
 		"POST /api/v1/managed/groups": map[string]any{"name": "matrix-other", "selector": "tier=web"},
@@ -450,8 +460,10 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"POST /api/v1/managed/run-templates/{id}/revisions": map[string]any{"expectedRevision": 1, "spec": map[string]any{"program": "uptime"}},
 		"POST /api/v1/managed/workflows": map[string]any{"name": "matrix-workflow",
 			"document": "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: ok, kind: approval}\n"},
-		"POST /api/v1/managed/access-profiles":                       map[string]any{"name": "matrix-other", "spec": profileSpec},
-		"POST /api/v1/agents/enrollment-tokens":                      map[string]any{},
+		"POST /api/v1/managed/access-profiles":  map[string]any{"name": "matrix-other", "spec": profileSpec},
+		"POST /api/v1/agents/enrollment-tokens": map[string]any{},
+		"POST /api/v1/agents/join-tokens": map[string]any{"name": "matrix-join", "maxHosts": 1,
+			"accessProfileId": profileID},
 		"PUT /api/v1/members/{id}/role":                              map[string]string{"role": "operator"},
 		"PUT /api/v1/members/{id}/environments/{environmentId}/role": map[string]string{"role": "reader"},
 		// Authorized callers reach validation (400): no password changes.

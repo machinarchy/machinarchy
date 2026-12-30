@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Member } from "./api";
 import { useShell } from "./components/Frame";
 import { visible } from "./visible";
+import { may } from "./may";
 
 export interface Actor {
   userId?: number;
@@ -15,7 +16,7 @@ export interface Actor {
  */
 export function useWho(): (actor?: Actor, start?: boolean) => string {
   const { me } = useShell();
-  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner", retry: false });
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: may(me).owner, retry: false });
   return (actor, start = false) => {
     if (!actor?.userId && !actor?.apiTokenId) return "Machinarchy";
     const name = members.data?.find((member) => member.id === actor.userId)?.username;

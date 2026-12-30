@@ -609,6 +609,218 @@
                 }
             }
         },
+        "/api/v1/agents/join-tokens": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. Newest first, a page at a time, ended and revoked ones too. Secrets are never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "List join tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 100, maximum 500)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinTokenList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. Servers that join with it get its environment, tags and access entry, and at\nmost maxHosts of them exist at once. The entry is an SSH one whose public key the server knows. The secret\nis returned once and stored only as a hash.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Make a join token for new servers",
+                "parameters": [
+                    {
+                        "description": "Join token",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.createJoinTokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agents.createJoinTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/agents/join-tokens/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. No new server gets in with it; the hosts that are in stay.",
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Revoke a join token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/agents/signing-keys": {
             "get": {
                 "security": [
@@ -1456,6 +1668,88 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/join": {
+            "post": {
+                "description": "Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of\nthe token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and\ntrusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is\nunknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Add the calling server as a host",
+                "parameters": [
+                    {
+                        "description": "The server",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinResponse"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agents.joinResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
                         }
                     }
                 }
@@ -5716,6 +6010,157 @@
                 }
             }
         },
+        "/api/v1/managed/files": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One line for each path and configuration, with the version in each environment, how many hosts have it and what the latest checks found. Read from configurations, assignments and checks; no text. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the files that configurations name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the files of this host (ID)",
+                        "name": "host",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.filesPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/files/entry": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The path in every configuration that names it now or in an assigned version: where it is, the versions in which it changed with who and the commit, and its text. The text needs runs:execute in at least one environment, else textHidden is true (ADR-132 §4). Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Show one file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Path of the file on the hosts",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.File"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/groups": {
             "get": {
                 "security": [
@@ -6121,7 +6566,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
+                "description": "Owner login session only. Makes an executor.prepare run from a finished executor.look: it installs or updates the root executor service and adds the exact lines to each host's allow list; lines written by hand stay. The answer holds, for each host, the lines that stay, are added and are taken out. The run waits for another owner, or for the only owner to confirm it (at most 10 hosts), whatever the approval settings say, and a host whose list changed since the look refuses it (allow_list_changed). With validateOnly nothing is stored and the answer has status 200.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7585,6 +8030,106 @@
                 }
             }
         },
+        "/api/v1/managed/hosts/{id}/trust-agent": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner in a login session only. For a Host whose agent identity two machines used (AgentOnTwoMachines): once one\nof them alone has renewed for ten minutes, the Host takes work again with that one. It is refused with\nagent_on_two_machines while the other was seen within that time; the message names both addresses.\nThe request names the agent and the address the caller saw; when another machine renews now, it is refused\nand the message says where that one is. A copy that comes back is found again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Settle which machine is a Host",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The revision the caller saw",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.trustAgentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Host"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/imports": {
             "get": {
                 "security": [
@@ -8538,7 +9083,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, except the preparation of a host. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
                 "produces": [
                     "application/json"
                 ],
@@ -12664,6 +13209,87 @@
                 }
             }
         },
+        "/api/v1/rights": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A signed-in owner sees every member and API token; everybody else sees their own line. A token limited to some environments or to imports cannot call it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Who may do what",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the member or token of this name",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the roles in this environment",
+                        "name": "environment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, default 100, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/rights.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/runtime-config": {
             "get": {
                 "security": [
@@ -14395,11 +15021,18 @@
         "agents.agentView": {
             "type": "object",
             "properties": {
+                "address": {
+                    "type": "string"
+                },
                 "agentVersion": {
                     "type": "string"
                 },
                 "architecture": {
                     "type": "string"
+                },
+                "canSettle": {
+                    "description": "CanSettle is true once one machine of a shared identity has renewed alone\nfor ten minutes; until then Address is only the last of two.",
+                    "type": "boolean"
                 },
                 "capabilities": {
                     "type": "array",
@@ -14434,11 +15067,22 @@
                 "os": {
                     "type": "string"
                 },
+                "otherAddress": {
+                    "type": "string"
+                },
                 "registeredAt": {
                     "type": "string"
                 },
                 "revokedAt": {
                     "type": "string"
+                },
+                "sharedSince": {
+                    "description": "SharedSince is set while two machines use this identity (ADR-134);\nAddress is where the last lease renewal came from, OtherAddress where\nthe other machine's did.",
+                    "type": "string"
+                },
+                "unused": {
+                    "description": "Unused is true for an identity that is not revoked and has no host\n(ADR-134 §5), apart from development agents of the shared token.",
+                    "type": "boolean"
                 }
             }
         },
@@ -14455,6 +15099,129 @@
                 },
                 "publicKeys": {
                     "description": "PublicKeys is the value for MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "agents.createJoinTokenRequest": {
+            "type": "object",
+            "required": [
+                "accessProfileId",
+                "maxHosts",
+                "name"
+            ],
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the environment when it is protected.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "environmentId": {
+                    "description": "EnvironmentID is where the servers land; 0 is the default environment.",
+                    "type": "integer"
+                },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds removes a host that came in with the token and has\nnot answered for so long, 1 hour to 90 days; 0 keeps every host.",
+                    "type": "integer"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "maxHosts": {
+                    "description": "MaxHosts is how many of its hosts may exist at once, 1 to 200.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "ttlSeconds": {
+                    "description": "TTLSeconds is how long servers get in; 0 means 24 hours, at most 90 days.",
+                    "type": "integer"
+                }
+            }
+        },
+        "agents.createJoinTokenResponse": {
+            "type": "object",
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds is 0 when every host is kept.",
+                    "type": "integer"
+                },
+                "hosts": {
+                    "description": "Hosts counts those that came in with the token and still exist.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "lastRefusedAt": {
+                    "type": "string"
+                },
+                "maxHosts": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "reaches": {
+                    "description": "Reaches are the assignments and enabled schedules these servers will get.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agents.joinReachView"
+                    }
+                },
+                "refused": {
+                    "description": "Refused counts the joins the token refused.",
+                    "type": "integer"
+                },
+                "revokedAt": {
+                    "type": "string"
+                },
+                "token": {
+                    "description": "Token is the secret, shown only in this response.",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username and PublicKey are the login the server has to let in.",
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings is what needs a look: ends-soon, full, refused.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -14512,6 +15279,134 @@
                 },
                 "usedByAgent": {
                     "type": "string"
+                }
+            }
+        },
+        "agents.joinReachView": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "description": "Hosts is how many it matches now; past MaxTargets it stops for all.",
+                    "type": "integer"
+                },
+                "kind": {
+                    "description": "Kind is assignment or schedule.",
+                    "type": "string"
+                },
+                "maxTargets": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinRequest": {
+            "type": "object",
+            "required": [
+                "hostKeys",
+                "name",
+                "token"
+            ],
+            "properties": {
+                "hostKeys": {
+                    "description": "HostKeys are the lines of /etc/ssh/ssh_host_*_key.pub, 1 to 8.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "description": "Name is what the server calls itself; a taken name gets a short ending.",
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinResponse": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinTokenList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agents.joinTokenView"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "agents.joinTokenView": {
+            "type": "object",
+            "properties": {
+                "accessProfileId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "forgetAfterSeconds": {
+                    "description": "ForgetAfterSeconds is 0 when every host is kept.",
+                    "type": "integer"
+                },
+                "hosts": {
+                    "description": "Hosts counts those that came in with the token and still exist.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "lastRefusedAt": {
+                    "type": "string"
+                },
+                "maxHosts": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "refused": {
+                    "description": "Refused counts the joins the token refused.",
+                    "type": "integer"
+                },
+                "revokedAt": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings is what needs a look: ends-soon, full, refused.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -14633,6 +15528,13 @@
                 },
                 "email": {
                     "type": "string"
+                },
+                "environmentRoles": {
+                    "description": "EnvironmentRoles are a signed-in member's roles in single environments\n(ADR-131 §3). They only add to Role.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.MemberEnvironmentRole"
+                    }
                 },
                 "expiresAt": {
                     "description": "ExpiresAt is when the API token stops working.",
@@ -15135,6 +16037,104 @@
                     ]
                 }
             }
+        },
+        "domain.RightsInEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "from": {
+                    "description": "From says where the role comes from: the workspace role, a role in this\nenvironment, or the allow-list of a token.",
+                    "type": "string",
+                    "enum": [
+                        "workspace",
+                        "environment",
+                        "token"
+                    ]
+                },
+                "role": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                }
+            }
+        },
+        "domain.RightsSubject": {
+            "type": "object",
+            "properties": {
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsInEnvironment"
+                    }
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "member",
+                        "token"
+                    ]
+                },
+                "limited": {
+                    "description": "Limited says that a token is limited to the environments listed.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name is the member's user name or the token's name.",
+                    "type": "string"
+                },
+                "only": {
+                    "description": "Only is what a token is made for; empty means everything its role allows.",
+                    "type": "string",
+                    "enum": [
+                        "import"
+                    ]
+                },
+                "role": {
+                    "description": "Role is the role in the workspace. For a token limited to some\nenvironments it is the most the token can have in one of them.",
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "user": {
+                    "description": "User is whose token it is; empty for a member.",
+                    "type": "string"
+                }
+            }
+        },
+        "domain.RightsWhere": {
+            "type": "string",
+            "enum": [
+                "workspace",
+                "somewhere",
+                "environments"
+            ],
+            "x-enum-varnames": [
+                "RightsInWorkspace",
+                "RightsSomewhere",
+                "RightsInEnvironments"
+            ]
         },
         "domain.Role": {
             "type": "string",
@@ -15755,6 +16755,20 @@
                 }
             }
         },
+        "managedresource.filesPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEntry"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.groupRequest": {
             "type": "object",
             "properties": {
@@ -16312,6 +17326,29 @@
                 },
                 "timetable": {
                     "$ref": "#/definitions/resource.ScheduleTimetable"
+                }
+            }
+        },
+        "managedresource.trustAgentRequest": {
+            "type": "object",
+            "properties": {
+                "agentId": {
+                    "description": "AgentID and ExpectedAddress are the agent of the host and the address of\nthe machine that the caller saw, \"\" when the server did not know it.",
+                    "type": "string"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names the host's environment when it is protected.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectedAddress": {
+                    "type": "string"
+                },
+                "expectedRevision": {
+                    "description": "ExpectedRevision is the revision of the Host the caller saw.",
+                    "type": "integer"
                 }
             }
         },
@@ -19795,6 +20832,59 @@
                 }
             }
         },
+        "rights.May": {
+            "type": "object",
+            "properties": {
+                "needs": {
+                    "enum": [
+                        "owner",
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
+                },
+                "text": {
+                    "type": "string"
+                },
+                "where": {
+                    "description": "Where is \"workspace\", \"somewhere\" (one environment is enough) or\n\"environments\" (every environment of the hosts concerned).",
+                    "enum": [
+                        "workspace",
+                        "somewhere",
+                        "environments"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.RightsWhere"
+                        }
+                    ]
+                }
+            }
+        },
+        "rights.Response": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RightsSubject"
+                    }
+                },
+                "may": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/rights.May"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "runtimeconfig.Config": {
             "type": "object",
             "properties": {
@@ -20487,6 +21577,10 @@
         "service.ConfigAllowListHost": {
             "type": "object",
             "properties": {
+                "agent": {
+                    "description": "Agent says that the Host has the agent, which hosts prepare does not\nchange: its lines are added by hand (ADR-133 §8).",
+                    "type": "boolean"
+                },
                 "hostId": {
                     "type": "string"
                 },
@@ -21579,6 +22673,174 @@
                 }
             }
         },
+        "service.File": {
+            "type": "object",
+            "properties": {
+                "configurations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileOfConfiguration"
+                    }
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.FileChange": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "description": "By is the user name of whoever published the version; empty when the\naccount is gone.",
+                    "type": "string"
+                },
+                "change": {
+                    "type": "string",
+                    "enum": [
+                        "added",
+                        "changed",
+                        "removed"
+                    ]
+                },
+                "commit": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.FileEntry": {
+            "type": "object",
+            "properties": {
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "service.FileEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "versions": {
+                    "description": "Versions are the configuration versions that the assignments there use.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "service.FileOfConfiguration": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes are newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileChange"
+                    }
+                },
+                "checkedAt": {
+                    "description": "CheckedAt is the oldest of the latest checks that State rests on.",
+                    "type": "string"
+                },
+                "configuration": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.FileEnvironment"
+                    }
+                },
+                "fromSecret": {
+                    "type": "boolean"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is what the latest checks found: \"drift\" when a host differs,\n\"error\" when one could not be checked, \"compliant\" when every host was the\nsame, and otherwise \"unknown\".",
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drift",
+                        "error",
+                        "unknown"
+                    ]
+                },
+                "text": {
+                    "description": "Text is nil where the caller may not read it, and where the content is\nnot text of the configuration.",
+                    "type": "string"
+                },
+                "textHidden": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "description": "Version is the newest version that has the file: Text, Mode, Owner and\nGroup are of this one.",
+                    "type": "integer"
+                }
+            }
+        },
         "service.HostCheck": {
             "type": "object",
             "properties": {
@@ -21836,6 +23098,17 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "service.ImportHostSeen": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
                 }
             }
         },
@@ -22114,6 +23387,25 @@
         "service.ImportTodo": {
             "type": "object",
             "properties": {
+                "agent": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "agentAssignments": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "assignments": {
+                    "description": "The rest is for \"prepare\" (ADR-133 §8). Assignments are those whose lines\nhosts of Names lack: prepare each with hosts prepare --for. Agent are the\nhosts of Names with the agent, where the lines of AgentAssignments are\nadded by hand. Seen says how old the list of a host is that lacks lines;\nof the other hosts nothing current is known.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "kind": {
                     "description": "Kind is \"access\" (hosts without an access entry), \"trust\" (SSH keys to\napprove), \"prepare\" (hosts that are not prepared for configurations) or\n\"plan\" (assignments whose plan to look at).",
                     "type": "string",
@@ -22128,6 +23420,12 @@
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                },
+                "seen": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportHostSeen"
                     }
                 }
             }

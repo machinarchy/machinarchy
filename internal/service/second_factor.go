@@ -154,6 +154,16 @@ func (s *authService) tell(ctx context.Context, user *domain.User, notice domain
 	}
 }
 
+// TellPrepareConfirmed implements domain.ConfirmationNotices.
+func (s *authService) TellPrepareConfirmed(ctx context.Context, principal domain.Principal, run string, hosts []string) {
+	user, err := s.ownAccount(context.WithoutCancel(ctx), principal)
+	if err != nil {
+		s.logger.Warn("a security mail was not sent", "user_id", principal.UserID, "event", string(domain.SecurityPrepareConfirmed), "error", err)
+		return
+	}
+	s.tell(ctx, user, domain.SecurityNotice{Event: domain.SecurityPrepareConfirmed, Run: run, Hosts: hosts})
+}
+
 // SendSecurityNotice mails notice when there is a mailer and an address.
 func SendSecurityNotice(ctx context.Context, mailer domain.SecurityMailer, email string, notice domain.SecurityNotice) error {
 	if mailer == nil || email == "" {

@@ -670,16 +670,47 @@ test("the page of a held run says why its approval was refused, once", async () 
   expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
 });
 
-const PREPARE = { name: "executor.prepare", input: { profile: "p-1", allow: [] }, timeoutSeconds: 60 };
 const ownRun = (task = "exec.run") => ({ items: [{ id: "op-1", task, state: "PendingApproval", createdAt: new Date().toISOString(), createdBy: { userId: 1 }, targets: {} }] });
 
-test("nobody confirms the preparation of a host alone", async () => {
+const prepared = (hosts: number) => {
+  const names = Array.from({ length: hosts }, (_, i) => `web-${String(i + 1).padStart(2, "0")}`);
+  const run = held(
+    {
+      name: "executor.prepare",
+      timeoutSeconds: 300,
+      input: {
+        profile: "p-2",
+        lists: [{ hosts: names, login: { user: "deploy", revision: 1 }, service: true, keep: [], add: [], drop: [], afterSha256: "aa" }],
+      },
+    },
+    1,
+  );
+  run.status.targets = names.map((name) => ({ spec: { hostId: name, displayName: name }, state: "Pending" }));
+  return run;
+};
+
+test("the only owner confirms a preparation by naming the host, with a code", async () => {
   replies["/api/v1/members"] = [{ role: "owner" }, { role: "operator" }];
-  replies[RUN] = held(PREPARE, 1);
-  replies[LIST] = ownRun(PREPARE.name);
-  vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
-  mount("/runs/op-1");
-  expect(await screen.findByText(/preparing a host needs a second one to approve it/)).toBeInTheDocument();
+  replies[RUN] = prepared(1);
+  replies[LIST] = ownRun("executor.prepare");
+  mount();
+  const shown = await card();
+  const send = await shown.findByRole("button", { name: "Confirm and run" });
+  await userEvent.type(shown.getByLabelText("Code from your authenticator app"), "123456");
+  expect(send).toBeDisabled();
+  await userEvent.type(shown.getByLabelText("Type web-01 to confirm"), "web-0");
+  expect(send).toBeDisabled();
+  await userEvent.type(shown.getByLabelText("Type web-01 to confirm"), "1");
+  await userEvent.click(send);
+  await waitFor(() => expect(codes).toEqual(["123456"]));
+});
+
+test("the only owner cannot confirm the preparation of 11 hosts", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }];
+  replies[RUN] = prepared(11);
+  replies[LIST] = ownRun("executor.prepare");
+  mount();
+  expect(await screen.findByText(/confirms at most 10 hosts at once/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
   expect(screen.getByRole("button", { name: "Approve run" })).toBeDisabled();
 });
@@ -818,8 +849,10 @@ test.each([
   "AccessUnavailable",
   "AgentBindingUnavailable",
   "AgentDisconnected",
+  "AgentClockWrong",
   "AgentGatewayDisabled",
   "AgentNotEnrolled",
+  "AgentOnTwoMachines",
   "AuthenticationFailed",
   "ConnectionFailed",
   "ConnectionRefused",

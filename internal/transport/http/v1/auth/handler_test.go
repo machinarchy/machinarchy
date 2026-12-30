@@ -332,3 +332,5 @@ func TestLogoutReadsTheBearerSchemeInAnyCase(t *testing.T) {
 		}
 	}
 }
+
+func (*fakeAuth) TellPrepareConfirmed(context.Context, domain.Principal, string, []string) {}

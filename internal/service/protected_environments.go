@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -54,4 +55,14 @@ func (s *inventoryScope) guardHost(ctx context.Context, workspaceID domain.Works
 		return err
 	}
 	return s.guardEnvironments(ctx, workspaceID, append(extra, host.Metadata.EnvironmentID)...)
+}
+
+// isProtected reports whether the environment needs a confirmation.
+func (s *inventoryScope) isProtected(ctx context.Context, workspaceID domain.WorkspaceID, id int) (bool, error) {
+	var needs *domain.ProtectedEnvironmentError
+	err := s.guardEnvironments(domain.WithConfirmedEnvironments(ctx, nil), workspaceID, id)
+	if errors.As(err, &needs) {
+		return true, nil
+	}
+	return false, err
 }

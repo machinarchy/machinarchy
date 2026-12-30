@@ -9,6 +9,7 @@ import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
+import { may } from "../may";
 
 type Vars = { id: string; decision: "approve" | "reject"; stage: number; code?: string };
 export type RolloutDecision = UseMutationResult<Rollout, Error, Vars>;
@@ -24,11 +25,11 @@ export function useRolloutDecision(): RolloutDecision {
 
 export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decision: RolloutDecision }) {
   const { me } = useShell();
-  const canSee = me.role === "owner" || me.role === "operator";
+  const canSee = may(me).somewhere;
   // The server also refuses whoever created a rollout that someone else resumed,
   // which a rollout read does not say.
   const starter = rollout.actor.userId === me.id;
-  const owner = me.role === "owner" && !starter;
+  const owner = may(me).owner && !starter;
   const { confirms } = useOnlyOwner(rollout.id, starter, decision);
   const assignment = useQuery({ queryKey: ["assignment", rollout.assignmentId], queryFn: () => api.assignment(rollout.assignmentId) });
   const plan = useQuery({ queryKey: ["config-plan", rollout.planId], queryFn: () => api.configPlan(rollout.planId), enabled: canSee });

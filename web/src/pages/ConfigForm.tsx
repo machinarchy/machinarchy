@@ -4,15 +4,14 @@ import { useNavigate } from "react-router";
 import { api, type Configuration, type ConfigurationRevision } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
-import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { quote } from "../run/shared";
+import { useMay } from "../may";
 
 // The server lets an owner or an operator write a configuration (inventory
 // write); a reader sees who can (ADR-110 §3).
 export function useCanWriteConfigurations() {
-  const role = useShell().me.role;
-  return role === "owner" || role === "operator";
+  return useMay().somewhere;
 }
 
 export const WRITERS_NOTE = "An owner or an operator can create and change configurations.";

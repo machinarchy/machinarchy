@@ -108,6 +108,7 @@ func (a *Adapter) lookTarget(ctx context.Context, key resource.OperationKey, d r
 	if err != nil || len(output) > resource.MaxTargetOutputBytes {
 		return failed(resource.ErrorClassAllowListUnreadable)
 	}
+	a.sink.RecordAllowList(context.WithoutCancel(ctx), key.WorkspaceID, d.Target, look.Service, look.List)
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}
 }
 
@@ -142,7 +143,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		return resource.TargetFailed, &resource.TargetResult{ErrorClass: class}
 	}
 	// Whatever created the Operation, nothing runs as root without approval.
-	if !op.ApprovedBySecondPerson() {
+	if !op.MayPrepareHosts() {
 		return failed(resource.ErrorClassApprovalMissing)
 	}
 	input, err := op.Spec.Task.PrepareInput()
@@ -241,7 +242,10 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		Added           int    `json:"added"`
 		Dropped         int    `json:"dropped"`
 		Removed         bool   `json:"removed"`
-	}{written.Version, written.KeyFingerprint, login, change.AfterSum, len(change.Add), len(change.Drop), input.Remove})
+		// OtherLogins still may use the root service: whoever wants only
+		// LoginUser there takes them out of the group machinarchy-exec.
+		OtherLogins []string `json:"otherLogins,omitempty"`
+	}{written.Version, written.KeyFingerprint, login, change.AfterSum, len(change.Add), len(change.Drop), input.Remove, written.OtherLogins})
 	if err != nil {
 		return failed(resource.ErrorClassPrepareFailed)
 	}
@@ -250,6 +254,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		code, version = agentv1.CodePrivilegedExecutorMissing, ""
 	}
 	a.recordRootExecutor(ctx, key, d.Target, code, version)
+	a.sink.RecordAllowList(context.WithoutCancel(ctx), key.WorkspaceID, d.Target, !input.Remove, list)
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}
 }
 
@@ -262,8 +267,11 @@ func prepareAuditDetails(op *resource.Operation, input resource.PrepareInput, ch
 	details := map[string]string{
 		"operation_id": string(op.ID), "login_user": login, "remove": strconv.FormatBool(input.Remove),
 		"list_before": change.BeforeSum, "list_after": change.AfterSum,
-		"requested_by": strconv.Itoa(op.CreatedBy.UserID), "approved_by": strconv.Itoa(op.Status.Approval.DecidedByUserID),
+		"requested_by": strconv.Itoa(op.CreatedBy.UserID),
 	}
+	// A confirmation by the only owner is never called an approval.
+	details["decision"] = op.Status.Approval.Decision
+	details[op.Status.Approval.Decision+"_by"] = strconv.Itoa(op.Status.Approval.DecidedByUserID)
 	names := make([]string, len(input.Assignments))
 	for i, assignment := range input.Assignments {
 		names[i] = fmt.Sprintf("%s@%d", assignment.Name, assignment.Revision)

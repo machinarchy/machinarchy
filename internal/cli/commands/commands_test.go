@@ -393,12 +393,14 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"switch":         nil,
 		"runtime-config": {"allow", "get", "history", "publish", "rollback", "status", "validate"},
 		"secret":         {"create", "delete", "list", "retire-version", "rewrap", "rotate", "versions"},
+		"rights":         nil,
+		"files":          {"show"},
 		"version":        nil,
 		"completion":     {"bash", "fish", "install", "powershell", "zsh"},
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
 		"server":         {"init"},
-		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "move", "packages", "prepare", "relationships", "remove", "revoke-agent", "show", "tag", "trust"},
+		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "join-tokens", "move", "packages", "prepare", "relationships", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 
 	var top []string
@@ -765,6 +767,7 @@ type apiServer struct {
 	*httptest.Server
 	mu       sync.Mutex
 	requests []apiRequest
+	members  string // what GET /api/v1/members answers, where a test serves it
 }
 
 func newAPIServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) *apiServer {

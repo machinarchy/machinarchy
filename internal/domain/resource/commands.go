@@ -185,4 +185,15 @@ type RenewAgentLeaseCommand struct {
 	ClientCert bool
 	// AgentVersion is what the agent says about itself; "" keeps the stored one.
 	AgentVersion string
+	// NamedLeaseID is the lease that the renewal names as its last one; ""
+	// for a registration (ADR-134 §1).
+	NamedLeaseID string
+	// Address is where the renewal came from; "" when unknown.
+	Address string
+	// SharedWindow is the time in which a second renewal with a lease that was
+	// passed over proves two machines. One alone may be a late request.
+	SharedWindow time.Duration
+	// OnMark is called, when set, after a renewal that named a passed-over
+	// lease: where it came from, and where the one that passed it over was.
+	OnMark func(address, otherAddress string)
 }

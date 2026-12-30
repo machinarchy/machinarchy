@@ -163,6 +163,8 @@ A security review by somebody who did not write the code comes before the merge.
 
 2026-12-26 (151.3, first part). Built: the look, the marked block, `--for`, `--allow`, `--drop`, `--drop-unused`, `--remove`, `--dry-run`, the lists in the CLI, the web UI and the API, both audit events, and the approval by a second owner. **Not built:** the confirmation by the only owner (it needs phase 104), so also its limits of 10 hosts, the typed name and the mail; the last list seen for each host (§8); the command after an import (it needs phase 157).
 
+2026-12-29 (151.3d). Built: the last list seen for each host (§8, migration 62), the finished command after an import and in the explanations, and for hosts with the agent the printed lines. Narrower than §8 says: the stored lines have no comments; the import compares with all assignments of the file that reach a host, not only the changed ones; `ENTRY` stays a placeholder, because Machinarchy does not know which login has `sudo`; `not_allowed` has no entry of its own in the explanation catalogue, so `plan` and `apply` name the command for it.
+
 Different from the text above:
 
 - A list may be at most 48 KiB, not 64: a look has to fit into the result of a run.
@@ -182,7 +184,13 @@ Different from the text above:
 - The run holds the name, login and revision of the access entry with `sudo`, and whoever approves sees them. When the entry changed since, nothing is sent.
 - The CLI compares what was stored with what it had shown, and says so when they differ.
 - A run whose lists a newer version would work out differently can be read, but does not start.
+- A login of before stays in `machinarchy-exec`. The script does not take it out, because nobody approved that; the run's result names every other member.
 - More groups, files and folders are marked as leading to root, and more characters that cannot be seen are refused. It is still a help and not a guarantee.
+
+2026-12-29 (151.3b). The confirmation by the only owner is built (§5): 10 hosts, the typed name, the audit event and the mail.
+
+- The typed name is asked by the CLI and the web UI, as the typed names elsewhere are; the server asks for the fresh code. With one assignment and several hosts it is the assignment's name, otherwise the host's name or the number of hosts.
+- The 10-host limit is refused when the run is asked for, when it is confirmed, and by the store, the authorizer and the dispatcher.
 
 ## Consequences
 

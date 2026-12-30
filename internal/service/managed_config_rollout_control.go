@@ -337,7 +337,12 @@ func (s *ConfigRolloutService) guardPendingHosts(ctx context.Context, r *resourc
 // read, trying again when the controller wrote in between.
 func (s *ConfigRolloutService) changeRollout(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
 	change func(*resource.ConfigRollout, time.Time) error) (*ConfigRolloutView, error) {
-	if err := s.reader.authorizeConfigurations(principal, permission); err != nil {
+	// Approving stays with the workspace role; running is checked by the Hosts.
+	authorize := s.reader.authorizeConfigurations
+	if permission == domain.PermissionRunsExecute {
+		authorize = s.reader.authorizeConfigurationWork
+	}
+	if err := authorize(principal, permission); err != nil {
 		return nil, err
 	}
 	if s.rollouts == nil {
@@ -347,6 +352,13 @@ func (s *ConfigRolloutService) changeRollout(ctx context.Context, principal doma
 	for range 5 {
 		var rollout *resource.ConfigRollout
 		if rollout, err = s.rollouts.GetConfigRollout(ctx, principal.WorkspaceID, id); err != nil {
+			return nil, err
+		}
+		ids := make([]resource.ID, len(rollout.Hosts))
+		for i := range rollout.Hosts {
+			ids[i] = rollout.Hosts[i].Target.HostID
+		}
+		if err := requireOnHosts(ctx, s.scope.environments, s.scope.hosts, principal, permission, ids); err != nil {
 			return nil, err
 		}
 		now := s.rules.now()

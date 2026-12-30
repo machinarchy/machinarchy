@@ -28,7 +28,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 ### Agent gRPC service
 
-Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` (sent within 2 minutes of the server's time, so a host needs a correct clock) return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease; `Secrets` gives an agent the [secret values](#secret-values-for-configuration-tasks) of a command it holds. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per agent; calls without a verified agent are limited per connection and client address (messages are capped at 512 KiB, open `Commands` streams at 10000, calls on one connection at 16). Commands queued while an agent is away are delivered when it reconnects. Before a caller has proven who it is the service holds at most 2048 calls at once, 512 from one address (`Register` counts until the agent is stored), reads the messages of 128 of them at a time, 32 from one address, while the others wait, and ends a unary call after 30 seconds, also while its message still arrives. A call or connection over a limit is counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. An agent sends a refused result again, but does not repeat a refused `Secrets` request: the items that need a secret then fail as `secret_unavailable`. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` (sent within 2 minutes of the server's time, so a host needs a correct clock; a known agent refused for it gets the server's time in the gRPC trailer `machinarchy-server-time`, and its host says `AgentClockWrong`) return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease; `Secrets` gives an agent the [secret values](#secret-values-for-configuration-tasks) of a command it holds. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per agent; calls without a verified agent are limited per connection and client address (messages are capped at 512 KiB, open `Commands` streams at 10000, calls on one connection at 16). Commands queued while an agent is away are delivered when it reconnects. Before a caller has proven who it is the service holds at most 2048 calls at once, 512 from one address (`Register` counts until the agent is stored), reads the messages of 128 of them at a time, 32 from one address, while the others wait, and ends a unary call after 30 seconds, also while its message still arrives. A call or connection over a limit is counted in `machinarchy_agent_gateway_grpc_refused_total{reason}`. An agent sends a refused result again, but does not repeat a refused `Secrets` request: the items that need a secret then fail as `secret_unavailable`. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
 
 **Agents behind one address.** Agents behind NAT, or behind a proxy that passes
 TCP or TLS through, may share an address: 500 of them can renew at the same
@@ -260,6 +260,58 @@ environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in 
 that line, or the agent refuses to start. Use an agent release whose protocol the controller
 supports; a version mismatch shows up when the agent registers.
 
+### Two machines with one identity
+
+An agent makes a key when it joins and keeps it in its state file. A machine
+that is copied with that file (a cloned virtual machine, a snapshot started
+beside the original, an image made after the first start) is the same agent to
+the server. The server notices it
+([ADR-134](../adr/ADR-134-one-agent-identity-one-machine.md)): each renewal
+names the lease the agent got last, and two machines pass over each other's
+leases. The server remembers the last 32 of them, which finds up to 33 machines
+on one identity; more than that are noticed only by chance. When passed-over
+leases are named twice within eight heartbeats (two
+minutes by default), neither machine gets work any more.
+
+| What | What happens |
+|---|---|
+| Commands, configurations, signed catalogs, secrets | Neither machine gets any. A signed catalog already on a machine goes on until it ends, at most four hours. |
+| Anything new asked for the host | Refused at once (HTTP 409, code `agent_on_two_machines`). |
+| Results of work already sent | Taken as always. |
+| Renewals | Go on, so both machines stay visible. |
+| The host | Needs attention, reason `AgentOnTwoMachines`, with the time and the addresses. |
+| Audit trail | `agent.shared_identity`, once. |
+
+The addresses are the ones the server sees. Behind a load balancer or NAT they
+are its own, and both machines can show the same one. Runs from the seconds
+before the detection stay as they were reported.
+
+It does not end by itself, not even when the copy is switched off. An owner
+settles it in one of two ways.
+
+**Without touching the right machine:** switch the other one off, or remove its
+agent, and wait ten minutes. Then run `machinarchy hosts trust NAME`, or use
+the host's page. Until then both addresses are shown and neither is offered;
+after it, the one that still reports is shown with a question for the name of
+the host, and only that one goes on: if another machine reports by then, you are
+refused and told where it is. Behind a load balancer or NAT both can show one
+address, so make sure that the right machine is the one left running. In the
+CLI the name is typed; in a script it is `--confirm NAME`. Only an owner who
+signed in
+can do this, not an API token. It is refused while the other machine was seen
+within the last ten minutes, and also while neither reports. The host takes
+work again within half a minute, and the audit trail has
+`agent.identity_trusted` with the address. A copy that comes back is found
+again.
+
+**With a new identity:** on the right machine, stop the agent, delete its state
+file, and enrol it with a new token (`machinarchy hosts enroll NAME`). The new
+identity takes the host's place, the old one is revoked, and the other machine
+stops by itself. Use this when you cannot tell whether the copy is gone.
+
+A copy that runs only while the original is off looks like a restart and is not
+noticed.
+
 ### Capability Operations
 
 Agent work is an Operation like an SSH run ([ADR-057](../adr/ADR-057-capability-operations.md)):
@@ -303,7 +355,28 @@ A command is tied to the host binding it was issued under (ADR-069). Enrolling
 again for the host, even with the same agent key, starts a new binding, so the
 outcome of outstanding work is reported as unknown. A command that was already
 published can still **run** on a replaced machine until it expires; only its
-result is refused. Revoke a replaced agent.
+result is refused.
+
+### An identity ends with its host
+
+`hosts remove`, and another machine taking the place of a host, revoke the
+agent's identity in the same transaction
+([ADR-134](../adr/ADR-134-one-agent-identity-one-machine.md) §5), audited as
+`agent.revoked` with the host and the reason. The agent stops within about 15
+seconds with exit code 78; the program stays on the machine (the agent's
+`uninstall-systemd.sh` removes it). The same machine joining again with its key
+keeps it. A replaced agent is not asked to remove its signed catalog: it stops,
+and with it everything it does; a machine that is off keeps the catalog until it
+connects again or the catalog ends.
+
+An identity without a host is revoked by ID
+(`machinarchy hosts revoke-agent --agent-id ID`). `hosts revoke-agent --unused`
+shows every identity that has no host and revokes them after asking; agents of
+the shared development token are left out. The upgrade itself revokes nothing.
+
+To let a revoked machine join again, issue a new token with `hosts enroll NAME`.
+With an agent older than 0.14 also delete its state file first: a revoked key is
+never let in again.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.

@@ -149,7 +149,7 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 	if row.AgentID != agentID {
 		return row, nil, errNotSendable
 	}
-	if _, err := g.liveAgent(ctx, agentID); err != nil {
+	if _, err := g.workingAgent(ctx, agentID); err != nil {
 		return row, nil, err
 	}
 	// A request or a catalog for a replaced or revoked binding is not sent.

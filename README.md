@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/machinarchy/machinarchy/actions/workflows/ci.yml"><img src="https://github.com/machinarchy/machinarchy/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/machinarchy/machinarchy/releases"><img src="https://img.shields.io/github/v/release/machinarchy/machinarchy" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/machinarchy/machinarchy" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/machinarchy/machinarchy" alt="Apache 2.0 license"></a>
 </p>
 
 **Change control for your Linux servers. See exactly what will happen, and who said yes.**
@@ -328,5 +328,5 @@ The OpenAPI document is made from the code (`make api-docs`) and served at
 
 ## License
 
-The code is [MIT](LICENSE). The Machinarchy name, logo and Rivet mascot are not
+The code is [Apache 2.0](LICENSE). The Machinarchy name, logo and Rivet mascot are not
 covered by the code license; see the [brand book](docs/brand/README.md).

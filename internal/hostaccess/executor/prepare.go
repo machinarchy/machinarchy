@@ -121,7 +121,20 @@ func (i *Installer) Prepare(ctx context.Context, host *resource.Host, profile *r
 	if state == "" {
 		return result, ErrPrepareUnknown
 	}
+	result.OtherLogins = otherMembers(out)
 	return result, prepareError(state, done)
+}
+
+// otherMembers are the accounts besides the approved login that may use the
+// service, as rootScript named them.
+func otherMembers(out string) []string {
+	var others []string
+	for _, line := range strings.Split(out, "\n") {
+		if value, ok := strings.CutPrefix(line, "member="); ok {
+			others = append(others, value)
+		}
+	}
+	return others
 }
 
 func prepareError(state, want string) error {
@@ -274,6 +287,17 @@ put_list() {
 }
 nl='
 '
+# name_others says who else is in the group, such as a login of before: it may
+# still use the service. There may be no group after a removal.
+name_others() {
+	members=$(getent group "$group") || { [ "$?" = 2 ] || say prepare_failed; }
+	set -f
+	IFS=,
+	for member in ${members##*:}; do
+		[ "$member" = "$login" ] || echo "member=$member"
+	done
+	unset IFS
+}
 (umask 077 && : >>"$lock") || say prepare_failed
 exec 9>>"$lock"
 tries=0
@@ -301,6 +325,7 @@ if [ "$mode" = remove ]; then
 	rmdir /etc/machinarchy 2>/dev/null
 	gpasswd -d "$login" "$group" >/dev/null 2>&1
 	systemctl daemon-reload || say prepare_failed
+	name_others
 	say removed
 fi
 [ "$mode" = install ] || say prepare_failed
@@ -323,5 +348,6 @@ put "$units/machinarchy-executor@.service" "$service"
 systemctl daemon-reload || say prepare_failed
 put_list
 systemctl enable --now machinarchy-executor.socket >/dev/null 2>&1 || say prepare_failed
+name_others
 say installed
 `

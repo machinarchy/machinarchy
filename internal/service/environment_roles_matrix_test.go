@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/importfile"
@@ -92,16 +95,34 @@ func seesNothingOfProduction(caller string, scope envScope) envOutcome {
 	return outcomeOK
 }
 
-// onlyWorkspaceRole is the rule for output and exports: the workspace role
-// decides, because they can carry secrets (AUDIT S-04).
-func onlyWorkspaceRole(caller string, scope envScope) envOutcome {
-	switch caller {
-	case callerMember:
+// somewhere is the rule for work that needs the right in one environment at
+// least, and touches no server (ADR-131 §2). No limited token gets it.
+func somewhere(caller string, _ envScope) envOutcome {
+	if caller == callerToken {
+		return outcomeNotTested
+	}
+	return outcomeOK
+}
+
+// outputs is the rule for output and exports, which can carry secrets (AUDIT
+// S-04): who may run commands in every environment of the hosts reads them.
+func outputs(caller string, scope envScope) envOutcome {
+	switch {
+	case caller == callerMember && scope != inStaging:
+		return outcomeNamed
+	case caller == callerToken && scope != inStaging:
+		return outcomeNotFound
+	}
+	return outcomeOK
+}
+
+// shownHere is the rule for an answer that only leaves its details out.
+func shownHere(caller string, scope envScope) envOutcome {
+	switch {
+	case caller == callerToken:
+		return outcomeNotTested
+	case caller == callerMember && scope != inStaging:
 		return outcomeDenied
-	case callerToken:
-		if scope != inStaging {
-			return outcomeNotFound
-		}
 	}
 	return outcomeOK
 }
@@ -446,7 +467,7 @@ func envRows() []envRow {
 				op, err := f.service.GetOperation(ctx, who, f.startRun(t, scope).ID)
 				return asJSON(op), err
 			}},
-		{name: "run.output", scopes: allScopes, want: onlyWorkspaceRole,
+		{name: "run.output", scopes: allScopes, want: outputs,
 			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				output, err := f.service.TargetOutput(ctx, who, f.startRun(t, scope).ID, f.hostsIn(scope)[0], resource.StreamStdout, 0)
 				return asJSON(output), err
@@ -456,7 +477,7 @@ func envRows() []envRow {
 				if caller == callerToken {
 					return outcomeNotTested
 				}
-				return onlyWorkspaceRole(caller, scope)
+				return outputs(caller, scope)
 			},
 			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				export, err := f.service.ExportOperation(ctx, who, f.startRun(t, scope).ID)
@@ -549,6 +570,227 @@ func envRows() []envRow {
 	}
 }
 
+// workRows are the calls that a role in one environment covers since ADR-131.
+func workRows() []envRow {
+	ctx := context.Background()
+	once := []envScope{inStaging}
+	shown := func(detailed bool) error {
+		if detailed {
+			return nil
+		}
+		return domain.ErrPermissionDenied // the answer leaves the details out
+	}
+	return []envRow{
+		{name: "run.arguments", scopes: allScopes, want: shownHere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				op, err := f.service.GetOperation(ctx, who, f.startRun(t, scope).ID)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(op), shown(len(op.Spec.Task.Argv()) != 0)
+			}},
+		{name: "run.follow", scopes: allScopes, want: shownHere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				followed, err := f.service.FollowOperation(ctx, who, f.startRun(t, scope).ID)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(followed.Operation), shown(followed.ShowsOutput)
+			}},
+		{name: "run.titles", scopes: allScopes, want: shownHere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				id := f.startRun(t, scope).ID
+				page, err := f.service.ListOperations(ctx, who, resource.OperationListFilter{})
+				if err != nil {
+					return "", err
+				}
+				for _, item := range page.Items {
+					if item.ID == id {
+						return asJSON(item), shown(item.Title != "")
+					}
+				}
+				return "", resource.ErrOperationNotFound
+			}},
+		{name: "configuration.create", scopes: once, want: somewhere,
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				configuration, err := f.service.CreateConfiguration(ctx, who, "new", fileDocument("motd"), nil, nil)
+				return asJSON(configuration), err
+			}},
+		{name: "configuration.validate", scopes: once, want: somewhere,
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				check, err := f.service.ValidateConfiguration(ctx, who, fileDocument("motd"))
+				return asJSON(check), err
+			}},
+		{name: "configuration.publish", scopes: once, want: somewhere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				configuration, err := f.service.CreateConfiguration(ctx, f.operator, "motd", fileDocument("motd"), nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				revision, err := f.service.PublishConfigurationRevision(ctx, who, configuration.ID, 1, fileDocument("issue"), nil, nil, false)
+				return asJSON(revision), err
+			}},
+		{name: "plan.create", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				plan, err := f.service.PlanConfigAssignment(ctx, who, f.saveAssignment(t, scope).Name)
+				return asJSON(plan), err
+			}},
+		{name: "plan.read", scopes: allScopes, want: shownHere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				plan, err := f.service.GetConfigPlan(ctx, who, f.driftedIn(t, scope).ID)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(plan), shown(plan.Hash != "")
+			}},
+		{name: "apply.start", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				plan := f.driftedIn(t, scope)
+				applied, err := f.service.ApplyConfigPlan(ctx, who, plan.ID, plan.Hash)
+				return asJSON(applied), err
+			}},
+		{name: "apply.read", scopes: allScopes, want: shownHere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				plan := f.driftedIn(t, scope)
+				applied, err := f.service.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+				if err != nil {
+					t.Fatal(err)
+				}
+				done := map[resource.ID]bool{}
+				for _, host := range applied.Hosts {
+					if done[host.OperationID] {
+						continue
+					}
+					done[host.OperationID] = true
+					finishObserve(t, f.managedFixture, host.OperationID, answerWith(configv1.ItemResult{ID: "motd", Type: configv1.TypeFile,
+						Status: configv1.StatusChanged, HostMayHaveChanged: true, Changes: drifted("motd").Changes}))
+				}
+				read, err := f.service.GetConfigApply(ctx, who, plan.ID)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(read), shown(len(read.Hosts[0].Items[0].Changes) != 0)
+			}},
+		{name: "assignment.promote", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				target := f.saveAssignment(t, scope)
+				if _, err := f.service.PublishConfigurationRevision(ctx, f.operator, target.ConfigurationID, 1, fileDocument("issue"), nil, nil, false); err != nil {
+					t.Fatal(err)
+				}
+				spec := detect(target.ConfigurationID, 2, 5)
+				spec.Targets = f.ruleIn(inStaging)
+				source, err := f.service.CreateConfigAssignment(ctx, f.operator, "source", spec, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				moved, err := f.service.PromoteConfigAssignment(ctx, who, target.ID, source.Name, ConfigMoveRequest{ExpectedResourceVersion: target.ResourceVersion})
+				if err == nil {
+					err = moved.PlanError
+				}
+				return asJSON(moved), err
+			}},
+		{name: "assignment.rollback", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveAssignment(t, scope)
+				if _, err := f.service.PublishConfigurationRevision(ctx, f.operator, saved.ConfigurationID, 1, fileDocument("issue"), nil, nil, false); err != nil {
+					t.Fatal(err)
+				}
+				spec := saved.ConfigAssignmentSpec
+				spec.Revision = 2
+				newer, err := f.service.UpdateConfigAssignment(ctx, f.operator, saved.ID, saved.ResourceVersion, spec, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				moved, err := f.service.RollbackConfigAssignment(ctx, who, newer.ID, 1, "", ConfigMoveRequest{ExpectedResourceVersion: newer.ResourceVersion})
+				if err == nil {
+					err = moved.PlanError
+				}
+				return asJSON(moved), err
+			}},
+		{name: "pause.create", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				pause, err := f.service.PauseConfigEnforcement(ctx, who, f.saveAssignment(t, scope).Name, resource.PauseSuppression, "",
+					time.Time{}, time.Now().Add(time.Hour), "maintenance")
+				return asJSON(pause), err
+			}},
+		{name: "pause.end", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveAssignment(t, scope)
+				pause, err := f.service.PauseConfigEnforcement(ctx, f.operator, saved.Name, resource.PauseSuppression, "",
+					time.Time{}, time.Now().Add(time.Hour), "maintenance")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return "", f.service.ResumeConfigEnforcement(ctx, who, saved.Name, string(pause.ID))
+			}},
+		{name: "rollout.start", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				plan := f.driftedIn(t, scope)
+				started, err := f.service.StartConfigRollout(ctx, who, plan.ID, plan.Hash, resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 1})
+				return asJSON(started), err
+			}},
+		{name: "rollout.pause", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				rollout, err := f.service.PauseConfigRollout(ctx, who, f.rolloutIn(t, scope))
+				return asJSON(rollout), err
+			}},
+		{name: "rollout.abort", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				rollout, err := f.service.AbortConfigRollout(ctx, who, f.rolloutIn(t, scope))
+				return asJSON(rollout), err
+			}},
+		{name: "rollout.resume", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				id := f.rolloutIn(t, scope)
+				if _, err := f.service.PauseConfigRollout(ctx, f.operator, id); err != nil {
+					t.Fatal(err)
+				}
+				rollout, err := f.service.ResumeConfigRollout(ctx, who, id)
+				return asJSON(rollout), err
+			}},
+		{name: "template.read", scopes: once, want: somewhere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				if _, err := f.service.CreateRunTemplate(ctx, f.operator, "restart", resource.RunTemplateSpec{Program: "uptime"}); err != nil {
+					t.Fatal(err)
+				}
+				revision, err := f.service.GetRunTemplateRevision(ctx, who, "restart", 1)
+				return asJSON(revision), err
+			}},
+		{name: "workflow.read", scopes: once, want: somewhere,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				f.makeWorkflow(t)
+				version, err := f.service.GetWorkflowVersion(ctx, who, "maintain", 1)
+				if err != nil {
+					return "", err
+				}
+				return asJSON(version), shown(strings.Contains(asJSON(version), "echo"))
+			}},
+	}
+}
+
+// driftedIn is a complete plan, with a change on every host, of an assignment
+// in the scope.
+func (f *envFixture) driftedIn(t *testing.T, scope envScope) *ConfigPlanView {
+	t.Helper()
+	setDependency(t, f.service, "identities", f.stores.Access)
+	f.saveAssignment(t, scope)
+	return observedPlan(t, f.managedFixture, "saved-motd", func(resource.ID) []configv1.ItemResult {
+		return []configv1.ItemResult{drifted("motd")}
+	})
+}
+
+// rolloutIn starts a rollout in the scope as a workspace operator.
+func (f *envFixture) rolloutIn(t *testing.T, scope envScope) resource.ID {
+	t.Helper()
+	plan := f.driftedIn(t, scope)
+	started, err := f.service.StartConfigRollout(context.Background(), f.operator, plan.ID, plan.Hash,
+		resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return started.RolloutID
+}
+
 func classify(err error, benign []error) envOutcome {
 	var denied *domain.EnvironmentRoleError
 	switch {
@@ -582,7 +824,7 @@ func (o envOutcome) String() string {
 func TestEnvironmentRolesMatrix(t *testing.T) {
 	t.Parallel()
 	names := map[string]bool{}
-	for _, row := range envRows() {
+	for _, row := range append(envRows(), workRows()...) {
 		if names[row.name] {
 			t.Fatalf("row %s is listed twice", row.name)
 		}

@@ -78,7 +78,7 @@ func (s *ConfigAssignmentService) RollbackConfigAssignment(ctx context.Context, 
 
 func (s *ConfigAssignmentService) movableAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64) (*resource.ConfigAssignment, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeAssignmentSave(principal); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, string(id))
@@ -120,7 +120,9 @@ func (s *ConfigAssignmentService) moveAssignment(ctx context.Context, principal 
 		return nil, err
 	}
 	moved := &ConfigMove{Assignment: assignment}
-	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, nil)
+	// A host may have joined since the check above.
+	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
+		s.planService.requirePlannable(principal))
 	if err == nil {
 		moved.Plan, err = s.planService.shownConfigPlan(ctx, plan, true)
 	}

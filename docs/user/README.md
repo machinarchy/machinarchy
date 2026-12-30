@@ -56,6 +56,7 @@ In a script or CI, set `MACHINARCHY_SERVER` and `MACHINARCHY_TOKEN` instead; not
 ```text
 machinarchy hosts [--status ready|attention|all] | hosts show|tag|remove NAME | hosts add|enroll|trust ...
 machinarchy hosts import FILE [--format yaml|csv|ssh-config|ansible] [--access NAME]
+machinarchy hosts join-tokens | join-tokens create NAME --access ENTRY --max N | join-tokens revoke NAME
 machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
 machinarchy logout [--everywhere]
 machinarchy password [--revoke-tokens] [--password-stdin]
@@ -81,6 +82,9 @@ When a reply is lost, the CLI shows the `--idempotency-key KEY` that makes it sa
 `--retry N [--retry-backoff DURATION]` tries a failed host again, up to N tries in all; use it only for a program that is safe to run twice. Attached runs only.
 
 Reading output needs the right to run commands: readers see states and exit codes, not output. The full description is in [commands.md](commands.md#running-programs).
+
+On a host with the agent, `hosts trust NAME` settles that
+[two machines used one identity](../operator/agents.md#two-machines-with-one-identity).
 
 `hosts trust` (owner only) shows the SSH host keys the controller observed for a
 host. On a terminal you are asked about each key: type `yes` after comparing it
@@ -235,6 +239,7 @@ For example, a future `apply` command can be registered in the core group withou
 
 - [Full user guide: a three-host SSH lab](user-full-guide.md)
 - [Configuration, servers and credentials](configuration.md)
+- [New servers that add themselves](join.md)
 - [Commands and flags](commands.md)
 - [Troubleshooting](troubleshooting.md)
 - [API walkthrough: SSH host registration and execution](api-walkthrough.md)

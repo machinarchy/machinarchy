@@ -68,7 +68,8 @@ func TestFactsRefreshIsOffUnlessConfigured(t *testing.T) {
 					t.Errorf("close runtime: %v", err)
 				}
 			}()
-			// Only the always-on session prune runs.
+			// Only the always-on session prune runs. The watch over silent
+			// hosts needs the checks, which NewControlManager builds.
 			if runtime.factsRefresher != nil || len(runtime.backgroundWorkers()) != 1 ||
 				runtime.backgroundWorkers()[0] != workerLifecycle(runtime.sessionPruner) {
 				t.Fatalf("workers = %v", runtime.backgroundWorkers())

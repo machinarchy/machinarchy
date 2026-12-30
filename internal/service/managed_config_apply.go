@@ -61,11 +61,15 @@ type reviewed struct {
 
 // reviewedPlan authorizes an apply and checks that the plan can still be one.
 func (s *ConfigApplyService) reviewedPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*reviewed, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, planID)
 	if err != nil {
+		return nil, err
+	}
+	// Before the plan is read: a refusal says nothing about what it found.
+	if err := requireOnHosts(ctx, s.reader.scope.environments, s.reader.scope.hosts, principal, domain.PermissionRunsExecute, planHostIDs(plan)); err != nil {
 		return nil, err
 	}
 	view, err := s.reader.configPlanView(ctx, plan, true)
@@ -128,8 +132,8 @@ func (s *configReader) plannedAssignment(ctx context.Context, plan *resource.Con
 }
 
 // checkApplyApproval refuses the approval of a config.apply whose assignment
-// changed or was deleted while it waited, or that an enforcing Config Policy
-// now blocks. It returns the decision to store with the approval, if any.
+// changed or was deleted while it waited, whose requester can no longer apply
+// it, or that an enforcing Config Policy now blocks. It returns the decision to store with the approval, if any.
 func (s *ConfigApplyService) checkApplyApproval(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.ConfigPolicyDecision, error) {
 	if op.Spec.Task.Name != agentv1.TaskConfigApply {
 		return nil, nil
@@ -148,11 +152,36 @@ func (s *ConfigApplyService) checkApplyApproval(ctx context.Context, principal d
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireRequester(ctx, op); err != nil {
+		return nil, err
+	}
 	parsed, err := s.reader.parsedRevision(ctx, op.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
 	return s.gate.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApproval, principal, plan, assignment, parsed, targetHosts(op))
+}
+
+// requireRequester refuses a held apply whose requester may no longer run
+// commands on its Hosts, as a rollout pauses then (ADR-131 §2).
+func (s *ConfigApplyService) requireRequester(ctx context.Context, op *resource.Operation) error {
+	if s.actors.identities == nil {
+		return errors.New("this server cannot check who asked for a config apply")
+	}
+	requester, reason, err := s.actors.storedPrincipal(ctx, op.CreatedBy.UserID, op.CreatedBy.APITokenID, op.WorkspaceID, s.rules.now())
+	if err != nil {
+		return err
+	}
+	if reason == "" {
+		reason, err = s.actors.storedMissing(ctx, requester, targetHosts(op), domain.PermissionRunsExecute)
+		if err != nil {
+			return err
+		}
+	}
+	if reason != "" {
+		return notApplicable("whoever asked for it can no longer apply it: %s", reason)
+	}
+	return nil
 }
 
 // targetHosts lists the Hosts the Operations would change.

@@ -96,14 +96,15 @@ type ConfigPlanItemView struct {
 // PlanConfigAssignment observes the Hosts an assignment matches now. It uses
 // the assignment's stored environment confirmations (ADR-078 §3).
 func (s *ConfigPlanService) PlanConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*ConfigPlanView, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeConfigurationWork(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, nil)
+	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
+		s.requirePlannable(principal))
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +366,9 @@ func (s *ConfigPlanService) newConfigPlan(actor resource.ActorRef, assignment *r
 	return plan, operations, nil
 }
 
-// GetConfigPlan reads a plan and what it has found. Without runs:execute the
-// changes, messages, fingerprints and plan hash are left out.
+// GetConfigPlan reads a plan and what it has found. Without runs:execute on
+// every Host of it the changes, messages, fingerprints and plan hash are left
+// out.
 func (s *ConfigPlanService) GetConfigPlan(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigPlanView, error) {
 	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
@@ -375,7 +377,11 @@ func (s *ConfigPlanService) GetConfigPlan(ctx context.Context, principal domain.
 	if err != nil {
 		return nil, err
 	}
-	return s.shownConfigPlan(ctx, plan, principal.Role.Allows(domain.PermissionRunsExecute))
+	detailed, err := s.reader.runsOnPlan(ctx, principal, plan)
+	if err != nil {
+		return nil, err
+	}
+	return s.shownConfigPlan(ctx, plan, detailed)
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
@@ -556,20 +562,6 @@ func configPlanHash(plan *resource.ConfigPlan, hosts []ConfigPlanHostView) (stri
 	}
 	digest := sha256.Sum256(encoded)
 	return "sha256:" + hex.EncodeToString(digest[:]), nil
-}
-
-// redactConfigPlan keeps statuses and error classes (ADR-078 §3).
-func redactConfigPlan(view *ConfigPlanView) {
-	view.Hash = ""
-	for i := range view.Hosts {
-		for j := range view.Hosts[i].Items {
-			item := &view.Hosts[i].Items[j]
-			item.Changes, item.Fingerprint, item.Truncated = nil, "", false
-			if item.Error != nil {
-				item.Error = &configv1.ItemError{Class: item.Error.Class}
-			}
-		}
-	}
 }
 
 // withoutPlanKey removes a configuration task's fingerprint key, which is never

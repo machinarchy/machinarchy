@@ -1,9 +1,7 @@
 package hosts
 
 import (
-	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -324,110 +322,6 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().BoolVar(&o.revokeOld, "revoke-old", false, "Also revoke this host's earlier unused tokens")
 	addRetiredBrokerFlags(command, &o.retired)
 	command.Flags().BoolVar(&showKey, "show-controller-key", false, "Also print the controller public key")
-
-	return command
-}
-
-// agentOfHost finds the agent enrolled for a host: the one the server says is
-// bound to it. An older server does not say; there it is the agent that used one
-// of the host's enrolment tokens. Agents that are already revoked are ignored.
-// It refuses rather than guesses when there is none or more than one.
-func agentOfHost(ctx context.Context, access api.AccessClient, inventory api.InventoryClient, host api.Host) (string, error) {
-	revoked := map[string]bool{}
-	if raw, err := inventory.ListAgents(ctx); err == nil {
-		var listed struct {
-			Items []struct {
-				ID        string     `json:"id"`
-				HostID    string     `json:"hostId"`
-				RevokedAt *time.Time `json:"revokedAt"`
-			} `json:"items"`
-		}
-		if json.Unmarshal(raw, &listed) == nil {
-			for _, agent := range listed.Items {
-				revoked[agent.ID] = agent.RevokedAt != nil
-				if agent.HostID != "" && agent.HostID == host.Metadata.ID && agent.RevokedAt == nil {
-					return agent.ID, nil
-				}
-			}
-		}
-	}
-	tokens, err := access.ListEnrollmentTokens(ctx)
-	if err != nil {
-		return "", fmt.Errorf("list agent tokens: %w", err)
-	}
-	var candidates []string
-	seen := map[string]bool{}
-	for _, token := range tokens {
-		if id := token.UsedByAgent; token.HostID == host.Metadata.ID && id != "" && !seen[id] && !revoked[id] {
-			seen[id] = true
-			candidates = append(candidates, id)
-		}
-	}
-	name := sanitize.Line(host.Metadata.Name)
-	switch len(candidates) {
-	case 1:
-		return candidates[0], nil
-	case 0:
-		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("no active agent found for host %q", name),
-			"the server did not report an enrolled agent for this host; 'hosts agent-tokens' shows the ID as 'used by ID'",
-			"machinarchy hosts revoke-agent "+name+" --agent-id ID")
-	default:
-		quoted := make([]string, len(candidates))
-		for i, id := range candidates {
-			quoted[i] = sanitize.Line(id)
-		}
-
-		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("host %q has %d active agents: %s", name, len(candidates), strings.Join(quoted, ", ")),
-			"choose the one to revoke", "machinarchy hosts revoke-agent "+name+" --agent-id ID")
-	}
-}
-
-func newHostsRevokeAgentCommand(f *cli.Factory) *cobra.Command {
-	var agentID string
-	command := &cobra.Command{
-		Use:   "revoke-agent NAME [--agent-id ID]",
-		Short: "Revoke an agent's identity so it can no longer serve commands (owner)",
-		Long: "Revokes the agent identity, so the agent can no longer serve commands. The host stays in the inventory and the machine is\n" +
-			"not touched. You confirm by typing the host's name (in a script: --confirm NAME); --yes is not enough. A host in a protected\n" +
-			"env also needs the env's name. The server says which agent serves the host; if the host has none, or an older server names\n" +
-			"several or none, give --agent-id ID (the ID that\n" +
-			"'machinarchy hosts agent-tokens' shows as 'used by ID').",
-		Example: "  machinarchy hosts revoke-agent web-01\n  machinarchy hosts revoke-agent web-01 --agent-id agent-3f9 --confirm web-01",
-		Args:    cobra.ExactArgs(1),
-		RunE: func(command *cobra.Command, args []string) error {
-			client, access, inventory, err := shared.AccessClients(command.Context(), f)
-			if err != nil {
-				return err
-			}
-			host, err := shared.FindHost(command.Context(), f, client, args[0])
-			if err != nil {
-				return err
-			}
-			agentID = strings.TrimSpace(agentID)
-			if agentID == "" {
-				if agentID, err = agentOfHost(command.Context(), access, inventory, host); err != nil {
-					return err
-				}
-			}
-			env, protected, err := hostEnvName(command.Context(), f, client, host)
-			if err != nil {
-				return err
-			}
-			if err := shared.ConfirmProtectedEnv(f, env, protected); err != nil {
-				return err
-			}
-			name := sanitize.Line(host.Metadata.Name)
-			if err := f.ConfirmTyped(fmt.Sprintf("Revoke agent %s of host %q? It can no longer serve commands.", sanitize.Line(agentID), name), host.Metadata.Name); err != nil {
-				return err
-			}
-			if err := inventory.RevokeAgent(command.Context(), agentID); err != nil {
-				return fmt.Errorf("revoke agent: %w", err)
-			}
-
-			return shared.PrintMessage(command, f, msg.Get("host.agent_revoked").With(msg.Vars{"host": name, "agent": sanitize.Line(agentID)}))
-		},
-	}
-	command.Flags().StringVar(&agentID, "agent-id", "", "ID of the agent to revoke")
 
 	return command
 }

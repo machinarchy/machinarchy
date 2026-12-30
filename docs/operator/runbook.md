@@ -296,7 +296,7 @@ it may have run, in full or in part. After several tries of a run
 | `output_withheld` | yes | The task ran, but its output was not kept. The host's password or key is too long to be hidden in the output. | Look at the result on the host itself. |
 | `prepare_failed` | unknown | Preparing the host stopped halfway. A step as root failed. Some files may already be there. | Correct what the output names, then prepare the host again. |
 | `privileged_executor_denied` | no | The host's root service does not accept this user. The agent or sign-in user is not in the machinarchy-exec group. | Add it to the group on the host, sign it in again, then run it again. |
-| `privileged_executor_missing` | no | The host has no root service. Tasks that need root go through it, and it is not installed. | Ask an owner to install it with hosts prepare (an agent host: install.sh --privileged). |
+| `privileged_executor_missing` | no | The host has no root service. Tasks that need root go through it, and it is not installed. | Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (an agent host: install.sh --privileged). |
 | `privileged_reply_lost` | unknown | The host's root service did not answer. The task was handed over, and no result came back. | Look at the host before you run it again. |
 | `queue_full` | no | The agent had too much to do. It refused the command because its line was full. | Run it again on the hosts that failed. |
 | `rejected` | no | The agent refused the task without saying why. The agent sent no code. | Look at the host and its agent. |
@@ -311,7 +311,7 @@ it may have run, in full or in part. After several tries of a run
 | `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
 | `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
 | `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
-| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Ask an owner to add it with hosts prepare (--for ASSIGNMENT, or --allow TASK), or add it to that list on the host. Then run it again. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Ask an owner to add it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (without an assignment, --allow TASK). On an agent host, add the line to that list by hand. Then run it again. |
 | `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
 | `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
 | `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |
@@ -379,6 +379,10 @@ A run that cannot connect to a Host asks for a check of it at once, at most
 once a minute for each Host, so the reason does not wait for the next
 scheduled check.
 
+A host reached through its agent follows the agent: `AgentDisconnected` ("cannot
+connect") within about 20 seconds after its lease ended, and ready again seconds
+after it is back. Check that the machine is on and the agent is running.
+
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
@@ -403,8 +407,9 @@ scheduled check.
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
 | `ConnectionRefused`, `ConnectionTimedOut`, `HostNameNotResolved`, `ConnectionFailed` | nothing listening, no answer in time, the name is not in DNS, or another network error | check the port, the network path, or the spelling of the address |
+| `HandshakeFailed`, `NotDialed` | said by the `Reachable` condition only: the port took the connection but SSH did not finish, or nothing was dialed (the credential could not be used, or no free place). Neither counts as silence for `--forget-after` | the SSH server's log on the host, or the access entry |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
-| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentConnected` | agent hosts only | see the agent runbook section |
+| `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentClockWrong`, `AgentDisconnected`, `AgentOnTwoMachines`, `AgentConnected` | agent hosts only | see the agent runbook section |
 
 **Stability promise (ADR-064).** Within a major version these reason names are
 a public contract for scripts and dashboards: names are added, never renamed
@@ -437,9 +442,11 @@ or a broken credential).
 |---|---|---|
 | Agent not listed after start | Agent log `controller rejected enrollment` (exit 78); gateway metric `registrations_total{outcome="rejected"}`. | The token is unknown, already used, expired, revoked, or bound to another hostname. Check `GET /api/v1/agents/enrollment-tokens`, then issue a new one. |
 | `registrations_total{outcome="invalid"}` rising | Messages failed signature or schema checks. | A misconfigured or hostile client. Check what reaches the gRPC listener. |
-| Agent listed but `connected: false`, `lease_renewals_total{outcome="clock"}` rising | The server logs `agent lease renewal refused` with `agent_id` and `sent_at`; compare the host's clock with the server's. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
+| Server logs `agent renewed with a passed-over lease` | Look at `address` and `other_address` in the line. | Once can be a late request. Two machines you do not expect, or repeats, mean a copy of the state file: see the copied-agent section of the agent guide. |
+| Host says `AgentClockWrong`, or agent listed but `connected: false` and `lease_renewals_total{outcome="clock"}` rising | The host's page and `hosts show` say how far its clock is off. The server logs `agent lease renewal refused` with `agent_id` and `sent_at`. | More than 2 minutes apart: fix time synchronisation; the agent goes on by itself. If both clocks are right, somebody sends captured renewals again: check that agents use TLS and client certificates. |
 | Agent listed but `connected: false` | Lease expired: no renewals arrive. | Agent down or partitioned; on the agent host `machinarchy-agent --healthcheck` exits 1 with the expiry time. |
 | Agent stops after a renewal with exit code 78; if restarted it is refused (`enrollment_rejected`), gateway metric `registrations_total{outcome="revoked"}` | An owner revoked it; revoked keys are never re-admitted. | Intended. The systemd unit does not restart on 78; under compose, stop the service. To re-admit the host, delete its state file (a new key is generated) and let it enrol again. |
+| Host says `AgentOnTwoMachines`, runs are refused with `agent_on_two_machines`, audit has `agent.shared_identity` | Two machines use one agent identity: a cloned machine or a restored snapshot runs beside the original. The host's condition names the addresses. | [Switch off the wrong machine and run `hosts trust NAME`, or install the agent anew on the right one](agents.md#two-machines-with-one-identity). Switching the copy off alone does not end it. A restored server database or a rejoin with the same key does not cause it. |
 | Invoke returns 503 | This process does not run the gateway, or the agent has no live lease. | Call a monolith/Control Manager; check `connected`. |
 | Invoke returns 504 | The agent did not answer within the timeout. | Check the agent log for the operation ID; results that arrive later are ignored. |
 | Result `rejected` / `capability_unavailable` | The agent does not offer that capability. | Only `runtime.info`, `system.facts` and opt-in `service.*` exist. |

@@ -286,15 +286,29 @@ func init() {
 		Next:    "machinarchy hosts show {host}"})
 	register(Message{ID: "host.removed", Kind: KindSuccess,
 		Primary: "Host {host} removed from the inventory.",
-		Why:     "Only the inventory entry is gone. Not done: an installed agent was not uninstalled or revoked, the access entry and its credentials were kept, and the machine was not touched.",
+		Why:     "If the host had an agent, its identity is revoked: it stops within about 15 seconds, and joining again needs a new enrolment. Not done: the agent program stays on the machine (its uninstall-systemd.sh removes it), the access entry and its credentials were kept, and the machine was not touched.",
 		Next:    "machinarchy access"})
 	register(Message{ID: "host.agent_token_revoked", Kind: KindSuccess,
 		Primary: "Agent enrolment token {id} revoked.",
 		Next:    "machinarchy hosts agent-tokens"})
 	register(Message{ID: "host.agent_revoked", Kind: KindSuccess,
 		Primary: "Agent {agent} of host {host} revoked.",
-		Why:     "It can no longer serve commands. Not done: the host is still in the inventory, the agent software is still on the machine, and the machine was not touched.",
+		Why:     "It can no longer serve commands. To let the machine join again, run the next command; with an agent older than 0.14 also delete the agent's state file (/var/lib/machinarchy-agent/state.json) there first. Not done: the host is still in the inventory, the agent software is still on the machine, and the machine was not touched.",
+		Next:    "machinarchy hosts enroll {host}"})
+	register(Message{ID: "host.identity_revoked", Kind: KindSuccess,
+		Primary: "Agent {agent} revoked.",
+		Why:     "It can no longer serve commands. Not done: the agent program stays on its machine.",
+		Next:    "machinarchy hosts agent-tokens"})
+	register(Message{ID: "host.agent_trusted", Kind: KindSuccess,
+		Primary: "The agent of {host} is trusted again.",
+		Why:     "The host takes work again within half a minute. A copy that comes back is found again. Not done: the other machine was not touched.",
 		Next:    "machinarchy hosts show {host}"})
+	register(Message{ID: "host.no_unused_agents", Kind: KindInfo,
+		Primary: "No agent identity is without a host."})
+	register(Message{ID: "host.join_token_revoked", Kind: KindSuccess,
+		Primary: "Join token {name} revoked.",
+		Why:     "No more servers can join with it. The hosts that came in with it stay.",
+		Next:    "machinarchy hosts join-tokens"})
 	register(Message{ID: "host.registered", Kind: KindInfo,
 		Primary: "{host} registered."})
 	register(Message{ID: "host.no_pending", Kind: KindInfo,

@@ -55,6 +55,14 @@ func (m *SMTP) securityText(notice domain.SecurityNotice) (subject, text string,
 		subject, what = "Somebody knows your password or uses your session", fmt.Sprintf("%d wrong codes were entered for your account within a day. Whoever did it knows your password or uses a session of yours.", domain.MaxWrongCodes)
 		next = "Codes from your authenticator app are refused until a day has passed since the first of them. A recovery code still signs you in. " +
 			"If this was not you, change your password now and sign out everywhere."
+	case domain.SecurityPrepareConfirmed:
+		hosts := make([]string, len(notice.Hosts))
+		for i, host := range notice.Hosts {
+			hosts[i] = cleanText(host)
+		}
+		subject, what = "You confirmed root access on hosts", fmt.Sprintf("As the only owner you confirmed run %s, which prepares these hosts for tasks that need root: %s.",
+			cleanText(notice.Run), strings.Join(hosts, ", "))
+		next = "To take it back:  machinarchy hosts prepare NAME --access ENTRY --remove. " + ifNotYou
 	default:
 		return "", "", false
 	}

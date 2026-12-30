@@ -344,6 +344,15 @@ func (c *HTTPClient) TrustHostKeys(ctx context.Context, id string, generation ui
 	return &host, nil
 }
 
+// TrustAgentIdentity implements InventoryClient.
+func (c *HTTPClient) TrustAgentIdentity(ctx context.Context, hostID, agentID, address string, expectedRevision uint64) error {
+	body := map[string]any{"expectedRevision": expectedRevision, "agentId": agentID, "expectedAddress": address}
+	if confirmed := c.confirmedEnvs(); len(confirmed) > 0 {
+		body["confirmEnvironment"] = confirmed
+	}
+	return c.request(ctx, http.MethodPost, managedPath("hosts", hostID, "trust-agent"), body, nil)
+}
+
 // CheckStep is one step of a host check: ok, failed or notChecked.
 type CheckStep struct {
 	Name   string `json:"name" yaml:"name"`

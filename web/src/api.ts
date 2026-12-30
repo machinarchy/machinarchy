@@ -53,11 +53,26 @@ export interface ObservedHostKey {
   fingerprint: string;
 }
 
+/** An agent, as far as the web UI needs it. The addresses are told only while
+ * two machines use its identity. */
+export interface Agent {
+  id: string;
+  hostname: string;
+  hostId?: string;
+  revokedAt?: string;
+  sharedSince?: string;
+  address?: string;
+  otherAddress?: string;
+  canSettle?: boolean;
+}
+
 export interface Host {
   metadata: {
     id: string;
     name: string;
     environmentId?: number;
+    /** Changes with every write of the host. */
+    revision: number;
     /** Changes with the spec, not with status. */
     generation: number;
     labels?: Record<string, string>;
@@ -85,6 +100,8 @@ export interface Me {
   username: string;
   email?: string;
   role?: string;
+  /** Roles in single environments, which add to role (ADR-131 §3). */
+  environmentRoles?: { environmentId: number; environment: string; role: string }[];
   /** The server requires a second factor of its owners, and this one has none: the session can only set it up. */
   secondFactorSetupRequired?: boolean;
 }
@@ -888,6 +905,9 @@ export const api = {
   // There is no `replace` here: a changed key is only replaced with the CLI.
   trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
+  agents: () => list<Agent>("/api/v1/agents"),
+  trustAgent: (id: string, body: { expectedRevision: number; agentId: string; expectedAddress: string; confirmEnvironment?: string[] }) =>
+    request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust-agent`, { method: "POST", body: JSON.stringify(body) }),
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
   runTemplateRevision: (id: string, number: number) =>
     request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),

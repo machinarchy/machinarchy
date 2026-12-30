@@ -21,6 +21,9 @@ type InventoryClient interface {
 	GetAccessProfile(ctx context.Context, id string) (*AccessProfileDetail, error)
 	ListAgents(ctx context.Context) (json.RawMessage, error)
 	RevokeAgent(ctx context.Context, id string) error
+	// TrustAgentIdentity lets a Host whose agent identity two machines used go
+	// on with the one that is left (ADR-134 §3).
+	TrustAgentIdentity(ctx context.Context, hostID, agentID, address string, expectedRevision uint64) error
 	ControllerKey(ctx context.Context) (*ControllerKey, error)
 }
 

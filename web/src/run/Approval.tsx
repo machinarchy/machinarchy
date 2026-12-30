@@ -15,12 +15,13 @@ import { until } from "../status";
 import { Careful } from "./Careful";
 import { caution, commandOf } from "./caution";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
-import { PREPARE, Preparation } from "./Preparation";
+import { confirmWord, MAX_PREPARE_ALONE, PREPARE, Preparation } from "./Preparation";
 import { Refusal } from "./Refusal";
 import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
 import { quote } from "./shared";
 import { visible } from "../visible";
+import { may } from "../may";
 
 const APPLY = "config.apply";
 
@@ -43,16 +44,17 @@ export { visible };
 
 export function Approval({ operation, decision }: { operation: Operation; decision: Decision }) {
   const { me } = useShell();
-  const canSee = me.role === "owner" || me.role === "operator";
+  const canSee = may(me).somewhere;
   const starter = operation.createdBy?.userId === me.id;
   const task = operation.spec?.task;
   const apply = useApply(operation, canSee);
-  const owner = me.role === "owner" && !starter;
+  const owner = may(me).owner && !starter;
   // An owner may read who the members are: who asked, and whether another owner exists.
   const { members, alone, confirms: codeAsked } = useOnlyOwner(operation.id, starter, decision);
   const asker = members?.find((member) => member.id === operation.createdBy?.userId)?.username;
-  // Root on a host needs a second person, so nobody confirms that alone.
-  const confirms = codeAsked && task?.name !== PREPARE;
+  // One confirmation gives root on few hosts only; more need a second owner.
+  const tooMany = task?.name === PREPARE && operation.status.targets.length > MAX_PREPARE_ALONE;
+  const confirms = codeAsked && !tooMany;
   const queries = useQueryClient();
   const withdraw = useMutation({
     mutationFn: () => api.cancelRun(operation.id),
@@ -100,6 +102,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         <OnlyOwner
           mine={starter}
           disabled={!seen}
+          word={task?.name === PREPARE ? confirmWord(operation) : undefined}
           confirm={(code) => decision.mutateAsync({ id: operation.id, decision: "approve", code })}
           onReject={() => (starter ? withdraw.mutate() : send("reject"))}
           rejectLabel={starter ? "Cancel the request" : "Reject"}
@@ -130,9 +133,9 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
         </p>
       )}
       {starter && !alone && <ShareRun id={operation.id} />}
-      {starter && alone && !confirms && (
+      {alone && tooMany && (
         <p className="alert" role="alert">
-          This workspace has one owner, and preparing a host needs a second one to approve it, so it will be cancelled when the time runs out. <Link to="/settings/members">Add a second owner</Link>.
+          The only owner confirms at most {MAX_PREPARE_ALONE} hosts at once. Ask again with fewer, or <Link to="/settings/members">add a second owner</Link>.
         </p>
       )}
       <InTerminal commands={["--approve", "--reject"].map((flag) => `machinarchy run ${shortRun(operation.id)} ${flag}`)} />

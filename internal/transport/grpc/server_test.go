@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -129,6 +130,8 @@ func (s *store) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseC
 func (s *store) ListAgents(context.Context, string, int) ([]resource.Agent, string, error) {
 	return nil, "", nil
 }
+
+func (s *store) RecordAgentClock(context.Context, string, time.Duration, time.Time) error { return nil }
 
 func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	s.mu.Lock()
@@ -406,6 +409,30 @@ func TestRegisterRenewStreamAndResult(t *testing.T) {
 	defer mu.Unlock()
 	if len(stored) != 1 || stored[0].AgentID != a.id {
 		t.Fatalf("stored = %+v", stored)
+	}
+}
+
+// A renewal refused for the agent's clock carries the server's time beside the
+// refusal; no other refusal does.
+func TestAWrongClockIsToldTheServerTime(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.mustRegister(2, "web-01")
+	renew := func(payload []byte) ([]string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var trailer metadata.MD
+		err := e.conn.Invoke(ctx, "/"+grpctransport.ServiceName+"/Renew", grpctransport.NewFrame(payload), grpctransport.NewFrame(nil), grpc.Trailer(&trailer))
+		return trailer.Get(grpctransport.ServerTimeKey), err
+	}
+	told, err := renew(a.openRequest(a.leaseID, time.Now().Add(-time.Hour)))
+	if code(err) != codes.Unauthenticated || len(told) != 1 {
+		t.Fatalf("a slow clock = %v, told %v", err, told)
+	}
+	if at, err := time.Parse(time.RFC3339, told[0]); err != nil || time.Since(at).Abs() > time.Minute {
+		t.Fatalf("server time = %q, %v", told[0], err)
+	}
+	if told, err := renew([]byte("not a renewal")); err == nil || len(told) != 0 {
+		t.Fatalf("an unsigned request = %v, told %v", err, told)
 	}
 }
 

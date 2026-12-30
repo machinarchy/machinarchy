@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
 import { protectedNames, quote, useConfirmation } from "../run/shared";
 import { hostHelp, hostState, keyPending } from "../status";
+import { useMay } from "../may";
 
 // How many characters at the end of a fingerprint a person types. The page
 // hides them, so they can only be read on the machine.
@@ -35,7 +36,7 @@ const sameKeys = (a: ObservedHostKey[], b: ObservedHostKey[]) =>
 // compared, because it trusts them together. A key that changed is never
 // replaced here: that stays `hosts trust --replace`.
 export function TrustKey({ id, onClose }: { id: string; onClose: () => void }) {
-  const owner = useShell().me.role === "owner";
+  const owner = useMay().owner;
   const query = useQuery({
     queryKey: ["host", id],
     queryFn: () => api.host(id),

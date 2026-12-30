@@ -42,7 +42,17 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if f.DryRun() {
 		return nil
 	}
-	if err := f.RequireConfirmation(prompt); err != nil {
+	if preparation, prepares := op.Spec.Capability().PrepareInput(); prepares && !o.Reject && shared.SoleOwner(ctx, client) {
+		names := make([]string, len(op.Status.Targets))
+		for i, target := range op.Status.Targets {
+			names[i] = target.Spec.DisplayName
+		}
+		err = f.ConfirmRoot("Confirm it alone? Root is given as shown, and a code from your authenticator app is asked next.",
+			shared.PrepareConfirmName(preparation, names))
+	} else {
+		err = f.RequireConfirmation(prompt)
+	}
+	if err != nil {
 		return err
 	}
 

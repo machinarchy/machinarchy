@@ -25,6 +25,7 @@ type ManagedResourceService struct {
 	*approverRule
 	*HostService
 	*AccessProfileService
+	*JoinTokenService
 	*HostGroupService
 	*HostPrepareService
 	*OperationService
@@ -77,6 +78,7 @@ type operationBuilder struct {
 	scope    *inventoryScope
 	hosts    resource.HostStore
 	profiles resource.AccessProfileRepository
+	agents   AgentBindings // nil: no agent gateway
 }
 
 // actorDirectory rebuilds who a stored actor is now.
@@ -94,6 +96,7 @@ type configReader struct {
 	operations     resource.ApplicationOperationStore
 	profiles       resource.AccessProfileRepository
 	itemKeys       *revisionKeyCache
+	scope          *inventoryScope
 }
 
 // policyGate applies Config Policies to what is about to run.
@@ -116,6 +119,7 @@ type HostService struct {
 	profiles      resource.AccessProfileRepository
 	relationships resource.HostRelationshipRepository
 	targetPolicy  func() netpolicy.Policy
+	agentTrust    resource.AgentTrustStore // nil: no agents
 }
 
 // AccessProfileService holds the use cases of Access Profiles.
@@ -173,6 +177,7 @@ type ConfigAssignmentService struct {
 	hosts                resource.HostStore
 	reconciliations      resource.ConfigReconciliationRepository
 	standing             resource.ConfigStandingApprovalRepository
+	profiles             resource.AccessProfileRepository
 }
 
 // ConfigPlanService makes and shows config plans.
@@ -189,6 +194,7 @@ type ConfigPlanService struct {
 
 // ConfigApplyService applies reviewed plans.
 type ConfigApplyService struct {
+	actors         *actorDirectory
 	rules          *runRules
 	targets        *targetResolver
 	builder        *operationBuilder
@@ -294,6 +300,7 @@ type ConfigReportService struct {
 	hosts           resource.HostStore
 	operations      resource.ApplicationOperationStore
 	reconciliations resource.ConfigReconciliationRepository
+	members         memberDirectory // nil: versions name nobody
 }
 
 // WorkflowService holds the use cases of Workflows and their versions.
@@ -349,20 +356,22 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		runRules:         &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
 		targetResolver:   &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
 		inventoryScope:   &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
-		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		operationBuilder: &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles, agents: deps.AgentBindings},
 		actorDirectory:   &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
 		configReader: &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles,
 			itemKeys: newRevisionKeyCache(maxCachedItemKeys)},
-		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
-		approverRule:             &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes},
-		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
-		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		policyGate:           &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
+		approverRule:         &approverRule{memberGrants: deps.MemberGrants, fresh: deps.FreshCodes, notices: deps.ConfirmationNotices},
+		HostService:          &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy, agentTrust: deps.AgentTrust},
+		AccessProfileService: &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		JoinTokenService: &JoinTokenService{joinCheck: deps.JoinChecker, identities: deps.Identities, tokens: deps.JoinTokens, profiles: deps.Profiles, secretReader: deps.Secrets,
+			joinHosts: deps.Hosts, inOneStep: deps.InOneStep, joinPolicy: deps.TargetPolicy, throttle: deps.JoinThrottle, throttlePolicy: deps.JoinThrottlePolicy},
 		HostGroupService:         &HostGroupService{store: deps.Hosts},
 		HostPrepareService:       &HostPrepareService{configurations: deps.Hosts, operations: deps.Operations},
 		OperationService:         &OperationService{operations: deps.Operations},
 		ScheduleService:          &ScheduleService{identities: deps.Identities, schedules: deps.Operations},
 		ConfigurationService:     &ConfigurationService{configurations: deps.Hosts, secretReader: deps.Secrets},
-		ConfigAssignmentService:  &ConfigAssignmentService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
+		ConfigAssignmentService:  &ConfigAssignmentService{profiles: deps.Profiles, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigPlanService:        &ConfigPlanService{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts, relationships: deps.Hosts},
 		ConfigApplyService:       &ConfigApplyService{configurations: deps.Hosts, operations: deps.Operations, rollouts: deps.Hosts, workflowRuns: deps.Operations},
 		ConfigRolloutService:     &ConfigRolloutService{configurations: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, operations: deps.Operations, rollouts: deps.Hosts},
@@ -370,7 +379,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
 		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
-		ConfigReportService:      &ConfigReportService{auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
+		ConfigReportService:      &ConfigReportService{members: asMemberDirectory(deps.MemberRoles), auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
 		WorkflowService:          &WorkflowService{workflows: deps.Operations},
 		RunTemplateService:       &RunTemplateService{templates: deps.Operations},
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
@@ -378,7 +387,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	}
 	s.ImportService = &ImportService{inOneStep: deps.InOneStep, environments: deps.EnvironmentStore, host: s.HostService, targets: s.targetResolver,
 		scope: s.inventoryScope, reader: s.configReader, secrets: s.ConfigurationService, assignments: s.ConfigAssignmentService,
-		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
+		templates: deps.Operations, schedules: deps.Operations, imports: deps.Operations, executors: deps.Hosts, allowLists: deps.Hosts, workflows: deps.Operations, hostKeyPolicy: deps.HostKeyPolicy}
 	s.operationBuilder.rules = s.runRules
 	s.OperationService.approvers = s.approverRule
 	s.ConfigRolloutService.approvers = s.approverRule
@@ -387,10 +396,15 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.operationBuilder.scope = s.inventoryScope
 	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader
+	s.configReader.scope = s.inventoryScope
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope
+	s.JoinTokenService.scope = s.inventoryScope
+	s.JoinTokenService.targets = s.targetResolver
+	s.JoinTokenService.assignments, s.timetables = deps.Hosts, deps.Operations
 	s.HostGroupService.targets = s.targetResolver
 	s.HostPrepareService.rules = s.runRules
+	s.HostPrepareService.approvers = s.approverRule
 	s.HostPrepareService.targets = s.targetResolver
 	s.HostPrepareService.builder = s.operationBuilder
 	s.HostPrepareService.reader = s.configReader
@@ -414,6 +428,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.ConfigPlanService.builder = s.operationBuilder
 	s.ConfigPlanService.reader = s.configReader
 	s.ConfigApplyService.rules = s.runRules
+	s.ConfigApplyService.actors = s.actorDirectory
 	s.ConfigApplyService.targets = s.targetResolver
 	s.ConfigApplyService.builder = s.operationBuilder
 	s.ConfigApplyService.reader = s.configReader

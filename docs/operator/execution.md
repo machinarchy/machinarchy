@@ -316,8 +316,15 @@ entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
 The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 
 - is made by the server for an owner in a login session, from a look. It
-  **always** waits for another owner, whatever the approval settings say, so a
-  workspace with one owner cannot use it yet;
+  **always** waits, whatever the approval settings say: for another owner, or in
+  [a workspace with one owner](#a-workspace-with-one-owner) for that owner to
+  confirm it. The only owner types the name of the host (for several hosts the name
+  of the assignment, without one their number) and a fresh code, for at most 10
+  hosts in one run, under the same limits as every confirmation. `--drop`,
+  `--drop-unused` and `--remove` need the same. A confirmation is mailed to that
+  owner when mail is set up, and the audit event before the change says `decision`
+  `confirmed`. A replica of an older version refuses to start such a run
+  (`approval_missing`);
 - cannot be scheduled or retried, and prepares at most 50 hosts;
 - waits up to two minutes for another prepare on the same host to end
   (`/run/machinarchy-prepare.lock`), so two runs cannot overwrite each other's list.
@@ -339,6 +346,9 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
 - with `--remove`, stops and deletes the service and takes the login out of
   `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
   group are kept;
+- names in the host's result (`otherLogins`) every other account that is still
+  in `machinarchy-exec`, such as the login of an earlier preparation. They stay
+  members: to take one out, run `gpasswd -d NAME machinarchy-exec` on the host;
 - refuses a host that has the `machinarchy-agent` unit: use the agent's
   installer there;
 - records an `executor.prepare` audit event (host, version, key fingerprint, lines
@@ -414,6 +424,15 @@ For every other host the command may have run in part.
 - Only callers allowed to run commands can read output; readers see the `progress` sizes only.
 
 **Avoid changing a Host during a run.** A change to the Host's spec (endpoint, trust) means the credential check no longer matches the Operation, so polls stop and the target ends `Lost`.
+
+**The last list seen.** After a look and after a prepare the server keeps the
+lines of each host's allow list, without comments, and the time (ADR-133 §8). It
+is used only to say what is left: an import names the hosts that lack a line, or
+of which nothing is known. A change made by hand on the host is not seen until
+the next look. Nothing is allowed or skipped because of it, and it is removed
+with the host. With `--for`, hosts that have the agent are left out and their
+lines are printed; `assignments plan` and `apply` print them when such a host
+refuses.
 
 ## Batched rollouts
 

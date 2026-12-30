@@ -26,6 +26,7 @@ type hostService interface {
 	ListHosts(ctx context.Context, principal domain.Principal, query service.HostQuery) (*resource.Page[resource.Host], error)
 	PreviewTargets(ctx context.Context, principal domain.Principal, rule domain.TargetRule) (*resource.HostTargetSet, error)
 	SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error)
+	TrustAgentIdentity(ctx context.Context, principal domain.Principal, id resource.ID, agentID, address string, expectedRevision uint64) (*resource.Host, error)
 	TrustHostKeys(ctx context.Context, principal domain.Principal, id resource.ID, expectedGeneration uint64,
 		fingerprints []string, replace bool) (*resource.Host, error)
 	UpdateHostInEnvironment(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, environmentID int, spec resource.HostSpec) error
@@ -182,6 +183,8 @@ type configReportService interface {
 	GetComplianceReport(ctx context.Context, principal domain.Principal, query service.ComplianceQuery) (*service.ComplianceReport, error)
 	GetConfigPlanProvenance(ctx context.Context, principal domain.Principal, planID resource.ID) (*service.ConfigProvenance, error)
 	GetOperationProvenance(ctx context.Context, principal domain.Principal, operationID resource.ID) (*service.ConfigProvenance, error)
+	ListFiles(context.Context, domain.Principal, service.FileQuery) ([]service.FileEntry, string, error)
+	ShowFile(context.Context, domain.Principal, string) (*service.File, error)
 }
 
 type runTemplateService interface {

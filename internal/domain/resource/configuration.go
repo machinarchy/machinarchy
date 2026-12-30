@@ -21,7 +21,9 @@ const (
 )
 
 var (
-	ErrConfigurationNotFound         = errors.New("configuration not found")
+	ErrConfigurationNotFound = errors.New("configuration not found")
+	// ErrFileNotFound: no configuration names the path.
+	ErrFileNotFound                  = errors.New("no configuration names this file")
 	ErrConfigurationRevisionNotFound = errors.New("configuration revision not found")
 	// ErrConfigurationInUse refuses deleting a Configuration an assignment
 	// pins.

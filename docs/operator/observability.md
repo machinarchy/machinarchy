@@ -34,6 +34,8 @@ and nothing else. Never make it public.
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}`, `_secret_requests_total{outcome}` | Agent traffic; `invalid` counts unauthenticated messages, `error` those that could not be checked or stored because the database did not answer (the agent is told to try again), `limited` renewals over the agent's own rate limit, `clock` renewals sent more than 2 minutes away from the server's time. |
 | `machinarchy_agent_gateway_grpc_refused_total{reason}` | Calls and connections the agent listener refused at a limit: `rate`, `pending`, `address_pending`, `connections`, `address_connections`. See [agent gRPC service](agents.md#agent-grpc-service). |
 | `machinarchy_agent_gateway_grpc_panics_total{method}` | Agent calls that ended with a panic, which is a bug. Only that call fails; the log has the stack. |
+| `machinarchy_join_tokens_needing_attention{reason}` | Join tokens that `ends_soon` (within seven days), are `full` or have `refused` a server. See [new servers that add themselves](../user/join.md). |
+| `machinarchy_join_hosts_forgotten_total`, `machinarchy_join_forget_failures_total`, `machinarchy_join_forget_held_total` | Hosts removed by `--forget-after`, passes of that job that failed, and passes that counted nothing because no SSH host answered or most watched hosts were silent. Alert on the last: a network may be down, or hosts that are gone for good wait to be removed by hand. |
 | `machinarchy_job_panics_total{job}` | Passes of a background job that ended with a panic, which is a bug: also steps of a controller (`reconcile`), handled events (`outbox-dispatch`) and Host checks. The job runs again at its next interval. The log has the stack and the type of the value, not the value, which can quote a row or a secret. |
 | `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
 | `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
@@ -161,7 +163,13 @@ How often a Host is checked again:
 | Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
 
 A new or changed Host, a changed Access Profile and a host-key failure on a run
-are checked at once. The last check time is `status.lastObservedAt` (the
+are checked at once. So is an agent host whose agent comes back after its lease
+ran out. One server looks every 15 seconds for leases that ended, so a host
+whose agent is gone says `AgentDisconnected` about 20 seconds after that, and
+counts as `unreachable`. When very many agents go at once, the checks follow
+`workQueue.ratePerSecond` (20 a second by default). For one lease time
+(`MACHINARCHY_AGENT_GATEWAY_LEASE_TTL`, one minute) after a start, a server does
+not call a ready host's agent gone. The last check time is `status.lastObservedAt` (the
 `CHECKED` column of `machinarchy hosts`), so restarts do not recheck every Host.
 For a `Ready` SSH Host, `ProbeOverdue` starts twice
 `controlManager.resyncSeconds` after the check was due, not after the last one.
@@ -252,7 +260,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `agent_gateway_grpc_panics_total` | `method` | The five methods of the service. |
 | `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `agent_delivery_broker_given_up_total` | `engine` | `nats` only. |
-| `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |
+| `job_panics_total` | `job` | `agent-delivery`, `agent-gateway`, `audit-anchor`, `facts-history`, `host-probe`, `join-forget`, `outbox-dispatch`, `outbox-prune`, `output-retention`, `reconcile`, `resync`, `session-prune`, `work-retention`. |
 | `authz_denied_total` | `target` | A permission name, `human_session_required`, `owner_only`, `scoped_token_route`, `limited_token_route` or `cross_origin`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
@@ -267,6 +275,8 @@ No label carries a host, user, account, workspace, token, command, address or er
 | `environment.deleted` | `environment` | `name`, `member_roles_removed`, `token_scopes_removed` (rows that went with it) |
 | `access_profile.created`, `access_profile.revised` | `access-profile` | `revision`, `checksum` |
 | `access_profile.deleted` | `access-profile` | `action` (`tombstoned`) |
+
+Join tokens add `join_token.created` and `join_token.revoked`, a server that came in with one `resource_host.joined`, and one that `--forget-after` removed `resource_host.forgotten` (`name`, `token_name`, `forget_after`, `unanswered`).
 
 Each event is written in the same transaction as the change, and the actor is the caller. Access Profile deletions made before this list existed were recorded as `resource_host.updated` with `{"action":"tombstoned"}`; they keep that name, so a filter over history needs both.
 

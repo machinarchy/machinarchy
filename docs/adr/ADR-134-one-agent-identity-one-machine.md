@@ -1,6 +1,6 @@
 # ADR-134: One agent identity belongs to one machine, and it ends with its host
 
-**Status:** Accepted 2026-12-27 (owner), as proposed that day. The main parts were tried in a throwaway copy. Nothing is built yet.
+**Status:** Accepted 2026-12-27 (owner), as proposed that day. The main parts were tried in a throwaway copy. §1, §2, §3 and §5 are built (roadmap 161.3 to 161.5; `--forget-after` comes with ADR-129); the rest is not yet.
 **Date:** 2026-12-27
 **Decides:** what happens when two machines use the same agent identity, and when an identity ends
 **Amends:** ADR-050 (an identity belongs to one machine and ends with its host), ADR-069 (§2: a replaced agent is revoked without anybody asking), ADR-095 (§1: a replaced agent stops, it is not sent `catalog.remove`), ADR-129 (Consequences: a copied server that has a join token becomes a host of its own)
@@ -23,7 +23,8 @@
 - An agent renews its lease every 15 seconds. It names the lease it got last, and gets a new one. Every supported agent does that. The server has never compared it.
 - **One machine** names the newest lease. After a lost answer, or a start from an older state, it names an old one once and goes on from the new one.
 - **Two machines** pass over each other's leases all the time. Each soon names a lease that the other one has passed over.
-- So the rule is: when a lease that was passed over is named twice within the time of eight renewals (two minutes, unless the server is set otherwise), two machines use this identity. Once alone can be an old request that arrived late.
+- The server remembers the last 32 passed-over leases, so up to 33 machines that renew in turn are found. With more, a lease is forgotten before its machine names it, and they are found only when the order changes.
+- So the rule is: when leases that were passed over are named twice within the time of eight renewals (two minutes, unless the server is set otherwise), two machines use this identity. Once alone can be an old request that arrived late.
 - One statement in the database decides it, so it also holds with several servers. The agent and its protocol do not change.
 
 ### 2. From then on neither of them gets work
@@ -42,7 +43,7 @@ Runs from the seconds before stay as they were reported. The event has the time,
 ### 3. An owner settles it
 
 - **Join the right machine again.** `machinarchy hosts enroll web-01` gives a command for it. The machine gets a new key, and the old identity is revoked (§5). The agent on the other machine then stops by itself.
-- **Or the other machine is gone already.** `machinarchy hosts trust web-01` lets the host go on, and nothing has to be done on it. That works only when a single machine has renewed for ten minutes. The CLI shows its name and its address, and the owner types the name of the host.
+- **Or the other machine is gone already.** `machinarchy hosts trust web-01` lets the host go on, and nothing has to be done on it. That works only when a single machine has renewed for ten minutes. The CLI shows its name and its address, and the owner types the name of the host. The request names that agent and address, and is refused when another machine reports by then.
 
 It never settles by itself, because the copy may only be switched off for the night. If it comes back after `hosts trust`, it is found again.
 

@@ -2,6 +2,219 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Smoke test follows the new list of what is left after an import
+
+- `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.
+
+## 2026-12-30 — One branch: phases 151, 158, 159, 161, the Apache license and main at 0.62.1
+
+- The security fixes of 158 and 161 are in; no session has reviewed the latest of them yet.
+
+## 2026-12-30 — Licensed under Apache 2.0
+
+- The license changed from MIT to Apache 2.0 (`LICENSE`, `NOTICE`, the README, the website), for its patent grant and because it gives no right to the name or logo. Releases made before this stay under MIT.
+
+## 2026-12-30 — Phase 158 put together with 151, 159 and 161
+
+- The merge of the fourth branch. The join token routes are in the rights list (159). The three "what is new" lines in the web UI now name the join script, the copied server and "Can't connect".
+- Checks: `go test ./...`, `golangci-lint` and the web type check and tests pass, and `make api-docs` changes nothing. The race detector, PostgreSQL, HA and containers have not run on the combined code; 161 and the fixes of the 158 review have had no security review.
+
+## 2026-12-30 — Phases 151, 159 and 161 put together
+
+- The merge of the three branches. `POST /api/v1/managed/hosts/{id}/trust-agent` (161) is in the rights list (159), and the code for it moved to `internal/service/managed_hosts_agent_trust.go`, because the two phases together passed the file size limit.
+- Checks: `go test ./...` and the web type check and tests pass on the combined code. PostgreSQL, HA, containers and the race detector were not run on it; phase 161 has had no security review.
+
+## 2026-12-29 — The checks that waited for Docker (151.3b to 151.3d)
+
+- **Checks, on the code of `f22c7faa`:** `make test-postgres` (with `-timeout 40m`; the default 10 minutes ran out on a loaded machine), the `service` and `dispatch` packages on PostgreSQL, and the root executor container test (`RootExecutorService` in `test/e2e`, SQLite, agent v0.13.5) pass.
+- **Not run:** the container test on PostgreSQL, a browser in both themes, a real server, the security review.
+
+## 2026-12-29 — The public plan says what is built (151.3e)
+
+- **Changed:** `docs/product/next.md` no longer lists the code at sign-in and prepared hosts as planned, says which parts of them are in 0.62.0, and has lines for a role in one environment (159) and servers that join by themselves (158). Rows M5 and M6 of `docs/product/product-vision.md` say the same. Planned work is described as planned.
+- **Affects:** `docs/product/`.
+- **Checks:** `go test ./docs/...`.
+
+## 2026-12-29 — The last allow list of each host, and the finished `hosts prepare` command (151.3d)
+
+- **Added:** after a look and after a prepare the server keeps the lines of the host's allow list and the time (migration 62, both engines). An import names only hosts that lack a line or of which nothing is known, with `machinarchy hosts prepare --for NAME --access ENTRY`; hosts with the agent get `assignments allow-list NAME`, and `plan`, `apply` and `hosts prepare --for` print their lines. The explanations of a missing root service or line name the command.
+- **Limit:** the list only shows what is left; nothing is allowed or skipped because of it, and no API returns it. `ENTRY` stays a placeholder.
+- **API:** `leftToDo` of an import gains `assignments`, `agent`, `agentAssignments`, `seen`; hosts of `allow-list` gain `agent`.
+- **Affects:** `internal/domain/resource/`, `internal/store/`, `internal/dispatch/`, `internal/service/`, `internal/cli/`, `web/src/reasons.ts`, `docs/`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, `TestLoginTimingDoesNotRevealAccounts`, is a timing test on a loaded machine and passes alone), golangci-lint, `make api-docs`, `make api-compat`, the web tests of configuration, app and results, and the type check.
+- **Not run:** `make test-postgres` (Docker on this machine did not answer), a real server.
+
+## 2026-12-29 — The only owner confirms a preparation with a fresh code (151.3b)
+
+- **Changed:** a workspace with one owner can use `hosts prepare` (ADR-133 §5): the owner types the name of the host (or of the assignment, or the number of hosts) and a fresh code, for at most 10 hosts, not within 7 days after an owner was lost. It is recorded as `confirmed`, never as approved, and mailed when mail is set up. The audit event before the change now says `decision`, and `confirmed_by` instead of `approved_by` for a confirmation.
+- **Checked three times:** the store, the credential authorizer and the dispatcher each ask `MayPrepareHosts`; `ApprovedBySecondPerson` stays false for a confirmation. An older replica refuses such a run.
+- **Affects:** `internal/domain/`, `internal/service/`, `internal/store/resources/operations/`, `internal/secrets/`, `internal/dispatch/ssh/`, `internal/mailer/`, `internal/cli/`, `web/src/`, `docs/operator/`, `docs/user/commands.md`, ADR-133.
+- **Checks:** all Go tests with the race detector (the one failure, a file over 600 lines, fixed and that test rerun), golangci-lint, `make api-docs` and `make api-compat`, web tests (531; 2 of `shortid.test.tsx` timed out in the full run on a loaded machine and pass alone) and type check.
+- **Not run:** `make test-postgres` and the container test (`test/e2e`, extended with the only owner's preparation; it only compiles): Docker on this machine did not answer. A browser in both themes, a real server, a security review.
+
+## 2026-12-29 — `hosts prepare` names the other accounts that may use the root service (151.3c, finding 12)
+
+- **Fixed:** when a host's access entry got another user name, the old login stayed in `machinarchy-exec` and nothing said so. After a preparation or a removal the host's result now lists every other member as `otherLogins`. They are not taken out.
+- **Affects:** `internal/hostaccess/executor/`, `internal/dispatch/ssh/prepare.go`, `docs/operator/`, ADR-133 notes.
+- **Checks:** Go tests with the race detector of `internal/hostaccess/executor` and `internal/dispatch`. Not run: the container test on a host with systemd, a security review.
+
+## 2026-12-29 — `machinarchy files` (159.4)
+
+- **Added (ADR-132 §2):** `GET /api/v1/managed/files` and `/files/entry?path=`, and `machinarchy files [--host NAME]` and `files show PATH`. One line for each path and configuration with the version in each environment, the hosts and the last check; `show` adds the versions in which the file changed, with who and the commit, and the newest text. Readers get no text. Everything is read from configurations, assignments and checks; no migration.
+- **Not in it:** the pages of the web UI.
+- **Affects:** `internal/service/managed_files.go`, `managed_file_history.go`, `managed_services.go` (one field), `internal/transport/http/v1/managedresource/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`.
+- **Checks:** `go test ./...` passes; `make lint` 0 issues; `make api-docs`. With 200 checked assignments the list answered in 0.55 s on SQLite. Negative tests: readers get no text, unknown host, path and cursor, no principal. `make test-postgres` not run (Docker did not answer); security review not run.
+
+## 2026-12-29 — `machinarchy rights` (159.3)
+
+- **Added (ADR-131 §4):** `GET /api/v1/rights` and `machinarchy rights [WHO] [--env NAME]`. A signed-in owner sees every member and working API token with the role that counts in each environment and where it comes from; everybody else, and any token, sees only their own line. The list of what each role may do now names every route that needs a sign-in, and both authorization matrices are checked against it.
+- **Not in it:** the page Members in the web UI. Tokens limited to environments or to imports cannot call the route.
+- **Affects:** `internal/domain/`, `internal/service/rights_service.go`, `internal/transport/http/v1/rights/`, `internal/cli/`, `docs/api/`, `docs/user/commands.md`. No migration.
+- **Checks:** `go test ./...` passes after the two CLI command lists were given `rights`; `make lint` 0 issues; `make api-docs`. Negative tests: others’ lines, scoped and unknown values, no sign-in. `make test-postgres` not run (Docker did not answer); security review not run.
+
+## 2026-12-29 — People see their own rights (159.2)
+
+- **Added (ADR-131 §3):** `GET /api/v1/me` has `environmentRoles`; `whoami` says "reader, and operator in staging"; a request refused because of a signed-in person's role says what is missing and who can help. One list in `internal/domain/rights.go` names what each role may do and on which routes; a test holds it against both authorization matrices.
+- **Changed:** the web UI asks one helper (`web/src/may.ts`) instead of `me.role`: run, configuration and assignment buttons are on with the operator role in one environment; output is announced by the run's own hosts. The server still decides every request.
+- **Unchanged:** refusals to API tokens, and results that list refused items of a batch, keep their old text.
+- **Checks:** `go test ./...`: all pass, except that `internal/service` failed once on a loaded machine and passed when run again; `make lint` 0 issues; web `tsc` and 532 tests pass; `make api-docs`; checked in the browser as reader, operator in staging, operator and owner. No PostgreSQL run.
+
+## 2026-12-29 — A role in one environment covers the work there (159.1, takes in 147.9)
+
+- **Changed (ADR-131 §2):** a member who is operator in an environment can now plan, see what would change, apply, roll out, pause, promote and go back there, and read the arguments, output and export of runs there. Each needs the role in the environment of every host concerned, as it is now; a host that is gone leaves it to the workspace role. With the role somewhere they can make, check and publish configurations and read run templates and workflows in full. **People with such a role can do more after the upgrade** (upgrade notes).
+- **Added:** approving a held config apply is refused when whoever asked for it may no longer run on its hosts.
+- **Unchanged:** deleting configurations and writing templates, workflows, groups and relationships need the workspace role; secrets, approvals and members stay with owners; tokens limited to environments get nothing new. `hosts explain` and an assignment's item explanation still show plan changes only to the workspace role.
+- **Affects:** `internal/service/` (new `environment_work.go`), both environment matrix tests, `docs/user/commands.md`, `docs/operator/`. No migration, no new route.
+- **Checks:** `go test ./...` and `make lint` pass. `-race` on `internal/...` passes; five packages hit time limits on a machine with a load average near 370 and passed when run again (four with `-timeout 40m`). Not run: `make test-postgres` (Docker did not answer) and a security review in a fresh session.
+
+## 2026-12-30: Every passed-over lease is logged; the stolen-key case is documented (roadmap 161, security review finding 3)
+
+- **Added:** a warning with `agent_id`, `address` and `other_address` for each renewal that names a passed-over lease (migration 63 gains `orphan_marked_at`).
+- **Documented:** the threat model says that a deliberate holder of an agent key who renews rarely, naming a made-up lease, is not noticed, leaves no such log line and can receive queued work and secrets. No rule was made stricter.
+
+## 2026-12-30: `hosts trust` settles only the machine that was shown (roadmap 161, security review finding 2)
+
+- **Fixed:** the request carried only the host's revision, so whoever renewed at that moment was trusted. It now names `agentId` and `expectedAddress` and is refused (409) with the current address when they differ. The agent list has `canSettle`; until it is true the CLI and the host page show both addresses and offer neither, and the page reads them again every 5 s. Machines behind one NAT address still look alike.
+- **Checks:** contract, service, CLI and web tests; `make api-compat`.
+
+## 2026-12-30: Three or more copies of an agent are noticed (roadmap 161, security review finding 1)
+
+- **Fixed:** the server kept one passed-over lease, so three machines renewing in turn were never noticed, and `hosts trust` could end a detected state while three still renewed. It now remembers the last 32 (up to 33 machines; more only by chance), and each counts once. The unreleased migration 63 changed: `orphan_lease_id` is `orphan_lease_ids`.
+- **Checks:** contract tests on SQLite for 2, 3, 4, 33 and 34 machines and `trust` with three renewing.
+
+## 2026-12-29: A wrong clock is called a wrong clock (roadmap 161.7)
+
+- **Added:** a renewal refused for the agent's clock, signed by a known agent that is not revoked, is kept (only while the agent holds no live lease, at most once a minute) and the host says `AgentClockWrong` with how far it is off and how to set it. The refusal is unchanged; the server's time is in the gRPC trailer `machinarchy-server-time`, not a protocol field, because agents refuse unknown fields. Migration 63 (unreleased) gains two columns.
+
+## 2026-12-29: The status of a host follows its agent (roadmap 161.6)
+
+- **Changed:** a host is checked as soon as its agent comes back after its lease ran out, and within 15 seconds after a lease ends (one server looks). `AgentDisconnected` counts as `unreachable` in the metric, the CLI ("cannot connect") and the web UI. For one lease time after a start, a ready agent host is not called gone.
+
+## 2026-12-29: An owner settles a shared agent identity (ADR-134 §3, roadmap 161.5)
+
+- **Added:** `POST /api/v1/managed/hosts/{id}/trust-agent`, `hosts trust NAME` on a host with the agent and a form on the host's page. Only an owner in a login session; only when one machine alone has renewed for ten minutes (a gap longer than its lease starts the ten minutes again); the refusal names both addresses; audit `agent.identity_trusted`. A copy that comes back is noticed again.
+- **Changed:** `GET /api/v1/agents` shows `sharedSince`, `address` and `otherAddress` while an identity is shared. SSH hosts are trusted as before.
+
+## 2026-12-29 — An agent identity ends with its host (161.4, ADR-134 §5)
+
+- **Changed:** `hosts remove`, and another machine taking a host's place, revoke the agent in the same transaction (audit `agent.revoked` with host and reason). The same machine joining again keeps its identity. No `catalog.remove` is queued for a revoked agent; its catalog shows `removed`.
+- **Added:** `hosts revoke-agent --agent-id ID` without a NAME, and `--unused`; `unused` in `GET /api/v1/agents`. The texts of `hosts remove` and `revoke-agent` say what happens and what to do next.
+- **Upgrade:** removing and adding a host now means joining it again. Nothing is revoked by the update. Development agents of the shared token that joined before this update cannot be told apart and are listed by `--unused`.
+- **Affects:** `internal/store/`, `internal/cli/`, `internal/transport/http/v1/agents/`, `docs/`.
+- **Checks:** Go tests of store, services, gateway, CLI and HTTP on SQLite; the end-to-end copied agent (the copy stops after the rejoin, the agent of a removed host stops). Not run: PostgreSQL (Docker did not answer), the security review.
+
+## 2026-12-29 — Two machines with one agent identity are noticed and get no work (161.3, ADR-134 §1 and §2)
+
+- **Added:** each lease renewal is compared with the lease it names (one `UPDATE`, so also with several servers). A passed-over lease named twice within eight heartbeats means two machines. Then no stream, command, secret or signed catalog goes out; results of work under way are still taken; renewals go on.
+- **Added:** new runs, templates, schedules, plans, applies and rollouts for such a host are refused at once (409 `agent_on_two_machines`). The host says `AgentOnTwoMachines`, since when and from which addresses (CLI, web UI, API); audit `agent.shared_identity`. Migration 63.
+- **Upgrade:** where two machines share an identity today, both stop getting work after the update. An owner settles it by installing the agent anew; the one-command ways come with 161.4 and 161.5.
+- **Known limits:** addresses are the ones the server sees (a load balancer's own behind one). A copy that runs only while the original is off is not noticed.
+- **Affects:** `internal/store/`, `internal/agentgateway/`, `internal/transport/`, `internal/service/`, `internal/hostaccess/`, `web/`, `docs/`.
+- **Checks:** Go tests of the touched packages on SQLite; the end-to-end copied agent (agent v0.13.5, noticed after 10 s); 531 web tests (under machine load only with longer timeouts) and the type check; golangci-lint; `make api-compat`. Not run: PostgreSQL, the two-server scenario (`test/ha`) and the race detector (Docker did not answer, or later), a browser, the security review.
+
+## 2026-12-30 — ADR-129 states what the address check misses (security review F5)
+
+- **Docs only:** hosts registered by name are not compared with a joining server's address, and two tokens joining from one address at once can both make a host. The record said any other host is refused. No code change.
+
+## 2026-12-30 — A join rechecks the token's maker and environment (security review F6)
+
+- **Fixed:** a token of up to 90 days kept admitting servers after its maker lost ownership, or after its environment was protected. Such a join is now refused like a wrong token. New column `join_tokens.protection_confirmed`, added to the unreleased migration 64.
+- **Upgrade note:** a development database that already ran migration 64 of this branch has to be recreated.
+- **Checks:** new tests failed first, then pass (SQLite).
+
+## 2026-12-30 — A join takes one forwarded address only (second review, F4)
+
+- **Fixed:** a caller inside a trusted range could put an address of its choice before its own in `X-Forwarded-For`, through the proxy. A join with more than one forwarded address is now refused; the outer of two proxies has to overwrite the header.
+- **Known limit:** a caller inside a listed range that connects itself still cannot be told from a proxy.
+- **Checks:** tests failed first, then pass (SQLite).
+
+## 2026-12-30 — `--forget-after` holds when most watched hosts are silent (second review, F2)
+
+- **Fixed:** one host that answered was enough to remove every silent host, so a broken route to a site deleted it. Now nothing is counted while three or more watched hosts, and more than half of them, are silent.
+- **Known limits:** after a large scale-down the gone hosts stay until removed by hand or others join; an outage of a smaller part is not noticed.
+- **Checks:** a new test failed first, then passes (SQLite).
+
+## 2026-12-30 — Hosts are checked at the moment of a removal (second security review, N1)
+
+- **Fixed:** a join and `--forget-after` trusted a stored probe at most 15 minutes old, while check intervals may be days: a rebuilt server could not join, and forgetting stalled. Both now check the host themselves, with nothing stored. The job moved to the Control Manager's setup, which builds the checks.
+- **Checks:** new tests failed first, then pass (SQLite).
+
+## 2026-12-30 — Container and HA checks for server join
+
+- **Checks:** the start script on Debian 13, Ubuntu 24.04 and Rocky Linux 9 containers passes (first and second run, owner and mode, SSH login with the key, planted links in `.ssh` leave their targets unchanged). Not covered: starting the SSH server through systemd, SELinux enforcing, a cloud-init run. `make test-ha` passes through NATS and RabbitMQ; through database delivery all scenarios passed, but the load profile once got 503 (PostgreSQL connection refused, cause unknown) and passed when rerun alone.
+
+## 2026-12-29 — The join tests run on PostgreSQL
+
+- **Fixed (tests only):** their probe results were written without the host lease, which PostgreSQL requires.
+- **Checks:** `internal/bootstrap` and `internal/store/...` pass on PostgreSQL 16.
+
+## 2026-12-29 — A join no longer believes a forwarded address it cannot trust (security review F4, ADR-129)
+
+- **Fixed:** with a trusted range that also held servers, a token holder could name any host address with `X-Forwarded-For`. `POST /api/v1/join` now answers 400, naming `MACHINARCHY_TRUSTED_PROXIES`, when the header comes from an unlisted peer or the address found is inside the list.
+- **Known limit:** a caller connecting from inside a listed client range can still name an address outside the list. The list has to name proxies only (documented).
+- **Checks:** tests failed first, then pass (SQLite). PostgreSQL not run for this entry.
+
+## 2026-12-29 — The start script no longer writes as root into the login's home (security review F3)
+
+- **Fixed:** for an account that was there already, `authorized_keys` was written and `chown`ed as root, so its holder could plant a symbolic link and take over any file. All of it now runs as that account through `su`; the key goes on standard input.
+- **Checks:** a test that runs the script with stand-in system commands failed first, then passes; `sh -n`, `dash -n`, shellcheck. Not run on Debian, Ubuntu or Rocky, including a planted link: the images are not on this machine.
+
+## 2026-12-29 — `--forget-after` holds when the network is down (security review F2, ADR-129)
+
+- **Fixed:** a network failure of the server itself removed every watched host, and a live server with a failing SSH handshake, or a credential that could not be used, counted as silent. Now nothing is counted while no SSH host answered in the last 15 minutes (`machinarchy_join_forget_held_total`), and the `Reachable` condition says `HandshakeFailed` or `NotDialed` (new reasons), neither of which is silence.
+- **Known limit:** an outage of only part of the server's network is not noticed. With `sshHostCheckSeconds` far above 15 minutes, answers may be too old and forgetting waits.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL and HA not run.
+
+## 2026-12-29 — A join no longer removes a live host (security review F1, ADR-129)
+
+- **Fixed:** a join from the address of a host of the same token deleted that host whenever the host keys differed, so two servers behind one address removed each other. Now a shared key means the same server, and replacement needs an unchanged host that a probe of the last 15 minutes shows gone, or whose address presents the joining key; else 409. The start script tries 30 times instead of 6.
+- **Checks:** new tests failed first, then pass (SQLite). PostgreSQL not run.
+
+## 2026-12-29 — Silent servers are forgotten (158.4, ADR-129)
+
+- **Added:** `--forget-after` (API `forgetAfterSeconds`, 1h to 90d) on a join token. A job (`join-forget`, every 15 minutes) removes a host that came in with the token and has not answered for so long, audited as `resource_host.forgotten`; metrics `machinarchy_join_hosts_forgotten_total` and `_join_forget_failures_total`.
+- **Rules:** only no answer counts (timeout, refused connection, unknown name, connection failed): a refused login or changed key is an answer, and a probe that could not be made says nothing. Only a probe at most 30 minutes old counts, and a pause between passes longer than that adds nothing, so downtime forgets nobody. A host that changed since it was read, or has unfinished runs, stays.
+- **Known limit:** when Machinarchy loses its own network for longer than the limit, the silent hosts of such tokens are removed.
+- **Checks:** forgetting, downtime and API-limit tests and the CLI flag test failed first, then pass (SQLite).
+
+## 2026-12-29 — `hosts join-tokens` and the start script (158.3, ADR-129)
+
+- **Added:** `machinarchy hosts join-tokens` (list), `create` (prints a POSIX start script for Debian, Ubuntu, Rocky; standard error lists the assignments and schedules the servers will get and warns about their target limits) and `revoke`. New page `docs/user/join.md`; What's new line.
+- **Added:** join tokens answer `warnings` (`ends-soon` within 7 days, `full`, `refused`), creation answers `reaches`; metric `machinarchy_join_tokens_needing_attention{reason}`.
+- **Known limits:** rules that pick by name or facts are not listed. The script has not been run on Debian, Ubuntu or Rocky (Docker did not answer); only `sh -n`, `dash -n` and shellcheck on a rendered copy.
+- **Checks:** new CLI, domain, metric and API tests failed first, then pass (SQLite); `go test` of `./internal/{bootstrap,service,cli,controlmanager,domain,transport}/...`, golangci-lint on changed areas, `make api-docs`, web `news` test and Prettier. PostgreSQL, race, e2e not run.
+
+## 2026-12-29 — A new server can join over SSH (158.2, ADR-129)
+
+- **Added:** `POST /api/v1/join`, without sign-in. With a join token and its public SSH host keys a server becomes a host of the token's environment, tags and access entry, at the address the request comes from, port 22, with those keys trusted. Host, keys, place in the token and audit events are one transaction.
+- **Rules:** the same server again adds nothing; new keys at the same address replace the host of the same token; any other host there refuses; a taken name gets an ending. Unknown, full, over and revoked tokens get the same 401; wrong ones are slowed down per client network.
+- **Limitations:** no CLI yet (158.3). A host added by hand with a DNS name is not matched by address.
+
+## 2026-12-29 — Join tokens can be made, listed and revoked (158.1, ADR-129)
+
+- **Added:** `POST`, `GET` and `DELETE /api/v1/agents/join-tokens`, for an owner in a login session. A token has a name, environment, tags, SSH access entry, a limit of 1 to 200 hosts and an end (24 hours, at most 90 days). Only the hash of its secret is kept. A protected environment has to be named. Migration 64 adds `join_tokens` and `join_hosts`.
+- **Limitation:** nothing can join with a token yet (158.2). An entry for the agent is refused.
+
 ## 2026-12-29 — CI reads the agent version from a repository variable
 
 - **Changed:** `AGENT_REF` in `ci.yml` is the repository variable `MACHINARCHY_AGENT_REF`, with `v0.13.5` when a run has none. A new agent release no longer needs a change to `ci.yml`. The `test` job prints the ref and commit it checked out.

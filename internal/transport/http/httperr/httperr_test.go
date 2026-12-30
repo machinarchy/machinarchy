@@ -40,6 +40,9 @@ func TestOneErrorShape(t *testing.T) {
 	e.GET("/input", func(c echo.Context) error {
 		return FromError(c, fmt.Errorf("%w: name is too long", domain.ErrInvalidInput))
 	})
+	e.GET("/two", func(c echo.Context) error {
+		return FromError(c, fmt.Errorf("%w: web-01", resource.ErrAgentOnTwoMachines))
+	})
 	e.GET("/policy", func(c echo.Context) error {
 		return FromError(c, fmt.Errorf("%w: program \"rm\" is not on the allowed list", domain.ErrExecutionNotAllowed))
 	})
@@ -56,6 +59,7 @@ func TestOneErrorShape(t *testing.T) {
 	}{
 		{"/mapped", CodeConflict, "resource revision conflict", http.StatusConflict},
 		{"/input", CodeInvalidRequest, "invalid input: name is too long", http.StatusBadRequest},
+		{"/two", CodeAgentOnTwoMachines, "two machines say that they are one host: web-01", http.StatusConflict},
 		{"/policy", CodeExecutionNotAllowed, `command execution is not permitted: program "rm" is not on the allowed list`, http.StatusForbidden},
 		{"/busy", CodeUnavailable, domain.ErrBusy.Error(), http.StatusServiceUnavailable},
 		{"/one-person", CodePermissionDenied, "you and the person who asked count as one person for now: anna set up ben on 2026-06-14. " +

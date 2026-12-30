@@ -24,8 +24,8 @@ func TestStarterCancelsTheirOwnOperation(t *testing.T) {
 	if err != nil || !got.Status.CancelAsked {
 		t.Fatalf("starter cancel = %+v, %v", got, err)
 	}
-	if got.Spec.Task.Argv() != nil {
-		t.Fatalf("a member without the workspace right saw the arguments: %v", got.Spec.Task.Argv())
+	if len(got.Spec.Task.Argv()) == 0 {
+		t.Fatal("a member with the role where the run went saw no arguments")
 	}
 	if again, err := s.CancelOperation(ctx, f.member, mine.ID); err != nil || !again.Status.CancelAsked {
 		t.Fatalf("second cancel = %+v, %v", again, err)

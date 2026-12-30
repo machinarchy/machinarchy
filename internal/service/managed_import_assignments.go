@@ -128,7 +128,7 @@ func (r *importRun) saveAssignment(assignment importfile.Assignment) error {
 		line.base = fmt.Sprint(current.ID, current.ResourceVersion)
 		line.What = assignmentChanges(current.ConfigAssignmentSpec, spec, assignment)
 		if len(line.What) == 0 {
-			r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode})
+			r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode, spec: spec})
 			r.unchanged(line, taken)
 			return nil
 		}
@@ -245,7 +245,7 @@ func (r *importRun) storeAssignment(assignment importfile.Assignment, environmen
 	if len(set.Matched) == 0 {
 		line.What = append(line.What, "no server matches yet")
 	}
-	r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode, changed: true, waiting: len(set.Matched) == 0})
+	r.rules = append(r.rules, importedRule{name: assignment.Name, rule: spec.Targets, mode: spec.Mode, spec: spec, changed: true, waiting: len(set.Matched) == 0})
 	r.line(line)
 	return nil
 }

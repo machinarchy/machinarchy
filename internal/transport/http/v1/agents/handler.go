@@ -48,6 +48,13 @@ type Handler struct {
 	lister  Lister
 	gateway Gateway
 	keys    SigningKeys
+	join    JoinTokens
+}
+
+// WithJoinTokens adds the join token routes.
+func (h *Handler) WithJoinTokens(join JoinTokens) *Handler {
+	h.join = join
+	return h
 }
 
 // NewHandler creates the handler. keys is nil when the gateway is not
@@ -222,6 +229,18 @@ type agentView struct {
 	// ClientCertificate is true when the last registration or lease renewal
 	// presented the agent's TLS client certificate.
 	ClientCertificate bool `json:"clientCertificate"`
+	// Unused is true for an identity that is not revoked and has no host
+	// (ADR-134 §5), apart from development agents of the shared token.
+	Unused bool `json:"unused"`
+	// SharedSince is set while two machines use this identity (ADR-134);
+	// Address is where the last lease renewal came from, OtherAddress where
+	// the other machine's did.
+	SharedSince  *time.Time `json:"sharedSince,omitempty"`
+	Address      string     `json:"address,omitempty"`
+	OtherAddress string     `json:"otherAddress,omitempty"`
+	// CanSettle is true once one machine of a shared identity has renewed alone
+	// for ten minutes; until then Address is only the last of two.
+	CanSettle bool `json:"canSettle,omitempty"`
 }
 
 // agentList is the response of GET /api/v1/agents.
@@ -260,7 +279,13 @@ func (h *Handler) List(c echo.Context) error {
 		items[i] = agentView{ID: agent.ID, Hostname: agent.Hostname, AgentVersion: agent.AgentVersion, OS: agent.OS,
 			Architecture: agent.Architecture, HostID: agent.BoundHostID, Capabilities: agent.Capabilities, LeaseExpiresAt: agent.LeaseExpiresAt,
 			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
-			ClientCertificate: agent.ClientCert}
+			ClientCertificate: agent.ClientCert,
+			Unused:            agent.RevokedAt == nil && agent.BoundHostID == "" && !agent.SharedEnrollment}
+		// Addresses are told only when there is something to settle.
+		if agent.SharedSince != nil {
+			items[i].SharedSince, items[i].Address, items[i].OtherAddress = agent.SharedSince, agent.Address, agent.OtherAddress
+			items[i].CanSettle = agent.CanSettle(now)
+		}
 	}
 	return c.JSON(http.StatusOK, agentList{Items: items, NextCursor: next})
 }
@@ -328,6 +353,11 @@ func (h *Handler) Revoke(c echo.Context) error {
 
 var errorMappings = []httperr.Mapping{
 	httperr.Map(resource.ErrAgentNotFound, http.StatusNotFound, "agent not found"),
+	// 400 for everything wrong in a request (ADR-126).
+	httperr.Map(domain.ErrEnvironmentUnknown, http.StatusBadRequest, ""),
+	{Target: domain.ErrProtectedEnvironmentConfirmation, Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment},
+	httperr.Map(resource.ErrJoinRejected, http.StatusUnauthorized, ""),
+	httperr.Map(resource.ErrJoinTokenNotFound, http.StatusNotFound, "no join token with this ID that is not revoked"),
 	httperr.Map(resource.ErrBrokerUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),
 }

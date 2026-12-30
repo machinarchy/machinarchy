@@ -33,6 +33,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
@@ -233,6 +234,11 @@ func (s *Server) clientCert(ctx context.Context) agentgateway.ClientCert {
 	if !ok {
 		return cert
 	}
+	if p.Addr != nil {
+		if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
+			cert.Address = host
+		}
+	}
 	info, ok := p.AuthInfo.(credentials.TLSInfo)
 	if !ok || len(info.State.PeerCertificates) == 0 {
 		return cert
@@ -272,6 +278,10 @@ func (s *Server) register(ctx context.Context, in *frame) (*frame, error) {
 	return answer(s.cfg.Gateway.Register(ctx, in.data, s.clientCert(ctx), registered))
 }
 
+// ServerTimeKey is the trailer of a renewal refused for the agent's clock: the
+// server's time, RFC 3339 in UTC.
+const ServerTimeKey = "machinarchy-server-time"
+
 func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
 	out, err := s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx), s.verified(ctx, "renew:"))
 	if errors.Is(err, agentgateway.ErrRateLimited) {
@@ -279,6 +289,15 @@ func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
 	}
 	if errors.Is(err, agentgateway.ErrUnavailable) {
 		return nil, errUnavailable
+	}
+	// Beside the refusal, in a trailer: an agent that does not know it reads
+	// the refusal alone. The signed answers have no place for it, and agents
+	// refuse fields they do not know.
+	var clock *agentgateway.ClockError
+	if errors.As(err, &clock) {
+		if trailerErr := grpc.SetTrailer(ctx, metadata.Pairs(ServerTimeKey, clock.ServerTime.Format(time.RFC3339))); trailerErr != nil {
+			return nil, trailerErr
+		}
 	}
 	return answer(out, err)
 }

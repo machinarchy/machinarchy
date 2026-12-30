@@ -237,6 +237,7 @@ Changes the env. **Needs C-01.** Until then: `Error: this server cannot move hos
 | Permissions | owner. |
 | API | `GET /api/v1/managed/hosts/{id}`, `POST /api/v1/managed/hosts/{id}/trust` (`generation`, `fingerprints`, `replace`). |
 | Errors | No key observed yet: wait or retry; key not in the observed set: refuses. |
+| Agent host | When two machines used the identity of its agent (ADR-134 §3): shows both addresses and asks for the name of the host (`--confirm NAME` in a script; `--yes` is not enough). Owner in a login session. `POST /api/v1/managed/hosts/{id}/trust-agent` (`expectedRevision`). Refused while the other machine was seen within ten minutes; with one machine alone there is nothing to settle. |
 
 #### `hosts enroll NAME [--ttl 1h]`
 Issues a new one-time enrolment token for an existing agent host and prints the install command. Owner. API: `POST /api/v1/agents/enrollment-tokens` (`hostId`, `ttlSeconds` 60-86400 as in the current CLI). The token is shown once. Flags: `--ttl`, `--token-out FILE` (mode 0600, refuses to overwrite), `--revoke-old` (also revokes this host's earlier unused tokens, `DELETE /api/v1/agents/enrollment-tokens/{id}`), `--show-controller-key` (prints `GET /api/v1/agents/controller-key`), and the hidden `--list` used by the `get agent-tokens` alias.

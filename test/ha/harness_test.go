@@ -517,6 +517,8 @@ type topology struct {
 	agentIDs []string // managed host IDs reached through agents
 	cmPorts  []int
 	grpcLB   *grpcBalancer
+	// grpcAddrs are the gateways of the Control Managers, in the order of cm.
+	grpcAddrs []string
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -643,6 +645,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 				"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 			)})
 	}
+	topo.grpcAddrs = grpcAddrs
 	topo.grpcLB = newGRPCBalancer(t, grpcAddrs...)
 	// Everything starts together, as replicas of a deployment do.
 	for _, p := range append(append([]*process{}, topo.api...), topo.cm...) {

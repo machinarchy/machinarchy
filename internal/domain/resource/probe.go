@@ -2,6 +2,7 @@ package resource
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -79,4 +80,47 @@ func (h *Host) MarkProbe(reason string, now time.Time) bool {
 		}
 	}
 	return changed
+}
+
+// ProbeAnswer is what a check of a Host says about the server behind it.
+type ProbeAnswer int
+
+const (
+	// ProbeSaysNothing: the check could not be made, or says neither.
+	ProbeSaysNothing ProbeAnswer = iota
+	// ProbeAnswered: something answered, even with a refused login or another
+	// key.
+	ProbeAnswered
+	// ProbeUnanswered: no answer came.
+	ProbeUnanswered
+)
+
+var (
+	unansweredReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved"}
+	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed"}
+)
+
+// AnswerOf reports what the conditions of a check say.
+func AnswerOf(conditions []Condition) ProbeAnswer {
+	for _, condition := range conditions {
+		if condition.Type != "Reachable" {
+			continue
+		}
+		switch {
+		case condition.Status == ConditionTrue,
+			condition.Status == ConditionFalse && slices.Contains(answeredReasons, condition.Reason):
+			return ProbeAnswered
+		case condition.Status == ConditionFalse && slices.Contains(unansweredReasons, condition.Reason):
+			return ProbeUnanswered
+		}
+	}
+	return ProbeSaysNothing
+}
+
+// KeyPresented reports whether a check found the Host's address presenting one
+// of the fingerprints instead of the trusted keys. observed are the keys it saw.
+func KeyPresented(conditions []Condition, observed []ObservedHostKey, fingerprints []string) bool {
+	return ReadyReason(conditions) == "HostKeyChanged" && slices.ContainsFunc(observed, func(key ObservedHostKey) bool {
+		return slices.Contains(fingerprints, key.Fingerprint)
+	})
 }
