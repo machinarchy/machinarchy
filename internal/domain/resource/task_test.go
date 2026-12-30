@@ -121,6 +121,75 @@ func TestTaskApprovalAndPolicy(t *testing.T) {
 	}
 }
 
+// A program that starts another one must not take it past the program list.
+func TestApprovalLooksBehindWrappers(t *testing.T) {
+	policy := domain.RunApprovalPolicy{Programs: []string{"systemctl"}}
+	for line, want := range map[string]bool{
+		"sudo -n systemctl restart nginx.service":      true,
+		"/usr/bin/sudo -u root /bin/systemctl stop x":  true,
+		"sudo -nu root -- systemctl stop x":            true,
+		"sudo --user=root LANG=C systemctl stop x":     true,
+		"doas -u root systemctl stop x":                true,
+		"env A=B -u HOME systemctl stop x":             true,
+		"nice -n 5 systemctl stop x":                   true,
+		"nice -10 systemctl stop x":                    true,
+		"ionice -c 2 -n 7 systemctl stop x":            true,
+		"timeout -k 5 30s systemctl stop x":            true,
+		"timeout --signal=KILL 30 systemctl stop x":    true,
+		"nohup systemctl stop x":                       true,
+		"setsid -w systemctl stop x":                   true,
+		"xargs -r -n 1 systemctl stop":                 true,
+		"systemd-run -p A=B --wait systemctl stop x":   true,
+		"busybox systemctl stop x":                     true,
+		"time -p systemctl stop x":                     true,
+		"sudo env A=B timeout 5 nice systemctl stop x": true,
+		// What cannot be told waits.
+		"sh -c uptime":                true,
+		"/bin/bash -lc uptime":        true,
+		"sudo sh -c uptime":           true,
+		"busybox sh -c uptime":        true,
+		"su -c uptime root":           true,
+		"su root --command=uptime":    true,
+		"runuser -u www uptime":       true,
+		"env -S uptime":               true,
+		"sudo --made-up uptime":       true,
+		"sudo -Z uptime":              true,
+		"timeout --sig KILL 5 uptime": true,
+		"xargs -I {} {} now":          true,
+		"xargs -I {} sudo {} stop x":  true,
+		"xargs -a /tmp/f sudo":        true,
+		"xargs env":                   true,
+		"xargs -a /tmp/f nice":        true,
+		"xargs sh":                    true,
+		"env -- A=B systemctl stop x": true,
+		"xargs -I {} ls {}":           false,
+		"xargs uptime":                false,
+		"systemd-run --shell":         true,
+		"sudo -s":                     true,
+		// What is told and not listed starts at once.
+		"sudo -n uptime":           false,
+		"timeout -k 5 30s uptime":  false,
+		"env":                      false,
+		"sudo -v":                  false,
+		"sh /opt/backup.sh":        false,
+		"sudo -u systemctl uptime": false,
+		"echo sudo systemctl":      false,
+	} {
+		task := ExecTask(strings.Fields(line), false, 30)
+		if got := task.NeedsApproval(policy, 1); got != want {
+			t.Errorf("%q waits = %v, want %v", line, got, want)
+		}
+		// Without a program list nothing changes.
+		if task.NeedsApproval(domain.RunApprovalPolicy{MinTargets: 2}, 1) {
+			t.Errorf("%q waits without a program list", line)
+		}
+	}
+	listed := domain.RunApprovalPolicy{Programs: []string{"sudo"}}
+	if !ExecTask([]string{"sudo", "uptime"}, false, 30).NeedsApproval(listed, 1) {
+		t.Error("listing sudo itself no longer holds sudo")
+	}
+}
+
 func TestTaskRedaction(t *testing.T) {
 	run := ExecTask([]string{"mysql", "-pS3cret"}, true, 30).Redacted()
 	if string(run.Input) != `{"detach":true}` || !run.Detached() || run.Argv() != nil || run.TimeoutSeconds != 30 {

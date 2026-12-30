@@ -10,8 +10,9 @@ import (
 type RunApprovalPolicy struct {
 	// MinTargets: a run on more hosts than this needs approval; 0 turns the rule off.
 	MinTargets int
-	// Programs: a run of one of these programs (argv[0], or its base name), or a
-	// task with exactly one of these names, needs approval.
+	// Programs: a run that starts one of these programs (by path or base name,
+	// also behind sudo, env and the like), or a task with exactly one of these
+	// names, needs approval.
 	Programs []string
 	// TTL is how long a pending run waits before it is cancelled.
 	TTL time.Duration

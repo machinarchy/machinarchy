@@ -9,6 +9,7 @@
 **Amended by:** [ADR-122](ADR-122-accounts-one-person-set-up-count-as-one.md) (2026-12-25): §3: a different account is not enough while one of the two is new
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 **Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (2026-12-25, built 2026-12-26): §3: the only owner may confirm a held change with a fresh code
+**Amended:** 2026-12-30 (owner): §3: the program list also looks behind wrappers such as `sudo`; see the amendment at the end
 
 ## Context
 
@@ -68,3 +69,29 @@ The four questions below were answered with the proposed defaults: configuration
 2. Should `runs:approve` be owner-only, or a role of its own?
 3. Default for `MACHINARCHY_RUN_APPROVAL_TTL` (proposed 1h) and whether the approval policy should be runtime-configurable in the first version.
 4. May the work be split: retention + export first, approval second?
+
+## Amendment, 2026-12-30 (owner decision): the program list looks behind wrappers
+
+Amends §3.1. Testing by hand found the fault: with `MACHINARCHY_RUN_APPROVAL_PROGRAMS=systemctl`, the run `sudo -n systemctl restart nginx.service` started at once, because the list was matched only against the first word of the command and its base name.
+
+### The rule
+
+1. **The list is matched against every program found in the command line**, each as written and as its base name: the first word, then the program behind each wrapper, however deep they are nested. The wrappers are `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`. Their options, values and `NAME=value` words before the program are skipped, as in `sudo -u root`, `env A=B` and `timeout -k 5 30s`.
+2. **When a list is set and the program cannot be told, the run waits**, whatever the list names:
+   - a shell (`sh`, `bash`, `dash`, `zsh`, `ksh`, `ash`) runs a string, as in `sh -c`;
+   - `sudo`, `doas` or `systemd-run` is asked for a shell and names no program;
+   - `su` or `runuser` is given more than the user to become;
+   - a wrapper has an option that the code does not know, since its value could pass for the program;
+   - `xargs` can take the program from its input: `-I` puts input in the place of a program, or a wrapper or shell stands behind it (`xargs sudo`).
+3. **It holds for typed runs, templates, schedules and workflow steps**, since all of them ask the same function (`TaskSpec.NeedsApproval`).
+
+The change only adds approvals. Listing a wrapper itself, such as `sudo`, works as before. With no program list nothing changes.
+
+### What it does not do
+
+- It is not a sandbox. A script, or a program that the code does not name (such as `flock`, `stdbuf`, `chroot`, `nsenter`, `unshare`, `setpriv`, `watch`, `find -exec`, `ssh` or `python3 -c`), can still start a listed one without approval. List that program too if it matters.
+- The approval rules of phase 149 are not built here.
+
+### Alternative considered
+
+- **Reuse the CLI's `caution.json`,** which looks behind wrappers for the "Careful" hint: rejected. The domain must not import the CLI, and a hint may guess where approval must fail closed. The wrappers are therefore listed again in `internal/domain/resource/approval_wrappers.go`.

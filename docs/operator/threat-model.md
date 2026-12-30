@@ -78,6 +78,10 @@ The schema starts from one baseline per dialect, followed by numbered migrations
 
 Do not rely on hidden UI controls, unguessable IDs, or disabling signup as the authorization boundary. Repository scoping remains authoritative even when the CLI or UI hides resources.
 
+### A listed program behind another one
+
+The approval program list reads what a command line starts, also behind `sudo`, `env`, `timeout` and the like, and holds a run whose program cannot be told (`sh -c`, an unknown option) (ADR-066, [run approval](execution.md#run-approval)). It stops the ordinary ways around a list, not a determined person: a script on the host, an interpreter or a program that is not read can start anything. Where every command of a kind needs a second person, use the target count rule or the execution allow list as well.
+
 ### Two accounts of one person
 
 A second person's approval means little if one person holds both accounts. An owner can add an account, get its activation link and make it an owner. So for an approval, accounts that one person set up in the last 7 days count as one person (ADR-122, [run approval](execution.md#run-approval)). Who added, invited or raised an account, or gave out a new activation link for it, is stored in the same transaction as the change (`member_grants`), and stays when a member is removed. Runs and applies, rollouts, workflow runs and enforcement ask the same check, and an approval fails when it cannot be read.

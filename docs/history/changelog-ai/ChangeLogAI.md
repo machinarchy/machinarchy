@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Run approval looks behind sudo and other wrappers
+
+- With `MACHINARCHY_RUN_APPROVAL_PROGRAMS=systemctl`, `sudo -n systemctl restart …` started at once. The list is now matched against what stands behind `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`; a run whose program cannot be told (`sh -c`, `su`/`runuser` with arguments, an unknown option) waits while a list is set. ADR-066 amended.
+
+Checks: domain and service tests of this change (failed before, pass after); docs tests.
+
 ## 2026-12-30 — The public plan says what 0.63.0 has (161.16)
 
 - `docs/product/next.md` lists the copied server, the role in one environment, joining over SSH and preparing with one owner as released in 0.63.0; the one paste and joining through the agent are under **Now**, the web pages for rights and files under **Then**. Row M6 of the product vision matches.
