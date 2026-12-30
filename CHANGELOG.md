@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.1](https://github.com/machinarchy/machinarchy/compare/v0.63.0...v0.63.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* images and releases carry their license files ([#257](https://github.com/machinarchy/machinarchy/issues/257)) ([a514ac2](https://github.com/machinarchy/machinarchy/commit/a514ac2f97a2e244df99b97de226eb002d6b51a8))
+
 ## [0.63.0](https://github.com/machinarchy/machinarchy/compare/v0.62.1...v0.63.0) (2026-12-30)
 
 
