@@ -160,8 +160,9 @@ func TestJoinDoesNotReplaceAHostThatWasChanged(t *testing.T) {
 			map[string]any{"revision": host.Metadata.Revision, "labels": map[string]string{"tier": "web", "keep": "me"}}, http.StatusOK, nil)
 		p.silent("kept")
 		b, _ := hostKey(t)
-		if got := s.join("203.0.113.60", "", map[string]any{"token": web.Token, "name": "new", "hostKeys": []string{b}}); got.status != http.StatusConflict {
-			t.Fatalf("join = %d %s, want 409", got.status, got.body)
+		if got := s.join("203.0.113.60", "", map[string]any{"token": web.Token, "name": "new", "hostKeys": []string{b}}); got.status != http.StatusForbidden ||
+			!strings.Contains(got.body, "an owner") {
+			t.Fatalf("join = %d %s, want 403: trying again changes nothing", got.status, got.body)
 		}
 		if _, there := s.hosts()["kept"]; !there {
 			t.Fatal("the changed host is gone")
@@ -195,8 +196,8 @@ func TestJoinDoesNotReplaceAHostWithRelationships(t *testing.T) {
 			}
 			s.c.mustJSON(http.MethodPost, "/api/v1/managed/host-relationships", s.owner, map[string]any{
 				"from": map[string]any{"host": ends[0]}, "to": map[string]any{"host": ends[1]}}, http.StatusCreated, &made)
-			if got := s.joinUntilGone(db, again); got.status == http.StatusCreated {
-				t.Fatalf("a host with a relationship was replaced: %d %s", got.status, got.body)
+			if got := s.joinUntilGone(db, again); got.status != http.StatusForbidden {
+				t.Fatalf("a host with a relationship: %d %s, want 403", got.status, got.body)
 			}
 			if got := s.hosts()["old"]; got.Metadata.ID != first.HostID {
 				t.Fatal("the host with a relationship is gone")
@@ -234,6 +235,23 @@ func TestJoinAgainSaysWhichKeysAreNotTrusted(t *testing.T) {
 		}
 		if trust := s.hosts()["n"].Spec.AccessTarget.Trust; !slices.Equal(trust, []string{keptFingerprint}) {
 			t.Errorf("trusted keys = %v: a join adds none", trust)
+		}
+	})
+}
+
+// A join token whose access entry cannot be joined any more says that waiting
+// does not help.
+func TestJoinWithAnUnusableEntryIsNotForTryingAgain(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s, db := joinServer(t, engine)
+		web := s.token("web", nil)
+		if _, err := db.Exec(`UPDATE join_tokens SET access_profile_id = 'gone'`); err != nil {
+			t.Fatal(err)
+		}
+		key, _ := hostKey(t)
+		got := s.join("203.0.113.64", "", map[string]any{"token": web.Token, "name": "n", "hostKeys": []string{key}})
+		if got.status != http.StatusForbidden || !strings.Contains(got.body, "access entry") {
+			t.Errorf("join = %d %s, want 403", got.status, got.body)
 		}
 	})
 }

@@ -313,7 +313,7 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 		return nil, err
 	}
 	if slices.ContainsFunc(found, func(h resource.HostAtAddress) bool { return h.TokenID != token.ID }) {
-		return nil, resource.ErrJoinAddressTaken
+		return nil, resource.ErrJoinAddressHeld
 	}
 	// A key in common says that this is the same server again.
 	if same := sameServer(found, keys); same != "" {
@@ -366,7 +366,7 @@ func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinT
 	if kept, err := s.keptByOwner(ctx, token, host); err != nil {
 		return err
 	} else if kept {
-		return resource.ErrJoinAddressTaken
+		return resource.ErrJoinAddressHeld
 	}
 	// A host that changed since the check is checked again on the next try.
 	if checked, ok := gone[old.ID]; !ok || checked != host.Metadata.Revision {
@@ -377,10 +377,9 @@ func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinT
 
 // usableEntry refuses a token whose access entry can no longer be joined.
 func (s *JoinTokenService) usableEntry(ctx context.Context, token resource.JoinToken) error {
-	unusable := fmt.Errorf("%w: the access entry of this join token cannot be used any more", resource.ErrConflict)
 	profile, err := s.profiles.GetAccessProfile(ctx, token.WorkspaceID, token.AccessProfileID)
 	if errors.Is(err, resource.ErrAccessProfileNotFound) || err == nil && profile.DeletedAt != nil {
-		return unusable
+		return resource.ErrJoinEntryUnusable
 	}
 	if err != nil {
 		return err
@@ -391,7 +390,7 @@ func (s *JoinTokenService) usableEntry(ctx context.Context, token resource.JoinT
 	}
 	spec := revision.Spec
 	if !spec.Enabled || spec.Connector != resource.ConnectorSSH || spec.Authentication != resource.AuthenticationPrivateKey {
-		return unusable
+		return resource.ErrJoinEntryUnusable
 	}
 	return nil
 }

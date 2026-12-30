@@ -251,7 +251,8 @@ type joinResponse struct {
 // @Success 200 {object} joinResponse
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
-// @Failure 409 {object} httperr.Body
+// @Failure 403 {object} httperr.Body "An owner has to act: trying again changes nothing"
+// @Failure 409 {object} httperr.Body "Try again later"
 // @Failure 413 {object} httperr.Body
 // @Failure 415 {object} httperr.Body
 // @Failure 429 {object} httperr.Body

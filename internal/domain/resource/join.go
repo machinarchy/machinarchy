@@ -108,9 +108,17 @@ var ErrJoinTokenNotFound = errors.New("join token not found")
 // revoked, so that whoever guesses learns nothing.
 var ErrJoinRejected = errors.New("this join token does not let the server in")
 
-// ErrJoinAddressTaken refuses an address that a host has which did not come
-// with the same token.
-var ErrJoinAddressTaken = fmt.Errorf("%w: another host already has the address of this server", ErrConflict)
+// ErrJoinAddressTaken refuses, for now, an address whose host may give it up:
+// it came with the same token and may be gone.
+var ErrJoinAddressTaken = fmt.Errorf("%w: the host that has the address of this server may still be there", ErrConflict)
+
+// ErrJoinAddressHeld and ErrJoinEntryUnusable refuse for as long as nobody
+// acts, so whoever asks must not wait for another answer.
+var (
+	ErrJoinAddressHeld = fmt.Errorf("%w: another host has the address of this server, or the host there was changed or has relationships; "+
+		"an owner removes it first", ErrConflict)
+	ErrJoinEntryUnusable = fmt.Errorf("%w: the access entry of this join token cannot be used any more; an owner makes a new token", ErrConflict)
+)
 
 var joinTokenName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 

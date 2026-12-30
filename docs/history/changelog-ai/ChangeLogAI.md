@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The join script stops at an answer that will not change (158.8)
+
+- `POST /api/v1/join` answers 403 with the reason where only an owner can change the outcome (another host has the address, the host there was edited or has relationships, the access entry is unusable); 409 now means "try again". The script already stops at anything but 409, 429 and 5xx, so scripts made with 0.63.0 gain this too.
+- Checks: see the next entry.
+
 ## 2026-12-30 — A server that joins again is told which of its keys are not trusted (158.8)
 
 - A join that matched a host by one shared key answered 200 and left a new key untrusted without saying so; the script reported success while the host could stay `HostKeyChanged`. The answer now has `untrustedHostKeys` and a `note` naming `machinarchy hosts trust NAME`. Nothing is trusted by it: anyone can read a public host key.

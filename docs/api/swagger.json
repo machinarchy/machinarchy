@@ -1722,8 +1722,14 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "403": {
+                        "description": "An owner has to act: trying again changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Try again later",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
