@@ -2,6 +2,46 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The public plan says what 0.63.0 has (161.16)
+
+- `docs/product/next.md` lists the copied server, the role in one environment, joining over SSH and preparing with one owner as released in 0.63.0; the one paste and joining through the agent are under **Now**, the web pages for rights and files under **Then**. Row M6 of the product vision matches.
+
+Checks: docs tests pass.
+
+## 2026-12-30 — The load of the status checks with 2,000 agents (161.15)
+
+- New `TestAgentFleetStatusLoad` (the real server on PostgreSQL, simulated agents) and its figures in the observability page. Against 0.62.1: about 16% more statements while all are connected, none instead of 281 to 302 hosts wrongly called gone after a restart, the server ready 3 to 6 seconds later (68 to 69 s).
+- Not measured: with runs under way, with real agents, or on separate machines.
+
+Checks: the measurement as above; the three restarts per version ran with the final harness, the other figures with the version before its reconnect wait was matched to the agent. Lint and docs tests pass.
+
+## 2026-12-30 — A trusted agent and a wrong clock, with a real agent (161.14)
+
+- Two end-to-end tests: after `hosts trust` the host takes a run again within 30 seconds (the ten quiet minutes are moved back in the test database), and a host 5 minutes off says so on both sides and comes back when set (the agent is built from its source with only the times it signs shifted). Tests only; the copied-agent test shares their server setup.
+
+Checks: the three tests pass on SQLite with agent v0.14.0; not run on PostgreSQL.
+
+## 2026-12-30 — The texts about ending an identity say what is true (161.13)
+
+- `hosts revoke-agent --unused` also lists development agents that joined before 0.63.0; removing a host revokes its agent for good, also with an API token or by an import; the refusal `agent_on_two_machines` and its explanation name the old state file. Operator pages, one service message and one catalogue text.
+
+Checks: `go test` of the domain, service, CLI and docs packages passes.
+
+## 2026-12-30 — Two machines are recorded with their state (161.12)
+
+- The mark, its audit event and the check of the host are one transaction: when the audit write fails the identity is not marked, and the next renewal does it again.
+
+Checks: the new test failed before the fix; store and gateway tests with `-race`, `make lint`, `make test-postgres` and `make test-ha` pass.
+
+## 2026-12-30 — The path of a wrong clock is limited (161.11)
+
+- A renewal outside the clock window starts no write while the lease is live or the clock was noted less than a minute ago, is held to one write a minute by a limit of its own that leaves the agent's rate limit alone, and a distance too large for the column is written as the largest that fits (PostgreSQL refused it).
+
+## 2026-12-30 — A renewal that is sent again changes nothing (161.10)
+
+- The server remembers the last 128 renewals and stream opens of each agent (migration 65) and takes each once, at every replica: a repeat extends no lease, marks no second machine and opens no stream. A registration sent again no longer replaces the lease.
+- Checks: lint, `test-race` (with e2e, agent v0.14.0), `test-postgres`, `test-ha` (database, NATS, RabbitMQ), `govulncheck`, shellcheck, hooks and alerts pass. `gosec` alone reports six findings in files that were not touched.
+
 ## 2026-12-30 — A run can leave out hosts that cannot run programs (164.1)
 
 - A run of a program on a target with hosts that cannot run programs (agent hosts) no longer only refuses (164.1). The preview with `task: exec.run` names them in `leftOut` and its hash covers both lists; `skipUnsupported` with that hash runs on the others and records `spec.leftOut`. The CLI asks, or refuses in a script without `--skip-unsupported`; the web run panel needs a tick. Schedules and workflows never leave a host out. Hosts with no, a removed or a disabled access profile still refuse the run.

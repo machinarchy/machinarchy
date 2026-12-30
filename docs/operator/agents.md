@@ -405,14 +405,18 @@ agent's identity in the same transaction
 `agent.revoked` with the host and the reason. The agent stops within about 15
 seconds with exit code 78; the program stays on the machine (the agent's
 `uninstall-systemd.sh` removes it). The same machine joining again with its key
-keeps it. A replaced agent is not asked to remove its signed catalog: it stops,
+keeps it. The revocation is for good: whoever may remove a host can do it, also
+with an API token or by removing it in an import, but the machine joins again
+only with a new key and a token that an owner made signed in. A replaced agent is not asked to remove its signed catalog: it stops,
 and with it everything it does; a machine that is off keeps the catalog until it
 connects again or the catalog ends.
 
 An identity without a host is revoked by ID
 (`machinarchy hosts revoke-agent --agent-id ID`). `hosts revoke-agent --unused`
-shows every identity that has no host and revokes them after asking; agents of
-the shared development token are left out. The upgrade itself revokes nothing.
+shows every identity that has no host and revokes them after asking. An agent of
+the shared development token is left out only when it has joined with that token
+on 0.63.0 or later; read the list before you confirm. The upgrade itself revokes
+nothing.
 
 To let a revoked machine join again, issue a new token with `hosts enroll NAME`.
 With an agent older than 0.14 also delete its state file first: a revoked key is

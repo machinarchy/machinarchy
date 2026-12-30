@@ -111,15 +111,25 @@ func (g *Gateway) ReceiveResult(ctx context.Context, data []byte, cert ClientCer
 // AuthenticateStream checks the request that opens a command stream: a
 // renewal-shaped message signed by the agent key that names the agent's
 // current lease and was sent within the allowed clock skew. A lease ID copied
-// from a response is useless without the agent key. It returns the agent ID
-// the stream is bound to.
+// from a response is useless without the agent key, and a request that was read
+// on the way is useless too: it is taken once. It returns the agent ID the
+// stream is bound to.
 func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert ClientCert) (string, error) {
 	var request agentv1.RenewRequest
-	if _, err := g.openSigned(ctx, agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, &request, false); err != nil {
+	signed, err := g.openSigned(ctx, agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, &request, false)
+	if err != nil {
 		return "", err
 	}
 	if !withinClockSkew(request.SentAt) {
 		return "", ErrNotAuthorized
+	}
+	if err := g.checkClientCert("commands", cert, signed.PublicKey); err != nil {
+		return "", err
+	}
+	// Taken before anything can refuse it: a stream that was not opened still
+	// showed its request to whoever reads along, and it must be no renewal then.
+	if err := g.takeStreamOpen(ctx, signed.ID, request.RequestID); err != nil {
+		return "", err
 	}
 	agent, err := g.workingAgent(ctx, request.AgentID)
 	if err != nil {
@@ -128,13 +138,31 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 	if agent.LeaseID != request.LeaseID {
 		return "", ErrNotAuthorized
 	}
-	if err := g.checkClientCert("commands", cert, agent.PublicKey); err != nil {
-		return "", err
-	}
 	if err := g.provision(ctx, agent.ID); err != nil {
 		return "", ErrUnavailable
 	}
 	return agent.ID, nil
+}
+
+// takeStreamOpen records a request that opens a stream, and refuses one that
+// was taken before.
+func (g *Gateway) takeStreamOpen(ctx context.Context, agentID, requestID string) error {
+	storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+	defer cancel()
+	err := g.store.TakeStreamOpen(storeCtx, agentID, requestID)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, resource.ErrRenewalRepeated):
+		g.logger.Warn("agent command stream refused: the request was taken before", "agent_id", agentID)
+		return ErrNotAuthorized
+	case errors.Is(err, resource.ErrAgentRevoked):
+		return ErrNotAuthorized
+	}
+	if ctx.Err() == nil { // else the caller left
+		g.logger.Warn("could not record a stream open; the agent is told to try again", "agent_id", agentID, "error", err)
+	}
+	return ErrUnavailable
 }
 
 // CheckStream returns nil while an open stream may keep delivering: the agent

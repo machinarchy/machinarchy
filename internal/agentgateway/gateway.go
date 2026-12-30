@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -70,6 +71,8 @@ type Gateway struct {
 	results atomic.Pointer[ResultHandler]
 	pauses  pauses
 	panics  *telemetry.JobPanics // of watch
+
+	clockNotes clockNotes
 }
 
 // ResultHandler persists an agent's result (ADR-057). The gateway queues
@@ -232,10 +235,14 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
 				ClientCert: cert.Presented, Address: cert.Address}, request.RequestID, enrollment)
-			if err == nil && agent.ID != id {
+			if err == nil && agent.ID != id && !agent.Repeated {
 				// A known key re-enrolled: record the lease it is about to get.
+				// A request sent again records none, whoever sends it: the lease
+				// of an agent that goes on stays, and an agent that retries gets
+				// its own with its first renewal.
 				err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
 					AgentID:    agent.ID,
+					RequestID:  request.RequestID,
 					LeaseID:    lease.LeaseID,
 					ExpiresAt:  lease.ExpiresAt,
 					Now:        now,
@@ -374,11 +381,7 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 			return nil, ErrNotAuthorized
 		}
 		now := g.now().UTC()
-		storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
-		defer cancel()
-		if err := g.store.RecordAgentClock(storeCtx, request.AgentID, request.SentAt.Sub(now), now); err != nil {
-			g.logger.Warn("could not keep that an agent's clock is wrong", "agent_id", request.AgentID, "error", err)
-		}
+		g.recordClock(ctx, agent, request.SentAt.Sub(now), now)
 		return nil, &ClockError{ServerTime: now}
 	}
 	if allow != nil && !allow(request.AgentID) {
@@ -393,6 +396,7 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 		defer cancel()
 		err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
 			AgentID:    request.AgentID,
+			RequestID:  request.RequestID,
 			LeaseID:    lease.LeaseID,
 			ExpiresAt:  lease.ExpiresAt,
 			Now:        now,
@@ -412,6 +416,12 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 	case err == nil:
 		response.Lease = lease
 		g.metrics.renewals.WithLabelValues("renewed").Inc()
+	case errors.Is(err, resource.ErrRenewalRepeated):
+		// An agent never sends one again; if something between retried its
+		// request, it renews with a new one and goes on.
+		g.logger.Warn("agent lease renewal refused: it was taken before", "agent_id", request.AgentID, "address", cert.Address)
+		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
+		g.metrics.renewals.WithLabelValues("repeated").Inc()
 	case errors.Is(err, resource.ErrAgentRevoked):
 		response.Error = &agentv1.Error{Code: agentv1.ErrorLeaseRevoked}
 		g.metrics.renewals.WithLabelValues("revoked").Inc()
@@ -424,6 +434,48 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert,
 		g.metrics.renewals.WithLabelValues("error").Inc()
 	}
 	return g.seal(agentv1.KindRenewResponse, response), nil
+}
+
+// recordClock keeps that an agent's clock is wrong. Somebody who holds one old
+// message can send it for ever, so a transaction is started for an agent once a
+// minute at most, and none while the row just read says that the store would
+// write nothing: its lease is live, or another server noted it. It is a limit of
+// its own: the agent's rate limit is not used, and the call counts against its
+// connection and address like any that proves nothing.
+func (g *Gateway) recordClock(ctx context.Context, agent *resource.Agent, off time.Duration, now time.Time) {
+	if !agent.LeaseExpiresAt.Before(now) || agent.ClockOffAt != nil && now.Sub(*agent.ClockOffAt) < time.Minute {
+		return
+	}
+	if !g.clockNotes.take(agent.ID, now) {
+		return
+	}
+	storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+	defer cancel()
+	if err := g.store.RecordAgentClock(storeCtx, agent.ID, off, now); err != nil {
+		g.logger.Warn("could not keep that an agent's clock is wrong", "agent_id", agent.ID, "error", err)
+	}
+}
+
+// clockNotes remembers when this server last noted a wrong clock of an agent.
+// Only a message signed by an enrolled agent gets in, so it holds one entry for
+// each at most.
+type clockNotes struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+// take reports whether a minute passed since the last note, and counts now.
+func (n *clockNotes) take(agentID string, now time.Time) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if last, ok := n.at[agentID]; ok && now.Sub(last) < time.Minute {
+		return false
+	}
+	if n.at == nil {
+		n.at = map[string]time.Time{}
+	}
+	n.at[agentID] = now
+	return true
 }
 
 // processResult stores a result ReceiveResult has verified.

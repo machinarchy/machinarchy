@@ -183,6 +183,29 @@ trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
 the interval. A Control Manager that crashes between receiving a recheck event
 and finishing the check leaves that Host to its interval.
 
+### 2,000 agent hosts
+
+Measured on 2026-12-30 with 2,000 simulated agents (heartbeat 15 s, lease one
+minute, command streams open, no runs), the server, the agents and PostgreSQL 16
+in Docker on one Intel i7-9750H laptop, against 0.62.1, which has no status
+check of its own for agents. Read the figures as a size, not as a promise.
+
+| | 0.62.1 | 0.63.0 and the fixes after it |
+|---|---|---|
+| Database statements a second, all connected | about 1,550 | about 1,800 |
+| Hosts called gone although their agent was back, after a restart (server away 90 s, three restarts) | 281 to 302 | none |
+| Server ready after a restart | 62 to 65 s | 68 to 69 s |
+| The last agent back after the server started | 31 to 33 s | 31 to 32 s |
+| Every agent gone at once: the last Host says so after | 8 minutes | 3.5 minutes |
+
+The added statements are mostly the start and end of the transaction a lease
+renewal now is. Most of the load in both is one read of the agent's row, by the
+command streams and the renewals. Execution time varied too much between runs on
+the shared machine to compare. Agents reach the gateway as soon as the server
+starts, before it is ready for the API, so a slow start does not by itself get
+hosts called gone. The measurement is `TestAgentFleetStatusLoad` in
+`test/bench`.
+
 ### Controller queues
 
 Each controller has its own bounded queue, workers, rate limit and step

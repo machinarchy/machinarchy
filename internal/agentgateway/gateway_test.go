@@ -6,8 +6,10 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,10 +28,15 @@ type memStore struct {
 	agents   map[string]*resource.Agent
 	requests map[string]string // agent ID -> registration request ID
 	tokens   map[string]*resource.EnrollmentToken
+	renewed  map[string]bool // agent ID and request ID of the renewals taken
+	// clockWrites counts the calls of RecordAgentClock, one write each.
+	clockWrites int
+	// forgetClockNotes keeps the row as if no write had reached it yet.
+	forgetClockNotes bool
 }
 
 func newMemStore() *memStore {
-	return &memStore{agents: map[string]*resource.Agent{}, requests: map[string]string{}, tokens: map[string]*resource.EnrollmentToken{}}
+	return &memStore{agents: map[string]*resource.Agent{}, requests: map[string]string{}, tokens: map[string]*resource.EnrollmentToken{}, renewed: map[string]bool{}}
 }
 
 func (s *memStore) RegisterAgent(_ context.Context, agent resource.Agent, requestID string, enrollment resource.Enrollment) (resource.Agent, error) {
@@ -43,7 +50,9 @@ func (s *memStore) RegisterAgent(_ context.Context, agent resource.Agent, reques
 		case existing.RevokedAt != nil:
 			return resource.Agent{}, resource.ErrAgentRevoked
 		case s.requests[existing.ID] == requestID:
-			return *existing, nil
+			repeated := *existing
+			repeated.Repeated = true
+			return repeated, nil
 		}
 		hostID, err := s.consume(enrollment, existing.ID, agent.RegisteredAt)
 		if err != nil {
@@ -121,6 +130,16 @@ func (s *memStore) GetAgent(_ context.Context, id string) (*resource.Agent, erro
 // passedOverLease is what a memStore takes for a lease that was passed over.
 const passedOverLease = "lease-passed-over"
 
+func (s *memStore) TakeStreamOpen(_ context.Context, id, requestID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.renewed[id+" "+requestID] {
+		return resource.ErrRenewalRepeated
+	}
+	s.renewed[id+" "+requestID] = true
+	return nil
+}
+
 func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,6 +149,12 @@ func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLea
 		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
 		return resource.ErrAgentRevoked
+	}
+	if key := cmd.AgentID + " " + cmd.RequestID; cmd.RequestID != "" {
+		if s.renewed[key] {
+			return resource.ErrRenewalRepeated
+		}
+		s.renewed[key] = true
 	}
 	if cmd.NamedLeaseID == passedOverLease && cmd.OnMark != nil {
 		cmd.OnMark("198.51.100.1", "203.0.113.9")
@@ -154,7 +179,8 @@ func (s *memStore) ListAgents(context.Context, string, int) ([]resource.Agent, s
 func (s *memStore) RecordAgentClock(_ context.Context, id string, off time.Duration, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if agent, ok := s.agents[id]; ok {
+	s.clockWrites++
+	if agent, ok := s.agents[id]; ok && !s.forgetClockNotes {
 		agent.ClockOff, agent.ClockOffAt = off, &now
 	}
 	return nil
@@ -272,11 +298,14 @@ func (f *fixture) renew(agent ed25519.PrivateKey, agentID string) *agentv1.Renew
 	return f.renewAs(agent, agentID, "1.0.0")
 }
 
+// renewals numbers the renewals of the tests: an agent never repeats one.
+var renewals atomic.Int64
+
 // renewAs renews as an agent of the given version.
 func (f *fixture) renewAs(agent ed25519.PrivateKey, agentID, version string) *agentv1.RenewResponse {
 	f.t.Helper()
 	raw, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
-		RequestID: "renew-1", AgentID: agentID, LeaseID: "lease-x", AgentVersion: version, SentAt: time.Now().UTC()})
+		RequestID: fmt.Sprintf("renew-%d", renewals.Add(1)), AgentID: agentID, LeaseID: "lease-x", AgentVersion: version, SentAt: time.Now().UTC()})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -459,5 +488,124 @@ func TestNewValidatesConfiguration(t *testing.T) {
 	}
 	if _, err := New(newMemStore(), valid); err != nil {
 		t.Fatalf("valid config: %v", err)
+	}
+}
+
+// A message that somebody read and sends again changes nothing: not the lease,
+// and it marks no second machine (161.10).
+func TestARepeatedRenewalIsRefused(t *testing.T) {
+	f := newFixture(t)
+	agent := key(2)
+	registered := f.register(agent, enrollmentToken, "req-1")
+	id := registered.AgentID
+	lease := func() string {
+		got, err := f.store.GetAgent(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.LeaseID
+	}
+	raw, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
+		RequestID: "renew-once", AgentID: id, LeaseID: registered.Lease.LeaseID, AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func() *agentv1.RenewResponse {
+		reply, err := f.gateway.Renew(context.Background(), raw, ClientCert{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var response agentv1.RenewResponse
+		if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
+			t.Fatal(err)
+		}
+		return &response
+	}
+	first := send()
+	if first.Error != nil || first.Lease == nil {
+		t.Fatalf("renewal = %+v", first)
+	}
+	again := send()
+	if again.Lease != nil || again.Error == nil || again.Error.Code != agentv1.ErrorUnavailable || !again.Error.Retryable {
+		t.Fatalf("a repeat = %+v, want a retryable refusal without a lease", again)
+	}
+	if lease() != first.Lease.LeaseID {
+		t.Fatalf("a repeat changed the lease to %q", lease())
+	}
+}
+
+// A request to open a stream that was refused, for a lease replaced a moment
+// before, is taken too: sent again it is no renewal.
+func TestARefusedStreamOpenIsNoRenewalLater(t *testing.T) {
+	f := newFixture(t)
+	agent := key(2)
+	registered := f.register(agent, enrollmentToken, "req-1")
+	open, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
+		RequestID: "open-late", AgentID: registered.AgentID, LeaseID: registered.Lease.LeaseID, AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewed := f.renew(agent, registered.AgentID)
+	if _, err := f.gateway.AuthenticateStream(context.Background(), open, ClientCert{}); !errors.Is(err, ErrNotAuthorized) {
+		t.Fatalf("an open with a replaced lease = %v", err)
+	}
+	if _, err := f.gateway.Renew(context.Background(), open, ClientCert{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.agent(registered.AgentID).LeaseID; got != renewed.Lease.LeaseID {
+		t.Fatalf("a refused open sent as a renewal replaced lease %q with %q", renewed.Lease.LeaseID, got)
+	}
+}
+
+// The request that opens a command stream has the shape of a renewal. It is
+// taken once: read and sent again, it opens no second stream and is no renewal.
+func TestAStreamOpenIsTakenOnce(t *testing.T) {
+	f := newFixture(t)
+	agent := key(2)
+	registered := f.register(agent, enrollmentToken, "req-1")
+	open, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
+		RequestID: "open-once", AgentID: registered.AgentID, LeaseID: registered.Lease.LeaseID, AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.gateway.AuthenticateStream(context.Background(), open, ClientCert{}); err != nil {
+		t.Fatalf("open = %v", err)
+	}
+	if _, err := f.gateway.AuthenticateStream(context.Background(), open, ClientCert{}); !errors.Is(err, ErrNotAuthorized) {
+		t.Fatalf("the same open again = %v, want not authorized", err)
+	}
+	reply, err := f.gateway.Renew(context.Background(), open, ClientCert{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response agentv1.RenewResponse
+	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Lease != nil || f.agent(registered.AgentID).LeaseID != registered.Lease.LeaseID {
+		t.Fatalf("a stream open sent as a renewal = %+v", response)
+	}
+}
+
+// A registration sent again is answered, but it leaves the lease of an agent
+// that goes on renewing alone (161.10).
+func TestARepeatedRegistrationWritesNoLease(t *testing.T) {
+	f := newFixture(t)
+	agent := key(2)
+	first := f.register(agent, enrollmentToken, "req-1")
+	before, err := f.store.GetAgent(context.Background(), first.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := f.register(agent, enrollmentToken, "req-1")
+	if again.Error != nil || again.AgentID != first.AgentID || again.Lease == nil {
+		t.Fatalf("a retried registration = %+v", again)
+	}
+	after, err := f.store.GetAgent(context.Background(), first.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.LeaseID != before.LeaseID || !after.LeaseExpiresAt.Equal(before.LeaseExpiresAt) {
+		t.Fatalf("a repeated registration replaced lease %q with %q", before.LeaseID, after.LeaseID)
 	}
 }

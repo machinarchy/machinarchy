@@ -25,6 +25,7 @@
 - **Two machines** pass over each other's leases all the time. Each soon names a lease that the other one has passed over.
 - The server remembers the last 32 passed-over leases, so up to 33 machines that renew in turn are found. With more, a lease is forgotten before its machine names it, and they are found only when the order changes.
 - So the rule is: when leases that were passed over are named twice within the time of eight renewals (two minutes, unless the server is set otherwise), two machines use this identity. Once alone can be an old request that arrived late.
+- A renewal, and the request that opens a command stream, is taken once, as either. The server remembers the request IDs of the last 128 of an agent; a message that is sent again neither extends the lease, counts nor opens a stream (161.10).
 - One statement in the database decides it, so it also holds with several servers. The agent and its protocol do not change.
 
 ### 2. From then on neither of them gets work

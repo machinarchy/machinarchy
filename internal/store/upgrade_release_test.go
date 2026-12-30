@@ -27,7 +27,7 @@ type schemaOf struct {
 // what. A release raises nothing: it adds no migration.
 var (
 	olderRelease = schemaOf{"0.38.2", 45}
-	lastRelease  = schemaOf{"0.62.0", 61}
+	lastRelease  = schemaOf{"0.63.0", 64}
 )
 
 // newestMigration is the newest migration of this build. The next release ends
