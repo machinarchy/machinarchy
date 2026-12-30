@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The CLI can fetch a server's authority and check it (ADR-136 §2)
+
+- `internal/cli/api/authority.go`: one connection without a certificate check asks for `/install/ca.crt` (no credential, no redirect, 64 KiB); the answer must be one certificate of an authority, and a second connection with the full check and that authority alone must work. No command uses it yet.
+- **Fixed:** on macOS a certificate of an unknown authority, such as the production Caddy's, was reported as "cannot reach"; it is now named as not trusted, with the `--ca-file` advice.
+- Difference from ADR-136 §8: through an `https://` proxy the authority is not fetched, because Go would not check the proxy either and would send it its password. `--ca-file` works there.
+- A security review found the proxy fault and that a password in the address reached the second connection; both are fixed, with tests.
+- Checks: `go test -race ./internal/cli/api/ ./internal/cli/` and `golangci-lint` on `internal/cli/...` pass on macOS; `GOOS=windows go vet` passes. Windows tests were not run.
+
 ## 2026-12-30 — The production Caddy hands out its authority's certificate (ADR-136 §1)
 
 - `deployments/production/docker-compose.yml` answers `/install/ca.crt` with Caddy's root certificate, by a fixed answer that names this one file. Caddy drops the file's last newline; the certificate is the same. No command uses it yet.
