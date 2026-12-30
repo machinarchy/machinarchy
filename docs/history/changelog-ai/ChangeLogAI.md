@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The wrapper option reader split for lint
+
+- No behaviour change: the function that reads a wrapper's options was over the complexity limit and is now four.
+
+Checks: domain tests and `golangci-lint` pass.
+
 ## 2026-12-30 — Five more ways around the approval list closed (security review)
 
 - While a program list is set, these now wait too: `env -- - PROGRAM`, `xargs --max-lines PROGRAM`, any `sudo -i` or `-s` (the shell expands `$`), `systemd-run` with `$` in the command or with an `Exec…` property, and `csh`, `tcsh`, `fish`, `hush` and `rbash` running a string. Listed program behind a wrapper otherwise as before. ADR-066 updated.

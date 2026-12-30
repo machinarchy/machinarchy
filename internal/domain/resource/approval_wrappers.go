@@ -127,96 +127,124 @@ func onlyNamesAUser(args []string) bool {
 
 // behind is what the wrapper starts with args, empty when it starts nothing.
 func (w wrapperOptions) behind(args []string) (program []string, hidden bool) {
-	at, shell, replaced := 0, false, ""
-	for at < len(args) {
-		arg := args[at]
-		if arg == "--" {
-			at++
-			// env reads "-" and NAME=value also after it.
-			if w.assignments && at < len(args) && args[at] == "-" {
-				at++
-			}
-			for w.assignments && at < len(args) && strings.Contains(args[at], "=") {
-				at++
-			}
-			break
-		}
-		if w.assignments && !strings.HasPrefix(arg, "-") && strings.Contains(arg, "=") {
-			at++
-			continue
-		}
-		// A lone "-" is env's and su's "start clean".
-		if arg == "-" && w.assignments {
-			at++
-			continue
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			break
-		}
-		if long, isLong := strings.CutPrefix(arg, "--"); isLong {
-			option, _, attached := strings.Cut(long, "=")
-			switch {
-			case slices.Contains(w.longFlags, option):
-			case slices.Contains(w.longed, option):
-				if !attached {
-					at++
-				}
-			default:
-				return nil, true
-			}
-			shell = shell || slices.Contains(w.shell, "--"+option)
-			at++
-			continue
-		}
-		if w.valued == "n" && niceStep.MatchString(arg) {
-			at++
-			continue
-		}
-		for i := 1; i < len(arg); i++ {
-			letter := arg[i : i+1]
-			shell = shell || slices.Contains(w.shell, "-"+letter)
-			if strings.Contains(w.flags, letter) {
-				continue
-			}
-			// An unknown letter.
-			if !strings.Contains(w.valued, letter) {
-				return nil, true
-			}
-			value := arg[i+1:]
-			if value == "" {
-				at++
-				if at < len(args) {
-					value = args[at]
-				}
-			}
-			// -I of xargs names the text that input replaces.
-			if letter == "I" {
-				replaced = value
-			}
-			break
-		}
-		at++
-	}
+	read, ok := w.options(args)
 	// sudo and doas give a shell the command with "$" left in it, so what it
 	// starts cannot be told from the words.
-	if shell {
+	if !ok || read.shell {
 		return nil, true
 	}
-	at += w.operands
+	at := read.end + w.operands
 	if at >= len(args) {
 		return nil, false
 	}
 	program = args[at:]
-	// The text that input replaces may stand for the program itself, or for
-	// one further on when what starts here is a wrapper too.
-	if replaced != "" {
-		words := program[:1]
-		if _, wraps := wrappers[path.Base(program[0])]; wraps {
-			words = program
-		}
-		if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(w, replaced) }) {
-			return nil, true
-		}
+	if read.replaced != "" && replacedProgram(program, read.replaced) {
+		return nil, true
 	}
 	return program, false
+}
+
+// optionsRead is what a wrapper's own words say.
+type optionsRead struct {
+	end      int    // how many words they are
+	shell    bool   // the command goes to a shell
+	replaced string // the text that xargs -I replaces with its input
+}
+
+// options reads the wrapper's options, their values and assignments. ok is
+// false for an option that is not known.
+func (w wrapperOptions) options(args []string) (read optionsRead, ok bool) {
+	for read.end < len(args) {
+		arg := args[read.end]
+		switch {
+		case arg == "--":
+			read.end = w.afterDashes(args, read.end+1)
+			return read, true
+		// A lone "-" is env's and su's "start clean".
+		case w.assignments && (arg == "-" || !strings.HasPrefix(arg, "-") && strings.Contains(arg, "=")):
+			read.end++
+		case !strings.HasPrefix(arg, "-") || arg == "-":
+			return read, true
+		case strings.HasPrefix(arg, "--"):
+			if !w.longOption(arg, &read) {
+				return read, false
+			}
+		case w.valued == "n" && niceStep.MatchString(arg):
+			read.end++
+		default:
+			if !w.shortOptions(args, &read) {
+				return read, false
+			}
+		}
+	}
+	return read, true
+}
+
+// afterDashes skips what env still reads after "--": "-" and NAME=value.
+func (w wrapperOptions) afterDashes(args []string, at int) int {
+	if !w.assignments {
+		return at
+	}
+	if at < len(args) && args[at] == "-" {
+		at++
+	}
+	for at < len(args) && strings.Contains(args[at], "=") {
+		at++
+	}
+	return at
+}
+
+func (w wrapperOptions) longOption(arg string, read *optionsRead) bool {
+	option, _, attached := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+	switch {
+	case slices.Contains(w.longFlags, option):
+	case slices.Contains(w.longed, option):
+		if !attached {
+			read.end++
+		}
+	default:
+		return false
+	}
+	read.shell = read.shell || slices.Contains(w.shell, "--"+option)
+	read.end++
+	return true
+}
+
+// shortOptions reads a word of one-letter options, and the value the last of
+// them takes, which may be the next word.
+func (w wrapperOptions) shortOptions(args []string, read *optionsRead) bool {
+	arg := args[read.end]
+	read.end++
+	for i := 1; i < len(arg); i++ {
+		letter := arg[i : i+1]
+		read.shell = read.shell || slices.Contains(w.shell, "-"+letter)
+		if strings.Contains(w.flags, letter) {
+			continue
+		}
+		if !strings.Contains(w.valued, letter) {
+			return false
+		}
+		value := arg[i+1:]
+		if value == "" {
+			if read.end < len(args) {
+				value = args[read.end]
+			}
+			read.end++
+		}
+		if letter == "I" {
+			read.replaced = value
+		}
+		break
+	}
+	return true
+}
+
+// replacedProgram says the text that input replaces may stand for the program
+// itself, or for one further on when what starts here is a wrapper too.
+func replacedProgram(program []string, replaced string) bool {
+	words := program[:1]
+	if _, wraps := wrappers[path.Base(program[0])]; wraps {
+		words = program
+	}
+	return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, replaced) })
 }
