@@ -26,6 +26,11 @@ const run = (argv: string[], ...names: string[]) =>
 const runOf = (id: string) => get<Operation>(`${V1}/operations/${id}`);
 
 describe("the pretend server of the demo", () => {
+  it("says where the person is signed in", () => {
+    const { items } = get<{ items: { current: boolean }[] }>("/api/v1/sessions");
+    expect(items.filter((s) => s.current)).toHaveLength(1);
+  });
+
   it("asks a second person, and runs when that person says yes", () => {
     const asked = run(["systemctl", "restart", "nginx"], "web-01", "web-02");
     expect(asked.status).toBe(202);

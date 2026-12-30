@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — See where you are signed in, and end it (135.2)
+
+- **Change password** is now **Your account** (`/account`; the old address leads there) and lists your sign-ins: browser or CLI, address, since when. One can be ended, or all; ending this one signs you out. New `machinarchy sessions` and `sessions end ID`. `GET /api/v1/sessions` gains `client`, the User-Agent in fixed words.
+- Not shown, because the server does not know it: the place and the last activity. API tokens are not in the list, and the page says so.
+- Affected: `internal/domain/session_client.go`, `internal/cli/commands/account/sessions.go`, `web/src/pages/Account.tsx`, docs, design parity, news.
+
+Checks: new tests in `internal/domain`, `internal/bootstrap`, the CLI and the web UI. `go vet` and `go test ./...` ran under heavy load: only `TestManagedHostAndOperationEndToEnd` and `TestSSHSystemFacts` timed out, and both passed alone. Web tests and `tsc` pass; `golangci-lint` is clean on the touched packages (the whole-repo run hit its time limit); `make api-docs` ran. Tried by hand on a local server with the CLI and a browser. Not run: PostgreSQL (no query changed).
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

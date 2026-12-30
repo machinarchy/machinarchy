@@ -219,6 +219,9 @@ func schemaCases(t *testing.T) []schemaCase {
 		{"tokens", func(t *testing.T, format string) string {
 			return runAuth(t, authRun{config: ownerPath}, "tokens", "-o", format).stdout
 		}, false},
+		{"sessions", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: ownerPath}, "sessions", "-o", format).stdout
+		}, false},
 		{"whoami", func(t *testing.T, format string) string {
 			got := runAuth(t, authRun{config: whoamiPath}, "whoami", "-o", format)
 			if got.code != 0 {

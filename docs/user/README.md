@@ -60,6 +60,7 @@ machinarchy hosts join-tokens | join-tokens create NAME --access ENTRY --max N |
 machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
 machinarchy logout [--everywhere]
 machinarchy password [--revoke-tokens] [--password-stdin]
+machinarchy sessions | sessions end ID
 machinarchy whoami
 machinarchy switch [SERVER]
 machinarchy tokens | tokens create NAME --role reader|operator [--expires 90d] [--out FILE] | tokens revoke NAME

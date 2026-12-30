@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -343,6 +344,9 @@ type Session struct {
 	ExpiresAt time.Time `json:"expiresAt" yaml:"expiresAt"`
 	ClientIP  string    `json:"clientIp" yaml:"clientIp"`
 	UserAgent string    `json:"userAgent" yaml:"userAgent"`
+	// Client is UserAgent in words, as "Firefox on macOS"; empty from an older
+	// server.
+	Client string `json:"client,omitempty" yaml:"client,omitempty"`
 }
 
 // AuthClient is the part of the API that identifies the caller and ends
@@ -356,6 +360,9 @@ type AuthClient interface {
 	Sessions(ctx context.Context) ([]Session, error)
 	// Logout ends the session the request was made with (POST /api/auth/logout).
 	Logout(ctx context.Context) error
+	// RevokeSession ends one login session of the caller
+	// (DELETE /api/v1/sessions/{id}).
+	RevokeSession(ctx context.Context, id string) error
 	// RevokeSessions ends every login session of the caller
 	// (DELETE /api/v1/sessions). API tokens are not affected.
 	RevokeSessions(ctx context.Context) error
@@ -388,6 +395,11 @@ func (c *HTTPClient) Sessions(ctx context.Context) ([]Session, error) {
 // Logout ends the session the request was made with.
 func (c *HTTPClient) Logout(ctx context.Context) error {
 	return c.request(ctx, http.MethodPost, "/api/auth/logout", nil, nil)
+}
+
+// RevokeSession ends one login session of the caller.
+func (c *HTTPClient) RevokeSession(ctx context.Context, id string) error {
+	return c.request(ctx, http.MethodDelete, "/api/v1/sessions/"+url.PathEscape(id), nil, nil)
 }
 
 // RevokeSessions ends every login session of the caller.

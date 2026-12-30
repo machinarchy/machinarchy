@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +69,9 @@ type authServer struct {
 	code string
 	// setupRequired: the session can only set up a second factor.
 	setupRequired bool
+	// otherSessions are the caller's sessions elsewhere, as JSON by ID. The one
+	// the caller uses is always "s1".
+	otherSessions map[string]string
 }
 
 type fakeInvite struct {
@@ -318,7 +323,25 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q,"role":%q,"secondFactorSetupRequired":%t}`, testEmail, s.role, s.setupRequired))
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodGet:
 		expires := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
-		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}]}`, time.Now().UTC().Format(time.RFC3339), expires))
+		s.mu.Lock()
+		others := ""
+		for _, id := range slices.Sorted(maps.Keys(s.otherSessions)) {
+			others += "," + s.otherSessions[id]
+		}
+		s.mu.Unlock()
+		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}%s]}`, time.Now().UTC().Format(time.RFC3339), expires, others))
+	case strings.HasPrefix(r.URL.Path, "/api/v1/sessions/") && r.Method == http.MethodDelete:
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/sessions/")
+		s.mu.Lock()
+		_, known := s.otherSessions[id]
+		delete(s.otherSessions, id)
+		s.mu.Unlock()
+		if !known {
+			reply(404, `{"error":"session not found"}`)
+
+			return
+		}
+		reply(200, `{"message":"Session revoked"}`)
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodDelete:
 		s.mu.Lock()
 		n := len(s.sessions)

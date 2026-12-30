@@ -32,7 +32,7 @@ are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
 Both apply at once and are kept per browser. **Setup guide** opens the first
 steps again, **The words used here** says in one sentence each what a host, a run,
 a plan or a rollout is, **What's new** and **Report a problem** are explained
-below, as is **Change password**, and **Sign out** ends the session.
+below, as is **Your account**, and **Sign out** ends the session.
 
 After an update, **What's new** stands once above the page: up to three lines
 about what you will notice, and a link to all changes. **Got it** closes it for
@@ -67,7 +67,7 @@ that runs no release, such as a development build, links to all releases instead
 
 ### Change your password
 
-Open your account menu and choose **Change password**. It asks for your current
+Open your account menu and choose **Your account**. **Password** asks for your current
 password and, twice, for the new one: 12 to 72 bytes (a letter outside English
 or an emoji takes more than one), not a common password, one repeated character
 or a run such as `123456789012`, and without your username or the name in your
@@ -87,6 +87,17 @@ the one you are using too: sign in again with the new password.
 
 If you forgot the password, you can't change it here. In the CLI the same is
 [`machinarchy password`](commands.md).
+
+### See where you are signed in
+
+**Your account** also lists **Where you're signed in**: with which browser or
+the CLI, from which address and since when. The browser's name is what it says
+about itself. **Sign out** beside a line ends that sign-in at once; on the line
+**This browser** it signs you out here. **Sign out everywhere** ends all of
+them. If you don't know one, end it and change your password.
+
+API tokens are not in the list, also those the CLI got from "stay signed in".
+In the CLI the same is [`machinarchy sessions`](commands.md).
 
 To put Machinarchy on a phone's home screen, open its address and choose
 **Share**, **Add to Home Screen** in Safari, or **Add to Home screen** in

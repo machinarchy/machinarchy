@@ -124,6 +124,17 @@ export interface FactorSetup {
   expiresAt: string;
 }
 
+/** One of the caller's sign-ins with the password. */
+export interface SignInSession {
+  id: string;
+  /** The one this browser uses. */
+  current: boolean;
+  createdAt: string;
+  clientIp?: string;
+  /** "Firefox on macOS" or "CLI on Linux". An older server does not say it. */
+  client?: string;
+}
+
 /** What a password change left of the caller's API tokens. */
 export interface PasswordChange {
   revokedTokens: number;
@@ -898,6 +909,11 @@ export const api = {
       body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
+  /** Where the caller is signed in. API tokens are not among them. */
+  sessions: () => request<{ items: SignInSession[] }>("/api/v1/sessions").then((found) => found.items),
+  endSession: (id: string) => request(`/api/v1/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Ends every login session of the caller, this one included. */
+  endAllSessions: () => request("/api/v1/sessions", { method: "DELETE" }),
   /** Ends every login session of the caller, this one included. */
   changePassword: (currentPassword: string, newPassword: string, revokeTokens: boolean) =>
     request<PasswordChange>("/api/v1/me/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword, revokeTokens }) }),

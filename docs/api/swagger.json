@@ -16201,6 +16201,10 @@
         "domain.Session": {
             "type": "object",
             "properties": {
+                "client": {
+                    "description": "Client is UserAgent in words (ClientName), set when sessions are listed.",
+                    "type": "string"
+                },
                 "clientIp": {
                     "type": "string"
                 },

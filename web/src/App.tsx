@@ -12,7 +12,7 @@ import { Rollouts } from "./pages/Rollouts";
 import { RolloutPage } from "./pages/RolloutPage";
 import { AssignmentPage } from "./pages/AssignmentPage";
 import { Assignments } from "./pages/Assignments";
-import { ChangePassword } from "./pages/ChangePassword";
+import { Account } from "./pages/Account";
 import { Compliance } from "./pages/Compliance";
 import { Workflows } from "./pages/Workflows";
 import { MustSetUp, TwoFactor } from "./pages/TwoFactor";
@@ -139,7 +139,8 @@ function Session() {
         <Route path="templates" element={<Templates />} />
         <Route path="schedules" element={<Schedules />} />
         <Route path="groups" element={<Groups />} />
-        <Route path="account/password" element={<ChangePassword onChanged={setNotice} />} />
+        <Route path="account" element={<Account onSignedOut={setNotice} />} />
+        <Route path="account/password" element={<Navigate to="/account" replace />} />
         <Route path="account/two-factor" element={<TwoFactor />} />
         <Route path="settings" element={<SettingsWorkspace />} />
         <Route path="settings/members" element={<Members />} />

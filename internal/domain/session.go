@@ -31,6 +31,8 @@ type Session struct {
 	ExpiresAt   time.Time   `json:"expiresAt"`
 	UserAgent   string      `json:"userAgent,omitempty"`
 	ClientIP    string      `json:"clientIp,omitempty"`
+	// Client is UserAgent in words (ClientName), set when sessions are listed.
+	Client string `json:"client,omitempty"`
 	// Current marks the session the request was made with.
 	Current bool `json:"current"`
 }

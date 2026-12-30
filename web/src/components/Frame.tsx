@@ -249,9 +249,9 @@ export function Frame({ me }: { me: Me }) {
           <Icon name="terminal" size={18} />
           <span>Get the CLI</span>
         </button>
-        <Link to="/account/password" className="mx-menu-item" onClick={() => setMenu(null)}>
+        <Link to="/account" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="lock" size={18} />
-          <span>Change password</span>
+          <span>Your account</span>
         </Link>
         <Link to="/account/two-factor" className="mx-menu-item" onClick={() => setMenu(null)}>
           <Icon name="policies" size={18} />

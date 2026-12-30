@@ -275,6 +275,7 @@ func (s *authService) ListSessions(ctx context.Context, principal domain.Princip
 	}
 	for i := range sessions {
 		sessions[i].Current = sessions[i].ID == principal.SessionID
+		sessions[i].Client = domain.ClientName(sessions[i].UserAgent)
 	}
 	return sessions, nil
 }

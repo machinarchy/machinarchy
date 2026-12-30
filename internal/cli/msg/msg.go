@@ -201,6 +201,9 @@ func init() {
 		Primary: "This server requires a second factor of its owners. Until you set one up, this session can do nothing else.",
 		Why:     "A stolen password is then not enough to control every host.",
 		Next:    "Open {server} in a browser, sign in and follow the setup. Then: machinarchy login"})
+	register(Message{ID: "auth.session_ended", Kind: KindSuccess,
+		Primary: "Ended your sign-in on {server} with {client}. It stopped working at once.",
+		Next:    "machinarchy sessions"})
 	register(Message{ID: "auth.logged_out", Kind: KindSuccess,
 		Primary: "Signed out of {server}.",
 		Why:     "{detail}"})

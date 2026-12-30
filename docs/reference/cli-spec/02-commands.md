@@ -13,6 +13,7 @@ machinarchy logout [--everywhere]
 machinarchy whoami
 machinarchy switch [SERVER]
 machinarchy password [--revoke-tokens] [--password-stdin]
+machinarchy sessions | sessions end ID
 machinarchy tokens | tokens create NAME | tokens revoke NAME
 machinarchy envs | envs add NAME | envs use NAME | envs remove NAME
 machinarchy hosts | hosts add NAME ADDRESS | hosts show NAME | hosts tag NAME TAG... |
@@ -29,7 +30,7 @@ machinarchy admin settings ... | admin secrets ...
 (listed under Advanced, 15.5) machinarchy completion bash|zsh|fish|install
 ```
 
-Help groups: **Get started** (`login`, `hosts`, `run`, and `server` since ADR-120), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `logout`), **Advanced** (`admin`).
+Help groups: **Get started** (`login`, `hosts`, `run`, and `server` since ADR-120), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `password`, `sessions`, `logout`), **Advanced** (`admin`).
 
 ## 2. Conventions shared by every command
 
@@ -356,6 +357,14 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | Interactive | Current password, new password twice (no echo), then "Also end your API tokens?" `[y/N]` unless `--revoke-tokens` was given. |
 | Non-interactive | `--password-stdin`: current password on the first line, new one on the second. Never a flag. |
 | Errors | No login session: exit 3, nothing is asked or sent. Wrong current password: exit 3, nothing changed. A refused new password: exit 2 with the server's rule. Throttled: shows the wait. No answer: says the password may or may not have changed. An older server that counts no tokens: says they may all still work, and keeps the device token. |
+
+### 3.15 `sessions`, `sessions end ID`
+
+| | |
+|---|---|
+| Purpose | See where you are signed in, and end one of these sign-ins. |
+| Behaviour | `GET /api/v1/sessions` with the saved login session, also when an API token is saved too: what it was made with, address, since when, and which one is this. `end` takes an ID or its beginning and sends `DELETE /api/v1/sessions/{id}`; for the session the CLI uses it does what `logout` does. All at once: `logout --everywhere`. |
+| Errors | No login session: exit 3, nothing is sent. No such ID: exit 6. A beginning that fits several: exit 2, nothing ends. |
 
 ## 4. Decisions on the open items
 

@@ -396,7 +396,7 @@ test("the account menu works by keyboard: arrows change the theme, Esc gives the
   await userEvent.tab();
   expect(screen.getByRole("button", { name: "Get the CLI" })).toHaveFocus();
   await userEvent.tab();
-  expect(screen.getByRole("link", { name: "Change password" })).toHaveFocus();
+  expect(screen.getByRole("link", { name: "Your account" })).toHaveFocus();
   await userEvent.tab();
   expect(screen.getByRole("link", { name: "Two-factor sign-in" })).toHaveFocus();
   await userEvent.tab();
