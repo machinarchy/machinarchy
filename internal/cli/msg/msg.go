@@ -371,6 +371,12 @@ func init() {
 		Why:     "Their API tokens were deleted. Their account is kept.",
 		Next:    "machinarchy members"})
 
+	// The first sign-in to a server with an authority of its own (ADR-136 §3).
+	register(Message{ID: "auth.own_authority", Kind: KindPrompt,
+		Primary: "This server signs its own certificate, and this computer does not know it yet."})
+	register(Message{ID: "auth.compare_fingerprint", Kind: KindPrompt,
+		Primary: "Compare it with the one that `machinarchy server init` showed, or ask the person who runs the server.",
+		Why:     "If it differs, somebody else may get your password."})
 	register(Message{ID: "auth.invite_accepted", Kind: KindSuccess,
 		Primary: "Account {user} created with the {role} role.",
 		Why:     "Signing in with it now.",

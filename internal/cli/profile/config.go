@@ -260,11 +260,21 @@ func (s *Store) ActiveName() string {
 	return s.doc.Active
 }
 
-// SaveServer adds or replaces a saved server and makes it the active one.
-func (s *Store) SaveServer(name string, server Server) error {
+// ValidateServerName checks the name a server is saved under. It is also part
+// of a file name, so it is checked before anything is written.
+func ValidateServerName(name string) error {
 	if !serverNamePattern.MatchString(name) {
 		return clierr.Newf(clierr.ExitUsage, "Use letters, digits, '.', '_' or '-' (up to 63 characters), for example --name lab.",
 			"%q is not a valid server name", name)
+	}
+
+	return nil
+}
+
+// SaveServer adds or replaces a saved server and makes it the active one.
+func (s *Store) SaveServer(name string, server Server) error {
+	if err := ValidateServerName(name); err != nil {
+		return err
 	}
 	if err := ValidateServer(server.URL); err != nil {
 		return err

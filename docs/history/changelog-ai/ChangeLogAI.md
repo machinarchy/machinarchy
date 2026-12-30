@@ -2,6 +2,52 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A changed authority stops every command (ADR-136 §5)
+
+- A saved server whose certificate now has an unknown signer ends every command with exit code 4 and an alarm: the trusted fingerprint, how to get the new one, never the new one, no question. The same for a server saved with a public certificate.
+- `login NAME --ca-fingerprint` replaces the saved authority after the sign-in worked, and then removes the credentials saved for the old one: a kept device token would have been preferred to the new session.
+- `config show` shows the fingerprint of a saved authority (`caFingerprint` with `-o json`).
+- Affected: `internal/cli` (`api`, `account`, `settings`), `docs/user/`, cli-spec 04 and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes; tried by hand against a server whose Caddy was made anew. Windows tests not run. A security review found that `login --ca-file` could keep the old token and send it to the new authority, and that `logout`, `password` and `version --remote` did not raise the alarm; all are fixed, with tests.
+- Known limits: the home screen shows only the alarm's first line. An address given with `--server` that is not a saved name is not treated as saved, and nothing is sent either way.
+
+## 2026-12-30 — The first sign-in asks about a server's own authority (ADR-136 §3)
+
+- On a terminal, `login` to an IP address or an inner name that is not saved yet shows the fingerprint of the authority the server hands out; only `yes` or the whole fingerprint goes on. No question for other names, saved servers, `--no-input` or with `--ca-file`.
+- The list of inner names moved from `server` to `internal/cli/profile` (`IsInner`), used by both.
+- Affected: `internal/cli` (`account`, `msg`, `profile`, `commands/server`), `docs/user/configuration.md`, `troubleshooting.md`.
+- Checks: `go test -race ./internal/cli/...` passes on macOS; tried on a real terminal against a server behind the pinned Caddy. Windows not tried. A security review found three small gaps, now closed: a name written with other dots counted as inner, another spelling of a saved server (such as `[::ffff:…]`) counted as new, and no test held that only an unknown signer leads to the question.
+
+## 2026-12-30 — `login --ca-fingerprint` (ADR-136 §4)
+
+- A script signs in to a server with its own certificate without a file: the CLI fetches the authority, compares the SHA-256 fingerprint, trusts only it for the sign-in, and saves `ca/NAME.pem` after the sign-in worked. A trusted certificate with no matching authority ends with "not needed".
+- **Fixed:** a server name such as `../x` given to `login` wrote the CA file outside `ca/` before it was refused (also with `--ca-file`). The name is now checked first.
+- The message for an unknown authority now names the flag; exit code 4 as before, also with `--yes`.
+- Affected: `internal/cli` (`account`, `api`, `profile.Target`), `docs/user/commands.md`, cli-spec 02, 04 (T6) and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes. Tried by hand against a server behind the pinned Caddy. A security review found the file name fault and a missing test for "only that authority"; both are fixed. Windows tests not run.
+
+## 2026-12-30 — The CLI can fetch a server's authority and check it (ADR-136 §2)
+
+- `internal/cli/api/authority.go`: one connection without a certificate check asks for `/install/ca.crt` (no credential, no redirect, 64 KiB); the answer must be one certificate of an authority, and a second connection with the full check and that authority alone must work. No command uses it yet.
+- **Fixed:** on macOS a certificate of an unknown authority, such as the production Caddy's, was reported as "cannot reach"; it is now named as not trusted, with the `--ca-file` advice.
+- Difference from ADR-136 §8: through an `https://` proxy the authority is not fetched, because Go would not check the proxy either and would send it its password. `--ca-file` works there.
+- A security review found the proxy fault and that a password in the address reached the second connection; both are fixed, with tests.
+- Checks: `go test -race ./internal/cli/api/ ./internal/cli/` and `golangci-lint` on `internal/cli/...` pass on macOS; `GOOS=windows go vet` passes. Windows tests were not run.
+
+## 2026-12-30 — The production Caddy hands out its authority's certificate (ADR-136 §1)
+
+- `deployments/production/docker-compose.yml` answers `/install/ca.crt` with Caddy's root certificate, by a fixed answer that names this one file. Caddy drops the file's last newline; the certificate is the same. No command uses it yet.
+- `skip_install_trust` is gone from the Caddyfile: with it, the real Caddy made an authority even with a certificate from elsewhere and would have handed it out. Caddy now adds its root to its own container's trust list when it uses its own authority.
+- Known limit: a volume that once held an own authority (every server set up before this change) keeps its file, so such a server hands it out with a public certificate too. Nothing uses it.
+- New `test/e2e/caddy_authority_test.go` tries the pinned Caddy (`MACHINARCHY_E2E_CADDY=1`), and CI runs it in the SQLite leg of the real-hosts job.
+- Checks: `go test ./docs/` and the new container test pass on Docker Desktop for macOS; both failed first. The CI step has not run.
+
+## 2026-12-30 — ADR-136 accepted: the CLI trusts a server's own authority by its fingerprint
+
+- Accepted by the owner as proposed; nothing is built. With an IP address or an inner name, `login` would show the fingerprint of the certificate authority and ask, `--ca-fingerprint` would be for scripts, and `server init` would print it, so nobody copies `ca.crt` for the CLI. Caddy stays, the browser still warns, and the server gets no HTTPS of its own for now.
+- Affected: `docs/adr/` (ADR-136, its row, the "Amended by" line in ADR-120).
+- Checks: `go test ./docs/...` passes (ADR index and links, with the new file). That a connection does not bring Caddy's root certificate was read in the source of Caddy 2.11.9, not tried with a running one. No security review of the design.
+
 ## 2026-12-30 — The server knows the address for agents (162.2, ADR-135 §2)
 
 - New `MACHINARCHY_AGENT_GATEWAY_URL`; else the host of `MACHINARCHY_PUBLIC_URL` (now read without mail too) with the port for agents. The answers for a new enrolment token and for the controller key carry it as `agentUrl`; `hosts add --agent` and `hosts enroll` use it, `--agent-url` still wins, and an older server changes nothing.

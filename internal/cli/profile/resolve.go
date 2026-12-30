@@ -46,6 +46,9 @@ type Target struct {
 	RequestTimeout time.Duration
 	// CAFile is a PEM file of extra certificate authorities for this server.
 	CAFile string
+	// Authority is PEM of the only authority that counts for this server,
+	// instead of CAFile and what the computer knows (ADR-136).
+	Authority []byte
 }
 
 // selectServer works out which server a command talks to: the one named or

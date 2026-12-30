@@ -76,4 +76,26 @@ func TestProductionCompose(t *testing.T) {
 	if proxy == nil || !found || !strings.Contains(caddy, "ipv4_address: "+proxy[1]+"\n") {
 		t.Errorf("the trusted proxy %v is not Caddy's address", proxy)
 	}
+
+	// Caddy hands out its authority's certificate with a fixed answer that names
+	// this one file (ADR-136 §1). The private key lies beside it, so nothing may
+	// serve files from disk. test/e2e tries it with the real Caddy.
+	route := `handle /install/ca.crt { header Content-Type application/x-pem-file respond "{file./data/caddy/pki/authorities/local/root.crt}" }`
+	if !strings.Contains(strings.Join(strings.Fields(compose), " "), route) {
+		t.Error("Caddy does not answer /install/ca.crt with the root certificate alone")
+	}
+	// With this option Caddy makes an authority even when nothing uses it, and
+	// a server with a certificate from elsewhere would hand it out.
+	if strings.Contains(compose, "skip_install_trust") {
+		t.Error("the Caddyfile has skip_install_trust, which creates an authority that is not used")
+	}
+	// Nothing else reads a file into an answer or a header.
+	if n := strings.Count(compose, "{file."); n != 1 {
+		t.Errorf("the Compose file has %d {file.} placeholders, want the one of /install/ca.crt", n)
+	}
+	for _, directive := range []string{"file_server", "root *", "try_files", "templates"} {
+		if strings.Contains(compose, directive) {
+			t.Errorf("the Caddyfile has %q, which can read other files of the authority's folder", directive)
+		}
+	}
 }

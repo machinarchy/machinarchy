@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
@@ -93,25 +94,11 @@ func parseAddress(raw string) (string, error) {
 	return address, nil
 }
 
-// innerSuffixes end names that no public authority signs a certificate for.
-var innerSuffixes = []string{
-	".local", ".internal", ".home.arpa", ".localdomain", ".lan", ".home", ".corp", ".intranet", ".private", ".test",
-}
-
-// isInner reports whether the address alone tells that no public authority
-// signs a certificate for it.
-func isInner(address string) bool {
-	_, err := netip.ParseAddr(address)
-
-	return err == nil || !strings.Contains(address, ".") ||
-		slices.ContainsFunc(innerSuffixes, func(suffix string) bool { return strings.HasSuffix(address, suffix) })
-}
-
 // needsOwnAuthority reports whether no public certificate is possible for the
 // address: an IP address, or a name that only the own network knows. unknown is
 // set when the name leads nowhere yet.
 func needsOwnAuthority(ctx context.Context, pc computer, address string) (own, unknown bool) {
-	if isInner(address) {
+	if profile.IsInner(address) {
 		return true, false
 	}
 	found, err := pc.lookup(ctx, address)

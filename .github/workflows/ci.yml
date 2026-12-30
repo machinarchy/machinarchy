@@ -860,6 +860,13 @@ jobs:
         run: make test-ssh-reliability
 
       # Uses no database, so one leg is enough.
+      - name: Caddy of the production Compose file (ADR-136)
+        if: matrix.database == 'sqlite'
+        env:
+          MACHINARCHY_E2E_CADDY: "1"
+        run: go test -count=1 -v -run ProductionCaddy ./test/e2e/
+
+      # Uses no database, so one leg is enough.
       - name: Pinned executor on a systemd Host
         if: matrix.database == 'sqlite'
         run: sh test/systemd/run.sh
