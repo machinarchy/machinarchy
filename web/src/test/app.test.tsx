@@ -25,7 +25,7 @@ let posted: unknown;
 beforeEach(() => {
   posted = undefined;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (init?.method === "POST") {
+    if (init?.method === "POST" && !path.endsWith("/preview")) {
       posted = JSON.parse(String(init.body));
       return new Response(JSON.stringify({ error: "program is not allowed", code: "execution_not_allowed" }), { status: 403 });
     }
@@ -87,14 +87,12 @@ test("the hosts list names each state and puts hosts that need you first", async
   expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
 });
 
-test("the run drawer sends each box as one argument and shows a refusal", async () => {
+test("the run drawer keeps quoted words as one argument and shows a refusal", async () => {
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
-  await userEvent.type(await drawer.findByLabelText("Program"), "systemctl");
-  await userEvent.click(drawer.getByRole("button", { name: "Add argument" }));
-  await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "systemctl 'a b | c'");
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   expect(await drawer.findByRole("alert")).toHaveTextContent("program is not allowed");
   expect(drawer.getByText(/machinarchy runtime-config allow/)).toBeInTheDocument();
@@ -106,16 +104,20 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
 });
 
 test("the run drawer limits how many hosts run at once, also for a detached run", async () => {
+  // A host that waits for its key check cannot be run on.
+  replies[HOSTS] = { items: [host("1", "web-01", "True", "SSHVerified"), host("2", "web-14", "True", "SSHVerified")] };
   await open();
   const boxes = screen.getAllByRole("checkbox", { name: /^Select (?!all)/ });
   await userEvent.click(boxes[0]);
   await userEvent.click(boxes[1]);
   await userEvent.click(screen.getByRole("button", { name: "Run on 2 hosts" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
-  expect(drawer.getByText("All 2 hosts at once")).toBeInTheDocument();
-  await userEvent.type(drawer.getByLabelText("Hosts at once"), "1");
-  expect(drawer.getByText("1 hosts at a time")).toBeInTheDocument();
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
+  expect(drawer.getByText(/^All at once, /)).toBeInTheDocument();
+  await userEvent.click(drawer.getByRole("button", { name: "Change how it runs" }));
+  await userEvent.type(drawer.getByLabelText(/^Hosts at once/), "1");
+  await userEvent.click(drawer.getByRole("button", { name: "Done with how it runs" }));
+  expect(drawer.getByText(/^One host after another, /)).toBeInTheDocument();
   await userEvent.click(drawer.getByRole("button", { name: "Run on 2 hosts" }));
   await drawer.findByRole("alert");
   expect(posted).toMatchObject({ concurrency: 1, task: { input: { detach: true } } });
@@ -129,18 +131,18 @@ test("a reader can look at the run drawer but not run", async () => {
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
   expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
   expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
 });
 
-test("the run drawer footer has Copy CLI command, Cancel and the main button", async () => {
+test("the run drawer footer has Copy as CLI, Cancel and the main button", async () => {
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
-  expect(drawer.getByRole("button", { name: "Copy CLI command" })).toHaveAttribute("title", expect.stringContaining("machinarchy run --on web-01"));
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
+  expect(drawer.getByRole("button", { name: "Copy as CLI" })).toHaveAttribute("title", expect.stringContaining("machinarchy run --on web-01"));
   await userEvent.click(drawer.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
 });
@@ -192,9 +194,9 @@ async function openDrawer() {
 test("a template runs its shown revision on its default hosts", async () => {
   serveTemplates("operator");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("tab", { name: "Template", selected: true })).toBeInTheDocument();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
   await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
-  expect(await drawer.findByText("web-14", { selector: "p" })).toBeInTheDocument();
+  expect(await drawer.findByText("web-14", { selector: ".run-hosts-names" })).toBeInTheDocument();
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   expect(await drawer.findByRole("alert")).toHaveTextContent("program is not allowed");
   expect(posted).toEqual({
@@ -207,9 +209,10 @@ test("a template runs its shown revision on its default hosts", async () => {
 test("a parameter with allowed values is a list to pick from", async () => {
   serveTemplates("operator", { allowed: ["nginx", "sshd"] });
   const drawer = await openDrawer();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
   const list = await drawer.findByRole("combobox", { name: "Service" });
   expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "nginx", "sshd"]);
-  await drawer.findByText("web-14", { selector: "p" });
+  await drawer.findByText("web-14", { selector: ".run-hosts-names" });
   // Nothing is chosen for the person.
   expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
   await userEvent.selectOptions(list, "sshd");
@@ -221,24 +224,27 @@ test("a parameter with allowed values is a list to pick from", async () => {
 test("a list starts at the parameter's default", async () => {
   serveTemplates("operator", { allowed: ["nginx", "sshd"], default: "sshd" });
   const drawer = await openDrawer();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
   const list = await drawer.findByRole("combobox", { name: "Service" });
   expect(list).toHaveValue("sshd");
   expect(within(list).getAllByRole("option")).toHaveLength(2);
 });
 
-test("templates are cards and the chosen one is pressed", async () => {
+test("the chosen template takes the place of the box", async () => {
   serveTemplates("operator");
   const drawer = await openDrawer();
-  const card = await drawer.findByRole("button", { name: "restart" });
-  expect(card).toHaveAttribute("aria-pressed", "true");
-  expect(drawer.getByText("Pick a template")).toBeInTheDocument();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
+  expect(await drawer.findByText("template, revision 3")).toBeInTheDocument();
+  expect(drawer.queryByRole("combobox", { name: "Command or template" })).toBeNull();
 });
 
 test("a picked host replaces the template's default target", async () => {
   serveTemplates("owner");
   const drawer = await openDrawer();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
   await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
-  await userEvent.selectOptions(drawer.getByLabelText("Add a host"), "1");
+  await userEvent.click(drawer.getByRole("button", { name: "Change the hosts" }));
+  await userEvent.click(drawer.getByRole("checkbox", { name: /^web-01/ }));
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   await drawer.findByRole("alert");
   expect(posted).toMatchObject({ hostIds: ["1"] });
@@ -248,7 +254,7 @@ test("a picked host replaces the template's default target", async () => {
 test("a reader sees templates, a disabled button and who can use it", async () => {
   const reads = serveTemplates("reader");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("button", { name: "restart" })).toBeInTheDocument();
+  await userEvent.click(await drawer.findByRole("option", { name: /^restart/ }));
   expect(drawer.getByText(/Restart a service/)).toBeInTheDocument();
   expect(drawer.getByRole("button", { name: /^Run on/ })).toBeDisabled();
   expect(drawer.getByText(/An operator or owner can/)).toBeInTheDocument();

@@ -61,9 +61,9 @@ async function openRunWindow() {
   mount("/hosts");
   await userEvent.click(await screen.findByRole("button", { name: "Run" }));
   const dialog = within(screen.getByRole("dialog"));
-  await userEvent.click(dialog.getByRole("tab", { name: "Program" }));
-  await userEvent.selectOptions(await dialog.findByRole("combobox", { name: "Add a host" }), "1");
-  await userEvent.type(dialog.getByRole("textbox", { name: /^Program/ }), "uptime");
+  await userEvent.click(dialog.getByRole("button", { name: "Change the hosts" }));
+  await userEvent.click(dialog.getByRole("checkbox", { name: /^web-01/ }));
+  await userEvent.type(dialog.getByRole("combobox", { name: "Command or template" }), "uptime");
   return { dialog, press: async () => userEvent.click(await dialog.findByRole("button", { name: "Run on 1 host" })) };
 }
 
@@ -84,7 +84,7 @@ test("the same key goes with a run until it is answered, and a changed run gets 
   expect(keys[0]).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
   expect(keys).toEqual([keys[0], keys[0], keys[0], keys[0]]);
 
-  await userEvent.type(dialog.getByRole("textbox", { name: /^Program/ }), " -p");
+  await userEvent.type(dialog.getByRole("combobox", { name: "Command or template" }), " -p");
   await press();
   expect(keys[4]).toBeTruthy();
   expect(keys[4]).not.toBe(keys[0]);

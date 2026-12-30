@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The new Run window
+
+- One box takes a command or finds a template (no tabs any more), one line names the hosts and opens a list with search by name, tag and group, one sentence says how it runs. The foot always says what will happen and the button reads **Run on N hosts** or **Ask for approval**, from the preview of the entry below. Without a rule the switch **Ask for approval first** holds the run by choice; when nobody could approve it, or the program is not allowed, the button is off and the panel says why.
+- An older server refuses the new question: the window then says that it cannot tell and blocks nothing. The answer is a forecast only; the server decides at the submission.
+- Hosts that wait for a key check or cannot be reached are listed as locked and cannot be picked; one picked before is left out by name. The **Careful** note, the hosts left out behind an agent, the protected environment to type and the optional reason stay.
+- Not part of it: what follows the button, and the window that retries failed hosts (125.3).
+- Affected: `web/src/run/`, `web/src/components/Info.tsx`, `web/src/api.ts`, styles, the demo, `docs/user/web-ui.md` and its pictures, `site/pictures.py`, the parity rows.
+
+Checks: all 565 web tests, type check, production and demo builds and the docs tests pass. Used in a browser against two local servers, one with a rule for `systemctl` and one without: both themes at 1280 and 390 px, 210 hosts picked, and one held run on each server with the keyboard only. No program was run on a real host, and no phone or screen reader was used. `site/pictures.py` itself was not run (no Playwright here): the two pictures were taken the same way with another script.
+
 ## 2026-12-31 — A preview says whether a run needs approval, and a run can ask for it
 
 - `POST /managed/operations/preview` takes an optional `run` (a task or a template) and then also says whether the run needs approval, why, who could give it (another owner, only you with a code, nobody) and whether the program is allowed. The preview and the submission use the same functions, and the submission decides. Who may not run on all of these hosts gets no such answer. Without `run` the preview answers as before.

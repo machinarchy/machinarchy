@@ -1,12 +1,12 @@
-// What both ways of starting a run share: the hosts, the command preview and
-// the button with what can stop it.
+// What the Run window and the retry of a run share: how a run is sent, what the
+// server answers, and what can stop it.
 import { useMutation, useQuery, type UseMutationOptions, type UseMutationResult } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, api, type Environment, type Host, type LeftOutHost, type Operation, type TargetRule } from "../api";
 import { useShell } from "../components/Frame";
-import { Lamp } from "../components/Lamp";
+import { Icon } from "../components/Icon";
 import { environmentsOf, Where } from "../components/Where";
-import { compareHosts, hostState, via } from "../status";
+import { via } from "../status";
 import { Careful } from "./Careful";
 import { caution } from "./caution";
 import { useMay } from "../may";
@@ -120,79 +120,6 @@ export function LeftOutList({ hosts }: { hosts: LeftOutHost[] }) {
   ));
 }
 
-export function HostPicker({
-  picked,
-  hostIds,
-  onChange,
-  leftOut,
-}: {
-  picked: Host[];
-  hostIds: string[];
-  onChange: (ids: string[]) => void;
-  /** The picked hosts the run does not go to. */
-  leftOut?: Set<string>;
-}) {
-  const { hosts } = useShell();
-  const running = picked.filter((h) => !leftOut?.has(h.metadata.id));
-  return (
-    <fieldset>
-      <legend>Hosts</legend>
-      <div className="chips">
-        {picked.map((h) => (
-          <button
-            key={h.metadata.id}
-            type="button"
-            className="chip on mono"
-            aria-label={`Remove ${h.metadata.name}`}
-            onClick={() => onChange(hostIds.filter((id) => id !== h.metadata.id))}
-          >
-            {h.metadata.name} ×
-          </button>
-        ))}
-      </div>
-      <select
-        className="field"
-        aria-label="Add a host"
-        value=""
-        onChange={(e) => e.target.value && onChange([...hostIds, e.target.value])}
-      >
-        <option value="">Add a host…</option>
-        {hosts
-          .filter((h) => !hostIds.includes(h.metadata.id))
-          .sort(compareHosts)
-          .map((h) => (
-            <option key={h.metadata.id} value={h.metadata.id}>
-              {h.metadata.name}
-            </option>
-          ))}
-      </select>
-      {running.length > 0 && (
-        <table className="table card will-run" aria-label="Will run on">
-          <caption className="small">
-            Will run on {running.length} {running.length === 1 ? "host" : "hosts"}
-          </caption>
-          <tbody>
-            {running.map((h) => {
-              const state = hostState(h);
-              return (
-                <tr key={h.metadata.id}>
-                  <td className="mono">{h.metadata.name}</td>
-                  <td>
-                    <Lamp state={state.lamp} label={state.label} />
-                  </td>
-                  <td>
-                    <span className="tag">{via(h)}</span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </fieldset>
-  );
-}
-
 export function CommandPreview({ argv }: { argv: string[] }) {
   return (
     <div className="command" aria-label="Command">
@@ -222,7 +149,8 @@ export function protectedNames(hosts: Host[], environments: Environment[]): stri
   return environments.filter((e) => e.protected && used.has(e.id)).map((e) => e.name);
 }
 
-function CopyCliCommand({ command }: { command: string }) {
+/** The same run as a CLI line, to copy. */
+export function CopyCli({ command, disabled }: { command: string; disabled?: boolean }) {
   const [result, setResult] = useState("");
   // The clipboard exists only over HTTPS or on localhost.
   const copy = () =>
@@ -233,8 +161,9 @@ function CopyCliCommand({ command }: { command: string }) {
         () => setResult("Couldn't copy"),
       );
   return (
-    <button type="button" className="btn btn-ghost drawer-foot-copy" title={command} onClick={() => void copy()}>
-      {result || "Copy CLI command"}
+    <button type="button" className="btn btn-ghost drawer-foot-copy" title={command} disabled={disabled} onClick={() => void copy()}>
+      <Icon name="copy" />
+      {result || "Copy as CLI"}
     </button>
   );
 }
@@ -245,7 +174,7 @@ export function useCanRun() {
 
 // AllowHint says how a refused program gets allowed. The command's arguments are
 // not repeated: they can hold anything a person typed.
-function AllowHint({ message }: { message: string }) {
+export function AllowHint({ message }: { message: string }) {
   if (message.includes("execution is disabled")) return <p className="small">An owner turns running programs on in the server's settings.</p>;
   return (
     <p className="small">
@@ -271,12 +200,54 @@ export function ReasonField({ value, onChange }: { value: string; onChange: (val
 /** What a submission says about its reason: nothing when there is none. */
 export const reasonBody = (reason: string) => (reason.trim() ? { reason: reason.trim() } : {});
 
+/** What the server said to a run that was not created. */
+export function SubmitError({ submit }: { submit: Submit }) {
+  if (!submit.error) return null;
+  return (
+    <>
+      <p className="alert" role="alert">
+        {submit.error.message}
+        {answerLost(submit.error) && ". The run may have been created. Press Run again without changing anything: it will not run twice."}
+      </p>
+      {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}
+    </>
+  );
+}
+
+/** Whether a protected environment must be named first, and which are known to be. */
+export function useGuard(submit: Submit, hosts: Host[]) {
+  const { environments } = useShell();
+  const guarded = protectedNames(hosts, environments);
+  return { guarded, asks: guarded.length > 0 || (submit.error instanceof ApiError && submit.error.code === PROTECTED) };
+}
+
+export function ConfirmEnvironment({ guard, confirmation }: { guard: ReturnType<typeof useGuard>; confirmation: ReturnType<typeof useConfirmation> }) {
+  const { guarded, asks } = guard;
+  if (!asks) return null;
+  return (
+    <div className="confirm">
+      {guarded.length > 0 && (
+        <p className="small">
+          <strong>{guarded.join(" and ")}</strong> {guarded.length === 1 ? "is a protected environment" : "are protected environments"}
+          {guarded.length > 1 && ": type the names with a comma between them"}.
+        </p>
+      )}
+      <label>
+        Type the protected environment's name to confirm
+        <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
+      </label>
+    </div>
+  );
+}
+
+export const CANNOT_RUN = "Your role can look but not run. An operator or owner can.";
+
+/** The foot of the windows that retry a run and collect details. */
 export function SubmitBar({
   submit,
   confirmation,
   ready,
   hosts,
-  hostCount,
   argv,
   cli,
   label,
@@ -287,10 +258,9 @@ export function SubmitBar({
   ready: boolean;
   // The hosts it goes to, to name a protected environment before the server has to.
   hosts: Host[];
-  hostCount: number;
   // What it runs, to say it when that can cut the connection or cannot be undone.
   argv?: string[];
-  // The same run as a CLI line, to copy; without it the footer has no copy button.
+  // The same run as a CLI line, to copy; without it there is no copy button.
   cli?: string;
   // What the button says, when that is clearer than the number of hosts.
   label?: string;
@@ -298,57 +268,38 @@ export function SubmitBar({
 }) {
   const canRun = useCanRun();
   const { environments } = useShell();
-  const guarded = protectedNames(hosts, environments);
+  const guard = useGuard(submit, hosts);
   const where = environmentsOf(hosts, environments);
   const about = argv && caution(argv);
-  const needsConfirmation = guarded.length > 0 || (submit.error instanceof ApiError && submit.error.code === PROTECTED);
+  const count = `${hosts.length} ${hosts.length === 1 ? "host" : "hosts"}`;
   return (
     <>
-      {submit.error && (
-        <p className="alert" role="alert">
-          {submit.error.message}
-          {answerLost(submit.error) && ". The run may have been created. Press Run again without changing anything: it will not run twice."}
-        </p>
-      )}
-      {submit.error instanceof ApiError && submit.error.code === "execution_not_allowed" && <AllowHint message={submit.error.message} />}
-      {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
+      <SubmitError submit={submit} />
+      {!canRun && <p className="small muted">{CANNOT_RUN}</p>}
       <footer className="drawer-foot">
         <div className="drawer-foot-says" role="status">
           {about ? (
             <Careful about={about} hosts={hosts.map((h) => h.metadata.name)} environments={where} />
           ) : (
             // A protected environment is named below.
-            guarded.length === 0 &&
+            guard.guarded.length === 0 &&
             where.length > 0 && (
               <p className="small muted">
-                {hostCount} {hostCount === 1 ? "host" : "hosts"}
+                {count}
                 <Where environments={where} />
               </p>
             )
           )}
         </div>
-        {needsConfirmation && (
-          <div className="confirm">
-            {guarded.length > 0 && (
-              <p className="small">
-                <strong>{guarded.join(" and ")}</strong> {guarded.length === 1 ? "is a protected environment" : "are protected environments"}
-                {guarded.length > 1 && ": type the names with a comma between them"}.
-              </p>
-            )}
-            <label>
-              Type the protected environment's name to confirm
-              <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
-            </label>
-          </div>
-        )}
-        {cli && <CopyCliCommand command={cli} />}
+        <ConfirmEnvironment guard={guard} confirmation={confirmation} />
+        {cli && <CopyCli command={cli} />}
         {onCancel && (
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || (guarded.length > 0 && !confirmation.confirm.trim()) || submit.isPending}>
-          {label ?? `Run on ${hostCount} ${hostCount === 1 ? "host" : "hosts"}`}
+        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || (guard.guarded.length > 0 && !confirmation.confirm.trim()) || submit.isPending}>
+          {label ?? `Run on ${count}`}
         </button>
       </footer>
     </>

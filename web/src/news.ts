@@ -4,10 +4,10 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2026-12-29",
+  id: "2026-12-31",
   lines: [
-    "New servers can add themselves: run `machinarchy hosts join-tokens create` and use the script it prints.",
-    "A server that was copied with its agent is noticed: neither machine gets work until an owner has settled it.",
-    "A host whose agent is gone says \"Can't connect\" within seconds, and is ready again as soon as the agent is back.",
+    "The Run window is new: one box for commands and templates, and it says before you press whether the run needs approval.",
+    "Find hosts there by name, tag or group; those that cannot run now are listed apart.",
+    "You can ask for approval though no rule does, also with `machinarchy run --ask-approval`.",
   ],
 };

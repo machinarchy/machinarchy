@@ -256,6 +256,7 @@ export interface RunTemplateRevision {
     args?: { value?: string; param?: RunTemplateParam }[];
     targets?: TargetRule;
     timeoutSeconds: number;
+    concurrency?: number;
     retry?: { maxAttempts: number };
   };
 }
@@ -400,6 +401,31 @@ export interface Provenance {
 }
 
 /** A host a run does not go to, and why. */
+/** Why a run waits for a second person. */
+export interface ApprovalReason {
+  code: "program" | "program_unknown" | "hosts" | "root" | "asked";
+  program?: string;
+  moreThan?: number;
+}
+
+/** What the server would do with a run if it was sent now. */
+export interface RunForecast {
+  allowed: boolean;
+  /** Why the program is not allowed. */
+  refusal?: string;
+  needsApproval: boolean;
+  reasons?: ApprovalReason[];
+  /** Who could let it go on; "self" is the only owner, with a fresh code. */
+  approver?: "other" | "self" | "nobody";
+  /** How long a held run waits before it is cancelled. */
+  waitSeconds?: number;
+}
+
+/** A run as a submission names it: a task, or a template in its place. */
+export type RunPreview =
+  | { task: { name: "exec.run"; input: { argv: string[]; detach: boolean }; timeoutSeconds: number } }
+  | { template: { ref: string; revision: number; values: Record<string, string>; detach: boolean; timeoutSeconds: number } };
+
 export interface LeftOutHost {
   hostId: string;
   displayName: string;
@@ -931,6 +957,9 @@ export const api = {
       "/api/v1/managed/operations/preview",
       { method: "POST", body: JSON.stringify({ targets, task }) },
     ),
+  /** The same for a run as it would be sent: `run` says what the server would do with it. An older server answers 400. */
+  previewRun: (targets: TargetRule, run: RunPreview) =>
+    request<{ run?: RunForecast }>("/api/v1/managed/operations/preview", { method: "POST", body: JSON.stringify({ targets, run }) }),
   // One page at a time, newest first: a workspace keeps many runs.
   runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
     const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });
