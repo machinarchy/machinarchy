@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A join no longer replaces a host after one unanswered check (158.8)
+
+- A host gives way to a new server at its address only when the checks made for joins got no answer from it for 5 minutes (an answer, or 2 minutes without a join asking, starts again), or its address presents the new server's key. One check could meet a server that was restarting. Schema migration 67 adds `join_hosts.silent_since` and `silent_seen_at`.
+- Checks: the test failed first; the join tests pass on SQLite. The runs for all of 158.8 are recorded in its last entry.
+
 ## 2026-12-30 — Wrong join tokens no longer hold back a good one (158.7)
 
 - `POST /api/v1/join` looks the token up by its hash before the wait. Only unknown tokens count against the client's network; a token that lets a server in never waits, so wrong tokens from a shared address (NAT, proxy) no longer stop it. Attempts at once stay bounded per network. A token that refuses still waits with the others, so it cannot be told from an unknown one.

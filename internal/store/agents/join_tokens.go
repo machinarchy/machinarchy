@@ -166,6 +166,33 @@ func (s *Store) HostsAtAddress(ctx context.Context, workspaceID domain.Workspace
 	return found, rows.Err()
 }
 
+// NoteJoinSilence implements resource.JoinTokenStore. One statement, so that
+// joins at once, also of several replicas, agree on the start.
+func (s *Store) NoteJoinSilence(ctx context.Context, hostID resource.ID, now time.Time, gap time.Duration) (time.Time, error) {
+	var since string
+	err := s.inTx(ctx, "join silence", func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, s.dialect.Bind(`UPDATE join_hosts SET
+			silent_since = CASE WHEN silent_seen_at IS NULL OR silent_seen_at < ? THEN ? ELSE silent_since END,
+			silent_seen_at = ? WHERE host_id = ? RETURNING silent_since`),
+			sqldialect.Time(now.Add(-gap)), sqldialect.Time(now), sqldialect.Time(now), string(hostID)).Scan(&since)
+	})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("note the silence of a joined host: %w", err)
+	}
+	return sqldialect.ParseTime(since)
+}
+
+// ForgetJoinSilence implements resource.JoinTokenStore.
+func (s *Store) ForgetJoinSilence(ctx context.Context, hostID resource.ID) error {
+	return s.inTx(ctx, "join silence end", func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE join_hosts SET silent_since = NULL, silent_seen_at = NULL
+			WHERE host_id = ? AND silent_since IS NOT NULL`), string(hostID)); err != nil {
+			return fmt.Errorf("forget the silence of a joined host: %w", err)
+		}
+		return nil
+	})
+}
+
 // HostNameTaken implements resource.JoinTokenStore.
 func (s *Store) HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceID, name string) (bool, error) {
 	var count int

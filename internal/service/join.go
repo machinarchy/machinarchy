@@ -148,6 +148,30 @@ func (s *JoinTokenService) stillAllowed(ctx context.Context, token resource.Join
 // script waits a minute for its answer.
 const joinCheckTimeout = 15 * time.Second
 
+// A host that gives no answer is gone only when checks made for joins have got
+// none for silentBeforeReplaced: one check may meet a server that restarts. A
+// check older than silenceGap proves nothing about the time since, so the
+// count starts again. The start script tries every 30 seconds, 30 times.
+const (
+	silentBeforeReplaced = 5 * time.Minute
+	silenceGap           = 2 * time.Minute
+)
+
+// silentLongEnough records what a check of a joined host found, and reports
+// whether it has been silent for long enough to be taken for gone.
+func (s *JoinTokenService) silentLongEnough(ctx context.Context, hostID resource.ID, answer resource.ProbeAnswer) (bool, error) {
+	switch answer {
+	case resource.ProbeAnswered:
+		return false, s.tokens.ForgetJoinSilence(ctx, hostID)
+	case resource.ProbeUnanswered:
+		now := time.Now()
+		since, err := s.tokens.NoteJoinSilence(ctx, hostID, now, silenceGap)
+		return err == nil && now.Sub(since) >= silentBeforeReplaced, err
+	case resource.ProbeSaysNothing:
+	}
+	return false, nil
+}
+
 // goneHosts checks, now, the hosts a join from address may replace, and returns
 // those shown to be gone with the revision they were checked at. It dials, so
 // it runs before the transaction of the join.
@@ -177,7 +201,13 @@ func (s *JoinTokenService) goneHosts(ctx context.Context, token resource.JoinTok
 		if observed == nil {
 			observed = host.Status.ObservedHostKeys
 		}
-		if resource.AnswerOf(found.Conditions) == resource.ProbeUnanswered || resource.KeyPresented(found.Conditions, observed, keys) {
+		silent, err := s.silentLongEnough(ctx, old.ID, resource.AnswerOf(found.Conditions))
+		if err != nil {
+			return nil, err
+		}
+		// The joining server's key at the address needs no time: the address
+		// leads to that server now.
+		if silent || resource.KeyPresented(found.Conditions, observed, keys) {
 			gone[old.ID] = host.Metadata.Revision
 		}
 	}
@@ -293,7 +323,8 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 
 // replaceHost removes the host whose address a new server now has. It does so
 // only for a host that is as the token made it and that the check of this join
-// showed to be gone: no answer, or its address presents the new server's key.
+// showed to be gone: no answer for some minutes, or its address presents the
+// new server's key.
 func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinToken, old resource.HostAtAddress, gone map[resource.ID]uint64) error {
 	host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
 	if err != nil {

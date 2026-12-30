@@ -211,6 +211,12 @@ type JoinTokenStore interface {
 	LockJoinToken(ctx context.Context, id string) (*JoinToken, error)
 	HostsAtAddress(ctx context.Context, workspaceID domain.WorkspaceID, address netip.Addr) ([]HostAtAddress, error)
 	HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceID, name string) (bool, error)
+	// NoteJoinSilence records that a check made for a join got no answer from
+	// the host, and returns since when the checks have got none. The time
+	// starts again when the check before is older than gap.
+	NoteJoinSilence(ctx context.Context, hostID ID, now time.Time, gap time.Duration) (time.Time, error)
+	// ForgetJoinSilence records that the host answered.
+	ForgetJoinSilence(ctx context.Context, hostID ID) error
 	// AddJoinHost records that host came in with the token, and audits it.
 	// replaced is the host whose place it took, if any.
 	AddJoinHost(ctx context.Context, token JoinToken, host Host, hostKeys []string, address netip.Addr, replaced ID) error
