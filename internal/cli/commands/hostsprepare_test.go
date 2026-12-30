@@ -247,3 +247,41 @@ func TestHostsPrepareForLeavesOutAgentHosts(t *testing.T) {
 		}
 	}
 }
+
+// When the members cannot be read, it is not known whether whoever approves is
+// the only owner, so the name is asked and --yes is not enough (ADR-133 §5).
+func TestApprovingAPreparationWithoutTheMembersAsksTheName(t *testing.T) {
+	inner := prepareServer(t, lookedAt)
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/members" {
+			jsonReply(http.StatusTooManyRequests, `{"error":"rate limit exceeded","code":"rate_limited"}`)(w, r)
+			return
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	})
+	config := writeConfig(t, server.URL, "tok")
+	approve := []string{"--config", config, "run", prepareRunID, "--approve"}
+	approvals := func() (n int) {
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		for _, request := range server.requests {
+			if strings.HasSuffix(request.Path, "/approve") {
+				n++
+			}
+		}
+		return n
+	}
+	got := execute(t, nil, "", append(approve, "--yes")...)
+	if got.code == 0 || approvals() != 0 || !strings.Contains(got.stderr, "--confirm web-01") {
+		t.Fatalf("--yes = %+v, approvals %d", got, approvals())
+	}
+	got = execute(t, nil, "", append(approve, "--confirm", "web-01")...)
+	if got.code != 0 || approvals() != 1 {
+		t.Errorf("named = %+v, approvals %d", got, approvals())
+	}
+	// A rejection gives nothing, so it asks no name.
+	got = execute(t, nil, "", "--config", config, "run", prepareRunID, "--reject", "--yes")
+	if strings.Contains(got.stderr, "--confirm") {
+		t.Errorf("reject = %+v", got)
+	}
+}

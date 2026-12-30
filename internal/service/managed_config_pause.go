@@ -12,8 +12,9 @@ import (
 // Maintenance windows and suppression (vision F3). A pause keeps the Control
 // Manager from applying drift of one assignment, or of one Host of it, until it
 // ends. Drift is still checked and shown. Pausing only lowers what the
-// controller does, so anyone who may edit assignments may set one; every pause
-// and every early end is audited with its reason.
+// controller does; setting or ending one needs the role where the assignment
+// acts (requirePauser). Every pause and every early end is audited with its
+// reason.
 
 // ErrNoPauses: this server cannot store windows and suppressions.
 var ErrNoPauses = fmt.Errorf("%w: this server cannot pause enforcement", domain.ErrInvalidInput)
@@ -43,7 +44,7 @@ func (s *ConfigEnforcementService) PauseConfigEnforcement(ctx context.Context, p
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assignmentService.requireStoredAssignment(ctx, principal, assignment); err != nil {
+	if err := s.assignmentService.requirePauser(ctx, principal, assignment); err != nil {
 		return nil, err
 	}
 	if hostID != "" {
@@ -78,7 +79,7 @@ func (s *ConfigEnforcementService) ResumeConfigEnforcement(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	if err := s.assignmentService.requireStoredAssignment(ctx, principal, assignment); err != nil {
+	if err := s.assignmentService.requirePauser(ctx, principal, assignment); err != nil {
 		return err
 	}
 	return s.pauses.DeleteConfigEnforcementPause(ctx, principal.WorkspaceID, assignment.ID, pauseID)

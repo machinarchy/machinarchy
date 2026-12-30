@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -25,17 +26,26 @@ func PendingApprovalText(op *api.Operation) string {
 
 // SoleOwner says whether the workspace has exactly one owner. Only an owner
 // signed in with a password can list members, so a refusal or a client without
-// the call says no; the server judges it either way.
+// the call says no; the server judges it either way. It chooses words only:
+// what asks for less when the answer is no uses CountOwners.
 func SoleOwner(ctx context.Context, client api.Client) bool {
+	owners, err := CountOwners(ctx, client)
+
+	return err == nil && owners == 1
+}
+
+// CountOwners counts the owners in the list of members. It fails when the list
+// cannot be read, so the number is not known.
+func CountOwners(ctx context.Context, client api.Client) (int, error) {
 	members, ok := client.(interface {
 		ListMembers(ctx context.Context) ([]api.Member, error)
 	})
 	if !ok {
-		return false
+		return 0, errors.New("this client cannot list members")
 	}
 	list, err := members.ListMembers(ctx)
 	if err != nil {
-		return false
+		return 0, fmt.Errorf("list members: %w", err)
 	}
 	owners := 0
 	for _, member := range list {
@@ -43,7 +53,8 @@ func SoleOwner(ctx context.Context, client api.Client) bool {
 			owners++
 		}
 	}
-	return owners == 1
+
+	return owners, nil
 }
 
 // SoleOwnerNote says what the only owner does about a held run: nobody else can

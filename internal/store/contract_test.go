@@ -223,6 +223,7 @@ var contractTests = []struct {
 	{"host executor", testHostExecutor},
 	{"host root executor", testHostRootExecutor},
 	{"host allow list", testHostAllowList},
+	{"host environments", testHostEnvironments},
 	{"upgrade from the baseline", testUpgradeFromBaseline},
 	{"config policy revisions from before modes only report", testUpgradeConfigPolicyMode},
 	{"host facts history", testHostFactsHistory},

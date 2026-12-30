@@ -98,6 +98,9 @@ type FileOfConfiguration struct {
 	Group      string  `json:"group,omitempty"`
 	// Changes are newest first.
 	Changes []FileChange `json:"changes"`
+	// OlderVersionsLeftOut says that the configuration has more versions than
+	// are read for this answer, so Changes does not reach back to the first.
+	OlderVersionsLeftOut bool `json:"olderVersionsLeftOut,omitempty"`
 }
 
 // File is one path in every configuration that names it.

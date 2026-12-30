@@ -5688,6 +5688,11 @@ definitions:
         type: integer
       mode:
         type: string
+      olderVersionsLeftOut:
+        description: |-
+          OlderVersionsLeftOut says that the configuration has more versions than
+          are read for this answer, so Changes does not reach back to the first.
+        type: boolean
       owner:
         type: string
       path:

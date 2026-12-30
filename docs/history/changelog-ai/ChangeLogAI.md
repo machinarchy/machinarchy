@@ -2,6 +2,29 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Fixes after the review of 159.7 to 159.9
+
+- A rule that cannot be resolved (a deleted group) counted as matching nothing, so the last saver paused and resumed it without any role there. It takes the role in the workspace now. The ADR rows 096 and 112 and the upgrade notes say what 159 narrowed.
+- Checks: the new test failed first; `./internal/service` passes on SQLite, `golangci-lint` passes. PostgreSQL, race and containers were not run for this change.
+
+## 2026-12-30 — The checks of the environment stay cheap (159.9)
+
+- A member with a role in one environment paid one query for each host of a run on every output read and every second of a run stream (200 for the largest run). It is one query now (`HostEnvironments`), also for stopping runs, stored work and limited tokens.
+- `files show` read and opened every version of a configuration for any reader. It reads the newest 100 and the answer says when older ones were left out (`olderVersionsLeftOut`, API and CLI).
+- Checks, as recorded for the step: L2 pass, with 200 hosts, the most a run holds. The race detector was not run.
+
+## 2026-12-30 — The only owner always types the name before a preparation (159.8)
+
+- When `run ID --approve` could not list the members (rate limit, timeout), it took the workspace for one with two owners, and `--yes` answered for root. It now asks for the name whenever the list cannot be read; a script gives `--confirm NAME`.
+- The script that prepares a host names other members of the group with `printf`, so a name with a backslash (`CORP\name`) stays whole.
+- Checks, as recorded for the step: L2 pass; the container test passed on its third run, the first two timed out on a busy machine. The race detector was not run.
+
+## 2026-12-30 — Pausing and resuming an assignment need the role, also from its last saver (159.7)
+
+- Whoever saved an assignment last could pause and resume it after its host moved to production, or after they lost the role there, and so remove a freeze that an owner set. They now need the role on every host the rule matches; a rule that matches nothing stays theirs (`requirePauser`). Changing and deleting keep ADR-112 §2.
+- ADR-131, ADR-132 and the threat model say this, and that readers see the user names of publishers.
+- Checks, as recorded for the step: L2 pass. The race detector was not run.
+
 ## 2026-12-30 — Fixes after the review of 158.7 and 158.8
 
 - With a full token, a host removed while the join looked at it answered 404, which stops the start script; it is 409 now. `join.md` says what a full token answers, and the upgrade notes name the 409 that became 403.
