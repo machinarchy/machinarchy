@@ -1,6 +1,6 @@
 # ADR-136: The CLI trusts a server's own certificate authority by its fingerprint
 
-**Status:** Accepted 2026-12-30 (owner), as proposed that day. Nothing is built.
+**Status:** Accepted 2026-12-30 (owner), as proposed that day. What is built stands in the [index](README.md).
 **Date:** 2026-12-30
 **Decides:** how the CLI comes to trust a server with an IP address or an inner name, and that the server gets no HTTPS of its own for now
 **Amends:** ADR-120 (§4: `server init` also prints the fingerprint of the authority, the login command it prints carries it, and Caddy hands out the authority's certificate)

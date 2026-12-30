@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The production Caddy hands out its authority's certificate (ADR-136 §1)
+
+- `deployments/production/docker-compose.yml` answers `/install/ca.crt` with Caddy's root certificate, by a fixed answer that names this one file. Caddy drops the file's last newline; the certificate is the same. No command uses it yet.
+- `skip_install_trust` is gone from the Caddyfile: with it, the real Caddy made an authority even with a certificate from elsewhere and would have handed it out. Caddy now adds its root to its own container's trust list when it uses its own authority.
+- Known limit: a volume that once held an own authority (every server set up before this change) keeps its file, so such a server hands it out with a public certificate too. Nothing uses it.
+- New `test/e2e/caddy_authority_test.go` tries the pinned Caddy (`MACHINARCHY_E2E_CADDY=1`), and CI runs it in the SQLite leg of the real-hosts job.
+- Checks: `go test ./docs/` and the new container test pass on Docker Desktop for macOS; both failed first. The CI step has not run.
+
 ## 2026-12-30 — ADR-136 accepted: the CLI trusts a server's own authority by its fingerprint
 
 - Accepted by the owner as proposed; nothing is built. With an IP address or an inner name, `login` would show the fingerprint of the certificate authority and ask, `--ca-fingerprint` would be for scripts, and `server init` would print it, so nobody copies `ca.crt` for the CLI. Caddy stays, the browser still warns, and the server gets no HTTPS of its own for now.
