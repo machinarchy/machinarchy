@@ -11,22 +11,29 @@ already there is in the [changelog](../../CHANGELOG.md).
 - **Hosts prepared from Machinarchy**: the list of what a host allows is filled
   in without editing a file on it
   ([decision](../adr/ADR-133-hosts-are-prepared-from-machinarchy.md)). Released
-  in 0.62.0 for a workspace with two owners. For one owner, and the finished
-  command after an import, it is built and not released yet.
+  in 0.62.0 for a workspace with two owners, and in 0.63.0 for one owner, with
+  the finished command after an import.
+- **A copied server is noticed**, released in 0.63.0
+  ([decision](../adr/ADR-134-one-agent-identity-one-machine.md)).
+- **A role in one environment is enough for the work there**, released in 0.63.0
+  ([decision](../adr/ADR-131-who-may-do-what.md)). The CLI also says who may do
+  what, and where a file on a server comes from
+  ([files](../adr/ADR-132-configuration-files.md)).
+- **New servers join by themselves over SSH**, released in 0.63.0
+  ([how](../user/join.md)).
 
 ## Now
 
 | What | Why |
 |---|---|
-| **A copied server is noticed** ([decision](../adr/ADR-134-one-agent-identity-one-machine.md)) | A clone with the same agent gets no work in the name of the real server, so the record stays true |
-| **A role in one environment is enough for the work there** ([decision](../adr/ADR-131-who-may-do-what.md)), and you can ask who may do what and where a file on a server comes from ([files](../adr/ADR-132-configuration-files.md)) | Nobody needs a role in the whole workspace to look after staging |
+| **The agent comes with one paste** ([decision](../adr/ADR-135-agents-join-with-one-paste.md)) | No certificate to make, and a host does not need the internet for it |
+| **New servers join by themselves through their agent** ([decision](../adr/ADR-129-new-servers-join-by-themselves.md)), after the one paste | A server that Machinarchy cannot reach over SSH is in the list too, with its environment and tags |
 
 ## Then
 
 | What | Why |
 |---|---|
-| **The agent comes with one paste** ([decision](../adr/ADR-135-agents-join-with-one-paste.md)) | No certificate to make, and a host does not need the internet for it |
-| **New servers join by themselves** ([decision](../adr/ADR-129-new-servers-join-by-themselves.md)) | A server made by a script or a cloud is in the list, with its environment and tags, without anybody adding it |
+| **Pages for who may do what, and for files** ([decision](../adr/ADR-131-who-may-do-what.md), [files](../adr/ADR-132-configuration-files.md)) | See in the browser what `machinarchy rights` and `machinarchy files` say today |
 | **Approval rules that know the environment and the command** ([picture](../design/screens/Rules.png)) | In production, `systemctl status` starts at once and `systemctl restart` waits for a second person |
 | **People who may approve but not run,** and a message when a change waits | The right person decides in time |
 | **A changed file restarts its service** | A new nginx configuration is used at once, not at the next restart |

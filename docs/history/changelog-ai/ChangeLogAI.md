@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The public plan says what 0.63.0 has (161.16)
+
+- `docs/product/next.md` lists the copied server, the role in one environment, joining over SSH and preparing with one owner as released in 0.63.0; the one paste and joining through the agent are under **Now**, the web pages for rights and files under **Then**. Row M6 of the product vision matches.
+
+Checks: docs tests pass.
+
 ## 2026-12-30 — The load of the status checks with 2,000 agents (161.15)
 
 - New `TestAgentFleetStatusLoad` (the real server on PostgreSQL, simulated agents) and its figures in the observability page. Against 0.62.1: about 16% more statements while all are connected, none instead of 281 to 302 hosts wrongly called gone after a restart, the server ready 3 to 6 seconds later (68 to 69 s).
