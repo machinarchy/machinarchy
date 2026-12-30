@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A server that joins again is told which of its keys are not trusted (158.8)
+
+- A join that matched a host by one shared key answered 200 and left a new key untrusted without saying so; the script reported success while the host could stay `HostKeyChanged`. The answer now has `untrustedHostKeys` and a `note` naming `machinarchy hosts trust NAME`. Nothing is trusted by it: anyone can read a public host key.
+- Checks: the test failed first; the join tests pass on SQLite.
+
 ## 2026-12-30 — A join no longer replaces a host that relationships name (158.8)
 
 - Replacing a host drops the relationships that name it, and an owner declared them. Such a host now stays, like an edited one, and the join is refused.

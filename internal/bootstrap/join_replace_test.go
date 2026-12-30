@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -203,6 +205,35 @@ func TestJoinDoesNotReplaceAHostWithRelationships(t *testing.T) {
 		}
 		if got := s.joinUntilGone(db, again); got.status != http.StatusCreated {
 			t.Fatalf("without relationships = %d %s, want 201", got.status, got.body)
+		}
+	})
+}
+
+// A server that comes again with a key that Machinarchy does not trust is told
+// so: the script would else say that all is well while the check of the host
+// says that its key changed.
+func TestJoinAgainSaysWhichKeysAreNotTrusted(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s, _ := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(keys ...string) joinAnswer {
+			return s.join("203.0.113.63", "", map[string]any{"token": web.Token, "name": "n", "hostKeys": keys})
+		}
+		kept, keptFingerprint := hostKey(t)
+		fresh, freshFingerprint := hostKey(t)
+		if got := join(kept); got.status != http.StatusCreated || got.Note != "" || got.Untrusted != nil {
+			t.Fatalf("join = %d %s", got.status, got.body)
+		}
+		if got := join(kept); got.status != http.StatusOK || got.Note != "" || got.Untrusted != nil {
+			t.Errorf("the same keys again = %d %s", got.status, got.body)
+		}
+		got := join(kept, fresh)
+		if got.status != http.StatusOK || !slices.Equal(got.Untrusted, []string{freshFingerprint}) ||
+			!strings.Contains(got.Note, "machinarchy hosts trust n") {
+			t.Errorf("a key more = %d %s", got.status, got.body)
+		}
+		if trust := s.hosts()["n"].Spec.AccessTarget.Trust; !slices.Equal(trust, []string{keptFingerprint}) {
+			t.Errorf("trusted keys = %v: a join adds none", trust)
 		}
 	})
 }

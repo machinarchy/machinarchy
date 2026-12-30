@@ -35,6 +35,10 @@ type Joined struct {
 	HostID  resource.ID
 	Name    string
 	Created bool
+	// Untrusted are the fingerprints a server that was there already sent and
+	// that its host does not trust. A join never adds to what a host trusts:
+	// a public host key is no proof of being the server.
+	Untrusted []string
 }
 
 // Join adds the calling server as a host, with the environment, tags and
@@ -228,6 +232,22 @@ func sameServer(found []resource.HostAtAddress, keys []string) resource.ID {
 	return ""
 }
 
+// untrusted are those of keys that the host does not trust. A host without
+// pinned keys trusts by something else, such as a host CA.
+func untrusted(host *resource.Host, keys []string) []string {
+	trust := host.Spec.AccessTarget.Trust
+	if len(trust) == 0 {
+		return nil
+	}
+	var missing []string
+	for _, key := range keys {
+		if !slices.Contains(trust, key) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
+
 // asMade reports whether the host is as the token made it.
 func asMade(token resource.JoinToken, host *resource.Host) bool {
 	return host.Metadata.Generation == 1 && host.Metadata.EnvironmentID == token.EnvironmentID &&
@@ -301,7 +321,7 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 		if err != nil {
 			return nil, err
 		}
-		return &Joined{HostID: same, Name: host.Metadata.Name}, nil
+		return &Joined{HostID: same, Name: host.Metadata.Name, Untrusted: untrusted(host, keys)}, nil
 	}
 	var replaced resource.ID
 	inside := token.Hosts

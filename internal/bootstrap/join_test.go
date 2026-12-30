@@ -41,6 +41,9 @@ type joinAnswer struct {
 	retry  string
 	HostID string `json:"hostId"`
 	Name   string `json:"name"`
+	// Set when the server is there already with other keys.
+	Untrusted []string `json:"untrustedHostKeys"`
+	Note      string   `json:"note"`
 }
 
 // join calls the route that needs no sign-in, as a server at address does.

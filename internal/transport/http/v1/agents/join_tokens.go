@@ -228,13 +228,19 @@ type joinRequest struct {
 type joinResponse struct {
 	HostID string `json:"hostId"`
 	Name   string `json:"name"`
+	// UntrustedHostKeys are the fingerprints sent that the host, which was
+	// there already, does not trust.
+	UntrustedHostKeys []string `json:"untrustedHostKeys,omitempty"`
+	// Note says what is left to do, when something is.
+	Note string `json:"note,omitempty"`
 }
 
 // join godoc
 // @Summary Add the calling server as a host
 // @Description Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
 // @Description the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
-// @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
+// @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and
+// @Description untrustedHostKeys lists what was sent beside them. A token that is
 // @Description unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
 // @Description that would let the server in does not wait.
 // @Tags Agents
@@ -268,7 +274,10 @@ func (h *Handler) Join(c echo.Context) error {
 	if err != nil {
 		return respondError(c, err)
 	}
-	response := joinResponse{HostID: string(joined.HostID), Name: joined.Name}
+	response := joinResponse{HostID: string(joined.HostID), Name: joined.Name, UntrustedHostKeys: joined.Untrusted}
+	if len(joined.Untrusted) > 0 {
+		response.Note = "host keys sent here are not trusted; an owner checks them with: machinarchy hosts trust " + joined.Name
+	}
 	if joined.Created {
 		return c.JSON(http.StatusCreated, response)
 	}
