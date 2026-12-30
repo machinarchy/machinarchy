@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Joins racing for one address are asked to try again (158.8, security review)
+
+- A host removed while a join was checking it (another join, an owner, `--forget-after`) gave 500 or 404, and 404 stops the start script. It is now 409. The 429 text no longer says "wrong tokens", since attempts at once are bounded for good tokens too.
+- Security review of 158.7 and 158.8 (fresh context): no High or Medium. Left open, Low: silence is sampled only by join checks, so a host that answers between them can still be replaced after 5 minutes of join retries; a revoked, ended or full token is no longer slowed down (only unknown ones are, as planned); a silent host with a run waiting for approval answers 409, not 403.
+
 ## 2026-12-30 — The join script stops at an answer that will not change (158.8)
 
 - `POST /api/v1/join` answers 403 with the reason where only an owner can change the outcome (another host has the address, the host there was edited or has relationships, the access entry is unusable); 409 now means "try again". The script already stops at anything but 409, 429 and 5xx, so scripts made with 0.63.0 gain this too.

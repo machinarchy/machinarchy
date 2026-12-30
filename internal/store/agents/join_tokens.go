@@ -196,6 +196,9 @@ func (s *Store) NoteJoinSilence(ctx context.Context, hostID resource.ID, now tim
 			silent_seen_at = ? WHERE host_id = ? RETURNING silent_since`),
 			sqldialect.Time(now.Add(-gap)), sqldialect.Time(now), sqldialect.Time(now), string(hostID)).Scan(&since)
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, resource.ErrHostNotFound
+	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("note the silence of a joined host: %w", err)
 	}

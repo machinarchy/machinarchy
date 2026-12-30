@@ -270,7 +270,7 @@ func (h *Handler) Join(c echo.Context) error {
 	var limited *domain.ThrottledError
 	if errors.As(err, &limited) {
 		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds()))))
-		return httperr.Status(c, http.StatusTooManyRequests, "too many wrong join tokens from this network; retry after the time in Retry-After")
+		return httperr.Status(c, http.StatusTooManyRequests, "too many join attempts from this network; retry after the time in Retry-After")
 	}
 	if err != nil {
 		return respondError(c, err)

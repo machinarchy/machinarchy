@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,6 +22,8 @@ type fakeChecks struct {
 	mu    sync.Mutex
 	found map[string]resource.HostObservation
 	gate  chan struct{}
+	// during, when set, runs while a check is under way.
+	during func()
 }
 
 // hold makes checks wait until the returned release.
@@ -35,8 +38,11 @@ func (f *fakeChecks) hold() (release func()) {
 
 func (f *fakeChecks) ReconcileHost(_ context.Context, host *resource.Host) (resource.HostObservation, error) {
 	f.mu.Lock()
-	gate, found := f.gate, f.found[host.Metadata.Name]
+	gate, found, during := f.gate, f.found[host.Metadata.Name], f.during
 	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if gate != nil {
 		<-gate
 	}
@@ -252,6 +258,37 @@ func TestJoinWithAnUnusableEntryIsNotForTryingAgain(t *testing.T) {
 		got := s.join("203.0.113.64", "", map[string]any{"token": web.Token, "name": "n", "hostKeys": []string{key}})
 		if got.status != http.StatusForbidden || !strings.Contains(got.body, "access entry") {
 			t.Errorf("join = %d %s, want 403", got.status, got.body)
+		}
+	})
+}
+
+// Another join, an owner or the sweeper can remove the old host while it is
+// being checked: the answer is to try again, and the next try gets in.
+func TestJoinWhenTheHostItWouldReplaceGoesMeanwhile(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		checks := useFakeChecks(t)
+		s, _ := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(name, key string) joinAnswer {
+			return s.join("203.0.113.65", "", map[string]any{"token": web.Token, "name": name, "hostKeys": []string{key}})
+		}
+		old, _ := hostKey(t)
+		if got := join("old", old); got.status != http.StatusCreated {
+			t.Fatalf("join = %d %s", got.status, got.body)
+		}
+		host := s.hosts()["old"]
+		checks.silent("old")
+		checks.during = func() {
+			s.c.mustJSON(http.MethodDelete, fmt.Sprintf("/api/v1/managed/hosts/%s?revision=%d", host.Metadata.ID, host.Metadata.Revision),
+				s.owner, nil, http.StatusNoContent, nil)
+		}
+		next, _ := hostKey(t)
+		if got := join("next", next); got.status != http.StatusConflict {
+			t.Fatalf("join while the old host goes = %d %s, want 409", got.status, got.body)
+		}
+		checks.during = nil
+		if got := join("next", next); got.status != http.StatusCreated {
+			t.Errorf("the next try = %d %s, want 201", got.status, got.body)
 		}
 	})
 }

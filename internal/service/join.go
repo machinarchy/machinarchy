@@ -96,6 +96,11 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 	}
 
 	joined, err := s.joinHost(ctx, *token, name, keys, address)
+	// The host at the address went while this join looked at it: another join,
+	// an owner or the sweeper removed it. The next try finds what is there.
+	if errors.Is(err, resource.ErrHostNotFound) {
+		err = resource.ErrJoinAddressTaken
+	}
 	switch {
 	case errors.Is(err, resource.ErrJoinRejected):
 		return nil, s.rejectJoin(ctx, address, token)
