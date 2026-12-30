@@ -492,9 +492,14 @@ type summary struct {
 	Directory string `json:"directory" yaml:"directory"`
 	// CAFile is set when this computer does not trust the certificate by itself.
 	CAFile string `json:"caFile,omitempty" yaml:"caFile,omitempty"`
+	// CAFingerprint is set when the server has an authority of its own
+	// (ADR-136 §6).
+	CAFingerprint string `json:"caFingerprint,omitempty" yaml:"caFingerprint,omitempty"`
 	// Reached is false when the server runs, but its address does not lead to
 	// it from this computer.
 	Reached bool `json:"reached" yaml:"reached"`
+	// handsOut says that other computers get the authority from the server.
+	handsOut bool
 }
 
 func (s summary) print(w io.Writer, style ui.Style) error {
@@ -507,13 +512,21 @@ func (s summary) print(w io.Writer, style ui.Style) error {
 		fmt.Fprintf(&b, "  Sign in   %s / %s  (shown only now; you can change it after you sign in)\n", s.Username, s.Password)
 	}
 	fmt.Fprintf(&b, "  Files     %s\n", s.Directory)
+	if s.CAFingerprint != "" {
+		fmt.Fprintf(&b, "  Authority %s\n", s.CAFingerprint)
+	}
 	fmt.Fprintf(&b, "Copy %s to a safe place now: without it every stored password and key is lost.\n", filepath.Join(s.Directory, secretsFile))
-	login := "machinarchy login " + s.URL
-	if s.CAFile != "" {
+	login, where := "machinarchy login "+s.URL, ""
+	switch {
+	case s.CAFingerprint != "" && s.handsOut:
+		login += " --ca-fingerprint " + s.CAFingerprint
+		where = ", on this or another computer,"
+		fmt.Fprintf(&b, "Browsers warn until their computer trusts %s.\n", s.CAFile)
+	case s.CAFile != "":
 		login += " --ca-file " + shared.ShellQuote(s.CAFile)
 		fmt.Fprintf(&b, "Other computers that do not trust it yet need %s, for the CLI and to end the browser's warning.\n", s.CAFile)
 	}
-	fmt.Fprintf(&b, "Next, sign in and add your first host:\n  %s\n  machinarchy hosts add\n", login)
+	fmt.Fprintf(&b, "Next, sign in%s and add your first host:\n  %s\n  machinarchy hosts add\n", where, login)
 	_, err := io.WriteString(w, b.String())
 
 	return err

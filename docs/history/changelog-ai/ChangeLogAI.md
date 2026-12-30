@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — `server init` prints the fingerprint of the server's authority (166.7)
+
+- With an IP address or an inner name, `init` shows the SHA-256 fingerprint of Caddy's authority and a login command with `--ca-fingerprint`, which works on another computer without a file (ADR-136 §6). `-o json` has `caFingerprint` beside `caFile`; `ca.crt` is still written, for browsers.
+- The fingerprint comes from the file copied out of the container. A copy that is not one whole certificate is tried again, then `init` stops.
+- As before: `--ca-file` with a certificate of your own, and when `init` goes on with files of an older command, whose compose file does not hand out the authority. Public names and `localhost` show nothing new.
+- Affected: `internal/cli/commands/server/`, the command reference.
+
+Checks: new tests failed first and pass; tests of `docs` and the architecture, lint. By hand with a real Docker (clean container machine, server 0.64.0): the printed command signed in from a second machine without a question about trust; `openssl` gave the same fingerprint; `-o json` and `https: certificate` as described. Not run: macOS, a real Linux server.
+
 ## 2026-12-31 — `server init` turns agents on (162.7)
 
 - A new server that other computers open has the agent gateway on, at port 9443, with no question about certificates (ADR-135 §2). `docker-compose.override.yml` publishes the port and names the address for agents, `https://ADDRESS:9443`; without it the CLI would give them the port of the web page. With `localhost` agents stay off.

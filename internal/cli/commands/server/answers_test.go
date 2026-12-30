@@ -543,7 +543,7 @@ func TestOwnCertificate(t *testing.T) {
 			save(t, "owner.txt", "correct horse battery")
 			save(t, "server.yaml", "address: 10.0.0.5\nhttps: certificate\ncertificateFile: a.pem\ncertificateKeyFile: a.key\nsettings: {MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE: owner.txt}\n")
 			got := l.init("--file", "server.yaml")
-			if got.code != 0 || strings.Contains(got.stdout, "--ca-file") == trusted || strings.Contains(got.stdout+got.stderr, "horse") || !strings.Contains(got.stdout, "the password you chose") {
+			if got.code != 0 || strings.Contains(got.stdout, "--ca-file") == trusted || strings.Contains(got.stdout, "ingerprint") || strings.Contains(got.stdout, "Authority") || strings.Contains(got.stdout+got.stderr, "horse") || !strings.Contains(got.stdout, "the password you chose") {
 				t.Fatalf("init = %+v", got)
 			}
 			files := serverFiles(t, defaultDir)
