@@ -232,7 +232,7 @@ func (s *JoinTokenService) joinLogin(ctx context.Context, principal domain.Princ
 	}
 	line, _, err := secrets.PublicKeyOf(versions, spec.Credential.Version)
 	if err != nil {
-		return refuse("Machinarchy does not know the public key of this access entry; use one with a key it generated: machinarchy access create NAME --generate-key")
+		return refuse("Machinarchy does not know the public key of this access entry; use one with a key it generated: machinarchy access add NAME --how ssh-key --user USER --generate-key")
 	}
 	return spec.Username, line, nil
 }
