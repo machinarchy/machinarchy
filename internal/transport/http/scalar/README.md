@@ -1,7 +1,7 @@
 # Vendored Scalar API reference
 
 `api-reference-1.75.0.js.gz` is `dist/browser/standalone.js` of the npm package
-`@scalar/api-reference` 1.75.0 (license MIT), gzipped with `gzip -9n`. The API
+`@scalar/api-reference` 1.75.0 ([license MIT](LICENSE)), gzipped with `gzip -9n`. The API
 serves it at `/scalar/api-reference-1.75.0.js` for the page at `/scalar`, so
 the page loads no script from a third party (AUDIT S-11).
 

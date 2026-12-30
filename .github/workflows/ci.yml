@@ -765,6 +765,19 @@ jobs:
           docker run --rm machinarchy-cli:ci version
           docker run --rm machinarchy-agent:ci --version
 
+      # The images have no shell, so the files are copied out.
+      - name: Images carry their license files
+        run: |
+          for image in machinarchy-{api,controlmanager,monolith,cli}:ci; do
+            container="$(docker create "$image")"
+            copy="$(mktemp -d)"
+            docker cp "$container:/licenses" "$copy"
+            docker rm "$container" >/dev/null
+            for file in LICENSE NOTICE THIRD_PARTY_NOTICES.txt; do
+              [ -s "$copy/licenses/$file" ] || { echo "::error::$image has no /licenses/$file"; exit 1; }
+            done
+          done
+
   # The only check a ruleset requires (.github/WORKFLOWS.md, "Required check").
   # Jobs that run only on a push (release, image publish) or only on some
   # pull requests must never be required: they never report on a pull request.

@@ -21,6 +21,8 @@ COPY web ./
 COPY docs/brand/tokens.css ../docs/brand/
 COPY internal/cli/commands/shared/caution.json ../internal/cli/commands/shared/
 RUN npm run build
+COPY scripts/release/third-party-notices.sh /usr/local/bin/
+RUN third-party-notices.sh npm . > /web-notices.txt
 
 # golang:1.27.5-alpine
 FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
@@ -40,6 +42,9 @@ COPY docs/api/swagger.json ./docs/api/
 # The CLI needs only the package to compile; build-server adds the built UI.
 COPY web/embed.go ./web/
 RUN mkdir -p web/dist && touch web/dist/.gitkeep
+# The license files that every image carries in /licenses.
+COPY LICENSE NOTICE ./
+COPY scripts/release/third-party-notices.sh ./scripts/release/
 
 # Reproducible builds: no VCS stamping, trimmed paths, and version metadata
 # only from these arguments (BUILD_TIME should be the commit time).
@@ -66,22 +71,29 @@ ARG MACHINARCHY_COMMAND=monolith
 RUN case "$MACHINARCHY_COMMAND" in api|controlmanager|monolith|monolit) ;; \
       *) echo "MACHINARCHY_COMMAND must be api, controlmanager or monolith (use --target cli for the CLI)" >&2; exit 1 ;; esac
 COPY --from=web /src/web/dist ./web/dist
+COPY --from=web /web-notices.txt /tmp/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     command=$MACHINARCHY_COMMAND; [ "$command" = monolit ] && command=monolith; \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
       -ldflags="-s -w -X ${BUILDINFO}.Version=${VERSION} -X ${BUILDINFO}.Commit=${COMMIT} -X ${BUILDINFO}.BuildTime=${BUILD_TIME}" \
       -o /out/machinarchy ./cmd/"$command" \
-    && install -d -m 0700 /out/rootfs/data
+    && install -d -m 0700 /out/rootfs/data \
+    && install -d /out/licenses && cp LICENSE NOTICE /out/licenses/ \
+    && scripts/release/third-party-notices.sh go ./cmd/"$command" "$TARGETOS/$TARGETARCH" > /out/licenses/THIRD_PARTY_NOTICES.txt \
+    && cat /tmp/web-notices.txt >> /out/licenses/THIRD_PARTY_NOTICES.txt
 
 FROM build AS build-cli
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
       -ldflags="-s -w -X ${BUILDINFO}.Version=${VERSION} -X ${BUILDINFO}.Commit=${COMMIT} -X ${BUILDINFO}.BuildTime=${BUILD_TIME}" \
-      -o /out/machinarchy ./cmd/machinarchy
+      -o /out/machinarchy ./cmd/machinarchy \
+    && install -d /out/licenses && cp LICENSE NOTICE /out/licenses/ \
+    && scripts/release/third-party-notices.sh go ./cmd/machinarchy "$TARGETOS/$TARGETARCH" > /out/licenses/THIRD_PARTY_NOTICES.txt
 
 # gcr.io/distroless/static-debian12:nonroot
 FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS cli
 COPY --from=build-cli /out/machinarchy /machinarchy
+COPY --from=build-cli /out/licenses /licenses
 USER 65532:65532
 ENTRYPOINT ["/machinarchy"]
 
@@ -89,6 +101,7 @@ ENTRYPOINT ["/machinarchy"]
 # gcr.io/distroless/static-debian12:nonroot
 FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS server
 COPY --from=build-server /out/machinarchy /machinarchy
+COPY --from=build-server /out/licenses /licenses
 # Copy the parent so /data keeps its 0700 mode (the SQLite store requires it).
 COPY --from=build-server --chown=65532:65532 /out/rootfs/ /
 COPY --from=executors /executors /usr/local/lib/machinarchy/executors

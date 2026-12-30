@@ -4,6 +4,9 @@
 *
 !go.mod
 !go.sum
+!LICENSE
+!NOTICE
+!scripts/release/third-party-notices.sh
 !cmd/
 !internal/
 !pkg/

@@ -137,7 +137,8 @@ beside `machinarchy/`.
   - `prepare`: finds the merged release pull request labelled
     `autorelease: pending`. It stops the run if that pull request's merge commit
     is not the commit the run tested. Otherwise, when this commit is a release,
-    it builds, checksums and attests the six CLI binaries.
+    it builds, checksums and attests the six CLI binaries, and collects the
+    license files that ship with them.
   - `images` (only when this commit is a release): builds, scans and signs one
     image per server process through `template-docker.yml`. One that fails does
     not stop the other two, but it stops the release.
@@ -146,7 +147,7 @@ beside `machinarchy/`.
     creates the tag and the GitHub Release. It creates them only when `prepare`
     found the release on this commit and the images are tagged, so a release pull request merged while an
     earlier run is still going is left to its own run.
-  - `publish-assets`: edits the release notes and uploads the binaries.
+  - `publish-assets`: edits the release notes and uploads the binaries and license files.
 
   `dry_run: true` skips Release Please and all release mutations.
 - `template-docker.yml` always builds unless `[docker skip]` is in the title of
