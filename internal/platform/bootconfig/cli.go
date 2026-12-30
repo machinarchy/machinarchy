@@ -18,11 +18,15 @@ type LoadOptions struct {
 }
 
 func LoadWithOptions(options LoadOptions) (Config, error) {
+	return loadWithOptions(options, false)
+}
+
+func loadWithOptions(options LoadOptions, servesAPI bool) (Config, error) {
 	fileValues, err := readBootstrapFile(options.FilePath)
 	if err != nil {
 		return Config{}, err
 	}
-	return loadWithGetter(optionGetter(options, fileValues))
+	return loadWithGetter(optionGetter(options, fileValues), servesAPI)
 }
 
 // readBootstrapFile reads the JSON bootstrap file (an empty path is no file).
@@ -55,7 +59,7 @@ func readBootstrapFile(path string) (map[string]string, error) {
 
 // optionGetter resolves a setting: command-line flag, then environment, then
 // the bootstrap file, then the default.
-func optionGetter(options LoadOptions, fileValues map[string]string) func(string, ...string) string {
+func optionGetter(options LoadOptions, fileValues map[string]string) getter {
 	return func(key string, defaults ...string) string {
 		if v, ok := options.Flags[key]; ok && strings.TrimSpace(v) != "" {
 			return v

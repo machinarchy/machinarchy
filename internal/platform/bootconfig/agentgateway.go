@@ -125,80 +125,98 @@ func (c AgentGatewayConfig) WithDefaults() AgentGatewayConfig {
 	return c
 }
 
-// loadAgentGateway reads MACHINARCHY_AGENT_GATEWAY_* and the broker. All key
-// material comes from 0600 files. Validate checks the result.
-func loadAgentGateway(get func(string, ...string) string) (AgentGatewayConfig, error) {
-	var cfg AgentGatewayConfig
+// loadAgentGateway reads MACHINARCHY_AGENT_GATEWAY_* and the broker, and
+// checks them. All key material comes from 0600 files.
+func (c *Config) loadAgentGateway(get getter) error {
+	var wrong Mistakes
+	var gateway AgentGatewayConfig
 	var err error
-	if cfg.Broker, err = loadBroker(get); err != nil {
-		return cfg, err
+	gateway.Broker, err = loadBroker(get, c.Environment)
+	wrong.add(err)
+	enabled := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_ENABLED", "false"))
+	if gateway.On, err = strconv.ParseBool(enabled); err != nil {
+		wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_ENABLED must be true or false"))
+		return wrong.err()
 	}
-	if cfg.On, err = strconv.ParseBool(strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_ENABLED", "false"))); err != nil {
-		return cfg, errors.New("MACHINARCHY_AGENT_GATEWAY_ENABLED must be true or false")
-	}
-	if !cfg.Enabled() {
-		if cfg.Broker.Engine != "" {
-			return cfg, errors.New("MACHINARCHY_BROKER_ENGINE is set but the agent gateway is off: set MACHINARCHY_AGENT_GATEWAY_ENABLED=true")
+	if !gateway.Enabled() {
+		if gateway.Broker.Engine != "" {
+			wrong.add(errors.New("MACHINARCHY_BROKER_ENGINE is set but the agent gateway is off: set MACHINARCHY_AGENT_GATEWAY_ENABLED=true"))
 		}
-		return cfg, nil
+		return wrong.err()
 	}
-	if err := loadAgentSigner(&cfg, get); err != nil {
-		return cfg, err
-	}
+	wrong.add(loadAgentSigner(&gateway, get))
 	// Hosts enrol with owner-issued, single-use tokens (POST
 	// /api/v1/agents/enrollment-tokens). A shared token accepted from any host
 	// remains for local development only (AUDIT M-4).
 	if tokenFile := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE")); tokenFile != "" {
 		token, err := readSecretFile(tokenFile, "MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE")
-		if err != nil {
-			return cfg, err
-		}
-		cfg.EnrollmentToken = strings.TrimSpace(string(token))
+		wrong.add(err)
+		gateway.EnrollmentToken = strings.TrimSpace(string(token))
 	}
-	if cfg.LeaseTTL, err = parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_LEASE_TTL", DefaultAgentLeaseTTL.String()), "MACHINARCHY_AGENT_GATEWAY_LEASE_TTL", false); err != nil {
-		return cfg, err
+	wrong.add(readAgentTiming(&gateway, get))
+	gateway.URL = strings.TrimSuffix(strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_URL")), "/")
+	wrong.add(readAgentGRPC(&gateway, get))
+
+	gateway = gateway.WithDefaults().WithClientCertDefault(c.Environment)
+	wrong.add(gateway.validateOwn(c.Environment))
+	// The public URL names the address for agents also where no mail is set up.
+	c.AgentGateway = gateway.WithURLFrom(get("MACHINARCHY_PUBLIC_URL"))
+	return wrong.err()
+}
+
+// readAgentTiming reads the lease and the heartbeat. When one is wrong both
+// are left to the defaults, so that they are not compared.
+func readAgentTiming(cfg *AgentGatewayConfig, get getter) error {
+	var wrong Mistakes
+	lease, err := parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_LEASE_TTL", DefaultAgentLeaseTTL.String()), "MACHINARCHY_AGENT_GATEWAY_LEASE_TTL", false)
+	wrong.add(err)
+	heartbeat, err := parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", DefaultAgentHeartbeat.String()), "MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", false)
+	wrong.add(err)
+	if len(wrong) == 0 {
+		cfg.LeaseTTL, cfg.Heartbeat = lease, heartbeat
 	}
-	if cfg.Heartbeat, err = parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", DefaultAgentHeartbeat.String()), "MACHINARCHY_AGENT_GATEWAY_HEARTBEAT", false); err != nil {
-		return cfg, err
-	}
-	cfg.URL = strings.TrimSuffix(strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_URL")), "/")
-	return cfg, readAgentGRPC(&cfg, get)
+	return wrong.err()
 }
 
 // Validate checks the broker and, when the gateway is enabled, its
 // enrollment, timing and gRPC rules. Production refuses a shared enrollment
 // token and requires TLS on the gRPC listener.
 func (c AgentGatewayConfig) Validate(environment Environment) error {
-	if err := c.Broker.Validate(environment); err != nil {
-		return err
+	var wrong Mistakes
+	wrong.add(c.Broker.Validate(environment))
+	if c.Enabled() {
+		wrong.add(c.validateOwn(environment))
 	}
-	if !c.Enabled() {
-		return nil
-	}
+	return wrong.err()
+}
+
+// validateOwn checks an enabled gateway without its broker.
+func (c AgentGatewayConfig) validateOwn(environment Environment) error {
+	var wrong Mistakes
 	if c.EnrollmentToken != "" {
-		if environment == Production {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE (a shared token) is for development only; issue per-host tokens with POST /api/v1/agents/enrollment-tokens")
-		}
-		if n := len(c.EnrollmentToken); n < minAgentEnrollmentLength || n > maxAgentEnrollmentLength || strings.ContainsAny(c.EnrollmentToken, " \t\r\n") {
-			return errors.New("the agent enrollment token must be 32 to 256 characters without whitespace")
+		if n := len(c.EnrollmentToken); environment == Production {
+			wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE (a shared token) is for development only; issue per-host tokens with POST /api/v1/agents/enrollment-tokens"))
+		} else if n < minAgentEnrollmentLength || n > maxAgentEnrollmentLength || strings.ContainsAny(c.EnrollmentToken, " \t\r\n") {
+			wrong.add(errors.New("the token in the file named by MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE must be 32 to 256 characters without whitespace"))
 		}
 	}
 	if c.Heartbeat < minAgentHeartbeat || c.Heartbeat*2 > c.LeaseTTL {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT must be at least 5s and at most half the lease TTL")
+		wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT must be at least 5s and at most half of MACHINARCHY_AGENT_GATEWAY_LEASE_TTL"))
 	}
 	if c.URL != "" {
 		if !agentURLShape.MatchString(c.URL) {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_URL must be https://HOST[:PORT] (http only in development)")
-		}
-		if environment == Production && strings.HasPrefix(c.URL, "http://") {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_URL must use https in production")
+			wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_URL must be https://HOST[:PORT] (http only in development)"))
+		} else if environment == Production && strings.HasPrefix(c.URL, "http://") {
+			wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_URL must use https in production"))
 		}
 	}
-	return c.validateGRPC(environment)
+	wrong.add(c.validateGRPC(environment))
+	return wrong.err()
 }
 
 // readAgentGRPC reads the agent-facing gRPC listener settings (ADR-059).
-func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) error {
+func readAgentGRPC(cfg *AgentGatewayConfig, get getter) error {
+	var wrong Mistakes
 	cfg.GRPCAddr = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"))
 	cfg.GRPCCertFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE"))
 	cfg.GRPCKeyFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE"))
@@ -206,59 +224,63 @@ func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) 
 	if raw := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")); raw != "" {
 		plaintext, err := strconv.ParseBool(raw)
 		if err != nil {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT must be true or false")
+			wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT must be true or false"))
 		}
 		cfg.GRPCPlaintext = plaintext
 	}
-	for key, field := range map[string]*int{
-		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS":             &cfg.GRPCMaxConnections,
-		"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS_PER_ADDRESS": &cfg.GRPCMaxConnectionsPerAddress,
+	for _, setting := range []struct {
+		name string
+		into *int
+	}{
+		{"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS", &cfg.GRPCMaxConnections},
+		{"MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS_PER_ADDRESS", &cfg.GRPCMaxConnectionsPerAddress},
 	} {
-		raw := strings.TrimSpace(get(key))
-		if raw == "" {
-			continue
+		if raw := strings.TrimSpace(get(setting.name)); raw != "" {
+			n, err := parseAtLeast(raw, setting.name, 1)
+			wrong.add(err)
+			*setting.into = n
 		}
-		n, err := parseNumericBounds(raw, key, 1, false)
-		if err != nil {
-			return err
-		}
-		*field = n
 	}
-	return nil
+	return wrong.err()
 }
 
 // validateGRPC checks the gRPC listener settings. TLS is never optional in
 // production, and a half-configured pair or files without TLS are refused.
 func (c AgentGatewayConfig) validateGRPC(environment Environment) error {
+	var wrong Mistakes
 	if (c.GRPCCertFile == "") != (c.GRPCKeyFile == "") {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE and _KEY_FILE must be set together")
+		wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE and MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE must be set together"))
 	}
 	switch c.GRPCClientCert {
-	case "", ClientCertOptional:
-	case ClientCertRequired:
-		if c.GRPCPlaintext {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required needs TLS on the agent port: remove MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")
-		}
+	case "", ClientCertOptional, ClientCertRequired:
 	default:
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT must be optional or required")
+		wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT must be optional or required"))
 	}
-	if c.GRPCPlaintext && c.GRPCCertFile != "" {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT and the certificate files contradict each other: remove one")
+	if c.GRPCPlaintext {
+		wrong.add(c.validatePlaintext(environment))
+	} else if c.GRPCAddr == "" && c.GRPCCertFile != "" {
+		wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"))
 	}
-	if c.GRPCAddr == "" {
-		if c.GRPCPlaintext {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR")
+	if c.GRPCAddr != "" {
+		if _, _, err := net.SplitHostPort(c.GRPCAddr); err != nil {
+			wrong.add(errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR must be host:port"))
 		}
-		if c.GRPCCertFile != "" {
-			return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR")
-		}
-		return nil
 	}
-	if _, _, err := net.SplitHostPort(c.GRPCAddr); err != nil {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR must be host:port")
-	}
-	if environment == Production && c.GRPCPlaintext {
+	return wrong.err()
+}
+
+// validatePlaintext says the first thing that speaks against an agent port
+// without TLS: turning that off settles them all.
+func (c AgentGatewayConfig) validatePlaintext(environment Environment) error {
+	switch {
+	case environment == Production && c.GRPCAddr != "":
 		return errors.New("production requires TLS on the agent gRPC listener: remove MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")
+	case c.GRPCClientCert == ClientCertRequired:
+		return errors.New("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required needs TLS on the agent port: remove MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT")
+	case c.GRPCCertFile != "":
+		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT and the certificate files contradict each other: remove one")
+	case c.GRPCAddr == "":
+		return errors.New("MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR")
 	}
 	return nil
 }
@@ -267,7 +289,7 @@ func (c AgentGatewayConfig) validateGRPC(environment Environment) error {
 // signing key lives in the Secret Store (Phase 16); the file is imported
 // once, at the first start after the upgrade, so enrolled agents keep
 // working. Without it a key is generated.
-func loadAgentSigner(cfg *AgentGatewayConfig, get func(string, ...string) string) error {
+func loadAgentSigner(cfg *AgentGatewayConfig, get getter) error {
 	keyFile := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE"))
 	if keyFile == "" {
 		return nil

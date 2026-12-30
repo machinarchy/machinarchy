@@ -51,16 +51,18 @@ func (m MailConfig) WithDefaults() MailConfig {
 
 // loadMail reads MACHINARCHY_SMTP_* and MACHINARCHY_PUBLIC_URL. Nothing is
 // required unless MACHINARCHY_SMTP_HOST is set.
-func loadMail(get func(string, ...string) string) (MailConfig, error) {
+func (c *Config) loadMail(get getter) error {
 	mail := MailConfig{Host: strings.TrimSpace(get("MACHINARCHY_SMTP_HOST"))}
 	if mail.Host == "" {
-		return mail, nil
+		return nil
 	}
+	var wrong Mistakes
 	mail.TLS = strings.ToLower(get("MACHINARCHY_SMTP_TLS"))
 	if raw := get("MACHINARCHY_SMTP_PORT"); raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil || port < 1 || port > 65535 {
-			return MailConfig{}, errMailPort
+			wrong.add(errMailPort)
+			port = 0 // the default
 		}
 		mail.Port = port
 	}
@@ -68,7 +70,8 @@ func loadMail(get func(string, ...string) string) (MailConfig, error) {
 	if file := strings.TrimSpace(get("MACHINARCHY_SMTP_PASSWORD_FILE")); file != "" {
 		data, err := readSecretFile(file, "MACHINARCHY_SMTP_PASSWORD_FILE")
 		if err != nil {
-			return MailConfig{}, err
+			wrong.add(err)
+			mail.Username = "" // it would ask for the password again
 		}
 		mail.Password = strings.TrimRight(string(data), "\r\n")
 	} else {
@@ -76,43 +79,46 @@ func loadMail(get func(string, ...string) string) (MailConfig, error) {
 	}
 	mail.From = strings.TrimSpace(get("MACHINARCHY_SMTP_FROM"))
 	mail.PublicURL = strings.TrimRight(strings.TrimSpace(get("MACHINARCHY_PUBLIC_URL")), "/")
-	return mail.WithDefaults(), nil
+	c.Mail = mail.WithDefaults()
+	wrong.add(c.Mail.Validate())
+	return wrong.err()
 }
 
-var errMailPort = errors.New("MACHINARCHY_SMTP_PORT must be a port number")
+var errMailPort = errors.New("MACHINARCHY_SMTP_PORT must be a port number from 1 to 65535")
 
 // Validate checks a configured mailer; an unconfigured one is valid.
 func (m MailConfig) Validate() error {
 	if m.Host == "" {
 		return nil
 	}
+	var wrong Mistakes
 	if strings.ContainsAny(m.Host, " \t\r\n/@") {
-		return errors.New("MACHINARCHY_SMTP_HOST must be a host name or address")
+		wrong.add(errors.New("MACHINARCHY_SMTP_HOST must be a host name or address"))
 	}
 	switch m.TLS {
 	case "starttls", "tls":
 	case "none":
 		if ip, err := netip.ParseAddr(m.Host); m.Host != "localhost" && (err != nil || !ip.IsLoopback()) {
-			return errors.New("MACHINARCHY_SMTP_TLS=none is allowed only for localhost or a loopback address")
+			wrong.add(errors.New("MACHINARCHY_SMTP_TLS=none is allowed only for localhost or a loopback address"))
 		}
 	default:
-		return errors.New("MACHINARCHY_SMTP_TLS must be starttls, tls or none")
+		wrong.add(errors.New("MACHINARCHY_SMTP_TLS must be starttls, tls or none"))
 	}
 	if m.Port < 1 || m.Port > 65535 {
-		return errMailPort
+		wrong.add(errMailPort)
 	}
 	if m.Username != "" && m.Password == "" {
-		return errors.New("MACHINARCHY_SMTP_PASSWORD_FILE is required with MACHINARCHY_SMTP_USERNAME")
+		wrong.add(errors.New("MACHINARCHY_SMTP_PASSWORD_FILE is required with MACHINARCHY_SMTP_USERNAME"))
 	}
 	if parsed, err := m.ParseFrom(); err != nil || parsed == "" {
-		return errors.New("MACHINARCHY_SMTP_FROM must be a plain email address")
+		wrong.add(errors.New("MACHINARCHY_SMTP_FROM must be a plain email address"))
 	}
 	parsed, err := url.Parse(m.PublicURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" ||
 		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return errors.New("MACHINARCHY_PUBLIC_URL must be an http(s) URL without credentials, query or fragment when mail is configured")
+		wrong.add(errors.New("MACHINARCHY_PUBLIC_URL must be an http(s) URL without credentials, query or fragment when mail is configured"))
 	}
-	return nil
+	return wrong.err()
 }
 
 // ParseFrom returns the bare sender address, or an error when From is not a

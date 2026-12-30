@@ -2,6 +2,22 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — ADR-138 proposed: `machinarchy doctor` checks the server's own settings (107.5)
+
+- A proposal for the owner, not accepted; nothing is built. An owner would ask one new route which settings stand in the way before the first run: sign-in, database, Control Manager, execution and allowed programs, executor builds, SSH ports and networks, agent gateway. Each finding names the setting to change; no secret values, no change, no contact with hosts. It would reverse decision 11 of the CLI specification for `doctor`; the specification itself changes only on acceptance.
+- Affected: `docs/adr/` (ADR-138 and its row). Two questions for the owner are at its end.
+
+Checks: `GOWORK=off go test ./docs/...` passes (ADR index, links). No security review of the design.
+
+## 2026-12-31 — A server that cannot start names every wrong setting at once (107.4b)
+
+- The start stopped at the first wrong setting, so three mistakes took three starts. Now every topic is read, and the log, `check-config` and `server init` get all of them: one line each, with the name and what is allowed. A mistake is not repeated by settings that depend on it. The API and the monolith name missing origins (`MACHINARCHY_CORS_ALLOWED_ORIGINS`) with the rest.
+- Texts nobody could understand are rewritten ("above threshold parameters", "configuration blueprint" and others in the same package). Refused values of the environment, the database and broker engines, the key provider and the origins are no longer shown: an address with a password can end up there.
+- `loadWithGetter` is split by topic (off the list of complex functions). `internal/platform` no longer imports `dispatch/slots`; the two shared bounds are in `internal/domain`, and a new architecture test keeps platform packages to the domain and each other. Defaults and accepted values are unchanged.
+- Known limit: `server init` shows the last 800 characters of what Docker printed, so with very many mistakes the first ones are cut off there; `check-config` shows all.
+
+Checks: new tests for the list, for one line per mistake and for secrets (written first; the start and architecture tests failed on the old code); old and new loader compared over 128,784 random settings, with the same answers and values; race tests of `bootstrap`, `platform`, `dispatch` and `server init`; `cmd`, `transport/http`, `mailer` and docs tests; `go vet ./...`; `golangci-lint` on the changed packages; the real binary by hand. Not run: e2e, PostgreSQL, HA, the container image.
+
 ## 2026-12-31 — `machinarchy tokens` marks tokens to look at (135.4)
 
 - After the state, an active token shows "never used", "not used for N days" (90 or more) or "ends in N days" (14 or less). `-o json`, `-o yaml` and `-q` are unchanged, and nothing is revoked by itself. A token made a moment ago is also "never used".
