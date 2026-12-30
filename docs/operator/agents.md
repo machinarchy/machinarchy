@@ -23,6 +23,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 | `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | Optional, set together. The listener always has TLS with a [certificate the server makes itself](#the-certificate-of-the-agent-port); these files are for agents that do not accept that one (up to 0.14.0). |
+| `MACHINARCHY_AGENT_GATEWAY_URL` | The address agents are told to connect to, `https://HOST[:PORT]` (`http` only in development). Set it on the process that serves the API. Unset: see [enrolling a host](#enrolling-a-host). |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT` | `true` serves the listener without TLS. Development only: production refuses to start with it. Not together with the files. |
 | `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `required` (default in production when the gRPC listener is served) or `optional` (default otherwise); `required` needs TLS on the listener, with or without files. See [agent client certificates](#agent-client-certificates). |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_MAX_CONNECTIONS` / `_PER_ADDRESS` | Connections the listener holds, in total and from one address. Default 10000 / 1000. A connection over a bound is closed. An agent holds one, so raise `_PER_ADDRESS` when more than about 900 agents reach the listener from one address (NAT, or a proxy that hides client addresses), and both for a larger fleet. |
@@ -258,9 +259,13 @@ on the machine:
 curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
 ```
 
-The blob's agent address is the CLI's server URL unless `--agent-url https://HOST[:PORT]` is
-given. Give it when agents reach `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` at another address, that
-is, unless a proxy serves the API and the gRPC service on the same URL.
+The blob's agent address is, in this order: `--agent-url https://HOST[:PORT]`;
+`MACHINARCHY_AGENT_GATEWAY_URL` on the server; the host name of
+`MACHINARCHY_PUBLIC_URL` with the port of `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`;
+else the URL the CLI itself uses. Set `MACHINARCHY_AGENT_GATEWAY_URL` when agents
+reach the port under another name or number, for example a published container
+port. The CLI and the web UI warn about an address that only the same machine
+reaches, such as `localhost`.
 
 Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
 registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.

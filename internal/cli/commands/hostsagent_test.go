@@ -19,8 +19,13 @@ import (
 const agentHostJSON = `{"metadata":{"id":"h7","name":"web-01","revision":1},"spec":{"accessProfileId":"prof-1"},"status":{"phase":"Pending"}}`
 
 // agentServer serves the routes the agent path uses. noGateway makes the controller key answer 503.
-func agentServer(t *testing.T, noGateway, existingEntry bool) *apiServer {
+func agentServer(t *testing.T, noGateway, existingEntry bool, agentURL ...string) *apiServer {
 	t.Helper()
+	// An older server sends no agentUrl.
+	named := ""
+	if len(agentURL) > 0 {
+		named = `"agentUrl":"` + agentURL[0] + `",`
+	}
 	write := func(w http.ResponseWriter, status int, body string) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -50,7 +55,7 @@ func agentServer(t *testing.T, noGateway, existingEntry bool) *apiServer {
 		case "GET /api/v1/managed/hosts":
 			write(w, 200, `{"items":[`+agentHostJSON+`]}`)
 		case "POST /api/v1/agents/enrollment-tokens":
-			write(w, 201, `{"id":"tok-2","hostId":"h7","createdAt":"2026-11-26T10:00:00Z","expiresAt":"2099-01-01T00:00:00Z","token":"SECRET-TOKEN"}`)
+			write(w, 201, `{`+named+`"id":"tok-2","hostId":"h7","createdAt":"2026-11-26T10:00:00Z","expiresAt":"2099-01-01T00:00:00Z","token":"SECRET-TOKEN"}`)
 		case "GET /api/v1/agents/enrollment-tokens":
 			write(w, 200, `{"items":[{"id":"tok-1","hostId":"h7","expiresAt":"2099-01-01T00:00:00Z"},{"id":"tok-2","hostId":"h7","expiresAt":"2099-01-01T00:00:00Z"},{"id":"tok-3","hostId":"other","expiresAt":"2099-01-01T00:00:00Z"}]}`)
 		case "DELETE /api/v1/agents/enrollment-tokens/tok-1", "DELETE /api/v1/agents/enrollment-tokens/tok-2", "POST /api/v1/agents/agent-3f9/revoke":
@@ -361,5 +366,53 @@ func TestHostsEnrollAgentURL(t *testing.T) {
 	}
 	if server.countOf("POST", "/api/v1/agents/enrollment-tokens") != issued {
 		t.Error("a token was issued for a refused agent URL")
+	}
+}
+
+// ADR-135 §2: --agent-url wins, then the server's address, then the CLI's own;
+// an address only the same machine reaches is warned about.
+func TestHostsEnrollAgentAddress(t *testing.T) {
+	const warning = "only the machine it runs on can reach"
+	for name, tc := range map[string]struct {
+		server []string
+		args   []string
+		want   string // empty: the CLI's own, which is loopback here
+		warns  bool
+	}{
+		"older server":       {nil, nil, "", true},
+		"the server's":       {[]string{"https://ops.example.com:9443"}, nil, "https://ops.example.com:9443", false},
+		"the flag wins":      {[]string{"https://ops.example.com:9443"}, []string{"--agent-url", "https://10.0.0.5:9443"}, "https://10.0.0.5:9443", false},
+		"server says local":  {[]string{"https://localhost:9443"}, nil, "https://localhost:9443", true},
+		"flag says loopback": {nil, []string{"--agent-url", "https://[::1]:9443"}, "https://[::1]:9443", true},
+		"unspecified":        {[]string{"https://0.0.0.0:9443"}, nil, "https://0.0.0.0:9443", true},
+		"a name under it":    {[]string{"https://ops.LocalHost.:9443"}, nil, "https://ops.LocalHost.:9443", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := agentServer(t, false, true, tc.server...)
+			got := agentRun(t, server, false, "", append([]string{"hosts", "enroll", "web-01", "--no-input"}, tc.args...)...)
+			if got.code != 0 {
+				t.Fatalf("enroll = %+v", got)
+			}
+			want := tc.want
+			if want == "" {
+				want = server.URL
+			}
+			if blob := decodeBlob(t, got.stdout); !strings.Contains(blob, "MACHINARCHY_AGENT_SERVER_URL="+want+"\n") {
+				t.Errorf("blob lacks the address %s:\n%s", want, blob)
+			}
+			if warned := strings.Contains(got.stderr, warning); warned != tc.warns {
+				t.Errorf("warned = %v, want %v: %s", warned, tc.warns, got.stderr)
+			}
+		})
+	}
+}
+
+// What a server sends goes into a file the machine reads: a shape the agent
+// would refuse stops the command and takes the token back.
+func TestHostsEnrollRefusesABadServerAddress(t *testing.T) {
+	server := agentServer(t, false, true, `https://ops.example.com\nMACHINARCHY_AGENT_ENVIRONMENT=development`)
+	got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input")
+	if got.code == 0 || got.stdout != "" || server.countOf("DELETE", "/api/v1/agents/enrollment-tokens/tok-2") != 1 {
+		t.Fatalf("enroll = %+v", got)
 	}
 }

@@ -263,3 +263,55 @@ func TestAgentGRPCConnectionLimits(t *testing.T) {
 		}
 	}
 }
+
+// The address for agents (ADR-135 §2): the setting, else the name in the
+// public URL with the port for agents, else none.
+func TestAgentGatewayURL(t *testing.T) {
+	base := map[string]string{
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED":   "true",
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ":9443",
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+		ok   bool
+	}{
+		"nothing set":             {nil, "", true},
+		"setting":                 {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://agents.example.com:8443/", "MACHINARCHY_PUBLIC_URL": "https://ops.example.com"}, "https://agents.example.com:8443", true},
+		"public url without mail": {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com:8443/machinarchy"}, "https://ops.example.com:9443", true},
+		"IPv6":                    {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://[2001:db8::1]"}, "https://[2001:db8::1]:9443", true},
+		"plaintext port":          {map[string]string{"MACHINARCHY_PUBLIC_URL": "http://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT": "true"}, "http://ops.example.com:9443", true},
+		"unusable public url":     {map[string]string{"MACHINARCHY_PUBLIC_URL": "ops.example.com"}, "", true},
+		"no port for agents":      {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR": ""}, "", true},
+		"gateway off":             {map[string]string{"MACHINARCHY_PUBLIC_URL": "https://ops.example.com", "MACHINARCHY_AGENT_GATEWAY_ENABLED": "false"}, "", true},
+		"path":                    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://agents.example.com/x"}, "", false},
+		"credentials":             {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://u:p@agents.example.com"}, "", false},
+		"no scheme":               {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "agents.example.com:9443"}, "", false},
+		"shell characters":        {map[string]string{"MACHINARCHY_AGENT_GATEWAY_URL": "https://a;reboot"}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setCommonEnv(t)
+			for _, key := range []string{"MACHINARCHY_AGENT_GATEWAY_URL", "MACHINARCHY_PUBLIC_URL", "MACHINARCHY_SMTP_HOST", "MACHINARCHY_AGENT_GATEWAY_GRPC_PLAINTEXT"} {
+				t.Setenv(key, "")
+			}
+			for k, v := range base {
+				t.Setenv(k, v)
+			}
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := Load()
+			if (err == nil) != tc.ok {
+				t.Fatalf("Load() error = %v, want ok=%v", err, tc.ok)
+			}
+			if tc.ok && cfg.AgentGateway.URL != tc.want {
+				t.Fatalf("URL = %q, want %q", cfg.AgentGateway.URL, tc.want)
+			}
+		})
+	}
+	// Production takes agents over TLS only.
+	cfg := AgentGatewayConfig{On: true, URL: "http://ops.example.com:9443", Heartbeat: DefaultAgentHeartbeat, LeaseTTL: DefaultAgentLeaseTTL}
+	if err := cfg.Validate(Production); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Fatalf("http in production = %v", err)
+	}
+}

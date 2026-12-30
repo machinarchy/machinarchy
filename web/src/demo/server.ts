@@ -295,6 +295,9 @@ export class DemoServer {
       switch (area) {
         case "me":
           return ok(id === "second-factor" ? { enabled: true, since: "2026-11-03T09:00:00Z", recoveryCodesLeft: 9 } : me);
+        case "agents":
+          if (id === "controller-key") return ok({ publicKey: "demo", publicKeys: ["demo"], agentUrl: "https://machinarchy.example.com:9443" });
+          return missing();
         case "version":
           // The newest release, so that the CLI of the demo is one that exists.
           return ok({ version: import.meta.env.VITE_RELEASE ?? "demo" });

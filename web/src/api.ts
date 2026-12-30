@@ -906,6 +906,8 @@ export const api = {
   trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
   agents: () => list<Agent>("/api/v1/agents"),
+  // agentUrl is the address the server tells agents, when it knows one.
+  agentServer: () => request<{ agentUrl?: string }>("/api/v1/agents/controller-key"),
   trustAgent: (id: string, body: { expectedRevision: number; agentId: string; expectedAddress: string; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust-agent`, { method: "POST", body: JSON.stringify(body) }),
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),

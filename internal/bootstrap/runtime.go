@@ -789,6 +789,7 @@ func (r *Runtime) NewAPIServer(
 		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, componentLogger("denial-audit")), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, componentLogger("token-audit")), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: r.stores.Operations, ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
+		AgentURL:  cfg.AgentGateway.URL,
 		SignupEnabled: func() bool {
 			if snapshot, ok := r.configuration.Snapshot(); ok {
 				return snapshot.Revision.Config.Features.SignupEnabled
