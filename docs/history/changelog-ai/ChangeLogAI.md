@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — ADR-137 accepted: one short line adds a host
+
+- Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).
+- Affected: `docs/adr/` (ADR-137, its row, the "Amended by" line in ADR-135).
+- Checks: `GOWORK=off go test ./docs/...` passes (ADR index, back links, links). Piping the installer, a cut-off script, who can see the token, the sizes, and `curl` that unpacks (Rocky Linux 9) were tried on scratch copies; a whole join was not. No security review of the design.
+
 ## 2026-12-30 — Five files split to get under the size limit
 
 - No behaviour change. Moved: process logging (`internal/bootstrap/logging.go`), the server choice of `login` (`login_server.go`), the run preview (`runpreview.go`), runs on a target rule (`managed_rule_runs.go`) and the handler's input error (`input.go`). The five files had grown past their limit with phases 163 and 166.
