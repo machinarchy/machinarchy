@@ -78,8 +78,9 @@ Amends §3.1. Testing by hand found the fault: with `MACHINARCHY_RUN_APPROVAL_PR
 
 1. **The list is matched against every program found in the command line**, each as written and as its base name: the first word, then the program behind each wrapper, however deep they are nested. The wrappers are `sudo`, `doas`, `env`, `nice`, `ionice`, `timeout`, `nohup`, `setsid`, `time`, `xargs`, `systemd-run` and `busybox`. Their options, values and `NAME=value` words before the program are skipped, as in `sudo -u root`, `env A=B` and `timeout -k 5 30s`.
 2. **When a list is set and the program cannot be told, the run waits**, whatever the list names:
-   - a shell (`sh`, `bash`, `dash`, `zsh`, `ksh`, `ash`) runs a string, as in `sh -c`;
-   - `sudo`, `doas` or `systemd-run` is asked for a shell and names no program;
+   - a shell (`sh`, `bash`, `rbash`, `dash`, `zsh`, `ksh`, `ash`, `hush`, `csh`, `tcsh`, `fish`) runs a string, as in `sh -c`;
+   - `sudo`, `doas` or `systemd-run` is asked for a shell (`sudo -i`, `-s`), which expands `$` in the command;
+   - `systemd-run` is given `$` in the command, which it expands, or an `Exec…` property, which starts a program of its own;
    - `su` or `runuser` is given more than the user to become;
    - a wrapper has an option that the code does not know, since its value could pass for the program;
    - `xargs` can take the program from its input: `-I` puts input in the place of a program, or a wrapper or shell stands behind it (`xargs sudo`).

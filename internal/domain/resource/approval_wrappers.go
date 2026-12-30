@@ -49,7 +49,9 @@ var wrappers = map[string]wrapperOptions{
 		longed:    []string{"format", "output"}},
 	"xargs": {flags: "0oprtx", valued: "adEILnPs",
 		longFlags: []string{"null", "open-tty", "interactive", "no-run-if-empty", "verbose", "exit"},
-		longed:    []string{"arg-file", "delimiter", "max-args", "max-procs", "max-chars", "max-lines", "process-slot-var"}},
+		// Not --max-lines: its value is optional and only ever attached, so the
+		// next word is the program. Bare or attached it counts as unknown.
+		longed: []string{"arg-file", "delimiter", "max-args", "max-procs", "max-chars", "process-slot-var"}},
 	"systemd-run": {flags: "dGPqrStT", valued: "EHMpu",
 		longFlags: []string{"scope", "user", "system", "wait", "pipe", "pty", "quiet", "collect", "no-block", "remain-after-exit", "same-dir", "send-sighup", "slice-inherit", "no-ask-password", "shell"},
 		longed:    []string{"unit", "property", "uid", "gid", "setenv", "description", "slice", "working-directory", "service-type", "machine", "host", "nice", "on-active", "on-boot", "on-startup", "on-unit-active", "on-unit-inactive", "on-calendar", "timer-property", "path-property", "socket-property"},
@@ -58,9 +60,13 @@ var wrappers = map[string]wrapperOptions{
 }
 
 var (
-	shellString = regexp.MustCompile(`^-[A-Za-z]*c[A-Za-z]*$`)
-	niceStep    = regexp.MustCompile(`^-[-+]?\d+$`)
-	shells      = []string{"sh", "bash", "dash", "zsh", "ksh", "ash"}
+	shellString = regexp.MustCompile(`^(-[A-Za-z]*c[A-Za-z]*|--command(=.*)?)$`)
+	// fish takes the text attached to the option, and has a second one.
+	fishString = regexp.MustCompile(`(?s)^(-[cC]|--(init-)?command)`)
+	// execProperty is a unit property of systemd-run that starts a program.
+	execProperty = regexp.MustCompile(`^(-[A-Za-z]*p|--[a-z-]*property=)?Exec[A-Za-z]*=`)
+	niceStep     = regexp.MustCompile(`^-[-+]?\d+$`)
+	shells       = []string{"sh", "bash", "rbash", "dash", "zsh", "ksh", "ash", "hush", "csh", "tcsh"}
 )
 
 // programsOf are the names a command line starts: its first word, then what
@@ -76,6 +82,8 @@ func programsOf(argv []string) (names []string, hidden bool) {
 		names = append(names, argv[0], name)
 		args := argv[1:]
 		switch {
+		case name == "fish":
+			return names, fed || slices.ContainsFunc(args, func(arg string) bool { return fishString.MatchString(arg) || shellString.MatchString(arg) })
 		case slices.Contains(shells, name):
 			return names, fed || slices.ContainsFunc(args, shellString.MatchString)
 		case name == "su" || name == "runuser":
@@ -87,6 +95,12 @@ func programsOf(argv []string) (names []string, hidden bool) {
 		}
 		rest, hidden := options.behind(args)
 		if hidden || (len(rest) == 0 && fed) {
+			return names, true
+		}
+		// systemd puts variables into the command, and a property can name
+		// a program of its own.
+		if name == "systemd-run" && (slices.ContainsFunc(args, execProperty.MatchString) ||
+			slices.ContainsFunc(rest, func(word string) bool { return strings.Contains(word, "$") })) {
 			return names, true
 		}
 		fed = fed || (name == "xargs" && len(rest) > 0)
@@ -118,7 +132,10 @@ func (w wrapperOptions) behind(args []string) (program []string, hidden bool) {
 		arg := args[at]
 		if arg == "--" {
 			at++
-			// env reads NAME=value also after it.
+			// env reads "-" and NAME=value also after it.
+			if w.assignments && at < len(args) && args[at] == "-" {
+				at++
+			}
 			for w.assignments && at < len(args) && strings.Contains(args[at], "=") {
 				at++
 			}
@@ -180,9 +197,14 @@ func (w wrapperOptions) behind(args []string) (program []string, hidden bool) {
 		}
 		at++
 	}
+	// sudo and doas give a shell the command with "$" left in it, so what it
+	// starts cannot be told from the words.
+	if shell {
+		return nil, true
+	}
 	at += w.operands
 	if at >= len(args) {
-		return nil, shell
+		return nil, false
 	}
 	program = args[at:]
 	// The text that input replaces may stand for the program itself, or for

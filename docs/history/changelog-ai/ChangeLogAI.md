@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Five more ways around the approval list closed (security review)
+
+- While a program list is set, these now wait too: `env -- - PROGRAM`, `xargs --max-lines PROGRAM`, any `sudo -i` or `-s` (the shell expands `$`), `systemd-run` with `$` in the command or with an `Exec…` property, and `csh`, `tcsh`, `fish`, `hush` and `rbash` running a string. Listed program behind a wrapper otherwise as before. ADR-066 updated.
+
+Checks: the domain tests with the new cases (14 of them failed before the fix).
+
 ## 2026-12-30 — A new join token no longer "ends soon" at once
 
 - The warning came seven days before the end, but a token lives 24 hours by default. It now comes in the last quarter of the token's own life, at most seven days before its end. The list, the web UI and `machinarchy_join_tokens_needing_attention` use the same rule; `docs/user/join.md` and the observability page say so.
