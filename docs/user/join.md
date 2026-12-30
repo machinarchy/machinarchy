@@ -58,7 +58,7 @@ machinarchy hosts join-tokens                          # NAME ENV TAGS ACCESS HO
 machinarchy hosts join-tokens revoke web --confirm web # no more servers can join; the hosts stay
 ```
 
-STATE says when a token ends within seven days, is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
+STATE says when a token is in the last quarter of its life (at most seven days before its end, so six hours for a token of one day), is full, or refused a server. The metric `machinarchy_join_tokens_needing_attention{reason="ends_soon|full|refused"}` counts the same for alerts.
 
 ## Servers that are gone
 

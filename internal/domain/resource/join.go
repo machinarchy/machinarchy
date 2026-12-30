@@ -66,7 +66,8 @@ const (
 	JoinTokenEndsSoon = "ends-soon"
 	JoinTokenFull     = "full"
 	JoinTokenRefused  = "refused"
-	// joinTokenNotice is how early the end is said, and how long a refusal is.
+	// joinTokenNotice is how long a refusal is said, and the earliest that the
+	// end of a long-lived token is.
 	joinTokenNotice = 7 * 24 * time.Hour
 )
 
@@ -77,7 +78,9 @@ func (t JoinToken) Warnings(now time.Time) []string {
 	}
 	var warnings []string
 	if t.Usable(now) {
-		if t.ExpiresAt.Sub(now) < joinTokenNotice {
+		// In the last quarter of the token's own life: a token of one day
+		// would else be ending from the moment it was made.
+		if t.ExpiresAt.Sub(now) < min(t.ExpiresAt.Sub(t.CreatedAt)/4, joinTokenNotice) {
 			warnings = append(warnings, JoinTokenEndsSoon)
 		}
 		if t.Hosts >= t.MaxHosts {

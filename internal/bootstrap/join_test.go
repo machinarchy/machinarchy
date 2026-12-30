@@ -464,9 +464,10 @@ func TestJoinTokenSaysWhatServersWillGet(t *testing.T) {
 		}
 		c.mustJSON(http.MethodGet, "/api/v1/agents/join-tokens", owner, nil, http.StatusOK, &list)
 		for _, item := range list.Items {
-			want := []string{"ends-soon"}
+			// A token made just now is not ending, also the one of a day.
+			var want []string
 			if item.Name == "first" {
-				want = []string{"ends-soon", "full"}
+				want = []string{"full"}
 			}
 			if !slices.Equal(item.Warnings, want) {
 				t.Errorf("%s: warnings = %v, want %v", item.Name, item.Warnings, want)

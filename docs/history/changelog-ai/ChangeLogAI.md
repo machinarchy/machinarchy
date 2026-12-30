@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A new join token no longer "ends soon" at once
+
+- The warning came seven days before the end, but a token lives 24 hours by default. It now comes in the last quarter of the token's own life, at most seven days before its end. The list, the web UI and `machinarchy_join_tokens_needing_attention` use the same rule; `docs/user/join.md` and the observability page say so.
+
+Checks: a new domain test (failed before, passes after); the older bootstrap test now expects no warning for a new token.
+
 ## 2026-12-30 — A wrong apiVersion names the right one; an example configuration
 
 - A refusal of `apiVersion` now ends with `apiVersion must be machinarchy.io/config/v1`. New tested example `docs/user/examples/configuration.yaml`, linked from `configs create --help` and the command reference.
