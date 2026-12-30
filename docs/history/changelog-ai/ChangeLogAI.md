@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Wrong join tokens no longer hold back a good one (158.7)
+
+- `POST /api/v1/join` looks the token up by its hash before the wait. Only unknown tokens count against the client's network; a token that lets a server in never waits, so wrong tokens from a shared address (NAT, proxy) no longer stop it. Attempts at once stay bounded per network. A token that refuses still waits with the others, so it cannot be told from an unknown one.
+- A full token answers like an unknown one whatever stands at the address (another host, the network rules), unless the join would add no host: the same server, or a host of its own that may give up its place.
+- Checks: the new tests failed first; the join tests pass with the race detector on SQLite and PostgreSQL, `golangci-lint` and `make api-compat` pass. In a race run of `./internal/service` on a busy machine two timing tests failed (login timing, many assignments) and passed alone without race. The security review comes with 158.8.
+
 ## 2026-12-30 — Smoke test follows the new list of what is left after an import
 
 - `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.

@@ -18,13 +18,28 @@ import (
 type fakeChecks struct {
 	mu    sync.Mutex
 	found map[string]resource.HostObservation
+	gate  chan struct{}
+}
+
+// hold makes checks wait until the returned release.
+func (f *fakeChecks) hold() (release func()) {
+	gate := make(chan struct{})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.gate = gate
+
+	return func() { close(gate) }
 }
 
 func (f *fakeChecks) ReconcileHost(_ context.Context, host *resource.Host) (resource.HostObservation, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	gate, found := f.gate, f.found[host.Metadata.Name]
+	f.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
 
-	return f.found[host.Metadata.Name], nil
+	return found, nil
 }
 
 // set says what a check of the named host finds now. keys are the fingerprints

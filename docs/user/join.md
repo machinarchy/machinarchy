@@ -72,5 +72,6 @@ A server that you delete stays in the list as `cannot connect`. With `--forget-a
 - A name that a host already has gets a short ending, such as `web-1f3a`.
 - When you change the key of the access entry, old scripts let in the old key. Make a new token.
 - Unknown, ended, full and revoked tokens all get the same answer, so read the state with `hosts join-tokens`.
+- After several unknown tokens, the address they came from waits longer and longer. A token that lets a server in does not wait, so servers behind a shared address are not held back.
 
 What a stolen token can do is in the [threat model](../operator/threat-model.md).

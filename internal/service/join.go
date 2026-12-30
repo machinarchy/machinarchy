@@ -39,7 +39,7 @@ type Joined struct {
 
 // Join adds the calling server as a host, with the environment, tags and
 // access entry of the token (ADR-129 §2 and §3). It needs no sign-in: the token
-// is the permission, and wrong ones are slowed down like wrong passwords.
+// is the permission, and unknown ones are slowed down like wrong passwords.
 func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Joined, error) {
 	if s.tokens == nil || s.inOneStep == nil {
 		return nil, errors.New("joining is unavailable")
@@ -60,11 +60,9 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 	}
 	address := request.Address.Unmap().WithZone("")
 
-	release, err := s.admitJoin(ctx, address)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
+	// The token is looked up by its hash before any wait: only tokens nobody
+	// knows are counted against an address, so they hold back no good one
+	// behind it. Attempts at once are bounded either way.
 	token, err := s.tokens.FindJoinToken(ctx, resource.HashEnrollmentToken(request.Token))
 	if errors.Is(err, resource.ErrJoinTokenNotFound) {
 		return nil, s.rejectJoin(ctx, address, nil)
@@ -72,6 +70,11 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 	if err != nil {
 		return nil, err
 	}
+	release, err := s.admitJoin(ctx, knownJoinSubject(address))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if !token.Usable(time.Now()) {
 		return nil, s.rejectJoin(ctx, address, token)
 	}
@@ -79,6 +82,13 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 		return nil, err
 	} else if !allowed {
 		return nil, s.rejectJoin(ctx, address, token)
+	}
+	if token.Hosts >= token.MaxHosts {
+		if may, err := s.mayAddNoHost(ctx, *token, keys, address); err != nil {
+			return nil, err
+		} else if !may {
+			return nil, s.rejectJoin(ctx, address, token)
+		}
 	}
 
 	joined, err := s.joinHost(ctx, *token, name, keys, address)
@@ -89,6 +99,28 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 		s.countRefusal(ctx, token)
 	}
 	return joined, err
+}
+
+// mayAddNoHost reports whether a join from address may end without one host
+// more: the hosts there are all the token's own, and one is the same server or
+// may give up its place. Only such a join gets past a full token: any other
+// gets the answer of an unknown token, whatever stands at the address.
+func (s *JoinTokenService) mayAddNoHost(ctx context.Context, token resource.JoinToken, keys []string, address netip.Addr) (bool, error) {
+	found, err := s.tokens.HostsAtAddress(ctx, token.WorkspaceID, address)
+	if err != nil || len(found) == 0 ||
+		slices.ContainsFunc(found, func(h resource.HostAtAddress) bool { return h.TokenID != token.ID }) {
+		return false, err
+	}
+	if sameServer(found, keys) != "" {
+		return true, nil
+	}
+	for _, old := range found {
+		host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
+		if err != nil || !asMade(token, host) {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // stillAllowed reports whether the token may still admit servers: its maker is
@@ -313,19 +345,24 @@ func (s *JoinTokenService) freeHostName(ctx context.Context, workspaceID domain.
 	return "", resource.ErrAlreadyExists
 }
 
-// joinSubject is what wrong tokens of a client network are counted under. The
-// prefix keeps it apart from the subjects of logins.
+// joinSubject is what unknown tokens of a client network are counted under,
+// and knownJoinSubject the attempts with a token that is there, which are only
+// bounded. The prefixes keep them apart from the subjects of logins.
 func joinSubject(address netip.Addr) string {
 	return "join-from:" + domain.ClientKey(address.String())
 }
 
-// admitJoin refuses an attempt while its network waits, and counts it until
-// the returned release, so that attempts sent at once are bounded too.
-func (s *JoinTokenService) admitJoin(ctx context.Context, address netip.Addr) (func(), error) {
+func knownJoinSubject(address netip.Addr) string {
+	return "join-at:" + domain.ClientKey(address.String())
+}
+
+// admitJoin refuses an attempt while subject waits, and counts it until the
+// returned release, so that attempts sent at once are bounded too.
+func (s *JoinTokenService) admitJoin(ctx context.Context, subject string) (func(), error) {
 	if s.throttle == nil {
 		return func() {}, nil
 	}
-	now, subject := time.Now(), joinSubject(address)
+	now := time.Now()
 	until, err := s.throttle.AdmitLogin(ctx, subject, "", s.throttlePolicy, now)
 	if err != nil {
 		return nil, fmt.Errorf("check join throttle: %w", err)
@@ -341,13 +378,18 @@ func (s *JoinTokenService) admitJoin(ctx context.Context, address netip.Addr) (f
 	}, nil
 }
 
-// rejectJoin counts a refused token, against the caller and against the token
-// when there is one, and returns the one answer they all get.
+// rejectJoin refuses a token and returns the one answer they all get, the wait
+// of the address too. token is nil for one nobody knows, and only that counts
+// against the address; a known one counts its refusal itself.
 func (s *JoinTokenService) rejectJoin(ctx context.Context, address netip.Addr, token *resource.JoinToken) error {
+	release, err := s.admitJoin(ctx, joinSubject(address))
+	if err != nil {
+		return err
+	}
+	defer release()
 	if token != nil {
 		s.countRefusal(ctx, token)
-	}
-	if s.throttle != nil {
+	} else if s.throttle != nil {
 		failure := domain.LoginFailure{Account: joinSubject(address)}
 		if _, err := s.throttle.RecordLoginFailure(context.WithoutCancel(ctx), failure, s.throttlePolicy, time.Now()); err != nil {
 			slog.Warn("record refused join", "error", err)

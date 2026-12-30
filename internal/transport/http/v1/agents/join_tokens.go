@@ -235,7 +235,8 @@ type joinResponse struct {
 // @Description Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
 // @Description the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
 // @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
-// @Description unknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.
+// @Description unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
+// @Description that would let the server in does not wait.
 // @Tags Agents
 // @Accept json
 // @Produce json
