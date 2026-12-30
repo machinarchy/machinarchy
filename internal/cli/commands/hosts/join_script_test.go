@@ -85,3 +85,45 @@ func TestJoinScriptDoesNothingAsRootInTheHomeOfTheLogin(t *testing.T) {
 		t.Errorf("calls = %q, %v: root has no file to hand over", log, err)
 	}
 }
+
+// The script waits for an answer that can change, and stops at any other.
+func TestJoinScriptStopsAtAnAnswerThatWillNotChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the script is for POSIX systems")
+	}
+	for status, want := range map[string]int{"201": 1, "400": 1, "401": 1, "403": 1, "409": 30, "429": 30, "503": 30} {
+		dir := t.TempDir()
+		bin, calls := filepath.Join(dir, "bin"), filepath.Join(dir, "calls")
+		if err := os.Mkdir(bin, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		hostKeyFile := filepath.Join(dir, "ssh_host_ed25519_key.pub")
+		if err := os.WriteFile(hostKeyFile, []byte("ssh-ed25519 AAAAHOST root@server\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			"id": `echo 0`, "su": `exit 0`, "useradd": `exit 0`, "sshd": `exit 0`, "ssh-keygen": `exit 0`, "systemctl": `exit 0`,
+			"sleep": `exit 0`, "curl": `echo x >>"$CALLS"; printf ` + status,
+		} {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // a stand-in has to run
+				t.Fatal(err)
+			}
+		}
+		script, err := renderJoinScript("https://machinarchy.example.com", &api.IssuedJoinToken{
+			JoinToken: api.JoinToken{Name: "web"}, Token: "maj_x", Username: "deploy", PublicKey: "ssh-ed25519 AAAAKEY"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		script = strings.Replace(script, "/etc/ssh/ssh_host_*_key.pub", hostKeyFile, 1)
+		command := exec.Command("sh", "-c", script) //nolint:gosec // the script under test
+		command.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "CALLS=" + calls}
+		out, err := command.CombinedOutput()
+		if (err == nil) != (status == "201") {
+			t.Errorf("%s: %v\n%s", status, err, out)
+		}
+		log, err := os.ReadFile(calls) //nolint:gosec // a file of this test
+		if got := strings.Count(string(log), "x"); err != nil || got != want {
+			t.Errorf("%s: asked %d times, want %d: %v\n%s", status, got, want, err, out)
+		}
+	}
+}

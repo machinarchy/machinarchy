@@ -357,6 +357,10 @@ var errorMappings = []httperr.Mapping{
 	httperr.Map(domain.ErrEnvironmentUnknown, http.StatusBadRequest, ""),
 	{Target: domain.ErrProtectedEnvironmentConfirmation, Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment},
 	httperr.Map(resource.ErrJoinRejected, http.StatusUnauthorized, ""),
+	// The start script tries again after a 409, and stops after a 403.
+	httperr.Map(resource.ErrJoinAddressHeld, http.StatusForbidden, ""),
+	httperr.Map(resource.ErrJoinEntryUnusable, http.StatusForbidden, ""),
+	httperr.Map(resource.ErrJoinAddressTaken, http.StatusConflict, ""),
 	httperr.Map(resource.ErrJoinTokenNotFound, http.StatusNotFound, "no join token with this ID that is not revoked"),
 	httperr.Map(resource.ErrBrokerUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),

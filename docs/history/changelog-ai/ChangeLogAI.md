@@ -2,6 +2,52 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Fixes after the review of 158.7 and 158.8
+
+- With a full token, a host removed while the join looked at it answered 404, which stops the start script; it is 409 now. `join.md` says what a full token answers, and the upgrade notes name the 409 that became 403.
+- Checks: the new test failed first; `./internal/service` and the join tests of `./internal/bootstrap` pass on SQLite, `golangci-lint` passes. PostgreSQL, race, HA and containers were not run for this change.
+
+## 2026-12-30 — Checks of 158.7 and 158.8
+
+- The index row of ADR-129 says what 158.7 and 158.8 changed.
+- At cd803f28: `./internal/bootstrap` and `./internal/domain/...` pass with the race detector, the join tests also on PostgreSQL; `golangci-lint` and `make api-compat` pass. The whole repository's race run was made during the last fixes (from 46d9f7cd on): two tests failed on a busy machine (opening a database and a parse time limit) and passed in the second run. The PostgreSQL store tests pass. HA, a real cloud server, cloud-init and SELinux enforcing were not run.
+
+## 2026-12-30 — A refused join says why in its own words (158.8)
+
+- The 403 and 409 answers of `POST /api/v1/join` began with "resource revision conflict:", which the start script printed to the person running it. They now say only the reason.
+- Checks: the start script ran in containers against a real server (Debian 13, Ubuntu 24.04, Rocky 9 joined; a rejoin with a new ed25519 key listed it as untrusted; an address held by a hand-added host was refused with 403 at once; a rebuilt Ubuntu server replaced its old host after 318 s on the 11th try, with the token full). The join tests pass on SQLite.
+
+## 2026-12-30 — Joins racing for one address are asked to try again (158.8, security review)
+
+- A host removed while a join was checking it (another join, an owner, `--forget-after`) gave 500 or 404, and 404 stops the start script. It is now 409. The 429 text no longer says "wrong tokens", since attempts at once are bounded for good tokens too.
+- Security review of 158.7 and 158.8 (fresh context): no High or Medium. Left open, Low: silence is sampled only by join checks, so a host that answers between them can still be replaced after 5 minutes of join retries; a revoked, ended or full token is no longer slowed down (only unknown ones are, as planned); a silent host with a run waiting for approval answers 409, not 403.
+
+## 2026-12-30 — The join script stops at an answer that will not change (158.8)
+
+- `POST /api/v1/join` answers 403 with the reason where only an owner can change the outcome (another host has the address, the host there was edited or has relationships, the access entry is unusable); 409 now means "try again". The script already stops at anything but 409, 429 and 5xx, so scripts made with 0.63.0 gain this too.
+- Checks: see the next entry.
+
+## 2026-12-30 — A server that joins again is told which of its keys are not trusted (158.8)
+
+- A join that matched a host by one shared key answered 200 and left a new key untrusted without saying so; the script reported success while the host could stay `HostKeyChanged`. The answer now has `untrustedHostKeys` and a `note` naming `machinarchy hosts trust NAME`. Nothing is trusted by it: anyone can read a public host key.
+- Checks: the test failed first; the join tests pass on SQLite.
+
+## 2026-12-30 — A join no longer replaces a host that relationships name (158.8)
+
+- Replacing a host drops the relationships that name it, and an owner declared them. Such a host now stays, like an edited one, and the join is refused.
+- Checks: the test failed first; the join tests pass on SQLite.
+
+## 2026-12-30 — A join no longer replaces a host after one unanswered check (158.8)
+
+- A host gives way to a new server at its address only when the checks made for joins got no answer from it for 5 minutes (an answer, or 2 minutes without a join asking, starts again), or its address presents the new server's key. One check could meet a server that was restarting. Schema migration 67 adds `join_hosts.silent_since` and `silent_seen_at`.
+- Checks: the test failed first; the join tests pass on SQLite. The runs for all of 158.8 are recorded in its last entry.
+
+## 2026-12-30 — Wrong join tokens no longer hold back a good one (158.7)
+
+- `POST /api/v1/join` looks the token up by its hash before the wait. Only unknown tokens count against the client's network; a token that lets a server in never waits, so wrong tokens from a shared address (NAT, proxy) no longer stop it. Attempts at once stay bounded per network. A token that refuses still waits with the others, so it cannot be told from an unknown one.
+- A full token answers like an unknown one whatever stands at the address (another host, the network rules), unless the join would add no host: the same server, or a host of its own that may give up its place.
+- Checks: the new tests failed first; the join tests pass with the race detector on SQLite and PostgreSQL, `golangci-lint` and `make api-compat` pass. In a race run of `./internal/service` on a busy machine two timing tests failed (login timing, many assignments) and passed alone without race. The security review comes with 158.8.
+
 ## 2026-12-30 — Images and releases carry their license files
 
 - **Added:** every image has `/licenses` with `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`; from the next release on, the same three files are attached to a GitHub release. Before, no download or image held a license, neither ours (Apache 2.0, section 4) nor those of the Go modules, npm packages and fonts in it.

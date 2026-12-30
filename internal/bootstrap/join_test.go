@@ -41,6 +41,9 @@ type joinAnswer struct {
 	retry  string
 	HostID string `json:"hostId"`
 	Name   string `json:"name"`
+	// Set when the server is there already with other keys.
+	Untrusted []string `json:"untrustedHostKeys"`
+	Note      string   `json:"note"`
 }
 
 // join calls the route that needs no sign-in, as a server at address does.
@@ -154,7 +157,7 @@ func joinServer(t *testing.T, engine bootconfig.DatabaseEngine) (joinSetup, *sql
 func TestJoin(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
 		checks := useFakeChecks(t)
-		s, _ := joinServer(t, engine)
+		s, db := joinServer(t, engine)
 		web := s.token("web", nil)
 		key, fingerprint := hostKey(t)
 		request := func(token, name string, keys ...string) map[string]any {
@@ -233,7 +236,9 @@ func TestJoin(t *testing.T) {
 		// one that no longer answers.
 		checks.silent("web-01")
 		renewed, renewedFingerprint := hostKey(t)
-		replaced := s.join("203.0.113.10", "", request(web.Token, "web-01", renewed))
+		replaced := s.joinUntilGone(db, func() joinAnswer {
+			return s.join("203.0.113.10", "", request(web.Token, "web-01", renewed))
+		})
 		if replaced.status != http.StatusCreated || replaced.HostID == first.HostID || replaced.Name != "web-01" {
 			t.Fatalf("a new server at the address = %d %s", replaced.status, replaced.body)
 		}
@@ -245,12 +250,12 @@ func TestJoin(t *testing.T) {
 		var manual joinedHost
 		s.c.mustJSON(http.MethodPost, "/api/v1/managed/hosts", s.owner, map[string]any{"name": "by-hand",
 			"spec": map[string]any{"accessTarget": map[string]any{"endpoint": "203.0.113.20"}}}, http.StatusCreated, &manual)
-		if got := s.join("203.0.113.20", "", request(web.Token, "intruder", key)); got.status != http.StatusConflict {
-			t.Errorf("the address of another host = %d %s, want 409", got.status, got.body)
+		if got := s.join("203.0.113.20", "", request(web.Token, "intruder", key)); got.status != http.StatusForbidden || !strings.Contains(got.body, "an owner") || strings.Contains(got.body, "revision") {
+			t.Errorf("the address of another host = %d %s, want 403", got.status, got.body)
 		}
 		other := s.token("other-group", nil)
-		if got := s.join("203.0.113.14", "", request(other.Token, "intruder", third)); got.status != http.StatusConflict {
-			t.Errorf("the address of a host of another token = %d %s, want 409", got.status, got.body)
+		if got := s.join("203.0.113.14", "", request(other.Token, "intruder", third)); got.status != http.StatusForbidden {
+			t.Errorf("the address of a host of another token = %d %s, want 403", got.status, got.body)
 		}
 		if _, refused := s.tokenState(other.ID); refused != 1 {
 			t.Errorf("the other token counts %d refusals, want 1", refused)

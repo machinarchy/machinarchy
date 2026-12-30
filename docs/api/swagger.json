@@ -1675,7 +1675,7 @@
         },
         "/api/v1/join": {
             "post": {
-                "description": "Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of\nthe token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and\ntrusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is\nunknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.",
+                "description": "Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of\nthe token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and\ntrusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and\nuntrustedHostKeys lists what was sent beside them. A token that is\nunknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token\nthat would let the server in does not wait.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1722,8 +1722,14 @@
                             "$ref": "#/definitions/httperr.Body"
                         }
                     },
+                    "403": {
+                        "description": "An owner has to act: trying again changes nothing",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Try again later",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -15333,6 +15339,17 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "note": {
+                    "description": "Note says what is left to do, when something is.",
+                    "type": "string"
+                },
+                "untrustedHostKeys": {
+                    "description": "UntrustedHostKeys are the fingerprints sent that the host, which was\nthere already, does not trust.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

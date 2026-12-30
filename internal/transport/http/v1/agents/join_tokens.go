@@ -228,14 +228,21 @@ type joinRequest struct {
 type joinResponse struct {
 	HostID string `json:"hostId"`
 	Name   string `json:"name"`
+	// UntrustedHostKeys are the fingerprints sent that the host, which was
+	// there already, does not trust.
+	UntrustedHostKeys []string `json:"untrustedHostKeys,omitempty"`
+	// Note says what is left to do, when something is.
+	Note string `json:"note,omitempty"`
 }
 
 // join godoc
 // @Summary Add the calling server as a host
 // @Description Needs no sign-in: the join token is the permission. The host gets the environment, tags and access entry of
 // @Description the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
-// @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there. A token that is
-// @Description unknown, full, over or revoked gets the same 401, and wrong tokens are slowed down.
+// @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and
+// @Description untrustedHostKeys lists what was sent beside them. A token that is
+// @Description unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
+// @Description that would let the server in does not wait.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -244,7 +251,8 @@ type joinResponse struct {
 // @Success 200 {object} joinResponse
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
-// @Failure 409 {object} httperr.Body
+// @Failure 403 {object} httperr.Body "An owner has to act: trying again changes nothing"
+// @Failure 409 {object} httperr.Body "Try again later"
 // @Failure 413 {object} httperr.Body
 // @Failure 415 {object} httperr.Body
 // @Failure 429 {object} httperr.Body
@@ -262,12 +270,15 @@ func (h *Handler) Join(c echo.Context) error {
 	var limited *domain.ThrottledError
 	if errors.As(err, &limited) {
 		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds()))))
-		return httperr.Status(c, http.StatusTooManyRequests, "too many wrong join tokens from this network; retry after the time in Retry-After")
+		return httperr.Status(c, http.StatusTooManyRequests, "too many join attempts from this network; retry after the time in Retry-After")
 	}
 	if err != nil {
 		return respondError(c, err)
 	}
-	response := joinResponse{HostID: string(joined.HostID), Name: joined.Name}
+	response := joinResponse{HostID: string(joined.HostID), Name: joined.Name, UntrustedHostKeys: joined.Untrusted}
+	if len(joined.Untrusted) > 0 {
+		response.Note = "host keys sent here are not trusted; an owner checks them with: machinarchy hosts trust " + joined.Name
+	}
 	if joined.Created {
 		return c.JSON(http.StatusCreated, response)
 	}
