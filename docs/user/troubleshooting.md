@@ -35,7 +35,15 @@ The CLI will not use a credentials file that others can read. Run the `chmod 600
 
 ## "The certificate ... is not trusted"
 
-The server's certificate was not signed by an authority this computer trusts. If it is your own server, give its CA (the CLI trusts it for that server only; there is no switch that turns certificate checking off):
+The server's certificate was not signed by an authority this computer trusts.
+
+If your own server has an IP address or an inner name, sign in on a terminal and compare the fingerprint it shows, or give it: `machinarchy login https://192.168.1.20 --ca-fingerprint FINGERPRINT`. To see the fingerprint on the server's machine, in the folder of the server:
+
+```sh
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256
+```
+
+If nothing is asked, or the CLI says that the server does not hand out its authority, its `docker-compose.yml` is older than the CLI, or it stands behind another proxy. Otherwise give its CA (the CLI trusts it for that server only; there is no switch that turns certificate checking off):
 
 ```sh
 go run ./cmd/machinarchy login https://machinarchy.lab --ca-file ca.pem

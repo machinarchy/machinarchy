@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -157,21 +160,7 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 		o.caFile = fsutil.ArgPath(o.caFile)
 		endpoint.CAFile = o.caFile
 	}
-	if o.caFingerprint != "" && !strings.HasPrefix(target.url, "https://") {
-		return clierr.Usagef("--ca-fingerprint needs an https:// address, not %s", target.url)
-	}
-	if _, err := fmt.Fprintf(errOut, "Checking %s ... ", target.url); err != nil {
-		return err
-	}
-	if o.caFingerprint != "" {
-		o.authority, err = authorityWithFingerprint(ctx, endpoint, o.caFingerprint)
-		endpoint.CAFile, endpoint.Authority = "", o.authority
-	} else {
-		err = api.Ping(ctx, endpoint)
-	}
-	if err != nil {
-		_, _ = fmt.Fprintln(errOut)
-
+	if o.authority, err = reach(ctx, command, f, prompter, target, o, &endpoint); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(errOut, f.Style().Marker(ui.SymOK)+" reached."); err != nil {
@@ -233,6 +222,48 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 	return nil
 }
 
+// reach checks that the server answers, over a connection that is trusted
+// before anything secret is asked for. When the server's own authority is what
+// makes it trusted, because its fingerprint was given or confirmed, endpoint
+// gets it and it is returned to be saved.
+func reach(ctx context.Context, command *cobra.Command, f *cli.Factory, p *ui.Prompter, target loginTarget, o loginOptions, endpoint *api.Endpoint) (authority *api.Authority, err error) {
+	errOut := command.ErrOrStderr()
+	if o.caFingerprint != "" && !strings.HasPrefix(target.url, "https://") {
+		return nil, clierr.Usagef("--ca-fingerprint needs an https:// address, not %s", target.url)
+	}
+	if _, err := fmt.Fprintf(errOut, "Checking %s ... ", target.url); err != nil {
+		return nil, err
+	}
+	switch {
+	case o.caFingerprint != "":
+		authority, err = authorityWithFingerprint(ctx, *endpoint, o.caFingerprint)
+	default:
+		err = api.Ping(ctx, *endpoint)
+		if err != nil && mayAsk(p, target, o, err) {
+			if _, printErr := fmt.Fprintln(errOut); printErr != nil {
+				return nil, printErr
+			}
+			offered, askErr := askAboutAuthority(ctx, p, errOut, f.Style(), *endpoint)
+			if askErr != nil {
+				return nil, askErr
+			}
+			if offered != nil {
+				authority, err = offered, nil
+			}
+		}
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(errOut)
+
+		return nil, err
+	}
+	if authority != nil {
+		endpoint.CAFile, endpoint.Authority = "", authority
+	}
+
+	return authority, nil
+}
+
 // showCompletionHint prints the one-time completion line after the first
 // sign-in on a terminal, on stderr (docs/reference/cli-spec/03-ux.md section 11). It is remembered
 // in the config, so it appears once per computer, and never blocks a login.
@@ -283,12 +314,37 @@ func chooseServer(p *ui.Prompter, store *profile.Store, o loginOptions) (loginTa
 		return loginTarget{}, err
 	}
 	for _, name := range store.ServerNames() {
-		if saved, _ := store.Server(name); strings.EqualFold(saved.URL, address) {
+		if saved, _ := store.Server(name); sameServer(saved.URL, address) {
 			return loginTarget{name: name, url: saved.URL, server: applyFlags(saved, o), existing: true}, nil
 		}
 	}
 
 	return loginTarget{url: address, server: applyFlags(profile.Server{URL: address}, o)}, nil
+}
+
+// sameServer reports whether two addresses are one server: a name in capitals
+// or with a dot at its end, the port of https written out, or an IPv4 address
+// written as IPv6 do not make another one. A saved server is never asked about
+// again (ADR-136 §5), so another spelling must not make it look new.
+func sameServer(a, b string) bool {
+	canonical := func(raw string) string {
+		address, err := url.Parse(raw)
+		if err != nil {
+			return strings.ToLower(raw)
+		}
+		host := strings.TrimSuffix(strings.ToLower(address.Hostname()), ".")
+		if ip, err := netip.ParseAddr(host); err == nil {
+			host = ip.Unmap().String()
+		}
+		port := address.Port()
+		if port == "" {
+			port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(address.Scheme)]
+		}
+
+		return strings.ToLower(address.Scheme) + "://" + net.JoinHostPort(host, port) + strings.TrimRight(address.Path, "/")
+	}
+
+	return canonical(a) == canonical(b)
 }
 
 func applyFlags(server profile.Server, o loginOptions) profile.Server {
@@ -297,6 +353,18 @@ func applyFlags(server profile.Server, o loginOptions) profile.Server {
 	}
 
 	return server
+}
+
+// mayAsk says whether the person may decide about the server's authority
+// (ADR-136 §3): the only fault of the certificate is that its signer is
+// unknown, the address is one that can have no public certificate, the server
+// is not saved yet, no authority was given, and there is somebody to ask. For
+// every other name a new certificate is an alarm and not a question.
+func mayAsk(p *ui.Prompter, target loginTarget, o loginOptions, err error) bool {
+	address, parseErr := url.Parse(target.url)
+
+	return p.Interactive && !target.existing && o.caFile == "" && parseErr == nil &&
+		profile.IsInner(address.Hostname()) && api.UnknownAuthority(target.url, err)
 }
 
 // chooseName decides what a new server is saved as.

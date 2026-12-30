@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
@@ -258,7 +259,7 @@ func (p *plan) setSite(a answers) error {
 	switch a.HTTPS {
 	case "", httpsOwn:
 	case httpsPublic:
-		if isInner(address) {
+		if profile.IsInner(address) {
 			return clierr.Usagef("https: %s is not possible for %s: no public authority signs a certificate for it", httpsPublic, address)
 		}
 	case httpsCertificate:

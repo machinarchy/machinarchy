@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The first sign-in asks about a server's own authority (ADR-136 §3)
+
+- On a terminal, `login` to an IP address or an inner name that is not saved yet shows the fingerprint of the authority the server hands out; only `yes` or the whole fingerprint goes on. No question for other names, saved servers, `--no-input` or with `--ca-file`.
+- The list of inner names moved from `server` to `internal/cli/profile` (`IsInner`), used by both.
+- Affected: `internal/cli` (`account`, `msg`, `profile`, `commands/server`), `docs/user/configuration.md`, `troubleshooting.md`.
+- Checks: `go test -race ./internal/cli/...` passes on macOS; tried on a real terminal against a server behind the pinned Caddy. Windows not tried. A security review found three small gaps, now closed: a name written with other dots counted as inner, another spelling of a saved server (such as `[::ffff:…]`) counted as new, and no test held that only an unknown signer leads to the question.
+
 ## 2026-12-30 — `login --ca-fingerprint` (ADR-136 §4)
 
 - A script signs in to a server with its own certificate without a file: the CLI fetches the authority, compares the SHA-256 fingerprint, trusts only it for the sign-in, and saves `ca/NAME.pem` after the sign-in worked. A trusted certificate with no matching authority ends with "not needed".

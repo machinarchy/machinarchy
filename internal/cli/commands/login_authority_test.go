@@ -1,6 +1,7 @@
 package commands_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -50,7 +51,9 @@ func sign(t *testing.T, template *x509.Certificate, parent *ownAuthority) ownAut
 		t.Fatal(err)
 	}
 	template.SerialNumber = big.NewInt(time.Now().UnixNano())
-	template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	if template.NotBefore.IsZero() {
+		template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	}
 	signer, signerKey := template, key
 	if parent != nil {
 		signer, signerKey = parent.certificate, parent.key
@@ -80,9 +83,21 @@ func newOwnAuthority(t *testing.T) ownAuthority {
 // which it hands out at /install/ca.crt when offer is not nil.
 func newOwnServer(t *testing.T, authority ownAuthority, offer []byte) *authServer {
 	t.Helper()
-	leaf := sign(t, &x509.Certificate{
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}, &authority)
+
+	return startOwnAuthServer(t, authority, offer, &x509.Certificate{IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}})
+}
+
+// newNamedServer is newOwnServer with a certificate for a name.
+func newNamedServer(t *testing.T, authority ownAuthority, name string) *authServer {
+	t.Helper()
+
+	return startOwnAuthServer(t, authority, authority.PEM(), &x509.Certificate{DNSNames: []string{name}})
+}
+
+func startOwnAuthServer(t *testing.T, authority ownAuthority, offer []byte, template *x509.Certificate) *authServer {
+	t.Helper()
+	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	leaf := sign(t, template, &authority)
 
 	s := &authServer{sessions: map[string]bool{}, tokens: map[string]*issued{}, nextID: 1}
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -397,4 +412,202 @@ func TestLoginToAnUnknownAuthorityWithoutTheFlag(t *testing.T) {
 		nothingSecretSent(t, server)
 		nothingSaved(t, path)
 	}
+}
+
+// ---- the question at the first sign-in (ADR-136 §3) ---------------------------
+
+// called gives the test server a name: requests to NAME reach 127.0.0.1.
+func called(t *testing.T, name string) {
+	t.Helper()
+	transport := http.DefaultTransport.(*http.Transport)
+	dial, proxy := transport.DialContext, transport.Proxy
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if host, port, err := net.SplitHostPort(address); err == nil && strings.EqualFold(host, name) {
+			address = net.JoinHostPort("127.0.0.1", port)
+		}
+
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	transport.CloseIdleConnections()
+	t.Cleanup(func() {
+		transport.DialContext, transport.Proxy = dial, proxy
+		transport.CloseIdleConnections()
+	})
+}
+
+const askedForTheFingerprint = "Type yes if it is the same, or paste the fingerprint from the server: "
+
+// onTerminal signs in with a password that is typed, after answer.
+func onTerminal(t *testing.T, path, url, answer string, extra ...string) authResult {
+	t.Helper()
+
+	return runAuth(t, authRun{terminal: true, config: path, stdin: answer, secrets: []string{testPassword}},
+		append([]string{"login", url, "--name", "lab", "--email", testEmail, "--no-stay-signed-in"}, extra...)...)
+}
+
+func TestLoginAsksAboutAnUnknownAuthority(t *testing.T) {
+	authority := newOwnAuthority(t)
+	for name, answer := range map[string]string{"yes": "yes\n", "the fingerprint": strings.ToLower(authority.fingerprint()) + "\n"} {
+		t.Run(name, func(t *testing.T) {
+			server := newOwnServer(t, authority, authority.PEM())
+			path := configPath(t)
+			got := onTerminal(t, path, server.URL, answer)
+			if got.code != 0 {
+				t.Fatalf("login = %+v", got)
+			}
+			for _, want := range []string{
+				"This server signs its own certificate, and this computer does not know it yet.",
+				"  Fingerprint of its authority (SHA-256):\n  " + authority.fingerprint() + "\n",
+				"somebody else may get your password",
+				askedForTheFingerprint,
+			} {
+				if !strings.Contains(got.stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, got.stderr)
+				}
+			}
+			// Anybody can choose the name in a certificate.
+			if strings.Contains(got.stdout+got.stderr, "Test Local Authority") {
+				t.Error("the name in the certificate is shown")
+			}
+			wantSavedAuthority(t, path, authority)
+		})
+	}
+}
+
+// An inner name is asked about like an IP address.
+func TestLoginAsksForAnInnerName(t *testing.T) {
+	for _, name := range []string{"ops.lan", "ops", "Ops.Home.Arpa"} {
+		t.Run(name, func(t *testing.T) {
+			authority := newOwnAuthority(t)
+			server := newNamedServer(t, authority, name)
+			called(t, name)
+			got := onTerminal(t, configPath(t), "https://"+name+":"+server.URL[strings.LastIndex(server.URL, ":")+1:], "yes\n")
+			if got.code != 0 || !strings.Contains(got.stderr, askedForTheFingerprint) {
+				t.Fatalf("login = %+v", got)
+			}
+		})
+	}
+}
+
+func TestLoginStopsAtAnyOtherAnswer(t *testing.T) {
+	authority, other := newOwnAuthority(t), newOwnAuthority(t)
+	for name, answer := range map[string]string{
+		"Enter": "\n", "y": "y\n", "no": "no\n", "YES": "YES\n", "end of input": "",
+		"another fingerprint": other.fingerprint() + "\n",
+		"a part of it":        authority.fingerprint()[:47] + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newOwnServer(t, authority, authority.PEM())
+			path := configPath(t)
+			got := onTerminal(t, path, server.URL, answer)
+			if got.code == 0 || len(got.secretsAsked) != 0 {
+				t.Fatalf("result = %+v", got)
+			}
+			if name != "end of input" && got.code != clierr.ExitUnavailable {
+				t.Errorf("exit code = %d", got.code)
+			}
+			nothingSecretSent(t, server)
+			nothingSaved(t, path)
+		})
+	}
+}
+
+func TestLoginDoesNotAsk(t *testing.T) {
+	authority := newOwnAuthority(t)
+	notAsked := func(t *testing.T, got authResult, server *authServer) {
+		t.Helper()
+		if got.code == 0 || strings.Contains(got.stderr, askedForTheFingerprint) || len(got.secretsAsked) != 0 {
+			t.Fatalf("result = %+v", got)
+		}
+		nothingSecretSent(t, server)
+	}
+
+	// A public name should have a public certificate, also when it leads to a
+	// private address.
+	t.Run("a public name", func(t *testing.T) {
+		server := newNamedServer(t, authority, "ops.example.com")
+		called(t, "ops.example.com")
+		path := configPath(t)
+		got := onTerminal(t, path, "https://ops.example.com:"+server.URL[strings.LastIndex(server.URL, ":")+1:], "yes\n")
+		notAsked(t, got, server)
+		if got.code != clierr.ExitUnavailable || !strings.Contains(got.stderr, "--ca-fingerprint") {
+			t.Fatalf("result = %+v", got)
+		}
+		nothingSaved(t, path)
+	})
+	t.Run("a saved server", func(t *testing.T) {
+		server := newOwnServer(t, authority, authority.PEM())
+		notAsked(t, onTerminal(t, seed(t, server.URL), server.URL, "yes\n"), server)
+	})
+	// The same server, typed another way, is not a new one.
+	for name, forms := range map[string][2]string{
+		"with a trailing dot": {"ops.lan", "ops.lan."},
+		"in capitals":         {"ops.lan", "OPS.LAN"},
+		"as IPv6 of its IPv4": {"127.0.0.1", "[::ffff:127.0.0.1]"},
+	} {
+		t.Run("a saved server "+name, func(t *testing.T) {
+			server := newOwnServer(t, authority, authority.PEM())
+			port := server.URL[strings.LastIndex(server.URL, ":")+1:]
+			path := seed(t, "https://"+forms[0]+":"+port)
+			got := runAuth(t, authRun{terminal: true, config: path, stdin: "yes\n"}, "login", "https://"+forms[1]+":"+port, "--email", testEmail)
+			notAsked(t, got, server)
+		})
+	}
+	// Only an unknown signer is a question: not another name, not an old one.
+	for name, template := range map[string]*x509.Certificate{
+		"a certificate for another name": {DNSNames: []string{"other.lan"}},
+		"an expired certificate": {
+			IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+			NotBefore:   time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(-24 * time.Hour),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := startOwnAuthServer(t, authority, authority.PEM(), template)
+			path := configPath(t)
+			notAsked(t, onTerminal(t, path, server.URL, "yes\n"), server)
+			nothingSaved(t, path)
+		})
+	}
+	t.Run("--yes on a terminal answers nothing", func(t *testing.T) {
+		server := newOwnServer(t, authority, authority.PEM())
+		path := configPath(t)
+		got := onTerminal(t, path, server.URL, "\n", "--yes")
+		if got.code != clierr.ExitUnavailable || len(got.secretsAsked) != 0 {
+			t.Fatalf("result = %+v", got)
+		}
+		nothingSecretSent(t, server)
+		nothingSaved(t, path)
+	})
+	for name, args := range map[string][]string{"--no-input": {"--no-input"}, "--yes without a terminal": {"--yes", "--password-stdin"}} {
+		t.Run(name, func(t *testing.T) {
+			server := newOwnServer(t, authority, authority.PEM())
+			path := configPath(t)
+			got := runAuth(t, authRun{terminal: name == "--no-input", config: path, stdin: "yes\n"},
+				append([]string{"login", server.URL, "--name", "lab", "--email", testEmail}, args...)...)
+			notAsked(t, got, server)
+			if got.code != clierr.ExitUnavailable {
+				t.Errorf("exit code = %d", got.code)
+			}
+			nothingSaved(t, path)
+		})
+	}
+	t.Run("no authority offered", func(t *testing.T) {
+		server := newOwnServer(t, authority, []byte("<!doctype html>"))
+		path := configPath(t)
+		got := onTerminal(t, path, server.URL, "yes\n")
+		notAsked(t, got, server)
+		if !strings.Contains(got.stderr, "is not trusted (certificate signed by unknown authority)") {
+			t.Fatalf("result = %+v", got)
+		}
+		nothingSaved(t, path)
+	})
+	t.Run("a CA file", func(t *testing.T) {
+		server := newOwnServer(t, authority, authority.PEM())
+		ca := filepath.Join(t.TempDir(), "ca.pem")
+		if err := os.WriteFile(ca, newOwnAuthority(t).PEM(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		notAsked(t, onTerminal(t, configPath(t), server.URL, "yes\n", "--ca-file", ca), server)
+	})
 }
