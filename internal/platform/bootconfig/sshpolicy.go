@@ -3,38 +3,69 @@ package bootconfig
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
+
+// loadSSH reads where Hosts may be reached, how their keys are trusted, and
+// what checks and prepares them.
+func (c *Config) loadSSH(get getter) error {
+	var wrong Mistakes
+	wrong.add(c.loadSSHTargetPolicy(get))
+	// Development pins the keys seen on first contact; production waits for
+	// an owner to approve them. ca needs per-profile keys, so it is not a
+	// deployment default.
+	hostKeyDefault := "approve"
+	if c.Environment == Development {
+		hostKeyDefault = "tofu"
+	}
+	c.SSHHostKeyPolicy = strings.ToLower(get("MACHINARCHY_SSH_HOST_KEY_POLICY", hostKeyDefault))
+	switch c.SSHHostKeyPolicy {
+	case "tofu", "approve", "pinned":
+	default:
+		wrong.add(errors.New("MACHINARCHY_SSH_HOST_KEY_POLICY must be tofu, approve or pinned"))
+	}
+	var err error
+	c.HostProbeSlots, err = numberSetting(get, "MACHINARCHY_HOST_PROBE_SLOTS", domain.DefaultProbeSlots, 1, domain.MaxDispatchSlots)
+	wrong.add(err)
+	c.ExecutorDir = strings.TrimSpace(get("MACHINARCHY_EXECUTOR_DIR", ""))
+	if c.ExecutorDir != "" && !filepath.IsAbs(c.ExecutorDir) {
+		wrong.add(errors.New("MACHINARCHY_EXECUTOR_DIR must be an absolute path"))
+	}
+	return wrong.err()
+}
 
 // loadSSHTargetPolicy reads the destination policy applied to every SSH dial.
 // Port 22 is allowed unless MACHINARCHY_SSH_ALLOWED_PORTS lists others
 // (ADR-117). Private and loopback ranges are denied until an operator enables
 // them or lists them in the permitted CIDRs.
-func loadSSHTargetPolicy(get func(string, ...string) string) (netpolicy.Policy, error) {
-	allowPrivate, err := strconv.ParseBool(get("MACHINARCHY_SSH_ALLOW_PRIVATE", "false"))
-	if err != nil {
-		return netpolicy.Policy{}, errors.New("MACHINARCHY_SSH_ALLOW_PRIVATE must be true or false")
+func (c *Config) loadSSHTargetPolicy(get getter) error {
+	var policy netpolicy.Policy
+	var wrong Mistakes
+	var err error
+	policy.AllowPrivate, err = boolSetting(get, "MACHINARCHY_SSH_ALLOW_PRIVATE", false)
+	wrong.add(err)
+	policy.AllowLoopback, err = boolSetting(get, "MACHINARCHY_SSH_ALLOW_LOOPBACK", false)
+	wrong.add(err)
+	if policy.Allow, err = netpolicy.ParsePrefixes(get("MACHINARCHY_SSH_ALLOWED_CIDRS")); err != nil {
+		wrong.add(fmt.Errorf("MACHINARCHY_SSH_ALLOWED_CIDRS: %w", err))
+	} else if c.Environment == Production && len(policy.Allow) == 0 {
+		// ADR-099: production states where Hosts may be reached. 0.0.0.0/0,::/0
+		// means every public address is intended.
+		wrong.add(errors.New("MACHINARCHY_SSH_ALLOWED_CIDRS is required in production: list the networks Hosts may be reached on (0.0.0.0/0 and ::/0 for every public address)"))
 	}
-	allowLoopback, err := strconv.ParseBool(get("MACHINARCHY_SSH_ALLOW_LOOPBACK", "false"))
-	if err != nil {
-		return netpolicy.Policy{}, errors.New("MACHINARCHY_SSH_ALLOW_LOOPBACK must be true or false")
+	if policy.Deny, err = netpolicy.ParsePrefixes(get("MACHINARCHY_SSH_DENIED_CIDRS")); err != nil {
+		wrong.add(fmt.Errorf("MACHINARCHY_SSH_DENIED_CIDRS: %w", err))
 	}
-	allow, err := netpolicy.ParsePrefixes(get("MACHINARCHY_SSH_ALLOWED_CIDRS"))
-	if err != nil {
-		return netpolicy.Policy{}, fmt.Errorf("MACHINARCHY_SSH_ALLOWED_CIDRS: %w", err)
+	if policy.AllowedPorts, err = parseAllowedPorts(get("MACHINARCHY_SSH_ALLOWED_PORTS", "22")); err != nil {
+		wrong.add(fmt.Errorf("MACHINARCHY_SSH_ALLOWED_PORTS: %w", err))
 	}
-	deny, err := netpolicy.ParsePrefixes(get("MACHINARCHY_SSH_DENIED_CIDRS"))
-	if err != nil {
-		return netpolicy.Policy{}, fmt.Errorf("MACHINARCHY_SSH_DENIED_CIDRS: %w", err)
-	}
-	ports, err := parseAllowedPorts(get("MACHINARCHY_SSH_ALLOWED_PORTS", "22"))
-	if err != nil {
-		return netpolicy.Policy{}, fmt.Errorf("MACHINARCHY_SSH_ALLOWED_PORTS: %w", err)
-	}
-	return netpolicy.Policy{AllowPrivate: allowPrivate, AllowLoopback: allowLoopback, Allow: allow, Deny: deny, AllowedPorts: ports}, nil
+	c.SSHTargetPolicy = policy
+	return wrong.err()
 }
 
 func parseAllowedPorts(value string) ([]uint16, error) {

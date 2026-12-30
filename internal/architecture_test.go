@@ -275,6 +275,27 @@ func TestDomainImportsNoOtherLayer(t *testing.T) {
 	}
 }
 
+// platformMayImport says whether internal/platform may import to: platform
+// packages are helpers for every layer, so they know the domain and each other.
+func platformMayImport(to string) bool {
+	return underPackage(to, "domain") || underPackage(to, "platform")
+}
+
+func TestPlatformImportsNoOtherLayer(t *testing.T) {
+	for to, want := range map[string]bool{"domain": true, "platform/telemetry": true, "dispatch/slots": false, "store": false} {
+		if got := platformMayImport(to); got != want {
+			t.Errorf("platformMayImport(%q) = %v, want %v", to, got, want)
+		}
+	}
+	for file, imports := range internalImports(t, "platform") {
+		for _, to := range imports {
+			if !platformMayImport(to) {
+				t.Errorf("%s imports internal/%s: platform packages import only the domain and each other", file, to)
+			}
+		}
+	}
+}
+
 // useCasePackages hold application logic. They reach stores, brokers, hosts
 // and networks only through ports, so none imports an adapter.
 var useCasePackages = []string{"service", "controlmanager", "dispatch", "eventing", "jobs"}
@@ -471,7 +492,6 @@ var complexFunctions = []string{
 	"internal/domain/resource/operation.go:Operation.Validate",
 	"internal/domain/resource/workflow.go:WorkflowDocument.validate",
 	"internal/domain/selector.go:parseRequirement",
-	"internal/platform/bootconfig/config.go:loadWithGetter",
 	"internal/platform/runtimeconfig/config.go:Config.Validate",
 	"internal/secrets/providertest/providertest.go:Run",
 	"internal/secrets/secrets.go:Service.RewrapKey",

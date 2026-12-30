@@ -6,8 +6,8 @@ Environment variables and runtime settings of the server.
 
 Configuration comes from environment variables, a JSON file (`--config FILE`)
 and non-secret flags; precedence is flags, environment, file, defaults.
-Everything is validated at startup and the process exits with a message
-naming the setting. `.env.example` lists the common settings; the page of each
+Everything is validated at startup and the process exits with one line for each
+wrong setting: its name and what is allowed, never a secret. `.env.example` lists the common settings; the page of each
 feature names the others. `check-config` as the first argument of the
 monolith does only this check: no database, no port.
 

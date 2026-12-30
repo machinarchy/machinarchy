@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A server that cannot start names every wrong setting at once (107.4b)
+
+- The start stopped at the first wrong setting, so three mistakes took three starts. Now every topic is read, and the log, `check-config` and `server init` get all of them: one line each, with the name and what is allowed. A mistake is not repeated by settings that depend on it. The API and the monolith name missing origins (`MACHINARCHY_CORS_ALLOWED_ORIGINS`) with the rest.
+- Texts nobody could understand are rewritten ("above threshold parameters", "configuration blueprint" and others in the same package). Refused values of the environment, the database and broker engines, the key provider and the origins are no longer shown: an address with a password can end up there.
+- `loadWithGetter` is split by topic (off the list of complex functions). `internal/platform` no longer imports `dispatch/slots`; the two shared bounds are in `internal/domain`, and a new architecture test keeps platform packages to the domain and each other. Defaults and accepted values are unchanged.
+- Known limit: `server init` shows the last 800 characters of what Docker printed, so with very many mistakes the first ones are cut off there; `check-config` shows all.
+
+Checks: new tests for the list, for one line per mistake and for secrets (written first; the start and architecture tests failed on the old code); old and new loader compared over 128,784 random settings, with the same answers and values; race tests of `bootstrap`, `platform`, `dispatch` and `server init`; `cmd`, `transport/http`, `mailer` and docs tests; `go vet ./...`; `golangci-lint` on the changed packages; the real binary by hand. Not run: e2e, PostgreSQL, HA, the container image.
+
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 
 - Accepted by the owner and then cut down; nothing is built. Where the certificate is known, a host would join with `curl … | sudo bash -s -- TOKEN`; with an own certificate the checksum stays. Without a token the script would ask, or update. The server would hand out script and agent. Other packing, an installer in Go and `--docker` were looked at and wait (owner, the same day).

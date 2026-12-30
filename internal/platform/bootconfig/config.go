@@ -2,15 +2,11 @@
 package bootconfig
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -30,7 +26,7 @@ func (e Environment) Validate() error {
 	case Development, Production:
 		return nil
 	default:
-		return fmt.Errorf("MACHINARCHY_ENVIRONMENT must be 'development' or 'production' (got: %q)", e)
+		return errors.New("MACHINARCHY_ENVIRONMENT must be development or production")
 	}
 }
 
@@ -117,311 +113,104 @@ type Config struct {
 // MACHINARCHY_ENCRYPTION_SECRET[_FILE] and the keyring file.
 const KMSProviderLocal = "local"
 
-// Load reads the configuration from environment variables, applies defaults, and validates the configuration values. It returns a Config struct or an error if validation fails.
+// Load reads the configuration from environment variables, applies defaults, and validates the configuration values. It returns a Config struct, or Mistakes that name every wrong setting.
 func Load() (Config, error) {
-	return load()
+	return loadWithGetter(GetEnv, false)
 }
 
-func load() (Config, error) {
-	return loadWithGetter(GetEnv)
+// loadWithGetter reads every topic and goes on after a mistake, so that a
+// server that cannot start says everything that is wrong at once. servesAPI
+// adds what only a process with the API needs.
+func loadWithGetter(get getter, servesAPI bool) (Config, error) {
+	var cfg Config
+	var wrong Mistakes
+	// First, because other topics depend on the environment.
+	wrong.add(cfg.loadProcess(get))
+	wrong.add(cfg.loadListeners(get))
+	wrong.add(cfg.loadHTTP(get, servesAPI))
+	wrong.add(cfg.loadDatabase(get))
+	wrong.add(cfg.loadSignIn(get))
+	wrong.add(cfg.loadEncryption(get))
+	wrong.add(cfg.loadBootstrapAdmin(get))
+	wrong.add(cfg.loadMail(get))
+	wrong.add(cfg.loadAnchor(get))
+	wrong.add(cfg.loadUpkeep(get))
+	wrong.add(cfg.loadSSH(get))
+	wrong.add(cfg.loadExecution(get))
+	wrong.add(cfg.loadAgentGateway(get))
+	if len(wrong) > 0 {
+		return Config{}, wrong
+	}
+	return cfg, nil
 }
 
-//nolint:gocognit // predates the limit; split when next reworked
-func loadWithGetter(get func(string, ...string) string) (Config, error) {
-	cfg := Config{
-		ListenAddr:  get("MACHINARCHY_LISTEN_ADDR", ":8080"),
-		Environment: Environment(strings.ToLower(get("MACHINARCHY_ENVIRONMENT", string(Production)))),
-		LogLevel:    strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info")),
+// loadProcess reads the environment, the log level and what else holds for the
+// whole process.
+func (c *Config) loadProcess(get getter) error {
+	var wrong Mistakes
+	c.Environment = Environment(strings.ToLower(get("MACHINARCHY_ENVIRONMENT", string(Production))))
+	if err := c.Environment.Validate(); err != nil {
+		wrong.add(err)
+		// Nothing starts now. Development asks for the least, so no other
+		// setting is called wrong because of this one.
+		c.Environment = Development
 	}
-	cfg.LogLevelPinned = get("MACHINARCHY_LOG_LEVEL") != ""
-
-	// Structural Domain Validation
-	if err := cfg.Environment.Validate(); err != nil {
-		return Config{}, err
+	c.LogLevel = strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info"))
+	c.LogLevelPinned = get("MACHINARCHY_LOG_LEVEL") != ""
+	switch c.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		wrong.add(errors.New("MACHINARCHY_LOG_LEVEL must be debug, info, warn or error"))
 	}
-
 	// One budget for stopping every component (AUDIT Q-01). Keep it below the
 	// orchestrator's grace period (Docker stop_grace_period, Kubernetes
 	// terminationGracePeriodSeconds) so SIGKILL never lands mid-write.
-	shutdownTimeout, err := parseDurationBounds(get("MACHINARCHY_SHUTDOWN_TIMEOUT", "25s"), "MACHINARCHY_SHUTDOWN_TIMEOUT", false)
-	if err != nil {
-		return Config{}, err
-	}
-	if shutdownTimeout < 5*time.Second || shutdownTimeout > 10*time.Minute {
-		return Config{}, errors.New("MACHINARCHY_SHUTDOWN_TIMEOUT must be between 5s and 10m")
-	}
-	cfg.ShutdownTimeout = shutdownTimeout
-
+	var err error
+	c.ShutdownTimeout, err = durationSetting(get, "MACHINARCHY_SHUTDOWN_TIMEOUT", 25*time.Second, 5*time.Second, 10*time.Minute)
+	wrong.add(err)
 	// Secure by default (AUDIT S-03): the environment defaults to production
 	// (secure cookies, mandatory CORS origins and database TLS) and public
 	// self-registration is off everywhere. Every new account joins the shared
 	// workspace as a reader, which exposes the whole inventory, so signup must
 	// be an explicit decision even in development.
-	signupEnabled, err := strconv.ParseBool(get("MACHINARCHY_SIGNUP_ENABLED", "false"))
+	c.SignupEnabled, err = boolSetting(get, "MACHINARCHY_SIGNUP_ENABLED", false)
+	wrong.add(err)
+	return wrong.err()
+}
+
+// loadUpkeep reads how long things are kept and how often they are looked at
+// again.
+func (c *Config) loadUpkeep(get getter) error {
+	var wrong Mistakes
+	var err error
+	c.RunOutputRetention, err = loadRunOutputRetention(get)
+	wrong.add(err)
+	c.RunOutputRetentionSet = strings.TrimSpace(get("MACHINARCHY_RUN_OUTPUT_RETENTION")) != ""
+	c.WorkRetention, err = loadWorkRetention(get)
+	wrong.add(err)
+	c.FactsRefreshInterval, err = loadFactsRefreshInterval(get)
+	wrong.add(err)
+	c.FactsRefreshSSH, err = loadFactsRefreshSSH(get)
+	wrong.add(err)
+	c.FactsHistoryRetention, err = loadFactsHistoryRetention(get)
+	wrong.add(err)
+	c.PackagesRefreshInterval, err = loadPackagesRefreshInterval(get)
+	wrong.add(err)
+	c.DriftCheckInterval, err = loadDriftCheckInterval(get)
+	wrong.add(err)
+	return wrong.err()
+}
+
+// loadExecution reads what programs may run and which runs wait for approval.
+func (c *Config) loadExecution(get getter) error {
+	var wrong Mistakes
+	enabled, err := boolSetting(get, "MACHINARCHY_EXECUTION_ENABLED", false)
+	wrong.add(err)
+	c.Execution, err = domain.NewExecutionPolicy(enabled, strings.Split(get("MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS"), ","))
 	if err != nil {
-		return Config{}, errors.New("MACHINARCHY_SIGNUP_ENABLED must be true or false")
+		wrong.add(fmt.Errorf("MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS: %w", err))
 	}
-	cfg.SignupEnabled = signupEnabled
-
-	if cfg.Database, err = loadDatabaseTarget(get); err != nil {
-		return Config{}, err
-	}
-	if err := cfg.Database.Engine.Validate(); err != nil {
-		return Config{}, err
-	}
-
-	if err := validateListenAddr(cfg.ListenAddr); err != nil {
-		return Config{}, err
-	}
-
-	// Operational endpoints on the public listener (AUDIT S-17). The API
-	// reference loads a third-party script and the spec maps every route, so
-	// both are off in production unless enabled. In production the API port
-	// serves no metrics either, unless MACHINARCHY_METRICS_LISTEN_ADDR says so.
-	apiDocsDefault := "false"
-	if cfg.Environment == Development {
-		apiDocsDefault = "true"
-	}
-	apiDocsEnabled, err := strconv.ParseBool(get("MACHINARCHY_API_DOCS_ENABLED", apiDocsDefault))
-	if err != nil {
-		return Config{}, errors.New("MACHINARCHY_API_DOCS_ENABLED must be true or false")
-	}
-	cfg.APIDocsEnabled = apiDocsEnabled
-	cfg.MetricsListenAddr = get("MACHINARCHY_METRICS_LISTEN_ADDR", "")
-	if address := cfg.MetricsAddr(); address != "" {
-		if err := validateMetricsListenAddr(address, cfg.ListenAddr); err != nil {
-			return Config{}, err
-		}
-	}
-	pprofEnabled, err := strconv.ParseBool(get("MACHINARCHY_PPROF_ENABLED", "false"))
-	if err != nil {
-		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED must be true or false")
-	}
-	if pprofEnabled && cfg.MetricsAddr() == "" {
-		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED requires MACHINARCHY_METRICS_LISTEN_ADDR with an address of its own: profiling is never served on the API listener")
-	}
-	cfg.PprofEnabled = pprofEnabled
-
-	httpConfig, err := loadHTTP(get)
-	if err != nil {
-		return Config{}, err
-	}
-	if err := httpConfig.Validate(); err != nil {
-		return Config{}, err
-	}
-	cfg.HTTP = httpConfig
-
-	// Configuration loading returns errors to the caller; it must never exit the
-	// process or silently substitute a predictable signing/encryption secret.
-	if cfg.SessionSigningKey, cfg.SessionPreviousKeys, err = loadSessionKeys(get); err != nil {
-		return Config{}, err
-	}
-	sessionTTL, err := parseDurationBounds(get("MACHINARCHY_SESSION_TTL", "24h"), "MACHINARCHY_SESSION_TTL", false)
-	if err != nil {
-		return Config{}, err
-	}
-	if sessionTTL < 5*time.Minute || sessionTTL > 7*24*time.Hour {
-		return Config{}, errors.New("MACHINARCHY_SESSION_TTL must be between 5m and 168h")
-	}
-	cfg.SessionTTL = sessionTTL
-	if cfg.OwnerSecondFactorRequired, err = loadOwnerSecondFactorRequired(get); err != nil {
-		return Config{}, err
-	}
-	throttle := domain.DefaultLoginThrottlePolicy()
-	if throttle.FreeFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_FREE_FAILURES", strconv.Itoa(throttle.FreeFailures))); err != nil {
-		return Config{}, errors.New("MACHINARCHY_LOGIN_FREE_FAILURES must be a number")
-	}
-	if throttle.IPMaxFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_IP_MAX_FAILURES", strconv.Itoa(throttle.IPMaxFailures))); err != nil {
-		return Config{}, errors.New("MACHINARCHY_LOGIN_IP_MAX_FAILURES must be a number")
-	}
-	if throttle.AccountMaxFailures, err = strconv.Atoi(get("MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES", strconv.Itoa(throttle.AccountMaxFailures))); err != nil {
-		return Config{}, errors.New("MACHINARCHY_LOGIN_ACCOUNT_MAX_FAILURES must be a number")
-	}
-	if throttle.MaxDelay, err = parseDurationBounds(get("MACHINARCHY_LOGIN_MAX_BACKOFF", throttle.MaxDelay.String()), "MACHINARCHY_LOGIN_MAX_BACKOFF", false); err != nil {
-		return Config{}, err
-	}
-	if throttle.Window, err = parseDurationBounds(get("MACHINARCHY_LOGIN_FAILURE_WINDOW", throttle.Window.String()), "MACHINARCHY_LOGIN_FAILURE_WINDOW", false); err != nil {
-		return Config{}, err
-	}
-	if err := throttle.Validate(); err != nil {
-		return Config{}, fmt.Errorf("MACHINARCHY_LOGIN_*: free failures 1-100, max backoff 1s-24h, network failures 1-10000, account failures free failures-100000, window 1m-24h: %w", err)
-	}
-	cfg.LoginThrottle = throttle
-	cfg.KMSProvider = strings.ToLower(strings.TrimSpace(get("MACHINARCHY_KMS_PROVIDER", KMSProviderLocal)))
-	if cfg.KMSProvider != KMSProviderLocal {
-		return Config{}, fmt.Errorf("MACHINARCHY_KMS_PROVIDER=%q is not available in this build; use %q (the built-in provider)", cfg.KMSProvider, KMSProviderLocal)
-	}
-	cfg.EncryptionSecret = GetEnv("MACHINARCHY_ENCRYPTION_SECRET")
-	if keyFile := strings.TrimSpace(get("MACHINARCHY_ENCRYPTION_SECRET_FILE")); keyFile != "" {
-		data, err := readSecretFile(keyFile, "MACHINARCHY_ENCRYPTION_SECRET_FILE")
-		if err != nil {
-			return Config{}, err
-		}
-		fileKey := strings.TrimSpace(string(data))
-		if cfg.EncryptionSecret != "" && cfg.EncryptionSecret != fileKey {
-			return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET and MACHINARCHY_ENCRYPTION_SECRET_FILE have different values; keep one")
-		}
-		cfg.EncryptionSecret = fileKey
-	}
-	cfg.EncryptionKeyID = strings.TrimSpace(get("MACHINARCHY_ENCRYPTION_KEY_ID", "bootstrap-v1"))
-	// Stored key IDs are "local:<id>" in a 128-character column, and ":"
-	// separates a provider from its key (Phase 16).
-	if cfg.EncryptionKeyID == "" || len(cfg.EncryptionKeyID) > 128-len("local:") || strings.ContainsAny(cfg.EncryptionKeyID, " \t\r\n:") {
-		return Config{}, errors.New("MACHINARCHY_ENCRYPTION_KEY_ID must be a non-empty identifier of at most 122 characters without whitespace or ':'")
-	}
-	cfg.EncryptionPreviousKeys = map[string]string{}
-	if ringFile := strings.TrimSpace(get("MACHINARCHY_ENCRYPTION_KEYRING_FILE")); ringFile != "" {
-		raw, err := readSecretFile(ringFile, "MACHINARCHY_ENCRYPTION_KEYRING_FILE")
-		if err != nil {
-			return Config{}, err
-		}
-		if err = json.Unmarshal(raw, &cfg.EncryptionPreviousKeys); err != nil {
-			return Config{}, errors.New("encryption keyring file must contain a JSON object of key identifiers and values")
-		}
-		for id, key := range cfg.EncryptionPreviousKeys {
-			if id == "" || id == cfg.EncryptionKeyID || len(id) > 128 || len([]byte(key)) < 32 || strings.ContainsAny(id+key, " \t\r\n") {
-				return Config{}, errors.New("encryption keyring contains an invalid previous key entry")
-			}
-		}
-	}
-	if cfg.EncryptionSecret == "" {
-		return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET or MACHINARCHY_ENCRYPTION_SECRET_FILE is required and must be managed independently of the JWT signing secret")
-	}
-	if len([]byte(cfg.EncryptionSecret)) < 32 || strings.ContainsAny(cfg.EncryptionSecret, " \t\r\n") {
-		return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET must be at least 32 bytes with no whitespace")
-	}
-
-	if cfg.BootstrapAdmin, err = loadBootstrapAdmin(get); err != nil {
-		return Config{}, err
-	}
-	if err := cfg.BootstrapAdmin.Validate(); err != nil {
-		return Config{}, err
-	}
-
-	mail, err := loadMail(get)
-	if err != nil {
-		return Config{}, err
-	}
-	if err := mail.Validate(); err != nil {
-		return Config{}, err
-	}
-	cfg.Mail = mail
-
-	anchor, err := loadAuditAnchor(get)
-	if err != nil {
-		return Config{}, err
-	}
-	anchor = anchor.WithDefaults()
-	if err := anchor.Validate(cfg.Environment); err != nil {
-		return Config{}, err
-	}
-	cfg.AuditAnchor = anchor
-
-	retention, err := loadRunOutputRetention(get)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RunOutputRetention = retention
-	cfg.RunOutputRetentionSet = strings.TrimSpace(get("MACHINARCHY_RUN_OUTPUT_RETENTION")) != ""
-	if cfg.WorkRetention, err = loadWorkRetention(get); err != nil {
-		return Config{}, err
-	}
-
-	factsRefresh, err := loadFactsRefreshInterval(get)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.FactsRefreshInterval = factsRefresh
-	if cfg.FactsRefreshSSH, err = loadFactsRefreshSSH(get); err != nil {
-		return Config{}, err
-	}
-
-	if cfg.FactsHistoryRetention, err = loadFactsHistoryRetention(get); err != nil {
-		return Config{}, err
-	}
-
-	if cfg.PackagesRefreshInterval, err = loadPackagesRefreshInterval(get); err != nil {
-		return Config{}, err
-	}
-
-	if cfg.DriftCheckInterval, err = loadDriftCheckInterval(get); err != nil {
-		return Config{}, err
-	}
-
-	approval, err := loadRunApproval(get)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RunApproval = approval
-
-	targetPolicy, err := loadSSHTargetPolicy(get)
-	if err != nil {
-		return Config{}, err
-	}
-	// ADR-099: production states where Hosts may be reached. 0.0.0.0/0,::/0 means
-	// every public address is intended.
-	if cfg.Environment == Production && len(targetPolicy.Allow) == 0 {
-		return Config{}, errors.New("MACHINARCHY_SSH_ALLOWED_CIDRS is required in production: list the networks Hosts may be reached on (0.0.0.0/0 and ::/0 for every public address)")
-	}
-	cfg.SSHTargetPolicy = targetPolicy
-	// Development pins the keys seen on first contact; production waits for
-	// an owner to approve them. ca needs per-profile keys, so it is not a
-	// deployment default.
-	hostKeyDefault := "approve"
-	if cfg.Environment == Development {
-		hostKeyDefault = "tofu"
-	}
-	cfg.SSHHostKeyPolicy = strings.ToLower(get("MACHINARCHY_SSH_HOST_KEY_POLICY", hostKeyDefault))
-	switch cfg.SSHHostKeyPolicy {
-	case "tofu", "approve", "pinned":
-	default:
-		return Config{}, errors.New("MACHINARCHY_SSH_HOST_KEY_POLICY must be tofu, approve or pinned")
-	}
-
-	probeSlots, err := strconv.Atoi(get("MACHINARCHY_HOST_PROBE_SLOTS", strconv.Itoa(slots.DefaultProbe)))
-	if err != nil || slots.Check(slots.Probe, probeSlots) != nil {
-		return Config{}, fmt.Errorf("MACHINARCHY_HOST_PROBE_SLOTS must be a number from 1 to %d", slots.Max)
-	}
-	cfg.HostProbeSlots = probeSlots
-	cfg.ExecutorDir = strings.TrimSpace(get("MACHINARCHY_EXECUTOR_DIR", ""))
-	if cfg.ExecutorDir != "" && !filepath.IsAbs(cfg.ExecutorDir) {
-		return Config{}, errors.New("MACHINARCHY_EXECUTOR_DIR must be an absolute path")
-	}
-
-	executionEnabled, err := strconv.ParseBool(get("MACHINARCHY_EXECUTION_ENABLED", "false"))
-	if err != nil {
-		return Config{}, errors.New("MACHINARCHY_EXECUTION_ENABLED must be true or false")
-	}
-	execution, err := domain.NewExecutionPolicy(executionEnabled,
-		strings.Split(get("MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS"), ","))
-	if err != nil {
-		return Config{}, fmt.Errorf("MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS: %w", err)
-	}
-	cfg.Execution = execution
-
-	if cfg.AgentGateway, err = loadAgentGateway(get); err != nil {
-		return Config{}, err
-	}
-	cfg.AgentGateway = cfg.AgentGateway.WithDefaults().WithClientCertDefault(cfg.Environment)
-	if err := cfg.AgentGateway.Validate(cfg.Environment); err != nil {
-		return Config{}, err
-	}
-	// The public URL names the address for agents also where no mail is set up.
-	cfg.AgentGateway = cfg.AgentGateway.WithURLFrom(get("MACHINARCHY_PUBLIC_URL"))
-
-	// Log System Levels Check
-	switch cfg.LogLevel {
-	case "debug", "info", "warn", "error":
-	default:
-		return Config{}, errors.New("MACHINARCHY_LOG_LEVEL must be debug, info, warn, or error")
-	}
-
-	// Connect Downstream Storage Optimization Filters
-	if cfg.Database, err = cfg.Database.loadTuning(get); err != nil {
-		return Config{}, err
-	}
-	if err := cfg.Database.Validate(cfg.Environment); err != nil {
-		return Config{}, err
-	}
-	return cfg, nil
+	c.RunApproval, err = loadRunApproval(get)
+	wrong.add(err)
+	return wrong.err()
 }

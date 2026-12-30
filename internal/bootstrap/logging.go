@@ -3,9 +3,11 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 )
 
@@ -14,6 +16,19 @@ func ConfigureLogging(level string) {
 	processLogLevel.Set(parseLogLevel(level))
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout,
 		&slog.HandlerOptions{Level: processLogLevel})))
+}
+
+// LogStopped logs why the process ends. Wrong settings get a line each, so that
+// none is lost in a long one.
+func LogStopped(message string, err error) {
+	var mistakes bootconfig.Mistakes
+	if !errors.As(err, &mistakes) {
+		slog.Error(message, "error", err)
+		return
+	}
+	for _, mistake := range mistakes {
+		slog.Error(message, "error", fmt.Errorf("load configuration: %w", mistake))
+	}
 }
 
 var processLogLevel = &slog.LevelVar{}

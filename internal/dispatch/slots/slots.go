@@ -8,6 +8,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
@@ -21,19 +22,18 @@ const (
 	Run   Class = "run"
 )
 
-// Defaults and bounds. A run or plan slot holds one Operation's targets in a
-// process; a probe slot holds one Host check.
+// Defaults. A run or plan slot holds one Operation's targets in a process. The
+// default for probes and the upper bound are in internal/domain, because the
+// settings need them too.
 const (
-	DefaultProbe = 16
-	DefaultPlan  = 4
-	DefaultRun   = 4
-	Max          = 128
+	DefaultPlan = 4
+	DefaultRun  = 4
 )
 
 // Check refuses a slot count outside its range.
 func Check(class Class, slots int) error {
-	if slots < 1 || slots > Max {
-		return fmt.Errorf("%s slots is %d, allowed 1 to %d", class, slots, Max)
+	if slots < 1 || slots > domain.MaxDispatchSlots {
+		return fmt.Errorf("%s slots is %d, allowed 1 to %d", class, slots, domain.MaxDispatchSlots)
 	}
 	return nil
 }
