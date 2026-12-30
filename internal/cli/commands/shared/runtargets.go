@@ -53,7 +53,7 @@ func ResolveRunTargets(command *cobra.Command, f *cli.Factory, client api.Client
 		if err != nil {
 			return renv, RunTargets{}, err
 		}
-		set, err := PreviewRule(ctx, client, rule)
+		set, err := PreviewMatched(ctx, client, rule)
 
 		return renv, RunTargets{Rule: rule, Set: set, EnvTotal: total}, err
 	}
@@ -74,7 +74,7 @@ func ResolveRunTargets(command *cobra.Command, f *cli.Factory, client api.Client
 		return renv, RunTargets{}, err
 	}
 	if plan.OnlyNames() {
-		set, err := PreviewRule(ctx, client, rule)
+		set, err := PreviewMatched(ctx, client, rule)
 		if err == nil {
 			if envs := envCounts(renv.Index, set.Hosts); len(envs) == 1 && envs[0].name != "" {
 				renv.Scope.Env = envs[0].name
@@ -128,7 +128,7 @@ func narrowToEnv(command *cobra.Command, f *cli.Factory, client api.Client, renv
 			return renv, RunTargets{}, err
 		}
 	}
-	set, err := PreviewRule(ctx, client, rule)
+	set, err := PreviewMatched(ctx, client, rule)
 
 	return renv, RunTargets{Rule: rule, Set: set, EnvTotal: total}, err
 }

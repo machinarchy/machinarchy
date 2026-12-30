@@ -184,7 +184,9 @@ func certificateNext(server string, err error) string {
 		return "If this is your own server, give the CA that signed it:\n" + file
 	}
 
-	return "If this is your own server, give the fingerprint of its authority, which `machinarchy server init` showed:\n" +
+	return "If this is your own server, look up the fingerprint of its authority on its machine, in the folder of the server:\n" +
+		"  " + FingerprintCommand + "\n" +
+		"and give it:\n" +
 		"  machinarchy login " + server + " --ca-fingerprint FINGERPRINT\n" +
 		"or give the certificate of the authority:\n" + file
 }

@@ -33,15 +33,27 @@ func TestControllerSigningKeyRotationWithoutFiles(t *testing.T) {
 }
 
 // acceptsPinnedCertificate reports whether the agent under test trusts a
-// certificate that the controller key signed; released agents up to 0.14.0 do
-// not.
+// certificate that the controller key signed: 0.15.0 is the first that does. It
+// has to offer the name in ALPN, wherever its transport does that.
 func acceptsPinnedCertificate(t *testing.T) bool {
 	t.Helper()
-	source, err := os.ReadFile(filepath.Join(agentSource(t), "internal", "transport", "transport.go"))
+	files, err := filepath.Glob(filepath.Join(agentSource(t), "internal", "transport", "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Contains(string(source), "machinarchy-pinned")
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file) // #nosec G304 -- the agent's source under test
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(source), "agentv1.PinnedALPN") {
+			return true
+		}
+	}
+	return false
 }
 
 func signingKeyRotation(t *testing.T, pinnedTLS bool) {
@@ -49,7 +61,11 @@ func signingKeyRotation(t *testing.T, pinnedTLS bool) {
 		t.Skip("end-to-end test")
 	}
 	if pinnedTLS && !acceptsPinnedCertificate(t) {
-		t.Skip("this agent does not accept the certificate the server makes itself (ADR-135 §1)")
+		const why = "this agent does not accept the certificate the server makes itself (ADR-135 §1); 0.15.0 is the first that does"
+		if required() {
+			t.Fatal(why)
+		}
+		t.Skip(why)
 	}
 	t.Parallel() // independent ports, database and work directory
 	monolith, agentBinary := builtBinaries(t)
@@ -238,6 +254,6 @@ func signingKeyRotation(t *testing.T, pinnedTLS bool) {
 	}, filepath.Join(work, "stale.log"))
 	waitFor(t, 30*time.Second, "the refusal in the log of the stale agent", func() bool {
 		log, _ := os.ReadFile(stale.log)
-		return strings.Contains(string(log), "not signed by the pinned controller key")
+		return strings.Contains(string(log), "no pinned controller key signed its certificate")
 	})
 }

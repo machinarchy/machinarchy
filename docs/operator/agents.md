@@ -52,7 +52,7 @@ when it connects (`machinarchy-pinned` beside `h2` in ALPN). It refuses a
 certificate that none of its pinned keys signed, so it needs the new key before
 you [activate it](#rotating-the-controller-signing-key).
 
-No released agent accepts it yet: agents up to 0.14.0 need
+Agents accept it from 0.15.0 on. Older ones need
 `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` and `_KEY_FILE`, and verify them
 against a public authority or the CA file they are given. With the files, one
 port serves both kinds. A renewed file is used after a restart.
@@ -282,8 +282,7 @@ reaches, such as `localhost`.
 Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
 registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 
-The command needs an agent release that publishes `install.sh`; v0.1.0
-does not. It runs the script as root trusting HTTPS and the agent repository; the agent
+The command needs an agent release that publishes `install.sh` (all but v0.1.0). It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.
 
 The controller does not serve agent downloads. For a release without `install.sh`, download

@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-24 (owner).
 **Date:** 2026-12-24
-**Amended by:** [ADR-136](ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md) (2026-12-30, accepted; not built yet): §4, `init` prints the fingerprint of the authority, and Caddy hands out its certificate
+**Amended by:** [ADR-136](ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md) (2026-12-30, accepted): §4, Caddy hands out the certificate of its authority (built), and `init` prints the fingerprint (not built yet)
 **Decides:** whether `machinarchy server init` exists, what it may start, and what the server it makes looks like
 **Amends:** ADR-035 (one command group may start a local program and write server files; everything else stays a client of the HTTP API)
 **Builds on:** ADR-008, ADR-035, ADR-099, ADR-117, ADR-118

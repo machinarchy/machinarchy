@@ -164,6 +164,17 @@ func ProtectedEnvsOf(f *cli.Factory, index EnvIndex, hosts []api.Host) []string 
 // previewRule asks the controller which hosts a rule selects and refuses what
 // cannot run: unknown names, no hosts, and more than the controller allows.
 func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
+	set, err := PreviewMatched(ctx, client, rule)
+	if err != nil {
+		return nil, err
+	}
+
+	return set, CheckTargetCount(len(set.Hosts))
+}
+
+// PreviewMatched is PreviewRule without the most hosts a run takes, for what
+// goes on to RunPrepared: a program may leave some of them out first.
+func PreviewMatched(ctx context.Context, client api.Client, rule api.TargetRule) (*api.TargetSet, error) {
 	set, err := PreviewKnown(ctx, client, rule)
 	if err != nil {
 		return nil, err
@@ -172,7 +183,7 @@ func PreviewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*
 		return nil, noHostsMatch(ctx, client, rule)
 	}
 
-	return set, CheckTargetCount(len(set.Hosts))
+	return set, nil
 }
 
 // PreviewKnown is PreviewRule for any number of hosts, also none.
@@ -461,6 +472,9 @@ func RunPrepared(command *cobra.Command, f *cli.Factory, client api.Client, renv
 		if err = refuseLeftOut(f, set, o.SkipUnsupported, command.Flags().Lookup("skip-unsupported") != nil); err != nil {
 			return err
 		}
+	}
+	if err := CheckTargetCount(len(set.Hosts)); err != nil {
+		return err
 	}
 	protected := ProtectedEnvsOf(f, renv.Index, set.Hosts)
 	ShowPreview(f, renv.Scope, r, set, renv.Index, protected)
