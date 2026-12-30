@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The pages say how to trust a server without a file (166.8)
+
+- Install page: step 4 is now "Compare the fingerprint", step 5 signs in with the question or `--ca-fingerprint`, "Restore" says that every CLI stops until it gets the new fingerprint, and two rows more in the table of faults. The browser still warns, and `ca.crt` for browsers stays.
+- Threat model: a row for the first contact. Upgrade notes: the compose file of 0.64.0, and what a new `server init` does. Also the CLI overview, the news, what comes next, and the ADR index.
+
+Checks: tests of `docs` and the news, `make smoke`. By hand in a clean container machine, as the page has them: install, fingerprint, question, `--ca-fingerprint`, `ca.crt` with `curl`, the update from 0.63.1, backup, restore and the alarm after it; `openssl` and the CLI show the same fingerprint. Not run: a real Linux server, a browser.
+
 ## 2026-12-31 — `server init` prints the fingerprint of the server's authority (166.7)
 
 - With an IP address or an inner name, `init` shows the SHA-256 fingerprint of Caddy's authority and a login command with `--ca-fingerprint`, which works on another computer without a file (ADR-136 §6). `-o json` has `caFingerprint` beside `caFile`; `ca.crt` is still written, for browsers.

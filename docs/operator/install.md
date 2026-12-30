@@ -18,7 +18,8 @@ For several servers, see
 - a name or address that people open. With a **public name** that points to the
   machine, and ports 80 and 443 open to the internet, the certificate is a
   public one. With an **IP address or a name in your own network**, Caddy makes
-  its own certificate authority, and step 4 is for you.
+  its own certificate authority, which no computer knows yet, and step 4 is for
+  you.
 
 Docker opens the ports itself: a firewall such as `ufw` on the same machine may
 not hold them back. Anyone who can open the page can try passwords. If that is
@@ -49,6 +50,18 @@ secrets, and the settings that step 2 lists. It writes the files of this page
 into `machinarchy-server` (`--dir` chooses another folder), starts the server,
 checks the sign-in and shows the password **once**. Copy the file `.env` to a
 safe place, as it says.
+
+With an IP address or an inner name it also shows the **fingerprint** of the
+server's own certificate authority, and a command to sign in with it:
+
+```text
+  Authority 4F:0A:91:…:C2
+…
+  machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:91:…:C2
+```
+
+That command works on every computer with the CLI. There is no file to copy and
+nothing to compare. For browsers, see [step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name).
 
 | | |
 |---|---|
@@ -185,18 +198,29 @@ unset INSTALL_OWNER_PASSWORD
 docker compose up --detach --wait
 ```
 
-## 4. Trust the certificate (only for an IP address or an inner name)
+## 4. Compare the fingerprint (only for an IP address or an inner name)
 
-Copy the certificate of Caddy's authority out of the container. It is not
-secret.
+Your computer does not know the authority that Caddy made, so at the first
+sign-in you have to make sure that it is your server that answers. Show the
+fingerprint on the server's machine, in the folder of the server:
+
+```sh
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256
+```
+
+You should see `sha256 Fingerprint=` and 32 pairs of digits and letters. Keep
+them for step 5. They are not secret, but they have to come from this machine or
+from the person who runs it, not from the address you are about to check.
+
+**The browser warns** until its computer trusts the authority; the CLI cannot
+change that. Copy the certificate out of the container. It is not secret either.
 
 ```sh
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt
 ```
 
-Take `ca.crt` to each computer that uses the server. The CLI takes it with
-`--ca-file`. For the browser, add it to the computer's or the browser's
-trusted authorities; until then the browser warns.
+Take `ca.crt` to each computer that opens the server in a browser, and add it to
+the trusted authorities of the computer or the browser.
 
 ## 5. Sign in and run a first command
 
@@ -207,7 +231,18 @@ and sign in as `admin` with the password from step 3:
 machinarchy login https://machinarchy.example.com
 ```
 
-With a certificate of your own authority:
+With an IP address or an inner name, the CLI shows the fingerprint of the
+server's authority and asks before it sends the password. Compare it with the
+one from step 4 and type `yes`, or paste that one. Whoever types `yes` without
+comparing may give the password to somebody else. In a script, or to be asked
+nothing, give the fingerprint:
+
+```sh
+machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:91:…:C2
+```
+
+With a [certificate of your own](#choose-everything-yourself) that this computer
+does not trust, give the certificate of its authority instead:
 
 ```sh
 machinarchy login https://192.168.1.20 --ca-file ca.crt
@@ -293,9 +328,18 @@ docker cp - "$(docker compose ps --all --quiet machinarchy)":/ < machinarchy-202
 docker compose up --detach --wait
 ```
 
-With an IP address or an inner name, Caddy made a **new** authority: do
-[step 4](#4-trust-the-certificate-only-for-an-ip-address-or-an-inner-name)
-again, on every computer.
+With an IP address or an inner name, Caddy made a **new** authority. Every CLI
+that knew the old one now stops and sends nothing, because it cannot tell this
+from an attack. Show the new fingerprint as in
+[step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name),
+and sign in again with it on every computer (`machinarchy switch` lists the
+names):
+
+```sh
+machinarchy login NAME --ca-fingerprint 4F:0A:91:…:C2
+```
+
+Browsers need the new `ca.crt`.
 
 Sign in with the password you had, and check that a stored key still opens:
 
@@ -349,6 +393,8 @@ docker compose logs --tail 30
 | `port is already allocated` or `address already in use` | Another program has port 80, 443 or 9443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). Port 9443 is for [agents](#agents) and can be another one. |
 | `Pool overlaps with other one on this address space` | Another network uses `172.31.250.0/29`. Change the subnet and both addresses in `docker-compose.yml` together. |
 | `no workspace owner exists` in the log | The first start was without `first-start.yml`. Do step 3 again; nothing is lost. |
+| The CLI says that the certificate authority is not the one you trusted | The server was set up anew, or somebody is in between. Look up the fingerprint on the server's machine ([step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name)) and sign in with `--ca-fingerprint`. |
+| The CLI says that the certificate is not trusted and asks nothing, or that the server does not hand out a certificate authority | `docker-compose.yml` is older than 0.64.0: get the new one as in [Update](#update). Or another proxy stands in front: use `--ca-file`. A name with a dot, such as `ops.example.com`, is never asked about: give `--ca-fingerprint`. |
 | The browser warns about the certificate | With an IP address or an inner name: step 4. With a public name: `docker compose logs caddy` says why there is no certificate, most often the name points elsewhere or port 80 is closed. |
 | You signed in and every page asks again, or 403 `cross-origin request refused` | The address in the browser is not the one in `.env`. |
 
