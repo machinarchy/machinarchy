@@ -63,7 +63,9 @@ type Repositories struct {
 	AgentGateway agents.Gateway
 	AgentKeys    agents.SigningKeys
 	// AgentURL is the address agents connect to; empty when none is set.
-	AgentURL      string
+	AgentURL string
+	// AgentRelease is the agent release the server carries, "" when none.
+	AgentRelease  string
 	SignupEnabled func() bool
 	// OwnerSecondFactor is set where owners need a second factor; nil asks for
 	// none (ADR-123 §3).
@@ -144,7 +146,8 @@ func RegisterRoutes(
 		secretapi.RegisterRoutes(v1, secretapi.NewHandler(repos.Secrets, repos.OperationData))
 	}
 	if repos.Agents != nil {
-		handler := agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys).WithAgentURL(repos.AgentURL)
+		handler := agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys).
+			WithAgentURL(repos.AgentURL).WithAgentRelease(repos.AgentRelease)
 		if repos.ManagedResources != nil {
 			handler.WithJoinTokens(repos.ManagedResources)
 			agents.RegisterJoinRoute(api, handler)

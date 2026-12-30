@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A run can leave out hosts that cannot run programs (164.1)
+
+- A run of a program on a target with hosts that cannot run programs (agent hosts) no longer only refuses (164.1). The preview with `task: exec.run` names them in `leftOut` and its hash covers both lists; `skipUnsupported` with that hash runs on the others and records `spec.leftOut`. The CLI asks, or refuses in a script without `--skip-unsupported`; the web run panel needs a tick. Schedules and workflows never leave a host out. Hosts with no, a removed or a disabled access profile still refuse the run.
+- A security review by a separate agent found two gaps, fixed here: the web panel could pass over a picked host that was deleted meanwhile, and after a typed environment name the CLI did not ask about leaving hosts out.
+- Checks: `go test` for `internal/cli`, `internal/service`, `internal/domain`, `internal/transport` and `docs`; `golangci-lint` on those; `make api-docs`; `npm test` (546); `npm run build`; browser check of a demo build with a made-up agent host (run panel and run page, light 1280 px, dark 390 px). `make test-postgres`: `internal/store` hit the 10-minute limit on a loaded machine and was run again alone with 30 minutes and passed (621 s); the other packages passed. Not run: race, e2e.
+
+## 2026-12-30 — Hosts say which agent they run (163.1)
+
+- **Added:** `hosts`, `hosts show` (also `-o json`) and the page of a host name the version of its agent. `GET /api/v1/agents` has a new `availableVersion` when the server carries a newer agent release (the pinned one it installs on SSH hosts); the CLI and the web UI then say so and give the command that updates it. Nobody outside is asked; a server without `MACHINARCHY_EXECUTOR_DIR` says nothing.
+- **Docs:** `operator/agents.md` says where the version is shown and how to update; it no longer says that no agent release publishes `install.sh`.
+- Known limits: the pinned release is 0.12.0, so only agents older than that are told. The update command was checked against the published installer's text, not run on a machine.
+- Checks: `go test` for `internal/cli/...`, `internal/transport/http/...`, `internal/bootstrap`, the executor package and `docs`; `golangci-lint` for the CLI; `make api-docs`; `npm test` (one Run-window test failed once under load and passed alone) and `npm run build`; the host page in a browser (demo build with a made-up agent host), both themes, 1280 and 390 px.
+
 ## 2026-12-30 — A changed authority stops every command (ADR-136 §5)
 
 - A saved server whose certificate now has an unknown signer ends every command with exit code 4 and an alarm: the trusted fingerprint, how to get the new one, never the new one, no question. The same for a server saved with a public certificate.

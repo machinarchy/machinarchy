@@ -250,6 +250,18 @@ A known key that enrols again
 is audited as `agent.re_enrolled`, with the new and the previous host name, the
 version and the enrolment used.
 
+**Which version a host runs.** `machinarchy hosts`, `machinarchy hosts show NAME`
+and the page of the host name the version of its agent. When the server carries a
+newer agent release (the one it installs on SSH hosts), they add `0.15.0 is
+available` and the command that updates the agent. The server compares only with
+its own copy and asks nobody outside, so a release newer than that copy is not
+announced. To update, run the command on the machine; settings and identity stay,
+and a running agent is restarted:
+
+```sh
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh
+```
+
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
 distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
 print the install blob (server URL, controller public key, one-time token) and one command to run
@@ -270,8 +282,8 @@ reaches, such as `localhost`.
 Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
 registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 
-The command needs an agent release that publishes `install.sh`; **no release does yet** (v0.1.0
-does not). It runs the script as root trusting HTTPS and the agent repository; the agent
+The command needs an agent release that publishes `install.sh`; v0.1.0
+does not. It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.
 
 The controller does not serve agent downloads. For a release without `install.sh`, download

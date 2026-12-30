@@ -11,12 +11,15 @@ import {
   ATTACHED_MAX_SECONDS,
   CommandPreview,
   HostPicker,
+  LeftOut,
+  pickedRule,
   quote,
   SubmitBar,
   ReasonField,
   reasonBody,
   useCanRun,
   useConfirmation,
+  useRunTargets,
   type Submit,
 } from "./shared";
 
@@ -118,13 +121,11 @@ function RevisionForm({
   // With no host picked, the run goes to the template's default target, held to
   // the hosts shown here.
   const useDefault = hostIds.length === 0 && spec.targets !== undefined;
-  const preview = useQuery({
-    queryKey: ["run-template-targets", id, revision.number],
-    queryFn: () => api.previewTargets(spec.targets!),
-    enabled: useDefault,
-  });
+  const targets = useRunTargets(useDefault ? spec.targets : pickedRule(picked));
+  const preview = targets.preview;
   const defaults = (useDefault && preview.data?.hosts) || [];
-  const count = useDefault ? defaults.length : picked.length;
+  const running = useDefault ? defaults : picked.filter((h) => !targets.leftOutIds.has(h.metadata.id));
+  const count = running.length;
 
   // An empty box means the parameter's default.
   const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ""));
@@ -141,11 +142,12 @@ function RevisionForm({
     useDefault ? "" : `--on ${quote(picked.map((h) => h.metadata.name).join(",") || "HOST")}`,
     ownTimeout === undefined ? "" : `--timeout ${timeout}s`,
     detach ? "--detach" : "",
+    targets.leftOut.length > 0 && "--skip-unsupported",
     reason.trim() && `--reason ${quote(reason.trim())}`,
   ]
     .filter(Boolean)
     .join(" ");
-  const ready = complete && count > 0;
+  const ready = complete && count > 0 && !targets.waiting;
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -153,21 +155,22 @@ function RevisionForm({
     submit.mutate(
       {
         template: { ref: id, revision: revision.number, values: given, detach, timeoutSeconds: timeout },
-        ...(useDefault
-          ? { targets: spec.targets, expectTargetsHash: preview.data?.targetsHash }
-          : { hostIds: picked.map((h) => h.metadata.id) }),
+        ...(targets.skipping ??
+          (useDefault
+            ? { targets: spec.targets, expectTargetsHash: preview.data?.targetsHash }
+            : { hostIds: picked.map((h) => h.metadata.id) })),
         ...reasonBody(reason),
         ...confirmation.body,
       },
       // The hosts may have changed since they were shown.
-      { onError: () => void (useDefault && preview.refetch()) },
+      { onError: () => void ((useDefault || targets.skipping) && preview.refetch()) },
     );
   };
 
   return (
     <form className="drawer-body" onSubmit={send}>
       {picker}
-      <HostPicker picked={picked} hostIds={hostIds} onChange={onHosts} />
+      <HostPicker picked={picked} hostIds={hostIds} onChange={onHosts} leftOut={targets.leftOutIds} />
       {useDefault && (
         <div>
           <p className="small muted">The template's default hosts. Add a host to choose your own.</p>
@@ -182,6 +185,8 @@ function RevisionForm({
           )}
         </div>
       )}
+
+      <LeftOut targets={targets} count={count} picked={picked} />
 
       {params.map((p) => (
         <ParamField key={p.name} param={p} value={values[p.name]} onChange={(value) => setValues({ ...values, [p.name]: value })} />
@@ -212,7 +217,7 @@ function RevisionForm({
 
       <CommandPreview argv={argv} />
 
-      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={useDefault ? defaults : picked} hostCount={count} argv={argv} cli={cli} onCancel={onClose} />
+      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={running} hostCount={count} argv={argv} cli={cli} onCancel={onClose} />
     </form>
   );
 }

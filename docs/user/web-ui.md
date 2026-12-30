@@ -364,6 +364,9 @@ stops a run that has not finished. The panel also shows the matching
 - **Show output while it runs** (on by default) makes the run
   [detached](../operator/execution.md#detached-execution). It is always on for a
   time limit over 15 minutes.
+- A Host reached through an agent runs capabilities, not programs. The panel
+  names such Hosts under **Left out** and you can press Run only after you tick
+  **Leave N hosts out and run on M**. The page of the run names them again.
 - A run on a protected environment names it and asks you to type its name before
   you can press Run.
 - If you are the only owner, the panel leads to the page of a waiting run, where you

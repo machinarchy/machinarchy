@@ -16,6 +16,14 @@ type Document struct {
 	Counts  DocumentCounts  `json:"counts" yaml:"counts"`
 	Drift   DocumentDrift   `json:"drift" yaml:"drift"`
 	Classes []DocumentClass `json:"classes" yaml:"classes"`
+	// LeftOut are the hosts the run did not take.
+	LeftOut []DocumentLeftOut `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
+}
+
+// DocumentLeftOut is one host a run did not take.
+type DocumentLeftOut struct {
+	Host   string `json:"host" yaml:"host"`
+	Reason string `json:"reason" yaml:"reason"`
 }
 
 // DocumentCounts is the number of hosts per outcome class.

@@ -272,3 +272,29 @@ test("somebody who is not an owner is told who settles it", async () => {
   expect(says.getByText("An owner says which machine is this host.")).toBeInTheDocument();
   expect(says.queryByRole("button", { name: "Let it go on" })).toBeNull();
 });
+
+const agentHost = () => ({ ...makeHost("", {}, ""), status: { phase: "Active", conditions: [{ type: "Ready", status: "True", reason: "AgentConnected" }] } });
+
+test("an agent that is behind says so, with the command that updates it", async () => {
+  host = agentHost();
+  agents = [
+    { id: "gone", hostname: "db-01", hostId: "h-1", agentVersion: "v0.1.0", revokedAt: now() },
+    { id: "a-1", hostname: "db-01", hostId: "h-1", agentVersion: "v0.14.0", availableVersion: "0.15.0" },
+  ];
+  mount();
+  const details = await region("Details");
+  expect(await details.findByText("0.15.0 is available")).toBeInTheDocument();
+  expect(details.getByText("0.14.0")).toBeInTheDocument();
+  expect(details.getByText(/releases\/download\/v0\.15\.0\/install\.sh && sudo bash install\.sh$/)).toBeInTheDocument();
+  expect(details.queryByText("0.1.0")).toBeNull();
+});
+
+test("a current agent has its version and nothing to do", async () => {
+  host = agentHost();
+  agents = [{ id: "a-1", hostname: "db-01", hostId: "h-1", agentVersion: "v0.15.0" }];
+  mount();
+  const details = await region("Details");
+  expect(await details.findByText("0.15.0")).toBeInTheDocument();
+  expect(details.queryByText(/is available/)).toBeNull();
+  expect(details.queryByText(/install\.sh/)).toBeNull();
+});

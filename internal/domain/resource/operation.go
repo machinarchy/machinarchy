@@ -88,8 +88,11 @@ type OperationTargetSpec struct {
 }
 
 type OperationSpec struct {
-	Targets  []OperationTargetSpec `json:"targets"`
-	Deadline *time.Time            `json:"deadline,omitempty"`
+	Targets []OperationTargetSpec `json:"targets"`
+	// LeftOut are the hosts the rule selected that this run did not take,
+	// because the caller asked for them to be left out.
+	LeftOut  []LeftOutHost `json:"leftOut,omitempty"`
+	Deadline *time.Time    `json:"deadline,omitempty"`
 	// Task is what runs on every target (ADR-081).
 	Task TaskSpec `json:"task"`
 	// Template is set when a run template built the task (ADR-106 §2).
