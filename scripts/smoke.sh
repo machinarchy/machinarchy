@@ -124,7 +124,7 @@ code=0; cli import "$work/shop/shop.yaml" --dry-run --fail-on-changes >"$work/im
 grep -q 'new      host        web-02' "$work/import.txt" || fail "import list: $(cat "$work/import.txt")"
 cli import "$work/shop/shop.yaml" --yes >"$work/import.txt" 2>&1 || fail "import: $(cat "$work/import.txt")"
 grep -q 'Saved shop, number 1' "$work/import.txt" || fail "import: $(cat "$work/import.txt")"
-grep -q 'assignments allow-list web-nginx' "$work/import.txt" || fail "import says nothing about what is left: $(cat "$work/import.txt")"
+grep -q 'hosts prepare --for web-nginx --access ENTRY' "$work/import.txt" || fail "import says nothing about what is left: $(cat "$work/import.txt")"
 cli import "$work/shop/shop.yaml" --dry-run --fail-on-changes >/dev/null 2>&1 || fail "the same file again changes something"
 cli export shop >"$work/exported.yaml" 2>/dev/null || fail "export"
 cli import "$work/exported.yaml" --dry-run --fail-on-changes >"$work/import.txt" 2>&1 || fail "the exported file changes something: $(cat "$work/import.txt")"

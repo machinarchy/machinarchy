@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — Smoke test follows the new list of what is left after an import
+
+- `scripts/smoke.sh` still expected `assignments allow-list web-nginx` after an import. For a host without the agent, `import` now prints `hosts prepare --for web-nginx --access ENTRY`, so the check expects that line. This failed CI on #255. `make smoke` passes locally.
+
 ## 2026-12-30 — One branch: phases 151, 158, 159, 161, the Apache license and main at 0.62.1
 
 - The security fixes of 158 and 161 are in; no session has reviewed the latest of them yet.
