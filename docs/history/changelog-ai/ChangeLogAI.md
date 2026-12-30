@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — `machinarchy tokens` marks tokens to look at (135.4)
+
+- After the state, an active token shows "never used", "not used for N days" (90 or more) or "ends in N days" (14 or less). `-o json`, `-o yaml` and `-q` are unchanged, and nothing is revoked by itself. A token made a moment ago is also "never used".
+- Affected: `internal/cli/commands/tokens/tokens.go`, its docs.
+
+Checks: a new test failed first; `go test ./internal/cli/...` and `golangci-lint` on the commands pass; tried against a local server.
+
 ## 2026-12-31 — After signing in: the sign-in before, and failed tries since (135.3)
 
 - The answer to a sign-in gains `previousSignIn`: time, program, address, and how many tries failed since for a wrong password or code. The web UI shows it above the page, `machinarchy login` on stderr. Nothing at the first sign-in; a refused one tells nothing.

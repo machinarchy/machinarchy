@@ -99,6 +99,8 @@ type issued struct {
 	Secret  string
 	Expires time.Time
 	Revoked bool
+	// LastUsed is zero for a token nobody has used.
+	LastUsed time.Time
 }
 
 func newAuthServer(t *testing.T, tls bool) *authServer {
@@ -581,8 +583,12 @@ func (s *authServer) listTokens(reply func(int, string)) {
 		if t.Revoked {
 			revoked = fmt.Sprintf(`,"revokedAt":%q`, time.Now().UTC().Format(time.RFC3339))
 		}
-		items = append(items, fmt.Sprintf(`{"id":%d,"name":%q,"role":%q,"createdAt":%q,"expiresAt":%q%s}`,
-			t.ID, t.Name, t.Role, time.Now().UTC().Format(time.RFC3339), t.Expires.UTC().Format(time.RFC3339), revoked))
+		used := ""
+		if !t.LastUsed.IsZero() {
+			used = fmt.Sprintf(`,"lastUsedAt":%q`, t.LastUsed.UTC().Format(time.RFC3339))
+		}
+		items = append(items, fmt.Sprintf(`{"id":%d,"name":%q,"role":%q,"createdAt":%q,"expiresAt":%q%s%s}`,
+			t.ID, t.Name, t.Role, time.Now().UTC().Format(time.RFC3339), t.Expires.UTC().Format(time.RFC3339), revoked, used))
 	}
 	s.mu.Unlock()
 

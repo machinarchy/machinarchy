@@ -186,7 +186,7 @@ New tokens are issued by `hosts add --agent` and `hosts enroll`. The command nee
 ## API tokens (owner)
 
 ```sh
-machinarchy tokens                                              # list: name, role, created, expires, last used, environments, state
+machinarchy tokens                                              # list: name, role, created, expires, last used, environments, state, and a mark on those unused for 90 days or never, or ending within 14
 machinarchy tokens create ci-deploy --role operator --expires 90d
 machinarchy tokens create ci-read --role reader -q > ci-read.token   # the token alone, for a pipe
 machinarchy tokens create ci-read --role reader --out ci-read.token  # or into a private file

@@ -165,7 +165,7 @@ Lists saved servers and makes one active. No argument on a terminal: a numbered 
 
 | Command | Behaviour | API | Permission |
 |---|---|---|---|
-| `tokens` | Lists the user's API tokens (name, role, created, expires, last used, revoked). | `GET /api/v1/tokens` | session of any role with token rights (owner; `PermissionTokenManage`) |
+| `tokens` | Lists the user's API tokens (name, role, created, expires, last used, state). Marks an active token that nobody used for 90 days or ever, and one that ends within 14 days; `-o json` has no marks, and nothing is revoked by itself. | `GET /api/v1/tokens` | session of any role with token rights (owner; `PermissionTokenManage`) |
 | `tokens create NAME --role reader\|operator [--expires 90d]` | Creates a token. **The token is printed once**, on stdout alone when `-q`, otherwise with a one-time notice. Default expiry 90 d (server default is 30 d; max 365 d). | `POST /api/v1/tokens` | owner session |
 | `tokens revoke NAME` | Finds the token by name in the list, confirms (type the name), revokes. | `DELETE /api/v1/tokens/{id}` | owner session |
 

@@ -26,6 +26,12 @@ const (
 	// CLI asks for 90 days unless told otherwise; the server allows 365 at most.
 	defaultTokenDays = 90
 	maxTokenDays     = 365
+
+	day = 24 * time.Hour
+	// The list marks a token that nobody used for unusedAfter, and one that ends
+	// within endsSoon.
+	unusedAfter = 90 * day
+	endsSoon    = 14 * day
 )
 
 // NewTokensCommand lists, creates and revokes API tokens. They are for scripts
@@ -37,7 +43,9 @@ func NewTokensCommand(f *cli.Factory) *cobra.Command {
 		Short: "List, create and revoke API tokens",
 		Long: "API tokens let scripts and other computers use Machinarchy without your password. A token is shown once, when it is\n" +
 			"created. It has a role (reader or operator, never owner) and an expiry. Managing tokens needs an owner signed in\n" +
-			"with a password.",
+			"with a password.\n\n" +
+			"The list marks active tokens that nobody used for 90 days or ever, and those that end within 14 days. None is\n" +
+			"revoked by itself.",
 		Example: "  machinarchy tokens\n  machinarchy tokens create ci-deploy --role operator --expires 90d\n  machinarchy tokens revoke ci-deploy",
 		Args:    cobra.NoArgs,
 		RunE:    listTokens(f),
@@ -65,10 +73,10 @@ func listTokens(f *cli.Factory) func(*cobra.Command, []string) error {
 		for _, t := range tokens {
 			ids = append(ids, strconv.Itoa(t.ID))
 			rows = append(rows, []string{strconv.Itoa(t.ID), t.Name, roleText(t), t.CreatedAt.Local().Format("2006-01-02"),
-				expiryText(t.ExpiresAt), lastUsedText(t.LastUsedAt), environmentsText(t.Environments), tokenState(t, now)})
+				expiryText(t.ExpiresAt), lastUsedText(t.LastUsedAt), environmentsText(t.Environments), tokenState(t, now), tokenMarks(t, now)})
 		}
 
-		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "LAST USED", "ENVIRONMENTS", "STATE"}, rows)
+		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "LAST USED", "ENVIRONMENTS", "STATE", ""}, rows)
 	}
 }
 
@@ -127,6 +135,33 @@ func tokenState(t api.Token, now time.Time) string {
 	default:
 		return "active"
 	}
+}
+
+// tokenMarks says why an active token is worth a look: nobody uses it, or it
+// ends soon. Nothing is revoked for it.
+func tokenMarks(t api.Token, now time.Time) string {
+	if tokenState(t, now) != "active" {
+		return ""
+	}
+	var marks []string
+	if t.LastUsedAt == nil {
+		marks = append(marks, "never used")
+	} else if unused := now.Sub(*t.LastUsedAt); unused >= unusedAfter {
+		marks = append(marks, fmt.Sprintf("not used for %d days", unused/day))
+	}
+	if t.ExpiresAt != nil {
+		switch left := t.ExpiresAt.Sub(now); {
+		case left > endsSoon:
+		case left < day:
+			marks = append(marks, "ends in less than a day")
+		case left < 2*day:
+			marks = append(marks, "ends in 1 day")
+		default:
+			marks = append(marks, fmt.Sprintf("ends in %d days", left/day))
+		}
+	}
+
+	return strings.Join(marks, ", ")
 }
 
 func expiryText(t *time.Time) string {
