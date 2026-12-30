@@ -364,7 +364,9 @@ func setHostTags(ctx context.Context, f *cli.Factory, client api.Client, host ap
 // staleHost explains a revision conflict, which means somebody changed the host.
 func staleHost(err error) error {
 	var apiErr *api.Error
-	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitConflict {
+	// A missing confirmation is a conflict too, and says so itself: nothing
+	// about the host changed.
+	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitConflict && apiErr.Fields["code"] != "protected_environment_confirmation_required" {
 		return clierr.Detailed(clierr.ExitFailure, errors.New("the host changed while you were working on it"),
 			"someone or something else changed it first, so nothing was changed", "run the same command again")
 	}

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — `hosts add` can trust a key in a protected environment
+
+- It never sent the confirmation of the environment, so the server refused the key, and the CLI reported that as "the host changed while you were working on it". `hosts add` now takes `--confirm-env`, asks for the name at a terminal, and names the flag when it is missing, as `hosts trust` does. No command reports a missing confirmation as a changed host any more.
+
+Checks: a new CLI test (failed before, passes after); the `hosts add` and `hosts trust` tests.
+
 ## 2026-12-30 — An operator of one environment can write configurations
 
 - `configs create`, `publish` and `validate` answered 403 to a member who is operator in one environment, against ADR-131: the step that puts named files into a document asked for the workspace role. It now asks for the same right as the steps after it. A plain reader and a token limited to environments are still refused; a secret reference still needs an owner.
