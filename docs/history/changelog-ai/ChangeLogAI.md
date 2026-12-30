@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — ADR-136 accepted: the CLI trusts a server's own authority by its fingerprint
+
+- Accepted by the owner as proposed; nothing is built. With an IP address or an inner name, `login` would show the fingerprint of the certificate authority and ask, `--ca-fingerprint` would be for scripts, and `server init` would print it, so nobody copies `ca.crt` for the CLI. Caddy stays, the browser still warns, and the server gets no HTTPS of its own for now.
+- Affected: `docs/adr/` (ADR-136, its row, the "Amended by" line in ADR-120).
+- Checks: `go test ./docs/...` passes (ADR index and links, with the new file). That a connection does not bring Caddy's root certificate was read in the source of Caddy 2.11.9, not tried with a running one. No security review of the design.
+
 ## 2026-12-30 — Images and releases carry their license files
 
 - **Added:** every image has `/licenses` with `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`; from the next release on, the same three files are attached to a GitHub release. Before, no download or image held a license, neither ours (Apache 2.0, section 4) nor those of the Go modules, npm packages and fonts in it.
