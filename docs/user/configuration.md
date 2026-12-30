@@ -99,7 +99,7 @@ Compare it with the one that `machinarchy server init` showed, or ask the person
 machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2
 ```
 
-There is no question for other names, such as `ops.example.com`, which should have a public certificate, nor for a server you have saved, nor with `--no-input`. `--yes` does not answer it. After the sign-in the authority is saved for this server only, as with `--ca-file`; it is never added to the list of your computer, so your browser still warns. See [ADR-136](../adr/ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md).
+There is no question for other names, such as `ops.example.com`, which should have a public certificate, nor for a server you have saved, nor with `--no-input`. `--yes` does not answer it. After the sign-in the authority is saved for this server only, as with `--ca-file`; it is never added to the list of your computer, so your browser still warns. When a saved server later shows a certificate from another signer, every command stops before it sends a credential, and only `login NAME --ca-fingerprint` (or `--ca-file`) replaces the authority. Replacing it removes what was saved for that server, so an old token is not sent to the new one. See [ADR-136](../adr/ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md).
 
 ## Environment variables and precedence
 

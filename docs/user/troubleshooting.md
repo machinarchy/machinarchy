@@ -49,6 +49,16 @@ If nothing is asked, or the CLI says that the server does not hand out its autho
 go run ./cmd/machinarchy login https://machinarchy.lab --ca-file ca.pem
 ```
 
+## "The certificate authority ... is not the one you trusted for this server"
+
+The server now shows a certificate from another signer than when you saved it. Nothing was sent. Either the server was set up anew (its Caddy volume was lost: a restore on a new machine, `docker compose down --volumes`), or somebody is between you and it. The CLI never asks here. Get the new fingerprint from the server itself, on its machine or from the person who runs it, in the folder of the server:
+
+```sh
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256
+```
+
+Then sign in with it: `machinarchy login NAME --ca-fingerprint FINGERPRINT`. The saved authority is replaced only after the sign-in has worked, and the old token of that server is removed. `machinarchy config show` shows the fingerprint you trust now.
+
 ## Login fails with `Invalid credentials`
 
 The admin password from `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` applies only

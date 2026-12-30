@@ -113,8 +113,11 @@ type ManagementClient interface {
 // HTTPClient is an immutable, concurrency-safe client for the Machinarchy API.
 // Create one with NewHTTPClient and share it for the lifetime of a command.
 type HTTPClient struct {
-	baseURL     *url.URL
-	token       string
+	baseURL *url.URL
+	token   string
+	// savedAs and caFile are of a saved server, for the alarm of ADR-136 §5.
+	savedAs     string
+	caFile      string
 	http        *http.Client
 	userAgent   string
 	maxResponse int64
@@ -193,6 +196,8 @@ func NewHTTPClient(target profile.Target, opts ...Option) (*HTTPClient, error) {
 	client := &HTTPClient{
 		baseURL:     baseURL,
 		token:       target.Token,
+		savedAs:     target.ServerName,
+		caFile:      target.CAFile,
 		http:        &http.Client{},
 		userAgent:   defaultUserAgent(),
 		maxResponse: maxResponseBytes,
@@ -383,7 +388,7 @@ func (c *HTTPClient) ServerVersion(ctx context.Context) (*ServerVersion, error) 
 
 	response, err := c.http.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, c.transportError(ctx, http.MethodGet, "/api/v1/version", err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
@@ -500,6 +505,11 @@ func (c *HTTPClient) transportError(ctx context.Context, method, endpoint string
 			"The server did not respond in time. Increase --request-timeout (or MACHINARCHY_REQUEST_TIMEOUT), or check that the server is healthy.")
 	}
 
+	server := c.baseURL.Scheme + "://" + c.baseURL.Host
+	if alarm := changedAuthority(server, c.savedAs, c.caFile, err); alarm != nil {
+		return alarm
+	}
+
 	// The URL error repeats the full request URL; report only the cause.
 	cause := err
 	var urlErr *url.Error
@@ -508,7 +518,7 @@ func (c *HTTPClient) transportError(ctx context.Context, method, endpoint string
 	}
 
 	return clierr.Wrap(clierr.ExitUnavailable,
-		fmt.Errorf("cannot reach the API server at %s: %w", c.baseURL.Scheme+"://"+c.baseURL.Host, cause),
+		fmt.Errorf("cannot reach the API server at %s: %w", server, cause),
 		"Check the server URL ('machinarchy whoami' shows it; --server changes it) and that the API is running.")
 }
 

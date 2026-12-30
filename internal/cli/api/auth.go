@@ -31,6 +31,9 @@ type Endpoint struct {
 	// Authority, when set, is the only authority that counts for this server:
 	// neither CAFile nor what the computer knows (ADR-136).
 	Authority *Authority
+	// SavedAs is the name the server is saved under, empty for a new one. A
+	// saved server with a signer that is not known raises an alarm (ADR-136 §5).
+	SavedAs string
 }
 
 // httpClient builds the client for the endpoint: bounded, never following a
@@ -136,7 +139,7 @@ func Ping(ctx context.Context, e Endpoint) error {
 
 	response, err := client.Do(request)
 	if err != nil {
-		return connectError(e.URL, err)
+		return e.connectError(err)
 	}
 	_ = response.Body.Close()
 
@@ -308,7 +311,7 @@ func LoginWithCode(ctx context.Context, e Endpoint, identifier, password, code s
 
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, connectError(e.URL, err)
+		return nil, e.connectError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -455,7 +458,7 @@ func AcceptInvitation(ctx context.Context, e Endpoint, token, username, password
 
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, connectError(e.URL, err)
+		return nil, e.connectError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 

@@ -3,12 +3,14 @@ package account
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
@@ -58,7 +60,7 @@ func otherFingerprint(server string) error {
 		fmt.Errorf("the certificate authority of %s is not the one with this fingerprint", server),
 		"the server was set up anew, the fingerprint belongs to another server, or somebody is in between",
 		"Look up the fingerprint on the server's machine, in the folder of the server:\n"+
-			"  docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256")
+			"  "+api.FingerprintCommand)
 }
 
 // askAboutAuthority shows the fingerprint of the authority that the server
@@ -99,6 +101,58 @@ func askAboutAuthority(ctx context.Context, p *ui.Prompter, out io.Writer, style
 	return nil, clierr.Detailed(clierr.ExitUnavailable,
 		fmt.Errorf("the certificate authority of %s was not confirmed; nothing was saved", endpoint.URL), "",
 		"machinarchy login "+endpoint.URL+" --ca-fingerprint FINGERPRINT")
+}
+
+// dropCredentialsOfAnotherAuthority removes what is saved for a server when
+// the sign-in that has just worked trusts an authority that the saved file,
+// previous, does not hold. A sign-in that names no authority keeps the saved
+// one.
+func dropCredentialsOfAnotherAuthority(f *cli.Factory, name, previous string, o loginOptions) error {
+	var now []byte
+	switch {
+	case o.authority != nil:
+		now = o.authority.PEM()
+	case o.caFile != "":
+		data, err := os.ReadFile(o.caFile) // #nosec G304 -- the CA file the person chose with --ca-file
+		if err != nil {
+			return fmt.Errorf("read the CA file: %w", err)
+		}
+		now = data
+	default:
+		return nil
+	}
+	before := certificatesIn(previous)
+	for certificate := range certificatesOf(now) {
+		if !before[certificate] {
+			if f.Credentials() == nil {
+				return errors.New("no credential store is available")
+			}
+
+			return f.Credentials().Delete(name)
+		}
+	}
+
+	return nil
+}
+
+// certificatesIn is the certificates of a saved CA file; none when there is no
+// file.
+func certificatesIn(path string) map[string]bool {
+	data, err := os.ReadFile(path) // #nosec G304 -- the CA file saved for a server
+	if path == "" || err != nil {
+		return nil
+	}
+
+	return certificatesOf(data)
+}
+
+func certificatesOf(data []byte) map[string]bool {
+	certificates := map[string]bool{}
+	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+		certificates[string(block.Bytes)] = true
+	}
+
+	return certificates
 }
 
 // copyCA copies a CA file to ca/NAME.pem next to the config file, 0600, and

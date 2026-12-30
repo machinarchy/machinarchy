@@ -159,6 +159,10 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 	if o.caFile != "" {
 		o.caFile = fsutil.ArgPath(o.caFile)
 		endpoint.CAFile = o.caFile
+	} else if target.existing {
+		// Another signer than before is an alarm (ADR-136 §5). With --ca-file
+		// the person replaces the authority.
+		endpoint.SavedAs = target.name
 	}
 	if o.authority, err = reach(ctx, command, f, prompter, target, o, &endpoint); err != nil {
 		return err
@@ -694,6 +698,14 @@ func readToken(command *cobra.Command, p *ui.Prompter) (string, error) {
 func saveLogin(f *cli.Factory, target loginTarget, o loginOptions, credentials []cred.Credential) error {
 	store := f.Config()
 	server := target.server
+	// Before anything is written: what was saved belongs to the server as it
+	// was. A token kept beside the new session would be preferred to it, and
+	// sent to whoever has the new authority.
+	if target.existing {
+		if err := dropCredentialsOfAnotherAuthority(f, target.name, store.CAPath(server.CAFile), o); err != nil {
+			return err
+		}
+	}
 
 	if o.caFile != "" {
 		saved, err := copyCA(store, target.name, o.caFile)

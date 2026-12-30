@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A changed authority stops every command (ADR-136 §5)
+
+- A saved server whose certificate now has an unknown signer ends every command with exit code 4 and an alarm: the trusted fingerprint, how to get the new one, never the new one, no question. The same for a server saved with a public certificate.
+- `login NAME --ca-fingerprint` replaces the saved authority after the sign-in worked, and then removes the credentials saved for the old one: a kept device token would have been preferred to the new session.
+- `config show` shows the fingerprint of a saved authority (`caFingerprint` with `-o json`).
+- Affected: `internal/cli` (`api`, `account`, `settings`), `docs/user/`, cli-spec 04 and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes; tried by hand against a server whose Caddy was made anew. Windows tests not run. A security review found that `login --ca-file` could keep the old token and send it to the new authority, and that `logout`, `password` and `version --remote` did not raise the alarm; all are fixed, with tests.
+- Known limits: the home screen shows only the alarm's first line. An address given with `--server` that is not a saved name is not treated as saved, and nothing is sent either way.
+
 ## 2026-12-30 — The first sign-in asks about a server's own authority (ADR-136 §3)
 
 - On a terminal, `login` to an IP address or an inner name that is not saved yet shows the fingerprint of the authority the server hands out; only `yes` or the whole fingerprint goes on. No question for other names, saved servers, `--no-input` or with `--ca-file`.
