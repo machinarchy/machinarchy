@@ -13,11 +13,13 @@ For several servers, see
   and Compose 2.23.1 or later (`docker compose version`), and a user who may
   run `docker`;
 - `curl` and `openssl`;
-- ports 80 and 443 free on it;
+- ports 80 and 443 free on it, and 9443 for hosts that use the
+  [agent](agents.md);
 - a name or address that people open. With a **public name** that points to the
   machine, and ports 80 and 443 open to the internet, the certificate is a
   public one. With an **IP address or a name in your own network**, Caddy makes
-  its own certificate authority, and step 4 is for you.
+  its own certificate authority, which no computer knows yet, and step 4 is for
+  you.
 
 Docker opens the ports itself: a firewall such as `ufw` on the same machine may
 not hold them back. Anyone who can open the page can try passwords. If that is
@@ -39,13 +41,27 @@ It asks where you will open the server:
 - **only on this computer:** `http://127.0.0.1:8080`, no certificate needed.
   `--port` chooses another port.
 - **from other computers:** give the name or IP address that people type. It
-  opens ports 80 and 443, always with HTTPS.
+  opens ports 80 and 443, always with HTTPS, and port 9443 for
+  [agents](#agents). A firewall in front of the machine has to let all three
+  through.
 
 Everything else is chosen: the owner `admin` with a random password, random
 secrets, and the settings that step 2 lists. It writes the files of this page
 into `machinarchy-server` (`--dir` chooses another folder), starts the server,
 checks the sign-in and shows the password **once**. Copy the file `.env` to a
 safe place, as it says.
+
+With an IP address or an inner name it also shows the **fingerprint** of the
+server's own certificate authority, and a command to sign in with it:
+
+```text
+  Authority 4F:0A:91:…:C2
+…
+  machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:91:…:C2
+```
+
+That command works on every computer with the CLI. There is no file to copy and
+nothing to compare. For browsers, see [step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name).
 
 | | |
 |---|---|
@@ -102,10 +118,10 @@ settings:                          # any setting of the server
   starts; after a wrong one, correct the file and run the same command again.
 - PostgreSQL has to be empty or this server's own, with `sslmode=verify-full`.
   `localhost` does not work there: the server runs in a container.
-- With `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":9443"` the port for agents is
-  open too, on `127.0.0.1` only when the address is `localhost`. Agents
-  older than 0.15.0 need a certificate of its own there (`…_GRPC_CERT_FILE`, `…_GRPC_KEY_FILE`,
-  [why](agents.md#the-certificate-of-the-agent-port)).
+- Agents are on at port 9443, except with `localhost`.
+  `MACHINARCHY_AGENT_GATEWAY_ENABLED: "false"` turns them off, and
+  `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: ":7443"` takes another port. With
+  `localhost`, `"true"` opens the port on `127.0.0.1` only.
 
 What differs from the files of this page is in `docker-compose.override.yml`.
 Compose adds it by itself, so the commands below stay the same.
@@ -182,18 +198,29 @@ unset INSTALL_OWNER_PASSWORD
 docker compose up --detach --wait
 ```
 
-## 4. Trust the certificate (only for an IP address or an inner name)
+## 4. Compare the fingerprint (only for an IP address or an inner name)
 
-Copy the certificate of Caddy's authority out of the container. It is not
-secret.
+Your computer does not know the authority that Caddy made, so at the first
+sign-in you have to make sure that it is your server that answers. Show the
+fingerprint on the server's machine, in the folder of the server:
+
+```sh
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256
+```
+
+You should see `sha256 Fingerprint=` and 32 pairs of digits and letters. Keep
+them for step 5. They are not secret, but they have to come from this machine or
+from the person who runs it, not from the address you are about to check.
+
+**The browser warns** until its computer trusts the authority; the CLI cannot
+change that. Copy the certificate out of the container. It is not secret either.
 
 ```sh
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt
 ```
 
-Take `ca.crt` to each computer that uses the server. The CLI takes it with
-`--ca-file`. For the browser, add it to the computer's or the browser's
-trusted authorities; until then the browser warns.
+Take `ca.crt` to each computer that opens the server in a browser, and add it to
+the trusted authorities of the computer or the browser.
 
 ## 5. Sign in and run a first command
 
@@ -204,7 +231,18 @@ and sign in as `admin` with the password from step 3:
 machinarchy login https://machinarchy.example.com
 ```
 
-With a certificate of your own authority:
+With an IP address or an inner name, the CLI shows the fingerprint of the
+server's authority and asks before it sends the password. Compare it with the
+one from step 4 and type `yes`, or paste that one. Whoever types `yes` without
+comparing may give the password to somebody else. In a script, or to be asked
+nothing, give the fingerprint:
+
+```sh
+machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:91:…:C2
+```
+
+With a [certificate of your own](#choose-everything-yourself) that this computer
+does not trust, give the certificate of its authority instead:
 
 ```sh
 machinarchy login https://192.168.1.20 --ca-file ca.crt
@@ -221,6 +259,43 @@ machinarchy run --on web-01 -- uptime
 
 The builds that the server uploads to hosts for longer runs are in the image
 already. There is nothing to download.
+
+## Agents
+
+Most hosts need nothing: the server reaches them over SSH. A host that it cannot
+reach connects to the server by itself, with the [agent](agents.md#enrolling-a-host),
+on port 9443. `machinarchy server init` has turned that on, unless the address
+is `localhost`. The server makes the certificate of this port itself, and there
+is nothing to renew. Agents older than 0.15.0 need
+[certificate files](agents.md#the-certificate-of-the-agent-port).
+
+Set up by hand, or before `init` did this? Then agents are off, and an update
+does not change that. To turn them on, in the folder of the server:
+
+```sh
+cat >> server.env <<'END'
+MACHINARCHY_AGENT_GATEWAY_ENABLED=true
+MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9443
+END
+(set -C; cat > docker-compose.override.yml <<'END'
+services:
+  machinarchy:
+    environment:
+      MACHINARCHY_AGENT_GATEWAY_URL: https://${INSTALL_ADDRESS}:9443
+    ports:
+      - 9443:9443
+END
+)
+docker compose up --detach --wait
+```
+
+If it says that the file exists, add these lines to the file that is there. If
+the name leads to a proxy on another machine, the proxy has to pass port 9443 on
+as it is (TCP), or `MACHINARCHY_AGENT_GATEWAY_URL` has to name this machine.
+
+To turn agents off, set `MACHINARCHY_AGENT_GATEWAY_ENABLED=false` in
+`server.env`, take the port out of `docker-compose.override.yml` and run the last
+command again.
 
 ## Back up
 
@@ -253,9 +328,18 @@ docker cp - "$(docker compose ps --all --quiet machinarchy)":/ < machinarchy-202
 docker compose up --detach --wait
 ```
 
-With an IP address or an inner name, Caddy made a **new** authority: do
-[step 4](#4-trust-the-certificate-only-for-an-ip-address-or-an-inner-name)
-again, on every computer.
+With an IP address or an inner name, Caddy made a **new** authority. Every CLI
+that knew the old one now stops and sends nothing, because it cannot tell this
+from an attack. Show the new fingerprint as in
+[step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name),
+and sign in again with it on every computer (`machinarchy switch` lists the
+names):
+
+```sh
+machinarchy login NAME --ca-fingerprint 4F:0A:91:…:C2
+```
+
+Browsers need the new `ca.crt`.
 
 Sign in with the password you had, and check that a stored key still opens:
 
@@ -306,9 +390,11 @@ docker compose logs --tail 30
 | `unauthorized` or `denied` while it gets the image | The version in `.env` does not exist. Look at the [releases](https://github.com/machinarchy/machinarchy/releases). |
 | `ENCRYPTION_SECRET_FILE must be a regular file` or the same for the signing key, in the log | The secret has no value in `.env`. If this server ran before, put back the saved value, not a new one. |
 | `The settings are not valid`, or a setting's name in the log | Correct it in `server.env`. To ask the server without starting it: `docker compose run --rm --no-deps machinarchy check-config`. |
-| `port is already allocated` or `address already in use` | Another program has port 80 or 443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). |
+| `port is already allocated` or `address already in use` | Another program has port 80, 443 or 9443. Stop it, or use the proxy you have: `https: proxy` in [server.yaml](#choose-everything-yourself). Port 9443 is for [agents](#agents) and can be another one. |
 | `Pool overlaps with other one on this address space` | Another network uses `172.31.250.0/29`. Change the subnet and both addresses in `docker-compose.yml` together. |
 | `no workspace owner exists` in the log | The first start was without `first-start.yml`. Do step 3 again; nothing is lost. |
+| The CLI says that the certificate authority is not the one you trusted | The server was set up anew, or somebody is in between. Look up the fingerprint on the server's machine ([step 4](#4-compare-the-fingerprint-only-for-an-ip-address-or-an-inner-name)) and sign in with `--ca-fingerprint`. |
+| The CLI says that the certificate is not trusted and asks nothing, or that the server does not hand out a certificate authority | `docker-compose.yml` is older than 0.64.0: get the new one as in [Update](#update). Or another proxy stands in front: use `--ca-file`. A name with a dot, such as `ops.example.com`, is never asked about: give `--ca-fingerprint`. |
 | The browser warns about the certificate | With an IP address or an inner name: step 4. With a public name: `docker compose logs caddy` says why there is no certificate, most often the name points elsewhere or port 80 is closed. |
 | You signed in and every page asks again, or 403 `cross-origin request refused` | The address in the browser is not the one in `.env`. |
 

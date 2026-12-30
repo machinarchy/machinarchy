@@ -2,6 +2,31 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The pages say how to trust a server without a file (166.8)
+
+- Install page: step 4 is now "Compare the fingerprint", step 5 signs in with the question or `--ca-fingerprint`, "Restore" says that every CLI stops until it gets the new fingerprint, and two rows more in the table of faults. The browser still warns, and `ca.crt` for browsers stays.
+- Threat model: a row for the first contact. Upgrade notes: the compose file of 0.64.0, and what a new `server init` does. Also the CLI overview, the news, what comes next, and the ADR index.
+
+Checks: tests of `docs` and the news, `make smoke`. By hand in a clean container machine, as the page has them: install, fingerprint, question, `--ca-fingerprint`, `ca.crt` with `curl`, the update from 0.63.1, backup, restore and the alarm after it; `openssl` and the CLI show the same fingerprint. Not run: a real Linux server, a browser.
+
+## 2026-12-31 — `server init` prints the fingerprint of the server's authority (166.7)
+
+- With an IP address or an inner name, `init` shows the SHA-256 fingerprint of Caddy's authority and a login command with `--ca-fingerprint`, which works on another computer without a file (ADR-136 §6). `-o json` has `caFingerprint` beside `caFile`; `ca.crt` is still written, for browsers.
+- The fingerprint comes from the file copied out of the container. A copy that is not one whole certificate is tried again, then `init` stops.
+- As before: `--ca-file` with a certificate of your own, and when `init` goes on with files of an older command, whose compose file does not hand out the authority. Public names and `localhost` show nothing new.
+- Affected: `internal/cli/commands/server/`, the command reference.
+
+Checks: new tests failed first and pass; tests of `docs` and the architecture, lint. By hand with a real Docker (clean container machine, server 0.64.0): the printed command signed in from a second machine without a question about trust; `openssl` gave the same fingerprint; `-o json` and `https: certificate` as described. Not run: macOS, a real Linux server.
+
+## 2026-12-31 — `server init` turns agents on (162.7)
+
+- A new server that other computers open has the agent gateway on, at port 9443, with no question about certificates (ADR-135 §2). `docker-compose.override.yml` publishes the port and names the address for agents, `https://ADDRESS:9443`; without it the CLI would give them the port of the web page. With `localhost` agents stay off.
+- `MACHINARCHY_AGENT_GATEWAY_ENABLED: "false"` in `server.yaml`, or one answer in `--advanced`, turns them off. `init` names the port beside 80 and 443, and refuses to start when another program has it.
+- Unchanged: servers that are there, `docker-compose.yml`, and an unfinished folder of an older command, whose server version may not start without certificate files.
+- Affected: `internal/cli/commands/server/`, install and agents pages, the news.
+
+Checks: new tests failed first and pass; tests of `internal/cli/...`, `docs` and the news, lint of `internal/cli`. By hand on a throwaway Linux machine (Docker in a container, server 0.64.0): `init` with an IP address, with agents off and with `localhost`, and the lines of the install page on a server set up by hand. An agent 0.15.0 on a second machine joined with the address that the server named. Not run: a real Linux server, a proxy on another machine.
+
 ## 2026-12-30 — Fixes after the review of 0.64.0 (#260)
 
 - **Tests:** the rotation test without certificate files (162.1) skipped itself also with agent 0.15.0, which has the feature under another name in its source, and waited for a sentence the agent does not say. It runs now, and where the end-to-end tests are required (CI) an agent without the feature fails instead of skipping. The fallback agent of CI is 0.15.0. Servers that tests start get ports outside the kernel's own range (`internal/testutil/porttest`), after "address already in use" on `main`. Two architecture tests no longer read hidden folders such as `.claude/worktrees`.

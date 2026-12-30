@@ -44,7 +44,7 @@ case "$verb" in
   compose-version) echo 2.23.1 ;;
   volume) echo machinarchy_pgdata ;;
   logs) echo 'the reason is in the log' ;;
-  cp) echo certificate > ca.crt ;;
+  cp) cat "$FAKE_DOCKER/root.crt" > ca.crt ;;
 esac
 `
 
@@ -108,6 +108,7 @@ func newLab(t *testing.T) *lab {
 	}))
 	t.Cleanup(server.Close)
 	l.server = server.URL
+	certificate(t, "Caddy Local Authority", filepath.Join(l.docker, "root.crt"), filepath.Join(l.docker, "root.key"))
 	made := 0
 	l.pc = computer{
 		goos: "linux", version: "v1.2.3",
@@ -224,8 +225,6 @@ var preflight = []string{
 const (
 	firstLocal = "compose --project-name machinarchy --env-file .env --env-file first-start.env --file docker-compose.yml --file docker-compose.override.yml --file first-start.yml "
 	laterLocal = "compose --project-name machinarchy --env-file .env --file docker-compose.yml --file docker-compose.override.yml "
-	firstWeb   = "compose --project-name machinarchy --env-file .env --env-file first-start.env --file docker-compose.yml --file first-start.yml "
-	laterWeb   = "compose --project-name machinarchy --env-file .env --file docker-compose.yml "
 )
 
 // One answer and Enter lead to a server for this computer.
@@ -260,6 +259,9 @@ func TestInitForThisComputer(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, got.stdout)
 		}
 	}
+	if strings.Contains(got.stdout, "Authority") || strings.Contains(got.stdout, "ca-f") {
+		t.Errorf("a server without HTTPS has no authority:\n%s", got.stdout)
+	}
 	if lines := strings.Count(strings.TrimSpace(got.stdout), "\n") + 1; lines > 10 {
 		t.Errorf("the result has %d lines, want at most 10", lines)
 	}
@@ -286,17 +288,21 @@ func TestInitForOtherComputers(t *testing.T) {
 	}
 	dir := filepath.Join(l.work, defaultDir)
 	equalLines(t, l.calls(), append(append([]string{}, preflight...),
-		firstWeb+"pull --policy missing",
-		firstWeb+"run --rm --no-deps --no-TTY machinarchy check-config",
-		firstWeb+"up --detach --wait",
-		firstWeb+"cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt",
-		laterWeb+"up --detach --wait"))
-	if names := l.names(defaultDir); names != ".env ca.crt docker-compose.yml server.env" {
+		firstLocal+"pull --policy missing",
+		firstLocal+"run --rm --no-deps --no-TTY machinarchy check-config",
+		firstLocal+"up --detach --wait",
+		firstLocal+"cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt",
+		laterLocal+"up --detach --wait"))
+	if names := l.names(defaultDir); names != ".env ca.crt docker-compose.override.yml docker-compose.yml server.env" {
 		t.Errorf("files = %s", names)
 	}
 	var doc summary
 	if err := json.Unmarshal([]byte(got.stdout), &doc); err != nil {
 		t.Fatalf("%v: %s", err, got.stdout)
+	}
+	fingerprint := api.SavedFingerprint(filepath.Join(l.docker, "root.crt"))
+	if fingerprint == "" || doc.CAFingerprint != fingerprint || !strings.Contains(got.stdout, `"caFingerprint": "`+fingerprint+`"`) {
+		t.Errorf("fingerprint = %q, want %q", doc.CAFingerprint, fingerprint)
 	}
 	// The folder's path may go through a link (/var on macOS).
 	if doc.URL != "https://192.168.1.20" || doc.Username != "admin" || len(doc.Password) != 24 || !doc.Reached ||
@@ -308,6 +314,58 @@ func TestInitForOtherComputers(t *testing.T) {
 	}
 }
 
+// The command for the first sign-in needs no file: it carries the fingerprint of
+// the certificate that was copied out of the container (ADR-136 §6).
+func TestInitPrintsTheFingerprint(t *testing.T) {
+	l := newLab(t)
+	got := l.init("--address", "192.168.1.20", "--yes")
+	if got.code != 0 {
+		t.Fatalf("init = %+v", got)
+	}
+	fingerprint := api.SavedFingerprint(filepath.Join(l.docker, "root.crt"))
+	for _, want := range []string{
+		"\n  Authority " + fingerprint + "\n",
+		"\n  machinarchy login https://192.168.1.20 --ca-fingerprint " + fingerprint + "\n",
+		"ca.crt",
+	} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, got.stdout)
+		}
+	}
+	if strings.Contains(got.stdout, "--ca-file") {
+		t.Errorf("a file is still needed:\n%s", got.stdout)
+	}
+}
+
+// Caddy may be writing the file at that moment, and nothing else than one
+// certificate has a fingerprint to print.
+func TestInitStopsWithoutACertificate(t *testing.T) {
+	l := newLab(t)
+	l.write("root.crt", "-----BEGIN CERTIF")
+	got := l.init("--address", "192.168.1.20", "--yes")
+	if got.code != clierr.ExitFailure || !strings.Contains(got.stderr, "certificate of the server could not be read") || got.stdout != "" {
+		t.Errorf("init = %+v", got)
+	}
+	if n := strings.Count(strings.Join(l.calls(), "\n"), "local/root.crt"); n != tries {
+		t.Errorf("it tried %d times, want %d", n, tries)
+	}
+}
+
+// The files of an older command do not hand out the authority, so a second
+// computer could not get it: the file it is, as before.
+func TestInitGoesOnWithAnOlderComposeFile(t *testing.T) {
+	l := newLab(t)
+	if got := l.init("--address", "192.168.1.20", "--no-start"); got.code != 0 {
+		t.Fatalf("init = %+v", got)
+	}
+	compose := filepath.Join(defaultDir, composeFile)
+	save(t, compose, strings.ReplaceAll(load(t, compose), "/install/ca.crt", "/other"))
+	got := l.init("--yes")
+	if got.code != 0 || !strings.Contains(got.stdout, "ca.crt\n  machinarchy hosts add") || !strings.Contains(got.stdout, "--ca-file ") || strings.Contains(got.stdout, "--ca-fingerprint") {
+		t.Errorf("init = %+v", got)
+	}
+}
+
 // The server runs, and only its public name does not lead here yet.
 func TestInitWithANameThatLeadsNowhere(t *testing.T) {
 	l := newLab(t)
@@ -316,7 +374,7 @@ func TestInitWithANameThatLeadsNowhere(t *testing.T) {
 		return nil, clierr.Newf(clierr.ExitUnavailable, "", "cannot reach it")
 	}
 	got := l.init("--address", "https://M.example.com/", "--yes")
-	if got.code != 0 || !strings.Contains(got.stdout, "https://m.example.com\n") || strings.Contains(got.stdout, "ca-file") ||
+	if got.code != 0 || !strings.Contains(got.stdout, "https://m.example.com\n") || strings.Contains(got.stdout, "ca-f") || strings.Contains(got.stdout, "Authority") ||
 		!strings.Contains(got.stderr, "leads nowhere yet") || !strings.Contains(got.stderr, "cannot open https://m.example.com") {
 		t.Errorf("init = %+v", got)
 	}
@@ -341,6 +399,8 @@ func TestInitStopsBeforeItWrites(t *testing.T) {
 			clierr.ExitConflict, "--port 8081"},
 		"port 443 taken": {func(l *lab) { l.pc.portTaken = func(_ context.Context, p int) bool { return p == 443 } }, []string{"--address", "10.0.0.5"},
 			clierr.ExitConflict, "uses port 443"},
+		"port 9443 taken": {func(l *lab) { l.pc.portTaken = func(_ context.Context, p int) bool { return p == 9443 } }, []string{"--address", "10.0.0.5"},
+			clierr.ExitConflict, "with --advanced"},
 		"disk full":         {func(l *lab) { l.pc.freeSpace = func(string) uint64 { return 5 << 20 } }, nil, clierr.ExitFailure, "only 5 MB"},
 		"development build": {func(l *lab) { l.pc.version = "v1.2.3-4-gabcdef" }, nil, clierr.ExitFailure, "development build"},
 		"windows":           {func(l *lab) { l.pc.goos = "windows" }, nil, clierr.ExitFailure, "does not work on this system yet"},

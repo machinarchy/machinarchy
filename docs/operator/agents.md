@@ -13,7 +13,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 | Variable | Purpose |
 |---|---|
-| `MACHINARCHY_AGENT_GATEWAY_ENABLED` | `true` turns the gateway on. Default `false`. |
+| `MACHINARCHY_AGENT_GATEWAY_ENABLED` | `true` turns the gateway on. Default `false`; `machinarchy server init` turns it on for a new server, at port 9443, unless its address is `localhost` ([how to turn it on or off](install.md#agents)). |
 | `MACHINARCHY_BROKER_ENGINE` | Empty (default): deliver from the database. `nats` or `rabbitmq`: deliver through that broker. Refused while the gateway is off; every replica must use the same value. |
 | `MACHINARCHY_BROKER_NATS_URL` | `tls://host:4222` (production) or `nats://` (development). No credentials in the URL. |
 | `MACHINARCHY_BROKER_RABBITMQ_URL`, `_RABBITMQ_CA_FILE` | `amqps://host:5671` (production) or `amqp://`; no credentials in the URL. Optional CA bundle. |

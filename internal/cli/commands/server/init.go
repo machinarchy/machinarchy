@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -268,25 +269,32 @@ func (i *initializer) fromFile(ctx context.Context, version string, unfinished b
 	if err != nil {
 		return plan{}, err
 	}
+	var earlier *plan
+	if unfinished {
+		found, err := readPlan(i.dir)
+		if err != nil {
+			return plan{}, err
+		}
+		earlier = &found
+		// The folder keeps its version of the server. An older one may not
+		// start with agents on and no certificate for them, so they stay off.
+		if _, said := a.Settings[setAgents]; !said && found.version != version && found.agentPort == 0 {
+			a.set(setAgents, "false", "")
+		}
+	}
 	p, err := build(version, a)
 	if err != nil {
 		return plan{}, err
 	}
-	if !unfinished {
-		return i.finish(ctx, p, nil)
-	}
-	earlier, err := readPlan(i.dir)
-	if err != nil {
-		return plan{}, err
-	}
 
-	return i.finish(ctx, p, &earlier)
+	return i.finish(ctx, p, earlier)
 }
 
 // finish decides what the answers left open.
 func (i *initializer) finish(ctx context.Context, p plan, earlier *plan) (plan, error) {
 	if !p.site.local() {
 		i.chooseHTTPS(ctx, &p.site)
+		i.sayPorts(p)
 	}
 	random := i.pc.random
 	if i.factory.DryRun() {
@@ -355,19 +363,39 @@ func (i *initializer) chooseHTTPS(ctx context.Context, s *site) {
 		i.say("HTTPS: your certificate for %s. Nothing renews it by itself.", s.address)
 	case s.https == httpsProxy && s.proxyAddress == "":
 		i.say("HTTPS: your proxy on this computer. Let it pass https://%s on to http://%s:%d.", s.address, loopback, s.proxyPort)
-
-		return // no port is open to others
 	case s.https == httpsProxy:
 		i.say("HTTPS: your proxy at %s. Let it pass https://%s on to port %d of this computer. That way is not encrypted, and everybody who reaches the port can open it.", s.proxyAddress, s.address, s.proxyPort)
-		i.say("Docker opens port %d itself; a firewall such as ufw on this computer may not hold it back.", s.proxyPort)
-
-		return
 	case unknown:
 		i.say("HTTPS: a public certificate for %s. The name leads nowhere yet: it must point to this computer, and ports 80 and 443 must be open to the internet.", s.address)
 	default:
 		i.say("HTTPS: a public certificate for %s. Ports 80 and 443 must be open to the internet.", s.address)
 	}
-	i.say("Docker opens ports 80 and 443 itself; a firewall such as ufw on this computer may not hold them back.")
+}
+
+// sayPorts names the ports that others reach, all in one place, because a
+// firewall has to know them.
+func (i *initializer) sayPorts(p plan) {
+	var open []string
+	switch {
+	case p.site.https != httpsProxy:
+		open = []string{"80", "443"}
+	case p.site.proxyAddress != "":
+		open = []string{strconv.Itoa(p.site.proxyPort)}
+	}
+	if p.agentPort != 0 {
+		port := strconv.Itoa(p.agentPort)
+		open = append(open, port)
+		i.say("Agents: hosts can connect with the agent, on port %s. A firewall in front of this computer has to let them through.", port)
+		if p.site.proxyAddress != "" && p.settings[setAgentURL] == "" {
+			i.say("They are told to connect to the name that leads to your proxy: let it pass port %s on as it is (TCP), or give their address as %s.", port, setAgentURL)
+		}
+	}
+	switch last := len(open) - 1; {
+	case last == 0:
+		i.say("Docker opens port %s itself; a firewall such as ufw on this computer may not hold it back.", open[0])
+	case last > 0:
+		i.say("Docker opens ports %s and %s itself; a firewall such as ufw on this computer may not hold them back.", strings.Join(open[:last], ", "), open[last])
+	}
 }
 
 // check looks at the computer before anything is written or started.
@@ -393,6 +421,10 @@ func (i *initializer) check(ctx context.Context, p plan) error {
 	}
 	for _, port := range p.ports() {
 		if i.pc.portTaken(ctx, port) {
+			if port == p.agentPort && i.options.file == "" {
+				next = "Stop that program, then run the same command again. Or choose another port for agents, or none, with --advanced."
+			}
+
 			return clierr.Newf(clierr.ExitConflict, next, "another program uses port %d on this computer", port)
 		}
 	}
@@ -460,9 +492,14 @@ type summary struct {
 	Directory string `json:"directory" yaml:"directory"`
 	// CAFile is set when this computer does not trust the certificate by itself.
 	CAFile string `json:"caFile,omitempty" yaml:"caFile,omitempty"`
+	// CAFingerprint is set when the server has an authority of its own
+	// (ADR-136 §6).
+	CAFingerprint string `json:"caFingerprint,omitempty" yaml:"caFingerprint,omitempty"`
 	// Reached is false when the server runs, but its address does not lead to
 	// it from this computer.
 	Reached bool `json:"reached" yaml:"reached"`
+	// handsOut says that other computers get the authority from the server.
+	handsOut bool
 }
 
 func (s summary) print(w io.Writer, style ui.Style) error {
@@ -475,13 +512,21 @@ func (s summary) print(w io.Writer, style ui.Style) error {
 		fmt.Fprintf(&b, "  Sign in   %s / %s  (shown only now; you can change it after you sign in)\n", s.Username, s.Password)
 	}
 	fmt.Fprintf(&b, "  Files     %s\n", s.Directory)
+	if s.CAFingerprint != "" {
+		fmt.Fprintf(&b, "  Authority %s\n", s.CAFingerprint)
+	}
 	fmt.Fprintf(&b, "Copy %s to a safe place now: without it every stored password and key is lost.\n", filepath.Join(s.Directory, secretsFile))
-	login := "machinarchy login " + s.URL
-	if s.CAFile != "" {
+	login, where := "machinarchy login "+s.URL, ""
+	switch {
+	case s.CAFingerprint != "" && s.handsOut:
+		login += " --ca-fingerprint " + s.CAFingerprint
+		where = ", on this or another computer,"
+		fmt.Fprintf(&b, "Browsers warn until their computer trusts %s.\n", s.CAFile)
+	case s.CAFile != "":
 		login += " --ca-file " + shared.ShellQuote(s.CAFile)
 		fmt.Fprintf(&b, "Other computers that do not trust it yet need %s, for the CLI and to end the browser's warning.\n", s.CAFile)
 	}
-	fmt.Fprintf(&b, "Next, sign in and add your first host:\n  %s\n  machinarchy hosts add\n", login)
+	fmt.Fprintf(&b, "Next, sign in%s and add your first host:\n  %s\n  machinarchy hosts add\n", where, login)
 	_, err := io.WriteString(w, b.String())
 
 	return err

@@ -4,10 +4,9 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2026-12-29",
+  id: "2026-12-31",
   lines: [
-    "New servers can add themselves: run `machinarchy hosts join-tokens create` and use the script it prints.",
-    "A server that was copied with its agent is noticed: neither machine gets work until an owner has settled it.",
-    "A host whose agent is gone says \"Can't connect\" within seconds, and is ready again as soon as the agent is back.",
+    "A new server from `machinarchy server init` takes agents at port 9443, and there is no certificate to make for it.",
+    "Signing in to a server with an IP address needs no certificate file: compare the fingerprint that the CLI shows.",
   ],
 };

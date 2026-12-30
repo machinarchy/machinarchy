@@ -90,7 +90,13 @@ func (p plan) override() (string, error) {
 		if p.site.local() {
 			listen = loopback + ":"
 		}
-		server.Ports = append(server.Ports, listen+strconv.Itoa(p.agentPort)+":"+strconv.Itoa(p.agentPort))
+		port := strconv.Itoa(p.agentPort)
+		server.Ports = append(server.Ports, listen+port+":"+port)
+		// Without either, hosts would be told the port of the web page. It
+		// stands here so that a new address in .env counts for agents too.
+		if p.settings[setAgentURL] == "" && p.settings[setPublicURL] == "" {
+			server.Environment[setAgentURL] = "https://${" + keyAddress + "}:" + port
+		}
 	}
 
 	sources := map[string]secretSource{}
