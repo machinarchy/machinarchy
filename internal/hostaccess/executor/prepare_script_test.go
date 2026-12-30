@@ -329,16 +329,17 @@ func TestRootScriptsRunOneAfterTheOther(t *testing.T) {
 }
 
 // A login of before stays in the group, so it is named (review 151.3, finding 12).
+// A directory account can hold a backslash, which echo would expand in sh.
 func TestRootScriptNamesOtherMembers(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"install", "remove"} {
 		old := oldList
 		h := newScriptHost(t, &old)
-		h.write("members", "machinarchy-exec:x:990:olddeploy,deploy,backup\n", 0o644)
+		h.write("members", "machinarchy-exec:x:990:olddeploy,deploy,CORP\\nadmin,backup\n", 0o644)
 		sum, build := testBuild()
 		out, _ := h.run(0, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, sum, "deploy", "host-1", "a2V5",
 			base64.StdEncoding.EncodeToString([]byte(newList)), sumOf(oldList), sumOf(newList), "[Socket]\n", "[Service]\n"), build)
-		if got := otherMembers(out); !slices.Equal(got, []string{"olddeploy", "backup"}) {
+		if got := otherMembers(out); !slices.Equal(got, []string{"olddeploy", `CORP\nadmin`, "backup"}) {
 			t.Errorf("%s: others %q in %q", mode, got, out)
 		}
 	}

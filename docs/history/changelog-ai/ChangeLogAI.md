@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — The only owner always types the name before a preparation (159.8)
+
+- When `run ID --approve` could not list the members (rate limit, timeout), it took the workspace for one with two owners, and `--yes` answered for root. It now asks for the name whenever the list cannot be read; a script gives `--confirm NAME`.
+- The script that prepares a host names other members of the group with `printf`, so a name with a backslash (`CORP\name`) stays whole.
+
 ## 2026-12-30 — Pausing and resuming an assignment need the role, also from its last saver (159.7)
 
 - Whoever saved an assignment last could pause and resume it after its host moved to production, or after they lost the role there, and so remove a freeze that an owner set. They now need the role on every host the rule matches; a rule that matches nothing stays theirs (`requirePauser`). Changing and deleting keep ADR-112 §2.

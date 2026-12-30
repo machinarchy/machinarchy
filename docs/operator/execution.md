@@ -321,7 +321,9 @@ The host's pinned SSH keys apply to both. The task, `executor.prepare`:
   confirm it. The only owner types the name of the host (for several hosts the name
   of the assignment, without one their number) and a fresh code, for at most 10
   hosts in one run, under the same limits as every confirmation. `--drop`,
-  `--drop-unused` and `--remove` need the same. A confirmation is mailed to that
+  `--drop-unused` and `--remove` need the same. When `machinarchy run ID
+  --approve` cannot read the list of members, it asks for that name too, also with
+  `--yes` (a script then gives `--confirm NAME`). A confirmation is mailed to that
   owner when mail is set up, and the audit event before the change says `decision`
   `confirmed`. A replica of an older version refuses to start such a run
   (`approval_missing`);
