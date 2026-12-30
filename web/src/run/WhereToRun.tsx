@@ -2,9 +2,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, type Host } from "../api";
+import { HostProblem } from "../components/Explained";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { Lamp } from "../components/Lamp";
-import { compareHosts, hostState, labelText, via } from "../status";
+import { compareHosts, hostProblem, hostState, labelText, via } from "../status";
 
 /** So many rows at once; "Pick all" takes the others too, and the search finds them. */
 const ROWS = 200;
@@ -172,18 +174,30 @@ function HostList({ hosts, picked, onPicked, standard, onLeave }: { hosts: Host[
   );
 }
 
+const NO_PROGRAMS = "Runs no programs";
+
 /** A host that cannot be picked: what is wrong in the words of the Hosts page, and the way there. */
 function LockedRow({ host, unable, onLeave }: { host: Host; unable?: string; onLeave: () => void }) {
   const state = hostState(host);
+  const problem = hostProblem(host);
   const name = host.metadata.name;
   return (
     <li className="run-row run-locked">
       <Icon name="lock" />
-      <span className="run-row-name mono">{name}</span> {state.needsYou ? <Lamp state={state.lamp} label={state.label} /> : <Lamp state="idle" label="Runs no programs" />}
-      {!state.needsYou && <span className="sr">{unable}</span>}
+      <span className="run-row-name mono">{name}</span> <Lamp state={problem ? state.lamp : "idle"} label={problem ? state.label : NO_PROGRAMS} />
       <Link to={`/hosts/${host.metadata.id}`} aria-label={`Open ${name}`} className="small" onClick={onLeave}>
         Open the host
       </Link>
+      <Info title={problem ? state.label : NO_PROGRAMS} label={`Why ${name} cannot run`}>
+        {problem ? (
+          <>
+            <HostProblem problem={problem} />
+            <p>Locked, because no run can start there until this is solved.</p>
+          </>
+        ) : (
+          <p>{unable}</p>
+        )}
+      </Info>
     </li>
   );
 }

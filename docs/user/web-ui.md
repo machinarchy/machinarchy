@@ -350,7 +350,8 @@ not press Run.
    are plain text and the panel says so.
 3. **Where** names the Hosts on one line. **Change** opens the list: find Hosts by
    name, tag or group, press a tag, or pick all that match. A Host that cannot
-   run now stands under **Can't run now** with its status and a link to its page.
+   run now stands under **Can't run now** with its status and a link to its page;
+   the **(i)** there says why and what to do next.
 4. **How** says in one sentence how many Hosts run at once and how long each may
    take; **Change** opens the fields. **Why (optional)** takes one line for
    whoever approves or reads the run; do not write passwords there.

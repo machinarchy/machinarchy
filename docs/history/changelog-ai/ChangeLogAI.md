@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The Run window says why a host is locked
+
+- Each host under **Can't run now** has an (i): what its status means, why it cannot run and the next step, with hover, focus, Enter, Space or a tap; Escape closes only the message. The text is the catalogue's and comes from the same component as on the Host page. Only a key that waits for its check reads differently there: that page has its own sentence and a button.
+- Fixed on the way: with one message open on a phone, a tap on the (i) of a host below it did nothing, because the rows moved under the finger.
+- A host whose agent runs no programs says so in the server's words. Runs from the CLI are not affected.
+- Affected: `web/src/run/WhereToRun.tsx`, `web/src/components/` (`Explained.tsx`, `Info.tsx`), `web/src/pages/HostDetail.tsx`, `docs/user/web-ui.md`.
+
+Checks: all 573 web tests, type check, build and docs tests pass; the new tests failed before the change. Looked at in a browser on a local server, both themes at 1280 and 390 px, with pointer, keyboard and touch events. Not tried with a real screen reader or phone.
+
 ## 2026-12-31 — The new Run window
 
 - One box takes a command or finds a template (no tabs any more), one line names the hosts and opens a list with search by name, tag and group, one sentence says how it runs. The foot always says what will happen and the button reads **Run on N hosts** or **Ask for approval**, from the preview of the entry below. Without a rule the switch **Ask for approval first** holds the run by choice; when nobody could approve it, or the program is not allowed, the button is off and the panel says why.

@@ -6,10 +6,11 @@ const GAP = 8;
 /**
  * An (i) with a message. It opens on hover, on focus and on a tap; Escape closes
  * it and nothing else. The message describes the button, so a screen reader
- * reads it with the button. On a phone it opens under the line it stands in,
+ * reads it with the button; `label` names the button where the title alone does
+ * not say what it is about. On a phone it opens under the line it stands in,
  * which must wrap (`.info-tip` in styles.css).
  */
-export function Info({ title, children }: { title: string; children: ReactNode }) {
+export function Info({ title, label = title, children }: { title: string; label?: string; children: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   // Opened by a press, it stays when the pointer leaves.
@@ -60,15 +61,19 @@ export function Info({ title, children }: { title: string; children: ReactNode }
         ref={button}
         type="button"
         className="info-button"
-        aria-label={title}
+        aria-label={label}
         aria-expanded={open}
         aria-describedby={id}
         onFocus={() => setOpen(true)}
         onBlur={close}
+        // The focus moves with the click, not before: another message closes only
+        // then, and what stands under it does not move away from the finger.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          // A press focuses it first, so the first one finds it open already.
+          // The pointer or the focus opened it already: the first press keeps it.
           if (open && kept.current) return close();
           kept.current = true;
+          button.current!.focus();
           setOpen(true);
         }}
       >
