@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.64.0](https://github.com/machinarchy/machinarchy/compare/v0.63.1...v0.64.0) (2026-12-30)
+
+
+### Features
+
+* add agent certificates, trust by fingerprint and eight hand-test fixes ([#260](https://github.com/machinarchy/machinarchy/issues/260)) ([5e60b00](https://github.com/machinarchy/machinarchy/commit/5e60b001fa4d4db3b0b5e07d6a87caf94c0064a6))
+
 ## [0.63.1](https://github.com/machinarchy/machinarchy/compare/v0.63.0...v0.63.1) (2026-12-30)
 
 
