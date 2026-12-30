@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — One branch: phases 151, 158, 159, 161, the Apache license and main at 0.62.1
+
+- The security fixes of 158 and 161 are in; no session has reviewed the latest of them yet.
+
+## 2026-12-30 — Licensed under Apache 2.0
+
+- The license changed from MIT to Apache 2.0 (`LICENSE`, `NOTICE`, the README, the website), for its patent grant and because it gives no right to the name or logo. Releases made before this stay under MIT.
+
 ## 2026-12-30 — Phase 158 put together with 151, 159 and 161
 
 - The merge of the fourth branch. The join token routes are in the rights list (159). The three "what is new" lines in the web UI now name the join script, the copied server and "Can't connect".
