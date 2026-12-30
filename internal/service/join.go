@@ -116,7 +116,10 @@ func (s *JoinTokenService) mayAddNoHost(ctx context.Context, token resource.Join
 	}
 	for _, old := range found {
 		host, err := s.joinHosts.GetHost(ctx, token.WorkspaceID, old.ID)
-		if err != nil || !asMade(token, host) {
+		if err != nil {
+			return false, err
+		}
+		if kept, err := s.keptByOwner(ctx, token, host); err != nil || kept {
 			return false, err
 		}
 	}
@@ -187,7 +190,7 @@ func (s *JoinTokenService) goneHosts(ctx context.Context, token resource.JoinTok
 		if err != nil {
 			return nil, err
 		}
-		if !asMade(token, host) {
+		if !asMade(token, host) { // never replaced, so not worth a check
 			continue
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, joinCheckTimeout)
@@ -229,6 +232,16 @@ func sameServer(found []resource.HostAtAddress, keys []string) resource.ID {
 func asMade(token resource.JoinToken, host *resource.Host) bool {
 	return host.Metadata.Generation == 1 && host.Metadata.EnvironmentID == token.EnvironmentID &&
 		maps.Equal(host.Metadata.Labels, token.Labels)
+}
+
+// keptByOwner reports whether an owner did something to the host that would go
+// with it: it was edited, or relationships name it. Such a host is never
+// replaced.
+func (s *JoinTokenService) keptByOwner(ctx context.Context, token resource.JoinToken, host *resource.Host) (bool, error) {
+	if !asMade(token, host) {
+		return true, nil
+	}
+	return s.tokens.HostHasRelationships(ctx, token.WorkspaceID, host.Metadata.ID)
 }
 
 // joinHost makes the host, trusts its keys and records it, in one transaction.
@@ -330,8 +343,13 @@ func (s *JoinTokenService) replaceHost(ctx context.Context, token resource.JoinT
 	if err != nil {
 		return err
 	}
+	if kept, err := s.keptByOwner(ctx, token, host); err != nil {
+		return err
+	} else if kept {
+		return resource.ErrJoinAddressTaken
+	}
 	// A host that changed since the check is checked again on the next try.
-	if checked, ok := gone[old.ID]; !ok || checked != host.Metadata.Revision || !asMade(token, host) {
+	if checked, ok := gone[old.ID]; !ok || checked != host.Metadata.Revision {
 		return resource.ErrJoinAddressTaken
 	}
 	return s.joinHosts.DeleteHost(ctx, token.WorkspaceID, old.ID, old.Revision)

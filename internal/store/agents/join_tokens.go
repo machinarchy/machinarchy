@@ -166,6 +166,26 @@ func (s *Store) HostsAtAddress(ctx context.Context, workspaceID domain.Workspace
 	return found, rows.Err()
 }
 
+// HostHasRelationships implements resource.JoinTokenStore. The lock on the
+// host row holds back the foreign key check of a new relationship.
+func (s *Store) HostHasRelationships(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (bool, error) {
+	var count int
+	err := s.inTx(ctx, "host relationships of a join", func(ctx context.Context, tx *sql.Tx) error {
+		if s.dialect == sqldialect.PostgreSQL {
+			if _, err := tx.ExecContext(ctx, s.dialect.Bind(`SELECT id FROM managed_hosts WHERE workspace_id = ? AND id = ? FOR UPDATE`),
+				workspaceID, string(hostID)); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT COUNT(*) FROM host_relationships
+			WHERE workspace_id = ? AND (from_host_id = ? OR to_host_id = ?)`), workspaceID, string(hostID), string(hostID)).Scan(&count)
+	})
+	if err != nil {
+		return false, fmt.Errorf("look up the relationships of a host: %w", err)
+	}
+	return count > 0, nil
+}
+
 // NoteJoinSilence implements resource.JoinTokenStore. One statement, so that
 // joins at once, also of several replicas, agree on the start.
 func (s *Store) NoteJoinSilence(ctx context.Context, hostID resource.ID, now time.Time, gap time.Duration) (time.Time, error) {

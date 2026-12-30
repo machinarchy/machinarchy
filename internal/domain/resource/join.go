@@ -215,6 +215,9 @@ type JoinTokenStore interface {
 	// the host, and returns since when the checks have got none. The time
 	// starts again when the check before is older than gap.
 	NoteJoinSilence(ctx context.Context, hostID ID, now time.Time, gap time.Duration) (time.Time, error)
+	// HostHasRelationships reports whether a relationship names the host,
+	// and, until the transaction ends, makes new ones wait.
+	HostHasRelationships(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (bool, error)
 	// ForgetJoinSilence records that the host answered.
 	ForgetJoinSilence(ctx context.Context, hostID ID) error
 	// AddJoinHost records that host came in with the token, and audits it.

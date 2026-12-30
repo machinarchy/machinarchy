@@ -166,3 +166,43 @@ func TestJoinDoesNotReplaceAHostThatWasChanged(t *testing.T) {
 		}
 	})
 }
+
+// What an owner declared about the host would go with it: such a host stays.
+func TestJoinDoesNotReplaceAHostWithRelationships(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		p := useFakeChecks(t)
+		s, db := joinServer(t, engine)
+		web := s.token("web", nil)
+		join := func(address, name, key string) joinAnswer {
+			return s.join(address, "", map[string]any{"token": web.Token, "name": name, "hostKeys": []string{key}})
+		}
+		old, _ := hostKey(t)
+		other, _ := hostKey(t)
+		first := join("203.0.113.61", "old", old)
+		second := join("203.0.113.62", "other", other)
+		if first.status != http.StatusCreated || second.status != http.StatusCreated {
+			t.Fatalf("join = %d %s, %d %s", first.status, first.body, second.status, second.body)
+		}
+		next, _ := hostKey(t)
+		again := func() joinAnswer { return join("203.0.113.61", "next", next) }
+		p.silent("old")
+		// Either end of a relationship keeps the host.
+		for _, ends := range [][2]string{{first.HostID, second.HostID}, {second.HostID, first.HostID}} {
+			var made struct {
+				ID string `json:"id"`
+			}
+			s.c.mustJSON(http.MethodPost, "/api/v1/managed/host-relationships", s.owner, map[string]any{
+				"from": map[string]any{"host": ends[0]}, "to": map[string]any{"host": ends[1]}}, http.StatusCreated, &made)
+			if got := s.joinUntilGone(db, again); got.status == http.StatusCreated {
+				t.Fatalf("a host with a relationship was replaced: %d %s", got.status, got.body)
+			}
+			if got := s.hosts()["old"]; got.Metadata.ID != first.HostID {
+				t.Fatal("the host with a relationship is gone")
+			}
+			s.c.mustJSON(http.MethodDelete, "/api/v1/managed/host-relationships/"+made.ID, s.owner, nil, http.StatusNoContent, nil)
+		}
+		if got := s.joinUntilGone(db, again); got.status != http.StatusCreated {
+			t.Fatalf("without relationships = %d %s, want 201", got.status, got.body)
+		}
+	})
+}

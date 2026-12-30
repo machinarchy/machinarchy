@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — A join no longer replaces a host that relationships name (158.8)
+
+- Replacing a host drops the relationships that name it, and an owner declared them. Such a host now stays, like an edited one, and the join is refused.
+- Checks: the test failed first; the join tests pass on SQLite.
+
 ## 2026-12-30 — A join no longer replaces a host after one unanswered check (158.8)
 
 - A host gives way to a new server at its address only when the checks made for joins got no answer from it for 5 minutes (an answer, or 2 minutes without a join asking, starts again), or its address presents the new server's key. One check could meet a server that was restarting. Schema migration 67 adds `join_hosts.silent_since` and `silent_seen_at`.

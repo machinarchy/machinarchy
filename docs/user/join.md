@@ -68,7 +68,7 @@ A server that you delete stays in the list as `cannot connect`. With `--forget-a
 
 - Each server needs its own address. Servers that leave through one NAT address cannot all join.
 - "A host has this address" means a host registered with the IP address itself. A host you added by name is not recognized: its server can join a second time, as another host with the token's tags.
-- A server that is built again at the same address replaces the host that came with the same token, if the old server is gone: Machinarchy checks it on each try, and it has given no answer for 5 minutes, or the address shows the new server's key. The script waits for that, up to about 15 minutes. A host that still answers, or that you have edited (tags or environment), is never replaced. A host that was added another way, or with another token, is never replaced: the join is refused until you remove it.
+- A server that is built again at the same address replaces the host that came with the same token, if the old server is gone: Machinarchy checks it on each try, and it has given no answer for 5 minutes, or the address shows the new server's key. The script waits for that, up to about 15 minutes. A host that still answers, that you have edited (tags or environment), or that a [relationship](commands.md) names is never replaced. A host that was added another way, or with another token, is never replaced: the join is refused until you remove it.
 - A name that a host already has gets a short ending, such as `web-1f3a`.
 - When you change the key of the access entry, old scripts let in the old key. Make a new token.
 - Unknown, ended, full and revoked tokens all get the same answer, so read the state with `hosts join-tokens`.
