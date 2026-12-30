@@ -116,6 +116,7 @@ machinarchy login                                          # sign in to the acti
 printf '%s' "$PASSWORD" | machinarchy login https://machinarchy.example.com --email admin@example.com --password-stdin
 printf '%s' "$TOKEN"    | machinarchy login https://machinarchy.example.com --with-token
 machinarchy login https://machinarchy.example.com --invite  # accept an emailed invitation
+machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2  # a server with its own certificate
 printf '%s\n%s\n' "$TOKEN" "$PASSWORD" | machinarchy login https://machinarchy.example.com --invite --username alice
 ```
 
@@ -128,6 +129,11 @@ printf '%s\n%s\n' "$TOKEN" "$PASSWORD" | machinarchy login https://machinarchy.e
 - A session lasts the server's `MACHINARCHY_SESSION_TTL` (24 hours by default); the expiry comes from the server.
 - `GET /api/v1/me` reports the role, how you signed in (`authMethod`: `session` or `api_token`) and, for an API token, its name, ID and expiry; `whoami` and `login --with-token` show them. A server that predates this returns only the account, and the CLI then prints "not reported by this server" instead of guessing. A session's expiry still comes from the saved credential or the session list. A role in a single environment is part of the answer (`environmentRoles`), and `whoami` says it: "reader, and operator in staging". A refusal because of your role says what is missing and who can help: "This needs the operator role. You are a reader. An owner can change that."
 - `--name NAME` chooses the name the server is saved under. `--insecure-http` allows plain `http://` to a host that is not on this computer (saved for that server). `--ca-file ca.pem` trusts a private CA for that server. There is no way to skip certificate verification.
+- A server with an IP address or an inner name has a certificate authority of its own, which your computer does not know. `--ca-fingerprint` names it by the SHA-256 fingerprint of its certificate, so no file has to be copied (ADR-136). Colons and upper case are optional; a part of a fingerprint is refused. The CLI fetches the certificate from the server, and only the authority with exactly this fingerprint counts. Nothing secret is sent before that. After the sign-in it is saved for this server, as with `--ca-file`; the two flags cannot be used together. If the computer trusts the server's certificate anyway and the server hands out no such authority, it says that the flag is not needed. It works with `--password-stdin`, `--with-token` and `--invite`. It does not work through an `https://` proxy; give `--ca-file` there. See the fingerprint on the server's machine, in the folder of the server:
+
+  ```sh
+  docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | openssl x509 -noout -fingerprint -sha256
+  ```
 
 ```sh
 machinarchy whoami            # server, user, how you are signed in, role and expiry where known

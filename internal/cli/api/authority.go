@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -34,14 +35,23 @@ const (
 // that could be used.
 var ErrNoAuthority = errors.New("the server offers no certificate authority")
 
+// ErrOtherAuthority says that the certificate of the server does not lead to
+// the authority that it hands out.
+var ErrOtherAuthority = errors.New("the certificate does not lead to the offered authority")
+
 // Authority is the certificate of an authority that a server handed out. It has
 // been checked, and the server's own certificate leads to it.
 type Authority struct {
 	certificate *x509.Certificate
 }
 
-// PEM is the certificate as it is saved: what was compared and used.
+// PEM is the certificate as it is saved: what was compared and used. It is nil
+// for no authority.
 func (a *Authority) PEM() []byte {
+	if a == nil {
+		return nil
+	}
+
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: a.certificate.Raw})
 }
 
@@ -49,6 +59,23 @@ func (a *Authority) PEM() []byte {
 // browsers write it: "4F:0A:…".
 func (a *Authority) Fingerprint() string {
 	sum := sha256.Sum256(a.certificate.Raw)
+
+	return writeFingerprint(sum[:])
+}
+
+// ParseFingerprint reads the SHA-256 fingerprint of a certificate, with or
+// without colons, in either case, and gives it as Fingerprint does. A part of
+// one is refused: it could be matched by trying.
+func ParseFingerprint(text string) (string, error) {
+	sum, err := hex.DecodeString(strings.ReplaceAll(strings.TrimSpace(text), ":", ""))
+	if err != nil || len(sum) != sha256.Size {
+		return "", errors.New("not a SHA-256 fingerprint of a certificate: 64 hexadecimal digits, as in 4F:0A:…")
+	}
+
+	return writeFingerprint(sum), nil
+}
+
+func writeFingerprint(sum []byte) string {
 	var out strings.Builder
 	for i, b := range sum {
 		if i > 0 {
@@ -99,7 +126,10 @@ func FetchAuthority(ctx context.Context, e Endpoint) (*Authority, error) {
 		}
 
 		return nil, clierr.Detailed(clierr.ExitUnavailable,
-			fmt.Errorf("the certificate of %s does not lead to the authority that it hands out (%s)", e.URL, certificateReason(e.URL, certificateFault.cause)),
+			&certificateError{
+				message: fmt.Sprintf("the certificate of %s does not lead to the authority that it hands out (%s)", e.URL, certificateReason(e.URL, certificateFault.cause)),
+				cause:   ErrOtherAuthority,
+			},
 			"something between this computer and the server may be opening the encryption, such as a company proxy, or the server is not set up as it should be",
 			"Sign in from another network, or give the authority's certificate yourself:\n  machinarchy login "+e.URL+" --ca-file ca.pem")
 	}

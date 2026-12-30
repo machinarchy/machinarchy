@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-30 — `login --ca-fingerprint` (ADR-136 §4)
+
+- A script signs in to a server with its own certificate without a file: the CLI fetches the authority, compares the SHA-256 fingerprint, trusts only it for the sign-in, and saves `ca/NAME.pem` after the sign-in worked. A trusted certificate with no matching authority ends with "not needed".
+- **Fixed:** a server name such as `../x` given to `login` wrote the CA file outside `ca/` before it was refused (also with `--ca-file`). The name is now checked first.
+- The message for an unknown authority now names the flag; exit code 4 as before, also with `--yes`.
+- Affected: `internal/cli` (`account`, `api`, `profile.Target`), `docs/user/commands.md`, cli-spec 02, 04 (T6) and 09.
+- Checks: `go test -race ./internal/cli/...` and `golangci-lint` pass on macOS, `GOOS=windows go vet` passes. Tried by hand against a server behind the pinned Caddy. A security review found the file name fault and a missing test for "only that authority"; both are fixed. Windows tests not run.
+
 ## 2026-12-30 — The CLI can fetch a server's authority and check it (ADR-136 §2)
 
 - `internal/cli/api/authority.go`: one connection without a certificate check asks for `/install/ca.crt` (no credential, no redirect, 64 KiB); the answer must be one certificate of an authority, and a second connection with the full check and that authority alone must work. No command uses it yet.

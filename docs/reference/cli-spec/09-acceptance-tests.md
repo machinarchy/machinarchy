@@ -64,8 +64,9 @@
 
 | ID | L | Initial state | Command / interaction | Expected result | Exit | Fails if |
 |---|---|---|---|---|---|---|
-| S-01 | F | server certificate signed by an unknown CA | `machinarchy login https://lab` | `the server's certificate is not trusted (certificate signed by unknown authority)`; `Next: machinarchy login URL --ca-file ca.pem`; nothing saved | 4 | proceeds; offers a skip-verify |
+| S-01 | F | server certificate signed by an unknown CA | `machinarchy login https://lab` | `the server's certificate is not trusted (certificate signed by unknown authority)`; `Next:` names `--ca-fingerprint` and `--ca-file ca.pem`; nothing saved | 4 | proceeds; offers a skip-verify |
 | S-02 | F | same server, valid `--ca-file` | `login --ca-file ca.pem` | works; CA copied to `ca/NAME.pem` (0600); used by later commands for that server only | 0 | CA applied to other servers |
+| S-02b | F | same server hands out its authority | `login --ca-fingerprint …`; then with another fingerprint | works, `ca/NAME.pem` (0600); another one: no password or token sent, nothing saved | 0 then 4 | a credential is sent before the fingerprint matched |
 | S-03 | F | no flag exists | `machinarchy login URL --insecure-skip-verify` | unknown flag error | 2 | flag exists |
 | S-04 | F | `http://10.0.0.5:8080` | `login` | refused with `Use https://`; `--insecure-http` accepted, saved per server, `whoami` shows `http (insecure)`; home screen warns | 2 then 0 | token sent over http without the flag |
 | S-05 | F | password test value `P@ss-SENTINEL` | run login flows with `-v` | the sentinel appears nowhere in stdout, stderr, config, credentials | 0 | any occurrence |

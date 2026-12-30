@@ -205,8 +205,8 @@ func NewHTTPClient(target profile.Target, opts ...Option) (*HTTPClient, error) {
 	if configured.Timeout == 0 {
 		configured.Timeout = timeout
 	}
-	if configured.Transport == nil && target.CAFile != "" {
-		transport, err := transportFor(target.CAFile)
+	if configured.Transport == nil && (target.CAFile != "" || len(target.Authority) > 0) {
+		transport, err := transportOf(target)
 		if err != nil {
 			return nil, err
 		}

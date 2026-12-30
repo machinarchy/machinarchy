@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 // Endpoint is a server the CLI talks to before it has a credential: to check
@@ -57,6 +58,19 @@ func (e Endpoint) httpClient() (*http.Client, error) {
 	client.Transport = transport
 
 	return client, nil
+}
+
+// transportOf is the transport of a target that names authorities.
+func transportOf(target profile.Target) (http.RoundTripper, error) {
+	if len(target.Authority) == 0 {
+		return transportFor(target.CAFile)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(target.Authority) {
+		return nil, errors.New("the authority of the server holds no certificate")
+	}
+
+	return trusting(pool)
 }
 
 // transportFor returns a transport that trusts the system roots plus the CA
@@ -146,7 +160,7 @@ func connectError(server string, err error) error {
 		return clierr.Detailed(clierr.ExitUnavailable,
 			&certificateError{message: fmt.Sprintf("the certificate of %s is not trusted (%s)", server, certificateReason(server, err)), cause: err},
 			"the server's certificate was not signed by an authority this computer trusts, or does not match its name",
-			"If this is your own server, give the CA that signed it:\n  machinarchy login "+server+" --ca-file ca.pem")
+			certificateNext(server, err))
 	}
 
 	var timeout interface{ Timeout() bool }
@@ -157,6 +171,19 @@ func connectError(server string, err error) error {
 
 	return clierr.Detailed(clierr.ExitUnavailable, fmt.Errorf("cannot reach %s: %w", server, cause), "",
 		"Check the address and that the server is running.")
+}
+
+// certificateNext says how to go on. A fingerprint helps only where the
+// authority is the one thing that is not known.
+func certificateNext(server string, err error) string {
+	file := "  machinarchy login " + server + " --ca-file ca.pem"
+	if !UnknownAuthority(server, err) {
+		return "If this is your own server, give the CA that signed it:\n" + file
+	}
+
+	return "If this is your own server, give the fingerprint of its authority, which `machinarchy server init` showed:\n" +
+		"  machinarchy login " + server + " --ca-fingerprint FINGERPRINT\n" +
+		"or give the certificate of the authority:\n" + file
 }
 
 // certificateError keeps why a certificate was refused, for what has to tell the

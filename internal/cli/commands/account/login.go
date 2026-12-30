@@ -36,13 +36,17 @@ const (
 )
 
 type loginOptions struct {
-	withToken      bool
-	name           string
-	email          string
-	passwordStdin  bool
-	stay, noStay   bool
-	insecureHTTP   bool
-	caFile         string
+	withToken     bool
+	name          string
+	email         string
+	passwordStdin bool
+	stay, noStay  bool
+	insecureHTTP  bool
+	caFile        string
+	caFingerprint string
+	// authority is the one that caFingerprint named; it is saved after the
+	// sign-in has worked.
+	authority      *api.Authority
 	serverArgument string
 	invite         bool
 	username       string
@@ -67,11 +71,24 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 			"  machinarchy login                      # sign in to the active server again\n" +
 			"  " + shell.Pipe("machinarchy login https://machinarchy.example.com --email admin@example.com --password-stdin", "PASSWORD") + "\n" +
 			"  " + shell.Pipe("machinarchy login https://machinarchy.example.com --with-token", "TOKEN") + "\n" +
-			"  machinarchy login https://machinarchy.example.com --invite   # accept an emailed invitation",
+			"  machinarchy login https://machinarchy.example.com --invite   # accept an emailed invitation\n" +
+			"  machinarchy login https://192.168.1.20 --ca-fingerprint FINGERPRINT   # a server with its own certificate",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				o.serverArgument = args[0]
+			}
+
+			if command.Flags().Changed("ca-fingerprint") {
+				// Not MarkFlagsMutuallyExclusive, whose failure is not a usage error.
+				if command.Flags().Changed("ca-file") {
+					return clierr.Usagef("--ca-file and --ca-fingerprint cannot be used together")
+				}
+				fingerprint, err := api.ParseFingerprint(o.caFingerprint)
+				if err != nil {
+					return clierr.Usage(fmt.Errorf("--ca-fingerprint: %w", err))
+				}
+				o.caFingerprint = fingerprint
 			}
 
 			err := runLogin(command, factory, o)
@@ -95,6 +112,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 	flags.BoolVar(&o.noStay, "no-stay-signed-in", false, "Do not offer to save a device token")
 	flags.BoolVar(&o.insecureHTTP, "insecure-http", false, "Allow plain http:// to a host that is not on this computer (a network you trust)")
 	flags.StringVar(&o.caFile, "ca-file", "", "PEM file with the certificate authority of this server (a private CA or self-signed certificate)")
+	flags.StringVar(&o.caFingerprint, "ca-fingerprint", "", "SHA-256 fingerprint of the server's own certificate authority, as `server init` shows it; only that authority is trusted")
 	flags.BoolVar(&o.invite, "invite", false, "Accept an emailed invitation: create your account with the one-time token, then sign in")
 	flags.StringVar(&o.username, "username", "", "With --invite: the username to choose")
 	command.MarkFlagsMutuallyExclusive("stay-signed-in", "no-stay-signed-in")
@@ -139,10 +157,19 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 		o.caFile = fsutil.ArgPath(o.caFile)
 		endpoint.CAFile = o.caFile
 	}
+	if o.caFingerprint != "" && !strings.HasPrefix(target.url, "https://") {
+		return clierr.Usagef("--ca-fingerprint needs an https:// address, not %s", target.url)
+	}
 	if _, err := fmt.Fprintf(errOut, "Checking %s ... ", target.url); err != nil {
 		return err
 	}
-	if err := api.Ping(ctx, endpoint); err != nil {
+	if o.caFingerprint != "" {
+		o.authority, err = authorityWithFingerprint(ctx, endpoint, o.caFingerprint)
+		endpoint.CAFile, endpoint.Authority = "", o.authority
+	} else {
+		err = api.Ping(ctx, endpoint)
+	}
+	if err != nil {
 		_, _ = fmt.Fprintln(errOut)
 
 		return err
@@ -296,6 +323,9 @@ func chooseName(p *ui.Prompter, store *profile.Store, target *loginTarget, o log
 		return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("a server called %q is already saved for a different address", name), "",
 			"machinarchy login "+target.url+" --name OTHER-NAME")
 	}
+	if err := profile.ValidateServerName(name); err != nil {
+		return err
+	}
 	target.name = name
 
 	return nil
@@ -364,7 +394,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	lasts, role := "", notReported
 
 	// The session's expiry comes from the server, not from a guess.
-	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
+	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, Authority: endpoint.Authority.PEM()})
 	if err != nil {
 		return nil, "", err
 	}
@@ -530,7 +560,7 @@ func signInWithToken(ctx context.Context, command *cobra.Command, f *cli.Factory
 		return cred.Credential{}, "", err
 	}
 
-	client, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
+	client, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, Authority: endpoint.Authority.PEM()})
 	if err != nil {
 		return cred.Credential{}, "", err
 	}
@@ -591,13 +621,21 @@ func readToken(command *cobra.Command, p *ui.Prompter) (string, error) {
 }
 
 // saveLogin saves the server and its credentials. The CA file is copied next
-// to the config so the server keeps working when the original is moved.
+// to the config so the server keeps working when the original is moved, and an
+// authority that a fingerprint named is written there.
 func saveLogin(f *cli.Factory, target loginTarget, o loginOptions, credentials []cred.Credential) error {
 	store := f.Config()
 	server := target.server
 
 	if o.caFile != "" {
 		saved, err := copyCA(store, target.name, o.caFile)
+		if err != nil {
+			return err
+		}
+		server.CAFile = saved
+	}
+	if o.authority != nil {
+		saved, err := writeCA(store, target.name, o.authority.PEM())
 		if err != nil {
 			return err
 		}
