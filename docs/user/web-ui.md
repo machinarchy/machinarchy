@@ -361,10 +361,11 @@ not press Run.
 1. Press **Run**, or select Hosts in the list, or press **Run a command** on
    a Host's page.
 2. **What**: type a whole command, for example `df -h /var`. The list under the
-   box offers your team's [templates](#run-from-a-template) and a few commands
-   that only look; the arrow keys and Enter pick one. The command is split at
-   spaces; quotes keep words together. No shell reads it, so `|`, `>` and `$HOME`
-   are plain text and the panel says so.
+   box offers the last three commands you started yourself, your team's
+   [templates](#run-from-a-template) and a few commands that only look; the arrow
+   keys and Enter pick one. The command is split at spaces; quotes keep words
+   together. No shell reads it, so `|`, `>` and `$HOME` are plain text and the
+   panel says so.
 3. **Where** names the Hosts on one line. **Change** opens the list: find Hosts by
    name, tag or group, press a tag, or pick all that match. A Host that cannot
    run now stands under **Can't run now** with its status and a link to its page;

@@ -310,3 +310,42 @@ test("200 hosts open at once, and more are found by name", async () => {
   await userEvent.click(drawer.getByRole("checkbox", { name: "Pick all 450 that can run" }));
   expect(drawer.getByRole("checkbox", { name: "All 450 that can run are picked" })).toBeChecked();
 }, 30_000);
+
+test("the commands you used lately are offered first, as you sent them", async () => {
+  const run = (id: string, title: string, more: object = {}) => ({
+    id,
+    task: "exec.run",
+    state: "Succeeded",
+    createdAt: new Date(Date.now() - 26 * 3600_000).toISOString(),
+    createdBy: { userId: 1 },
+    title,
+    targets: {},
+    ...more,
+  });
+  replies["/api/v1/managed/operations?limit=50"] = {
+    items: [
+      run("r1", "systemctl restart nginx"),
+      run("r2", "whoami", { createdBy: { userId: 2 } }),
+      run("r3", "date", { scheduleId: "s1" }),
+      run("r4", "id", { createdBy: { userId: 1, apiTokenId: 3 } }),
+      run("r5", "systemctl restart sshd", { template: { id: "t1", name: "Restart a service", revision: 4 } }),
+      run("r6", "systemctl restart nginx"),
+      // Cut by the server, or with characters spelled out: not what was sent.
+      run("r7", `echo ${"a".repeat(194)}…`),
+      run("r8", "echo '\\u{1b}'"),
+      run("r9", "uptime"),
+      run("r10", "grep 'a b' /etc/hosts"),
+      run("r11", "ls"),
+    ],
+  };
+  const drawer = await open("web-01");
+  const lately = within(await drawer.findByRole("group", { name: "You used lately" }));
+  expect(lately.getAllByRole("option").map((o) => o.textContent)).toEqual(["systemctl restart nginx 1 d ago", "uptime 1 d ago", "grep 'a b' /etc/hosts 1 d ago"]);
+  expect(drawer.getAllByRole("group").filter((g) => g.closest("[role=listbox]"))[0]).toHaveAccessibleName("You used lately");
+  // Offered once.
+  expect(drawer.getAllByRole("option", { name: /^uptime/ })).toHaveLength(1);
+
+  await userEvent.type(box(drawer), "hosts");
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(parts(drawer)).toEqual(["grep", "a b", "/etc/hosts"]);
+});

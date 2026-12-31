@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The Run window offers the commands you used lately
+
+- The list under the box begins with **You used lately**: the last three programs this person started by hand, found among the 50 newest runs. Left out: runs of schedules, of API tokens and of templates, and a command that the list of runs does not hold as it was sent (cut at 200 characters, or with control characters spelled out).
+- Nothing is stored in the browser and no route is new. If the runs cannot be read, there is no such list.
+- The lines of **What's new** were in 0.65.0 and make way for the ones of this branch. Their `id` is the next day, because today's is taken by 0.65.0.
+- Affected: `web/src/run/` (`WhatToRun.tsx`, `command.ts`), `web/src/news.ts`, `docs/user/web-ui.md`.
+
+Checks: the new test failed before the change; all 587 web tests (with longer waits, because the computer was busy), type check and docs tests pass. Looked at with the made-up servers of the demo in a browser, both themes at 1280 and 390 px. Not tried on a real server or a real phone.
+
 ## 2026-12-31 — A page: remove Machinarchy from a host
 
 - New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.

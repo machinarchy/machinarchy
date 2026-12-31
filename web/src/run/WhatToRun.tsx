@@ -1,10 +1,12 @@
-import { useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, type RunTemplate, type RunTemplateParam, type RunTemplateRevision } from "../api";
 import { Failure } from "../components/Failure";
+import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
-import { SAFE_COMMANDS } from "./command";
+import { ago } from "../status";
+import { SAFE_COMMANDS, usedLately } from "./command";
 import { ParamField } from "./ParamField";
 import { useCanRun } from "./shared";
 
@@ -26,7 +28,7 @@ export const paramsOf = (revision?: RunTemplateRevision): RunTemplateParam[] => 
 
 interface Option {
   key: string;
-  icon: "templates" | "eye";
+  icon: "templates" | "eye" | "schedules";
   name: string;
   mono: boolean;
   more?: string;
@@ -66,6 +68,7 @@ export function WhatToRun({
 }) {
   const id = useId();
   const canRun = useCanRun();
+  const { me } = useShell();
   const [active, setActive] = useState(-1);
   const section = useRef<HTMLElement>(null);
   // The box and a picked template take each other's place, and the focus goes along.
@@ -89,6 +92,10 @@ export function WhatToRun({
     return params.length > 0 ? `asks for: ${params.map((p) => (p.label || p.name).toLowerCase()).join(", ")}` : shown[i].description;
   };
 
+  // Among the newest runs of the workspace; without an answer there is no list.
+  const runs = useQuery({ queryKey: ["used-lately"], queryFn: () => api.runs(""), enabled: canRun });
+  const lately = usedLately(runs.data?.items ?? [], me.id);
+
   const pick = (t: RunTemplate) => {
     follow.current = true;
     onTemplate(pin(t));
@@ -107,12 +114,17 @@ export function WhatToRun({
     if (!template) section.current?.querySelector("input")?.focus();
   };
 
+  // What is typed in full needs no offer.
+  const offered = (command: string) => fits(command) && command !== text.trim();
   const groups: { head: string; items: Option[] }[] = [
+    {
+      head: "You used lately",
+      items: lately.filter((r) => offered(r.command)).map((r) => ({ key: r.command, icon: "schedules" as const, name: r.command, mono: true, more: ago(r.at), choose: () => use(r.command) })),
+    },
     { head: "Templates of your team", items: shown.map((t, i) => ({ key: t.id, icon: "templates" as const, name: t.name, mono: false, more: asksFor(i), choose: () => pick(t) })) },
     {
       head: "Only look, change nothing",
-      // What is typed in full needs no offer.
-      items: SAFE_COMMANDS.filter((s) => fits(s.command) && s.command !== text.trim()).map((s) => ({ key: s.command, icon: "eye" as const, name: s.command, mono: true, more: s.shows, choose: () => use(s.command) })),
+      items: SAFE_COMMANDS.filter((s) => offered(s.command) && !lately.some((r) => r.command === s.command)).map((s) => ({ key: s.command, icon: "eye" as const, name: s.command, mono: true, more: s.shows, choose: () => use(s.command) })),
     },
   ].filter((g) => g.items.length > 0);
   const options = groups.flatMap((g) => g.items);

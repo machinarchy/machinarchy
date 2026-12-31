@@ -3,6 +3,8 @@
 // is expanded: no variables, no wildcards, no pipes. The preview shows the
 // result, and the server receives exactly those arguments.
 
+import type { OperationSummary } from "../api";
+
 /** What starts a run that is ready to send: "Run again", or the first check. */
 export interface StartCommand {
   argv: string[];
@@ -51,3 +53,22 @@ export const SAFE_COMMANDS: { command: string; shows: string }[] = [
   { command: "free -m", shows: "memory" },
   { command: "uname -a", shows: "the system and its kernel" },
 ];
+
+/** The server cuts a listed command to this many characters. */
+const TITLE_MAX = 200;
+
+/**
+ * The last three commands this person started, newest first. Left out is what
+ * the list does not hold as it was sent: a command that was cut, and one with
+ * characters that the server spells out (\u{1b}).
+ */
+export function usedLately(runs: OperationSummary[], me: number): { command: string; at: string }[] {
+  const found = new Map<string, string>();
+  for (const { task, title, template, scheduleId, createdBy, createdAt } of runs) {
+    if (task !== "exec.run" || !title || template || scheduleId || createdBy?.userId !== me || createdBy.apiTokenId) continue;
+    if ([...title].length >= TITLE_MAX || title.includes("\\u{") || found.has(title)) continue;
+    found.set(title, createdAt);
+    if (found.size === 3) break;
+  }
+  return [...found].map(([command, at]) => ({ command, at }));
+}
