@@ -87,6 +87,33 @@ Checks: the docs tests. Not run: anything else, since no code changed.
 
 Checks: all 632 web tests (21 new), type check, `make fmt`, the docs tests. In a browser with a server built from this branch and three throwaway SSH containers: done, failed, timed out, nothing started, unknown after a host went away, waiting, approved and rejected by an owner in the CLI, not answered in time, cancelled while waiting and while running, and the retry. Dark at 1280 px: running, cancelled, failed, retry. Light at 1280 px: running, unknown. Light at 390 px: waiting, running, done, timed out, rejected, not answered in time. Dark at 390 px: failed, nothing started, retry. Not seen in a browser, only in tests: cancelled by somebody else while waiting, and the only owner who asks. Not run: the end-to-end tests, `make lint`.
 
+## 2026-12-31 — The keys that work, and a jump over the menu
+
+- `?` opens a window with the keys that work: in the whole web UI, in lists, and in the output of a run (137.2). In a field it is typed as before, and in an open window it opens nothing on top.
+- The first stop of Tab is **Skip to the page**. It is seen only while it has the focus, leads over the top bar and the menu, and does not change the address.
+- `[` and `?` now also work while a checkbox has the focus, for example after a host was ticked: nothing is typed there. Before, `[` did nothing then.
+- Affected: `web/src/components/Frame.tsx`, `web/src/components/Keys.tsx` (new), `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 629 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. In a browser with the made-up servers of the demo: the jump, also from a page that was scrolled down, and the window with the keys in both themes at 1280 and 390 px. Not run: a screen reader, a real server, race and end-to-end tests.
+
+## 2026-12-31 — Hosts and Runs can be sorted by a column
+
+- A click on the head of a column sorts by it, a second click turns it round, a third goes back to the start (137.1). The start is as before: who needs you first on Hosts, the newest first on Runs. Hosts, times and durations begin with the largest or newest; what has no value is last both ways, and equal rows keep the order of the start.
+- On a phone, where the heads are not all shown, one **Sort** field above the list has every order (chosen by the owner).
+- The order is in the address (`?sort=host`, `?sort=-took`), so a copied link opens the same list. It stays when the filters are cleared. The selected hosts follow it too. `aria-sort` names the one column that is sorted; on Runs this is **Started** from the start.
+- Runs are loaded 50 at a time and the server cannot sort them. While older ones are not loaded, the page says that only the loaded ones are sorted. Hosts says the same when it reaches the 2000 that it reads at most, which it did not say before.
+- Affected: `web/src/components/Table.tsx` (`useOrder`, `SortHead`, `SortField`), `web/src/pages/Hosts.tsx`, `web/src/pages/Runs.tsx`, `web/src/status.ts`, `web/src/api.ts`, `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 623 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. Looked at in a browser with the made-up servers of the demo, in both themes at 1280 and 390 px: both lists sorted, the widths of the columns do not change, no page is wider than the screen. The line about 2000 hosts is only tested. Not run: a real server, race and end-to-end tests.
+
+## 2026-12-31 — The role of a member can be read on a phone
+
+- **Members** on a phone (156.10): the whole role is shown. The buttons beside it took the room, so it was cut after three letters, and at 360 px nothing was left of it. Where both do not fit, the buttons now take a second line.
+- The line under the field for a fresh code has 8 px of room, so the blue ring of the field no longer touches it: in the dialogs of Members, and where the only owner confirms a change.
+- Affected: `web/src/styles.css`, `web/src/components/FreshCode.tsx`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: measured in a browser before and after, with made-up members: the field of the role was 35 px wide at 360 px and is 112 px now, also beside "Lost their phone"; no page is wider than the screen. Looked at in both themes at 1280 and 390 px. No new web test, because the web tests do not read styles. All 611 web tests passed with longer waits (the computer was busy; with the normal waits 13 and 15 of them ran out of time), type check, build, docs tests, `make fmt`, lint. Not run: a real server, race and end-to-end tests.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.

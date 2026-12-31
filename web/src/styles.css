@@ -125,7 +125,12 @@ a > .env-check { color: var(--ink-muted); }
 .gear[aria-current], .gear[aria-current]:hover, .gear[aria-pressed="true"] { background: var(--select-soft); border-color: var(--select); color: var(--select); }
 
 .body { flex: 1; display: flex; min-width: 0; }
-main { flex: 1; min-width: 0; }
+/* The jump over the menu stops below the bar, which stays at the top. */
+main { flex: 1; min-width: 0; scroll-margin-top: 57px; }
+main:focus { outline: none; }
+/* The first stop of Tab: seen only while it has the focus. */
+.skip { position: fixed; top: var(--space-2); left: var(--space-2); z-index: 9; }
+.skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
 .side-item { display: flex; align-items: center; gap: var(--space-3); height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); text-decoration: none; font-size: 14px; cursor: pointer; }
 .side-item:hover { background: var(--surface-raised); color: var(--ink); }
 .side-label { flex-grow: 1; text-align: left; white-space: nowrap; }
@@ -222,6 +227,15 @@ main { flex: 1; min-width: 0; }
 .table th { text-align: left; padding: var(--space-2) var(--space-4); }
 .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
 .table .pick { width: 48px; }
+/* A head that sorts: the arrow keeps its place, so nothing moves when it shows. */
+.sort { display: inline-flex; align-items: center; gap: var(--space-1); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+.sort:hover, th[aria-sort] > .sort { color: var(--ink); }
+.sort::after { content: ""; width: 8px; height: 5px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0; }
+.sort:hover::after { opacity: 0.4; }
+th[aria-sort] > .sort::after { opacity: 1; }
+th[aria-sort="ascending"] > .sort::after { transform: scaleY(-1); }
+.sort-field { flex: 1 0 100%; flex-direction: row; align-items: center; gap: var(--space-3); }
+.sort-field > .field { flex: 1; width: auto; min-width: 0; color: var(--ink); }
 /* A long list: two short lines and little air make a row of 48 px. */
 @media (min-width: 721px) { .hosts-table tbody td { padding-block: var(--space-1); line-height: 20px; } }
 .table tr.selected { background: var(--select-soft); }
@@ -957,7 +971,9 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
   .files-here li:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) auto; }
   .lane li > :nth-child(3) { grid-area: 1 / 2; }
   .details dl { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .people { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  /* The longest role is readable; the buttons take a second line instead. */
+  .people { grid-template-columns: 52px minmax(112px, 1fr) auto; }
+  .people-do { flex-wrap: wrap; }
   .people li > .people-who { grid-column: 2 / -1; }
   .people li > .field { grid-column: 2; padding-inline: var(--space-2); }
   .people .people-mail > .people-who { grid-column: 1; }
@@ -1071,3 +1087,14 @@ details.may > .may-lines { border-top: 1px solid var(--line); }
   max-width: 14rem;
   margin: 0.25rem 0;
 }
+/* Room for the ring of the field, also in the form above. */
+.fresh-code > p {
+  margin: var(--space-2) 0 0;
+}
+
+/* The keys that work */
+.keys h3 { margin: 0 0 var(--space-1); }
+.keys dl { margin: 0; }
+.keys dl > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: var(--space-3); align-items: baseline; padding: var(--space-1) 0; }
+.keys dd { margin: 0; }
+.keys kbd { white-space: nowrap; }
