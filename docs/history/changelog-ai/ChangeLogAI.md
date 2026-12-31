@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — `server init` shows every wrong setting
+
+- The CLI kept only the last 800 characters of what Docker said. Since a server names all its mistakes at once (107.4b), many of them cut off the first ones and the words that mark them, and `init` said that the settings could not be checked. It now says how many settings are wrong and shows each on its own line; a single one reads as before. What Docker printed before them is not shown.
+- Texts of the first sign-in, the certificate error, `--ca-fingerprint` and the configuration page name `server init` again as a place to see the fingerprint (166.7). The look-up command stays, because servers set up earlier never showed one. ADR-120 says that it is built.
+- Affected: `internal/cli/commands/server/` (`docker.go`, `start.go`), `internal/cli/msg`, `internal/cli/api/auth.go`, `internal/cli/commands/account`.
+
+Checks: the new test failed first; tests of `internal/cli/...` and `docs` pass.
+
 ## 2026-12-31 — The Run window says why a host is locked
 
 - Each host under **Can't run now** has an (i): what its status means, why it cannot run and the next step, with hover, focus, Enter, Space or a tap; Escape closes only the message. The text is the catalogue's and comes from the same component as on the Host page. Only a key that waits for its check reads differently there: that page has its own sentence and a button.

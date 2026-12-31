@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -585,5 +586,39 @@ func TestInitChecksTheFilesItGoesOnWith(t *testing.T) {
 				t.Errorf("init = %+v", got)
 			}
 		})
+	}
+}
+
+// Every mistake that check-config names is shown on a line of its own, however
+// many there are; what docker said before is not.
+func TestInitShowsEveryWrongSetting(t *testing.T) {
+	l := newLab(t)
+	mistakes := make([]string, 0, 80)
+	for n := range cap(mistakes) {
+		mistakes = append(mistakes, "MACHINARCHY_X"+strconv.Itoa(n)+" must be a duration of at least 24h, written like 90s, 30m or 24h")
+	}
+	l.write("fail-run", " Network machinarchy_default  Created docker-noise\r\nThe settings are not valid: "+strings.Join(mistakes, "\n")+"\n")
+	got := l.init("--address", "localhost", "--yes")
+	if got.code != clierr.ExitFailure || !strings.Contains(got.stderr, "does not accept 80 of its settings") || !strings.Contains(got.stderr, "Correct them in ") ||
+		strings.Contains(got.stderr, "docker-noise") || strings.Contains(got.stderr, "could not be checked") {
+		t.Fatalf("init = %+v", got)
+	}
+	lines := strings.Split(got.stderr, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	for _, mistake := range mistakes {
+		if !slices.Contains(lines, mistake) {
+			t.Errorf("no line says %q", mistake)
+		}
+	}
+	p, err := readPlan(defaultDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{p.sessionKey, p.encryptionSecret, p.ownerPassword} {
+		if secret == "" || strings.Contains(got.stdout+got.stderr, secret) {
+			t.Error("a secret is shown")
+		}
 	}
 }

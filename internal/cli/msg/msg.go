@@ -386,7 +386,7 @@ func init() {
 	register(Message{ID: "auth.own_authority", Kind: KindPrompt,
 		Primary: "This server signs its own certificate, and this computer does not know it yet."})
 	register(Message{ID: "auth.compare_fingerprint", Kind: KindPrompt,
-		Primary: "Compare it with the one on the server's machine, or ask the person who runs the server.",
+		Primary: "Compare it with the one that `machinarchy server init` showed or the server's machine shows, or ask the person who runs the server.",
 		Why:     "If it differs, somebody else may get your password."})
 	register(Message{ID: "auth.invite_accepted", Kind: KindSuccess,
 		Primary: "Account {user} created with the {role} role.",

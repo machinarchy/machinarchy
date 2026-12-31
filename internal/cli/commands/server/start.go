@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -115,11 +116,34 @@ func (i *initializer) checkSettings(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	if _, reason, found := strings.Cut(err.Error(), "The settings are not valid: "); found {
-		return i.failed(ctx, "the server does not accept its settings: "+reason, i.whereToCorrect())
+	switch mistakes := settingMistakes(err); len(mistakes) {
+	case 0:
+		return i.failed(ctx, "the settings could not be checked: "+err.Error(), "")
+	case 1:
+		return i.failed(ctx, "the server does not accept its settings: "+mistakes[0], i.whereToCorrect())
+	default:
+		return i.failed(ctx, fmt.Sprintf("the server does not accept %d of its settings", len(mistakes)),
+			i.whereToCorrect()+"\n  "+strings.Join(mistakes, "\n  "))
+	}
+}
+
+// settingMistakes returns the lines with which `check-config` refused the
+// settings, one for each mistake, and none when it was docker that failed. What
+// docker said before them is left out.
+func settingMistakes(err error) []string {
+	var failure *dockerError
+	if !errors.As(err, &failure) {
+		return nil
+	}
+	_, refusal, _ := strings.Cut(failure.said, "The settings are not valid: ")
+	var mistakes []string
+	for line := range strings.Lines(refusal) {
+		if line = sanitize.Bounded(strings.TrimSpace(line), 800); line != "" {
+			mistakes = append(mistakes, line)
+		}
 	}
 
-	return i.failed(ctx, "the settings could not be checked: "+err.Error(), "")
+	return mistakes
 }
 
 func (i *initializer) whereToCorrect() string {

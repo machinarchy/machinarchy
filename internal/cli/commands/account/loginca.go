@@ -59,7 +59,7 @@ func otherFingerprint(server string) error {
 	return clierr.Detailed(clierr.ExitUnavailable,
 		fmt.Errorf("the certificate authority of %s is not the one with this fingerprint", server),
 		"the server was set up anew, the fingerprint belongs to another server, or somebody is in between",
-		"Look up the fingerprint on the server's machine, in the folder of the server:\n"+
+		"`machinarchy server init` shows the fingerprint when it sets up a server. To look it up on the server's machine, in the folder of the server:\n"+
 			"  "+api.FingerprintCommand)
 }
 

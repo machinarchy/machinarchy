@@ -93,7 +93,7 @@ A server with an IP address or an inner name (a name without a dot, or one that 
 Type yes if it is the same, or paste the fingerprint from the server:
 ```
 
-Compare it with the one on the server's machine ([how to see it](troubleshooting.md#the-certificate--is-not-trusted)), or ask the person who runs the server. Only `yes` or the whole fingerprint goes on; anything else ends the sign-in, saves nothing and sends nothing secret. A script gives the fingerprint instead:
+Compare it with the one that `machinarchy server init` showed, or with the one on the server's machine ([how to see it](troubleshooting.md#the-certificate--is-not-trusted); servers set up with an older command never showed it), or ask the person who runs the server. Only `yes` or the whole fingerprint goes on; anything else ends the sign-in, saves nothing and sends nothing secret. A script gives the fingerprint instead:
 
 ```sh
 machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2
