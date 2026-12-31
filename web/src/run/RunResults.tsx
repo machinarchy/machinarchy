@@ -47,17 +47,25 @@ function same(a: Target, b: Target, output: RunProgress["output"]): boolean {
  * when each has its row, so the list stays still while they finish.
  */
 export function resultRows(targets: Target[], output: RunProgress["output"], together: boolean): Target[][] {
-  const rows: Target[][] = [];
-  for (const target of targets) {
-    const row = together && rows.find((r) => same(r[0], target, output));
-    if (row) row.push(target);
-    else rows.push([target]);
-  }
+  const rows = together ? groupSame(targets, output) : targets.map((target) => [target]);
   const rank = together ? order : (state: string) => (runFailed(state) ? 0 : 1);
   return rows.sort((a, b) => rank(a[0].state) - rank(b[0].state));
 }
 
-const names = (row: Target[]) =>
+/** Hosts with the same state, exit code and output together, in the order of the run. Nobody can say that of output that is withheld. */
+export function groupSame(targets: Target[], output: RunProgress["output"], withheld = false): Target[][] {
+  if (withheld) return targets.map((target) => [target]);
+  const rows: Target[][] = [];
+  for (const target of targets) {
+    const row = rows.find((r) => same(r[0], target, output));
+    if (row) row.push(target);
+    else rows.push([target]);
+  }
+  return rows;
+}
+
+/** The first of them by name, and how many more. */
+export const someNames = (row: Target[]) =>
   row
     .slice(0, NAMED)
     .map((t) => t.spec.displayName)
@@ -153,7 +161,7 @@ export function RunResults({ operation, progress }: { operation: Operation; prog
                 <button type="button" className="result-row" aria-current={!phone && open ? "true" : undefined} aria-expanded={phone ? open : undefined} onClick={(e) => pick(row, e)} onKeyDown={move}>
                   <strong className={row.length === 1 ? "mono" : undefined}>{row.length === 1 ? first.spec.displayName : `${row.length} hosts`}</strong>
                   <Lamp state={targetLook(first.state).lamp} label={ending(first)} />
-                  {row.length > 1 && <span className="small muted">{names(row)}</span>}
+                  {row.length > 1 && <span className="small muted">{someNames(row)}</span>}
                   {why && <span className="small muted one-line">{why}</span>}
                   {phone && <Icon name="chevron" />}
                 </button>
@@ -211,7 +219,7 @@ function Answer({
     <TargetOutput key={hostId} host={name} stdout={stdout} stderr={text.stderr} partial={text.truncated} live={target.state === "Running"} />
   );
   const reason = !target.result?.explanation && target.result?.errorClass;
-  const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : !printed && silence(operation, target, progress.finished);
+  const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : progress.withheld && !printed ? "You may not see the output." : !printed && silence(operation, target, progress.finished);
   return (
     <section ref={panel} className="card target answer" aria-label={name}>
       {!inList && (

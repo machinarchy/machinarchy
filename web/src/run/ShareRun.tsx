@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useHref } from "react-router";
 
-/** The link of a run that waits, for the person who asked: the server sends no messages. */
-export function ShareRun({ id }: { id: string }) {
+/** The link of a run that waits, for the person who asked: the server sends no messages. short is where the text beside it says the rest. */
+export function ShareRun({ id, short }: { id: string; short?: boolean }) {
   const link = new URL(useHref(`/runs/${id}`), window.location.href).href;
   const [copied, setCopied] = useState<boolean>();
   // The clipboard exists only over HTTPS or on localhost.
@@ -15,9 +15,9 @@ export function ShareRun({ id }: { id: string }) {
       );
   return (
     <div className="share-run">
-      <span className="small">An owner sees it at the bell. To be quicker, send them the link.</span>
+      {!short && <span className="small">An owner sees it at the bell. To be quicker, send them the link.</span>}
       <button type="button" className="btn btn-sm" onClick={() => void copy()}>
-        Copy the link
+        {short ? "Copy a link for them" : "Copy the link"}
       </button>
       <span className="small" role="status">
         {copied && "Copied"}

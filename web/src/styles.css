@@ -357,6 +357,49 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
 .gate.must .gate-short { color: var(--ink); }
 .run-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .run-acts .drawer-foot-copy { margin-left: -12px; padding: 0 var(--space-3); }
+/* What follows the button in the Run window. */
+.run-after { gap: 22px; }
+.run-what { display: flex; flex-direction: column; gap: var(--space-3); }
+.run-line { font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-bar { display: flex; gap: 4px; height: 5px; }
+.run-bar span { flex: 1 1 0; min-width: 2px; border-radius: 3px; background: var(--line-strong); }
+.run-bar .run-bar-done { background: var(--done); }
+.run-bar .run-bar-danger { background: var(--danger); }
+.run-bar .run-bar-attention { background: var(--attention); }
+.run-bar .run-bar-working { background: var(--accent); }
+.run-results { margin: 0; list-style: none; }
+.run-results.long { max-height: 330px; overflow: auto; }
+.run-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: var(--space-4) 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--ground); font-size: 14px; line-height: 21px; }
+.run-card > * { max-width: 100%; }
+.run-card p { overflow-wrap: anywhere; }
+.run-card.must { border-color: transparent; background: var(--attention-soft); }
+.run-card .share-run { margin-top: 0; }
+.run-card-title { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.run-card-title .lamp { gap: 0; }
+.run-card.bad { align-items: stretch; border-left: 3px solid var(--line-strong); content-visibility: auto; contain-intrinsic-height: auto 180px; }
+.run-card.bad.danger { border-left-color: var(--danger); }
+.run-card.bad.attention { border-left-color: var(--attention); }
+.run-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.run-card h3 { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.run-card header > .small { margin-left: auto; }
+.run-card .explained { font-size: 14px; line-height: 21px; }
+.run-card .target { border-radius: var(--radius-md); background: var(--surface); }
+.run-card .target pre { max-height: 180px; background: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-card .target .output-tools { border-top: 0; }
+.run-card .target pre.stderr { color: var(--ink); }
+.run-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.run-links .link { font-size: 13px; text-align: left; }
+.run-answer h3 .mono { margin-left: 6px; font-weight: 400; overflow-wrap: anywhere; }
+.run-answer .target { border-radius: 10px; }
+.run-fine { width: 100%; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.run-fine .lamp { flex: none; gap: var(--space-2); }
+.run-fine-word { flex: none; color: var(--accent-text); }
+.run-more { align-self: flex-start; }
+.run-say { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.run-after-acts .btn { flex: none; }
+.run-again { display: flex; gap: var(--space-3); padding: var(--space-3) 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--ground); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.run-again > svg { flex: none; margin-top: 1px; color: var(--ink-muted); }
+.run-again strong { font-weight: 600; }
 /* An (i) and its message, which is placed on the screen by Info.tsx. */
 .info { display: inline-flex; }
 .info-button { width: 20px; height: 20px; flex: none; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: transparent; color: var(--ink-muted); font-size: 11px; line-height: 1; font-weight: 700; cursor: pointer; }
@@ -732,6 +775,13 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
   .run-acts .drawer-foot-copy { display: none; }
   .run-acts .btn { flex: 1; height: 48px; font-size: 15px; }
   .run-acts .btn-primary { flex: 2; }
+  .run-after-acts { flex-wrap: wrap; }
+  .run-after-acts .btn { flex: 1 1 0; white-space: nowrap; }
+  .run-after-acts .btn-primary { order: -1; flex: 1 0 100%; }
+  .run-say { order: -2; flex: 1 0 100%; }
+  .run-say:empty { display: none; }
+  .run-links { gap: 0 var(--space-4); }
+  .run-links > * { padding-block: 12px; }
   /* The message opens under the line of its (i), which wraps. */
   .info { display: contents; }
   .info-button { position: relative; width: 24px; height: 24px; font-size: 12px; }

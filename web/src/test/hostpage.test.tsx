@@ -201,6 +201,9 @@ test("collecting asks first, names the protected environment, and shows the answ
 
   Object.assign(host, { facts });
   const events = FakeEvents.all.find((e) => e.url.includes("/operations/r-1/events"))!;
+  events.close();
+  events.onerror?.();
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Live updates are paused");
   events.say("operation", operation("Succeeded"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(await details.findByText("Ubuntu 24.04")).toBeInTheDocument();

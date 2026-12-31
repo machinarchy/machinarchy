@@ -16,6 +16,77 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 Checks: the new tests failed before the change. The full suite with race (two tests of `internal/service` with time limits failed while the computer was busy, and the package passed alone), `test/e2e` with race and agent 0.16.0 (4 tests skipped), docs tests, `make lint`, `go vet` of the CLI for Windows, and the CLI by hand behind a local proxy. Not run: the tests on Windows, PostgreSQL, RabbitMQ, the Caddy container test, a real company proxy.
 
+## 2026-12-31 — ADR-139: the four open details are decided
+
+- The owner accepted them as proposed. An approval is refused once when the author's right went missing after the owner was shown the run. Requests that wait stay when the setting is turned off. Removing a member also cancels their rollouts and workflow runs that wait for a first approval. The limits of a token count, and a run that needs owner rights cannot be approved once its author is no longer an owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the ADR index.
+
+Checks: docs tests. No code changed.
+
+## 2026-12-31 — ADR-139 changed: no templates at first, and the right is checked again
+
+- The owner decided two points that a review of the accepted text had found. Only a command can be asked for, because a reader cannot see which values a template asks for and a run does not keep them. Whether the author may run on each host is worked out again when an approval is shown and when it is given.
+- Four details stand in the ADR as proposals, marked as open: a right lost between showing and approving, the setting turned off while requests wait, rollouts and workflow runs of a removed member, and rights lost through a token or the role owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the note in ADR-066, the ADR index.
+
+Checks: docs tests. No code changed.
+
+## 2026-12-31 — A lost connection is said while a run goes on
+
+- When the server or the network goes away, the Run window, the page of a run and **Collect details** say "Live updates are paused" after 5 seconds, and take it back when the connection returns. Before, only a refused stream was told, and the window went on saying "Running" (found by the review of 125.3).
+- A stream that ends as planned is back after about a second and is not told. The stream of the list of hosts connects again as before.
+- Affected: `web/src/live.ts`, `web/src/pages/CollectDetails.tsx`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+
+Checks: a failing test first; then all 636 web tests, type check, build, lint and docs tests, with the two fixes below. Not run: the end-to-end tests, all Go tests (only those of the changed package and of the routes), a real phone, a screen reader.
+
+In a browser with a server built from this branch and three throwaway SSH containers, for this entry and the two below: a double click on **Retry** and on **Run** in light at 1280 px and in dark at 390 px, there on the edge that lies over **Cancel the run**; Enter three times on **Retry**, then once on **Run**; the server stopped while a run went on, seen in light at 1280 px and in dark at 390 px, and started again; the role taken away while a run went on and while one waited, in dark at 390 px and light at 1280 px. Not seen in a browser: the lost connection in **Collect details**, the other pairs of theme and width.
+
+## 2026-12-31 — Output that is withheld is no longer told as "It printed nothing"
+
+- When somebody loses the right to see the output while the Run window or the page of a run is open, it says "You may not see the output". Before, it said that the hosts printed nothing, and the window put them into one card as equal (found by the review of 125.3). No output was shown to anybody who may not see it.
+- The stream of a run (`GET /api/v1/managed/operations/{id}/events`) says it in a new event: `access` with `{"output": true}` or `{"output": false}`, before the first `operation`. The web UI could tell it from the missing command today, but no longer when a reader can read the command of what they asked for (ADR-139 §7).
+- Clients that do not know the event ignore it.
+- Affected: `internal/transport/http/v1/managedresource/events.go`, `docs/api/`, `web/src/live.ts`, `web/src/run/`, `docs/user/web-ui.md`.
+
+Checks: failing tests first, then the Go tests of the package and of the routes, the web tests of runs, type check and docs tests. The browser: see the entry about lost updates.
+
+## 2026-12-31 — A double click in the Run window presses one button
+
+- **Retry on N hosts** and **Run on N hosts** stand on the same spot, so a double click started the new run before anybody could read the form. The same way a second click on **Run** left the window through **Open the run page**, or pressed **Cancel the run** on a phone (found by the review of 125.3).
+- When the Run window shows something new, it takes no click for half a second, and longer while somebody goes on clicking. After that the mouse, a finger and the keyboard work as before.
+- Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`.
+
+Checks: a failing test first, then the web tests of the Run window, type check and docs tests. The browser: see the entry about lost updates.
+
+## 2026-12-31 — Accepted: a reader may ask for a run
+
+- The owner accepted ADR-139 as proposed: any allowed command, off by default, no output for the person who asked, at most 5 requests waiting and 20 in 24 hours. Nothing is built yet.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
+## 2026-12-31 — Proposed: a reader may ask for a run
+
+- ADR-139 is a proposal for the owner to accept, change or reject; nothing is built. Somebody who may only look could ask for a run, and an owner decides whether it starts. It is off until it is turned on, for signed-in people and commands only, and shows the person whether it worked, not what it printed.
+- It says that a run that waits stays when its author is removed from the members, and proposes to cancel it. That is not changed here.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
+## 2026-12-31 — The Run window follows a run to its end
+
+- After the button the same window says what happens now (125.3): who has to say yes and until when; a bar and a line for each host with the output as it comes; and how it ended. Equal answers are one, with the names of the hosts. What failed comes first, in one card for each kind of failure, with the errors before the output. A host whose result is unknown is yellow and not counted as failed.
+- A run that is rejected, not answered in time or cancelled while the window is open says so in place of the waiting card. The design does not draw these three; they use the words of the run page, as the owner decided.
+- Cancelling a waiting run goes back to the filled-in form. Cancelling a running one keeps the window until it has ended.
+- **Retry on N hosts** fills in the form with the hosts that failed or timed out, and sends what the retry on the page of a run sends. Hosts with an unknown result, cancelled hosts and hosts that are no longer managed are left out and named. With another command or another host it is an ordinary new run.
+- A screen reader hears the title once for each change of state, and nothing for each line of output.
+- The reason stays in the form when nothing ran. The typed name of a protected environment is asked for again each time.
+- What's new: the line about the Run window now speaks of this; that a waiting workflow says which steps need care is no longer in it, because three short lines are the most.
+- Known limits: no time for each host, because the API has none. The page of a run keeps its own window for the retry.
+- Affected: `web/src/run/`, `web/src/styles.css`, `web/src/news.ts`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: all 632 web tests (21 new), type check, `make fmt`, the docs tests. In a browser with a server built from this branch and three throwaway SSH containers: done, failed, timed out, nothing started, unknown after a host went away, waiting, approved and rejected by an owner in the CLI, not answered in time, cancelled while waiting and while running, and the retry. Dark at 1280 px: running, cancelled, failed, retry. Light at 1280 px: running, unknown. Light at 390 px: waiting, running, done, timed out, rejected, not answered in time. Dark at 390 px: failed, nothing started, retry. Not seen in a browser, only in tests: cancelled by somebody else while waiting, and the only owner who asks. Not run: the end-to-end tests, `make lint`.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.

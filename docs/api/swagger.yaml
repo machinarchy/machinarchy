@@ -12787,6 +12787,7 @@ paths:
     get:
       description: |-
         Server-Sent Events: "operation" (the Operation, as GET returns it but without output) on each change,
+        "access" (whether the caller may see the output, as {"output":false}) before the first one,
         "output" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and
         "done" once the operation is final. The stream ends within the request deadline; reconnect to go on. A
         reconnect with Last-Event-ID gets only the output that changed since.
