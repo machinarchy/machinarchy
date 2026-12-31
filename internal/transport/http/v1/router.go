@@ -11,6 +11,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
+	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 
 	// Sub-domain packages
@@ -65,8 +66,12 @@ type Repositories struct {
 	// AgentURL is the address agents connect to; empty when none is set.
 	AgentURL string
 	// AgentRelease is the agent release the server carries, "" when none.
-	AgentRelease  string
-	SignupEnabled func() bool
+	AgentRelease string
+	// AgentFiles is that release, for machines that join; nil when none.
+	AgentFiles *agentinstall.Release
+	// AgentInstaller hands it out; nil when agents are off. The server sets it.
+	AgentInstaller *agentinstall.Installer
+	SignupEnabled  func() bool
 	// OwnerSecondFactor is set where owners need a second factor; nil asks for
 	// none (ADR-123 §3).
 	OwnerSecondFactor middleware.SecondFactorReader
@@ -147,7 +152,7 @@ func RegisterRoutes(
 	}
 	if repos.Agents != nil {
 		handler := agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys).
-			WithAgentURL(repos.AgentURL).WithAgentRelease(repos.AgentRelease)
+			WithAgentURL(repos.AgentURL).WithAgentRelease(repos.AgentRelease).WithInstaller(repos.AgentInstaller)
 		if repos.ManagedResources != nil {
 			handler.WithJoinTokens(repos.ManagedResources)
 			agents.RegisterJoinRoute(api, handler)

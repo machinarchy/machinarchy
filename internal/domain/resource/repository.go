@@ -114,6 +114,18 @@ type OperationExportRecorder interface {
 	RecordOperationExport(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID, targets int) error
 }
 
+// IssuedLines is the audit event of the allow list lines handed out for a Host.
+type IssuedLines struct {
+	HostID  ID
+	Details map[string]string
+}
+
+// ExecutorLinesRecorder appends one audit event for each Host, or none, before
+// the lines leave the controller, so that none are handed out unrecorded.
+type ExecutorLinesRecorder interface {
+	RecordExecutorLines(ctx context.Context, workspaceID domain.WorkspaceID, issued []IssuedLines) error
+}
+
 // DetachedTargetRepository persists detached-execution progress (AUDIT/10b
 // §1.3) with single-row writes, like OperationTargetRepository.
 type DetachedTargetRepository interface {

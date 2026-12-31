@@ -52,7 +52,7 @@ export const reasonWords = (code: string): string => words[code] ?? code;
 
 /** What to do about a host that could not be checked, when one step fits. */
 export const reasonNext: Record<string, string> = {
-  privileged_executor_missing: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (an agent host: install.sh --privileged).",
+  privileged_executor_missing: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY. On an agent host leave --access out: it prints a command to paste there.",
   privileged_executor_denied: "Add the user to the machinarchy-exec group on the host, then sign it in again.",
-  task_not_allowed_on_host: "Ask an owner to add what is missing: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY. On an agent host, add the lines that assignments allow-list prints by hand.",
+  task_not_allowed_on_host: "Ask an owner to add what is missing: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY. On an agent host leave --access out: it prints a command to paste there.",
 };

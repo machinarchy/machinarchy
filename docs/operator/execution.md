@@ -231,12 +231,14 @@ the controller has read it; the executor sweeps leftovers after 7 days.
 
 Every command run and `system.facts` run on an SSH host goes through the
 `machinarchy-agent` executor (`exec --stdio`, ADR-075). The server image
-carries the pinned builds for Linux amd64 and arm64. Before a task starts
+carries one release of the agent for Linux amd64 and arm64, packed as it was
+published (ADR-135). Before a task starts
 (each attempt of an attached retry, and each detached launch), the controller:
 
 1. checks the platform and the SHA-256 of the executor on the host;
-2. if it is missing or differs, uploads it gzipped (about 5 MB) to a temporary
-   name, checks the checksum on the host and renames it;
+2. if it is missing or differs, uploads the released `.tar.gz` (about 5 MB); the
+   host writes the program out of it to a temporary name, checks its checksum
+   and renames it;
 3. keeps this build and one older one.
 
 It is stored as `<state root>/executor/machinarchy-agent-<version>-<sha256>`
@@ -247,13 +249,14 @@ upload or a checksum mismatch **fails the target** and sets the Host's
 run has reached has no `Executor` condition.
 
 **Host requirements:** Linux amd64 or arm64; a POSIX `sh` with `sha256sum`,
-`gzip` and `mktemp`; a state directory owned by the login user on a filesystem
+`gzip`, `mktemp`, `head`, `tail` and `wc` (no `tar`); a state directory owned by the login user on a filesystem
 that allows execution; a clock within 2 minutes of the controller's. Other
 hosts can be inventoried but not run on.
 
-The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image.
-A missing build or one that differs from the pinned checksum stops the process
-at startup. Empty (the default of a binary built from source) means SSH command
+The server loads the release from `MACHINARCHY_EXECUTOR_DIR`, set in the image:
+the two packed files and `install.sh`. A file that is missing or differs from
+its pinned checksum, or a packed file with another program in it, stops the
+process at startup. Empty (the default of a binary built from source) means SSH command
 and facts runs fail with `executor_unavailable`.
 
 ### Privileged tasks
@@ -279,7 +282,9 @@ It needs the same permission and approval as any task that changes a host. It
 is sent once and never retried.
 
 **Install**, once per host, as root:
-- agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
+- agent hosts: the command of `hosts add --agent` installs it
+  ([installing the agent](agents.md#enrolling-a-host)); with the installer from
+  GitHub, `install.sh --privileged --host-id ID` (see the agent
   repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
 - SSH hosts: [`hosts prepare`](#preparing-an-ssh-host), or the same files from
   your own tooling with the login user added to `machinarchy-exec`.
@@ -296,7 +301,8 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
 (`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
-`hosts prepare --for ASSIGNMENT` adds them to an SSH host, and
+`hosts prepare --for ASSIGNMENT` adds them to an SSH host, or prints a command to
+paste on a [host with the agent](agents.md#enrolling-a-host), and
 `machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
 
 #### Preparing an SSH host

@@ -2,7 +2,6 @@ package executor_test
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -55,14 +54,19 @@ func (r *records) GetHostExecutor(context.Context, domain.WorkspaceID, resource.
 	return r.last, nil
 }
 
-// corrupting damages what is uploaded.
-type corrupting struct{ executor.Runner }
+// corrupting uploads another program.
+type corrupting struct {
+	executor.Runner
+	program []byte
+}
 
 func (c corrupting) RunExecutor(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string, stdin io.Reader) (string, error) {
 	if stdin != nil {
-		var other bytes.Buffer
-		writeGzip(&other, []byte("#!/bin/sh\nexit 0\n"))
-		stdin = &other
+		upload, err := executortest.Archive("machinarchy-agent_v1.0.0_linux_amd64", c.program)
+		if err != nil {
+			return "", err
+		}
+		stdin = bytes.NewReader(upload)
 	}
 	return c.Runner.RunExecutor(ctx, host, profile, operationID, command, stdin)
 }
@@ -108,12 +112,6 @@ func newEnv(t *testing.T, platform string) *env {
 	return &env{t: t, home: home, server: server, connector: connector, host: host, profile: profile, records: &records{}}
 }
 
-func writeGzip(w io.Writer, data []byte) {
-	z := gzip.NewWriter(w)
-	_, _ = z.Write(data)
-	_ = z.Close()
-}
-
 // fakeBuild is a script standing in for the agent binary.
 func fakeBuild(version, body string) []byte {
 	if body == "" {
@@ -126,12 +124,9 @@ func fakeBuild(version, body string) []byte {
 func release(t *testing.T, version string, build []byte) (dir, checksums string) {
 	t.Helper()
 	dir = t.TempDir()
-	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v" + version + "_linux_" + arch
-		if err := os.WriteFile(filepath.Join(dir, name), build, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(build), name)
+	checksums, err := executortest.Pack(dir, version, build)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return dir, checksums
 }
@@ -316,10 +311,15 @@ func TestEnsureRefusesASymlinkedDirectory(t *testing.T) {
 }
 
 func TestCorruptUploadIsNeverInstalled(t *testing.T) {
-	e := newEnv(t, "Linux/x86_64")
-	_, err := e.ensure(e.installer("1.0.0", fakeBuild("1.0.0", ""), corrupting{e.connector}))
-	if !errors.Is(err, executor.ErrInstall) || e.records.last != nil || len(e.files()) != 0 {
-		t.Fatalf("Ensure = %v, record %+v, files %v", err, e.records.last, e.files())
+	build := fakeBuild("1.0.0", "")
+	sameSize := bytes.Clone(build)
+	sameSize[len(sameSize)-2] ^= 1
+	for name, program := range map[string][]byte{"same size": sameSize, "shorter": []byte("#!/bin/sh\nexit 0\n")} {
+		e := newEnv(t, "Linux/x86_64")
+		_, err := e.ensure(e.installer("1.0.0", build, corrupting{e.connector, program}))
+		if !errors.Is(err, executor.ErrInstall) || e.records.last != nil || len(e.files()) != 0 {
+			t.Errorf("%s: Ensure = %v, record %+v, files %v", name, err, e.records.last, e.files())
+		}
 	}
 }
 
@@ -346,18 +346,106 @@ func TestLoadRefusesBuildsThatAreNotThePinnedOnes(t *testing.T) {
 	if _, err := executor.Load(dir); !errors.Is(err, executor.ErrBuildRefused) {
 		t.Fatalf("Load = %v", err)
 	}
-	amd64Only, _, _ := strings.Cut(checksums, "\n")
-	for name, list := range map[string]string{"one platform": amd64Only, "path": strings.Replace(checksums, "  ", "  ../", 1), "empty": ""} {
+	lines := strings.SplitAfter(checksums, "\n") // amd64 packed, its program, arm64 packed, its program, install.sh
+	other := fmt.Sprintf("%x", sha256.Sum256([]byte("other")))
+	for name, list := range map[string]string{
+		"empty":                 "",
+		"one platform":          lines[0] + lines[1] + lines[4],
+		"no packed file":        lines[1] + lines[2] + lines[3] + lines[4],
+		"no program":            lines[0] + lines[2] + lines[3] + lines[4],
+		"no installer":          strings.Join(lines[:4], ""),
+		"a line twice":          checksums + lines[0],
+		"path":                  strings.Replace(checksums, "  ", "  ../", 1),
+		"another name":          checksums + other + "  other.sh\n",
+		"two versions":          strings.Replace(checksums, "v1.0.0_linux_arm64", "v1.0.1_linux_arm64", 1),
+		"another program in it": strings.Replace(checksums, lines[3][:64], other, 1),
+	} {
 		if _, err := executor.LoadPinned(dir, list); !errors.Is(err, executor.ErrBuildRefused) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "machinarchy-agent_v1.0.0_linux_arm64"), []byte("other"), 0o600); err != nil {
+	for _, name := range []string{"machinarchy-agent_v1.0.0_linux_arm64.tar.gz", "install.sh"} {
+		path := filepath.Join(dir, name)
+		good, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := append(bytes.Clone(good), 0)
+		if err := os.WriteFile(path, changed, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := executor.LoadPinned(dir, checksums); !errors.Is(err, executor.ErrBuildRefused) {
+			t.Errorf("changed %s: %v", name, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := executor.LoadPinned(dir, checksums); !errors.Is(err, executor.ErrBuildRefused) {
+			t.Errorf("missing %s: %v", name, err)
+		}
+		if err := os.WriteFile(path, good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A file that is no archive, or has no program, is refused although its
+	// checksum is the pinned one.
+	empty, err := executortest.Archive("another-folder", []byte("x"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := executor.LoadPinned(dir, checksums); !errors.Is(err, executor.ErrBuildRefused) {
-		t.Fatalf("changed build: %v", err)
+	for name, data := range map[string][]byte{"no archive": []byte("other"), "no program in it": empty} {
+		if err := os.WriteFile(filepath.Join(dir, "machinarchy-agent_v1.0.0_linux_amd64.tar.gz"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		list := strings.Replace(checksums, lines[0][:64], fmt.Sprintf("%x", sha256.Sum256(data)), 1)
+		if _, err := executor.LoadPinned(dir, list); !errors.Is(err, executor.ErrBuildRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
+}
+
+// ADR-135 §3: what goes to a host is the packed file of the release, byte for
+// byte; the host takes the program out of it.
+func TestEnsureSendsTheReleasedArchive(t *testing.T) {
+	e := newEnv(t, "Linux/x86_64")
+	build := fakeBuild("1.0.0", "")
+	dir, checksums := release(t, "1.0.0", build)
+	loaded, err := executor.LoadPinned(dir, checksums)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := &sending{Runner: e.connector}
+	installer, err := executor.NewInstaller(loaded, sent, e.records, executortest.Signer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ensure(installer); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "machinarchy-agent_v1.0.0_linux_amd64.tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(sent.data.Bytes(), want) {
+		t.Errorf("sent %d bytes, want the %d of the release", sent.data.Len(), len(want))
+	}
+	installed, err := os.ReadFile(filepath.Join(e.dir(), installedName("1.0.0", build)))
+	if err != nil || !bytes.Equal(installed, build) {
+		t.Errorf("the host has %d bytes, want the program of %d: %v", len(installed), len(build), err)
+	}
+}
+
+// sending keeps what is uploaded.
+type sending struct {
+	executor.Runner
+	data bytes.Buffer
+}
+
+func (s *sending) RunExecutor(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string, stdin io.Reader) (string, error) {
+	if stdin != nil {
+		stdin = io.TeeReader(stdin, &s.data)
+	}
+	return s.Runner.RunExecutor(ctx, host, profile, operationID, command, stdin)
 }
 
 // overwriteBuilds replaces every installed build with script.

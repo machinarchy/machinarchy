@@ -35,7 +35,8 @@ Linux/x86_64) arch=amd64; sum=$3 ;;
 Linux/aarch64 | Linux/arm64) arch=arm64; sum=$4 ;;
 *) echo state=platform_unsupported; exit 0 ;;
 esac
-command -v sha256sum >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1 && command -v mktemp >/dev/null 2>&1 || { echo state=tool_missing; exit 0; }
+command -v sha256sum >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1 && command -v mktemp >/dev/null 2>&1 &&
+	command -v tail >/dev/null 2>&1 && command -v head >/dev/null 2>&1 && command -v wc >/dev/null 2>&1 || { echo state=tool_missing; exit 0; }
 ` + prepare + `echo "arch=$arch"
 file=$dir/machinarchy-agent-$2-$sum
 if [ ! -e "$file" ] && [ ! -L "$file" ]; then
@@ -48,13 +49,21 @@ else
 fi
 `
 
-// installScript arguments: state root, version, SHA-256. The gzipped build is
-// on standard input. It keeps the installed build and one older one.
-const installScript = prepare + `name=machinarchy-agent-$2-$3
+// takeProgram writes the program out of the release archive on standard input
+// to $tmp. An uncompressed tar holds its files as they are, so a host needs
+// gzip and no tar: $from is the program's first byte, counted from 1, and $size
+// its length. The upload is read to its end, or the sender would see a broken
+// connection. An archive that is cut off gives a program that is too short.
+const takeProgram = `gzip -dc | tail -c "+$from" | { head -c "$size" && cat >/dev/null; } >"$tmp" && [ "$(wc -c <"$tmp")" -eq "$size" ]`
+
+// installScript arguments: state root, version, SHA-256, first byte and length
+// of the program in the unpacked archive. The release archive is on standard
+// input. It keeps the installed build and one older one.
+const installScript = prepare + `name=machinarchy-agent-$2-$3 from=$4 size=$5
 tmp=$(mktemp "$dir/.upload.XXXXXX") || unusable
 trap 'rm -f "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
-gzip -dc >"$tmp" || { echo state=upload_failed; exit 0; }
+` + takeProgram + ` || { echo state=upload_failed; exit 0; }
 [ "$(digest "$tmp")" = "$3" ] || { echo state=upload_corrupt; exit 0; }
 chmod 700 "$tmp" && mv -f "$tmp" "$dir/$name" || unusable
 start "$dir/$name"

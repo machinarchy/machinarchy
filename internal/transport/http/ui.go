@@ -19,7 +19,7 @@ const uiContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-sr
 
 // reservedPaths belong to the server: an unknown address under them is a 404,
 // never the UI's page.
-var reservedPaths = []string{"/api", "/healthz", "/metrics", "/openapi.json", "/scalar", "/debug"}
+var reservedPaths = []string{"/api", "/healthz", "/metrics", "/openapi.json", "/scalar", "/debug", "/install"}
 
 // registerUI serves the built web UI. An address that is not a file is one of
 // the UI's own routes and gets index.html. Without a built UI nothing is

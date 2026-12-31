@@ -28,7 +28,7 @@ type ConfigAllowListHost struct {
 	HostID resource.ID `json:"hostId"`
 	Name   string      `json:"name"`
 	// Agent says that the Host has the agent, which hosts prepare does not
-	// change: its lines are added by hand (ADR-133 §8).
+	// change: an owner makes a command to paste there (ADR-135 §5).
 	Agent bool `json:"agent,omitempty"`
 }
 
@@ -62,7 +62,7 @@ func (s *ConfigAssignmentService) GetConfigAllowList(ctx context.Context, princi
 		profile := host.Spec.AccessProfileID
 		agent, known := agents[profile]
 		if !known && profile != "" {
-			if agent, err = s.usesAgent(ctx, principal.WorkspaceID, profile); err != nil {
+			if agent, err = usesAgent(ctx, s.profiles, principal.WorkspaceID, profile); err != nil {
 				return nil, err
 			}
 			agents[profile] = agent
@@ -74,15 +74,15 @@ func (s *ConfigAssignmentService) GetConfigAllowList(ctx context.Context, princi
 
 // usesAgent says that the access entry reaches its Hosts through the agent. One
 // that is gone does not.
-func (s *ConfigAssignmentService) usesAgent(ctx context.Context, workspaceID domain.WorkspaceID, profileID resource.ID) (bool, error) {
-	profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, profileID)
+func usesAgent(ctx context.Context, profiles resource.AccessProfileRepository, workspaceID domain.WorkspaceID, profileID resource.ID) (bool, error) {
+	profile, err := profiles.GetAccessProfile(ctx, workspaceID, profileID)
 	if errors.Is(err, resource.ErrAccessProfileNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+	revision, err := profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
 	if err != nil {
 		return false, err
 	}

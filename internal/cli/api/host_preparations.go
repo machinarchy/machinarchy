@@ -104,3 +104,37 @@ func (c *HTTPClient) PrepareHosts(ctx context.Context, input HostPreparationInpu
 	}
 	return &out, nil
 }
+
+// HostPermissionInput asks for the lines that hosts with the agent need.
+type HostPermissionInput struct {
+	HostIDs     []string `json:"hostIds"`
+	Assignments []string `json:"assignments"`
+	Allow       []string `json:"allow,omitempty"`
+	// ValidateOnly looks only: nothing is recorded in the audit trail.
+	ValidateOnly bool `json:"validateOnly,omitempty"`
+	// ConfirmEnvironment is set by the client, as in OperationInput.
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+}
+
+// HostPermissions are the allow list lines that root pastes on those hosts.
+type HostPermissions struct {
+	Assignments            []PrepareAssignment `json:"assignments" yaml:"assignments"`
+	Hosts                  []HostPermission    `json:"hosts" yaml:"hosts"`
+	UsersWithUnknownGroups []string            `json:"usersWithUnknownGroups,omitempty" yaml:"usersWithUnknownGroups,omitempty"`
+}
+
+type HostPermission struct {
+	HostID string      `json:"hostId" yaml:"hostId"`
+	Name   string      `json:"name" yaml:"name"`
+	Lines  []AllowLine `json:"lines" yaml:"lines"`
+}
+
+// IssueHostPermissions returns the lines, which the server records first.
+func (c *HTTPClient) IssueHostPermissions(ctx context.Context, input HostPermissionInput) (*HostPermissions, error) {
+	input.ConfirmEnvironment = c.confirmedEnvs()
+	var out HostPermissions
+	if err := c.request(ctx, http.MethodPost, managedPath("host-permissions"), input, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

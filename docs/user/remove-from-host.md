@@ -109,17 +109,16 @@ The agent needs no SSH key, no login for Machinarchy and no sudo rule.
    machinarchy hosts remove web-01
    ```
 
-2. On the server, run the installer again to uninstall. It downloads the release
-   and runs the `uninstall-systemd.sh` in it:
+2. On the server, run the installer again to uninstall. It works in a
+   private folder that it removes again, downloads the release and runs the `uninstall-systemd.sh` in it:
 
    ```sh
-   curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh
-   sudo bash install.sh --uninstall --purge
+   (d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" && curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --uninstall --purge)
    ```
 
    It asks you to type `PURGE`; in a script add `--yes`.
 
-3. Delete `install.sh`, and `agent.blob` if it is still there.
+3. Delete `install.sh`, `agent.sh` and `agent.blob` if an earlier installation left them.
 
 Without `--purge` the programs and services go, but the settings, the state, the
 record of the root service, the user `machagent` and both groups stay. Running it

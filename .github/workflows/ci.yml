@@ -27,7 +27,7 @@ env:
   # which the agent repository sets to the new tag (vX.Y.Z) after each stable
   # release. The fallback is for runs that have no variable. The test job prints
   # the ref and commit it checked out.
-  AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'v0.15.0' }}
+  AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'v0.16.0' }}
   # The coverage job fails below this share of statements, in percent. It is
   # what CI measured on main, rounded down (46.8 on 2026-12-25). Raise it by hand.
   COVERAGE_FLOOR: "46"

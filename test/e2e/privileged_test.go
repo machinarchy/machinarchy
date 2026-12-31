@@ -3,7 +3,6 @@ package e2e
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base32"
@@ -28,6 +27,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/service"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 )
 
 // rootExecutorHost is one systemd container with sshd and the agent's files.
@@ -106,11 +106,9 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	if err := os.Mkdir(executors, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	checksums := ""
-	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v0.12.0_linux_" + arch
-		secretFile(t, executors, name, string(data))
-		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
+	checksums, err := executortest.Pack(executors, "0.16.0", data)
+	if err != nil {
+		t.Fatal(err)
 	}
 	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{
 		filepath.Join(root, "internal", "hostaccess", "executor", "checksums.txt"): secretFile(t, work, "checksums.txt", checksums)}})

@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import { endpoint, parseLabels } from "../pages/AddHost";
+import { installCommand, knownCertificate } from "../pages/AddHostSteps";
 
 const HOSTS = "/api/v1/managed/hosts?limit=100";
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3Nza machinarchy-sec1";
@@ -323,4 +324,101 @@ test("a reader on the page is told an owner can add hosts", async () => {
   mount("/hosts/new");
   expect(await screen.findByText("An owner can add hosts.")).toBeInTheDocument();
   expect(screen.queryByRole("form", { name: "Summary" })).toBeNull();
+});
+
+const TOKEN = `mae_${"A".repeat(43)}`;
+
+// serveAgents is a server that hands out the installer (ADR-137).
+function serveAgents(installUrl = "https://ops.example.com/install/agent.sh", { tokenFails = 0, kind = "agent" } = {}) {
+  const writes = serve({ existing: false, profiles: [{ id: "p2", name: "agents" }] });
+  const inner = globalThis.fetch as unknown as (path: string, init?: RequestInit) => Promise<Response>;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (path === "/api/v1/agents/controller-key") return json({ publicKeys: ["k"], agentUrl: "https://ops.example.com:9443", installUrl, installSha256: "a".repeat(64) });
+    if (path === "/api/v1/managed/access-profiles/p2") return json({ id: "p2", name: "agents", spec: { connectorKind: kind } });
+    if (path === "/api/v1/agents/enrollment-tokens") {
+      writes.push({ path, body: JSON.parse(String(init?.body)) });
+      if (tokenFails-- > 0) return json({ error: "the database is busy" }, 503);
+      return json({ id: "t1", token: TOKEN, expiresAt: "2099-01-01T10:00:00Z" }, 201);
+    }
+    return inner(path, init);
+  });
+  return writes;
+}
+
+async function addAgent() {
+  const user = userEvent.setup();
+  mount("/hosts/new?how=agent");
+  const steps = within(await screen.findByRole("list", { name: "Steps" }));
+  await user.type(steps.getByLabelText(/^Name/), "web-01");
+  await user.click(await steps.findByRole("button", { name: "Add the host" }));
+  return { user, steps };
+}
+
+test("the agent path adds the host and shows the one line, and the token is kept nowhere", async () => {
+  const writes = serveAgents();
+  const { user, steps } = await addAgent();
+  const line = `curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- ${TOKEN}`;
+  expect(await steps.findByText(line)).toBeInTheDocument();
+  expect(steps.getByText(/works once, until/)).toHaveTextContent("on web-01");
+  expect(steps.getByText(/updates the agent/)).toBeInTheDocument();
+  expect(writes).toEqual([
+    { path: "/api/v1/managed/hosts", body: { name: "web-01", spec: { accessProfileId: "p2" } } },
+    { path: "/api/v1/agents/enrollment-tokens", body: { hostId: "h1", ttlSeconds: 3600 } },
+  ]);
+  expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href).not.toContain("mae_");
+
+  await user.click(steps.getByRole("button", { name: "curl reports a certificate problem" }));
+  expect(steps.queryByText(line)).toBeNull();
+  expect(steps.getByText(/^\(d=/).textContent).toBe(
+    `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&\ncurl -fsSko agent.sh https://ops.example.com/install/agent.sh &&\necho '${"a".repeat(64)}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh ${TOKEN})`,
+  );
+  expect(steps.getByText(/is right here/)).toBeInTheDocument();
+});
+
+test("a token that could not be made is asked for again, without a second host", async () => {
+  const writes = serveAgents("https://10.0.0.1/install/agent.sh", { tokenFails: 1 });
+  const { user, steps } = await addAgent();
+  expect(await steps.findByRole("alert")).toHaveTextContent("the database is busy");
+  await user.click(steps.getByRole("button", { name: "Try again" }));
+  // An IP address: the checksum at once.
+  expect(await steps.findByText(/^\(d=[^]*curl -fsSko agent\.sh https:\/\/10\.0\.0\.1/)).toBeInTheDocument();
+  expect(writes.map((w) => w.path)).toEqual(["/api/v1/managed/hosts", "/api/v1/agents/enrollment-tokens", "/api/v1/agents/enrollment-tokens"]);
+});
+
+test("an access entry called agents that is for SSH is not used", async () => {
+  const writes = serveAgents(undefined, { kind: "ssh" });
+  const { steps } = await addAgent();
+  expect(await steps.findByRole("alert")).toHaveTextContent("is not for agents");
+  expect(writes).toEqual([]);
+});
+
+test("the agent path warns when only the server's machine reaches the installer", async () => {
+  serveAgents("http://localhost:8080/install/agent.sh");
+  mount("/hosts/new?how=agent");
+  expect(await screen.findByText(/only the machine it runs on can reach/)).toHaveTextContent("MACHINARCHY_PUBLIC_URL");
+});
+
+test("a script that nobody compared is never run as root", () => {
+  const server = (url: string) => ({ url, sha256: "a".repeat(64) });
+  const addresses: [string, boolean][] = [
+    ["https://ops.example.com/install/agent.sh", true],
+    ["http://ops.example.com/install/agent.sh", false],
+    ["https://10.0.0.1/install/agent.sh", false],
+    ["https://[fd00::1]:8443/install/agent.sh", false],
+    ["https://ops/install/agent.sh", false],
+    ["https://ops.lan/install/agent.sh", false],
+    ["https://ops.home.arpa/install/agent.sh", false],
+    ["nonsense", false],
+  ];
+  for (const [url, known] of addresses) {
+    expect([url, knownCertificate(url)]).toEqual([url, known]);
+    for (const form of [known, false]) {
+      const command = installCommand(server(url), TOKEN, form);
+      if (/-\w*k/.test(command)) expect(command).toMatch(/^\(d=\$\(mktemp -d\) &&[^|]*\| sha256sum -c --quiet &&\nsudo bash agent\.sh mae_\w+\)$/);
+      else expect(command.startsWith("curl -fsS https://")).toBe(true);
+    }
+  }
+  // zsh takes the brackets for a pattern.
+  expect(installCommand(server("https://[fd00::1]/install/agent.sh"), TOKEN, false)).toContain("agent.sh 'https://[fd00::1]/install/agent.sh' &&");
 });

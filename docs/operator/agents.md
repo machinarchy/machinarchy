@@ -256,36 +256,105 @@ newer agent release (the one it installs on SSH hosts), they add `0.15.0 is
 available` and the command that updates the agent. The server compares only with
 its own copy and asks nobody outside, so a release newer than that copy is not
 announced. To update, run the command on the machine; settings and identity stay,
-and a running agent is restarted:
+and a running agent is restarted. It is the [install command](#enrolling-a-host) without a token, or,
+from a server that hands out no installer:
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" && curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh)
 ```
 
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
-distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
-print the install blob (server URL, controller public key, one-time token) and one command to run
-on the machine:
+distribution is tested or certified. `machinarchy hosts add NAME --agent`, `hosts enroll NAME` and
+the web UI (**Add host**, **With an agent**) print what to run on the machine
+([ADR-137](../adr/ADR-137-one-short-line-adds-a-host.md)). Only the token in it differs from host
+to host; it works once, for one hour unless `--ttl` says otherwise.
+
+With a certificate that every machine knows:
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
+curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN
 ```
 
-The blob's agent address is, in this order: `--agent-url https://HOST[:PORT]`;
+With an IP address, an inner name such as `ops.lan`, no HTTPS, or a server that the CLI trusts only
+through a file or fingerprint, four lines that belong together:
+
+```sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&
+curl -fsSko agent.sh https://192.168.1.20/install/agent.sh &&
+echo 'SHA256  agent.sh' | sha256sum -c --quiet &&
+sudo bash agent.sh TOKEN)
+```
+
+- `-k` is right there: the checksum comes from the signed-in answer of the server and proves the
+  script, whatever the certificate is. Never pipe a script into `sudo bash` with `-k`: whoever
+  stands in between could send another one.
+- The first line makes a folder that only you can write to, and removes it at the end. In a shared
+  folder another account could exchange the script between the checksum and `sudo`. Your own shell
+  stays where it is.
+- If `curl` reports a certificate problem with the short line, nothing was installed. Take the four
+  lines: in the web UI under **curl reports a certificate problem**; the CLI prints them by itself
+  when it does not know the certificate either.
+- **Without the token** the script asks for it, so it stays out of the shell's history and the list
+  of processes. On a machine that has joined, the same without a token updates the agent to the
+  version that the server has. The short form is then `curl -fsS … | sudo bash`.
+- With the token in the command, other accounts on the machine can see it while the script runs. It
+  is worth nothing after the join; if the join fails, `hosts enroll NAME --revoke-old` ends it.
+- The CLI first asks for the script itself, and warns when the address redirects (the command
+  follows no redirect), does not answer or gives another script. The address comes from
+  `MACHINARCHY_PUBLIC_URL`. A line made before the server was updated or its key rotated can stop at
+  the checksum: make a new one.
+- In a script use the four lines: in a pipe the exit status of `curl` is lost.
+
+**What the root service may do.** With `hosts add NAME --agent --for ASSIGNMENT` the command also
+holds the lines that the assignment needs, one below the other and never packed
+(ADR-137 §4):
+
+```sh
+curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN \
+  --allow 'config.observe file /etc/nginx/nginx.conf' \
+  --allow 'config.apply file /etc/nginx/nginx.conf'
+```
+
+- They are the lines of [`hosts prepare --for`](execution.md#preparing-an-ssh-host), by the same
+  rules: no folder, no `exec.run`, no `executor.upgrade`. Without `--for` the root service allows
+  nothing.
+- For a host that has joined, `machinarchy hosts prepare NAME --for ASSIGNMENT` prints the command
+  with only the lines and no token.
+- The script checks every line before it installs anything; one bad line installs nothing. It puts
+  them into the marked block of `/etc/machinarchy/executor/allow`, leaves what somebody wrote there
+  by hand as it is, and shows the list at its end. Running it again changes nothing.
+- Only root on the machine can add them, so no second owner is asked. The audit trail says which
+  lines were handed out, for which host and to whom (`executor.lines_issued`): `added` is what the
+  assignments need, `by_owner` what the owner added with `--allow`. It does not say whether somebody
+  used them, and a look with `--dry-run` (`validateOnly`) shows an owner the same lines without an
+  event.
+
+**With the installer from GitHub instead.** `--token-out FILE`, `--agent-url` and a server that
+hands out no installer give an install blob (address for agents, public keys, one-time token, as
+base64) and this command:
+
+```sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" && curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start)
+```
+
+The address for agents, in the blob and in the script of the server, is in this order:
+`--agent-url https://HOST[:PORT]` (blob only);
 `MACHINARCHY_AGENT_GATEWAY_URL` on the server; the host name of
 `MACHINARCHY_PUBLIC_URL` with the port of `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`;
-else the URL the CLI itself uses. Set `MACHINARCHY_AGENT_GATEWAY_URL` when agents
+else the web address of the server (in the blob the URL the CLI itself uses). Set
+`MACHINARCHY_AGENT_GATEWAY_URL` when agents
 reach the port under another name or number, for example a published container
 port. The CLI and the web UI warn about an address that only the same machine
 reaches, such as `localhost`.
 
-Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
-registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
+Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file` with its full path: the
+command works in a private folder that it removes again. `"$OLDPWD/agent.blob"` is `agent.blob` in
+the folder you are in. After the agent registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 
 The command needs an agent release that publishes `install.sh` (all but v0.1.0). It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.
 
-The controller does not serve agent downloads. For a release without `install.sh`, download
+For a release without `install.sh`, download
 `machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and the `checksums.txt` of the **same tag**
 from <https://github.com/machinarchy/machinarchy-agent/releases>, then verify before installing:
 
@@ -298,6 +367,43 @@ Then follow `INSTALL.md` in the archive, adding the decoded blob (`base64 -d`) t
 environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in the blob: remove
 that line, or the agent refuses to start. Use an agent release whose protocol the controller
 supports; a version mismatch shows up when the agent registers.
+
+### The installer that the server hands out
+
+With agents on, the server that answers the API hands out its own copy of the agent
+([ADR-135](../adr/ADR-135-agents-join-with-one-paste.md) §3), so a machine needs no internet and gets
+the version that fits:
+
+| Path | What |
+|---|---|
+| `/install/agent.sh` | The installer of the release in the image, with the address for agents, the server's public keys and the checksums of the packed files filled in |
+| `/install/machinarchy-agent_vX.Y.Z_linux_amd64.tar.gz`, `…_arm64.tar.gz` | The packed files, byte for byte as they were released |
+
+- Nobody signs in for them, and nothing in them is secret: the program is public, and the token of a
+  host is never in the script. Both answer 404 while agents are off. Other names answer 404 too.
+- The script names the web address of the server: the one of `MACHINARCHY_PUBLIC_URL` and
+  `MACHINARCHY_CORS_ALLOWED_ORIGINS` that the request came to, else `MACHINARCHY_PUBLIC_URL`. Without
+  that setting and at any other address, such as behind a proxy that changes the `Host` header, the
+  server hands out no installer, because an origin can be another site: the script answers 404, the
+  log names the setting, and the CLI prints the way with the installer from GitHub. Outside
+  production, without `MACHINARCHY_PUBLIC_URL`, it is the address of the request.
+- The same server always gives the same bytes, so a checksum of the script can be compared.
+  `GET /api/v1/agents/controller-key` says it, with the address (`installSha256`, `installUrl`). The
+  script changes when the server is updated, its signing key is rotated or an address changes.
+- A download that broke off goes on where it stopped (`Range`). Each may take 15 minutes, and ends
+  when the machine takes nothing for 20 seconds. At most 512 run at once on a server process, 64 of
+  them for one address; up to 2048 wait, 192 of them for one address, at most 45 seconds for their
+  turn. Then they get 503 with `Retry-After`, and the installer tries again.
+- A free place goes to the address with the fewest downloads. Only while all 512 places are taken and
+  others wait, a download that makes less than 32 KiB a second is cut off to make room.
+- Each address may ask for the packed agent 600 times at once and then once in two seconds, and for
+  the script, counted apart, 600 times at once and then ten times a second. IPv6 addresses of one /48
+  count as one address.
+- **Behind a proxy**, pass `/install/` on to the API like `/api/`, do not send it through a sign-in
+  page, and do not compress or change it: the machine checks the bytes. Without
+  [trusted proxies](settings.md#behind-a-reverse-proxy) all machines count as one address.
+- With an API process of its own (`machinarchy-api`), set `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`
+  there too; otherwise it answers 404 and only the installer from GitHub is offered.
 
 ### Two machines with one identity
 

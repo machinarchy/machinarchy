@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"archive/tar"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -153,8 +154,8 @@ func (h *scriptHost) run(fail int, command string, stdin []byte) (out string, ca
 func sumOf(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
 
 // testBuild is a program that runs, larger than a pipe holds also when it is
-// compressed: its SHA-256 and the upload.
-var testBuild = sync.OnceValues(func() (sum string, upload []byte) {
+// compressed, in an archive with as much behind it.
+var testBuild = sync.OnceValue(func() build {
 	program := "#!/bin/sh\nexit 0\n# "
 	for i := range 3000 {
 		program += sumOf(strconv.Itoa(i))
@@ -162,19 +163,25 @@ var testBuild = sync.OnceValues(func() (sum string, upload []byte) {
 	program += "\n"
 	var out bytes.Buffer
 	zip := gzip.NewWriter(&out)
-	_, err := zip.Write([]byte(program))
-	if err = errors.Join(err, zip.Close()); err != nil {
+	archive := tar.NewWriter(zip)
+	var err error
+	for _, name := range []string{"agent/machinarchy-agent", "agent/NOTICE"} {
+		err = errors.Join(err, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o755, Size: int64(len(program))}))
+		_, writeErr := archive.Write([]byte(program))
+		err = errors.Join(err, writeErr)
+	}
+	if err = errors.Join(err, archive.Close(), zip.Close()); err != nil {
 		panic(err)
 	}
-	return sumOf(program), out.Bytes()
+	return build{sum: sumOf(program), archive: out.Bytes(), offset: 512, size: int64(len(program))}
 })
 
 // prepare runs the root script for the list the look found.
 func (h *scriptHost) prepare(fail int, mode, before, after, list string) (string, int) {
 	h.t.Helper()
-	sum, build := testBuild()
-	out, calls := h.run(fail, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, sum, "deploy", "host-1", "a2V5",
-		base64.StdEncoding.EncodeToString([]byte(list)), before, after, "[Socket]\n", "[Service]\n"), build)
+	build := testBuild()
+	out, calls := h.run(fail, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, build.sum, "deploy", "host-1", "a2V5",
+		base64.StdEncoding.EncodeToString([]byte(list)), before, after, "[Socket]\n", "[Service]\n", build.from(), build.length()), build.archive)
 	state := ""
 	for _, line := range strings.Split(out, "\n") {
 		if value, ok := strings.CutPrefix(line, "state="); ok {
@@ -336,9 +343,9 @@ func TestRootScriptNamesOtherMembers(t *testing.T) {
 		old := oldList
 		h := newScriptHost(t, &old)
 		h.write("members", "machinarchy-exec:x:990:olddeploy,deploy,CORP\\nadmin,backup\n", 0o644)
-		sum, build := testBuild()
-		out, _ := h.run(0, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, sum, "deploy", "host-1", "a2V5",
-			base64.StdEncoding.EncodeToString([]byte(newList)), sumOf(oldList), sumOf(newList), "[Socket]\n", "[Service]\n"), build)
+		build := testBuild()
+		out, _ := h.run(0, quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, build.sum, "deploy", "host-1", "a2V5",
+			base64.StdEncoding.EncodeToString([]byte(newList)), sumOf(oldList), sumOf(newList), "[Socket]\n", "[Service]\n", build.from(), build.length()), build.archive)
 		if got := otherMembers(out); !slices.Equal(got, []string{"olddeploy", `CORP\nadmin`, "backup"}) {
 			t.Errorf("%s: others %q in %q", mode, got, out)
 		}

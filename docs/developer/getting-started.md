@@ -154,19 +154,19 @@ production the session cookie is not kept over plain HTTP.
 
 ### Run programs on SSH Hosts
 
-The server image contains the executor builds that are uploaded to an SSH Host
-before a run. A server built from source has none, so runs and facts on SSH
-Hosts fail with `executor_unavailable`. Download the pinned builds:
+The server image contains the agent release whose program is uploaded to an SSH
+Host before a run. A server built from source has none, so runs and facts on SSH
+Hosts fail with `executor_unavailable`. Download the pinned release:
 
 ```bash
 make executors
 ```
 
 They go to `~/.local/share/machinarchy/executors` (another place:
-`make executors EXECUTOR_DIR=/path`), and each is checked against its pinned
-checksum. Put the line it prints, `MACHINARCHY_EXECUTOR_DIR=...`, in `.env` and
+`make executors EXECUTOR_DIR=/path`), and each file is checked against its
+pinned checksum. Put the line it prints, `MACHINARCHY_EXECUTOR_DIR=...`, in `.env` and
 restart the server. Run it again after an update that changes the pinned
-version. A build that is missing or differs from
+version. A file that is missing or differs from
 [`checksums.txt`](../../internal/hostaccess/executor/checksums.txt) stops the
 server at startup. See [executor
 upload](../operator/execution.md#executor-upload).

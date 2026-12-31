@@ -39,7 +39,7 @@ type hostsAddOptions struct {
 	access, accessName, user, keyFile, hostKeyPolicy, trustFingerprint string
 	tokenOut, agentURL                                                 string
 	passwordStdin, agent                                               bool
-	tags                                                               []string
+	tags, assignments                                                  []string
 	wait, ttl                                                          time.Duration
 	retired                                                            retiredBrokerFlags
 }
@@ -57,6 +57,7 @@ func newHostsAddCommand(f *cli.Factory) *cobra.Command {
 			"Without a terminal and without --trust-fingerprint the host is registered and left waiting for key approval.",
 		Example: "  machinarchy hosts add\n" +
 			"  machinarchy hosts add web-01 10.0.0.5 --access deploy --no-input\n" +
+			"  machinarchy hosts add web-07 --agent --tag tier=web --for web-nginx\n" +
 			"  machinarchy hosts add web-01 10.0.0.5 --user deploy --key-file ~/.ssh/id_ed25519 --trust-fingerprint SHA256:... --no-input",
 		Args: cobra.MaximumNArgs(2),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -77,10 +78,12 @@ func newHostsAddCommand(f *cli.Factory) *cobra.Command {
 	flags.StringArrayVar(&o.tags, "tag", nil, "Tag as KEY=VALUE (repeatable)")
 	flags.StringVar(&o.trustFingerprint, "trust-fingerprint", "", "Trust the host key with this fingerprint, if the server sees it (SHA256:...)")
 	flags.DurationVar(&o.wait, "wait", defaultAddWait, "How long to wait for the host (0 registers it and returns)")
-	flags.BoolVar(&o.agent, "agent", false, "Add a machine reached through an agent: registers it and prints the install blob (no address)")
+	flags.BoolVar(&o.agent, "agent", false, "Add a machine reached through an agent: registers it and prints the command that installs the agent (no address)")
+	flags.StringArrayVar(&o.assignments, "for", nil, "With --agent: also allow the root service what this assignment needs, as readable lines in the command (repeatable)")
+	cli.CompleteFlag(command, "for", shared.CompleteAssignmentNames(f))
 	flags.DurationVar(&o.ttl, "ttl", time.Hour, "With --agent: how long the one-time token stays valid (1m to 24h)")
 	addRetiredBrokerFlags(command, &o.retired)
-	flags.StringVar(&o.tokenOut, "token-out", "", "With --agent: write the install blob to this new file (mode 0600)")
+	flags.StringVar(&o.tokenOut, "token-out", "", "With --agent: write an install blob for the installer from GitHub to this new file (mode 0600)")
 	flags.StringVar(&o.agentURL, "agent-url", "", "With --agent: "+agentURLUsage)
 
 	return command
@@ -149,6 +152,9 @@ func validateHostName(name string) error {
 func runHostsAdd(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
 	if o.agent {
 		return runHostsAddAgent(command, f, args, o)
+	}
+	if len(o.assignments) > 0 {
+		return clierr.Newf(clierr.ExitUsage, "machinarchy hosts prepare NAME --for ASSIGNMENT --access ENTRY", "--for goes with --agent; a host reached over SSH is prepared after it was added")
 	}
 	plan := &hostsAddPlan{}
 	if len(args) > 0 {

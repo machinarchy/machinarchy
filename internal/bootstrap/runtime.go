@@ -111,6 +111,7 @@ type Runtime struct {
 	// executorDir holds the pinned executor builds; without them SSH tasks
 	// fail. signingSeed is the optional signing-key file, imported once.
 	executorDir string
+	release     loadedRelease
 	signingSeed []byte
 	taskKeys    *agentkeys.Manager
 	slotMetrics *slots.Metrics
@@ -664,9 +665,9 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 	var installer dispatchssh.Executor
 	if r.executorDir != "" {
 		// A build that is not the pinned one stops the process here.
-		release, err := executor.Load(r.executorDir)
+		release, err := r.agentRelease()
 		if err != nil {
-			return nil, fmt.Errorf("load executor builds: %w", err)
+			return nil, err
 		}
 		signer, err := r.startupTaskSigner()
 		if err != nil {
@@ -800,6 +801,9 @@ func (r *Runtime) NewAPIServer(
 	// The builds in MACHINARCHY_EXECUTOR_DIR are refused unless they are these.
 	if r.executorDir != "" {
 		repositories.AgentRelease = executor.PinnedVersion()
+		if repositories.AgentFiles, err = r.agentFiles(cfg.AgentGateway); err != nil {
+			return nil, err
+		}
 	}
 
 	if cfg.OwnerSecondFactorRequired {

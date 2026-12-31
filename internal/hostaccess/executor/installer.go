@@ -79,7 +79,8 @@ func (i *Installer) Ensure(ctx context.Context, host *resource.Host, profile *re
 		if !ok {
 			return false, fmt.Errorf("%w: unexpected platform reply", ErrInstall)
 		}
-		reply, err = i.run(ctx, host, profile, operationID, installScript, bytes.NewReader(wanted.compressed), root, i.release.Version, wanted.sum)
+		reply, err = i.run(ctx, host, profile, operationID, installScript, bytes.NewReader(wanted.archive), root, i.release.Version, wanted.sum,
+			wanted.from(), wanted.length())
 		if err != nil {
 			return false, err
 		}

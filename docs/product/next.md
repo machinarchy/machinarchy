@@ -24,15 +24,18 @@ already there is in the [changelog](../../CHANGELOG.md).
 - **The CLI trusts a server in your own network without a file**, released in
   0.64.0: it shows a fingerprint, as SSH does
   ([decision](../adr/ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md)).
-  In the next release, `machinarchy server init` prints the command with the
+  Since 0.65.0 `machinarchy server init` prints the command with the
   fingerprint in it, and turns agents on for a new server.
+- **The agent comes with one paste**, in the next release
+  ([how](../operator/agents.md#enrolling-a-host)): the server hands out the
+  installer and the agent, so a host needs no internet for it. With an assignment
+  named, what it may change as root stands in the same line.
 
 ## Now
 
 | What | Why |
 |---|---|
-| **The agent comes with one paste** ([decision](../adr/ADR-135-agents-join-with-one-paste.md)) | No certificate to make, and a host does not need the internet for it |
-| **New servers join by themselves through their agent** ([decision](../adr/ADR-129-new-servers-join-by-themselves.md)), after the one paste | A server that Machinarchy cannot reach over SSH is in the list too, with its environment and tags |
+| **New servers join by themselves through their agent** ([decision](../adr/ADR-129-new-servers-join-by-themselves.md)) | A server that Machinarchy cannot reach over SSH is in the list too, with its environment and tags |
 
 ## Then
 

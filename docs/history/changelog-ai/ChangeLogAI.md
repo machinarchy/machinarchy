@@ -184,6 +184,93 @@ Checks: measured in a browser with the made-up servers of the demo, 47.5 px at 1
 
 Checks: the new test failed before the change; all 587 web tests (with longer waits, because the computer was busy), type check and docs tests pass. Looked at with the made-up servers of the demo in a browser, both themes at 1280 and 390 px. Not tried on a real server or a real phone.
 
+## 2026-12-31 — The installer from GitHub runs from a private folder too
+
+- Follow-up to finding S3. The commands that fetch `install.sh` from GitHub saved it in the current folder before `sudo` ran it, so where another local account may write, that account could exchange it. They now use the same private folder, which is removed at the end, after an error and after Ctrl-C.
+- This is the command with an install blob (`--token-out`, `--agent-url`, a server that hands out no installer), the update hint of `hosts`, `hosts show` and the page of the host, and the uninstall steps in the user docs. With a blob file the command names `"$OLDPWD/agent.blob"`, the file in the folder where the person is.
+- Not changed: the page that installs the CLI saves its download in the current folder and then runs `sudo install`.
+- Affected: `internal/cli/commands/hosts/`, `web/src/pages/AddHostSteps.tsx`, `HostDetail.tsx`, `docs/operator/agents.md`, `docs/user/remove-from-host.md`.
+
+Checks: the changed tests failed first (CLI and web); race tests of `internal/cli/...` and `docs`, golangci-lint of `internal/cli/...`, tsc. Web: 588 of 592 passed in the full run beside other checks, the other four pass alone. By hand on Ubuntu 24.04 without network, pasted in bash, zsh and dash, with another account that writes to every `install.sh` it can reach: that script never ran, the blob was read from the file and from the terminal, nothing was left, also after Ctrl-C. The real installer of 0.16.0 from a local copy: update, blob file up to the wait for a server, uninstall. Not run: a download from GitHub, a join with a blob, Debian and Alma, a look at the page in a browser.
+
+## 2026-12-31 — Small findings of the security review, and two older hints
+
+- 162.7b, N1: the event `executor.lines_issued` names what the owner added with `--allow` under `by_owner` (`by_owner_lines`), apart from what the assignments need (`added`). With many lines those of the owner come first.
+- N2: `docs/operator/agents.md` says that `validateOnly` shows an owner the lines without an event. N3 (the wrong Mbit/s) went with the limits of the downloads.
+- N4: a line for `/root/` or something in it is marked as "amounts to root", such as `config.apply file /root/.ssh/authorized_keys`. The mark is shown by `hosts prepare` for hosts over SSH and with the agent, in approvals and at `--for`; it refuses nothing.
+- The hint to update an agent (`hosts`, `hosts show`, the page of the host) is now the installer of the server without a token, and the one from GitHub only when the server hands out none. Two hints in `web/src/reasons.ts` name `hosts prepare` for hosts with the agent.
+- Not here: N5 (`/tmp` mounted `noexec`) belongs to the agent's repository.
+- Affected: `internal/service/managed_host_permissions.go`, `internal/domain/resource/allow_file.go`, `internal/cli/commands/hosts/`, `web/src/pages/HostDetail.tsx`, `AddHostSteps.tsx`, `web/src/reasons.ts`.
+
+Checks for the four entries of 162.7b together: the new tests failed first; race tests of `internal/transport/http/...`, `internal/service`, `internal/cli/...`, `internal/domain/...`, `internal/bootstrap`, `internal` and `docs` (`TestManagedFilesWithManyAssignments` went over its 5 s beside other tests and passes alone in 2.8 s), the rest of the suite without race, golangci-lint, `make api-compat`, the agent end-to-end tests with agent 0.16.0, the service tests of these lines on PostgreSQL. Web: 590 of 592 passed in the full run; the other two pass alone. The attacks of the report again on the finished code, and 200 machines at one address. By hand: lines for the root service pasted in zsh on Ubuntu 24.04, twice, the second time without a change; the audit event with `by_owner`; the page for a new host at 1280 and 390 px, light and dark. Not run: a real server, SELinux, arm64, the root service end-to-end test, the store tests on PostgreSQL (no store change), a second independent look at the fixes.
+
+## 2026-12-31 — The script that is compared cannot be exchanged
+
+- 162.7b, finding S3 of the security review. For a server with its own certificate the printed command saved `agent.sh` in the current folder. Where another local account may write, that account could own the file and exchange it after the checksum, before `sudo` ran it.
+- The command now starts with `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&`: a folder that only this account can write to, removed at the end, after an error and after Ctrl-C. The person's shell stays in its folder. The same in the CLI, the web UI, `docs/operator/agents.md` and ADR-137 §2. When no such folder can be made, nothing runs.
+- Affected: `internal/cli/commands/hosts/installline.go`, `web/src/pages/AddHostSteps.tsx`.
+
+Checks: the changed tests failed first (CLI and web); the command is read the same by sh, bash, zsh and dash. By hand with agent 0.16.0 in containers with systemd (Debian 13, Ubuntu 24.04, Alma 9), pasted into a terminal with `sudo` asking: joined in bash, zsh and sh; the attack of the report, with another account that owns `agent.sh` in a shared folder and writes to every `agent.sh` it can reach, never ran its script; after success, a wrong checksum and Ctrl-C nothing was left in bash, zsh and dash. The first version left the folder after Ctrl-C in zsh and dash. Not run: SELinux, arm64.
+
+## 2026-12-31 — The install command never names another site
+
+- 162.7b, finding S2 of the security review. Without `MACHINARCHY_PUBLIC_URL` the server took the first allowed CORS origin when a request came to none of them. That can be another site which may only call the API, and the machine would have run its script as root.
+- An origin now counts only for a request that came to it. Otherwise the server uses `MACHINARCHY_PUBLIC_URL`, or hands out nothing and names the setting in its log; the CLI then prints the way with the installer from GitHub.
+- Affected: `internal/transport/http/agentinstall/agentinstall.go`, `agent_install.go`, `docs/operator/agents.md`, `threat-model.md`.
+
+Checks: the new test with the settings of the report failed first (it named `https://portal.partner.example`); tests of `internal/transport/http/...`, `internal/bootstrap` and `docs`, golangci-lint.
+
+## 2026-12-31 — A few addresses cannot stop new installations
+
+- 162.7b, finding S1 of the security review of 162.3 to 162.6. Four addresses with 600 connections each filled the common queue of downloads, and every other machine got 503. Now a network has at most 192 of the 2048 places in the queue, a free place goes to the network with the fewest downloads, and in a full queue a network with less waiting takes a place of the one with the most.
+- IPv6 counts by /48 for `/install/`, not /64. A download ends after 20 seconds without progress (before: 30), and one below 32 KiB a second is cut off while all places are taken and others wait; the installer goes on where it stopped.
+- The script has requests of its own, so asking for it no longer uses up those for the packed agent. The packed agent is limited to 600 requests and then one in two seconds, about 21 Mbit/s for each network (the comment said 20 but allowed 42: N3).
+- What remains stands in the threat model with measured numbers: refusals start above 2560 networks, and machines that share one address can still be held up by one of them.
+- Affected: `internal/transport/http/` (`agentinstall/limits.go`, `agent_install.go`, `server.go`, `middleware/ratelimit.go`), `docs/operator/agents.md`, `threat-model.md`.
+
+Checks: the new tests failed first (503 and 429). Race tests of `internal/transport/http/...`; golangci-lint. The attacks of the report against the real limits in a Linux container (`TestInstallUnderAttack`): 4 addresses with 600 connections, 40 and 20 IPv6 /64 with 64 each: every machine served at its first try in under a second. 40 addresses stalled, at 8 and at 40 KiB/s, 600 and 1500 addresses: served at the first try, after 20 seconds at most. 3000 addresses: two of four machines refused. 200 machines at one address with 5.3 MB each: 6 s, none broken off.
+
+## 2026-12-31 — What the root service may do stands readable in the line
+
+- 162.6 (ADR-137 §4, ADR-135 §5, amends ADR-133 §8). `hosts add NAME --agent --for ASSIGNMENT` adds `--allow 'LINE'` for each line the assignment needs. `hosts prepare NAME --for ASSIGNMENT` prints, for a host with the agent, the command with only the lines and no token, instead of refusing it; it needs no `--access` and no second owner, because root on the host pastes it.
+- New `POST /api/v1/managed/host-permissions`, for an owner in a login session. It works the lines out with the code of `hosts prepare` (no folder, no `exec.run`, no `executor.upgrade`, every host matched, a protected environment confirmed) and records `executor.lines_issued` for each host before it answers; without the record there is no answer.
+- The CLI refuses lines of a kind it does not know or with characters nobody sees, and marks lines that amount to root. Hosts over SSH and with the agent may stand in one `hosts prepare --for`; then the command goes to standard error.
+- A server that hands out no installer still gives the lines to add by hand. Import, `assignments plan` and the explanations name the new way.
+- Known limits: the assignment has to match the new host, else the host is added without a command and the answer says how to go on. An event holds up to 14 texts of 256 characters; of more lines it has the number, the SHA-256 and the assignment with its revision. The web UI does not offer the lines, and two hints in `web/src/reasons.ts` still name only the older ways (a separate step, because phase 156 works there).
+- Affected: `internal/service/managed_host_permissions.go`, `internal/cli/commands/hosts/` (`hostslines.go`, `hostsprepare.go`, `hostsagent.go`), store, API documentation, docs.
+
+Checks: the full suite (its only failure, the 600-line limit of `internal/domain/audit.go`, is fixed and that package passes); race tests of the changed packages; golangci-lint; `make api-compat`; govulncheck; `make smoke`; the agent end-to-end tests with agent 0.16.0, also the one with the root service; PostgreSQL store tests (the first run hit the total limit of ten minutes on a busy computer, with 30 minutes they pass) and the service tests of these lines. gosec names five constants, all from before. By hand with agent 0.16.0: the line pasted in bash (Debian 13) and zsh (Ubuntu 24.04), and on Alma 9 the join first and the lines after; a file name with a quote, a space and a dollar sign; lines and comments by hand stayed the same bytes; a second run did not touch the file; a bad line installed nothing on a new machine and changed nothing on a joined one; a configuration was planned and applied through the lines. The short HA test (`make test-ha-short`, agent 0.16.0) passed on the commit of this entry, after it was written. Not run: a real server, SELinux, arm64, the full HA test, an independent security review.
+
+## 2026-12-31 — One short line adds a host with the agent
+
+- 162.5 (ADR-137 §1 to §3). `hosts add NAME --agent` and `hosts enroll NAME` print `curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN`. For an IP address, an inner name, no HTTPS or a server trusted through a file or fingerprint they print three lines that save the script, compare its checksum and run it. `curl -k … | sudo bash` is never made; tests in the CLI and the web UI say so.
+- Before it prints, the CLI asks for the script as the machine will (no credential, no redirect) and warns when the address redirects, does not answer or gives something else; a certificate it does not know gives the three lines.
+- What the server names goes into a command for root, so the address, checksum and token must have an exact shape; else nothing is added.
+- The page **With an agent** now adds the host and shows the same command; "curl reports a certificate problem" shows the three lines. The token is kept in the open page only. An older server gets the CLI command as before.
+- `--token-out`, `--agent-url` and an older server still give the base64 block, and `-o json` has both.
+- Affected: `internal/cli/api/installer.go`, `internal/cli/commands/hosts/` (`installline.go`, `hostsagent.go`), `web/src/pages/AddHostSteps.tsx`, `web/src/api.ts`, `docs/operator/agents.md`, `docs/user/`, `docs/product/next.md`, upgrade notes.
+
+Checks: race tests of `internal/cli/...` and `docs`, golangci-lint on them, `tsc`, web build. The web tests passed once in full (591); other full runs lost one to six different tests to their time limit while the computer was busy, and those pass alone. The commands are read the same by sh, bash, zsh and dash. By hand against a server behind Caddy with its own authority, agent 0.16.0, containers with systemd: the one line pasted into a terminal in bash (Debian 13), zsh (Ubuntu 24.04) and sh (Alma 9) with `sudo` asking for its password; the three lines, also with a wrong checksum (nothing installed) and without the token (it asked, joined, and updated the second time); the short line with an unknown certificate (nothing installed). In a browser at 1280 and 390 px, light and dark, a host added on the page joined and turned healthy there. Not run: SELinux, a real server, an independent security review.
+
+## 2026-12-31 — The server hands out the installer and the agent
+
+- 162.4 (ADR-135 §3, ADR-137 §7). `GET /install/agent.sh` is the installer of the release in the image with this server's address, its address for agents, its public keys and the checksums filled in; `GET /install/machinarchy-agent_vX.Y.Z_linux_….tar.gz` is the packed file as released. No sign-in, 404 when agents are off or the name is another one, no redirect, no `Content-Encoding`, `Range` answered.
+- Each value is checked before it goes into the script. In production the address comes from the settings, never from the request. `GET /api/v1/agents/controller-key` says `installUrl` and `installSha256` of exactly the script that is handed out.
+- Downloads have limits of their own: 512 at once, 64 for one address, a turn within 45 seconds, 30 seconds without progress, 15 minutes in all; requests are counted apart from the API's.
+- Affected: `internal/transport/http/` (new package `agentinstall`, `agent_install.go`), `internal/bootstrap`, `internal/platform/bootconfig`, API docs, `docs/operator/agents.md`, `threat-model.md`, `settings.md`, `deploy.md`, upgrade notes.
+
+Checks: race tests of `internal/transport/http/...`, `internal/bootstrap`, `internal/platform/bootconfig`, `docs` and `internal`; the authorization matrix with both routes; golangci-lint on the changed packages; `make api-docs`, `make api-compat`. Measured: 200 machines at once with 5.3 MB each took 0.7 to 1.8 s on one computer, none broken off, and a page took 0.02 to 0.1 s meanwhile (median). By hand with the released agent 0.16.0 in containers with systemd: Debian 13, Ubuntu 24.04 and Alma 9 joined; Alma first needed `diffutils`, which the installer names. Not run: a real server, a slow line, arm64, an independent security review.
+
+## 2026-12-31 — The image carries one agent release, packed as it was published
+
+- 162.3 (ADR-135 §3). `internal/hostaccess/executor/checksums.txt` is now the `checksums.txt` of machinarchy-agent v0.16.0 as published (before: the two bare programs of v0.12.0). The image holds the two `.tar.gz` files and `install.sh`; `make executors` fetches the same.
+- At the start the server checks each file and the program inside each packed file against the list, and stops on any difference. It no longer packs the programs itself.
+- An SSH host gets the released file and takes the program out of it with `gzip`, `tail` and `head`; it needs no `tar`. `hosts prepare` does the same as root. The checksum of the program is still checked on the host.
+- Image (amd64): 70.7 MB before, 55.5 MB after; the folder of the agent went from 25.3 MB to 10.1 MB.
+- Upgrade notes: every SSH host gets the program once, and a folder of one's own needs the new files.
+
+Checks: race tests of `internal/hostaccess`, `internal/dispatch`, `docs` and `internal`; `go vet`; golangci-lint on the changed packages; `scripts/dev/test-download-executors.sh`; the files of a real `make executors` equal the release; `test/systemd/run.sh` with the released program; the root-executor e2e with agent 0.16.0. Six tests ran out of time while the computer was very busy (load above 100) and pass alone. `make test-ssh-reliability` reached 95.4 %, 98.8 % and, with less load, 99.3 % (wants 99 %); the code that connects did not change. Not run: zizmor of `make lint-workflows` (not installed; actionlint passes), `TestSystemFactsAreTheSameOverSSHAndAgent` (needs Linux), HA, an independent security review.
+
 ## 2026-12-31 — A page: remove Machinarchy from a host
 
 - New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.

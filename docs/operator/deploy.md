@@ -6,7 +6,7 @@ Which processes to run, how replicas recover, and how to run them in containers 
 
 | Binary | Serves | Background work |
 |---|---|---|
-| `machinarchy-api` | `/api`, `/healthz*`, `/openapi.json`, `/scalar`; `/metrics` on `MACHINARCHY_METRICS_LISTEN_ADDR` | none |
+| `machinarchy-api` | `/api`, `/install` with agents on, `/healthz*`, `/openapi.json`, `/scalar`; `/metrics` on `MACHINARCHY_METRICS_LISTEN_ADDR` | none |
 | `machinarchy-controlmanager` | `/healthz*` only; `/metrics` on `MACHINARCHY_METRICS_LISTEN_ADDR`, or on the same port when that is not set | Controllers (outbox), dispatchers, agent gateway |
 | `machinarchy-monolith` | everything the API serves | everything the Control Manager runs |
 

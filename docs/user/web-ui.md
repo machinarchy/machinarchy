@@ -197,8 +197,8 @@ fingerprint and the command that puts its public half on the machine. Or press
   a file on your computer, waits, and picks the key when it is there. A private key
   never goes through the browser.
 
-With no Hosts listed, the page also offers **Install an agent**, which shows the
-CLI command that adds an agent Host.
+With no Hosts listed, the page also offers **Install an agent**, which adds an
+agent Host.
 
 The menu on the left has **Hosts**, **Runs** and **Approvals**, then the groups
 **Automation** and **Configuration**. A group opens and closes; the group of your
@@ -246,7 +246,11 @@ With no Hosts yet, **Add host** opens a page instead of the dialog
 (`/hosts/new`): the machine, its key and its labels, and beside them a summary
 that says what is still missing and what happens when you press **Add the
 host**. **Install an agent** opens the same page on **With an agent**, which
-shows the CLI command to add an agent Host and waits for the agent to report in.
+adds the Host and shows what to run on the machine, with a token that works once.
+The page keeps the token only while it is open; for a new one use
+`machinarchy hosts enroll NAME`. **curl reports a certificate problem** shows the
+form for a server whose certificate the machine does not know. The page then
+waits for the agent to report in. An older server shows the CLI command instead.
 The dialog is for more SSH Hosts later.
 
 With no key yet, both start with **New key**. Other people see that an owner can
