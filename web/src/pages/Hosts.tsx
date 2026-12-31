@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api, type Host } from "../api";
+import { api, HOSTS_LIMIT, type Host } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
@@ -9,9 +9,11 @@ import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { SortField, SortHead, useOrder, type OrderColumn } from "../components/Table";
+import { usePhone } from "../phone";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
+import { compareHosts, hostHelp, hostState, hostStateOrder, keyPending, labelText, via } from "../status";
 import { EnvironmentName } from "../components/Where";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
@@ -26,6 +28,13 @@ const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   working: { name: "Working", keep: (h) => hostState(h).lamp === "working" },
   agent: { name: "Agent", keep: (h) => via(h) === "Agent" },
   ssh: { name: "SSH", keep: (h) => via(h) === "SSH" },
+};
+
+const columns: Record<string, OrderColumn<Host>> = {
+  host: { value: (h) => h.metadata.name, words: ["Host, A to Z", "Host, Z to A"] },
+  via: { value: via, words: ["Via, agent first", "Via, SSH first"] },
+  state: { value: hostStateOrder, words: ["State, needs you first", "State, needs you last"] },
+  seen: { value: (h) => (h.status.lastObservedAt ? Date.parse(h.status.lastObservedAt) : undefined), down: true, words: ["Last seen, oldest first", "Last seen, newest first"] },
 };
 
 // Fixes is the panel of hosts that need a person, each with its fix button.
@@ -106,6 +115,7 @@ export function Hosts() {
   const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const phone = usePhone();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const view = views[params.get("view") ?? "all"] ? (params.get("view") ?? "all") : "all";
   const filter = params.get("q") ?? "";
@@ -121,8 +131,9 @@ export function Hosts() {
     );
   // Typing replaces the address, so Back leaves the page instead of undoing letters.
   const setFilter = (value: string) => set("q", value, true);
-  const shown = hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts);
-  const selected = hosts.filter((h) => picked.has(h.metadata.id)).sort(compareHosts);
+  const order = useOrder(columns);
+  const shown = order.sort(hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts));
+  const selected = order.sort(hosts.filter((h) => picked.has(h.metadata.id)).sort(compareHosts));
   const toggle = (id: string) =>
     setPicked((before) => {
       const after = new Set(before);
@@ -147,7 +158,6 @@ export function Hosts() {
 
   const where = environment ? ` in ${environment.name}` : "";
   const none = loaded && hosts.length === 0;
-  const clear = () => setParams({});
 
   // A server with no hosts opens on the guide until it is skipped. An empty
   // environment is not a new server.
@@ -194,9 +204,20 @@ export function Hosts() {
               {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
             </button>
           ))}
-          <span className="grow" />
-          <span className="small muted">Needs you first, then by name</span>
+          {!phone && <span className="grow" />}
+          {phone ? (
+            <SortField order={order} start="Needs you first, then by name" />
+          ) : order.changed ? (
+            <button type="button" className="link small" onClick={order.reset}>
+              Needs you first
+            </button>
+          ) : (
+            <span className="small muted">Needs you first, then by name</span>
+          )}
         </div>
+      )}
+      {hosts.length >= HOSTS_LIMIT && (
+        <p className="small muted">Only the first {HOSTS_LIMIT} hosts are loaded, so only they are listed and sorted here.</p>
       )}
 
       {selected.length > 0 && (
@@ -268,10 +289,10 @@ export function Hosts() {
                   onChange={toggleShown}
                 />
               </th>
-              <th>Host</th>
-              <th>Via</th>
-              <th>State</th>
-              <th>Last seen</th>
+              <SortHead order={order} by="host">Host</SortHead>
+              <SortHead order={order} by="via">Via</SortHead>
+              <SortHead order={order} by="state">State</SortHead>
+              <SortHead order={order} by="seen">Last seen</SortHead>
             </tr>
           </thead>
           <tbody>
@@ -323,7 +344,7 @@ export function Hosts() {
                       `No host is in “${views[view].name}”.`
                     )}
                   </p>
-                  <button type="button" className="btn btn-sm" onClick={clear}>
+                  <button type="button" className="btn btn-sm" onClick={order.clearFilters}>
                     Clear filter
                   </button>
                 </td>

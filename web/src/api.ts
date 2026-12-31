@@ -992,6 +992,8 @@ const fresh = (code?: string): HeadersInit => (code ? { "Machinarchy-Code": code
 
 // PAGE_LIMIT bounds how many pages a list reads (100 items each).
 const PAGE_LIMIT = 20;
+/** The most hosts that a list shows; a server can have more. */
+export const HOSTS_LIMIT = PAGE_LIMIT * 100;
 
 async function list<T>(path: string, query: Record<string, string> = {}): Promise<T[]> {
   const items: T[] = [];

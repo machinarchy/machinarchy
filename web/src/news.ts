@@ -4,10 +4,8 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2027-01-01",
+  id: "2027-01-02",
   lines: [
-    "New under Configuration: import one file with your hosts and configurations, and see every file they name.",
-    "Members shows who may do what in each environment. Everybody else sees their own rights there.",
-    "The Run window offers your last commands, and a waiting workflow says which steps need care.",
+    "Hosts and Runs can be sorted: click the head of a column. On a phone there is a Sort field above the list.",
   ],
 };

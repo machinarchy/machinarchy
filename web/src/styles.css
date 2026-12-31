@@ -222,6 +222,15 @@ main { flex: 1; min-width: 0; }
 .table th { text-align: left; padding: var(--space-2) var(--space-4); }
 .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
 .table .pick { width: 48px; }
+/* A head that sorts: the arrow keeps its place, so nothing moves when it shows. */
+.sort { display: inline-flex; align-items: center; gap: var(--space-1); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+.sort:hover, th[aria-sort] > .sort { color: var(--ink); }
+.sort::after { content: ""; width: 8px; height: 5px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0; }
+.sort:hover::after { opacity: 0.4; }
+th[aria-sort] > .sort::after { opacity: 1; }
+th[aria-sort="ascending"] > .sort::after { transform: scaleY(-1); }
+.sort-field { flex: 1 0 100%; flex-direction: row; align-items: center; gap: var(--space-3); }
+.sort-field > .field { flex: 1; width: auto; min-width: 0; color: var(--ink); }
 /* A long list: two short lines and little air make a row of 48 px. */
 @media (min-width: 721px) { .hosts-table tbody td { padding-block: var(--space-1); line-height: 20px; } }
 .table tr.selected { background: var(--select-soft); }

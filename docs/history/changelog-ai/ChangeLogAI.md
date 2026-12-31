@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Hosts and Runs can be sorted by a column
+
+- A click on the head of a column sorts by it, a second click turns it round, a third goes back to the start (137.1). The start is as before: who needs you first on Hosts, the newest first on Runs. Hosts, times and durations begin with the largest or newest; what has no value is last both ways, and equal rows keep the order of the start.
+- On a phone, where the heads are not all shown, one **Sort** field above the list has every order (chosen by the owner).
+- The order is in the address (`?sort=host`, `?sort=-took`), so a copied link opens the same list. It stays when the filters are cleared. The selected hosts follow it too. `aria-sort` names the one column that is sorted; on Runs this is **Started** from the start.
+- Runs are loaded 50 at a time and the server cannot sort them. While older ones are not loaded, the page says that only the loaded ones are sorted. Hosts says the same when it reaches the 2000 that it reads at most, which it did not say before.
+- Affected: `web/src/components/Table.tsx` (`useOrder`, `SortHead`, `SortField`), `web/src/pages/Hosts.tsx`, `web/src/pages/Runs.tsx`, `web/src/status.ts`, `web/src/api.ts`, `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 623 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. Looked at in a browser with the made-up servers of the demo, in both themes at 1280 and 390 px: both lists sorted, the widths of the columns do not change, no page is wider than the screen. The line about 2000 hosts is only tested. Not run: a real server, race and end-to-end tests.
+
 ## 2026-12-31 — The role of a member can be read on a phone
 
 - **Members** on a phone (156.10): the whole role is shown. The buttons beside it took the room, so it was cut after three letters, and at 360 px nothing was left of it. Where both do not fit, the buttons now take a second line.
