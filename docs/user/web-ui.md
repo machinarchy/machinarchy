@@ -423,7 +423,7 @@ stops a run that has not finished. **Copy as CLI** copies the matching
 person ([run approval](../operator/execution.md#run-approval)); a waiting run's
 page has the same buttons. Each shows who asked, the Hosts and their environment
 (with a lock when it is protected), how long is left, the reason if one was given,
-and the program with its arguments and its **Careful** note, or, for an apply, each item's desired state and
+and the program with its arguments and its **Careful** note (for a workflow at each step that needs one), or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. Hosts with the same finding are named together: first those that
 **Would change**, last those that are **Already right**. An apply split into

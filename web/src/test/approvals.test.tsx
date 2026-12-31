@@ -388,6 +388,20 @@ function workflow(run: object = workflowRun(), document: object = version(restar
 const workflowCard = async () => within(await screen.findByRole("region", { name: "Workflow run wr-1" }));
 const workflowButton = async (name: string) => (await workflowCard()).findByRole("button", { name });
 
+test("a step of a waiting workflow run says when its command cuts the connection", async () => {
+  const picky = { id: "picky", kind: "run", argv: ["shutdown", "-h", "now"], when: { hostMatches: { selector: "role=web" } } };
+  const undo = { id: "undo", kind: "capability", task: "service.control", input: { service: "ssh.service", action: "stop" } };
+  workflow(workflowRun({ hosts: ["web-01", "web-02"].map((name, i) => ({ hostId: String(i + 1), name, batch: 1 })) }), version({ id: "restart", kind: "run", argv: ["sudo", "reboot"] }, picky, { ...restart, id: "nginx", compensate: [undo] }));
+  mount();
+  const step = async (id: string) => (await workflowCard()).findByRole("group", { name: `Step ${id}` });
+  expect(await step("restart")).toHaveTextContent("Careful. This restarts 2 hosts. The connection ends with it");
+  // Which hosts match is worked out when the step starts.
+  expect(await step("picky")).toHaveTextContent("Careful. This turns off the hosts.");
+  expect(await step("undo")).toHaveTextContent("Careful. This can cut the connection to 2 hosts.");
+  expect((await workflowCard()).getAllByText("Careful.")).toHaveLength(3);
+  expect(await workflowButton("Approve step")).toBeEnabled();
+});
+
 test("an owner sees every step of a waiting workflow run and approves it", async () => {
   workflow();
   mount();

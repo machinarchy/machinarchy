@@ -25,6 +25,78 @@ func workflowRunJSON(state string) string {
 		`"compensation":[{"id":"undo","kind":"run","hosts":[{"hostId":"h1","state":"succeeded"}]}]},{"id":"confirm","kind":"approval"}]}]}`
 }
 
+// What can cut the connection is said when a workflow is stored, and again to
+// whoever decides a run of it.
+func TestWorkflowsSayWhenACommandNeedsCare(t *testing.T) {
+	const workflows = "/api/v1/managed/workflows"
+	file := filepath.Join(t.TempDir(), "maintain.yaml")
+	document := `apiVersion: machinarchy.io/workflow/v1
+stages:
+  - steps:
+      - {id: look, kind: run, argv: [uptime]}
+      - {id: restart, kind: run, argv: [sudo, reboot]}
+  - steps:
+      - id: stop
+        kind: capability
+        task: service.control
+        input: {service: ssh.service, action: stop}
+        when: {hostMatches: {selector: tier=web}}
+        compensate:
+          - {id: "wipe\e[2J", kind: run, argv: [rm, -r, /srv/data]}
+`
+	if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stored := `{"workflowId":"w1","number":2,"document":{"stages":[{"steps":[{"id":"look","kind":"run","argv":["uptime"]},{"id":"restart","kind":"run","argv":["reboot"]}]}]}}`
+	hidden := `{"workflowId":"w1","number":2,"document":{"stages":[{"steps":[{"id":"restart","kind":"run"}]}]}}`
+	server := func(state, version string) *apiServer {
+		return newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "POST " + workflows, "GET " + workflows + "/maintain":
+				jsonReply(http.StatusCreated, `{"id":"w1","name":"maintain","latestVersion":2}`)(w, r)
+			case "POST " + workflows + "/w1/versions":
+				jsonReply(http.StatusCreated, `{"workflowId":"w1","number":3}`)(w, r)
+			case "GET " + workflows + "/w1/versions/2":
+				if version == "" {
+					jsonReply(http.StatusInternalServerError, `{"error":"no"}`)(w, r)
+					return
+				}
+				jsonReply(http.StatusOK, version)(w, r)
+			case "GET /api/v1/managed/workflow-runs/" + workflowRunID:
+				jsonReply(http.StatusOK, workflowRunJSON(state))(w, r)
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	}
+	for _, verb := range []string{"create", "publish"} {
+		s := server("", stored)
+		got := execute(t, nil, "", "--config", writeConfig(t, s.URL, "tok"), "workflows", verb, "maintain", "--file", file)
+		for _, want := range []string{
+			"Careful, step restart: This restarts the hosts. The connection ends with it",
+			"Careful, step stop: This can cut the connection to the hosts.",
+			"This deletes data on the hosts. It cannot be undone.",
+		} {
+			if got.code != 0 || !strings.Contains(got.stderr, want) {
+				t.Errorf("%s = %+v, want %q", verb, got, want)
+			}
+		}
+		if strings.Contains(got.stderr, "step look") || strings.Contains(got.stderr, "\x1b") || strings.Contains(got.stdout, "Careful") {
+			t.Errorf("%s = %+v", verb, got)
+		}
+	}
+	for _, tc := range []struct {
+		state, version string
+		careful        bool
+	}{{"pending_approval", stored, true}, {"running", stored, false}, {"pending_approval", hidden, false}, {"pending_approval", "", false}} {
+		s := server(tc.state, tc.version)
+		got := execute(t, nil, "", "--config", writeConfig(t, s.URL, "tok"), "workflows", "status", workflowRunID)
+		if got.code != 0 || strings.Contains(got.stdout, "Careful, step restart: This restarts web-01.") != tc.careful || !strings.Contains(got.stdout, "Stage 1") {
+			t.Errorf("status %s with %q = %+v", tc.state, tc.version, got)
+		}
+	}
+}
+
 func TestWorkflows(t *testing.T) {
 	const workflows = "/api/v1/managed/workflows"
 	const run = "/api/v1/managed/workflow-runs/" + workflowRunID

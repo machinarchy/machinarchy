@@ -269,6 +269,7 @@ func newWorkflowsCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return workflowWriteError("create workflow", err)
 			}
+			writeCautions(f.Streams.ErrOut, []byte(document), nil)
 
 			return shared.PrintStored(command, f, workflow, fmt.Sprintf("Created workflow %s, version %d. Nothing runs until you start it.",
 				sanitize.Line(workflow.Name), workflow.LatestVersion))
@@ -311,6 +312,7 @@ func newWorkflowsPublishCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return workflowWriteError("publish version", err)
 			}
+			writeCautions(f.Streams.ErrOut, []byte(document), nil)
 
 			return shared.PrintStored(command, f, version, fmt.Sprintf("Published version %d of %s.", version.Number, sanitize.Line(workflow.Name)))
 		},

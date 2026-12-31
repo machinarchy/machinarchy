@@ -64,7 +64,7 @@ For the owner: decide whether each gets a design screen first.
 | Run templates in the Run window (parameters, revision shown) | `web/src/run/WhatToRun.tsx` | As `RunPanelTemplate` draws it (125.2). 139.1: a parameter with allowed values is a list to pick from (`web/src/run/ParamField.tsx`), which the design does not draw |
 | "Compare revisions" on Templates (139.2) | `/templates`, `web/src/pages/TemplateChanges.tsx` | Same parts as "What changed" on Configurations; only for those who may run |
 | "Retried by" and "Retry of" links between runs | `/runs/:id` | `RunRetry` shows "Retry of"; "Retried by" is not in any screen |
-| Enforcement, rollout and workflow approval cards | `web/src/run/*Approval.tsx` | `ApprovalsAll` shows every kind; confirm each card against it in 101.3 |
+| Enforcement, rollout and workflow approval cards | `web/src/run/*Approval.tsx` | 156.5: a step of a workflow has the **Careful** note of `RunPanelCareful` under its command. `ApprovalsAll` shows every kind; confirm each card against it in 101.3 |
 
 ## Not checked here
 

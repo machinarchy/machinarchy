@@ -26,11 +26,15 @@ type Caution struct {
 	Then string `json:"then"`
 }
 
-// On says what happens on these hosts.
+// On says what happens on these hosts; without a name, on hosts that are not
+// known yet.
 func (c Caution) On(names []string) string {
-	where := Plural(len(names), "host")
-	if len(names) == 1 {
+	where := "the hosts"
+	switch {
+	case len(names) == 1:
 		where = names[0]
+	case len(names) > 1:
+		where = Plural(len(names), "host")
 	}
 
 	return strings.ReplaceAll(c.What, "{hosts}", where)

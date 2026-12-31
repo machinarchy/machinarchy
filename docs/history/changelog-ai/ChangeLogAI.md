@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The Careful note for workflows
+
+- A workflow run that waits for approval names the steps whose command can cut the connection or cannot be undone: on its card in the web UI, and in `workflows status` and `start`. `workflows create` and `publish` say it when the document is stored. Steps that undo others count too.
+- It is the same list and text as for a run, and a hint: it blocks nothing. The hosts are "the hosts" where they are not known yet (a new workflow, a step with `when`). Who may not see the arguments gets no hint, and neither does a version that cannot be read.
+- `schedules create` showed the note already, because it shares the preview of `run`; it has a test now. Schedules and workflows cannot be created in the web UI. `workflows start` shows it after the start, and only when the run waits.
+- Affected: `internal/cli/commands/workflows/` (new `careful.go`), `internal/cli/commands/shared/caution.go`, `web/src/run/WorkflowApproval.tsx`, `web/src/news.ts`, `docs/user/`.
+
+- Checks: 588 web tests and `tsc` passed (longer waits, because the computer was busy). `go vet` of `internal/cli` passed. `go test ./internal/cli/... ./docs/...` passed except `TestPortTaken` in `commands/server`, which this change does not touch; that package passed when run again, and the test 5 times alone. The new tests fail without the change. Looked at a waiting workflow run in the browser in both themes at 1280 and 390 px, with made-up answers for it in the demo. Not run: a real server, `make lint`, race and end-to-end tests.
+
 ## 2026-12-31 — Commands for the terminal are folded away in one style
 
 - Where a button does the same, the command is now under **In the terminal**, closed: the page of an assignment (three lines of its own: plan, pause and resume), the windows for an assignment, a pause, a configuration, an apply, a retry and a new key, the lists of configurations and assignments, Compliance, and the key check in the setup guide.

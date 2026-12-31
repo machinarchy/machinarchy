@@ -185,6 +185,13 @@ func TestScheduleCreate(t *testing.T) {
 		t.Fatalf("sent %+v", sent)
 	}
 
+	// What can cut the connection is said before it is saved, and stops nothing.
+	server = schedulesServer(t)
+	got = scheduleCLI(t, server, "--yes", "schedules", "create", "weekly", "--cron", "0 6 * * 1", "--on", "web-01", "--", "sudo", "reboot")
+	if got.code != 0 || !strings.Contains(got.stderr, "  Careful   This restarts web-01.") || sentCreate(t, server).Name != "weekly" {
+		t.Fatalf("create with a reboot = %+v", got)
+	}
+
 	// A protected env needs its own confirmation, which is stored.
 	create := []string{"schedules", "create", "n", "--cron", "0 3 * * *", "--on", "tier=web", "--max-targets", "5", "--", "uptime"}
 	server = schedulesServer(t)

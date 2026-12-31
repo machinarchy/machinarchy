@@ -5,5 +5,8 @@
 // between two ` is a command.
 export const NEWS = {
   id: "2027-01-01",
-  lines: ["The Run window offers the commands you used lately, so that you need not type them again."],
+  lines: [
+    "The Run window offers the commands you used lately, so that you need not type them again.",
+    "A workflow that waits for a yes says which steps can cut the connection or cannot be undone.",
+  ],
 };

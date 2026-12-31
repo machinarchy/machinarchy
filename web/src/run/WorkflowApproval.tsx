@@ -4,9 +4,12 @@ import { useMutation, useQueries, useQuery, useQueryClient, type UseMutationResu
 import { api, type ConfigPlan, type ConfigurationRevision, type WorkflowRun, type WorkflowStep } from "../api";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { useWhere } from "../components/Where";
 import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { Items, visible } from "./Approval";
+import { Careful } from "./Careful";
+import { caution, commandOf } from "./caution";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { Refusal } from "./Refusal";
 import { quote } from "./shared";
@@ -169,6 +172,8 @@ export function WorkflowApproval({ run, decision }: { run: WorkflowRun; decision
 
 function Step({ step, run, planned }: { step: WorkflowStep; run: WorkflowRun; planned: Map<string, Planned> }) {
   const found = planned.get(step.id);
+  const about = caution(step.argv ?? commandOf(step.task ? { name: step.task, input: (step.input ?? {}) as object } : undefined));
+  const where = useWhere(run.hosts.map((h) => h.hostId));
   const command = step.argv
     ? step.argv.map(quote).join(" ")
     : step.task && `${step.task} ${step.input === undefined ? "" : JSON.stringify(step.input)}`;
@@ -189,6 +194,8 @@ function Step({ step, run, planned }: { step: WorkflowStep; run: WorkflowRun; pl
           {visible(command)}
         </pre>
       )}
+      {/* Which hosts a condition fits is worked out when the step starts. */}
+      {about && <Careful about={about} hosts={step.when ? [] : run.hosts.map((h) => h.name || h.hostId)} environments={step.when ? [] : where} />}
       {notes.length > 0 && <p className="small muted">{notes.join(" · ")}</p>}
       {step.kind === "apply" && found && (
         <Items
