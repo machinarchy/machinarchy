@@ -7,5 +7,6 @@ export const NEWS = {
   id: "2027-01-02",
   lines: [
     "Hosts and Runs can be sorted: click the head of a column. On a phone there is a Sort field above the list.",
+    "Press ? to see the keys that work. The first Tab on a page offers a jump over the menu.",
   ],
 };

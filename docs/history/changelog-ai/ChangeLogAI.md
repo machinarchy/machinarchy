@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The keys that work, and a jump over the menu
+
+- `?` opens a window with the keys that work: in the whole web UI, in lists, and in the output of a run (137.2). In a field it is typed as before, and in an open window it opens nothing on top.
+- The first stop of Tab is **Skip to the page**. It is seen only while it has the focus, leads over the top bar and the menu, and does not change the address.
+- `[` and `?` now also work while a checkbox has the focus, for example after a host was ticked: nothing is typed there. Before, `[` did nothing then.
+- Affected: `web/src/components/Frame.tsx`, `web/src/components/Keys.tsx` (new), `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 629 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. In a browser with the made-up servers of the demo: the jump, also from a page that was scrolled down, and the window with the keys in both themes at 1280 and 390 px. Not run: a screen reader, a real server, race and end-to-end tests.
+
 ## 2026-12-31 — Hosts and Runs can be sorted by a column
 
 - A click on the head of a column sorts by it, a second click turns it round, a third goes back to the start (137.1). The start is as before: who needs you first on Hosts, the newest first on Runs. Hosts, times and durations begin with the largest or newest; what has no value is last both ways, and equal rows keep the order of the start.

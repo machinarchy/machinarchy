@@ -125,7 +125,12 @@ a > .env-check { color: var(--ink-muted); }
 .gear[aria-current], .gear[aria-current]:hover, .gear[aria-pressed="true"] { background: var(--select-soft); border-color: var(--select); color: var(--select); }
 
 .body { flex: 1; display: flex; min-width: 0; }
-main { flex: 1; min-width: 0; }
+/* The jump over the menu stops below the bar, which stays at the top. */
+main { flex: 1; min-width: 0; scroll-margin-top: 57px; }
+main:focus { outline: none; }
+/* The first stop of Tab: seen only while it has the focus. */
+.skip { position: fixed; top: var(--space-2); left: var(--space-2); z-index: 9; }
+.skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
 .side-item { display: flex; align-items: center; gap: var(--space-3); height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); text-decoration: none; font-size: 14px; cursor: pointer; }
 .side-item:hover { background: var(--surface-raised); color: var(--ink); }
 .side-label { flex-grow: 1; text-align: left; white-space: nowrap; }
@@ -1036,3 +1041,10 @@ details.may > .may-lines { border-top: 1px solid var(--line); }
 .fresh-code > p {
   margin: var(--space-2) 0 0;
 }
+
+/* The keys that work */
+.keys h3 { margin: 0 0 var(--space-1); }
+.keys dl { margin: 0; }
+.keys dl > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: var(--space-3); align-items: baseline; padding: var(--space-1) 0; }
+.keys dd { margin: 0; }
+.keys kbd { white-space: nowrap; }
