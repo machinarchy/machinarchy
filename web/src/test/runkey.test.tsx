@@ -93,7 +93,11 @@ test("the same key goes with a run until it is answered, and a changed run gets 
 test("the same command run once more on purpose is a new run", async () => {
   const { dialog, press } = await openRunWindow();
   await press();
-  await userEvent.click(await dialog.findByRole("button", { name: "Run something else" }));
+  const back = await dialog.findByRole("button", { name: "Run something else" });
+  // The window that has just changed takes no click at first.
+  await new Promise((done) => setTimeout(done, 600));
+  await userEvent.click(back);
+  await new Promise((done) => setTimeout(done, 600));
   await press();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBeTruthy();

@@ -33,7 +33,7 @@ import {
   useRunTargets,
   useSubmitRun,
 } from "./shared";
-import { shortRun } from "./states";
+import { runActive, shortRun } from "./states";
 import { paramsOf, pin, revisionQuery, WhatToRun, type Picked } from "./WhatToRun";
 import { WhereToRun } from "./WhereToRun";
 
@@ -265,7 +265,7 @@ export function RunDrawer({
   const known = [...hosts, ...picked.filter((h) => !hosts.includes(h))];
 
   return (
-    <Dialog label="Run on hosts" className="drawer run-window" onClose={onClose}>
+    <Dialog label="Run on hosts" className="drawer run-window" onClose={onClose} view={operation ? `${operation.id} ${runActive(operation.status.state) ? "goes on" : "ended"}` : "form"}>
       {/* Always there and only the title, so that a change of state is read out once. */}
       <span className="sr" role="status" ref={head}>
         {operation && title}

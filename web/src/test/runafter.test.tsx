@@ -71,6 +71,9 @@ beforeEach(() => {
   cancelled = 0;
   role = "owner";
   Stream.all = [];
+  ahead = 0;
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, "now").mockImplementation(() => now() + ahead);
   vi.stubGlobal("EventSource", Stream);
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -97,8 +100,19 @@ beforeEach(() => {
     return json(path in replies ? 200 : 404, replies[path] ?? {});
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
+let ahead: number;
+/** A second later: what has just appeared takes clicks by then. */
+const settled = () => void (ahead += 1000);
+/** Somebody who looks first. */
+const press = (button: HTMLElement) => {
+  settled();
+  return userEvent.click(button);
+};
 const stream = () => Stream.all.filter((s) => s.url.includes(`/operations/${ID}/`)).at(-1)!;
 const output = (n: number, text: string, more = {}) => stream().emit("output", { hostId: String(n), stream: "stdout", text, truncated: false, ...more });
 
@@ -147,7 +161,7 @@ test("a waiting run says who decides and until when, and starts by itself once a
 
 test("a run held by choice says that it can be cancelled and run without asking", async () => {
   answer = waiting();
-  const drawer = await send(2, "Ask for approval", async (d) => userEvent.click(await d.findByRole("switch", { name: "Ask for approval first" })));
+  const drawer = await send(2, "Ask for approval", async (d) => press(await d.findByRole("switch", { name: "Ask for approval first" })));
   expect(sent[0]).toMatchObject({ askApproval: true });
   expect(drawer.getByText(/you can cancel it and run without asking/)).toBeInTheDocument();
 });
@@ -166,7 +180,7 @@ test.each([
   if (more) expect(drawer.getByText(more)).toBeInTheDocument();
   expect(drawer.getAllByText("Nothing ran")).toHaveLength(2);
   expect(drawer.queryByRole("button", { name: /^Retry/ })).toBeNull();
-  await userEvent.click(drawer.getByRole("button", { name: "Run something else" }));
+  await press(drawer.getByRole("button", { name: "Run something else" }));
   expect(drawer.getByRole("combobox", { name: "Command or template" })).toHaveValue("systemctl restart nginx");
   expect(drawer.getByRole("textbox", { name: /Why/ })).toHaveValue("new certificate");
 });
@@ -175,13 +189,13 @@ test("cancelling a waiting run goes back to the form, and a running one stays un
   answer = waiting();
   afterCancel = run("Cancelled", [target(1, "Cancelled"), target(2, "Cancelled")], { approval: { expiresAt: until } });
   const drawer = await send();
-  await userEvent.click(drawer.getByRole("button", { name: "Cancel the run" }));
+  await press(drawer.getByRole("button", { name: "Cancel the run" }));
   expect(await drawer.findByRole("combobox", { name: "Command or template" })).toHaveValue("systemctl restart nginx");
 
   answer = run("Running", [target(1, "Running"), target(2, "Running")]);
   afterCancel = run("CancelRequested", [target(1, "Running"), target(2, "Running")]);
-  await userEvent.click(await drawer.findByRole("button", { name: "Run on 2 hosts" }));
-  await userEvent.click(await drawer.findByRole("button", { name: "Cancel the run" }));
+  await press(await drawer.findByRole("button", { name: "Run on 2 hosts" }));
+  await press(await drawer.findByRole("button", { name: "Cancel the run" }));
   expect(cancelled).toBe(2);
   stream().emit("operation", afterCancel);
   expect(title(drawer)).toBe("Cancelling");
@@ -196,7 +210,7 @@ test("a run approved just before it was cancelled is not taken for one that neve
   answer = waiting();
   afterCancel = run("CancelRequested", [target(1, "Running"), target(2, "Pending")]);
   const drawer = await send();
-  await userEvent.click(drawer.getByRole("button", { name: "Cancel the run" }));
+  await press(drawer.getByRole("button", { name: "Cancel the run" }));
   await waitFor(() => expect(cancelled).toBe(1));
   stream().emit("operation", afterCancel);
   expect(title(drawer)).toBe("Cancelling");
@@ -249,7 +263,7 @@ test("what went wrong is counted and shown worst first, with errors before the o
   expect(card(drawer, "Result unknown: web-05").getByText(/It may have run, or not/)).toBeInTheDocument();
   expect(drawer.getByText("Retry leaves out web-05.")).toBeInTheDocument();
 
-  await userEvent.click(both.getByRole("button", { name: "Run another command there" }));
+  await press(both.getByRole("button", { name: "Run another command there" }));
   expect(drawer.getByRole("combobox", { name: "Command or template" })).toHaveValue("");
   expect(drawer.getByText("web-02, web-03")).toBeInTheDocument();
   expect(title(drawer)).toBe("Run on hosts");
@@ -282,12 +296,12 @@ test.each([
 ])("a retry and a host that is %s: taken %s", async (state, taken) => {
   const drawer = await send();
   stream().emit("operation", run("PartiallySucceeded", [target(1, "Failed", failure), target(2, state)]));
-  await userEvent.click(drawer.getByRole("button", { name: taken ? "Retry on 2 hosts" : "Retry on web-01" }));
+  await press(drawer.getByRole("button", { name: taken ? "Retry on 2 hosts" : "Retry on web-01" }));
   expect(title(drawer)).toBe("Retry");
   expect(drawer.getByText("Again, only where it failed")).toBeInTheDocument();
   if (!taken) expect(drawer.getByText(/the command may have run there/)).toHaveTextContent("web-02");
   expect(await drawer.findByTitle(`machinarchy run r-0d8d9e51 --retry-failed`)).toBeInTheDocument();
-  await userEvent.click(await drawer.findByRole("button", { name: taken ? "Run on 2 hosts" : "Run on 1 host" }));
+  await press(await drawer.findByRole("button", { name: taken ? "Run on 2 hosts" : "Run on 1 host" }));
   expect(sent[1]).toEqual({
     targets: { include: taken ? ["1", "2"] : ["1"] },
     expectTargetsHash: taken ? "hash-1,2" : "hash-1",
@@ -310,27 +324,27 @@ test("a retry names a host that is gone, and takes one that is known not to answ
   hosts = [host("1", "web-01", "ConnectionRefused"), ...hosts.slice(2)];
   Stream.all.find((s) => s.url.includes("hosts/events"))!.emit("hosts");
   stream().emit("operation", run("Failed", [target(1, "Failed", failure), target(2, "Failed", failure)]));
-  await userEvent.click(drawer.getByRole("button", { name: "Retry on 2 hosts" }));
+  await press(drawer.getByRole("button", { name: "Retry on 2 hosts" }));
   expect(await drawer.findByText(/no longer managed/)).toHaveTextContent("web-02");
-  await userEvent.click(await drawer.findByRole("button", { name: "Run on 1 host" }));
+  await press(await drawer.findByRole("button", { name: "Run on 1 host" }));
   expect(sent[1]).toMatchObject({ targets: { include: ["1"] }, retryOf: ID });
 });
 
 test("fewer hosts are still a retry; another command or another host is a run of its own", async () => {
   const drawer = await send();
   stream().emit("operation", run("Failed", [target(1, "Failed", failure), target(2, "Failed", failure)]));
-  await userEvent.click(drawer.getByRole("button", { name: "Retry on 2 hosts" }));
-  await userEvent.click(drawer.getByRole("button", { name: "Change the hosts" }));
-  await userEvent.click(drawer.getByRole("checkbox", { name: /^web-02/ }));
+  await press(drawer.getByRole("button", { name: "Retry on 2 hosts" }));
+  await press(drawer.getByRole("button", { name: "Change the hosts" }));
+  await press(drawer.getByRole("checkbox", { name: /^web-02/ }));
   expect(title(drawer)).toBe("Retry");
-  await userEvent.click(drawer.getByRole("checkbox", { name: /^web-03/ }));
+  await press(drawer.getByRole("checkbox", { name: /^web-03/ }));
   expect(title(drawer)).toBe("Run on hosts");
-  await userEvent.click(drawer.getByRole("checkbox", { name: /^web-03/ }));
+  await press(drawer.getByRole("checkbox", { name: /^web-03/ }));
   expect(title(drawer)).toBe("Retry");
   await userEvent.type(drawer.getByRole("combobox", { name: "Command or template" }), " -v");
   expect(title(drawer)).toBe("Run on hosts");
   expect(drawer.queryByText("Again, only where it failed")).toBeNull();
-  await userEvent.click(await drawer.findByRole("button", { name: "Run on 1 host" }));
+  await press(await drawer.findByRole("button", { name: "Run on 1 host" }));
   expect(sent[1]).toMatchObject({ hostIds: ["1"], task: { input: { argv: ["systemctl", "restart", "nginx", "-v"] } } });
   expect(sent[1]).not.toHaveProperty("retryOf");
 });
@@ -342,7 +356,7 @@ test("200 different failures are shown a part at a time", async () => {
   stream().emit("operation", run("Failed", many));
   expect(title(drawer)).toBe("Failed on 200 of 200 hosts");
   expect(drawer.getAllByRole("region", { name: /^Failed: many-/ })).toHaveLength(20);
-  await userEvent.click(drawer.getByRole("button", { name: "Show 20 more of 200 results" }));
+  await press(drawer.getByRole("button", { name: "Show 20 more of 200 results" }));
   expect(drawer.getAllByRole("region", { name: /^Failed: many-/ })).toHaveLength(40);
 });
 
@@ -362,9 +376,31 @@ test("a change of state is said once, not for every line, and a lost stream ends
   expect(drawer.getAllByRole("status").filter((s) => s.textContent?.includes("abc"))).toEqual([]);
 });
 
+test("a second click on Retry does not start the run, and a second click on Run stays in the window", async () => {
+  const drawer = await send();
+  // Another click before anybody can have read what came: it is not for the new button.
+  await userEvent.click(drawer.getByRole("link", { name: "Open the run page" }));
+  expect(title(drawer)).toBe("Starting on 2 hosts");
+  await userEvent.click(drawer.getByRole("button", { name: "Cancel the run" }));
+  expect(cancelled).toBe(0);
+
+  stream().emit("operation", run("Failed", [target(1, "Failed", failure), target(2, "Failed", failure)]));
+  settled();
+  await userEvent.click(drawer.getByRole("button", { name: "Retry on 2 hosts" }));
+  await userEvent.click(await drawer.findByRole("button", { name: "Run on 2 hosts" }));
+  expect(sent).toHaveLength(1);
+  expect(title(drawer)).toBe("Retry");
+
+  // After a moment it works, with the keyboard too.
+  settled();
+  drawer.getByRole("button", { name: "Run on 2 hosts" }).focus();
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(sent).toHaveLength(2));
+});
+
 test("closing the window sends nothing, and the lists are read again", async () => {
   const drawer = await send();
-  await userEvent.click(drawer.getByRole("button", { name: "Close" }));
+  await press(drawer.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(cancelled).toBe(0);
   expect(sent).toHaveLength(1);

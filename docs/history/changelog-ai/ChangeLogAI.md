@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A double click in the Run window presses one button
+
+- **Retry on N hosts** and **Run on N hosts** stand on the same spot, so a double click started the new run before anybody could read the form. The same way a second click on **Run** left the window through **Open the run page**, or pressed **Cancel the run** on a phone (found by the review of 125.3).
+- When the Run window shows something new, it takes no click for half a second, and longer while somebody goes on clicking. After that the mouse, a finger and the keyboard work as before.
+- Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`.
+
+Checks: a failing test first, then the web tests of the Run window, type check and docs tests. The browser: see the entry about lost updates.
+
 ## 2026-12-31 — Accepted: a reader may ask for a run
 
 - The owner accepted ADR-139 as proposed: any allowed command, off by default, no output for the person who asked, at most 5 requests waiting and 20 in 24 hours. Nothing is built yet.
