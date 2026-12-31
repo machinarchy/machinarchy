@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — The README installs the CLI from a private folder
+
+- The steps for macOS and Linux are now the block of "Install and start" with the check of the attestation in it: they download to a private folder, stop at the first line that fails, and run as they are on both systems, amd64 and arm64.
+- `TestShellInstallSteps` runs this block too, with a stand-in for `gh`: right, a wrong checksum, no attestation.
+- Affected: `README.md`, `internal/cli/commands/install_unix_test.go`.
+
+Checks: the test failed on the steps of before and passes now; docs tests and lint of the package pass. Not run: a real download with the real `gh`.
+
 ## 2026-12-31 — Quick clicks on "Cancel the run" cancel it
 
 - Every click that the Run window did not take started its half second again, so somebody who clicked **Cancel the run** every 300 ms never got through. That button no longer starts the time again: it works half a second after it came, however fast somebody clicks (found by the second review of 125.6b).
@@ -205,7 +213,7 @@ Checks: the new test failed before the change; all 587 web tests (with longer wa
 - The same gap as finding S3: the commands for macOS and Linux saved the program in the current folder, where another local account that may write there could exchange it between the checksum and `sudo install`. They now use the private folder, which is removed at the end, after an error and after Ctrl-C.
 - This is the way with curl in **Get the CLI** and the block in `docs/user/install-and-start.md` and on the website. That block now also stops at the first line that fails.
 - A new test runs the block of the page with stand-ins for `curl` and `sudo`, and compares it with the one of the website.
-- Not changed: the way with a click, which takes the file from the person's own Downloads folder; Windows, where nothing runs as administrator; the manual steps in `README.md`; the CI example, which works in the runner's own folder.
+- Not changed: the way with a click, which takes the file from the person's own Downloads folder; Windows, where nothing runs as administrator; the CI example, which works in the runner's own folder.
 - Affected: `web/src/cli.ts`, `AddHostSteps.tsx`, `HostDetail.tsx`, `docs/user/install-and-start.md`, `site/index.html`, `internal/cli/commands/install_unix_test.go`.
 
 Checks: the new tests failed first; the full web run (594), tsc, the demo build, race tests of `internal/cli/commands` and `docs`, golangci-lint of `internal/cli/...`. By hand on Ubuntu 24.04 without network, with a stand-in for the download, pasted in bash, zsh and dash while another account writes to every file of that name it can reach: the right program was installed, nothing after a wrong checksum or Ctrl-C, and no folder was left. Looked at in a browser: the dialog in light and dark at 1280 px (at 390 px it shows no command), the website at 1280 px light and 390 px dark. Not run: a download from GitHub, the macOS command of the dialog in a terminal.
