@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Five branches combined and tested together
+
+- One branch with the review fixes of #260, server setup (162.7, 166.7, 166.8), your account (135.2 to 135.4), failures (107.4b, the proposal ADR-138) and the Run window (125.1, 125.2, 107.3c). Conflicts were in the changelog, the install page, the upgrade notes and the news; both sides are kept.
+- The news holds three lines: the Run window, the list of sign-ins and the sign-in before. Left out: agents at port 9443 and signing in by fingerprint (both only for whoever sets up a new server), finding hosts in the Run window, and `--ask-approval`.
+- The two entries below are the faults found in the combination. Migration 68 is the only new one, and `make api-docs` makes no difference.
+
+Checks, with agent 0.15.0: `make fmt`, `make lint`, `go vet ./...`, race tests of all packages, `make test-postgres`, `make test-ha` (database, NATS, RabbitMQ), end-to-end tests with race on SQLite and PostgreSQL, the Caddy and root-executor ones on SQLite, web tests and build, docs tests, `make smoke`. In a browser on a local server with an SSH host in a container: `uptime` without approval, `id` asked for by an operator and approved by the owner with the CLI. Not run: `TestSystemFactsAreTheSameOverSSHAndAgent` (needs Linux), the root-executor test on PostgreSQL, a real phone, an independent review.
+
 ## 2026-12-31 — The preview route has a file of its own
 
 - 125.1 let `managedresource/handler.go` grow over the size limit that `TestNoFileExceedsSizeLimit` holds it to. The route `POST /api/v1/managed/operations/preview` is now in `preview.go`, unchanged, and the limit of `handler.go` is lowered. The API docs do not change.
