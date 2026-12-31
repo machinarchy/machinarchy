@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — ADR-139: the four open details are decided
+
+- The owner accepted them as proposed. An approval is refused once when the author's right went missing after the owner was shown the run. Requests that wait stay when the setting is turned off. Removing a member also cancels their rollouts and workflow runs that wait for a first approval. The limits of a token count, and a run that needs owner rights cannot be approved once its author is no longer an owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the ADR index.
+
+Checks: docs tests. No code changed.
+
 ## 2026-12-31 — ADR-139 changed: no templates at first, and the right is checked again
 
 - The owner decided two points that a review of the accepted text had found. Only a command can be asked for, because a reader cannot see which values a template asks for and a run does not keep them. Whether the author may run on each host is worked out again when an approval is shown and when it is given.

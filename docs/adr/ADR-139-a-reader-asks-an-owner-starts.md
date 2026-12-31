@@ -1,6 +1,6 @@
 # ADR-139: Somebody who may only look can ask for a run, and an owner decides whether it starts
 
-**Status:** Accepted 2026-12-31 (owner), as proposed that day, and changed by the owner the same day after a review: no templates at first, and the right is checked again at the approval. Four details are open, see "Open for the owner". Nothing is built yet.
+**Status:** Accepted 2026-12-31 (owner), as proposed that day, and changed by the owner the same day after a review: no templates at first, and the right is checked again at the approval. Four details that this left open were accepted as proposed, also that day. Nothing is built yet.
 **Date:** 2026-12-31
 **Decides:** whether a person without the right to run may ask for a run, what they see of it afterwards, and what an owner is told before they say yes
 **Amends:** ADR-066 (§3: who can start a run that waits, and what the approval checks), ADR-111 (§4: a run that lacks a role in an environment may be asked for), ADR-112 (§3: cancelling what one has asked for), ADR-131 (§2: people read the command of what they asked for)
@@ -28,6 +28,7 @@
 
 - `MACHINARCHY_RUN_REQUESTS_ENABLED`, default `false`, stands beside the other approval settings. Readers were promised that they can look and not run, and an update does not change that by itself.
 - While it is off, nobody without the right can ask. The checks of §6 are not part of the setting: they hold for every run that waits.
+- When it is turned off while requests wait, they stay, and an owner can still approve or reject them until their time limit. They were asked while it was allowed, and nothing starts without an owner. Only new requests are refused.
 
 ### 3. Only people, and only commands
 
@@ -55,10 +56,13 @@
 
 - When an owner approves, the server works out once more on which hosts the author may run. This holds for every command that waits, not only for requests.
 - If the right is missing and the owner was told so, the run starts as it was asked for: the owner decided knowing it. After the approval the right is not asked again.
-- **Proposed, not decided (open point 1):** if the right went missing between showing and approving, the approval is refused once with 409. Nothing starts, the run goes on waiting with the same time limit, and the owner sees it again with the reason `role`. For this the approval names the environments that the owner was shown. The server refuses when one is missing from that list, and also when an older client sends no list and the right is missing. If the author got the right back meanwhile, the approval counts.
+- If the right went missing between showing and approving, the approval is refused once with 409. Nothing starts, the run goes on waiting with the same time limit, and the owner sees it again with the reason `role`. For this the approval names the environments that the owner was shown. The server refuses when one is missing from that list, and also when an older client sends no list and the right is missing. If the author got the right back meanwhile, the approval counts.
 - The server also checks that the author is still a member. If not, the run is cancelled and nothing runs.
 - A configuration apply stays stricter, as today: if whoever asked for it may no longer apply it, it cannot be approved (ADR-131 §2).
-- Removing a member cancels everything of theirs that still waits, in the same transaction. This holds for every waiting run, not only for requests: it closes the gap named in the context. Whether rollouts and workflow runs belong to it is open point 3.
+- For a run that an API token started, the limits of the token count too. A token that is revoked or expired may run nowhere, so `role` names every environment of the run.
+- A run that needs owner rights (`runs:elevate`) cannot be approved once its author is no longer an owner, because such a run can never be asked for (§3).
+- Removing a member cancels everything of theirs that still waits, in the same transaction. This holds for every waiting run, not only for requests: it closes the gap named in the context.
+- Rollouts and workflow runs that wait for their first approval are cancelled too, because nothing of them has run. A rollout that waits for its second approval, after the canary, is not: hosts have already changed. If it is approved, it pauses, as today, because its author is gone, and somebody else can resume or abort it. What counts is who started it or last resumed it.
 - The audit event of the creation says that the author had no right to run, and where. The approval is recorded as today, with the environments where the right was missing at that moment.
 
 ### 7. What the person sees afterwards
@@ -91,7 +95,7 @@
 - Owners get more to decide. Who gives readers this right should have two owners who look.
 - "A reader can look but not run" becomes "cannot run alone" where the setting is on. The user guide, the threat model, the page Members and `machinarchy rights` say so.
 - A person who may only look can cause work on a server for the first time, through an owner. The review before the release looks at §1, §4 and §6 first.
-- The authorization tests get each case of §3 and §4, a template, a token, a removed member, both limits, and a right lost and a host moved while a run waits, before and after the owner was shown it.
+- The authorization tests get each case of §3 and §4, a template, a token, a removed member, both limits, and a right lost and a host moved while a run waits, before and after the owner was shown it. Also the setting turned off while a request waits, a revoked token, an author who is no longer an owner, and the rollouts and workflow runs of a removed member.
 - Not covered: templates (they need a decision on what a reader may see of one, and a run that keeps the typed values), messages to owners (phase 109), a role that only approves, output for the author, and requests for anything but commands.
 
 ## Alternatives considered
@@ -118,11 +122,9 @@
 5. No templates in the first version: only a command can be asked for (§3, §7). Decision 1 stands for commands.
 6. The right is checked again: whether the author may run on each host is worked out anew when the approval is shown and when it is given. If it is missing, the owner sees the reason `role` with the environments, also for a run that began to wait for another reason, and also when a host moved to another environment (§5, §6).
 
-## Open for the owner
+2026-12-31, four details that decisions 5 and 6 and the review had left open, accepted as proposed:
 
-Nothing here is decided. Each point has a proposal, to be settled before roadmap 125.7 is built.
-
-1. **The right goes missing between showing and approving.** Proposal: the approval is refused once and the run is shown again with the reason, so that nobody approves something they were not told (§6).
-2. **The setting is turned off while requests wait.** Proposal: they stay, and an owner can still approve or reject them until their time limit. They were asked while it was allowed, and nothing starts without an owner. Only new requests are refused. The other way is to cancel them when the server starts with the setting off.
-3. **Rollouts and workflow runs of a removed member.** Proposal: those that wait for their first approval are cancelled too, because nothing of them has run. A rollout that waits for its second approval, after the canary, is not: hosts have already changed. If it is approved, it pauses, as today, because its author is gone, and somebody else can resume or abort it. What counts is who started it or last resumed it.
-4. **A right that is lost in another way than by a role in an environment.** Proposal: for a run that an API token started, the limits of the token count too, and a token that is revoked or expired may run nowhere, so `role` names every environment of the run. A run that needs owner rights (`runs:elevate`) cannot be approved once its author is no longer an owner, because such a run can never be asked for (§3).
+7. If the right goes missing between showing and approving, the approval is refused once and the run is shown again with the reason (§6).
+8. When the setting is turned off, requests that wait stay and can still be decided (§2). Cancelling them at the start of the server was the other way.
+9. Removing a member also cancels their rollouts and workflow runs that wait for their first approval, not a rollout that waits after its canary (§6).
+10. The limits of an API token count for its runs, and a token that is revoked or expired may run nowhere. A run that needs owner rights cannot be approved once its author is no longer an owner (§6).
