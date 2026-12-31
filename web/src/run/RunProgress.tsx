@@ -18,7 +18,7 @@ import type { LampState } from "../status";
 import { visible } from "../visible";
 import { useOnlyOwner } from "./OnlyOwner";
 import { didNotStart, headline, hostsWord, isUnknown, names, neverStarted, split, tally, type Target } from "./outcome";
-import { groupSame, resultRows, someNames } from "./RunResults";
+import { groupSame, someNames } from "./RunResults";
 import { LeftOutList, quote } from "./shared";
 import { ShareRun } from "./ShareRun";
 import { runActive, runCancellable, shortRun, targetLook, type StateLook } from "./states";
@@ -73,10 +73,10 @@ export function RunProgress({
   const environments = useWhere(targets.map((t) => t.spec.hostId));
   const argv = operation.spec?.task?.input?.argv;
   const bad = targets.filter((t) => !never && ["Failed", "TimedOut", "Interrupted", "Lost", "Cancelled"].includes(t.state));
-  const problems = resultRows(bad, progress.output, true).sort((a, b) => rank(a[0]) - rank(b[0]));
+  const problems = groupSame(bad, progress.output, progress.withheld).sort((a, b) => rank(a[0]) - rank(b[0]));
   // While hosts print, each keeps its own place: together they would part and meet with every line.
   const rest = targets.filter((t) => !bad.includes(t));
-  const ended = groupSame(rest.filter((t) => t.state === "Succeeded"), progress.output);
+  const ended = groupSame(rest.filter((t) => t.state === "Succeeded"), progress.output, progress.withheld);
   const fine = rest.flatMap((t) => (t.state === "Succeeded" ? ended.filter((row) => row[0] === t) : [[t]]));
   const plan = split(operation);
   const retry = !active && !never && !!argv?.length && plan.again.length > 0;
@@ -321,8 +321,10 @@ function AllNames({ row }: { row: Target[] }) {
 
 /** What is not there of the output, in words. */
 function Missing({ target, progress }: { target: Target; progress: Progress }) {
+  const { stdout, stderr } = progress.output[target.spec.hostId] ?? {};
   return (
     <>
+      {progress.withheld && target.result?.explanation?.ran !== "no" && <p className="small muted">You may not see {stdout || stderr ? "more of " : ""}the output.</p>}
       {progress.output[target.spec.hostId]?.truncated && <p className="small muted">Part of the output was not kept.</p>}
       {target.outputExpired && <p className="small muted">The output is no longer kept.</p>}
     </>
@@ -334,7 +336,7 @@ function Answers({ rows, progress }: { rows: Target[][]; progress: Progress }) {
   const text = (row: Target[]) => progress.output[row[0].spec.hostId];
   const said = rows.filter((row) => text(row)?.stdout || text(row)?.stderr || row[0].outputExpired || text(row)?.truncated);
   // Until everything has arrived nobody knows.
-  const silent = progress.finished ? rows.filter((row) => row[0].state === "Succeeded" && !said.includes(row)).flat() : [];
+  const quiet = progress.finished || progress.withheld ? rows.filter((row) => row[0].state === "Succeeded" && !said.includes(row)).flat() : [];
   return (
     <>
       <Some noun="answers">
@@ -359,9 +361,17 @@ function Answers({ rows, progress }: { rows: Target[][]; progress: Progress }) {
           );
         })}
       </Some>
-      {silent.length > 0 && (
+      {quiet.length > 0 && (
         <p className="small muted">
-          <span className="mono">{someNames(silent)}</span> printed nothing, which is normal for many commands.
+          {progress.withheld ? (
+            <>
+              You may not see the output of <span className="mono">{someNames(quiet)}</span>.
+            </>
+          ) : (
+            <>
+              <span className="mono">{someNames(quiet)}</span> printed nothing, which is normal for many commands.
+            </>
+          )}
         </p>
       )}
     </>
@@ -397,7 +407,7 @@ function Problem({ row, progress, seconds, onOther, onLeave }: { row: Target[]; 
         <span className="small muted">{code !== undefined ? `exit code ${code}` : didNotStart([target]) && "did not start"}</span>
       </header>
       <AllNames row={row} />
-      {explanation ? <Explained explanation={explanation} /> : <p>{inWords(row, printed, progress.finished, seconds)}</p>}
+      {explanation ? <Explained explanation={explanation} /> : <p>{inWords(row, printed, progress.finished && !progress.withheld, seconds)}</p>}
       {printed && (
         <div className="target">
           <TargetOutput host={who} stdout={stdout} stderr={stderr} partial={truncated} errorsFirst />

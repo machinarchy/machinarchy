@@ -376,6 +376,28 @@ test("a change of state is said once, not for every line, and a lost stream ends
   expect(drawer.getAllByRole("status").filter((s) => s.textContent?.includes("abc"))).toEqual([]);
 });
 
+test("output that somebody may not see is not told as none, and such hosts are not said to be equal", async () => {
+  const drawer = await send(3);
+  stream().emit("access", { output: true });
+  output(3, "part of it");
+  stream().emit("access", { output: false });
+  stream().emit("operation", run("Failed", [target(1, "Failed", failure), target(2, "Failed", failure), target(3, "Succeeded", { exitCode: 0 }), target(4, "Succeeded", { exitCode: 0 }), target(5, "Succeeded", { exitCode: 0 })]));
+  stream().emit("done");
+  expect(drawer.queryByText(/printed nothing|said the same|same answer/)).toBeNull();
+  for (const name of ["Failed: web-01", "Failed: web-02"]) expect(card(drawer, name).getByText("You may not see the output.")).toBeInTheDocument();
+  await press(drawer.getByRole("button", { name: /^Done on 3 hosts/ }));
+  expect(card(drawer, "Answer of web-03").getByText("You may not see more of the output.")).toBeInTheDocument();
+  expect(drawer.getByText(/^You may not see the output of/)).toHaveTextContent("You may not see the output of web-04, web-05.");
+});
+
+test("a host where the command did not start has no output to hide", async () => {
+  const drawer = await send(1);
+  stream().emit("access", { output: false });
+  stream().emit("operation", run("Failed", [target(1, "Failed", { explanation: { summary: "The host refused the connection.", why: "x", ran: "no", next: "" } } as Target["result"])]));
+  stream().emit("done");
+  expect(drawer.queryByText(/may not see/)).toBeNull();
+});
+
 test("a second click on Retry does not start the run, and a second click on Run stays in the window", async () => {
   const drawer = await send();
   // Another click before anybody can have read what came: it is not for the new button.

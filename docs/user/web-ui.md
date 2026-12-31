@@ -411,6 +411,9 @@ After you press the button, the same panel follows the run:
   command.
 - **Result unknown**, in yellow, means that the command may have run there. It does
   not count as failed. Look at the Host before you run it again.
+- **You may not see the output** stands where the output is kept from you, for
+  example because somebody took your role away while the command ran. It may have
+  printed something, so such Hosts are never said to have answered the same.
 - **Rejected**, **Nobody answered in time** and **This run was cancelled** say that
   nothing ran.
 

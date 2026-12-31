@@ -134,6 +134,7 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 
 // @Summary Follow an operation
 // @Description Server-Sent Events: "operation" (the Operation, as GET returns it but without output) on each change,
+// @Description "access" (whether the caller may see the output, as {"output":false}) before the first one,
 // @Description "output" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and
 // @Description "done" once the operation is final. The stream ends within the request deadline; reconnect to go on. A
 // @Description reconnect with Last-Event-ID gets only the output that changed since.
@@ -176,6 +177,12 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 		body, err := json.Marshal(followed.Operation.WithoutOutput().Explained())
 		if err != nil {
 			return false, err
+		}
+		if last == nil || (followed.ShowsOutput && sent == nil) {
+			// Without this a client takes output that is withheld for none.
+			if err := stream.send("access", "", map[string]bool{"output": followed.ShowsOutput}); err != nil {
+				return false, err
+			}
 		}
 		if !bytes.Equal(body, last) {
 			if err := stream.send("operation", "", json.RawMessage(body)); err != nil {

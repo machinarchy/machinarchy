@@ -9275,7 +9275,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Server-Sent Events: \"operation\" (the Operation, as GET returns it but without output) on each change,\n\"output\" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and\n\"done\" once the operation is final. The stream ends within the request deadline; reconnect to go on. A\nreconnect with Last-Event-ID gets only the output that changed since.",
+                "description": "Server-Sent Events: \"operation\" (the Operation, as GET returns it but without output) on each change,\n\"access\" (whether the caller may see the output, as {\"output\":false}) before the first one,\n\"output\" (a TargetOutput with the whole kept text of one stream; only for callers allowed to run) and\n\"done\" once the operation is final. The stream ends within the request deadline; reconnect to go on. A\nreconnect with Last-Event-ID gets only the output that changed since.",
                 "produces": [
                     "text/event-stream"
                 ],

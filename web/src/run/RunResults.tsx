@@ -52,8 +52,9 @@ export function resultRows(targets: Target[], output: RunProgress["output"], tog
   return rows.sort((a, b) => rank(a[0].state) - rank(b[0].state));
 }
 
-/** Hosts with the same state, exit code and output together, in the order of the run. */
-export function groupSame(targets: Target[], output: RunProgress["output"]): Target[][] {
+/** Hosts with the same state, exit code and output together, in the order of the run. Nobody can say that of output that is withheld. */
+export function groupSame(targets: Target[], output: RunProgress["output"], withheld = false): Target[][] {
+  if (withheld) return targets.map((target) => [target]);
   const rows: Target[][] = [];
   for (const target of targets) {
     const row = rows.find((r) => same(r[0], target, output));
@@ -218,7 +219,7 @@ function Answer({
     <TargetOutput key={hostId} host={name} stdout={stdout} stderr={text.stderr} partial={text.truncated} live={target.state === "Running"} />
   );
   const reason = !target.result?.explanation && target.result?.errorClass;
-  const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : !printed && silence(operation, target, progress.finished);
+  const why = !canSee ? "Output is shown to operators and owners." : target.outputExpired ? "The output is no longer kept." : progress.withheld && !printed ? "You may not see the output." : !printed && silence(operation, target, progress.finished);
   return (
     <section ref={panel} className="card target answer" aria-label={name}>
       {!inList && (

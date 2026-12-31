@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Output that is withheld is no longer told as "It printed nothing"
+
+- When somebody loses the right to see the output while the Run window or the page of a run is open, it says "You may not see the output". Before, it said that the hosts printed nothing, and the window put them into one card as equal (found by the review of 125.3). No output was shown to anybody who may not see it.
+- The stream of a run (`GET /api/v1/managed/operations/{id}/events`) says it in a new event: `access` with `{"output": true}` or `{"output": false}`, before the first `operation`. The web UI could tell it from the missing command today, but no longer when a reader can read the command of what they asked for (ADR-139 §7).
+- Clients that do not know the event ignore it.
+- Affected: `internal/transport/http/v1/managedresource/events.go`, `docs/api/`, `web/src/live.ts`, `web/src/run/`, `docs/user/web-ui.md`.
+
+Checks: failing tests first, then the Go tests of the package and of the routes, the web tests of runs, type check and docs tests. The browser: see the entry about lost updates.
+
 ## 2026-12-31 — A double click in the Run window presses one button
 
 - **Retry on N hosts** and **Run on N hosts** stand on the same spot, so a double click started the new run before anybody could read the form. The same way a second click on **Run** left the window through **Open the run page**, or pressed **Cancel the run** on a phone (found by the review of 125.3).

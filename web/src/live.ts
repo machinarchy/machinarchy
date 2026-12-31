@@ -63,11 +63,13 @@ export interface RunProgress {
   operation?: Operation;
   output: Record<string, { stdout: string; stderr: string; truncated: boolean }>;
   finished: boolean;
+  /** The person may not see the output, or no longer: what is missing is not known. */
+  withheld: boolean;
   /** The server refused the stream; it is opened again after a pause. */
   lost: boolean;
 }
 
-const idle: RunProgress = { output: {}, finished: false, lost: false };
+const idle: RunProgress = { output: {}, finished: false, withheld: false, lost: false };
 
 export function useRunEvents(id: string | undefined): RunProgress {
   const [progress, setProgress] = useState<RunProgress>(idle);
@@ -79,6 +81,10 @@ export function useRunEvents(id: string | undefined): RunProgress {
       source.addEventListener("operation", (event) => {
         const operation = JSON.parse((event as MessageEvent<string>).data) as Operation;
         setProgress((p) => ({ ...p, operation, lost: false }));
+      });
+      source.addEventListener("access", (event) => {
+        const { output } = JSON.parse((event as MessageEvent<string>).data) as { output: boolean };
+        setProgress((p) => ({ ...p, withheld: !output }));
       });
       // Each output event carries the whole kept text of one stream.
       source.addEventListener("output", (event) => {
