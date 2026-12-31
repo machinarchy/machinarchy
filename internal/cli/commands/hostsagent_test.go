@@ -90,7 +90,8 @@ func decodeBlob(t *testing.T, stdout string) string {
 	return string(raw)
 }
 
-const wantInstallCommand = "curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+const wantInstallCommand = "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT INT && cd \"$d\" && " +
+	"curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
 	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh "
 
 func TestHostsEnrollPrintsBlobOnStdoutOnly(t *testing.T) {
@@ -109,7 +110,7 @@ func TestHostsEnrollPrintsBlobOnStdoutOnly(t *testing.T) {
 			t.Errorf("blob lacks %q:\n%s", want, blob)
 		}
 	}
-	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-stdin --start\n") {
+	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-stdin --start)\n") {
 		t.Errorf("stderr lacks the one install command: %s", got.stderr)
 	}
 	if strings.Contains(got.stderr, "SECRET-TOKEN") || strings.Contains(got.stderr, got.stdout) {
@@ -128,7 +129,7 @@ func TestHostsEnrollTokenOutIsPrivateAndNeverOverwrites(t *testing.T) {
 		t.Fatalf("enroll --token-out = %+v", got)
 	}
 	testutil.WantPrivate(t, path)
-	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-file agent.blob --start\n") {
+	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-file \"$OLDPWD/agent.blob\" --start)\n") {
 		t.Errorf("stderr lacks the one install command: %s", got.stderr)
 	}
 	data, _ := os.ReadFile(path)

@@ -40,7 +40,9 @@ func agentVersionServer(t *testing.T, agents string, status int, more ...string)
 const oldAgent = `{"items":[{"id":"gone","hostId":"h3","agentVersion":"v0.1.0","revokedAt":"2026-12-01T00:00:00Z"},` +
 	`{"id":"a1","hostId":"h3","agentVersion":"v0.14.0","availableVersion":"0.15.0"}]}`
 
-const updateCommand = "releases/download/v0.15.0/install.sh && sudo bash install.sh"
+const updateCommand = "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT INT && cd \"$d\" && " +
+	"curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v0.15.0/install.sh && sudo bash install.sh)"
 
 func TestHostsNameTheAgentVersionAndTheNewerOne(t *testing.T) {
 	server := agentVersionServer(t, oldAgent, http.StatusOK)

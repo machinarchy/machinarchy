@@ -260,7 +260,7 @@ and a running agent is restarted. It is the [install command](#enrolling-a-host)
 from a server that hands out no installer:
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" && curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh)
 ```
 
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
@@ -334,7 +334,7 @@ hands out no installer give an install blob (address for agents, public keys, on
 base64) and this command:
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" && curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start)
 ```
 
 The address for agents, in the blob and in the script of the server, is in this order:
@@ -347,8 +347,9 @@ reach the port under another name or number, for example a published container
 port. The CLI and the web UI warn about an address that only the same machine
 reaches, such as `localhost`.
 
-Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
-registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
+Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file` with its full path: the
+command works in a private folder that it removes again. `"$OLDPWD/agent.blob"` is `agent.blob` in
+the folder you are in. After the agent registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 
 The command needs an agent release that publishes `install.sh` (all but v0.1.0). It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.

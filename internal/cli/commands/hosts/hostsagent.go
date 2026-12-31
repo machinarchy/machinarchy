@@ -142,8 +142,9 @@ func agentGateway(command *cobra.Command, inventory api.InventoryClient) (*gatew
 
 // installCommand fetches the agent release's installer and runs it as root. The
 // script is saved first, so a partial download never runs, and the blob comes
-// from a file or standard input, never from the command line.
-const installCommand = "curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+// from a file or standard input, never from the command line. The parenthesis of
+// privateFolder stays open for the arguments.
+const installCommand = privateFolder + " curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
 	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh "
 
 // installBlob is the agent's environment settings, base64 so it stays one short line.
@@ -328,7 +329,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 	blobSource, paste := "--blob-stdin", "paste the blob, press Enter, then Ctrl-D"
 	if tokenFile != "" {
 		where = fmt.Sprintf("The install blob was saved to %s (mode 0600). It holds a one-time token.", sanitize.Line(tokenFile))
-		blobSource, paste = "--blob-file agent.blob", "after copying the blob file there as agent.blob"
+		blobSource, paste = `--blob-file "$OLDPWD/agent.blob"`, "after copying the blob file there as agent.blob, in the folder where that file is"
 	}
 	cleanup := ""
 	if tokenFile != "" {
@@ -336,7 +337,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 	}
 	_, err := fmt.Fprintf(command.ErrOrStderr(), "Agent enrolment for %s (token valid until %s).\n%s\n\n"+
 		"On the machine (systemd Linux, amd64 or arm64), run this one command; %s:\n\n"+
-		"  %s%s --start\n\n"+
+		"  %s%s --start)\n\n"+
 		"Then delete /etc/machinarchy-agent/enrollment.token%s once the agent has registered.\n"+
 		"An agent release without install.sh is installed as its docs/deployment/systemd.md describes.\n"+
 		"Then: machinarchy hosts show %s\n\n",

@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The installer from GitHub runs from a private folder too
+
+- Follow-up to finding S3. The commands that fetch `install.sh` from GitHub saved it in the current folder before `sudo` ran it, so where another local account may write, that account could exchange it. They now use the same private folder, which is removed at the end, after an error and after Ctrl-C.
+- This is the command with an install blob (`--token-out`, `--agent-url`, a server that hands out no installer), the update hint of `hosts`, `hosts show` and the page of the host, and the uninstall steps in the user docs. With a blob file the command names `"$OLDPWD/agent.blob"`, the file in the folder where the person is.
+- Not changed: the page that installs the CLI saves its download in the current folder and then runs `sudo install`.
+- Affected: `internal/cli/commands/hosts/`, `web/src/pages/AddHostSteps.tsx`, `HostDetail.tsx`, `docs/operator/agents.md`, `docs/user/remove-from-host.md`.
+
+Checks: the changed tests failed first (CLI and web); race tests of `internal/cli/...` and `docs`, golangci-lint of `internal/cli/...`, tsc. Web: 588 of 592 passed in the full run beside other checks, the other four pass alone. By hand on Ubuntu 24.04 without network, pasted in bash, zsh and dash, with another account that writes to every `install.sh` it can reach: that script never ran, the blob was read from the file and from the terminal, nothing was left, also after Ctrl-C. The real installer of 0.16.0 from a local copy: update, blob file up to the wait for a server, uninstall. Not run: a download from GitHub, a join with a blob, Debian and Alma, a look at the page in a browser.
+
 ## 2026-12-31 — Small findings of the security review, and two older hints
 
 - 162.7b, N1: the event `executor.lines_issued` names what the owner added with `--allow` under `by_owner` (`by_owner_lines`), apart from what the assignments need (`added`). With many lines those of the owner come first.

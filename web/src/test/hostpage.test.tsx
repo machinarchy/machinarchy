@@ -288,7 +288,7 @@ test("an agent that is behind says so, with the command that updates it", async 
   const details = await region("Details");
   expect(await details.findByText("0.15.0 is available")).toBeInTheDocument();
   expect(details.getByText("0.14.0")).toBeInTheDocument();
-  expect(details.getByText(/releases\/download\/v0\.15\.0\/install\.sh && sudo bash install\.sh$/)).toBeInTheDocument();
+  expect(details.getByText(/^\(d=\$\(mktemp -d\) && trap 'rm -rf "\$d"' EXIT INT && cd "\$d" && curl .*releases\/download\/v0\.15\.0\/install\.sh && sudo bash install\.sh\)$/)).toBeInTheDocument();
   expect(details.queryByText("0.1.0")).toBeNull();
 });
 

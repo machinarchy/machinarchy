@@ -98,8 +98,8 @@ func updateCommand(ctx context.Context, f *cli.Factory, client api.Client, tag s
 // updateAgentCommand runs the installer of that release without an install
 // blob: it replaces the program, keeps settings and identity, and restarts it.
 func updateAgentCommand(tag string) string {
-	return fmt.Sprintf("curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 "+
-		"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/%s/install.sh && sudo bash install.sh", tag)
+	return fmt.Sprintf(privateFolder+" curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 "+
+		"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/%s/install.sh && sudo bash install.sh)", tag)
 }
 
 // updateTag is the tag to update to, "" when no listed agent is behind.

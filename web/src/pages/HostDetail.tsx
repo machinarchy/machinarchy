@@ -21,7 +21,7 @@ import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
 import { conditionText, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
-import { installCommand, knownCertificate } from "./AddHostSteps";
+import { installCommand, knownCertificate, privateFolder } from "./AddHostSteps";
 import { CollectDetails } from "./CollectDetails";
 import { may } from "../may";
 
@@ -406,7 +406,7 @@ function AgentVersion({ hostId }: { hostId: string }) {
           command={
             server?.installUrl && server.installSha256
               ? installCommand({ url: server.installUrl, sha256: server.installSha256 }, "", knownCertificate(server.installUrl))
-              : `curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v${newer}/install.sh && sudo bash install.sh`
+              : `${privateFolder} curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v${newer}/install.sh && sudo bash install.sh)`
           }
         />
       )}
