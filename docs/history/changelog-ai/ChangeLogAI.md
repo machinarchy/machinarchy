@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The role of a member can be read on a phone
+
+- **Members** on a phone (156.10): the whole role is shown. The buttons beside it took the room, so it was cut after three letters, and at 360 px nothing was left of it. Where both do not fit, the buttons now take a second line.
+- The line under the field for a fresh code has 8 px of room, so the blue ring of the field no longer touches it: in the dialogs of Members, and where the only owner confirms a change.
+- Affected: `web/src/styles.css`, `web/src/components/FreshCode.tsx`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: measured in a browser before and after, with made-up members: the field of the role was 35 px wide at 360 px and is 112 px now, also beside "Lost their phone"; no page is wider than the screen. Looked at in both themes at 1280 and 390 px. No new web test, because the web tests do not read styles. All 611 web tests passed with longer waits (the computer was busy; with the normal waits 13 and 15 of them ran out of time), type check, build, docs tests, `make fmt`, lint. Not run: a real server, race and end-to-end tests.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.

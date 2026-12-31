@@ -907,7 +907,9 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
   .files-here li:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) auto; }
   .lane li > :nth-child(3) { grid-area: 1 / 2; }
   .details dl { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .people { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  /* The longest role is readable; the buttons take a second line instead. */
+  .people { grid-template-columns: 52px minmax(112px, 1fr) auto; }
+  .people-do { flex-wrap: wrap; }
   .people li > .people-who { grid-column: 2 / -1; }
   .people li > .field { grid-column: 2; padding-inline: var(--space-2); }
   .people .people-mail > .people-who { grid-column: 1; }
@@ -1020,4 +1022,8 @@ details.may > .may-lines { border-top: 1px solid var(--line); }
   display: block;
   max-width: 14rem;
   margin: 0.25rem 0;
+}
+/* Room for the ring of the field, also in the form above. */
+.fresh-code > p {
+  margin: var(--space-2) 0 0;
 }

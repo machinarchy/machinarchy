@@ -49,7 +49,7 @@ export function FreshCode({ change }: { change: ReturnType<typeof useFreshCode> 
   return (
     <>
       {change.asked && (
-        <div>
+        <div className="fresh-code">
           <label>
             Code from your authenticator app
             <input
