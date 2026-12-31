@@ -247,6 +247,7 @@ For example, a future `apply` command can be registered in the core group withou
 - [Full user guide: a three-host SSH lab](user-full-guide.md)
 - [Configuration, servers and credentials](configuration.md)
 - [New servers that add themselves](join.md)
+- [Remove Machinarchy from a host](remove-from-host.md)
 - [Commands and flags](commands.md)
 - [Troubleshooting](troubleshooting.md)
 - [API walkthrough: SSH host registration and execution](api-walkthrough.md)

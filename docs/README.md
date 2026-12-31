@@ -15,6 +15,7 @@ New here? [Install and start](user/install-and-start.md) takes you to a first co
 | [Install and start](user/install-and-start.md) | installing the CLI, tab completion, signing in, a first host and a first command |
 | [Commands and output](user/commands.md) | what each command does and prints |
 | [Import a file](user/import.md) | hosts, templates and configurations from one file, the first time and every time |
+| [Remove Machinarchy from a host](user/remove-from-host.md) | what is on a host, how to take it away, and what stays |
 | [Servers and credentials](user/configuration.md) | files, environment variables and precedence |
 | [Scripts and CI](user/ci.md) | using the CLI without a person |
 | [CLI examples](user/README.md#examples) | commands to copy |

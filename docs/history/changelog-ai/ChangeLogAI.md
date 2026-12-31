@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A page: remove Machinarchy from a host
+
+- New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.
+- Tried by hand on two Debian 13 containers with systemd: over SSH with a password, and with the released agent 0.15.0. Files, units, users, groups and sudo rules were compared before and after. Not tried: a key in `authorized_keys`, the start script of a join token, a server that is not a container.
+
+Checks: `go test ./docs/...`, `./internal/cli/msg/...` and `./internal/cli/commands/...` pass (the message test failed before the change), `go vet ./internal/cli/...`, `make fmt`. Not run: the rest of the suite, race, e2e.
 ## 2026-12-31 — Five branches combined and tested together
 
 - One branch with the review fixes of #260, server setup (162.7, 166.7, 166.8), your account (135.2 to 135.4), failures (107.4b, the proposal ADR-138) and the Run window (125.1, 125.2, 107.3c). Conflicts were in the changelog, the install page, the upgrade notes and the news; both sides are kept.

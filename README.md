@@ -140,7 +140,8 @@ name, an address and how to sign in, then shows the key it saw: compare it with
 the one on the machine before you type `yes`. Each command prints the next one.
 Every step explained, with tab completion:
 [Install and start](docs/user/install-and-start.md). For scripts:
-[CI](docs/user/ci.md).
+[CI](docs/user/ci.md). What this leaves on a host, and how to undo it:
+[Remove Machinarchy from a host](docs/user/remove-from-host.md).
 
 ## Install the CLI
 
