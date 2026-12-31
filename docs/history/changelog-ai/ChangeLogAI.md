@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — ADR-139 changed: no templates at first, and the right is checked again
+
+- The owner decided two points that a review of the accepted text had found. Only a command can be asked for, because a reader cannot see which values a template asks for and a run does not keep them. Whether the author may run on each host is worked out again when an approval is shown and when it is given.
+- Four details stand in the ADR as proposals, marked as open: a right lost between showing and approving, the setting turned off while requests wait, rollouts and workflow runs of a removed member, and rights lost through a token or the role owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the note in ADR-066, the ADR index.
+
+Checks: docs tests. No code changed.
+
 ## 2026-12-31 — A lost connection is said while a run goes on
 
 - When the server or the network goes away, the Run window, the page of a run and **Collect details** say "Live updates are paused" after 5 seconds, and take it back when the connection returns. Before, only a refused stream was told, and the window went on saying "Running" (found by the review of 125.3).
