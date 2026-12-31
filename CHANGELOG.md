@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.0](https://github.com/machinarchy/machinarchy/compare/v0.64.0...v0.65.0) (2026-12-31)
+
+
+### Features
+
+* add a new Run window, your account page and agents on by default in server init ([#262](https://github.com/machinarchy/machinarchy/issues/262)) ([8c36691](https://github.com/machinarchy/machinarchy/commit/8c36691815ed0a626d129912897d036036697109))
+
 ## [0.64.0](https://github.com/machinarchy/machinarchy/compare/v0.63.1...v0.64.0) (2026-12-30)
 
 
