@@ -19,7 +19,10 @@ const (
 	setEncryption     = prefix + "ENCRYPTION_SECRET" // #nosec G101 -- a name, not a secret
 	setDatabaseEngine = prefix + "DATABASE_ENGINE"
 	setDatabaseURL    = prefix + "DATABASE_URL"
+	setAgents         = prefix + "AGENT_GATEWAY_ENABLED"
 	setAgentAddr      = prefix + "AGENT_GATEWAY_GRPC_ADDR"
+	setAgentURL       = prefix + "AGENT_GATEWAY_URL"
+	setPublicURL      = prefix + "PUBLIC_URL"
 	setAnchorFile     = prefix + "AUDIT_ANCHOR_FILE"
 )
 

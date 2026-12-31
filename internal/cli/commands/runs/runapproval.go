@@ -141,6 +141,9 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	if caution := shared.CautionForRun(run, capability); caution != nil {
 		shared.WriteLine(out, "Careful: "+sanitize.Line(caution.On(names))+" "+caution.Then)
 	}
+	if why := shared.WhyItWaits(op.Spec.ApprovalReasons); why != "" {
+		shared.WriteLine(out, why)
+	}
 	if op.Status.Approval != nil {
 		shared.WriteLine(out, "Cancelled automatically at "+shared.LocalTime(op.Status.Approval.ExpiresAt)+" if nobody decides.")
 	}

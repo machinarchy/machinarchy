@@ -2,7 +2,7 @@
 // browser's history, so it holds only fixed words and a run's short ID: never a
 // command, an argument or a name somebody typed.
 const pages: Record<string, string> = {
-  account: "Change password",
+  account: "Your account",
   approvals: "Approvals",
   assignments: "Assignments",
   cli: "Get the CLI",

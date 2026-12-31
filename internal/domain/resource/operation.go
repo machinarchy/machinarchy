@@ -104,6 +104,9 @@ type OperationSpec struct {
 	// at submission and never changes. People write secrets into such fields,
 	// so it is shown only to who may see the arguments.
 	Reason string `json:"reason,omitempty"`
+	// ApprovalReasons say why the run waited for a second person: the rules, or
+	// whoever started it asked by choice. Runs from before the field have none.
+	ApprovalReasons []ApprovalReason `json:"approvalReasons,omitempty"`
 	// Concurrency and Retry say how targets are scheduled; the task table
 	// says which tasks take them.
 	Concurrency int        `json:"concurrency,omitempty"`

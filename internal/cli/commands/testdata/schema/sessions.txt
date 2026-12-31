@@ -1,0 +1,8 @@
+$ array
+$[] object
+$[].clientIp string
+$[].createdAt string
+$[].current boolean
+$[].expiresAt string
+$[].id string
+$[].userAgent string

@@ -206,7 +206,7 @@ func (h *Handler) SignUp(c echo.Context) error {
 
 // Login authenticates a user by email or username.
 // @Summary Log in
-// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now.
+// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development and on a server that only its own computer can open). An owner with a second factor also sends a code of the app or a recovery code: after a right password, 401 second_factor_required asks for it, 401 second_factor_invalid means wrong or used, and 429 second_factor_locked that only a recovery code works for now. previousSignIn in the answer is the account's sign-in before this one and the tries that failed since; it is absent at the first sign-in.
 // @Tags Authentication
 // @Accept json
 // @Produce json

@@ -275,6 +275,27 @@ func TestDomainImportsNoOtherLayer(t *testing.T) {
 	}
 }
 
+// platformMayImport says whether internal/platform may import to: platform
+// packages are helpers for every layer, so they know the domain and each other.
+func platformMayImport(to string) bool {
+	return underPackage(to, "domain") || underPackage(to, "platform")
+}
+
+func TestPlatformImportsNoOtherLayer(t *testing.T) {
+	for to, want := range map[string]bool{"domain": true, "platform/telemetry": true, "dispatch/slots": false, "store": false} {
+		if got := platformMayImport(to); got != want {
+			t.Errorf("platformMayImport(%q) = %v, want %v", to, got, want)
+		}
+	}
+	for file, imports := range internalImports(t, "platform") {
+		for _, to := range imports {
+			if !platformMayImport(to) {
+				t.Errorf("%s imports internal/%s: platform packages import only the domain and each other", file, to)
+			}
+		}
+	}
+}
+
 // useCasePackages hold application logic. They reach stores, brokers, hosts
 // and networks only through ports, so none imports an adapter.
 var useCasePackages = []string{"service", "controlmanager", "dispatch", "eventing", "jobs"}
@@ -387,7 +408,7 @@ var oversizedFiles = map[string]int{
 	"cli/commands/schedules/schedules.go":          824,
 	"controlmanager/engine.go":                     806,
 	"service/managed_resources.go":                 894,
-	"transport/http/v1/managedresource/handler.go": 750,
+	"transport/http/v1/managedresource/handler.go": 717,
 }
 
 // TestNoFileExceedsSizeLimit keeps files readable: a non-test Go file over
@@ -471,7 +492,6 @@ var complexFunctions = []string{
 	"internal/domain/resource/operation.go:Operation.Validate",
 	"internal/domain/resource/workflow.go:WorkflowDocument.validate",
 	"internal/domain/selector.go:parseRequirement",
-	"internal/platform/bootconfig/config.go:loadWithGetter",
 	"internal/platform/runtimeconfig/config.go:Config.Validate",
 	"internal/secrets/providertest/providertest.go:Run",
 	"internal/secrets/secrets.go:Service.RewrapKey",
@@ -603,7 +623,7 @@ func TestNoNewComplexFunction(t *testing.T) {
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if name == "node_modules" || name == "testdata" || name != ".." && strings.HasPrefix(name, ".") {
+			if name == "testdata" || notOurSource(name) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -670,6 +690,13 @@ func TestCommandPackagesDoNotImportEachOther(t *testing.T) {
 	}
 }
 
+// notOurSource names folders of the repository that hold no source of this
+// checkout: packages of the web UI, and hidden ones, such as other worktrees
+// under .claude.
+func notOurSource(name string) bool {
+	return name == "node_modules" || name != ".." && strings.HasPrefix(name, ".")
+}
+
 // CI skips the real-Host tests for a pull request that changes only the CLI
 // (ci.yml, changes), so nothing outside the CLI may import it.
 func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
@@ -680,7 +707,7 @@ func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
 		}
 		slash := filepath.ToSlash(file)
 		if d.IsDir() {
-			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || d.Name() == "node_modules" {
+			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || notOurSource(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -732,7 +759,7 @@ func TestEveryFuzzFunctionIsAFuzzTarget(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && d.Name() == "node_modules" {
+		if d.IsDir() && notOurSource(d.Name()) {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(file, "_test.go") {

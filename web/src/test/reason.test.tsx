@@ -28,7 +28,7 @@ beforeEach(() => {
   bodies = [];
   vi.stubGlobal("EventSource", class { static CLOSED = 2; addEventListener() {} close() {} });
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (init?.body) bodies.push(JSON.parse(init.body as string) as Record<string, unknown>);
+    if (init?.body && !path.endsWith("/preview")) bodies.push(JSON.parse(init.body as string) as Record<string, unknown>);
     const reply = replies[`${init?.method ?? "GET"} ${path}`] ?? replies[path];
     return new Response(JSON.stringify(reply ?? {}), { status: reply === undefined ? 404 : 200 });
   });
@@ -65,9 +65,9 @@ test("the Run window sends the reason with the run", async () => {
   mount("/hosts");
   await userEvent.click(await screen.findByRole("button", { name: "Run" }));
   const dialog = within(screen.getByRole("dialog"));
-  await userEvent.click(dialog.getByRole("tab", { name: "Program" }));
-  await userEvent.selectOptions(await dialog.findByRole("combobox", { name: "Add a host" }), "1");
-  await userEvent.type(dialog.getByRole("textbox", { name: /^Program/ }), "uptime");
+  await userEvent.click(dialog.getByRole("button", { name: "Change the hosts" }));
+  await userEvent.click(dialog.getByRole("checkbox", { name: /^web-01/ }));
+  await userEvent.type(dialog.getByRole("combobox", { name: "Command or template" }), "uptime");
   await userEvent.type(dialog.getByRole("textbox", { name: /Why \(optional\)/ }), " ticket 42 ");
   expect(dialog.getByText(/Do not write passwords here/)).toBeTruthy();
   await userEvent.click(dialog.getByRole("button", { name: "Run on 1 host" }));

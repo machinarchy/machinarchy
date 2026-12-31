@@ -224,7 +224,8 @@ test("a template has a Run button that opens the window on it", async () => {
   mount("/templates");
   await userEvent.click(await screen.findByRole("button", { name: "Run disk-space" }));
   const drawer = within(await screen.findByRole("dialog", { name: "Run on hosts" }));
-  expect(await drawer.findByRole("button", { name: "disk-space" })).toHaveAttribute("aria-pressed", "true");
+  expect(await drawer.findByText("disk-space")).toBeInTheDocument();
+  expect(drawer.getByText("template, revision 1")).toBeInTheDocument();
 });
 
 test("a policy says its rules in words", async () => {

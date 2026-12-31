@@ -30,6 +30,9 @@ type OperationInput struct {
 	Reason string `json:"reason,omitempty"`
 	// SkipUnsupported asks to leave out the hosts the preview named apart.
 	SkipUnsupported bool `json:"skipUnsupported,omitempty"`
+	// AskApproval holds the run for another owner though no rule asks. A server
+	// that predates it refuses the unknown field and creates nothing.
+	AskApproval bool `json:"askApproval,omitempty"`
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
@@ -56,8 +59,19 @@ type OperationSpec struct {
 	RetryOf string `json:"retryOf,omitempty" yaml:"retryOf,omitempty"`
 	// Reason says why the run was started; hidden from who may not run.
 	Reason string `json:"reason,omitempty" yaml:"reason,omitempty"`
+	// ApprovalReasons say why the run waited for approval: rules, or whoever
+	// started it asked. An older server does not say.
+	ApprovalReasons []ApprovalReason `json:"approvalReasons,omitempty" yaml:"approvalReasons,omitempty"`
 	// LeftOut are the hosts left out of the run when it was started.
 	LeftOut []LeftOutHost `json:"leftOut,omitempty" yaml:"leftOut,omitempty"`
+}
+
+// ApprovalReason is one reason for a run to wait: program (Program is on the
+// server's list), program_unknown, hosts (more than MoreThan), root or asked.
+type ApprovalReason struct {
+	Code     string `json:"code" yaml:"code"`
+	Program  string `json:"program,omitempty" yaml:"program,omitempty"`
+	MoreThan int    `json:"moreThan,omitempty" yaml:"moreThan,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.

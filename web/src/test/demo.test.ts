@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Host, HostCheck, HostDrift, Operation, OperationSummary } from "../api";
+import type { Host, HostCheck, HostDrift, Operation, OperationSummary, RunForecast } from "../api";
 import { brokenHost, buildKey } from "../demo/data";
 import { DemoServer, type Step } from "../demo/server";
 import { factRows } from "../run/FactsTable";
@@ -26,6 +26,11 @@ const run = (argv: string[], ...names: string[]) =>
 const runOf = (id: string) => get<Operation>(`${V1}/operations/${id}`);
 
 describe("the pretend server of the demo", () => {
+  it("says where the person is signed in", () => {
+    const { items } = get<{ items: { current: boolean }[] }>("/api/v1/sessions");
+    expect(items.filter((s) => s.current)).toHaveLength(1);
+  });
+
   it("asks a second person, and runs when that person says yes", () => {
     const asked = run(["systemctl", "restart", "nginx"], "web-01", "web-02");
     expect(asked.status).toBe(202);
@@ -65,6 +70,16 @@ describe("the pretend server of the demo", () => {
     expect(run(["rm", "-rf", "/"], "web-01")).toMatchObject({ status: 403, body: { code: "execution_not_allowed" } });
     expect(server.answer("olena", "POST", `${V1}/groups`, "{}")).toMatchObject({ status: 403, body: { code: "demo" } });
     expect(server.answer("olena", "GET", `${V1}/hosts/nobody`).status).toBe(404);
+  });
+
+  it("says before a run what it would do with it", () => {
+    const preview = (argv: string[]) =>
+      (server.answer("olena", "POST", `${V1}/operations/preview`, JSON.stringify({ targets: { include: ["web-01"] }, run: { task: { name: "exec.run", input: { argv } } } })).body as { run?: RunForecast }).run;
+    expect(preview(["systemctl", "restart", "nginx"])).toMatchObject({ allowed: true, needsApproval: true, reasons: [{ code: "program", program: "systemctl" }], approver: "other" });
+    expect(preview(["uptime"])).toMatchObject({ allowed: true, needsApproval: false });
+    expect(preview(["rm", "x"])).toMatchObject({ allowed: false });
+    const asked = server.answer("olena", "POST", `${V1}/operations`, JSON.stringify({ hostIds: [named("web-01").metadata.id], task: { name: "exec.run", input: { argv: ["uptime"] } }, askApproval: true })).body as Operation;
+    expect(asked.status.state).toBe("PendingApproval");
   });
 
   it("collects the details of a host again, and says when", () => {

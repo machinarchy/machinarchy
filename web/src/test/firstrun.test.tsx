@@ -43,7 +43,7 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (init?.method === "POST") posts.push({ path, body: init.body ? JSON.parse(String(init.body)) : {} });
+    if (init?.method === "POST" && !path.endsWith("/preview")) posts.push({ path, body: init.body ? JSON.parse(String(init.body)) : {} });
     const reply = replies[`${init?.method ?? "GET"} ${path}`] ?? (init?.method === "POST" ? undefined : replies[path]);
     return new Response(JSON.stringify(reply ?? {}), { status: reply === undefined ? 404 : 200 });
   });
@@ -77,10 +77,10 @@ test.each([
   expect(splitCommand(text)).toEqual({ words, open });
 });
 
-test("a whole command typed in Program is sent as a program and its arguments", async () => {
+test("a whole command typed in the box is sent as a program and its arguments", async () => {
   mount();
   const panel = await pick("web-01");
-  await userEvent.type(await panel.findByLabelText(/^Program/), "df -h /var");
+  await userEvent.type(await panel.findByLabelText("Command or template"), "df -h /var");
   await userEvent.click(panel.getByRole("button", { name: "Run on 1 host" }));
   expect(posts[0].body).toMatchObject({ task: { input: { argv: ["df", "-h", "/var"] } } });
 });
@@ -88,7 +88,7 @@ test("a whole command typed in Program is sent as a program and its arguments", 
 test("a pipe is said to be plain text, and an open quote cannot be sent", async () => {
   mount();
   const panel = await pick("web-01");
-  const box = await panel.findByLabelText(/^Program/);
+  const box = await panel.findByLabelText("Command or template");
   await userEvent.type(box, "ps aux | grep nginx");
   expect(panel.getByText(/No shell runs here/)).toBeInTheDocument();
   await userEvent.clear(box);
@@ -100,8 +100,8 @@ test("a pipe is said to be plain text, and an open quote cannot be sent", async 
 test("a safe command is one click away", async () => {
   mount();
   const panel = await pick("web-01");
-  await userEvent.click(await panel.findByRole("button", { name: "df -h" }));
-  expect(panel.getByLabelText("Command")).toHaveTextContent("df-h");
+  await userEvent.click(await panel.findByRole("option", { name: /^df -h/ }));
+  expect(panel.getByRole("group", { name: "Exactly what will run" })).toHaveTextContent("Runsdf-hon 1 host");
   await userEvent.click(panel.getByRole("button", { name: "Run on 1 host" }));
   expect(posts[0].body).toMatchObject({ task: { input: { argv: ["df", "-h"] } } });
 });
@@ -113,7 +113,7 @@ test("the guide's check is ready to run uptime, also when there are templates", 
   await vi.waitFor(() => expect(start).toBeEnabled());
   await userEvent.click(start);
   const panel = await drawer();
-  expect(panel.getByLabelText(/^Program/)).toHaveValue("uptime");
+  expect(panel.getByLabelText("Command or template")).toHaveValue("uptime");
   expect(panel.getByRole("button", { name: "Run on 1 host" })).toBeEnabled();
 });
 
@@ -149,7 +149,7 @@ test("a protected environment is named before the run is sent", async () => {
   replies[HOSTS] = { items: [host("1", "db-01", "", { env: 2 })] };
   mount();
   const panel = await pick("db-01");
-  await userEvent.type(await panel.findByLabelText(/^Program/), "uptime");
+  await userEvent.type(await panel.findByLabelText("Command or template"), "uptime");
   const run = panel.getByRole("button", { name: "Run on 1 host" });
   expect(run).toBeDisabled();
   await userEvent.type(panel.getByLabelText(/Type the protected environment's name/), "production");

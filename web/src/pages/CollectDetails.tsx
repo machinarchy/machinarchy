@@ -44,7 +44,6 @@ export function CollectDetails({ host, onClose }: { host: Host; onClose: () => v
             confirmation={confirmation}
             ready
             hosts={[host]}
-            hostCount={1}
             cli={`machinarchy run --do system.facts --on ${quote(name)}`}
             label="Collect details"
             onCancel={onClose}

@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -21,7 +20,7 @@ func main() {
 	// JSON from the first line; the configured level applies once it is loaded.
 	bootstrap.ConfigureLogging("info")
 	if err := run(); err != nil {
-		slog.Error("control manager stopped", "error", err)
+		bootstrap.LogStopped("control manager stopped", err)
 		os.Exit(1)
 	}
 }

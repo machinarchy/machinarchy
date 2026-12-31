@@ -15,20 +15,28 @@ func TestConfigurationErrorIsLoggedAsJSON(t *testing.T) {
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestConfigurationErrorIsLoggedAsJSON$")
-	cmd.Env = append(os.Environ(), "MACHINARCHY_TEST_RUN_MAIN=1", "MACHINARCHY_LOG_LEVEL=invalid")
+	cmd.Env = append(os.Environ(), "MACHINARCHY_TEST_RUN_MAIN=1", "MACHINARCHY_LOG_LEVEL=invalid", "MACHINARCHY_SESSION_TTL=1y", "MACHINARCHY_HOST_PROBE_SLOTS=0")
 	out, err := cmd.Output()
 	if err == nil {
 		t.Fatal("main succeeded with an invalid configuration")
 	}
-	var line struct {
-		Level string `json:"level"`
-		Error string `json:"error"`
+	// One line for each wrong setting.
+	for _, setting := range []string{"MACHINARCHY_LOG_LEVEL", "MACHINARCHY_SESSION_TTL", "MACHINARCHY_HOST_PROBE_SLOTS"} {
+		if count := strings.Count(string(out), "load configuration: "+setting+" "); count != 1 {
+			t.Errorf("%s is named %d times: %q", setting, count, out)
+		}
 	}
-	if err := json.Unmarshal(out, &line); err != nil {
-		t.Fatalf("stdout is not one JSON log line: %v: %q", err, out)
-	}
-	if line.Level != "ERROR" || line.Error == "" {
-		t.Fatalf("unexpected log line: %q", out)
+	for text := range strings.Lines(string(out)) {
+		var line struct {
+			Level string `json:"level"`
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(text), &line); err != nil {
+			t.Fatalf("not a JSON log line: %v: %q", err, text)
+		}
+		if line.Level != "ERROR" || line.Error == "" {
+			t.Errorf("unexpected log line: %q", text)
+		}
 	}
 }
 

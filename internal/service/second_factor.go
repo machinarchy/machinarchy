@@ -116,7 +116,7 @@ func (s *authService) spendCode(ctx context.Context, user *domain.User, network,
 	}
 	if errors.Is(err, domain.ErrWrongCode) {
 		s.recordFailure(ctx, domain.LoginFailure{Account: userAccount(user.ID), UserID: user.ID, WorkspaceID: user.WorkspaceID,
-			Network: network, Reason: domain.LoginFailedWrongCode})
+			Network: network, Reason: domain.LoginFailedWrongCode, SignIn: use == domain.SecondFactorForSignIn})
 	}
 	return err
 }

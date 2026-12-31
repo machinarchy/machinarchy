@@ -53,7 +53,7 @@ The alerts of the [Prometheus rules](observability.md#alerts), and where to go o
 
 | Log message contains | Cause | Fix |
 |---|---|---|
-| `load configuration: ... MACHINARCHY_...` | A setting is missing or invalid. | Fix the named setting; secrets must come from the environment or `0600` files. |
+| `load configuration: ... MACHINARCHY_...` | A setting is missing or invalid; every wrong one has a line of its own. | Fix the named settings; secrets must come from the environment or `0600` files. |
 | `must have permissions 0700 or stricter` | The SQLite directory is group- or world-readable. | `chmod 700` the directory (in containers, mount a volume the image initialises, or `chown 65532 && chmod 700` it). |
 | `incompatible schema version` / `ErrIncompatibleSchema` | The database was created by an older migration chain. | Development: delete the SQLite file or drop the PostgreSQL database. Restore a backup if data matters. |
 | `production requires TLS to NATS` | NATS delivery with `nats://` in production. | Use `tls://` or set `MACHINARCHY_BROKER_NATS_CA_FILE`. |

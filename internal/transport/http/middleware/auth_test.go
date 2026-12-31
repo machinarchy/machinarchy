@@ -40,7 +40,9 @@ func (*accessStoreStub) RevokeAPIToken(context.Context, int, int, domain.Workspa
 // sessionStoreStub refuses every session; embed it to override one method.
 type sessionStoreStub struct{}
 
-func (sessionStoreStub) CreateSession(context.Context, domain.Session) error { return nil }
+func (sessionStoreStub) CreateSession(context.Context, domain.Session) (*domain.PreviousSignIn, error) {
+	return nil, nil
+}
 func (sessionStoreStub) GetSessionRole(context.Context, string, int, domain.WorkspaceID, time.Time) (domain.Role, error) {
 	return "", domain.ErrSessionNotFound
 }

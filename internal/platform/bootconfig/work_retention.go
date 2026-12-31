@@ -1,7 +1,6 @@
 package bootconfig
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -23,8 +22,9 @@ type WorkRetentionConfig struct {
 	Changes time.Duration
 }
 
-func loadWorkRetention(get func(string, ...string) string) (WorkRetentionConfig, error) {
+func loadWorkRetention(get getter) (WorkRetentionConfig, error) {
 	var cfg WorkRetentionConfig
+	var wrong Mistakes
 	for _, setting := range []struct {
 		name     string
 		fallback time.Duration
@@ -42,14 +42,9 @@ func loadWorkRetention(get func(string, ...string) string) (WorkRetentionConfig,
 		case "0":
 			continue
 		}
-		age, err := parseDurationBounds(raw, setting.name, false)
-		if err != nil {
-			return WorkRetentionConfig{}, err
-		}
-		if age < MinWorkRetention {
-			return WorkRetentionConfig{}, fmt.Errorf("%s must be at least %s (0 keeps everything)", setting.name, MinWorkRetention)
-		}
+		age, err := parsePeriod(raw, setting.name, MinWorkRetention, "keeps everything")
+		wrong.add(err)
 		*setting.into = age
 	}
-	return cfg, nil
+	return cfg, wrong.err()
 }

@@ -205,7 +205,27 @@ func build(version string, a answers) (plan, error) {
 		return plan{}, err
 	}
 
+	p.turnAgentsOn()
+
 	return p, p.setPorts()
+}
+
+// turnAgentsOn is what happens without an answer (ADR-135 §2): agents are on
+// where other computers open the server, and off on a laptop. The server makes
+// the certificate of their port itself.
+func (p *plan) turnAgentsOn() {
+	if _, said := p.settings[setAgents]; !said && !p.site.local() {
+		p.settings[setAgents] = "true"
+	}
+	if _, said := p.settings[setAgentAddr]; !said && isOn(p.settings[setAgents]) {
+		p.settings[setAgentAddr] = ":" + usualAgentPort
+	}
+}
+
+func isOn(value string) bool {
+	on, err := strconv.ParseBool(strings.TrimSpace(value))
+
+	return err == nil && on
 }
 
 func (p *plan) setSecret(name, secret string) {
@@ -394,19 +414,21 @@ func (p *plan) setPorts() error {
 	if p.metricsPort != 0 && !isPort(p.metricsPort) {
 		return clierr.Usagef("metricsPort must be a number from 1 to 65535")
 	}
-	if on, err := strconv.ParseBool(p.settings[prefix+"AGENT_GATEWAY_ENABLED"]); err == nil && on && p.settings[setAgentAddr] != "" {
-		host, port, err := net.SplitHostPort(p.settings[setAgentAddr])
-		number, numberErr := strconv.Atoi(port)
-		if err != nil || numberErr != nil || !isPort(number) || host != "" && host != "0.0.0.0" {
-			return clierr.Usagef("%s must be a colon and a port, for example :9443; the server runs in a container and has no other address there", setAgentAddr)
+	if isOn(p.settings[setAgents]) && p.settings[setAgentAddr] != "" {
+		port, found := agentPort(p.settings[setAgentAddr])
+		if !found {
+			return clierr.Usagef("%s must be a colon and a port, for example :%s; the server runs in a container and has no other address there", setAgentAddr, usualAgentPort)
 		}
-		if port == containerPort || port == metricsPort {
+		if text := strconv.Itoa(port); text == containerPort || text == metricsPort {
 			return clierr.Usagef("%s: the server itself uses ports %s and %s", setAgentAddr, containerPort, metricsPort)
 		}
-		p.agentPort = number
+		p.agentPort = port
 	}
 	seen := map[int]bool{}
 	for _, port := range p.ports() {
+		if seen[port] && port == p.agentPort {
+			return clierr.Usagef("port %d is chosen for two things, and one is the port for agents; choose another there with %s", port, setAgentAddr)
+		}
 		if seen[port] {
 			return clierr.Usagef("port %d is chosen for two things", port)
 		}
@@ -414,6 +436,15 @@ func (p *plan) setPorts() error {
 	}
 
 	return nil
+}
+
+// agentPort is the port in a listen address such as :9443. Another address than
+// all of the container's would reach nobody.
+func agentPort(address string) (int, bool) {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(address))
+	number, numberErr := strconv.Atoi(port)
+
+	return number, err == nil && numberErr == nil && isPort(number) && (host == "" || host == "0.0.0.0")
 }
 
 // ports are what the server takes on this computer.

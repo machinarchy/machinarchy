@@ -44,7 +44,7 @@ func testMemberRemoval(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: sessionID, UserID: bob.ID, WorkspaceID: ws,
+	if _, err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: sessionID, UserID: bob.ID, WorkspaceID: ws,
 		CreatedAt: now, ExpiresAt: now.Add(time.Hour), UserAgent: "ua", ClientIP: "192.0.2.1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +66,10 @@ func testMemberRemoval(t *testing.T, f *fixture) {
 	}
 	if tokens, _, err := f.stores.Access.ListAPITokens(ctx, bob.ID, ws, "", 0); err != nil || len(tokens) != 0 {
 		t.Errorf("tokens after removal = %v, %v; want none", tokens, err)
+	}
+	var kept int
+	if err := f.raw(t).QueryRowContext(ctx, `SELECT COUNT(*) FROM last_sign_ins`).Scan(&kept); err != nil || kept != 0 {
+		t.Errorf("last sign-ins after removal = %d, %v; the address must not outlive the membership", kept, err)
 	}
 	var accounts int
 	if err := f.raw(t).QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM users WHERE id = ?`, `SELECT COUNT(*) FROM users WHERE id = $1`), bob.ID).Scan(&accounts); err != nil || accounts != 1 {

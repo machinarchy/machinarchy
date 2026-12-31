@@ -21,6 +21,11 @@ already there is in the [changelog](../../CHANGELOG.md).
   ([files](../adr/ADR-132-configuration-files.md)).
 - **New servers join by themselves over SSH**, released in 0.63.0
   ([how](../user/join.md)).
+- **The CLI trusts a server in your own network without a file**, released in
+  0.64.0: it shows a fingerprint, as SSH does
+  ([decision](../adr/ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md)).
+  In the next release, `machinarchy server init` prints the command with the
+  fingerprint in it, and turns agents on for a new server.
 
 ## Now
 

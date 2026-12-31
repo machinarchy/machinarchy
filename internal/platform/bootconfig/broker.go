@@ -3,7 +3,9 @@ package bootconfig
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -58,17 +60,18 @@ var removedGatewayNATSKeys = map[string]string{
 	"MACHINARCHY_AGENT_GATEWAY_NATS_KEY_FILE":         "MACHINARCHY_BROKER_NATS_KEY_FILE",
 }
 
-// loadBroker reads MACHINARCHY_BROKER_*. It refuses the removed gateway
-// names; Validate checks the values.
-func loadBroker(get func(string, ...string) string) (BrokerConfig, error) {
+// loadBroker reads MACHINARCHY_BROKER_* and checks it. It refuses the removed
+// gateway names.
+func loadBroker(get getter, environment Environment) (BrokerConfig, error) {
+	var wrong Mistakes
 	for _, key := range removedBrokerKeys {
 		if get(key) != "" {
-			return BrokerConfig{}, fmt.Errorf("%s was removed: agents get no broker credential; unset it", key)
+			wrong.add(fmt.Errorf("%s was removed: agents get no broker credential; unset it", key))
 		}
 	}
-	for old, replacement := range removedGatewayNATSKeys {
+	for _, old := range slices.Sorted(maps.Keys(removedGatewayNATSKeys)) {
 		if get(old) != "" {
-			return BrokerConfig{}, fmt.Errorf("%s was renamed to %s; set MACHINARCHY_BROKER_ENGINE=nats and use the new names", old, replacement)
+			wrong.add(fmt.Errorf("%s was renamed to %s; set MACHINARCHY_BROKER_ENGINE=nats and use the new names", old, removedGatewayNATSKeys[old]))
 		}
 	}
 	cfg := BrokerConfig{Engine: BrokerEngine(strings.ToLower(strings.TrimSpace(get("MACHINARCHY_BROKER_ENGINE"))))}
@@ -78,7 +81,12 @@ func loadBroker(get func(string, ...string) string) (BrokerConfig, error) {
 	case BrokerRabbitMQ:
 		cfg.RabbitMQ = loadRabbitMQ(get)
 	}
-	return cfg, nil
+	// Settings under an old name are missing under the new one; the line above
+	// says so.
+	if len(wrong) == 0 {
+		wrong.add(cfg.Validate(environment))
+	}
+	return cfg, wrong.err()
 }
 
 // Validate checks the selected engine's settings. Production requires TLS to
@@ -92,11 +100,11 @@ func (c BrokerConfig) Validate(environment Environment) error {
 	case BrokerRabbitMQ:
 		return c.RabbitMQ.Validate(environment)
 	default:
-		return fmt.Errorf("MACHINARCHY_BROKER_ENGINE must be empty (deliver from the database), 'nats' or 'rabbitmq' (got: %q)", c.Engine)
+		return errors.New("MACHINARCHY_BROKER_ENGINE must be empty (deliver from the database), nats or rabbitmq")
 	}
 }
 
-func loadRabbitMQ(get func(string, ...string) string) RabbitMQConfig {
+func loadRabbitMQ(get getter) RabbitMQConfig {
 	return RabbitMQConfig{
 		URL:    strings.TrimSpace(get("MACHINARCHY_BROKER_RABBITMQ_URL")),
 		CAFile: strings.TrimSpace(get("MACHINARCHY_BROKER_RABBITMQ_CA_FILE")),
@@ -113,12 +121,12 @@ func (c RabbitMQConfig) Validate(environment Environment) error {
 		return errors.New("MACHINARCHY_BROKER_RABBITMQ_URL must not embed credentials")
 	}
 	if environment == Production && parsed.Scheme != "amqps" {
-		return errors.New("production requires TLS to RabbitMQ: use an amqps:// URL")
+		return errors.New("production requires TLS to RabbitMQ: MACHINARCHY_BROKER_RABBITMQ_URL must be an amqps:// URL")
 	}
 	return nil
 }
 
-func loadNATS(get func(string, ...string) string) NATSConfig {
+func loadNATS(get getter) NATSConfig {
 	return NATSConfig{
 		URL:             strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_URL")),
 		CredentialsFile: strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE")),
@@ -131,23 +139,24 @@ func loadNATS(get func(string, ...string) string) NATSConfig {
 // Validate checks the URL, the client certificate pair and, in production,
 // that the connection uses TLS and the controller's own credential.
 func (c NATSConfig) Validate(environment Environment) error {
+	var wrong Mistakes
 	parsed, err := url.Parse(c.URL)
-	if err != nil || (parsed.Scheme != "nats" && parsed.Scheme != "tls") || parsed.Host == "" {
-		return errors.New("MACHINARCHY_BROKER_NATS_URL must be a nats:// or tls:// URL")
-	}
-	if parsed.User != nil {
-		return errors.New("MACHINARCHY_BROKER_NATS_URL must not embed credentials; use MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE")
+	validURL := err == nil && (parsed.Scheme == "nats" || parsed.Scheme == "tls") && parsed.Host != ""
+	if !validURL {
+		wrong.add(errors.New("MACHINARCHY_BROKER_NATS_URL must be a nats:// or tls:// URL"))
+	} else if parsed.User != nil {
+		wrong.add(errors.New("MACHINARCHY_BROKER_NATS_URL must not embed credentials; use MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE"))
 	}
 	if (c.CertFile == "") != (c.KeyFile == "") {
-		return errors.New("MACHINARCHY_BROKER_NATS_CERT_FILE and _KEY_FILE must be set together")
+		wrong.add(errors.New("MACHINARCHY_BROKER_NATS_CERT_FILE and _KEY_FILE must be set together"))
 	}
-	if environment == Production && parsed.Scheme != "tls" && c.CAFile == "" {
-		return errors.New("production requires TLS to NATS: use a tls:// URL or set MACHINARCHY_BROKER_NATS_CA_FILE")
+	if environment == Production && validURL && parsed.Scheme != "tls" && c.CAFile == "" {
+		wrong.add(errors.New("production requires TLS to NATS: use a tls:// URL in MACHINARCHY_BROKER_NATS_URL, or set MACHINARCHY_BROKER_NATS_CA_FILE"))
 	}
 	if environment == Production && c.CredentialsFile == "" && c.CertFile == "" {
-		return errors.New("production requires the controller's own NATS credential: set MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE or _CERT_FILE and _KEY_FILE")
+		wrong.add(errors.New("production requires the controller's own NATS credential: set MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE or _CERT_FILE and _KEY_FILE"))
 	}
-	return nil
+	return wrong.err()
 }
 
 // Broker engines.

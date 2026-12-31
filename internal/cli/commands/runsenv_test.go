@@ -193,6 +193,7 @@ func (homeFake) Me(context.Context) (*api.User, error) {
 }
 func (homeFake) Sessions(context.Context) ([]api.Session, error) { return nil, nil }
 func (homeFake) Logout(context.Context) error                    { return nil }
+func (homeFake) RevokeSession(context.Context, string) error     { return nil }
 func (homeFake) RevokeSessions(context.Context) error            { return nil }
 
 // The command that home suggests works as printed, also in a script.

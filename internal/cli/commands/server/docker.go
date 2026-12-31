@@ -73,8 +73,14 @@ func dockerEnvironment(environ []string) []string {
 	})
 }
 
-// output runs docker and returns what it printed. The error holds what docker
-// said on stderr.
+// dockerError is what docker said on stderr when it failed. As a message it is
+// one line and only the end of it.
+type dockerError struct{ said string }
+
+func (e *dockerError) Error() string { return lastPart(sanitize.Line(e.said), 800) }
+
+// output runs docker and returns what it printed. The error is a dockerError
+// when docker said something on stderr.
 func (d docker) output(ctx context.Context, command *exec.Cmd) (string, error) {
 	var out, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &out, &stderr
@@ -84,7 +90,7 @@ func (d docker) output(ctx context.Context, command *exec.Cmd) (string, error) {
 	}
 	if err != nil {
 		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return "", errors.New(lastPart(sanitize.Line(message), 800))
+			return "", &dockerError{said: message}
 		}
 
 		return "", err

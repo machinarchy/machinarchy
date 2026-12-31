@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -28,7 +27,7 @@ func main() {
 	// JSON from the first line; the configured level applies once it is loaded.
 	bootstrap.ConfigureLogging("info")
 	if err := run(); err != nil {
-		slog.Error("Machinarchy monolith stopped", "error", err)
+		bootstrap.LogStopped("Machinarchy monolith stopped", err)
 		os.Exit(1)
 	}
 }
@@ -45,7 +44,7 @@ func checkConfig(args []string, stdout, stderr io.Writer) int {
 }
 
 func run() error {
-	cfg, err := bootconfig.LoadCommandLine(os.Args[1:])
+	cfg, err := bootconfig.LoadServerCommandLine(os.Args[1:])
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}

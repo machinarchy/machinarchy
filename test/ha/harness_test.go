@@ -46,6 +46,7 @@ import (
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
+	"github.com/machinarchy/machinarchy/internal/testutil/porttest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 )
 
@@ -211,15 +212,7 @@ func (p *process) logField(message, field string) string {
 
 // ---- network helpers ----
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
-}
+func freePort(t *testing.T) int { return porttest.Free(t) }
 
 // cutProxy forwards TCP to target until it is cut: Cut closes every open
 // connection and refuses new ones; Heal accepts again. One per Control

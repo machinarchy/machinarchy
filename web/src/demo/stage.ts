@@ -30,7 +30,7 @@ interface Story {
 const stories: Record<Name, Story> = {
   ask: {
     steps: [
-      { title: "Ask", text: "Type `web` in the filter, tick the three hosts and press Run on 3 hosts. The window is filled in: run it." },
+      { title: "Ask", text: "Type `web` in the filter, tick the three hosts and press Run on 3 hosts. In the window pick `restart-service`, then press Ask for approval." },
       { title: "It waits", text: "The rules ask for a second person, so nothing has run yet." },
       { title: "Say yes", text: "As maria, open the bell, press Review and approve it." },
       { title: "It runs", text: "Both see the result. The page of the run keeps who asked and who agreed." },

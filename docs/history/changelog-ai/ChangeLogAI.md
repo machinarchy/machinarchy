@@ -8,6 +8,128 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - Tried by hand on two Debian 13 containers with systemd: over SSH with a password, and with the released agent 0.15.0. Files, units, users, groups and sudo rules were compared before and after. Not tried: a key in `authorized_keys`, the start script of a join token, a server that is not a container.
 
 Checks: `go test ./docs/...`, `./internal/cli/msg/...` and `./internal/cli/commands/...` pass (the message test failed before the change), `go vet ./internal/cli/...`, `make fmt`. Not run: the rest of the suite, race, e2e.
+## 2026-12-31 — Five branches combined and tested together
+
+- One branch with the review fixes of #260, server setup (162.7, 166.7, 166.8), your account (135.2 to 135.4), failures (107.4b, the proposal ADR-138) and the Run window (125.1, 125.2, 107.3c). Conflicts were in the changelog, the install page, the upgrade notes and the news; both sides are kept.
+- The news holds three lines: the Run window, the list of sign-ins and the sign-in before. Left out: agents at port 9443 and signing in by fingerprint (both only for whoever sets up a new server), finding hosts in the Run window, and `--ask-approval`.
+- The two entries below are the faults found in the combination. Migration 68 is the only new one, and `make api-docs` makes no difference.
+
+Checks, with agent 0.15.0: `make fmt`, `make lint`, `go vet ./...`, race tests of all packages, `make test-postgres`, `make test-ha` (database, NATS, RabbitMQ), end-to-end tests with race on SQLite and PostgreSQL, the Caddy and root-executor ones on SQLite, web tests and build, docs tests, `make smoke`. In a browser on a local server with an SSH host in a container: `uptime` without approval, `id` asked for by an operator and approved by the owner with the CLI. Not run: `TestSystemFactsAreTheSameOverSSHAndAgent` (needs Linux), the root-executor test on PostgreSQL, a real phone, an independent review.
+
+## 2026-12-31 — The preview route has a file of its own
+
+- 125.1 let `managedresource/handler.go` grow over the size limit that `TestNoFileExceedsSizeLimit` holds it to. The route `POST /api/v1/managed/operations/preview` is now in `preview.go`, unchanged, and the limit of `handler.go` is lowered. The API docs do not change.
+
+Checks: `TestNoFileExceedsSizeLimit` failed on the merged branch and passes; tests of `managedresource`; `make api-docs` makes no difference.
+
+## 2026-12-31 — `server init` shows every wrong setting
+
+- The CLI kept only the last 800 characters of what Docker said. Since a server names all its mistakes at once (107.4b), many of them cut off the first ones and the words that mark them, and `init` said that the settings could not be checked. It now says how many settings are wrong and shows each on its own line; a single one reads as before. What Docker printed before them is not shown.
+- Texts of the first sign-in, the certificate error, `--ca-fingerprint` and the configuration page name `server init` again as a place to see the fingerprint (166.7). The look-up command stays, because servers set up earlier never showed one. ADR-120 says that it is built.
+- Affected: `internal/cli/commands/server/` (`docker.go`, `start.go`), `internal/cli/msg`, `internal/cli/api/auth.go`, `internal/cli/commands/account`.
+
+Checks: the new test failed first; tests of `internal/cli/...` and `docs` pass.
+
+## 2026-12-31 — The Run window says why a host is locked
+
+- Each host under **Can't run now** has an (i): what its status means, why it cannot run and the next step, with hover, focus, Enter, Space or a tap; Escape closes only the message. The text is the catalogue's and comes from the same component as on the Host page. Only a key that waits for its check reads differently there: that page has its own sentence and a button.
+- Fixed on the way: with one message open on a phone, a tap on the (i) of a host below it did nothing, because the rows moved under the finger.
+- A host whose agent runs no programs says so in the server's words. Runs from the CLI are not affected.
+- Affected: `web/src/run/WhereToRun.tsx`, `web/src/components/` (`Explained.tsx`, `Info.tsx`), `web/src/pages/HostDetail.tsx`, `docs/user/web-ui.md`.
+
+Checks: all 573 web tests, type check, build and docs tests pass; the new tests failed before the change. Looked at in a browser on a local server, both themes at 1280 and 390 px, with pointer, keyboard and touch events. Not tried with a real screen reader or phone.
+
+## 2026-12-31 — The new Run window
+
+- One box takes a command or finds a template (no tabs any more), one line names the hosts and opens a list with search by name, tag and group, one sentence says how it runs. The foot always says what will happen and the button reads **Run on N hosts** or **Ask for approval**, from the preview of the entry below. Without a rule the switch **Ask for approval first** holds the run by choice; when nobody could approve it, or the program is not allowed, the button is off and the panel says why.
+- An older server refuses the new question: the window then says that it cannot tell and blocks nothing. The answer is a forecast only; the server decides at the submission.
+- Hosts that wait for a key check or cannot be reached are listed as locked and cannot be picked; one picked before is left out by name. The **Careful** note, the hosts left out behind an agent, the protected environment to type and the optional reason stay.
+- Not part of it: what follows the button, and the window that retries failed hosts (125.3).
+- Affected: `web/src/run/`, `web/src/components/Info.tsx`, `web/src/api.ts`, styles, the demo, `docs/user/web-ui.md` and its pictures, `site/pictures.py`, the parity rows.
+
+Checks: all 565 web tests, type check, production and demo builds and the docs tests pass. Used in a browser against two local servers, one with a rule for `systemctl` and one without: both themes at 1280 and 390 px, 210 hosts picked, and one held run on each server with the keyboard only. No program was run on a real host, and no phone or screen reader was used. `site/pictures.py` itself was not run (no Playwright here): the two pictures were taken the same way with another script.
+
+## 2026-12-31 — A preview says whether a run needs approval, and a run can ask for it
+
+- `POST /managed/operations/preview` takes an optional `run` (a task or a template) and then also says whether the run needs approval, why, who could give it (another owner, only you with a code, nobody) and whether the program is allowed. The preview and the submission use the same functions, and the submission decides. Who may not run on all of these hosts gets no such answer. Without `run` the preview answers as before.
+- `askApproval` in a submission, and `machinarchy run --ask-approval`, hold a run though no rule asks. It is refused (409) when nobody else could approve it. Schedules cannot set it; the fingerprint of an idempotency key without it is unchanged.
+- A held run keeps why it waits (`spec.approvalReasons`, in the encrypted spec, so no migration); a reader sees only that somebody asked. The audit event says `approval_asked: by_choice`. `run ID` and `run ID --approve` print the reasons.
+- Affected: `internal/domain/`, `internal/service/` (`operation_forecast.go`, `approver_rule.go`), `internal/store/`, the managed API and its docs, `internal/cli/`, `docs/user/commands.md`, `docs/operator/execution.md`.
+
+Checks: `go test -race` on `internal/domain`, `service`, `transport` and `cli`; two tests with a time budget failed there while the computer was overloaded and pass alone, with race. PostgreSQL: all of `internal/store` (the package itself ran into the 10 minute limit under load and passes alone) and `internal/service`. `golangci-lint`, `make api-docs`, docs and authorization tests pass. The change was reviewed for security by its author; nothing found. No migration.
+
+## 2026-12-31 — ADR-138 proposed: `machinarchy doctor` checks the server's own settings (107.5)
+
+- A proposal for the owner, not accepted; nothing is built. An owner would ask one new route which settings stand in the way before the first run: sign-in, database, Control Manager, execution and allowed programs, executor builds, SSH ports and networks, agent gateway. Each finding names the setting to change; no secret values, no change, no contact with hosts. It would reverse decision 11 of the CLI specification for `doctor`; the specification itself changes only on acceptance.
+- Affected: `docs/adr/` (ADR-138 and its row). Two questions for the owner are at its end.
+
+Checks: `GOWORK=off go test ./docs/...` passes (ADR index, links). No security review of the design.
+
+## 2026-12-31 — A server that cannot start names every wrong setting at once (107.4b)
+
+- The start stopped at the first wrong setting, so three mistakes took three starts. Now every topic is read, and the log, `check-config` and `server init` get all of them: one line each, with the name and what is allowed. A mistake is not repeated by settings that depend on it. The API and the monolith name missing origins (`MACHINARCHY_CORS_ALLOWED_ORIGINS`) with the rest.
+- Texts nobody could understand are rewritten ("above threshold parameters", "configuration blueprint" and others in the same package). Refused values of the environment, the database and broker engines, the key provider and the origins are no longer shown: an address with a password can end up there.
+- `loadWithGetter` is split by topic (off the list of complex functions). `internal/platform` no longer imports `dispatch/slots`; the two shared bounds are in `internal/domain`, and a new architecture test keeps platform packages to the domain and each other. Defaults and accepted values are unchanged.
+- Known limit: `server init` shows the last 800 characters of what Docker printed, so with very many mistakes the first ones are cut off there; `check-config` shows all.
+
+Checks: new tests for the list, for one line per mistake and for secrets (written first; the start and architecture tests failed on the old code); old and new loader compared over 128,784 random settings, with the same answers and values; race tests of `bootstrap`, `platform`, `dispatch` and `server init`; `cmd`, `transport/http`, `mailer` and docs tests; `go vet ./...`; `golangci-lint` on the changed packages; the real binary by hand. Not run: e2e, PostgreSQL, HA, the container image.
+
+## 2026-12-31 — `machinarchy tokens` marks tokens to look at (135.4)
+
+- After the state, an active token shows "never used", "not used for N days" (90 or more) or "ends in N days" (14 or less). `-o json`, `-o yaml` and `-q` are unchanged, and nothing is revoked by itself. A token made a moment ago is also "never used".
+- Affected: `internal/cli/commands/tokens/tokens.go`, its docs.
+
+Checks: a new test failed first; `go test ./internal/cli/...` and `golangci-lint` on the commands pass; tried against a local server.
+
+## 2026-12-31 — After signing in: the sign-in before, and failed tries since (135.3)
+
+- The answer to a sign-in gains `previousSignIn`: time, program, address, and how many tries failed since for a wrong password or code. The web UI shows it above the page, `machinarchy login` on stderr. Nothing at the first sign-in; a refused one tells nothing.
+- Kept in a new table with one row per account (`last_sign_ins`, migration 68), because ended sessions go after 7 days. Removing the member deletes the row. The first sign-in after the upgrade has nothing to tell.
+- Limits: a try refused because it had to wait is not counted, and a right password without the code is not either. Nothing is backfilled.
+- Affected: `internal/store/accounts/last_sign_in.go`, `internal/service`, `internal/cli/commands/account/last_sign_in.go`, `web/src/components/LastSignIn.tsx`, API docs, docs, news.
+
+Checks: `go vet`; `go test ./...` passes, `TestManagedHostAndOperationEndToEnd` only alone, because it timed out under load. The PostgreSQL store suite passes in parts; as one `make test-postgres` it hit Go's 10-minute limit on the busy machine. Web tests, `tsc`, `golangci-lint` on the touched packages and `make api-docs` pass. Tried on a local server with the CLI and a browser (1280 px and 390 px). Own security review of the diff; no independent one.
+
+## 2026-12-31 — See where you are signed in, and end it (135.2)
+
+- **Change password** is now **Your account** (`/account`; the old address leads there) and lists your sign-ins: browser or CLI, address, since when. One can be ended, or all; ending this one signs you out. New `machinarchy sessions` and `sessions end ID`. `GET /api/v1/sessions` gains `client`, the User-Agent in fixed words.
+- Not shown, because the server does not know it: the place and the last activity. API tokens are not in the list, and the page says so.
+- Affected: `internal/domain/session_client.go`, `internal/cli/commands/account/sessions.go`, `web/src/pages/Account.tsx`, docs, design parity, news.
+
+Checks: new tests in `internal/domain`, `internal/bootstrap`, the CLI and the web UI. `go vet` and `go test ./...` ran under heavy load: only `TestManagedHostAndOperationEndToEnd` and `TestSSHSystemFacts` timed out, and both passed alone. Web tests and `tsc` pass; `golangci-lint` is clean on the touched packages (the whole-repo run hit its time limit); `make api-docs` ran. Tried by hand on a local server with the CLI and a browser. Not run: PostgreSQL (no query changed).
+
+## 2026-12-31 — The pages say how to trust a server without a file (166.8)
+
+- Install page: step 4 is now "Compare the fingerprint", step 5 signs in with the question or `--ca-fingerprint`, "Restore" says that every CLI stops until it gets the new fingerprint, and two rows more in the table of faults. The browser still warns, and `ca.crt` for browsers stays.
+- Threat model: a row for the first contact. Upgrade notes: the compose file of 0.64.0, and what a new `server init` does. Also the CLI overview, the news, what comes next, and the ADR index.
+
+Checks: tests of `docs` and the news, `make smoke`. By hand in a clean container machine, as the page has them: install, fingerprint, question, `--ca-fingerprint`, `ca.crt` with `curl`, the update from 0.63.1, backup, restore and the alarm after it; `openssl` and the CLI show the same fingerprint. Not run: a real Linux server, a browser.
+
+## 2026-12-31 — `server init` prints the fingerprint of the server's authority (166.7)
+
+- With an IP address or an inner name, `init` shows the SHA-256 fingerprint of Caddy's authority and a login command with `--ca-fingerprint`, which works on another computer without a file (ADR-136 §6). `-o json` has `caFingerprint` beside `caFile`; `ca.crt` is still written, for browsers.
+- The fingerprint comes from the file copied out of the container. A copy that is not one whole certificate is tried again, then `init` stops.
+- As before: `--ca-file` with a certificate of your own, and when `init` goes on with files of an older command, whose compose file does not hand out the authority. Public names and `localhost` show nothing new.
+- Affected: `internal/cli/commands/server/`, the command reference.
+
+Checks: new tests failed first and pass; tests of `docs` and the architecture, lint. By hand with a real Docker (clean container machine, server 0.64.0): the printed command signed in from a second machine without a question about trust; `openssl` gave the same fingerprint; `-o json` and `https: certificate` as described. Not run: macOS, a real Linux server.
+
+## 2026-12-31 — `server init` turns agents on (162.7)
+
+- A new server that other computers open has the agent gateway on, at port 9443, with no question about certificates (ADR-135 §2). `docker-compose.override.yml` publishes the port and names the address for agents, `https://ADDRESS:9443`; without it the CLI would give them the port of the web page. With `localhost` agents stay off.
+- `MACHINARCHY_AGENT_GATEWAY_ENABLED: "false"` in `server.yaml`, or one answer in `--advanced`, turns them off. `init` names the port beside 80 and 443, and refuses to start when another program has it.
+- Unchanged: servers that are there, `docker-compose.yml`, and an unfinished folder of an older command, whose server version may not start without certificate files.
+- Affected: `internal/cli/commands/server/`, install and agents pages, the news.
+
+Checks: new tests failed first and pass; tests of `internal/cli/...`, `docs` and the news, lint of `internal/cli`. By hand on a throwaway Linux machine (Docker in a container, server 0.64.0): `init` with an IP address, with agents off and with `localhost`, and the lines of the install page on a server set up by hand. An agent 0.15.0 on a second machine joined with the address that the server named. Not run: a real Linux server, a proxy on another machine.
+
+## 2026-12-30 — Fixes after the review of 0.64.0 (#260)
+
+- **Tests:** the rotation test without certificate files (162.1) skipped itself also with agent 0.15.0, which has the feature under another name in its source, and waited for a sentence the agent does not say. It runs now, and where the end-to-end tests are required (CI) an agent without the feature fails instead of skipping. The fallback agent of CI is 0.15.0. Servers that tests start get ports outside the kernel's own range (`internal/testutil/porttest`), after "address already in use" on `main`. Two architecture tests no longer read hidden folders such as `.claude/worktrees`.
+- **Runs that leave hosts out:** a token limited to environments pays one query for all left-out hosts, not one each. A run leaves out at most 1,000 hosts; more is refused with the number, already in the preview. The CLI counts its limit of 200 hosts after leaving hosts out.
+- **CLI:** `run ID --quiet -o json` keeps `command`, `createdBy` and `approval`. The first sign-in, the certificate error and `--ca-fingerprint` no longer refer to a fingerprint that `server init` does not print yet (166.7); they show the command that prints it.
+- **Docs:** agents from 0.15.0 on need no certificate files; the upgrade notes name 0.64.0; ADR-120 and ADR-136 §8 say what is built. 0.64.0 was released without a "breaking changes" section; its breaking changes are in `docs/operator/upgrade-notes.md`.
+- Checks: `go test` for `internal`, `pkg`, `docs` and `cmd` (SQLite), race tests of the service, CLI and port packages, `golangci-lint`, `make test-ha-short`, and the rotation, copied-agent, trust and clock end-to-end tests with agent 0.15.0 pass; the new tests failed on the old code. Not run: PostgreSQL, the full HA run, the root-executor and Caddy end-to-end tests.
 
 ## 2026-12-30 — ADR-137 accepted: one short line adds a host
 

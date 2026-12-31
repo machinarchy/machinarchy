@@ -116,7 +116,7 @@ test("a failed /me refetch keeps the page and what was typed", async () => {
   mount();
   await link("web-01");
   await userEvent.click(screen.getByRole("button", { name: "Run" }));
-  await userEvent.type(screen.getByLabelText("Program"), "uptime");
+  await userEvent.type(screen.getByLabelText("Command or template"), "uptime");
   replies["/api/v1/me"] = 502;
   const before = asked.filter((p) => p === "/api/v1/me").length;
   act(() => {
@@ -126,7 +126,7 @@ test("a failed /me refetch keeps the page and what was typed", async () => {
   await waitFor(() => expect(asked.filter((p) => p === "/api/v1/me").length).toBeGreaterThan(before));
   await act(() => new Promise((done) => setTimeout(done, 50)));
   expect(screen.queryByRole("heading", { name: "Server not reachable" })).toBeNull();
-  expect(screen.getByLabelText("Program")).toHaveValue("uptime");
+  expect(screen.getByLabelText("Command or template")).toHaveValue("uptime");
   focusManager.setFocused(undefined);
 });
 
@@ -137,17 +137,16 @@ test("a host outside the picked environment can still be run on", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Run a command" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   expect(await drawer.findByRole("button", { name: "Run on 1 host" })).toBeInTheDocument();
-  expect(drawer.getByRole("button", { name: "Remove db-01" })).toBeInTheDocument();
-  const table = within(drawer.getByRole("table", { name: "Will run on" }));
-  expect(table.getByText("Will run on 1 host")).toBeInTheDocument();
-  expect(table.getByText("db-01")).toBeInTheDocument();
-  expect(table.getByText("Agent")).toBeInTheDocument();
+  expect(drawer.getByText("db-01")).toBeInTheDocument();
+  await userEvent.click(drawer.getByRole("button", { name: "Change the hosts" }));
+  expect(drawer.getByRole("checkbox", { name: /^db-01/ })).toBeChecked();
+  expect(drawer.getByRole("checkbox", { name: /^web-01/ })).not.toBeChecked();
 });
 
 test("a run shows its output as it arrives, and Escape still closes the panel", async () => {
   mount("/hosts/1");
   await userEvent.click(await screen.findByRole("button", { name: "Run a command" }));
-  await userEvent.type(screen.getByLabelText("Program"), "uptime");
+  await userEvent.type(screen.getByLabelText("Command or template"), "uptime");
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   await screen.findByRole("button", { name: "Cancel run" });
 

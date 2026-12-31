@@ -85,9 +85,9 @@ def take(browser, address, theme):
     for host in ("web-01", "web-02", "web-03"):
         page.get_by_role("checkbox", name=host).first.check()
     page.get_by_role("button", name="Run on 3 hosts").click()
-    page.get_by_role("tab", name="Program").click()
-    page.get_by_placeholder("uptime").fill("systemctl restart nginx")
+    page.get_by_label("Command or template").fill("systemctl restart nginx")
     page.get_by_label("Why (optional)").fill("New certificate")
+    page.get_by_text("Needs approval", exact=True).wait_for()
     keep(page, "run-window")
     page.keyboard.press("Escape")
     go(page, "/runs", RESTART)

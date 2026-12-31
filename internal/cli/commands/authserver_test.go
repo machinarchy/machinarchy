@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +69,11 @@ type authServer struct {
 	code string
 	// setupRequired: the session can only set up a second factor.
 	setupRequired bool
+	// otherSessions are the caller's sessions elsewhere, as JSON by ID. The one
+	// the caller uses is always "s1".
+	otherSessions map[string]string
+	// previousSignIn is what a sign-in answers about the one before, as JSON.
+	previousSignIn string
 }
 
 type fakeInvite struct {
@@ -92,6 +99,8 @@ type issued struct {
 	Secret  string
 	Expires time.Time
 	Revoked bool
+	// LastUsed is zero for a token nobody has used.
+	LastUsed time.Time
 }
 
 func newAuthServer(t *testing.T, tls bool) *authServer {
@@ -218,7 +227,11 @@ func (s *authServer) login(w http.ResponseWriter, body []byte, reply func(int, s
 		secret := fmt.Sprintf("sess-%d", len(s.sessions)+1)
 		s.sessions[secret] = true
 		s.mu.Unlock()
-		reply(200, fmt.Sprintf(`{"token":%q,"user":{"id":1,"username":"maxim","email":%q}}`, secret, testEmail))
+		previous := ""
+		if s.previousSignIn != "" {
+			previous = `,"previousSignIn":` + s.previousSignIn
+		}
+		reply(200, fmt.Sprintf(`{"token":%q,"user":{"id":1,"username":"maxim","email":%q}%s}`, secret, testEmail, previous))
 	case s.accountPassword(identifier) != "" && s.accountPassword(identifier) == request["password"]:
 		s.mu.Lock()
 		secret := fmt.Sprintf("sess-%d", len(s.sessions)+1)
@@ -318,7 +331,25 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q,"role":%q,"secondFactorSetupRequired":%t}`, testEmail, s.role, s.setupRequired))
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodGet:
 		expires := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
-		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}]}`, time.Now().UTC().Format(time.RFC3339), expires))
+		s.mu.Lock()
+		others := ""
+		for _, id := range slices.Sorted(maps.Keys(s.otherSessions)) {
+			others += "," + s.otherSessions[id]
+		}
+		s.mu.Unlock()
+		reply(200, fmt.Sprintf(`{"items":[{"id":"s1","current":true,"createdAt":%q,"expiresAt":%q}%s]}`, time.Now().UTC().Format(time.RFC3339), expires, others))
+	case strings.HasPrefix(r.URL.Path, "/api/v1/sessions/") && r.Method == http.MethodDelete:
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/sessions/")
+		s.mu.Lock()
+		_, known := s.otherSessions[id]
+		delete(s.otherSessions, id)
+		s.mu.Unlock()
+		if !known {
+			reply(404, `{"error":"session not found"}`)
+
+			return
+		}
+		reply(200, `{"message":"Session revoked"}`)
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodDelete:
 		s.mu.Lock()
 		n := len(s.sessions)
@@ -552,8 +583,12 @@ func (s *authServer) listTokens(reply func(int, string)) {
 		if t.Revoked {
 			revoked = fmt.Sprintf(`,"revokedAt":%q`, time.Now().UTC().Format(time.RFC3339))
 		}
-		items = append(items, fmt.Sprintf(`{"id":%d,"name":%q,"role":%q,"createdAt":%q,"expiresAt":%q%s}`,
-			t.ID, t.Name, t.Role, time.Now().UTC().Format(time.RFC3339), t.Expires.UTC().Format(time.RFC3339), revoked))
+		used := ""
+		if !t.LastUsed.IsZero() {
+			used = fmt.Sprintf(`,"lastUsedAt":%q`, t.LastUsed.UTC().Format(time.RFC3339))
+		}
+		items = append(items, fmt.Sprintf(`{"id":%d,"name":%q,"role":%q,"createdAt":%q,"expiresAt":%q%s%s}`,
+			t.ID, t.Name, t.Role, time.Now().UTC().Format(time.RFC3339), t.Expires.UTC().Format(time.RFC3339), revoked, used))
 	}
 	s.mu.Unlock()
 

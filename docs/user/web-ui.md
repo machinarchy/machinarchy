@@ -32,7 +32,13 @@ are and your role. In it, **Theme** is **System**, **Light** or **Dark**, and
 Both apply at once and are kept per browser. **Setup guide** opens the first
 steps again, **The words used here** says in one sentence each what a host, a run,
 a plan or a rollout is, **What's new** and **Report a problem** are explained
-below, as is **Change password**, and **Sign out** ends the session.
+below, as is **Your account**, and **Sign out** ends the session.
+
+From your second sign-in on, a line above the page says when you signed in the
+time before, with what and from which address. If somebody typed a wrong password
+or code for your account since then, it says how many times. That line stays until
+you close it; without failed tries it goes with the next page. If the sign-in was
+not yours, change your password.
 
 After an update, **What's new** stands once above the page: up to three lines
 about what you will notice, and a link to all changes. **Got it** closes it for
@@ -67,7 +73,7 @@ that runs no release, such as a development build, links to all releases instead
 
 ### Change your password
 
-Open your account menu and choose **Change password**. It asks for your current
+Open your account menu and choose **Your account**. **Password** asks for your current
 password and, twice, for the new one: 12 to 72 bytes (a letter outside English
 or an emoji takes more than one), not a common password, one repeated character
 or a run such as `123456789012`, and without your username or the name in your
@@ -87,6 +93,17 @@ the one you are using too: sign in again with the new password.
 
 If you forgot the password, you can't change it here. In the CLI the same is
 [`machinarchy password`](commands.md).
+
+### See where you are signed in
+
+**Your account** also lists **Where you're signed in**: with which browser or
+the CLI, from which address and since when. The browser's name is what it says
+about itself. **Sign out** beside a line ends that sign-in at once; on the line
+**This browser** it signs you out here. **Sign out everywhere** ends all of
+them. If you don't know one, end it and change your password.
+
+API tokens are not in the list, also those the CLI got from "stay signed in".
+In the CLI the same is [`machinarchy sessions`](commands.md).
 
 To put Machinarchy on a phone's home screen, open its address and choose
 **Share**, **Add to Home Screen** in Safari, or **Add to Home screen** in
@@ -335,7 +352,7 @@ one stopped answering, and its page leads you to the fix.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="pictures/run-window-light.png">
-  <img src="pictures/run-window-dark.png" alt="The window Run on hosts: three hosts with their state, the program systemctl restart nginx, safe commands to try, and the button Run on 3 hosts." width="720">
+  <img src="pictures/run-window-dark.png" alt="The window Run on hosts: the command systemctl restart nginx, one line that names three hosts, one sentence on how it runs, the note Needs approval with its reason, and the button Ask for approval." width="720">
 </picture>
 
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
@@ -343,25 +360,37 @@ not press Run.
 
 1. Press **Run**, or select Hosts in the list, or press **Run a command** on
    a Host's page.
-2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
-   Type a whole command, for example `df -h /var`, or press one of the safe ones
-   shown. It is split at spaces; quotes keep words together. No shell reads it,
-   so `|`, `>` and `$HOME` are plain text and the panel says so. An argument can
-   also have its own box, where everything stays as typed. **Exactly what will
-   run** shows each argument.
-3. Set the time limit per Host. **Why (optional)** takes one line for whoever
-   approves or reads the run; do not write passwords there.
-4. Press **Run on N hosts**. Above the buttons you see how many Hosts that is and
-   in which environment. A command that can cut the connection or cannot be
-   undone, such as `reboot`, `rm -r`, `mkfs` or stopping `ssh`, has a yellow
-   **Careful** note there. The note is a hint: it blocks nothing, and a command
-   without it is not safe because of that.
+2. **What**: type a whole command, for example `df -h /var`. The list under the
+   box offers your team's [templates](#run-from-a-template) and a few commands
+   that only look; the arrow keys and Enter pick one. The command is split at
+   spaces; quotes keep words together. No shell reads it, so `|`, `>` and `$HOME`
+   are plain text and the panel says so.
+3. **Where** names the Hosts on one line. **Change** opens the list: find Hosts by
+   name, tag or group, press a tag, or pick all that match. A Host that cannot
+   run now stands under **Can't run now** with its status and a link to its page;
+   the **(i)** there says why and what to do next.
+4. **How** says in one sentence how many Hosts run at once and how long each may
+   take; **Change** opens the fields. **Why (optional)** takes one line for
+   whoever approves or reads the run; do not write passwords there.
+5. The foot shows what will happen: the command argument by argument, how many
+   Hosts and in which environment, and whether it needs approval. Then press
+   **Run on N hosts** or **Ask for approval**. A command that can cut the
+   connection or cannot be undone, such as `reboot`, `rm -r`, `mkfs` or stopping
+   `ssh`, has a yellow **Careful** note there. The note is a hint: it blocks
+   nothing, and a command without it is not safe because of that.
+
+**Needs approval** gives the reason, and the **(i)** beside it says who can answer
+and how long the run waits. Where no rule asks, the switch **Ask for approval
+first** holds the run for another owner all the same. When nobody else could say
+yes, the panel says so before you press. If the server cannot tell in advance,
+for example an older one, the panel says that and blocks nothing: the server
+decides when you press.
 
 The panel shows each Host's state, exit code and output, and **Cancel run**
-stops a run that has not finished. The panel also shows the matching
-`machinarchy run` command.
+stops a run that has not finished. **Copy as CLI** copies the matching
+`machinarchy run` command; a phone does not show it.
 
-- **Show output while it runs** (on by default) makes the run
+- **Show the output while it runs** (on by default) makes the run
   [detached](../operator/execution.md#detached-execution). It is always on for a
   time limit over 15 minutes.
 - A Host reached through an agent runs capabilities, not programs. The panel
@@ -607,17 +636,17 @@ policy or a template name. Each run's page links the other. Retrying needs the
 
 A run template is a saved, named program with parameters and, usually, default
 Hosts. Owners and operators create them with `machinarchy templates` (see
-[commands](commands.md)). The panel opens on **Template** when there is at
-least one.
+[commands](commands.md)). The box under **What** lists them and finds them by
+name.
 
-Choose a template, fill in its parameters and press **Run on N hosts**. Where the
+Pick a template, fill in its parameters and press **Run on N hosts**. Where the
 template names the values a parameter may have, pick one from the list. With no
 Host chosen, the run goes to the template's default Hosts, which the panel
 lists; if they change before you press the button, the run is refused and the
 list is read again. Add a Host to choose your own instead. The run records the
 template's name and the revision shown.
 
-A template that retries failed Hosts starts with **Show output while it runs**
+A template that retries failed Hosts starts with **Show the output while it runs**
 off, because a watched run cannot retry.
 
 A `reader` sees each template's name, description and revision, but not what it

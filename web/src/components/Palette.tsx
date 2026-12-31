@@ -26,7 +26,7 @@ const pages: { name: string; to: string; text?: string }[] = [
   { name: "Settings", to: "/settings" },
   { name: "Members", to: "/settings/members", text: "Members people invite users roles" },
   { name: "Settings: Server", to: "/settings/server" },
-  { name: "Change password", to: "/account/password" },
+  { name: "Your account", to: "/account", text: "Your account change password where you're signed in sessions sign out everywhere" },
   { name: "Two-factor sign-in", to: "/account/two-factor", text: "Two-factor sign-in second factor 2fa code authenticator phone recovery codes" },
   { name: "Get the CLI", to: "/cli", text: "Get the CLI command line download install terminal" },
   { name: "Setup guide", to: "/start", text: "Setup guide help start" },

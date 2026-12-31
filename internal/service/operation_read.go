@@ -45,6 +45,11 @@ func redactOperation(op *resource.Operation) *resource.Operation {
 	redacted := op.WithoutOutput()
 	redacted.Spec.Task = op.Spec.Task.Redacted()
 	redacted.Spec.Reason = ""
+	// The rules name programs; that a person asked says nothing about them.
+	redacted.Spec.ApprovalReasons = nil
+	if resource.AskedByChoice(op.Spec.ApprovalReasons) {
+		redacted.Spec.ApprovalReasons = []resource.ApprovalReason{{Code: resource.ApprovalAsked}}
+	}
 	return redacted
 }
 

@@ -10,7 +10,8 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 |---|---|---|---|---|---|
 | `login` (password) | log in | `POST /api/auth/login` | none | yes (body `email` or `username`, `password`; returns `token`, `user`) | - (expiry comes from `/sessions`) |
 | `login --with-token`, `whoami` | current user | `GET /api/v1/me` | any (session or API token) | yes; returns `id`, `username`, `email` and, since Phase 10.3 (C-03), `role`, `authMethod`, token `tokenId`, `tokenName`, `expiresAt` |
-| `login`, `whoami`, home | my sessions | `GET /api/v1/sessions` | session only | yes (`id`, `current`, `createdAt`, `expiresAt`, `clientIp`, `userAgent`) | - |
+| `login`, `whoami`, home, `sessions` | my sessions | `GET /api/v1/sessions` | session only | yes (`id`, `current`, `createdAt`, `expiresAt`, `clientIp`, `userAgent`, `client`) | - |
+| `sessions end` | end one of my sessions | `DELETE /api/v1/sessions/{id}` | session only | yes (404 for somebody else's) | - |
 | `login` ("stay signed in") | create API token | `POST /api/v1/tokens` | owner session | yes (`name`, `role` operator or reader, `expiresInHours`; token shown once) | - |
 | `logout` | log out | `POST /api/auth/logout` | none (revokes the session whose token is sent) | yes | - |
 | `logout --everywhere` | log out everywhere | `DELETE /api/v1/sessions` | session only | yes (API tokens unaffected) | - |
@@ -58,7 +59,7 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 | readiness check | host health | `GET /healthz/ready` (public, no auth) | none | yes; **not used by the CLI** (it reports the process, not the API contract) | C-11 for the version |
 
 ### Endpoints in the contract the CLI does not use in V1
-`POST /api/auth/signup`, `GET/PUT /api/v1/members*`, `GET /api/v1/audit/*`, `/api/v1/agents/signing-keys*`, `GET /api/v1/runtime-config/revisions/{revision}`, `GET /api/v1/secrets/{id}`, `POST /api/v1/me/password`, `DELETE /api/v1/sessions/{id}`, `PUT /api/v1/managed/access-profiles/{id}`, `PUT /api/v1/environments/{id}`, `/metrics`, `/healthz*`. They are reachable through other clients; adding them is a later decision.
+`POST /api/auth/signup`, `GET/PUT /api/v1/members*`, `GET /api/v1/audit/*`, `/api/v1/agents/signing-keys*`, `GET /api/v1/runtime-config/revisions/{revision}`, `GET /api/v1/secrets/{id}`, `POST /api/v1/me/password`, `PUT /api/v1/managed/access-profiles/{id}`, `PUT /api/v1/environments/{id}`, `/metrics`, `/healthz*`. They are reachable through other clients; adding them is a later decision.
 
 ### Facts the CLI relies on, and where they were verified
 
