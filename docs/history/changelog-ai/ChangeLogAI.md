@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Four branches combined and tested together
+
+- Phases 125 (the Run window to its end, ADR-139), 137 (sorted tables, the keys, two small faults), 162 (a machine joins with one paste) and 166 (a confirmed authority counts alone) are on one branch, on top of 0.66.0. Conflicts were only in the changelog, the ADR index, the upgrade notes, `design-parity.md` and `web/src/news.ts`.
+- Five upgrade notes of phase 162 now say "next after 0.66.0", because 0.66.0 came out without them. What's new keeps three lines: the Run window, sorting, the keys.
+
+Checks, on the combined branch: all 662 web tests, type check, build, lint, `go vet` (the CLI also for Windows), `make fmt-check`; `make api-docs` changed nothing before the last merge, which touches no API; the full Go suite with race (`TestManagedFilesWithManyAssignments` passed its limit of 5 s while everything ran at once; the package passed alone, and the test takes as long as on `main`); `test/e2e` with race and agent 0.16.0 (7 passed; 4 skipped: RabbitMQ, the Caddy container, the root executor, system facts over SSH). Not run on the combined branch: PostgreSQL, RabbitMQ, HA, a browser, the tests on Windows, a real server.
+
 ## 2026-12-31 — A confirmed fingerprint counts for every later command
 
 - After a sign-in with `--ca-fingerprint`, or `yes` at the first one, only the saved authority counts for the server's address, in every command (`ca-only` in `config.yaml`; ADR-136 §5). Before, what the computer trusts counted too. `--ca-file` and public certificates work as before. Servers saved earlier change at the next sign-in with the fingerprint.
