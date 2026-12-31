@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/machinarchy/machinarchy/compare/v0.65.0...v0.66.0) (2026-12-31)
+
+
+### Features
+
+* **web:** import a file, who may do what, files, and the design of every built page ([#265](https://github.com/machinarchy/machinarchy/issues/265)) ([b10a7dc](https://github.com/machinarchy/machinarchy/commit/b10a7dc43299922393c6c2b0faa9ca99e65421e1))
+
 ## [0.65.0](https://github.com/machinarchy/machinarchy/compare/v0.64.0...v0.65.0) (2026-12-31)
 
 
