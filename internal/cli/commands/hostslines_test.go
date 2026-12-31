@@ -57,7 +57,7 @@ func TestHostsAddAgentForAnAssignment(t *testing.T) {
 	server := linesServer(t, anInstaller, http.StatusOK, permissionsJSON(`{"hostId":"h7","name":"web-01","lines":`+
 		strings.TrimSuffix(linesOfWeb, "]")+`,{"line":"config.apply group sudo","from":"assignment","root":true}]}`))
 	got := agentRun(t, server, false, "", "hosts", "add", "web-01", "--agent", "--for", "web-motd", "--no-input")
-	want := "sudo bash agent.sh mae_" + strings.Repeat("A", 43) + " \\\n  --allow '" + observeLine + "' \\\n  --allow '" + applyLine + "' \\\n  --allow 'config.apply group sudo'\n"
+	want := "sudo bash agent.sh mae_" + strings.Repeat("A", 43) + " \\\n  --allow '" + observeLine + "' \\\n  --allow '" + applyLine + "' \\\n  --allow 'config.apply group sudo')\n"
 	if got.code != 0 || !strings.HasSuffix(got.stdout, want) {
 		t.Fatalf("%+v\nwant the end %q", got, want)
 	}
@@ -158,7 +158,7 @@ func prepareAgentServer(t *testing.T, withSSH, installer bool) *apiServer {
 	return server
 }
 
-const pasteForWeb = "sudo bash agent.sh \\\n  --allow '" + observeLine + "' \\\n  --allow '" + applyLine + "'\n"
+const pasteForWeb = "sudo bash agent.sh \\\n  --allow '" + observeLine + "' \\\n  --allow '" + applyLine + "')\n"
 
 // ADR-135 §5: a host with the agent gets a command with the lines only, without
 // a token, --access or an approval.
@@ -184,7 +184,7 @@ func TestHostsPrepareForAHostWithTheAgent(t *testing.T) {
 		t.Fatalf("--dry-run: %+v", dry)
 	}
 	document := execute(t, nil, "", "--config", config, "hosts", "prepare", "web-09", "--for", "web-motd", "-o", "json")
-	if document.code != 0 || !strings.Contains(document.stdout, `"installCommand": "curl`) || !strings.Contains(document.stdout, `"web-09"`) {
+	if document.code != 0 || !strings.Contains(document.stdout, `"installCommand": "(d=$(mktemp -d)`) || !strings.Contains(document.stdout, `"web-09"`) {
 		t.Fatalf("json: %+v", document)
 	}
 	if server.countOf("POST", "/api/v1/managed/operations") != 0 || server.countOf("POST", "/api/v1/agents/enrollment-tokens") != 0 {

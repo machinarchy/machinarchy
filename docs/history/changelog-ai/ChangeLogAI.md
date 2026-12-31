@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The script that is compared cannot be exchanged
+
+- 162.7b, finding S3 of the security review. For a server with its own certificate the printed command saved `agent.sh` in the current folder. Where another local account may write, that account could own the file and exchange it after the checksum, before `sudo` ran it.
+- The command now starts with `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&`: a folder that only this account can write to, removed at the end, after an error and after Ctrl-C. The person's shell stays in its folder. The same in the CLI, the web UI, `docs/operator/agents.md` and ADR-137 §2. When no such folder can be made, nothing runs.
+- Affected: `internal/cli/commands/hosts/installline.go`, `web/src/pages/AddHostSteps.tsx`.
+
+Checks: the changed tests failed first (CLI and web); the command is read the same by sh, bash, zsh and dash. By hand with agent 0.16.0 in containers with systemd (Debian 13, Ubuntu 24.04, Alma 9), pasted into a terminal with `sudo` asking: joined in bash, zsh and sh; the attack of the report, with another account that owns `agent.sh` in a shared folder and writes to every `agent.sh` it can reach, never ran its script; after success, a wrong checksum and Ctrl-C nothing was left in bash, zsh and dash. The first version left the folder after Ctrl-C in zsh and dash. Not run: SELinux, arm64.
+
 ## 2026-12-31 — The install command never names another site
 
 - 162.7b, finding S2 of the security review. Without `MACHINARCHY_PUBLIC_URL` the server took the first allowed CORS origin when a request came to none of them. That can be another site which may only call the API, and the machine would have run its script as root.

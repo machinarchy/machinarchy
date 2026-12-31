@@ -353,7 +353,7 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 		Short: "Print the command that installs the agent of a host, with a new one-time token (owner)",
 		Long: "Issues a new one-time token for an existing host and prints the command to run on the machine. It fetches the\n" +
 			"installer from the server and holds the token, which is shown once. With a certificate that not every machine knows,\n" +
-			"it is three lines that compare the installer first.\n" +
+			"it is four lines that compare the installer first.\n" +
 			"With --token-out or --agent-url, and from a server that hands out no installer, it is an install blob instead:\n" +
 			"the server's address, its public keys and the token as base64, for the installer from GitHub.",
 		Example: "  machinarchy hosts enroll web-01\n  machinarchy hosts enroll web-01 --ttl 30m --token-out web-01.blob\n  machinarchy hosts enroll web-01 --revoke-old",

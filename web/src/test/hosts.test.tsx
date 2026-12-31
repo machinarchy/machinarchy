@@ -370,8 +370,8 @@ test("the agent path adds the host and shows the one line, and the token is kept
 
   await user.click(steps.getByRole("button", { name: "curl reports a certificate problem" }));
   expect(steps.queryByText(line)).toBeNull();
-  expect(steps.getByText(/^curl -fsSko agent\.sh/).textContent).toBe(
-    `curl -fsSko agent.sh https://ops.example.com/install/agent.sh &&\necho '${"a".repeat(64)}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh ${TOKEN}`,
+  expect(steps.getByText(/^\(d=/).textContent).toBe(
+    `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&\ncurl -fsSko agent.sh https://ops.example.com/install/agent.sh &&\necho '${"a".repeat(64)}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh ${TOKEN})`,
   );
   expect(steps.getByText(/is right here/)).toBeInTheDocument();
 });
@@ -382,7 +382,7 @@ test("a token that could not be made is asked for again, without a second host",
   expect(await steps.findByRole("alert")).toHaveTextContent("the database is busy");
   await user.click(steps.getByRole("button", { name: "Try again" }));
   // An IP address: the checksum at once.
-  expect(await steps.findByText(/^curl -fsSko agent\.sh https:\/\/10\.0\.0\.1/)).toBeInTheDocument();
+  expect(await steps.findByText(/^\(d=[^]*curl -fsSko agent\.sh https:\/\/10\.0\.0\.1/)).toBeInTheDocument();
   expect(writes.map((w) => w.path)).toEqual(["/api/v1/managed/hosts", "/api/v1/agents/enrollment-tokens", "/api/v1/agents/enrollment-tokens"]);
 });
 
@@ -415,7 +415,7 @@ test("a script that nobody compared is never run as root", () => {
     expect([url, knownCertificate(url)]).toEqual([url, known]);
     for (const form of [known, false]) {
       const command = installCommand(server(url), TOKEN, form);
-      if (/-\w*k/.test(command)) expect(command).toMatch(/^[^|]*\| sha256sum -c --quiet &&\nsudo bash agent\.sh mae_\w+$/);
+      if (/-\w*k/.test(command)) expect(command).toMatch(/^\(d=\$\(mktemp -d\) &&[^|]*\| sha256sum -c --quiet &&\nsudo bash agent\.sh mae_\w+\)$/);
       else expect(command.startsWith("curl -fsS https://")).toBe(true);
     }
   }

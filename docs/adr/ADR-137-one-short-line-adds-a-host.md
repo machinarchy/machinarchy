@@ -50,12 +50,14 @@ curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- mae_…
 ### 2. With an own certificate: the checksum stays
 
 ```text
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&
 curl -fsSko agent.sh https://192.168.1.20/install/agent.sh &&
 echo '50d858e0…  agent.sh' | sha256sum -c --quiet &&
-sudo bash agent.sh mae_…
+sudo bash agent.sh mae_…)
 ```
 
 - **`curl -k … | sudo bash` is never printed.** Whoever stands between the two could send another script, and it would run as root.
+- The script goes into a folder of its own that only this account can write to (`mktemp -d`), and the folder goes away at the end, after an error and after Ctrl-C too. In a shared folder another account could own `agent.sh` and exchange it between the checksum and `sudo`. The parentheses leave the shell of the person in its folder. (Added on 2026-12-31 after the security review of phase 162.)
 - The CLI prints this form when the address is an IP address or an inner name (`innerSuffixes` in `internal/cli/commands/server/address.go`), has no HTTPS, or is trusted only through a CA file. The web UI goes by the address, and offers this form under "curl reports a certificate problem" too.
 
 ### 3. Without a token the script asks, or updates

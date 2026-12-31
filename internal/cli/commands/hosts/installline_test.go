@@ -29,9 +29,9 @@ func TestInstallCommandForms(t *testing.T) {
 	for want, got := range map[string]string{
 		"curl -fsS " + testURL + " | sudo bash -s -- " + testToken: installer.command(true, testToken, nil),
 		"curl -fsS " + testURL + " | sudo bash":                    installer.command(true, "", nil),
-		"curl -fsS " + testURL + " | sudo bash -s -- " + testToken + " \\\n  --allow 'config.apply file /etc/a' \\\n  --allow 'config.apply group web'": installer.command(true, testToken, allow),
-		"curl -fsS " + testURL + " | sudo bash -s -- \\\n  --allow 'config.apply file /etc/a' \\\n  --allow 'config.apply group web'":                   installer.command(true, "", allow),
-		"curl -fsSko agent.sh " + testURL + " &&\necho '" + testSum + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh " + testToken:          installer.command(false, testToken, nil),
+		"curl -fsS " + testURL + " | sudo bash -s -- " + testToken + " \\\n  --allow 'config.apply file /etc/a' \\\n  --allow 'config.apply group web'":                                                                installer.command(true, testToken, allow),
+		"curl -fsS " + testURL + " | sudo bash -s -- \\\n  --allow 'config.apply file /etc/a' \\\n  --allow 'config.apply group web'":                                                                                  installer.command(true, "", allow),
+		"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT INT && cd \"$d\" &&\ncurl -fsSko agent.sh " + testURL + " &&\necho '" + testSum + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh " + testToken + ")": installer.command(false, testToken, nil),
 	} {
 		if got != want {
 			t.Errorf("command = %q\nwant      %q", got, want)
@@ -148,9 +148,9 @@ func TestTryInstallerSaysWhatIsWrong(t *testing.T) {
 func TestInstallCommandIsReadTheSameByEveryShell(t *testing.T) {
 	line := `config.apply file /srv/it's "$HOME" !x \n *`
 	programs := map[string]string{
-		"curl":      "printf '%s\\n' \"$@\" >curl.args\ncase $1 in -fsSko) echo script >\"$2\" ;; esac\n",
-		"sha256sum": "cat >sum.in\n",
-		"sudo":      "printf '%s\\n' \"$@\" >sudo.args\n",
+		"curl":      "printf '%s\\n' \"$@\" >\"$OUT/curl.args\"\ncase $1 in -fsSko) echo script >\"$2\" ;; esac\n",
+		"sha256sum": "cat >\"$OUT/sum.in\"; exit ${WRONG:-0}\n",
+		"sudo":      "printf '%s\\n' \"$@\" >\"$OUT/sudo.args\"\nls -ld . >\"$OUT/folder\"\nls -A . >>\"$OUT/folder\"\n",
 	}
 	for _, shell := range []string{"sh", "bash", "zsh", "dash"} {
 		path, err := exec.LookPath(shell)
@@ -160,7 +160,7 @@ func TestInstallCommandIsReadTheSameByEveryShell(t *testing.T) {
 		}
 		for _, address := range []string{"https://ops.example.com", "https://[fd00::1]:8443"} {
 			for _, known := range []bool{true, false} {
-				dir := t.TempDir()
+				dir, temporary := t.TempDir(), t.TempDir()
 				for name, body := range programs {
 					if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o700); err != nil { // #nosec G306 -- a stand-in program
 						t.Fatal(err)
@@ -172,7 +172,7 @@ func TestInstallCommandIsReadTheSameByEveryShell(t *testing.T) {
 				}
 				installer := agentInstaller{url: address + "/install/agent.sh", sha256: testSum}
 				command := exec.Command(path, "-c", installer.command(known, testToken, []string{line, "executor.probe"})) // #nosec G204 -- the command under test
-				command.Dir, command.Env = dir, []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=/home/x"}
+				command.Dir, command.Env = dir, []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=/home/x", "OUT=" + dir, "TMPDIR=" + temporary}
 				if out, err := command.CombinedOutput(); err != nil {
 					t.Fatalf("%s, known %t: %v %s", shell, known, err, out)
 				}
@@ -186,10 +186,60 @@ func TestInstallCommandIsReadTheSameByEveryShell(t *testing.T) {
 				if got := read("curl.args"); !strings.HasSuffix(got, installer.url+"\n") {
 					t.Errorf("%s: curl got %q", shell, got)
 				}
+				// Another account can write into neither the folder nor the script, and
+				// both are gone afterwards (security review of 162, S3).
+				if got := read("folder"); !known && (!strings.HasPrefix(got, "drwx------") || !strings.HasSuffix(got, "\nagent.sh\n")) {
+					t.Errorf("%s: the script ran in %q", shell, got)
+				}
+				nothingLeft(t, shell, dir, temporary)
 				if got := read("sum.in"); !known && got != testSum+"  agent.sh\n" {
 					t.Errorf("%s: sha256sum got %q", shell, got)
 				}
 			}
 		}
+	}
+}
+
+// A script that is not the server's does not run, and nothing of it stays.
+func TestAWrongChecksumLeavesNothingBehind(t *testing.T) {
+	for _, shell := range []string{"sh", "bash", "zsh", "dash"} {
+		path, err := exec.LookPath(shell)
+		if err != nil {
+			t.Logf("%s is not here", shell)
+			continue
+		}
+		dir, temporary := t.TempDir(), t.TempDir()
+		for name, body := range map[string]string{"curl": "echo script >\"$2\"\n", "sha256sum": "exit 1\n", "sudo": "touch \"$OUT/ran\"\n"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o700); err != nil { // #nosec G306 -- a stand-in program
+				t.Fatal(err)
+			}
+		}
+		for name, folder := range map[string]string{"wrong checksum": temporary, "no private folder": filepath.Join(temporary, "missing")} {
+			command := exec.Command(path, "-c", agentInstaller{url: testURL, sha256: testSum}.command(false, testToken, nil)) // #nosec G204 -- the command under test
+			command.Dir, command.Env = dir, []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=/home/x", "OUT=" + dir, "TMPDIR=" + folder}
+			if name == "no private folder" {
+				if err := os.WriteFile(filepath.Join(dir, "mktemp"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { // #nosec G306 -- a stand-in program
+					t.Fatal(err)
+				}
+			}
+			if out, err := command.CombinedOutput(); err == nil {
+				t.Errorf("%s, %s: it went on: %s", shell, name, out)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+				t.Errorf("%s, %s: the script ran as root", shell, name)
+			}
+			nothingLeft(t, shell, dir, temporary)
+			_ = os.Remove(filepath.Join(dir, "mktemp"))
+		}
+	}
+}
+
+func nothingLeft(t *testing.T, shell, dir, temporary string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(dir, "agent.sh")); err == nil {
+		t.Errorf("%s: agent.sh is in the person's own folder", shell)
+	}
+	if left, err := os.ReadDir(temporary); err != nil || len(left) != 0 {
+		t.Errorf("%s: left behind %v, %v", shell, left, err)
 	}
 }

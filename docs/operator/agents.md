@@ -275,18 +275,22 @@ curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN
 ```
 
 With an IP address, an inner name such as `ops.lan`, no HTTPS, or a server that the CLI trusts only
-through a file or fingerprint, three lines that belong together:
+through a file or fingerprint, four lines that belong together:
 
 ```sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&
 curl -fsSko agent.sh https://192.168.1.20/install/agent.sh &&
 echo 'SHA256  agent.sh' | sha256sum -c --quiet &&
-sudo bash agent.sh TOKEN
+sudo bash agent.sh TOKEN)
 ```
 
 - `-k` is right there: the checksum comes from the signed-in answer of the server and proves the
   script, whatever the certificate is. Never pipe a script into `sudo bash` with `-k`: whoever
   stands in between could send another one.
-- If `curl` reports a certificate problem with the short line, nothing was installed. Take the three
+- The first line makes a folder that only you can write to, and removes it at the end. In a shared
+  folder another account could exchange the script between the checksum and `sudo`. Your own shell
+  stays where it is.
+- If `curl` reports a certificate problem with the short line, nothing was installed. Take the four
   lines: in the web UI under **curl reports a certificate problem**; the CLI prints them by itself
   when it does not know the certificate either.
 - **Without the token** the script asks for it, so it stays out of the shell's history and the list
@@ -298,7 +302,7 @@ sudo bash agent.sh TOKEN
   follows no redirect), does not answer or gives another script. The address comes from
   `MACHINARCHY_PUBLIC_URL`. A line made before the server was updated or its key rotated can stop at
   the checksum: make a new one.
-- In a script use the three lines: in a pipe the exit status of `curl` is lost.
+- In a script use the four lines: in a pipe the exit status of `curl` is lost.
 
 **What the root service may do.** With `hosts add NAME --agent --for ASSIGNMENT` the command also
 holds the lines that the assignment needs, one below the other and never packed

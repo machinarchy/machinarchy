@@ -440,7 +440,7 @@ func TestHostsEnrollPrintsTheCommandOfTheServer(t *testing.T) {
 	const address = "http://127.0.0.1:1/install/agent.sh"
 	server := installServer(t, token, address)
 	got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input")
-	want := "curl -fsSko agent.sh " + address + " &&\necho '" + strings.Repeat("a", 64) + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh " + token + "\n"
+	want := "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT INT && cd \"$d\" &&\ncurl -fsSko agent.sh " + address + " &&\necho '" + strings.Repeat("a", 64) + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh " + token + ")\n"
 	if got.code != 0 || got.stdout != want {
 		t.Fatalf("enroll = %+v\nwant stdout %q", got, want)
 	}
@@ -463,7 +463,7 @@ func TestHostsEnrollPrintsTheCommandOfTheServer(t *testing.T) {
 		t.Errorf("--agent-url = %+v", got)
 	}
 	if got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "-o", "json"); got.code != 0 ||
-		!strings.Contains(got.stdout, `"installCommand": "curl -fsSko agent.sh `) || !strings.Contains(got.stdout, `"installBlob": "`) {
+		!strings.Contains(got.stdout, `"installCommand": "(d=$(mktemp -d) `) || !strings.Contains(got.stdout, `"installBlob": "`) {
 		t.Errorf("json = %+v", got)
 	}
 }

@@ -50,6 +50,13 @@ func (i agentInstaller) knownCertificate(target profile.Target) bool {
 		target.CAFile == "" && len(target.Authority) == 0
 }
 
+// privateFolder starts the lines that save the script. In a folder where another
+// account may write, that account could own the file and exchange it between the
+// checksum and sudo. The parentheses keep the shell of the person where it is,
+// and the folder goes away with them; INT is for Ctrl-C at the question of sudo,
+// where zsh and dash run no EXIT trap.
+const privateFolder = "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT INT && cd \"$d\" &&\n"
+
 // command is what to run on the machine. known is for a certificate that every
 // machine knows; without it the script is saved and compared before it runs.
 // `curl -k ... | sudo bash` is never made: whoever stands in between could send
@@ -76,7 +83,7 @@ func (i agentInstaller) command(known bool, token string, allow []string) string
 	if rest != "" {
 		rest = " " + rest
 	}
-	return "curl -fsSko agent.sh " + address + " &&\necho '" + i.sha256 + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh" + rest
+	return privateFolder + "curl -fsSko agent.sh " + address + " &&\necho '" + i.sha256 + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh" + rest + ")"
 }
 
 // quoteLine is one argument for the shells of Linux machines.
