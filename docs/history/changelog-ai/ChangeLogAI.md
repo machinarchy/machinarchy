@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — A cancelled host is not marked as failed in the Run window
+
+- The red stripe of the page of a host also reached the cards of the Run window, because both use the class `bad`. It belongs to the host page alone now: in the Run window a cancelled host has the grey stripe, one with an unknown result the yellow, a failed one the red.
+- Affected: `web/src/styles.css`.
+
+Checks: all 663 web tests, type check and build pass. The four cards on a small page with the built styles, in a browser, dark, before and after. No test reads the styles. Not seen: a real cancelled run, the light theme.
+
 ## 2027-01-01 — The README installs the CLI from a private folder
 
 - The steps for macOS and Linux are now the block of "Install and start" with the check of the attestation in it: they download to a private folder, stop at the first line that fails, and run as they are on both systems, amd64 and arm64.

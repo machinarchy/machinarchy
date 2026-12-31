@@ -923,7 +923,7 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
 .host-title { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .host-title h1 { overflow-wrap: anywhere; }
 .host-title .label-chips { flex-basis: 100%; }
-.bad { box-shadow: inset 3px 0 0 var(--danger); }
+.says.bad { box-shadow: inset 3px 0 0 var(--danger); }
 .says { overflow: hidden; }
 .says > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-6); }
 .says > div > p, .says .explained { max-width: 720px; }
