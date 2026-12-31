@@ -6,6 +6,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -115,9 +116,10 @@ type ManagementClient interface {
 type HTTPClient struct {
 	baseURL *url.URL
 	token   string
-	// savedAs and caFile are of a saved server, for the alarm of ADR-136 §5.
+	// savedAs, caFile and caOnly are of a saved server, for the alarm of ADR-136 §5.
 	savedAs     string
 	caFile      string
+	caOnly      bool
 	http        *http.Client
 	userAgent   string
 	maxResponse int64
@@ -196,8 +198,9 @@ func NewHTTPClient(target profile.Target, opts ...Option) (*HTTPClient, error) {
 	client := &HTTPClient{
 		baseURL:     baseURL,
 		token:       target.Token,
-		savedAs:     target.ServerName,
+		savedAs:     cmp.Or(target.ServerName, target.PinnedBy),
 		caFile:      target.CAFile,
+		caOnly:      target.CAOnly,
 		http:        &http.Client{},
 		userAgent:   defaultUserAgent(),
 		maxResponse: maxResponseBytes,
@@ -210,7 +213,7 @@ func NewHTTPClient(target profile.Target, opts ...Option) (*HTTPClient, error) {
 	if configured.Timeout == 0 {
 		configured.Timeout = timeout
 	}
-	if configured.Transport == nil && (target.CAFile != "" || len(target.Authority) > 0) {
+	if configured.Transport == nil && (target.CAFile != "" || target.CAOnly || len(target.Authority) > 0) {
 		transport, err := transportOf(target)
 		if err != nil {
 			return nil, err
@@ -506,7 +509,7 @@ func (c *HTTPClient) transportError(ctx context.Context, method, endpoint string
 	}
 
 	server := c.baseURL.Scheme + "://" + c.baseURL.Host
-	if alarm := changedAuthority(server, c.savedAs, c.caFile, err); alarm != nil {
+	if alarm := changedAuthority(server, c.savedAs, c.caFile, c.caOnly, err); alarm != nil {
 		return alarm
 	}
 

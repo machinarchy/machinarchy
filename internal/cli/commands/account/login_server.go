@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"net/netip"
+	"io"
 	"net/url"
 	"strings"
 
@@ -14,9 +13,45 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
+
+// endpointOf is the server to sign in to, with the authorities that count for
+// it: those of the flags, else the saved ones.
+func endpointOf(store *profile.Store, target loginTarget, o loginOptions) api.Endpoint {
+	endpoint := api.Endpoint{URL: target.url, Timeout: requestTimeout(store), CAFile: store.CAPath(target.server.CAFile), CAOnly: target.server.CAOnly}
+	switch {
+	case o.caFile != "":
+		endpoint.CAFile, endpoint.CAOnly = o.caFile, false
+	case o.forgetCA:
+		endpoint.CAFile, endpoint.CAOnly = "", false
+	case target.existing:
+		// Another signer than before is an alarm (ADR-136 §5). With --ca-file
+		// or --forget-ca the person replaces the authority.
+		endpoint.SavedAs = target.name
+	default:
+		endpoint.SavedAs = target.pinnedBy
+	}
+
+	return endpoint
+}
+
+// warnWithoutPin says, before a password is asked for, that --ca-file ends the
+// pin of a saved server, or that a new one at a pinned address goes without it.
+func warnWithoutPin(out io.Writer, f *cli.Factory, target loginTarget, o loginOptions) error {
+	id, server := "auth.pin_ends", target.name
+	if !target.existing {
+		id, server = "auth.pin_unused", target.pinnedBy
+	}
+	if o.caFile == "" || !target.server.CAOnly {
+		return nil
+	}
+	_, err := fmt.Fprint(out, ui.Render(msg.Get(id).With(msg.Vars{"server": server}), f.Style()))
+
+	return err
+}
 
 // reach checks that the server answers, over a connection that is trusted
 // before anything secret is asked for. When the server's own authority is what
@@ -32,7 +67,7 @@ func reach(ctx context.Context, command *cobra.Command, f *cli.Factory, p *ui.Pr
 	}
 	switch {
 	case o.caFingerprint != "":
-		authority, err = authorityWithFingerprint(ctx, *endpoint, o.caFingerprint)
+		authority, err = authorityWithFingerprint(ctx, *endpoint, o.caFingerprint, expectsOwnAuthority(target))
 	default:
 		err = api.Ping(ctx, *endpoint)
 		if err != nil && mayAsk(p, target, o, err) {
@@ -54,10 +89,19 @@ func reach(ctx context.Context, command *cobra.Command, f *cli.Factory, p *ui.Pr
 		return nil, err
 	}
 	if authority != nil {
-		endpoint.CAFile, endpoint.Authority = "", authority
+		endpoint.CAFile, endpoint.CAOnly, endpoint.Authority = "", false, authority
 	}
 
 	return authority, nil
+}
+
+// expectsOwnAuthority says that a certificate which the computer trusts is a
+// surprise at this address: an authority is saved for it, or no public one signs
+// for such an address.
+func expectsOwnAuthority(target loginTarget) bool {
+	address, err := url.Parse(target.url)
+
+	return err != nil || target.server.CAFile != "" || target.sameAddress || profile.IsInner(address.Hostname())
 }
 
 // chooseServer works out which server to sign in to: the argument (a saved name
@@ -92,38 +136,22 @@ func chooseServer(p *ui.Prompter, store *profile.Store, o loginOptions) (loginTa
 	if err != nil {
 		return loginTarget{}, err
 	}
+	if name, saved, ok := store.SavedAt(address); ok {
+		return loginTarget{name: name, url: saved.URL, server: applyFlags(saved, o), existing: true}, nil
+	}
+
+	target := loginTarget{url: address, server: applyFlags(profile.Server{URL: address}, o)}
 	for _, name := range store.ServerNames() {
-		if saved, _ := store.Server(name); sameServer(saved.URL, address) {
-			return loginTarget{name: name, url: saved.URL, server: applyFlags(saved, o), existing: true}, nil
-		}
+		saved, _ := store.Server(name)
+		target.sameAddress = target.sameAddress || profile.SameAddress(saved.URL, address)
+	}
+	// A pin is for the address, so another path does not go past it.
+	if name, pinned, ok := store.PinnedAt(address); ok {
+		target.pinnedBy = name
+		target.server.CAFile, target.server.CAOnly = pinned.CAFile, true
 	}
 
-	return loginTarget{url: address, server: applyFlags(profile.Server{URL: address}, o)}, nil
-}
-
-// sameServer reports whether two addresses are one server: a name in capitals
-// or with a dot at its end, the port of https written out, or an IPv4 address
-// written as IPv6 do not make another one. A saved server is never asked about
-// again (ADR-136 §5), so another spelling must not make it look new.
-func sameServer(a, b string) bool {
-	canonical := func(raw string) string {
-		address, err := url.Parse(raw)
-		if err != nil {
-			return strings.ToLower(raw)
-		}
-		host := strings.TrimSuffix(strings.ToLower(address.Hostname()), ".")
-		if ip, err := netip.ParseAddr(host); err == nil {
-			host = ip.Unmap().String()
-		}
-		port := address.Port()
-		if port == "" {
-			port = map[string]string{"http": "80", "https": "443"}[strings.ToLower(address.Scheme)]
-		}
-
-		return strings.ToLower(address.Scheme) + "://" + net.JoinHostPort(host, port) + strings.TrimRight(address.Path, "/")
-	}
-
-	return canonical(a) == canonical(b)
+	return target, nil
 }
 
 func applyFlags(server profile.Server, o loginOptions) profile.Server {
@@ -137,12 +165,12 @@ func applyFlags(server profile.Server, o loginOptions) profile.Server {
 // mayAsk says whether the person may decide about the server's authority
 // (ADR-136 §3): the only fault of the certificate is that its signer is
 // unknown, the address is one that can have no public certificate, the server
-// is not saved yet, no authority was given, and there is somebody to ask. For
-// every other name a new certificate is an alarm and not a question.
+// is not saved yet, under another path neither, no authority was given, and
+// there is somebody to ask. For every other name a new certificate is an alarm and not a question.
 func mayAsk(p *ui.Prompter, target loginTarget, o loginOptions, err error) bool {
 	address, parseErr := url.Parse(target.url)
 
-	return p.Interactive && !target.existing && o.caFile == "" && parseErr == nil &&
+	return p.Interactive && !target.existing && !target.sameAddress && o.caFile == "" && parseErr == nil &&
 		profile.IsInner(address.Hostname()) && api.UnknownAuthority(target.url, err)
 }
 
