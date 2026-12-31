@@ -123,7 +123,7 @@ test("aria-current marks one row: the page, or the view of the hosts", async () 
 // The rows of the menu, without the server's line in its foot.
 const rows = () => sidebar().getAllByRole("link").filter((l) => l.classList.contains("side-item")).map((l) => l.title);
 const automation = ["Templates", "Workflows", "Schedules", "Groups"];
-const configuration = ["Configurations", "Assignments", "Plans", "Rollouts", "Policies", "Compliance"];
+const configuration = ["Configurations", "Files", "Assignments", "Plans", "Rollouts", "Policies", "Compliance", "Imports"];
 
 test("one menu: the everyday pages, then groups that open, close and are remembered", async () => {
   serve();

@@ -51,11 +51,13 @@ const groups: Group[] = [
     icon: "configuration",
     pages: [
       { to: "/configurations", name: "Configurations" },
+      { to: "/files", name: "Files" },
       { to: "/assignments", name: "Assignments" },
       { to: "/plans", name: "Plans" },
       { to: "/rollouts", name: "Rollouts" },
       { to: "/policies", name: "Policies" },
       { to: "/compliance", name: "Compliance" },
+      { to: "/imports", name: "Imports" },
     ],
   },
 ];

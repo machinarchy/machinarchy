@@ -813,6 +813,139 @@ export interface WaitingWorkflowRun {
   actor?: { userId?: number };
 }
 
+/** A member or an API token, with the role that counts in each environment (ADR-131 §4). */
+export interface RightsSubject {
+  kind: "member" | "token";
+  id: number;
+  name: string;
+  /** Whose token it is. */
+  user?: string;
+  role: string;
+  only?: string;
+  limited?: boolean;
+  environments: { environmentId: number; environment: string; role: string; from: "workspace" | "environment" | "token" }[] | null;
+}
+
+export interface RightsLine {
+  text: string;
+  needs: "reader" | "operator" | "owner";
+  where: "workspace" | "somewhere" | "environments";
+}
+
+/** One file of one configuration, without its text (ADR-132). */
+export interface FileEntry {
+  path: string;
+  configurationId: string;
+  configuration: string;
+  latestVersion: number;
+  environments: { environment: string; versions: number[] | null; hosts: number }[] | null;
+  hosts: number;
+  state: "compliant" | "drift" | "error" | "unknown";
+  checkedAt?: string;
+}
+
+export interface FileOfConfiguration extends FileEntry {
+  /** The newest revision that has the file; text, mode, owner and group are of this one. */
+  version: number;
+  text?: string;
+  textHidden?: boolean;
+  fromSecret?: boolean;
+  mode?: string;
+  owner?: string;
+  group?: string;
+  changes: { version: number; change: "added" | "changed" | "removed"; at: string; by?: string; commit?: string }[] | null;
+  olderVersionsLeftOut?: boolean;
+}
+
+/** One text with the name it has beside the import (ADR-128). */
+export interface NamedFile {
+  name: string;
+  text: string;
+}
+
+export type ImportKind = "env" | "host" | "template" | "config" | "assignment";
+
+/** One save of an import. */
+export interface ImportNumber {
+  number: number;
+  createdAt: string;
+  createdBy?: { userId?: number; apiTokenId?: number };
+  new: number;
+  changed: number;
+  source?: { repository: string; commit: string; path: string };
+}
+
+export interface ImportSummary {
+  id: string;
+  name: string;
+  latest: ImportNumber;
+  /** Which of the things that were asked for belong to it. */
+  holds?: string[];
+}
+
+export interface ImportDetail extends ImportSummary {
+  things: { kind: ImportKind; id: string; name: string; env?: string; existed?: boolean }[] | null;
+}
+
+export interface ImportLine {
+  action: "new" | "changed" | "same" | "taken" | "left";
+  kind: ImportKind;
+  name: string;
+  env?: string;
+  what?: string[];
+  changes?: string[];
+  changesCut?: boolean;
+}
+
+/** What an import would do, or did. */
+export interface ImportList {
+  name: string;
+  number: number;
+  changes: boolean;
+  lines: ImportLine[] | null;
+  afterwards?: { kind: "schedule" | "assignment"; name?: string; hosts?: string[] }[];
+  leftToDo?: { kind: "access" | "trust" | "prepare" | "plan"; names: string[]; assignments?: string[]; agent?: string[]; agentAssignments?: string[] }[];
+  confirmEnvironment?: string[];
+  notes?: string[];
+  hash: string;
+}
+
+export interface ImportNumberDetail extends ImportNumber {
+  name: string;
+  textHidden?: boolean;
+  fileGone?: boolean;
+  file?: NamedFile;
+  files?: NamedFile[];
+  lines?: ImportLine[];
+}
+
+export interface ImportMistake {
+  file: string;
+  line?: number;
+  thing?: string;
+  message: string;
+}
+
+export interface ImportRemoval {
+  name: string;
+  lines: { action: "goes" | "stays"; kind: ImportKind; name: string; env?: string; why?: string }[] | null;
+  confirmEnvironment?: string[];
+  hash: string;
+}
+
+export interface ImportExport {
+  file: NamedFile;
+  leftOut?: { kind: ImportKind; name: string; env?: string; why: string }[];
+  notes?: string[];
+}
+
+/** Without a hash the server only makes the list; with the hash of that list it does it. */
+export interface ImportStep {
+  validateOnly?: boolean;
+  expectHash?: string;
+  confirmEnvironment?: string[];
+}
+
 export class ApiError extends Error {
   /** When the answer came, to find it in the server log. */
   readonly at = new Date();
@@ -823,6 +956,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** The server's X-Request-ID, which its log line holds too. */
     readonly requestId?: string,
+    /** The whole answer: a refused import says in it what to fix. */
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -846,6 +981,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       problem.detail ?? problem.message ?? problem.error ?? problem.title ?? `Request failed (${response.status})`,
       problem.code,
       response.headers.get("X-Request-ID") ?? undefined,
+      body,
     );
   }
   return body as T;
@@ -867,6 +1003,22 @@ async function list<T>(path: string, query: Record<string, string> = {}): Promis
     params.set("cursor", result.nextCursor);
   }
   return items;
+}
+
+// The server looks up this many things at once.
+const THINGS = 100;
+
+/** The import that each of these things belongs to, by the ID of the thing. */
+async function importsOf(kind: ImportKind, ids: string[]): Promise<Map<string, ImportSummary>> {
+  const found = new Map<string, ImportSummary>();
+  for (let from = 0; from < ids.length; from += THINGS) {
+    const query = new URLSearchParams({ kind });
+    for (const id of ids.slice(from, from + THINGS)) query.append("thing", id);
+    const page = await request<{ items: ImportSummary[] | null }>(`/api/v1/managed/imports?${query}`);
+    // An older server answers with every import, and without holds.
+    for (const one of page.items ?? []) for (const id of one.holds ?? []) found.set(id, one);
+  }
+  return found;
 }
 
 // The server limits requests per client; a walk over many resources reads them
@@ -932,7 +1084,22 @@ async function waitingEnforcement(): Promise<Waiting<ConfigAssignment>> {
   return found;
 }
 
+/** An owner gets everybody, anybody else their own line. */
+async function rights(): Promise<{ items: RightsSubject[]; may: RightsLine[] }> {
+  const items: RightsSubject[] = [];
+  const params = new URLSearchParams({ limit: "100" });
+  for (let page = 0; ; page++) {
+    const found = await request<{ items: RightsSubject[] | null; may: RightsLine[] | null; nextCursor?: string }>(`/api/v1/rights?${params}`);
+    items.push(...(found.items ?? []));
+    if (!found.nextCursor || page + 1 === PAGE_LIMIT) return { items, may: found.may ?? [] };
+    params.set("cursor", found.nextCursor);
+  }
+}
+
 export const api = {
+  rights,
+  files: (host?: string) => list<FileEntry>("/api/v1/managed/files", host ? { host } : {}),
+  file: (path: string) => request<{ path: string; configurations: FileOfConfiguration[] | null }>(`/api/v1/managed/files/entry?${new URLSearchParams({ path })}`),
   me: () => request<Me>("/api/v1/me"),
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
@@ -1118,6 +1285,19 @@ export const api = {
   // Newest first; the server keeps the latest 100 per assignment.
   policyDecisions: (assignment: string) =>
     request<ConfigPolicyDecision[] | null>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/decisions`),
+  imports: () => list<ImportSummary>("/api/v1/managed/imports"),
+  importsOf,
+  import: (ref: string) => request<ImportDetail>(`/api/v1/managed/imports/${encodeURIComponent(ref)}`),
+  importNumbers: (ref: string) => list<ImportNumber>(`/api/v1/managed/imports/${encodeURIComponent(ref)}/numbers`),
+  importNumber: (ref: string, number: number) => request<ImportNumberDetail>(`/api/v1/managed/imports/${encodeURIComponent(ref)}/numbers/${number}`),
+  // As the CLI sends it: the list first, then the same files with the hash of that list.
+  importFile: (body: ImportStep & { file: NamedFile; files: NamedFile[] }) =>
+    request<ImportList>("/api/v1/managed/imports", { method: "POST", body: JSON.stringify(body) }),
+  rollbackImport: (ref: string, body: ImportStep & { to: number }) =>
+    request<ImportList>(`/api/v1/managed/imports/${encodeURIComponent(ref)}/rollback`, { method: "POST", body: JSON.stringify(body) }),
+  removeImport: (ref: string, body: ImportStep) =>
+    request<ImportRemoval>(`/api/v1/managed/imports/${encodeURIComponent(ref)}/remove`, { method: "POST", body: JSON.stringify(body) }),
+  exportImport: (ref: string) => request<ImportExport>(`/api/v1/managed/export?${new URLSearchParams({ name: ref })}`),
   compliancePacks: () => request<{ items: CompliancePack[] | null }>("/api/v1/managed/compliance-packs"),
   // One page of hosts at a time; the report is computed when read and contacts no host.
   complianceReport: (pack: string, cursor: string) =>

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
@@ -6,14 +7,28 @@ import { Failure } from "../components/Failure";
 import { Table } from "../components/Table";
 import { useShell } from "../components/Frame";
 import { Lines, Skeleton } from "../components/Skeleton";
+import { importPath } from "../imports";
 import { TemplateChanges } from "./TemplateChanges";
 import { useCanRun } from "../run/shared";
 
 export function Templates() {
   const list = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
   const templates = list.data ?? [];
+  // A hint beside the name: without it the list is still right.
+  const ids = templates.map((t) => t.id);
+  const imports = useQuery({ queryKey: ["import-of", "template", ids], queryFn: () => api.importsOf("template", ids), enabled: ids.length > 0, retry: false });
   const { openTemplate } = useShell();
   const canRun = useCanRun();
+  const from = (id: string) => {
+    const one = imports.data?.get(id);
+    return (
+      one && (
+        <div className="small muted">
+          from the import <Link to={importPath(one)}>{one.name}</Link>
+        </div>
+      )
+    );
+  };
   return (
     <div className="page">
       <header className="page-head">
@@ -52,7 +67,10 @@ export function Templates() {
           <tbody>
             {templates.map((t) => (
               <tr key={t.id}>
-                <td className="host-name">{t.name}</td>
+                <td>
+                  <span className="host-name">{t.name}</span>
+                  {from(t.id)}
+                </td>
                 <td className="small">{t.description}</td>
                 <td className="small mono">r{t.latestRevision}</td>
                 <td className="end">

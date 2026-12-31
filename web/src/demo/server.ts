@@ -6,6 +6,7 @@
 import type { Host, HostCheck, HostDrift, NewHost, NewKeyProfile, OperationSummary, RunForecast, TargetRule } from "../api";
 import * as data from "./data";
 import type { Person, Run } from "./data";
+import * as made from "./imports";
 
 /** What a request wants to run. */
 interface Asked {
@@ -381,6 +382,20 @@ export class DemoServer {
         case "config-rollouts":
           if (id) return one(named(data.rollouts));
           return page(query.get("state") ? [] : data.rollouts.map((r) => ({ ...r, hosts: r.hosts.length, batches: undefined })));
+        case "imports":
+          if (!id) return page(made.imports(query));
+          if (id !== made.importDetail.id && id !== made.importDetail.name) return missing();
+          if (!part) return ok(made.importDetail);
+          return part !== "numbers" ? missing() : extra ? one(made.importNumber(Number(extra))) : page(made.importNumbers);
+        case "export":
+          return ok({ file: made.importNumber(2)!.file, notes: ["Secrets and SSH keys are never in this file."] });
+        case "rights":
+          return ok(made.rights);
+        case "files": {
+          if (id !== "entry") return page(made.fileList(query.get("host")));
+          const configurations = made.files().filter((f) => f.path === query.get("path"));
+          return configurations.length ? ok({ path: query.get("path"), configurations }) : missing();
+        }
         case "config-policies":
           if (!id) return page(data.policies);
           return extra ? ok(data.policyRevision) : page([data.policyRevision]);
@@ -416,6 +431,8 @@ export class DemoServer {
       this.profiles.push(made);
       return ok(made, 201);
     }
+    // Looking at a list saves nothing, so the demo can show it.
+    if (area === "imports" && id && (part === "rollback" || part === "remove") && (body as { validateOnly?: boolean }).validateOnly) return ok(part === "remove" ? made.removal : made.back);
     return no(403, "This is a demo, so this button changes nothing. Runs, approvals, retries, host keys, adding a host and collecting its details work.", "demo");
   }
 

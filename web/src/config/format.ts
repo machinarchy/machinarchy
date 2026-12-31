@@ -8,6 +8,7 @@ const MAX_VALUE = 80;
 export function shouldBe(spec: unknown): string {
   if (spec === null || typeof spec !== "object") return "";
   return Object.entries(spec as Record<string, unknown>)
+    .filter(([, value]) => value !== undefined)
     .map(([key, value]) => {
       const text = typeof value === "string" ? value : JSON.stringify(value);
       return `${key}: ${text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text}`;

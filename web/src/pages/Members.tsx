@@ -11,13 +11,13 @@ import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
-import { NoPermission } from "../components/NoPermission";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { firstDay, mayApproveFrom } from "../people";
 import { quote } from "../run/shared";
 import { visible } from "../visible";
 import { joinLink } from "./Join";
 import { may } from "../may";
+import { OwnRights, WhoMayDoWhat } from "./Rights";
 
 const roles = [
   { value: "reader", name: "Reader", may: "Looks at hosts and runs. Changes nothing." },
@@ -55,6 +55,7 @@ export function Members() {
 
   const changed = () => {
     void queries.invalidateQueries({ queryKey: ["members"] });
+    void queries.invalidateQueries({ queryKey: ["rights"] });
     // One's own role may have changed.
     void queries.invalidateQueries({ queryKey: ["me"] });
   };
@@ -66,13 +67,7 @@ export function Members() {
       </div>
     </header>
   );
-  if (!owner)
-    return (
-      <div className="page">
-        {head}
-        <NoPermission what="Only an owner sees who can sign in and invites people" />
-      </div>
-    );
+  if (!owner) return <OwnRights />;
 
   const list = members.data ?? [];
   const owners = list.filter((m) => m.role === "owner").length;
@@ -189,7 +184,8 @@ export function Members() {
               </ul>
             </section>
           )}
-          <InTerminal commands={["machinarchy members", "machinarchy members add NAME --role operator", "machinarchy members env NAME ENVIRONMENT operator", "machinarchy members invite EMAIL --role operator"]} />
+          {members.data && <WhoMayDoWhat />}
+          <InTerminal commands={["machinarchy members", "machinarchy rights --env production", "machinarchy members add NAME --role operator", "machinarchy members env NAME ENVIRONMENT operator", "machinarchy members invite EMAIL --role operator"]} />
         </div>
         <Invite
           onInvited={(made) => {

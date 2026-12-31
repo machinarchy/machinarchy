@@ -35,6 +35,7 @@ beforeEach(() => {
       "/api/v1/managed/operations?limit=50": { items: [] },
       "/api/v1/members": people,
       "/api/v1/members/invitations": [],
+      "/api/v1/rights?limit=100": { items: [], may: [] },
     };
     return path in replies ? json(replies[path]) : json({ error: "not found" }, 404);
   });

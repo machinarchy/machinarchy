@@ -174,10 +174,10 @@ test("invitations by email are listed only when there are some, and can be taken
   await waitFor(() => expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["DELETE /api/v1/members/invitations/5"]));
 });
 
-test.each(["operator", "reader"])("a %s sees who can invite, and nothing owner-only is asked", async (given) => {
+test.each(["operator", "reader"])("a %s sees the own rights, and nothing owner-only is asked", async (given) => {
   role = given;
   mount();
-  expect(await screen.findByText(/Only an owner sees who can sign in/)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Your rights" })).toBeInTheDocument();
   expect(screen.queryByRole("form", { name: "Invite someone" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Members" })).toBeNull();
   expect(asked.filter((path) => path.startsWith("/api/v1/members"))).toEqual([]);

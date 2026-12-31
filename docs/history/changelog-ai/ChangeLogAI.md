@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Imports, rights and files in the web UI
+
+- **Imports** (157.10): choose a file with the files it names, see the list or every mistake, then **Save**. The page of an import has its numbers, what belongs to it, going back, the file as it is now, and removing. Each step is the request of the CLI: first a list, then the same with the hash of that list, and the typed names of protected environments. When something changed meanwhile, the new list is shown and nothing was saved.
+- Hosts, templates, configurations and assignments say which import they belong to.
+- **Members** (159.5) shows an owner who may do what in each environment, with API tokens. Everybody else sees their own rights there instead of "No permission". The page only shows; the server says what each role may do.
+- **Files** (159.5): every file that a configuration names, one file with its text, what changed and who changed it, and the files on the page of a host. A reader sees no text.
+- Known limits: the web UI finds the names of the files in an import by reading its text, as a hint; the server decides. The long example with comments is only in the CLI.
+- Affected: `web/src/`, `docs/user/`, `docs/developer/design-parity.md`.
+
+Checks: all 611 web tests, type check, `make fmt`. In a browser with a server built from this branch: an import with a missing file, the list, **Save** with a protected environment, going back, the file, removing; every new page in light or dark at 1280 px and in light at 390 px, where no page is wider than the screen. With the made-up servers of the demo: the same pages in dark. "Your rights" was seen with changed answers for the role, not with a second account. Not run: a plan from the page after an import, a file with drift from a real host, the end-to-end tests, the lint.
+
 ## 2026-12-31 — The API says which import a thing belongs to
 
 - `GET /api/v1/managed/imports` takes `kind` and up to 100 `thing` (IDs), and answers with the imports that hold them; `holds` names which. The web UI needs it to say on a host, template, configuration or assignment where it comes from.

@@ -60,7 +60,7 @@ export function CompareRevisions({ latest, queryKey, read }: Props) {
       ) : both.error ? (
         <Failure title="Couldn't load the revisions" error={both.error} onRetry={() => void both.refetch()} />
       ) : both.data ? (
-        <Changes diff={both.data} from={from} to={to} />
+        <DiffLines diff={both.data} from={from} to={to} />
       ) : (
         <Spinner size="sm" label="Comparing…" />
       )}
@@ -68,7 +68,8 @@ export function CompareRevisions({ latest, queryKey, read }: Props) {
   );
 }
 
-function Changes({ diff, from, to }: { diff: DiffLine[]; from: number; to: number }) {
+/** The changed lines, with a few around them. */
+export function DiffLines({ diff, from, to }: { diff: DiffLine[]; from: number; to: number }) {
   const added = diff.filter((l) => l.op === "+").length;
   const removed = diff.filter((l) => l.op === "-").length;
   if (added + removed === 0) {

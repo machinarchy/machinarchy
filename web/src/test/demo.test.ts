@@ -31,6 +31,22 @@ describe("the pretend server of the demo", () => {
     expect(items.filter((s) => s.current)).toHaveLength(1);
   });
 
+  it("has an import, rights and files that agree with its servers", () => {
+    const [shop] = get<{ items: { name: string }[] }>(`${V1}/imports?limit=100`).items;
+    expect(shop.name).toBe("shop");
+    const web = named("web-01").metadata.id;
+    expect(get<{ items: { holds: string[] }[] }>(`${V1}/imports?kind=host&thing=${web}&thing=x`).items).toMatchObject([{ holds: [web] }]);
+    expect(get<{ items: unknown[] }>(`${V1}/imports?kind=template&thing=${web}`).items).toEqual([]);
+    const files = get<{ items: { path: string; state: string }[] }>(`${V1}/files?limit=100&host=${web}`).items;
+    expect(files.find((f) => f.state === "drift")?.path).toBe("/etc/nginx/conf.d/web.conf");
+    expect(server.answer("olena", "GET", `${V1}/files/entry?path=/etc/shadow`).status).toBe(404);
+    expect(get<{ items: { name: string }[] }>("/api/v1/rights?limit=100").items.map((s) => s.name)).toEqual(["maria", "olena", "petro", "ci", "grafana"]);
+    // A list can be looked at, but nothing is saved in the demo.
+    expect(server.answer("olena", "POST", `${V1}/imports/shop/rollback`, '{"to":1,"validateOnly":true}').status).toBe(200);
+    expect(server.answer("olena", "POST", `${V1}/imports/shop/rollback`, '{"to":1,"expectHash":"back"}').status).toBe(403);
+    expect(server.answer("olena", "POST", `${V1}/imports`, "{}").status).toBe(403);
+  });
+
   it("asks a second person, and runs when that person says yes", () => {
     const asked = run(["systemctl", "restart", "nginx"], "web-01", "web-02");
     expect(asked.status).toBe(202);

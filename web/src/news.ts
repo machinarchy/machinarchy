@@ -6,7 +6,8 @@
 export const NEWS = {
   id: "2027-01-01",
   lines: [
-    "The Run window offers the commands you used lately, so that you need not type them again.",
-    "A workflow that waits for a yes says which steps can cut the connection or cannot be undone.",
+    "New under Configuration: import one file with your hosts and configurations, and see every file they name.",
+    "Members shows who may do what in each environment. Everybody else sees their own rights there.",
+    "The Run window offers your last commands, and a waiting workflow says which steps need care.",
   ],
 };

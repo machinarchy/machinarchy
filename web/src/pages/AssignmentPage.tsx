@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { TEXT_HIDDEN, driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
+import { FromImport } from "../components/FromImport";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
@@ -64,6 +65,7 @@ export function AssignmentPage() {
           </div>
         </header>
       )}
+      {a && <FromImport kind="assignment" id={a.id} />}
       <div className="chips">
         <button type="button" className="btn" disabled={!canWrite || !a} onClick={() => setForm("edit")}>
           Change

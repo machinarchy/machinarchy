@@ -11,13 +11,14 @@ Started](../developer/getting-started.md#build-the-web-ui)).
 | find something | [Pick an environment](#pick-an-environment) · [Find a Host](#find-a-host) · [The page of a Host](#the-page-of-a-host) |
 | run a command | [Run a program](#run-a-program) · [Run from a template](#run-from-a-template) · [Follow a run](#follow-a-run) · [Retry failed hosts](#retry-failed-hosts) |
 | say yes or no to a change | [Approve or reject](#approve-or-reject) |
-| change files, packages and services | [Configurations, assignments and plans](#read-configurations-and-assignments) |
+| change files, packages and services | [Configurations, assignments and plans](#read-configurations-and-assignments) · [Import a file](#import-a-file) · [Files](#files) |
+| know who may do what | [Who may do what](#who-may-do-what) |
 
 The pictures on this page show made-up Hosts. To click through the same UI
 without a server, open the [demo](https://machinarchy.github.io/machinarchy/demo/).
 
 In the UI you add Hosts, run programs and follow them, approve waiting changes,
-work with configurations, assignments and plans, and invite people. Workflows,
+work with configurations, assignments and plans, import a file, and invite people. Workflows,
 templates, schedules, groups, policies and the other settings can be read there
 and are changed with the [CLI](README.md), which the UI also [gives you](#get-the-cli).
 
@@ -332,6 +333,10 @@ words, what to do next, and has **Check again**. When an item on the Host is not
 as its configuration says, it names the item, and **See the drift** opens the
 assignment. **Check now** tests the connection and shows each step.
 
+- **From the import** stands under the name when an [import](#import-a-file) brought
+  the Host or took it in.
+- **Files on this host** lists the files that its configurations name, those that
+  differ first. A path opens [its page](#files).
 - **Last runs on this host** has the five newest, with a link to all of them. A
   run on more Hosts says so, because its result is that of all of them together.
 - **Configurations on this host** says for each one whether the Host matches it,
@@ -578,6 +583,35 @@ shows the command to copy.
 A reader can see all of it. It needs `inventory:read` and `operations:read`,
 as the CLI does; the page shows no secret value, only references.
 
+## Import a file
+
+**Configuration**, **Imports** does what `machinarchy import` does, with the same
+file ([what stands in it](import.md)). It needs the role operator, in one
+environment at least.
+
+1. Press **Import a file** and choose the file, together with the files that it
+   names (`contentFile:` and `file:`), or drop them there. One that is missing is
+   named. A file that the import does not name is not sent.
+2. **See what it would do** shows the list: what is new, what changes with the
+   lines that differ, and what is no longer in the file. Nothing is saved yet. When
+   something is wrong, every mistake is listed with its line.
+3. **Save**. For a protected environment you type its name. No server is changed;
+   the page then says what is left to do.
+
+The page of an import shows its numbers and what belongs to it. **Go back to it**
+brings the file of an earlier number in again, **Get the file** writes down how it
+is now, and **Remove this import…** takes out of Machinarchy what it brought, after
+a list and after you type its name. Hosts, templates, configurations and
+assignments say which import they belong to.
+
+## Files
+
+**Configuration**, **Files** lists every file that a configuration names: where it
+is in use, on how many Hosts, and whether the last check found it as it should be.
+Machinarchy reads no other files on a Host. Pick one for its text, what changed in
+it, and who changed it. A `reader` sees no text, and a text that comes from a
+secret is never shown.
+
 ## Follow a run
 
 <picture>
@@ -685,12 +719,22 @@ invite`, which needs a [mail server](../operator/settings.md)) and a role in one
 (`machinarchy members env`). Invitations sent by email are listed here until they
 are used, and can be taken back.
 
+### Who may do what
+
+Under the list of members, an owner sees each person and each API token with the
+role that counts in every environment, and what each role may do. It only shows.
+The CLI has the same as `machinarchy rights`.
+
+Everybody else finds their own rights in **Settings**, **Workspace**, **See your
+own rights**, or on the page of their account.
+
 ## Settings
 
 **Settings** has three pages. **Workspace** shows who you are, your role, the
 number of Hosts and the environments, and where secrets and the audit trail are:
 an owner sees the CLI command, anyone else sees who to ask. Secret values are
-never sent to the browser. **Members** is for owners ([above](#invite-people)).
+never sent to the browser. **Members** is for owners ([above](#invite-people));
+anybody else sees [their own rights](#who-may-do-what) there.
 **Server** shows the release and whether the server is ready; build details,
 uptime, queue and database state are not shown yet.
 

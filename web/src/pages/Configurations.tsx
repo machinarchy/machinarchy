@@ -6,11 +6,14 @@ import { TEXT_HIDDEN, shouldBe, quote, shortCommit } from "../config/format";
 import { CompareRevisions } from "../components/CompareRevisions";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { FromImport } from "../components/FromImport";
 import { InTerminal } from "../components/InTerminal";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ConfigForm, WRITERS_NOTE, useCanWriteConfigurations } from "./ConfigForm";
 import { Ago } from "../components/Ago";
 import { Table } from "../components/Table";
+import { filePath } from "../files";
+import { visible } from "../visible";
 
 type Tab = "items" | "revisions" | "document" | "assigned";
 
@@ -88,8 +91,12 @@ function Detail({ configuration }: { configuration: Configuration }) {
   const hidden = !!revision.data?.textHidden;
   // What to show for each item: what it should be, or only what it is about.
   const items = hidden
-    ? (revision.data?.itemNames ?? []).map((i) => ({ id: i.id, type: i.type, text: i.target ?? "" }))
-    : (revision.data?.document?.items ?? []).map((i) => ({ id: i.id, type: i.type, text: shouldBe(i.spec) }));
+    ? (revision.data?.itemNames ?? []).map((i) => ({ id: i.id, type: i.type, text: i.type === "file" ? "" : (i.target ?? ""), path: i.type === "file" ? i.target : undefined }))
+    : (revision.data?.document?.items ?? []).map((i) => {
+        const path = i.type === "file" && i.spec && typeof i.spec === "object" ? (i.spec as { path?: unknown }).path : undefined;
+        if (typeof path !== "string") return { id: i.id, type: i.type, text: shouldBe(i.spec) };
+        return { id: i.id, type: i.type, text: shouldBe({ ...(i.spec as object), path: undefined }), path };
+      });
   const tabs: { id: Tab; name: string; count?: number }[] = [
     { id: "items", name: "Items", count: revision.data ? items.length : undefined },
     { id: "revisions", name: "Revisions", count: configuration.latestRevision },
@@ -103,6 +110,7 @@ function Detail({ configuration }: { configuration: Configuration }) {
         {configuration.name} <span className="small muted mono">r{number}</span>
         {revision.data?.source && <span className="small muted mono"> · from Git {shortCommit(revision.data.source.commit)}</span>}
       </h2>
+      <FromImport kind="config" id={configuration.id} />
       <InTerminal commands={[`machinarchy configs show ${quote(configuration.name)}`, `machinarchy configs revisions ${quote(configuration.name)}`]} />
       <div className="chips">
         <button type="button" className="btn" disabled={!canWrite || !revision.data} onClick={() => setPublishing(true)}>
@@ -141,7 +149,15 @@ function Detail({ configuration }: { configuration: Configuration }) {
                   <span className="chip-type mono">{item.type}</span>
                 </td>
                 <td className="mono">{item.id}</td>
-                <td className="small">{item.text}</td>
+                <td className="small">
+                  {item.path && (
+                    <Link to={filePath(item.path)} className="mono">
+                      {visible(item.path)}
+                    </Link>
+                  )}
+                  {item.path && item.text && ", "}
+                  {item.text}
+                </td>
               </tr>
             ))}
           </tbody>

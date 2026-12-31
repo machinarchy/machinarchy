@@ -26,6 +26,11 @@ import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
+import { FilePage } from "./pages/FilePage";
+import { Files } from "./pages/Files";
+import { ImportFile } from "./pages/ImportFile";
+import { ImportBack, ImportNumberPage, ImportPage, ImportRemove } from "./pages/ImportPage";
+import { Imports } from "./pages/Imports";
 import { Join } from "./pages/Join";
 import { Members } from "./pages/Members";
 import { RunPage } from "./pages/RunPage";
@@ -130,6 +135,14 @@ function Session() {
         <Route path="approvals" element={<Approvals />} />
         <Route path="configurations" element={<Configurations />} />
         <Route path="configurations/:name" element={<Configurations />} />
+        <Route path="files" element={<Files />} />
+        <Route path="files/show" element={<FilePage />} />
+        <Route path="imports" element={<Imports />} />
+        <Route path="imports/new" element={<ImportFile />} />
+        <Route path="imports/:name" element={<ImportPage />} />
+        <Route path="imports/:name/numbers/:number" element={<ImportNumberPage />} />
+        <Route path="imports/:name/back/:number" element={<ImportBack />} />
+        <Route path="imports/:name/remove" element={<ImportRemove />} />
         <Route path="policies" element={<Policies />} />
         <Route path="policies/:name" element={<Policies />} />
         <Route path="compliance" element={<Compliance />} />
