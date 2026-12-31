@@ -5,10 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, type Operation } from "../api";
-import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { Icon } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { commandOf } from "./caution";
 import { CommandPreview, SubmitBar, useCanRun, useConfirmation, useSubmitRun } from "./shared";
@@ -150,7 +150,7 @@ function RetryDialog({
           </p>
         )}
         <Skipped plan={plan} />
-        <CopyCommand label="In the terminal:" command={`machinarchy run ${operation.id} --retry-failed`} />
+        <InTerminal commands={[`machinarchy run ${operation.id} --retry-failed`]} />
         <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} argv={commandOf(task)} />
       </form>
     </Dialog>

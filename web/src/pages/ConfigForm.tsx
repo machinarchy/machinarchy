@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, type Configuration, type ConfigurationRevision } from "../api";
-import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { quote } from "../run/shared";
 import { useMay } from "../may";
 
@@ -109,7 +109,7 @@ export function ConfigForm({
             <span className="muted">YAML or JSON. A secret is named, never typed here.</span>
           )}
         </label>
-        <CopyCommand command={cli} />
+        <InTerminal commands={[cli]} />
         <div className="chips">
           <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
             {existing ? "Publish revision" : "Create configuration"}

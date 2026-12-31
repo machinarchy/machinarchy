@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router";
 import { api, type ConfigAssignment, type Configuration } from "../api";
 import { TEXT_HIDDEN, shouldBe, quote, shortCommit } from "../config/format";
 import { CompareRevisions } from "../components/CompareRevisions";
-import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { InTerminal } from "../components/InTerminal";
@@ -37,7 +36,7 @@ export function Configurations() {
           {!canWrite && <span className="small muted">{WRITERS_NOTE}</span>}
         </div>
       </header>
-      <CopyCommand label="In the terminal:" command="machinarchy configs create NAME --file FILE" />
+      <InTerminal commands={["machinarchy configs create NAME --file FILE"]} />
       {creating && <ConfigForm onClose={() => setCreating(false)} />}
       {list.error && <Failure title="Couldn't load configurations" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (

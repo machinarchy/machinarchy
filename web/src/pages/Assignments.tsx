@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ConfigAssignment, type TargetRule } from "../api";
 import { driftLook } from "../config/format";
-import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, useCanWriteAssignments } from "./AssignmentForm";
@@ -48,7 +48,7 @@ export function Assignments() {
         </div>
       </header>
       {creating && <AssignmentForm onClose={() => setCreating(false)} />}
-      <CopyCommand label="In the terminal:" command="machinarchy assignments create NAME --configuration NAME --on TAG --max-targets N" />
+      <InTerminal commands={["machinarchy assignments create NAME --configuration NAME --on TAG --max-targets N"]} />
       {list.error && <Failure title="Couldn't load assignments" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
         <Skeleton>

@@ -562,7 +562,6 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
 .copy-line .cli { color: var(--ink); text-align: left; }
 .empty .copy-command { justify-content: center; }
 /* A command that is only named has the mark of a terminal, so it does not read as a stray line. */
-p.cli.mono::before { content: "$ " / ""; opacity: .7; }
 .rivet { overflow: visible; }
 .rivet-shine { fill: var(--ink); opacity: .8; }
 [data-theme="light"] .rivet-shine { fill: var(--surface); opacity: 1; }

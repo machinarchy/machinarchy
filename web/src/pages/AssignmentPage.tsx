@@ -179,7 +179,7 @@ export function AssignmentPage() {
                     <button type="button" className="btn btn-sm" disabled={!canWrite || resume.isPending} onClick={() => resume.mutate(p.id)}>
                       Resume
                     </button>
-                    <code className="cli">machinarchy assignments resume {q} {quote(p.id)}</code>
+                    <InTerminal commands={[`machinarchy assignments resume ${q} ${quote(p.id)}`]} />
                   </td>
                 </tr>
               ))}
@@ -266,10 +266,7 @@ function Explain({ assignment, host, item, onClose }: { assignment: string; host
             </p>
           ))}
           <p className="small muted">{entry.assignment.mode === "enforce" ? "Enforce mode." : "Detect mode: Machinarchy only reports this. A fix is a plan, which still asks for approval."}</p>
-          <p className="cli mono">machinarchy assignments plan {quote(assignment)}</p>
-          <p className="cli mono">
-            machinarchy assignments pause {quote(assignment)} --host {quote(host)} --until TIME --reason TEXT
-          </p>
+          <InTerminal commands={[`machinarchy assignments plan ${quote(assignment)}`, `machinarchy assignments pause ${quote(assignment)} --host ${quote(host)} --until TIME --reason TEXT`]} />
         </>
       )}
     </aside>

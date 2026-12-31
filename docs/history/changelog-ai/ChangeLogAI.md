@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Commands for the terminal are folded away in one style
+
+- Where a button does the same, the command is now under **In the terminal**, closed: the page of an assignment (three lines of its own: plan, pause and resume), the windows for an assignment, a pause, a configuration, an apply, a retry and a new key, the lists of configurations and assignments, Compliance, and the key check in the setup guide.
+- Where the page has no button for it (a new schedule, workflow, template, group or policy), the command stays open in its dashed line, as the design draws it.
+- Affected: `web/src/pages/`, `web/src/run/RetryFailed.tsx`, `web/src/components/CopyCommand.tsx` (its comment only), `web/src/styles.css`.
+
+Checks: four changed tests failed before the change; 181 web tests of 12 files around these pages, type check. Looked at in a browser with the made-up servers of the demo, in both themes at 1280 and 390 px. Not run for this change alone: the other web tests.
+
 ## 2026-12-31 — Monospace text has one size
 
 - Names of hosts, commands, output, plans and files are 13 px with lines of 20 px, as `.code` in `docs/brand/tokens.css` says. They were 12, 14 or 15 px, depending on the page.
