@@ -46,6 +46,11 @@ type Target struct {
 	RequestTimeout time.Duration
 	// CAFile is a PEM file of extra certificate authorities for this server.
 	CAFile string
+	// CAOnly: only CAFile counts, not what the computer knows (ADR-136 §5).
+	CAOnly bool
+	// PinnedBy is the saved server whose authority counts here, when Server is
+	// the address of one with a pin, given for one command.
+	PinnedBy string
 	// Authority is PEM of the only authority that counts for this server,
 	// instead of CAFile and what the computer knows (ADR-136).
 	Authority []byte
@@ -161,6 +166,13 @@ func (s *Store) Resolve(creds cred.Store, need Need, now time.Time) (Target, err
 	picked.Environment = environment
 	picked.RequestTimeout = timeout
 	picked.CAFile = s.caPath(server.CAFile)
+	picked.CAOnly = server.CAOnly
+	if adhoc {
+		// The pin is for the address, so giving the address does not go past it.
+		if name, pinned, ok := s.PinnedAt(server.URL); ok {
+			picked.PinnedBy, picked.CAFile, picked.CAOnly = name, s.caPath(pinned.CAFile), true
+		}
+	}
 
 	return picked, nil
 }

@@ -66,7 +66,7 @@ machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2
 ```
 
 - With the flag nothing is asked. The authority must have exactly this fingerprint, or the sign-in stops before a password or token is sent. It works for every name, and with `--password-stdin`, `--with-token` and `--invite`. Colons and upper case are optional; a part of a fingerprint is refused.
-- With the flag, only this authority counts for the sign-in, also when the computer would trust the certificate anyway. So the flag never passes without having checked something. Against a public certificate it stops and says that it is not needed.
+- With the flag, only this authority counts for the sign-in, also when the computer would trust the certificate anyway. So the flag never passes without having checked something. Against a public certificate it stops and says that it is not needed. It says instead that the certificate comes from another authority when the server hands out another one, when an authority is saved for the address, and for an IP address or an inner name: there a trusted certificate is a surprise, and whoever is in between can hide the authority.
 - Without the flag, and where nothing can be asked, the CLI stops with exit code 4, as today, and names the flag. **`--yes` does not answer this question**, as with SSH keys.
 - `--ca-file` stays, for other authorities and older servers. The two flags cannot be used together.
 
@@ -77,6 +77,10 @@ machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2
 - It names the fingerprint it trusted, but not the new one. A fingerprint printed beside the command would be pasted without a look at the server. It says where to get the new one.
 - `machinarchy login SERVER --ca-fingerprint …` replaces the saved authority. The old one stays until the sign-in has worked.
 - The same holds for a server that was saved with a public certificate.
+- **An authority that a fingerprint decided about counts alone** (added 2026-12-31, after the security review): the other certificates that the computer trusts do not count for this server, in later commands neither. Else a proxy whose authority the computer knows would get the token without an alarm. With `--ca-file` both count, as before. The CLI says so when that ends a pin, and removes the old credentials. It also says so when `--ca-file` is given for another path of a pinned address, which is then saved without the pin. The errors about the certificate, the offered authority or the saved file of a pinned server do not name `--ca-file`, those of `--ca-fingerprint` neither. The one exception is an `https://` proxy that this computer is set to use, where nothing else works (§8). When the certificate changes after the fingerprint was compared, the CLI says that, and stops.
+- **The pin is for the address** (added 2026-12-31): the scheme, host and port. Another path of it, and `--server ADDRESS` for one command, use the same authority and raise the same alarm. Addresses are compared as the connection reads them: a name in other letters or dots as ASCII, a port as a number. A name or port that cannot be read so is refused before anything is sent, and so is an IP address in an old writing (`127.1`), which systems read differently. When an older CLI saved one address twice, `login ADDRESS` takes the one with the pin; the other one keeps its name, and what is trusted for it.
+- Another fault beside the unknown signer, such as an old date or another name, does not hide the alarm. The same address with another path is not asked about either: it has the same certificate (both 2026-12-31).
+- `machinarchy login SERVER --forget-ca` lets go of the authority, for a server that has a public certificate now. The CLI does not name this flag beside the alarm, because a proxy looks the same.
 
 ### 6. `server init` and the install page say the fingerprint
 
@@ -104,14 +108,14 @@ docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | op
 | What | Where | Mode |
 |---|---|---|
 | The authority's certificate | `ca/NAME.pem` beside the settings of the CLI, as with `--ca-file` | `0600`, folder `0700` |
-| Its path | `ca-file` of this server in `config.yaml`, no new field | `0600` |
+| Its path, and that it counts alone | `ca-file` and, since 2026-12-31, `ca-only` of this server in `config.yaml` | `0600` |
 
 It is written only after the sign-in has worked. The fingerprint is worked out from the file and not saved a second time. The authority is never added to the computer's own list, and no other server uses it.
 
 ### 8. Proxies
 
 - All connections go through the same proxy settings as today (`HTTPS_PROXY`). As built, the authority is not fetched through a proxy whose own address is `https://`; `--ca-file` works there (2026-12-30).
-- A company proxy that opens the encryption has an authority that the company's computers know already. Then nothing is asked. If this computer does not know it, the certificate does not lead to the authority that the server hands out, and the CLI stops with that reason (§2, point 4).
+- A company proxy that opens the encryption has an authority that the company's computers know already. Then nothing is asked at a first sign-in without a fingerprint. For a server whose fingerprint was confirmed or given, the CLI stops (§5); `--ca-file` with the proxy's authority accepts it. If this computer does not know it, the certificate does not lead to the authority that the server hands out, and the CLI stops with that reason (§2, point 4).
 - A proxy of your own in front (`https: proxy`) works as today, with a public certificate or with `--ca-file`.
 
 ### 9. No HTTPS inside the server for now

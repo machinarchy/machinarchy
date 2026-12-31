@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A confirmed fingerprint counts for every later command
+
+- After a sign-in with `--ca-fingerprint`, or `yes` at the first one, only the saved authority counts for the server's address, in every command (`ca-only` in `config.yaml`; ADR-136 §5). Before, what the computer trusts counted too. `--ca-file` and public certificates work as before. Servers saved earlier change at the next sign-in with the fingerprint.
+- New: `login NAME --forget-ca`, for a server that has a public certificate now.
+- The CLI says so before it asks for a password when `--ca-file` goes without the saved authority. Messages about such a server no longer advise `--ca-file`, except behind an `https://` proxy.
+- The alarm about a changed authority also comes when the certificate has another fault.
+- A certificate that changes between the check of the fingerprint and the sign-in stops the sign-in with a message of its own.
+- Addresses are compared as the connection reads them. A name, port or IP address that cannot be read so is refused when it is used (exit 2); a config that holds one still loads.
+- Credentials are removed when the authority of a server changes, and when a new server is saved under a name that has old ones.
+- An older CLI ignores `ca-only`, and drops it when it saves the config.
+- Affected: `internal/cli/api`, `internal/cli/profile`, `internal/cli/commands` (`account`, `settings`), `internal/cli/msg`, ADR-136, CLI specification, threat model, upgrade notes, user docs.
+
+Checks: the new tests failed before the change. The full suite with race (two tests of `internal/service` with time limits failed while the computer was busy, and the package passed alone), `test/e2e` with race and agent 0.16.0 (4 tests skipped), docs tests, `make lint`, `go vet` of the CLI for Windows, and the CLI by hand behind a local proxy. Not run: the tests on Windows, PostgreSQL, RabbitMQ, the Caddy container test, a real company proxy.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.

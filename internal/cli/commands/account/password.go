@@ -125,7 +125,7 @@ func sessionClient(f *cli.Factory, doing, do string) (string, api.Client, error)
 	}
 
 	client, err := f.ClientFor(profile.Target{ServerName: name, Server: server.URL, Token: session.Secret, Kind: cred.KindSession,
-		RequestTimeout: requestTimeout(store), CAFile: store.CAPath(server.CAFile)})
+		RequestTimeout: requestTimeout(store), CAFile: store.CAPath(server.CAFile), CAOnly: server.CAOnly})
 	if err != nil {
 		return "", nil, err
 	}

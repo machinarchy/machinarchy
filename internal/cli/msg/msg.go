@@ -388,6 +388,14 @@ func init() {
 	register(Message{ID: "auth.compare_fingerprint", Kind: KindPrompt,
 		Primary: "Compare it with the one that `machinarchy server init` showed or the server's machine shows, or ask the person who runs the server.",
 		Why:     "If it differs, somebody else may get your password."})
+	register(Message{ID: "auth.pin_ends", Kind: KindWarning,
+		Primary: "With --ca-file the authority saved for {server} is no longer the only one that counts.",
+		Why:     "Everything this computer trusts counts too, such as a company proxy that opens the encryption.",
+		Next:    "To trust only the server's own authority, stop here and use --ca-fingerprint."})
+	register(Message{ID: "auth.pin_unused", Kind: KindWarning,
+		Primary: "With --ca-file the authority saved for {server} at this address does not count for this sign-in, nor for the server it saves.",
+		Why:     "Everything this computer trusts counts too, such as a company proxy that opens the encryption.",
+		Next:    "To trust only the saved authority, stop here and sign in without --ca-file."})
 	register(Message{ID: "auth.invite_accepted", Kind: KindSuccess,
 		Primary: "Account {user} created with the {role} role.",
 		Why:     "Signing in with it now.",

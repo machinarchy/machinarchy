@@ -67,6 +67,8 @@ type showServer struct {
 	Active       bool   `json:"active" yaml:"active"`
 	InsecureHTTP bool   `json:"insecureHttp" yaml:"insecureHttp"`
 	CAFile       string `json:"caFile,omitempty" yaml:"caFile,omitempty"`
+	// CAOnly: the CA file counts alone, not what the computer trusts.
+	CAOnly bool `json:"caOnly,omitempty" yaml:"caOnly,omitempty"`
 	// CAFingerprint is worked out from the file, not saved a second time.
 	CAFingerprint string          `json:"caFingerprint,omitempty" yaml:"caFingerprint,omitempty"`
 	Env           string          `json:"env,omitempty" yaml:"env,omitempty"`
@@ -129,7 +131,7 @@ func buildShow(f *cli.Factory) (showDocument, error) {
 		}
 		doc.Servers = append(doc.Servers, showServer{
 			Name: name, URL: server.URL, Active: name == store.ActiveName(), InsecureHTTP: server.InsecureHTTP,
-			CAFile: server.CAFile, CAFingerprint: api.SavedFingerprint(store.CAPath(server.CAFile)), Env: server.Env, Session: redact(entry.Session, now), Token: redact(entry.Token, now),
+			CAFile: server.CAFile, CAOnly: server.CAOnly, CAFingerprint: api.SavedFingerprint(store.CAPath(server.CAFile)), Env: server.Env, Session: redact(entry.Session, now), Token: redact(entry.Token, now),
 		})
 	}
 
@@ -187,7 +189,11 @@ func printShow(command *cobra.Command, doc showDocument) error {
 			}
 		}
 		if server.CAFile != "" {
-			if err := line("  CA file: %s", sanitize.Line(server.CAFile)); err != nil {
+			only := ""
+			if server.CAOnly {
+				only = " (only this one is trusted)"
+			}
+			if err := line("  CA file: %s%s", sanitize.Line(server.CAFile), only); err != nil {
 				return err
 			}
 		}

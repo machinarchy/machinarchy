@@ -44,6 +44,7 @@ type loginOptions struct {
 	insecureHTTP  bool
 	caFile        string
 	caFingerprint string
+	forgetCA      bool
 	// authority is the one that caFingerprint named; it is saved after the
 	// sign-in has worked.
 	authority      *api.Authority
@@ -90,6 +91,9 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 				}
 				o.caFingerprint = fingerprint
 			}
+			if o.forgetCA && (command.Flags().Changed("ca-file") || command.Flags().Changed("ca-fingerprint")) {
+				return clierr.Usagef("--forget-ca cannot be used together with --ca-file or --ca-fingerprint")
+			}
 
 			err := runLogin(command, factory, o)
 			if errors.Is(err, ui.ErrBack) {
@@ -113,6 +117,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 	flags.BoolVar(&o.insecureHTTP, "insecure-http", false, "Allow plain http:// to a host that is not on this computer (a network you trust)")
 	flags.StringVar(&o.caFile, "ca-file", "", "PEM file with the certificate authority of this server (a private CA or self-signed certificate)")
 	flags.StringVar(&o.caFingerprint, "ca-fingerprint", "", "SHA-256 fingerprint of the server's own certificate authority, as 'server init' shows it; this sign-in trusts only that authority")
+	flags.BoolVar(&o.forgetCA, "forget-ca", false, "Let go of the authority saved for this server and trust what this computer trusts, for a server that has a public certificate now")
 	flags.BoolVar(&o.invite, "invite", false, "Accept an emailed invitation: create your account with the one-time token, then sign in")
 	flags.StringVar(&o.username, "username", "", "With --invite: the username to choose")
 	command.MarkFlagsMutuallyExclusive("stay-signed-in", "no-stay-signed-in")
@@ -129,6 +134,11 @@ type loginTarget struct {
 	url      string
 	server   profile.Server
 	existing bool // already saved
+	// sameAddress: a saved server has this address with another path.
+	sameAddress bool
+	// pinnedBy is the saved server with a pin at this address, for a new one
+	// with another path; server then has its authority.
+	pinnedBy string
 }
 
 func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
@@ -148,18 +158,23 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := profile.ValidateServer(target.url); err != nil {
+		return err
+	}
 	if err := profile.CheckTransport(target.url, target.server.InsecureHTTP); err != nil {
 		return err
 	}
 
-	endpoint := api.Endpoint{URL: target.url, Timeout: requestTimeout(store), CAFile: store.CAPath(target.server.CAFile)}
+	if o.forgetCA && !target.existing {
+		return clierr.Usagef("--forget-ca is for a saved server, and %s is not saved", target.url)
+	}
+
 	if o.caFile != "" {
 		o.caFile = fsutil.ArgPath(o.caFile)
-		endpoint.CAFile = o.caFile
-	} else if target.existing {
-		// Another signer than before is an alarm (ADR-136 §5). With --ca-file
-		// the person replaces the authority.
-		endpoint.SavedAs = target.name
+	}
+	endpoint := endpointOf(store, target, o)
+	if err := warnWithoutPin(errOut, f, target, o); err != nil {
+		return err
 	}
 	if o.authority, err = reach(ctx, command, f, prompter, target, o, &endpoint); err != nil {
 		return err
@@ -304,7 +319,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	lasts, role := "", notReported
 
 	// The session's expiry comes from the server, not from a guess.
-	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, Authority: endpoint.Authority.PEM()})
+	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, CAOnly: endpoint.CAOnly, Authority: endpoint.Authority.PEM()})
 	if err != nil {
 		return nil, "", err
 	}
@@ -470,7 +485,7 @@ func signInWithToken(ctx context.Context, command *cobra.Command, f *cli.Factory
 		return cred.Credential{}, "", err
 	}
 
-	client, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, Authority: endpoint.Authority.PEM()})
+	client, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile, CAOnly: endpoint.CAOnly, Authority: endpoint.Authority.PEM()})
 	if err != nil {
 		return cred.Credential{}, "", err
 	}
@@ -540,24 +555,41 @@ func saveLogin(f *cli.Factory, target loginTarget, o loginOptions, credentials [
 	// was. A token kept beside the new session would be preferred to it, and
 	// sent to whoever has the new authority.
 	if target.existing {
-		if err := dropCredentialsOfAnotherAuthority(f, target.name, store.CAPath(server.CAFile), o); err != nil {
+		if err := dropCredentialsOfAnotherAuthority(f, target.name, store.CAPath(server.CAFile), server.CAOnly, o); err != nil {
+			return err
+		}
+	} else if f.Credentials() != nil {
+		// Left under this name when the config was lost: of another server.
+		if err := f.Credentials().Delete(target.name); err != nil {
 			return err
 		}
 	}
 
+	if !target.existing && target.pinnedBy != "" && o.caFile == "" && o.authority == nil {
+		// A file of its own, so that a change for one is not one for both.
+		saved, err := copyCA(store, target.name, store.CAPath(server.CAFile))
+		if err != nil {
+			return err
+		}
+		server.CAFile = saved
+	}
 	if o.caFile != "" {
 		saved, err := copyCA(store, target.name, o.caFile)
 		if err != nil {
 			return err
 		}
-		server.CAFile = saved
+		server.CAFile, server.CAOnly = saved, false
+	}
+	if o.forgetCA {
+		server.CAFile, server.CAOnly = "", false
 	}
 	if o.authority != nil {
 		saved, err := writeCA(store, target.name, o.authority.PEM())
 		if err != nil {
 			return err
 		}
-		server.CAFile = saved
+		// A fingerprint decided, so only this one counts from now on.
+		server.CAFile, server.CAOnly = saved, true
 	}
 	server.URL = target.url
 
