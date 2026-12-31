@@ -1,6 +1,6 @@
 # ADR-139: Somebody who may only look can ask for a run, and an owner decides whether it starts
 
-**Status:** Proposed 2026-12-31 (Claude, for the owner to decide). Nothing is built.
+**Status:** Accepted 2026-12-31 (owner), as proposed that day. Nothing is built yet.
 **Date:** 2026-12-31
 **Decides:** whether a person without the right to run may ask for a run, what they see of it afterwards, and what an owner is told before they say yes
 **Amends:** ADR-066 (§3: who can start a run that waits), ADR-111 (§4: a run that lacks a role in an environment may be asked for), ADR-112 (§3: cancelling what one has asked for), ADR-131 (§2: people read the command of what they asked for)
@@ -89,7 +89,7 @@
 
 ## Alternatives considered
 
-- **Only templates that the owners made:** safer, and the command is known. But templates are made by operators too, and a reader who needs something new is back in the chat. It is the smaller first step if the owner wants less, see the questions.
+- **Only templates that the owners made:** safer, and the command is known. But templates are made by operators too, and a reader who needs something new is back in the chat. It would have been the smaller first step.
 - **On for everybody after the update:** nobody would have to find the setting. But an update must not give rights that nobody gave.
 - **Show the author the output:** they would see their answer. But one approved `cat` would show what a reader may never read, and an owner who looks at a command does not see what it will print.
 - **An owner ticks "show them the output" with each approval:** possible later. It is one more thing to decide in a moment that should be simple.
@@ -97,9 +97,11 @@
 - **Give the reader the role operator for an hour:** more than one command, and nobody sees which.
 - **Let the owner send it as their own run:** then the record says that the owner asked, and nobody approved.
 
-## Open questions
+## Owner decisions
 
-1. Any allowed command, or only templates at first? Proposed: **any allowed command**, because an owner reads it either way.
-2. Off by default? Proposed: **yes** (§2).
-3. No output for the author? Proposed: **yes, in the first version** (§7).
-4. Are 5 waiting and 20 in 24 hours right? Proposed: **yes**.
+2026-12-31, accepted as proposed:
+
+1. Any allowed command may be asked for, not only templates, because an owner reads it either way.
+2. It is off by default (§2).
+3. The author sees no output in the first version (§7).
+4. 5 requests waiting and 20 in 24 hours are the limits (§8).

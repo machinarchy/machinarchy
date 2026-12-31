@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Accepted: a reader may ask for a run
+
+- The owner accepted ADR-139 as proposed: any allowed command, off by default, no output for the person who asked, at most 5 requests waiting and 20 in 24 hours. Nothing is built yet.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
 ## 2026-12-31 — Proposed: a reader may ask for a run
 
 - ADR-139 is a proposal for the owner to accept, change or reject; nothing is built. Somebody who may only look could ask for a run, and an owner decides whether it starts. It is off until it is turned on, for signed-in people and commands only, and shows the person whether it worked, not what it printed.

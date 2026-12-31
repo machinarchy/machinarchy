@@ -4,7 +4,7 @@
 **Date:** 2026-12-26
 **Decides:** how rights go on after ADR-111 and ADR-112
 **Amends:** ADR-076 (§7: who may publish), ADR-078 (§3: planning and applying with a role in one environment), ADR-106 (§3: who reads a template in full), ADR-111 (§4: the same rule for plans, applies and output), ADR-112 (§3: plans, applies and rollouts follow the environments)
-**Amended by:** [ADR-139](ADR-139-a-reader-asks-an-owner-starts.md) (2026-12-31, proposed, not accepted yet): §2, people read the command of what they asked for
+**Amended by:** [ADR-139](ADR-139-a-reader-asks-an-owner-starts.md) (2026-12-31, not built yet): §2, people read the command of what they asked for
 **Builds on:** ADR-066, ADR-079, ADR-094, ADR-102, ADR-115, ADR-122, ADR-128, ADR-130, ADR-132
 
 ## Context
