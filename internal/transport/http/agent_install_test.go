@@ -50,16 +50,13 @@ func installServer(t testing.TB, size int, limits agentinstall.Limits, requests 
 	if err != nil {
 		t.Fatal(err)
 	}
-	limiter, err := custommw.NewRateLimiter(requests)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(limiter.Stop)
+	requests.Network = agentinstall.Network
+	scripts, archives := installLimiter(t, requests), installLimiter(t, requests)
 	e := echo.New()
 	e.HTTPErrorHandler = httperr.Handler
 	e.IPExtractor = echo.ExtractIPFromXFFHeader() // so that a test can be many machines
 	e.Use(custommw.Logging())
-	(&agentInstall{installer: installer, limits: limits, gate: agentinstall.NewGate(limits)}).register(e, limiter)
+	(&agentInstall{installer: installer, limits: limits, gate: agentinstall.NewGate(limits)}).register(e, scripts, archives)
 	e.GET("/page", func(c echo.Context) error { return c.String(nethttp.StatusOK, "page") })
 	server := httptest.NewUnstartedServer(otelhttp.NewHandler(e, "test"))
 	server.Config.ReadTimeout, server.Config.WriteTimeout = 300*time.Millisecond, 400*time.Millisecond
@@ -71,8 +68,18 @@ func installServer(t testing.TB, size int, limits agentinstall.Limits, requests 
 	return server, data
 }
 
+func installLimiter(t testing.TB, requests custommw.Config) *custommw.RateLimiter {
+	t.Helper()
+	limiter, err := custommw.NewRateLimiter(requests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(limiter.Stop)
+	return limiter
+}
+
 func testLimits() agentinstall.Limits {
-	return agentinstall.Limits{AtOnce: 4, AtOnceFrom: 2, Waiting: 100, Wait: 5 * time.Second, Step: 5 * time.Second, Whole: 20 * time.Second}
+	return agentinstall.Limits{AtOnce: 4, AtOnceFrom: 2, Waiting: 100, WaitingFrom: 50, Wait: 5 * time.Second, Step: 5 * time.Second, Whole: 20 * time.Second}
 }
 
 var manyRequests = custommw.Config{RequestsPerSec: 1000, Burst: 1000}
@@ -133,14 +140,10 @@ func TestInstallRoutes(t *testing.T) {
 }
 
 func TestInstallRoutesAreOffWithoutAgents(t *testing.T) {
-	limiter, err := custommw.NewRateLimiter(manyRequests)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(limiter.Stop)
+	limiter := installLimiter(t, manyRequests)
 	e := echo.New()
 	e.HTTPErrorHandler = httperr.Handler
-	(&agentInstall{}).register(e, limiter)
+	(&agentInstall{}).register(e, limiter, limiter)
 	for _, path := range []string{"/install/agent.sh", "/install/" + packedAgent} {
 		recorder := httptest.NewRecorder()
 		e.ServeHTTP(recorder, httptest.NewRequest(nethttp.MethodGet, path, nil))
@@ -296,8 +299,7 @@ func TestTwoHundredMachines(t *testing.T) {
 	if os.Getenv("MACHINARCHY_INSTALL_LOAD") == "" {
 		t.Skip("set MACHINARCHY_INSTALL_LOAD=1")
 	}
-	server, data := installServer(t, 5_300_000, agentinstall.DefaultLimits,
-		custommw.Config{RequestsPerSec: installRequestsPerSecond, Burst: installRequestBurst})
+	server, data := installServer(t, 5_300_000, agentinstall.DefaultLimits, archiveRequests)
 	page := func() time.Duration {
 		start := time.Now()
 		if response, _ := fetch(t, server.URL+"/page", nil); response.StatusCode != nethttp.StatusOK {

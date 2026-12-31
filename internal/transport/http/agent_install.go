@@ -12,7 +12,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
@@ -20,11 +19,14 @@ import (
 	v1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
 )
 
-// The files one client network may ask for: 300 machines at once, which is two
-// files each, then one file per second (about 20 Mbit/s of packed agents).
-const (
-	installRequestsPerSecond = 1
-	installRequestBurst      = 600
+// What one client network (agentinstall.Network) may ask for. The packed agent:
+// 600 at once, so 200 machines with two more tries each, then one in two
+// seconds, about 21 Mbit/s. The small script has a budget of its own, so that
+// asking for it stops no download: 600 at once, then ten a second, about
+// 3 Mbit/s.
+var (
+	archiveRequests = custommw.Config{RequestsPerSec: 0.5, Burst: 600, Network: agentinstall.Network}
+	scriptRequests  = custommw.Config{RequestsPerSec: 10, Burst: 600, Network: agentinstall.Network}
 )
 
 // agentInstall serves the installer and the packed agent. installer is nil
@@ -67,10 +69,9 @@ func newAgentInstall(cfg bootconfig.Config, repositories v1.Repositories) (*agen
 
 // register adds the routes also when there is nothing to hand out: they are the
 // server's, so the web UI does not answer there.
-func (a *agentInstall) register(e *echo.Echo, limiter *custommw.RateLimiter) {
-	group := e.Group("/install", limiter.Middleware())
-	group.GET("/agent.sh", a.script)
-	group.GET("/:file", a.archive)
+func (a *agentInstall) register(e *echo.Echo, scripts, archives *custommw.RateLimiter) {
+	e.GET("/install/agent.sh", a.script, scripts.Middleware())
+	e.GET("/install/:file", a.archive, archives.Middleware())
 }
 
 // script hands out the installer of this server.
@@ -129,7 +130,7 @@ func (a *agentInstall) archive(c echo.Context) error {
 	if err := errors.Join(limits.SetReadDeadline(time.Time{}), limits.SetWriteDeadline(time.Now().Add(a.limits.Wait+a.limits.Step))); err != nil {
 		slog.Debug("a download keeps the time limits of a normal answer", "error", err)
 	}
-	leave, err := a.gate.Enter(c.Request().Context(), domain.ClientKey(c.RealIP()))
+	leave, err := a.gate.Enter(c.Request().Context(), agentinstall.Network(c.RealIP()))
 	if err != nil {
 		c.Response().Header().Set("Retry-After", strconv.Itoa(10))
 		return httperr.Status(c, http.StatusServiceUnavailable, "too many downloads at once; try again")
@@ -139,6 +140,6 @@ func (a *agentInstall) archive(c echo.Context) error {
 	// Not Content-Encoding: the machine checks the packed bytes.
 	header.Set("Content-Type", "application/gzip")
 	header.Set("Cache-Control", "public, max-age=86400, no-transform")
-	http.ServeContent(agentinstall.Paced(c.Response(), a.limits), c.Request(), "", time.Time{}, bytes.NewReader(data))
+	http.ServeContent(a.gate.Paced(c.Response()), c.Request(), "", time.Time{}, bytes.NewReader(data))
 	return nil
 }

@@ -69,7 +69,8 @@ type Server struct {
 	httpServer     *http.Server
 	metricsHandler http.Handler
 	limiter        *custommw.RateLimiter
-	installLimiter *custommw.RateLimiter
+	scriptLimiter  *custommw.RateLimiter
+	archiveLimiter *custommw.RateLimiter
 	readiness      []ReadinessChecker
 	alive          atomic.Bool
 
@@ -121,10 +122,16 @@ func NewServer(
 		limiter.Stop()
 		return nil, err
 	}
-	installLimiter, err := custommw.NewRateLimiter(custommw.Config{RequestsPerSec: installRequestsPerSecond, Burst: installRequestBurst})
+	scriptLimiter, err := custommw.NewRateLimiter(scriptRequests)
 	if err != nil {
 		limiter.Stop()
-		return nil, fmt.Errorf("configure the limit of /install: %w", err)
+		return nil, fmt.Errorf("configure the limit of the installer: %w", err)
+	}
+	archiveLimiter, err := custommw.NewRateLimiter(archiveRequests)
+	if err != nil {
+		limiter.Stop()
+		scriptLimiter.Stop()
+		return nil, fmt.Errorf("configure the limit of the packed agent: %w", err)
 	}
 
 	e := echo.New()
@@ -151,7 +158,8 @@ func NewServer(
 		registry:       registry,
 		metricsHandler: metricsHandler,
 		limiter:        limiter,
-		installLimiter: installLimiter,
+		scriptLimiter:  scriptLimiter,
+		archiveLimiter: archiveLimiter,
 		readiness: append([]ReadinessChecker{
 			readinessCheck{name: "database", check: database.CheckReadiness},
 		}, dependencies...),
@@ -159,7 +167,7 @@ func NewServer(
 	s.alive.Store(true)
 	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.ServeMetricsOnAPI())
 	install := &agentInstall{installer: installer, limits: agentinstall.DefaultLimits, gate: agentinstall.NewGate(agentinstall.DefaultLimits)}
-	install.register(e, installLimiter)
+	install.register(e, scriptLimiter, archiveLimiter)
 	if address := cfg.MetricsAddr(); address != "" {
 		s.useMetricsListener(address, cfg.PprofEnabled)
 	} else if !cfg.ServeMetricsOnAPI() {
@@ -427,7 +435,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 func (s *Server) stopLimiters() {
-	for _, limiter := range []*custommw.RateLimiter{s.limiter, s.installLimiter} {
+	for _, limiter := range []*custommw.RateLimiter{s.limiter, s.scriptLimiter, s.archiveLimiter} {
 		if limiter != nil {
 			limiter.Stop()
 		}

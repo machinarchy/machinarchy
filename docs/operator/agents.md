@@ -380,9 +380,14 @@ the version that fits:
   `GET /api/v1/agents/controller-key` says it, with the address (`installSha256`, `installUrl`). The
   script changes when the server is updated, its signing key is rotated or an address changes.
 - A download that broke off goes on where it stopped (`Range`). Each may take 15 minutes, and ends
-  when the machine takes nothing for 30 seconds. At most 512 run at once on a server process, 64 of
-  them for one address; up to 2048 wait 45 seconds for their turn, then get 503 with `Retry-After`,
-  and the installer tries again. Each network may ask 600 times at once and then once a second.
+  when the machine takes nothing for 20 seconds. At most 512 run at once on a server process, 64 of
+  them for one address; up to 2048 wait, 192 of them for one address, at most 45 seconds for their
+  turn. Then they get 503 with `Retry-After`, and the installer tries again.
+- A free place goes to the address with the fewest downloads. Only while all 512 places are taken and
+  others wait, a download that makes less than 32 KiB a second is cut off to make room.
+- Each address may ask for the packed agent 600 times at once and then once in two seconds, and for
+  the script, counted apart, 600 times at once and then ten times a second. IPv6 addresses of one /48
+  count as one address.
 - **Behind a proxy**, pass `/install/` on to the API like `/api/`, do not send it through a sign-in
   page, and do not compress or change it: the machine checks the bytes. Without
   [trusted proxies](settings.md#behind-a-reverse-proxy) all machines count as one address.
