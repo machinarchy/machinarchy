@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The API says which import a thing belongs to
+
+- `GET /api/v1/managed/imports` takes `kind` and up to 100 `thing` (IDs), and answers with the imports that hold them; `holds` names which. The web UI needs it to say on a host, template, configuration or assignment where it comes from.
+- No new route, and nobody sees an import that they did not see before: a token that is limited to environments gets only the imports that hold nothing outside of them. An older server ignores the filter, so a client must read `holds`.
+- Affected: `internal/domain/resource/import.go`, `internal/store/resources/operations/imports.go`, `internal/service/managed_import_read.go`, `internal/transport/http/v1/managedresource/`, `docs/api/`.
+
+Checks: `go vet ./internal/...`; the tests of service, store, transport, bootstrap, domain and docs; `make api-docs`, `make api-compat` (clients of v0.65.0 keep working), `make fmt`. Not run: the race detector, the lint, the end-to-end tests.
+
 ## 2026-12-31 — The Careful note for workflows
 
 - A workflow run that waits for approval names the steps whose command can cut the connection or cannot be undone: on its card in the web UI, and in `workflows status` and `start`. `workflows create` and `publish` say it when the document is stored. Steps that undo others count too.

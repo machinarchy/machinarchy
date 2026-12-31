@@ -8143,7 +8143,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Names with the last number, who saved it and when. Needs inventory:read.",
+                "description": "Names with the last number, who saved it and when. With kind and thing it lists only the imports that these things belong to, without pages: holds says which of them each import has, and a thing without an import is in none. Needs inventory:read.",
                 "produces": [
                     "application/json"
                 ],
@@ -8163,13 +8163,36 @@
                         "description": "Page size, at most 500",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "env",
+                            "host",
+                            "template",
+                            "config",
+                            "assignment"
+                        ],
+                        "type": "string",
+                        "description": "With thing: what the things are",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "ID of a thing, at most 100",
+                        "name": "thing",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/resource.Page-resource_Import"
+                            "$ref": "#/definitions/resource.Page-service_ImportOfThings"
                         }
                     },
                     "400": {
@@ -19426,25 +19449,6 @@
                 }
             }
         },
-        "resource.Import": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "latest": {
-                    "description": "Latest is the last number that was saved.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/resource.ImportNumber"
-                        }
-                    ]
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "resource.ImportNumber": {
             "type": "object",
             "properties": {
@@ -20043,20 +20047,6 @@
                 }
             }
         },
-        "resource.Page-resource_Import": {
-            "type": "object",
-            "properties": {
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/resource.Import"
-                    }
-                },
-                "nextCursor": {
-                    "type": "string"
-                }
-            }
-        },
         "resource.Page-resource_ImportNumber": {
             "type": "object",
             "properties": {
@@ -20148,6 +20138,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.WorkflowVersion"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-service_ImportOfThings": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ImportOfThings"
                     }
                 },
                 "nextCursor": {
@@ -23448,6 +23452,31 @@
                 "textHidden": {
                     "description": "TextHidden says that the caller may not read the file.",
                     "type": "boolean"
+                }
+            }
+        },
+        "service.ImportOfThings": {
+            "type": "object",
+            "properties": {
+                "holds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is the last number that was saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ImportNumber"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },

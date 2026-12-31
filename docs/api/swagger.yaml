@@ -3270,17 +3270,6 @@ definitions:
           type: string
         type: array
     type: object
-  resource.Import:
-    properties:
-      id:
-        type: string
-      latest:
-        allOf:
-        - $ref: '#/definitions/resource.ImportNumber'
-        description: Latest is the last number that was saved.
-      name:
-        type: string
-    type: object
   resource.ImportNumber:
     properties:
       changed:
@@ -3724,15 +3713,6 @@ definitions:
       nextCursor:
         type: string
     type: object
-  resource.Page-resource_Import:
-    properties:
-      items:
-        items:
-          $ref: '#/definitions/resource.Import'
-        type: array
-      nextCursor:
-        type: string
-    type: object
   resource.Page-resource_ImportNumber:
     properties:
       items:
@@ -3792,6 +3772,15 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.WorkflowVersion'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-service_ImportOfThings:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/service.ImportOfThings'
         type: array
       nextCursor:
         type: string
@@ -6159,6 +6148,21 @@ definitions:
       textHidden:
         description: TextHidden says that the caller may not read the file.
         type: boolean
+    type: object
+  service.ImportOfThings:
+    properties:
+      holds:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      latest:
+        allOf:
+        - $ref: '#/definitions/resource.ImportNumber'
+        description: Latest is the last number that was saved.
+      name:
+        type: string
     type: object
   service.ImportRemoval:
     properties:
@@ -12061,7 +12065,10 @@ paths:
       - Managed
   /api/v1/managed/imports:
     get:
-      description: Names with the last number, who saved it and when. Needs inventory:read.
+      description: 'Names with the last number, who saved it and when. With kind and
+        thing it lists only the imports that these things belong to, without pages:
+        holds says which of them each import has, and a thing without an import is
+        in none. Needs inventory:read.'
       parameters:
       - description: nextCursor of the previous page
         in: query
@@ -12071,13 +12078,30 @@ paths:
         in: query
         name: limit
         type: integer
+      - description: 'With thing: what the things are'
+        enum:
+        - env
+        - host
+        - template
+        - config
+        - assignment
+        in: query
+        name: kind
+        type: string
+      - collectionFormat: multi
+        description: ID of a thing, at most 100
+        in: query
+        items:
+          type: string
+        name: thing
+        type: array
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/resource.Page-resource_Import'
+            $ref: '#/definitions/resource.Page-service_ImportOfThings'
         "400":
           description: Bad Request
           schema:

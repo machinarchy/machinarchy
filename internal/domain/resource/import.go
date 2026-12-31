@@ -127,4 +127,7 @@ type ImportRepository interface {
 	ListImportThings(ctx context.Context, workspaceID domain.WorkspaceID, id ID) ([]ImportThing, error)
 	// GetImportThing says to which import something belongs; nil for none.
 	GetImportThing(ctx context.Context, workspaceID domain.WorkspaceID, kind, id string) (*ImportThing, error)
+	// FindImportThings returns those of the given things of one kind that
+	// belong to an import.
+	FindImportThings(ctx context.Context, workspaceID domain.WorkspaceID, kind string, ids []string) ([]ImportThing, error)
 }
