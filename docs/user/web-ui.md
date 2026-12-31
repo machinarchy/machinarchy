@@ -402,7 +402,9 @@ After you press the button, the same panel follows the run:
   **Cancel the run** takes you back to the filled-in form.
 - **Running on N hosts** has a line for each Host and the output as it comes. You
   can close the panel: the run goes on. **Cancel the run** stops it; the panel
-  stays and shows which Hosts were done and which stopped.
+  stays and shows which Hosts were done and which stopped. **Live updates are
+  paused** means that the server has not answered for 5 seconds; what you see may
+  be old until the line goes away by itself.
 - **Done on N hosts** shows the same answer only once, with the names of the Hosts
   that gave it.
 - **Failed on N of M hosts** has a card for each kind of failure: the Hosts, the

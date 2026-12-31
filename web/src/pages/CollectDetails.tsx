@@ -56,7 +56,7 @@ export function CollectDetails({ host, onClose }: { host: Host; onClose: () => v
 
 function Collecting({ run, host, onClose }: { run: Operation; host: string; onClose: () => void }) {
   const queries = useQueryClient();
-  const { operation = run } = useRunEvents(run.id);
+  const { operation = run, lost } = useRunEvents(run.id);
   const { state } = operation.status;
   const look = runLook(state);
   const done = state === "Succeeded";
@@ -73,6 +73,11 @@ function Collecting({ run, host, onClose }: { run: Operation; host: string; onCl
       <p role="status">
         <Lamp state={look.lamp} label={look.label} />
       </p>
+      {lost && (
+        <p className="alert" role="alert">
+          Live updates are paused; trying again.
+        </p>
+      )}
       {state === "PendingApproval" ? (
         <>
           <p>An owner has to say yes first. The details show up on the page of the host afterwards.</p>

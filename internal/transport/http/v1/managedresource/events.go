@@ -174,21 +174,8 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 		if err != nil {
 			return false, err
 		}
-		body, err := json.Marshal(followed.Operation.WithoutOutput().Explained())
-		if err != nil {
+		if last, err = sendOperation(stream, followed, last, sent == nil); err != nil {
 			return false, err
-		}
-		if last == nil || (followed.ShowsOutput && sent == nil) {
-			// Without this a client takes output that is withheld for none.
-			if err := stream.send("access", "", map[string]bool{"output": followed.ShowsOutput}); err != nil {
-				return false, err
-			}
-		}
-		if !bytes.Equal(body, last) {
-			if err := stream.send("operation", "", json.RawMessage(body)); err != nil {
-				return false, err
-			}
-			last = body
 		}
 		if followed.ShowsOutput {
 			if sent == nil {
@@ -203,6 +190,26 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 		}
 		return true, stream.send("done", "", struct{}{})
 	})
+}
+
+// sendOperation sends the Operation when it is not what the client has (last),
+// and returns what it has now. Before the first one, and when the right to the
+// output is new, it says whether the caller may see the output: without that a
+// client takes output that is withheld for none.
+func sendOperation(stream eventStream, followed *service.FollowedOperation, last []byte, noOutputYet bool) ([]byte, error) {
+	body, err := json.Marshal(followed.Operation.WithoutOutput().Explained())
+	if err != nil {
+		return last, err
+	}
+	if last == nil || (followed.ShowsOutput && noOutputYet) {
+		if err := stream.send("access", "", map[string]bool{"output": followed.ShowsOutput}); err != nil {
+			return last, err
+		}
+	}
+	if bytes.Equal(body, last) {
+		return last, nil
+	}
+	return body, stream.send("operation", "", json.RawMessage(body))
 }
 
 func operationFinal(state resource.OperationState) bool {

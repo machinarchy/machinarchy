@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — A lost connection is said while a run goes on
+
+- When the server or the network goes away, the Run window, the page of a run and **Collect details** say "Live updates are paused" after 5 seconds, and take it back when the connection returns. Before, only a refused stream was told, and the window went on saying "Running" (found by the review of 125.3).
+- A stream that ends as planned is back after about a second and is not told. The stream of the list of hosts connects again as before.
+- Affected: `web/src/live.ts`, `web/src/pages/CollectDetails.tsx`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+
+Checks: a failing test first; then all 636 web tests, type check, build, lint and docs tests, with the two fixes below. Not run: the end-to-end tests, all Go tests (only those of the changed package and of the routes), a real phone, a screen reader.
+
+In a browser with a server built from this branch and three throwaway SSH containers, for this entry and the two below: a double click on **Retry** and on **Run** in light at 1280 px and in dark at 390 px, there on the edge that lies over **Cancel the run**; Enter three times on **Retry**, then once on **Run**; the server stopped while a run went on, seen in light at 1280 px and in dark at 390 px, and started again; the role taken away while a run went on and while one waited, in dark at 390 px and light at 1280 px. Not seen in a browser: the lost connection in **Collect details**, the other pairs of theme and width.
+
 ## 2026-12-31 — Output that is withheld is no longer told as "It printed nothing"
 
 - When somebody loses the right to see the output while the Run window or the page of a run is open, it says "You may not see the output". Before, it said that the hosts printed nothing, and the window put them into one card as equal (found by the review of 125.3). No output was shown to anybody who may not see it.

@@ -29,6 +29,11 @@ class FakeEventSource {
   emit(name: string, data: unknown = {}) {
     act(() => this.listeners[name]?.({ data: JSON.stringify(data) }));
   }
+  /** The connection broke; the browser connects again by itself. */
+  drop() {
+    this.readyState = 0;
+    act(() => this.onerror?.());
+  }
   refuse() {
     this.readyState = FakeEventSource.CLOSED;
     act(() => this.onerror?.());
@@ -191,6 +196,47 @@ test("a run keeps its output when the stream reconnects and sends none again", a
   streams()[0].emit("done");
   expect(streams()).toHaveLength(1);
   expect(screen.getByLabelText("Output from web-01")).toHaveTextContent("up 3 days");
+});
+
+test("a connection that stays away is said, one that is soon back is not", async () => {
+  replies["/api/v1/managed/operations/op-1"] = operation("Running", "Running");
+  mount("/runs/op-1");
+  const run = () => FakeEventSource.at("/operations/op-1/events")[0];
+  await waitFor(() => expect(run()).toBeDefined());
+  await screen.findByRole("region", { name: "web-01" });
+  const signedIn = () => asked.filter((p) => p === "/api/v1/me").length;
+  const before = signedIn();
+  vi.useFakeTimers();
+  const paused = () => screen.queryByText(/Live updates are paused/);
+  const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  try {
+    // Each stream ends after a while, and the browser is back a second later.
+    run().drop();
+    pass(1500);
+    act(() => run().onopen?.());
+    pass(20_000);
+    expect(paused()).toBeNull();
+
+    // The server is gone: every new try of the browser fails too.
+    run().drop();
+    hostsStream().drop();
+    for (let i = 0; i < 3; i++) {
+      pass(1500);
+      run().drop();
+    }
+    expect(paused()).toBeNull();
+    pass(1000);
+    expect(paused()).toBeInTheDocument();
+    expect(FakeEventSource.at("/operations/op-1/events")).toHaveLength(1);
+    expect(signedIn()).toBe(before);
+
+    act(() => run().onopen?.());
+    expect(paused()).toBeNull();
+    pass(20_000);
+    expect(paused()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a page that was left does not open its refused run stream again", async () => {
