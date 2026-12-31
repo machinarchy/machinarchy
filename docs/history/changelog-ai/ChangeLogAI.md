@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Monospace text has one size
+
+- Names of hosts, commands, output, plans and files are 13 px with lines of 20 px, as `.code` in `docs/brand/tokens.css` says. They were 12, 14 or 15 px, depending on the page.
+- As before: the title of a page, what is typed into a field, the first line of a row on a phone (15 px), and small marks such as SSH.
+- Affected: `web/src/styles.css`.
+
+Checks: a script read the size of all monospace text on 19 pages, two hosts, four runs, an assignment and a plan in a browser, with the made-up servers of the demo, at 1280 and 390 px; no page became wider than the screen. Looked at in both themes. `make fmt`. Not run: the web tests, which do not read styles.
+
 ## 2026-12-31 — Rows of the Hosts table are 48 px high
 
 - They were 65 px, so a screen of 900 px showed 7 hosts and now shows 10. The two lines of a row stay; the air around them is less. A phone keeps its rows, because a finger needs them.
