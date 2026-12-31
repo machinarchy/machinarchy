@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func agentVersionServer(t *testing.T, agents string, status int) *apiServer {
+func agentVersionServer(t *testing.T, agents string, status int, more ...string) *apiServer {
 	t.Helper()
 	hosts := hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{}`) + "," +
 		hostJSON("h3", "db-01", 1, "prof-1", "Active", "True", "Ready", `{}`)
@@ -17,6 +17,9 @@ func agentVersionServer(t *testing.T, agents string, status int) *apiServer {
 		"GET /api/v1/managed/operations":             `{"items":[]}`,
 		"GET /api/v1/managed/access-profiles/prof-1": `{"id":"prof-1","name":"agents","spec":{"connectorKind":"agent"}}`,
 		"GET /api/v1/managed/access-profiles/prof-2": `{"id":"prof-2","name":"deploy","spec":{"connectorKind":"ssh"}}`,
+	}
+	for i := 0; i+1 < len(more); i += 2 {
+		routes[more[i]] = more[i+1]
 	}
 	return newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -55,6 +58,24 @@ func TestHostsNameTheAgentVersionAndTheNewerOne(t *testing.T) {
 	asJSON := execute(t, nil, "", "--config", config, "hosts", "show", "db-01", "-o", "json")
 	if asJSON.code != 0 || !strings.Contains(asJSON.stdout, `"availableVersion": "0.15.0"`) {
 		t.Fatalf("show -o json = %+v", asJSON)
+	}
+}
+
+// A server that hands out its installer updates the agent with it: one line
+// without a token, and no download from GitHub.
+func TestHostsUpdateAnAgentWithTheInstallerOfTheServer(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://ops.example.com": "curl -fsS https://ops.example.com/install/agent.sh | sudo bash\n",
+		"https://10.0.0.5":        "sha256sum -c --quiet &&\nsudo bash agent.sh)\n",
+	} {
+		server := agentVersionServer(t, oldAgent, http.StatusOK, "GET /api/v1/agents/controller-key",
+			`{"publicKeys":["KEY1"],"installUrl":"`+address+`/install/agent.sh","installSha256":"`+strings.Repeat("a", 64)+`"}`)
+		config := writeConfig(t, server.URL, "tok")
+		list := execute(t, nil, "", "--config", config, "hosts")
+		show := execute(t, nil, "", "--config", config, "hosts", "show", "db-01")
+		if list.code != 0 || !strings.Contains(list.stderr, want) || strings.Contains(list.stderr, "github.com") || show.code != 0 || !strings.Contains(show.stdout, want) {
+			t.Errorf("%s: hosts = %+v\nshow = %+v", address, list, show)
+		}
 	}
 }
 

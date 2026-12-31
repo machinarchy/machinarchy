@@ -123,13 +123,13 @@ export function knownCertificate(address: string): boolean {
  * What to run on the machine (ADR-137), the same as the CLI prints. Where the
  * machine may not know the certificate, the script is compared before it runs, in
  * a private folder that no other account can change and that is removed;
- * `curl -k … | sudo bash` is never shown.
+ * `curl -k … | sudo bash` is never shown. Without a token it updates the agent.
  */
 export function installCommand(server: { url: string; sha256: string }, token: string, known: boolean): string {
   const url = server.url.includes("[") ? `'${server.url}'` : server.url;
   return known
-    ? `curl -fsS ${url} | sudo bash -s -- ${token}`
-    : `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&\ncurl -fsSko agent.sh ${url} &&\necho '${server.sha256}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh ${token})`;
+    ? `curl -fsS ${url} | sudo bash${token && ` -s -- ${token}`}`
+    : `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&\ncurl -fsSko agent.sh ${url} &&\necho '${server.sha256}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh${token && ` ${token}`})`;
 }
 
 // The first address that only the server's own machine reaches: of the

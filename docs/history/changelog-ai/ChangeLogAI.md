@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Small findings of the security review, and two older hints
+
+- 162.7b, N1: the event `executor.lines_issued` names what the owner added with `--allow` under `by_owner` (`by_owner_lines`), apart from what the assignments need (`added`). With many lines those of the owner come first.
+- N2: `docs/operator/agents.md` says that `validateOnly` shows an owner the lines without an event. N3 (the wrong Mbit/s) went with the limits of the downloads.
+- N4: a line for `/root/` or something in it is marked as "amounts to root", such as `config.apply file /root/.ssh/authorized_keys`. The mark is shown by `hosts prepare` for hosts over SSH and with the agent, in approvals and at `--for`; it refuses nothing.
+- The hint to update an agent (`hosts`, `hosts show`, the page of the host) is now the installer of the server without a token, and the one from GitHub only when the server hands out none. Two hints in `web/src/reasons.ts` name `hosts prepare` for hosts with the agent.
+- Not here: N5 (`/tmp` mounted `noexec`) belongs to the agent's repository.
+- Affected: `internal/service/managed_host_permissions.go`, `internal/domain/resource/allow_file.go`, `internal/cli/commands/hosts/`, `web/src/pages/HostDetail.tsx`, `AddHostSteps.tsx`, `web/src/reasons.ts`.
+
+Checks for the four entries of 162.7b together: the new tests failed first; race tests of `internal/transport/http/...`, `internal/service`, `internal/cli/...`, `internal/domain/...`, `internal/bootstrap`, `internal` and `docs` (`TestManagedFilesWithManyAssignments` went over its 5 s beside other tests and passes alone in 2.8 s), the rest of the suite without race, golangci-lint, `make api-compat`, the agent end-to-end tests with agent 0.16.0, the service tests of these lines on PostgreSQL. Web: 590 of 592 passed in the full run; the other two pass alone. The attacks of the report again on the finished code, and 200 machines at one address. By hand: lines for the root service pasted in zsh on Ubuntu 24.04, twice, the second time without a change; the audit event with `by_owner`; the page for a new host at 1280 and 390 px, light and dark. Not run: a real server, SELinux, arm64, the root service end-to-end test, the store tests on PostgreSQL (no store change), a second independent look at the fixes.
+
 ## 2026-12-31 — The script that is compared cannot be exchanged
 
 - 162.7b, finding S3 of the security review. For a server with its own certificate the printed command saved `agent.sh` in the current folder. Where another local account may write, that account could own the file and exchange it after the checksum, before `sudo` ran it.

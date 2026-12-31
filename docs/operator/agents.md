@@ -256,7 +256,8 @@ newer agent release (the one it installs on SSH hosts), they add `0.15.0 is
 available` and the command that updates the agent. The server compares only with
 its own copy and asks nobody outside, so a release newer than that copy is not
 announced. To update, run the command on the machine; settings and identity stay,
-and a running agent is restarted:
+and a running agent is restarted. It is the [install command](#enrolling-a-host) without a token, or,
+from a server that hands out no installer:
 
 ```sh
 curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/vX.Y.Z/install.sh && sudo bash install.sh
@@ -323,8 +324,10 @@ curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN \
   them into the marked block of `/etc/machinarchy/executor/allow`, leaves what somebody wrote there
   by hand as it is, and shows the list at its end. Running it again changes nothing.
 - Only root on the machine can add them, so no second owner is asked. The audit trail says which
-  lines were handed out, for which host and to whom (`executor.lines_issued`), not whether somebody
-  used them.
+  lines were handed out, for which host and to whom (`executor.lines_issued`): `added` is what the
+  assignments need, `by_owner` what the owner added with `--allow`. It does not say whether somebody
+  used them, and a look with `--dry-run` (`validateOnly`) shows an owner the same lines without an
+  event.
 
 **With the installer from GitHub instead.** `--token-out FILE`, `--agent-url` and a server that
 hands out no installer give an install blob (address for agents, public keys, one-time token, as

@@ -55,6 +55,9 @@ func newHostsShowCommand(f *cli.Factory) *cobra.Command {
 				return err
 			}
 			agents := loadAgents(command.Context(), client, facts, []api.Host{*host})
+			if tag := agents.updateTag([]api.Host{*host}); tag != "" {
+				agents.update = updateCommand(command.Context(), f, client, tag)
+			}
 			runs, runsErr := client.ListOperations(command.Context(), api.OperationQuery{HostID: host.Metadata.ID, Limit: 5})
 
 			_, err = fmt.Fprint(command.OutOrStdout(), renderHost(*host, facts, agents, runs.Items, runsErr))
@@ -172,8 +175,9 @@ func renderHost(host api.Host, facts *hostFacts, agents agentHosts, runs []api.O
 	line("How", facts.howOf(host))
 	if agents.asked {
 		line("Agent", agents.text(host.Metadata.ID))
-		if tag := agents.updateTag([]api.Host{host}); tag != "" {
-			line("Update", "on the machine: "+updateAgentCommand(tag))
+		if agents.update != "" {
+			line("Update", "run this on the machine:")
+			b.WriteString(agents.update + "\n")
 		}
 	}
 	line("Tags", shared.ValueOrDash(sanitize.Line(formatTags(host.Metadata.Labels))))

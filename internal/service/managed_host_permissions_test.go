@@ -81,7 +81,9 @@ func TestIssueHostPermissions(t *testing.T) {
 				t.Fatalf("event %+v", event)
 			}
 			text := strings.Join(texts(got.Hosts[i]), "\n")
-			if event.Details["added"] != strings.ReplaceAll(text, "\n", "; ") || event.Details["added_lines"] != fmt.Sprint(len(got.Hosts[i].Lines)) ||
+			// What the owner added stands apart from what the assignments need.
+			needed := strings.ReplaceAll(strings.Replace(text, "\nconfig.apply group sudo", "", 1), "\n", "; ")
+			if event.Details["added"] != needed || event.Details["by_owner"] != "config.apply group sudo" || event.Details["by_owner_lines"] != "1" || event.Details["added_lines"] != fmt.Sprint(len(got.Hosts[i].Lines)) ||
 				event.Details["added_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(text))) {
 				t.Fatalf("details of host %d: %+v", i, event.Details)
 			}
@@ -207,6 +209,13 @@ func TestIssuedLinesDetails(t *testing.T) {
 	for i := range resource.MaxPrepareLines {
 		line := fmt.Sprintf("config.apply file /etc/app/%03d.conf", i)
 		lines, texts = append(lines, resource.AllowLine{Line: line}), append(texts, line)
+	}
+	byOwner := []resource.AllowLine{{Line: "config.apply group sudo", From: resource.AllowFromPerson}}
+	if got := issuedLinesDetails(slices.Concat(lines, byOwner), nil); got["by_owner"] != "config.apply group sudo" || len(got) > 20 {
+		t.Fatalf("the line of the owner has no place beside many others: %+v", got)
+	}
+	if got := issuedLinesDetails(lines[:1], nil); got["by_owner_lines"] != "" {
+		t.Fatalf("no line of the owner: %+v", got)
 	}
 	long := "config.apply file /" + strings.Repeat("x", 300)
 	for name, tc := range map[string]struct {
