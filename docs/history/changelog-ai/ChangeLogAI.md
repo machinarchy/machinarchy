@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Proposed: a reader may ask for a run
+
+- ADR-139 is a proposal for the owner to accept, change or reject; nothing is built. Somebody who may only look could ask for a run, and an owner decides whether it starts. It is off until it is turned on, for signed-in people and commands only, and shows the person whether it worked, not what it printed.
+- It says that a run that waits stays when its author is removed from the members, and proposes to cancel it. That is not changed here.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
 ## 2026-12-31 — The Run window follows a run to its end
 
 - After the button the same window says what happens now (125.3): who has to say yes and until when; a bar and a line for each host with the output as it comes; and how it ended. Equal answers are one, with the names of the hosts. What failed comes first, in one card for each kind of failure, with the errors before the output. A host whose result is unknown is yellow and not counted as failed.
