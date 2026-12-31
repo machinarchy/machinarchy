@@ -167,6 +167,23 @@ func readsOnlyItsImports(t *testing.T, f *envFixture, token domain.Principal) {
 	if number, err := f.service.GetImportNumber(ctx, token, "mine", 1); err != nil || number.File == nil {
 		t.Errorf("its file = %+v, %v", number, err)
 	}
+	// Asked for by its host, it says the same; a hidden host is like none.
+	hostID := func(imported string) string {
+		detail, err := f.service.GetImport(ctx, f.owner, imported)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(detail.Things, func(thing ImportMember) bool { return thing.Kind == ImportHost })
+		return detail.Things[at].ID
+	}
+	seen, err := f.service.ImportsOf(ctx, token, ImportHost, []string{hostID("mine"), hostID("hidden-import"), "nope"})
+	if err != nil || len(seen.Items) != 1 || seen.Items[0].Name != "mine" || len(seen.Items[0].Holds) != 1 {
+		t.Errorf("the imports of its hosts = %+v, %v", seen, err)
+	}
+	wantSilence(t, "the imports of hosts", seen, err)
+	if all, err := f.service.ImportsOf(ctx, f.owner, ImportHost, []string{hostID("mine"), hostID("hidden-import")}); err != nil || len(all.Items) != 2 {
+		t.Errorf("an owner's = %+v, %v", all, err)
+	}
 	other := token
 	other.TokenEnvironments = map[int]domain.Role{f.production.ID: domain.RoleOperator}
 	if _, err := f.service.GetImport(ctx, other, "mine"); !errors.Is(err, resource.ErrImportNotFound) {

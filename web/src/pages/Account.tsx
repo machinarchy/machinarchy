@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { ApiError, api, type SignInSession } from "../api";
 import { Ago } from "../components/Ago";
 import { Dialog } from "../components/Dialog";
@@ -20,7 +21,7 @@ export function Account({ onSignedOut }: { onSignedOut: (notice: string) => void
         <div>
           <h1 className="title">Your account</h1>
           <p className="small muted">
-            <strong>{me.username}</strong>, on this server.
+            <strong>{me.username}</strong>, on this server. <Link to="/settings/members">{me.role === "owner" ? "Who may do what" : "What you may do"}</Link>
           </p>
         </div>
       </header>

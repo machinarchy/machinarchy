@@ -99,7 +99,7 @@ export function SettingsWorkspace() {
               <tr key={a.name}>
                 <td className="host-name">{a.name}</td>
                 <td className="small">{a.what}</td>
-                <td className="small">{!owner ? <span className="muted">Owner only. Ask a workspace owner.</span> : a.to ? <Link to={a.to}>Open {a.name}</Link> : <span className="mono">{a.cli}</span>}</td>
+                <td className="small">{!owner ? <span className="muted">Owner only. Ask a workspace owner.{a.to === "/settings/members" && <> <Link to={a.to}>See your own rights</Link></>}</span> : a.to ? <Link to={a.to}>Open {a.name}</Link> : <span className="mono">{a.cli}</span>}</td>
               </tr>
             ))}
           </tbody>

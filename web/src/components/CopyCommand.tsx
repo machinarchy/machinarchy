@@ -2,7 +2,9 @@ import { useContext, useState } from "react";
 import { ShellContext } from "./Frame";
 import { Icon } from "./Icon";
 
-// The same thing in the terminal: one line that looks alike on every page.
+// A command to copy: one line that looks alike on every page. It stands open where
+// the page cannot do the thing itself. Where a button does the same, it is folded
+// away: InTerminal.
 export function CopyCommand({ command, label }: { command: string; label?: string }) {
   const [result, setResult] = useState("");
   const shell = useContext(ShellContext);

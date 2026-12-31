@@ -53,6 +53,7 @@ type importService interface {
 	Export(ctx context.Context, principal domain.Principal, name string, folder bool) (*service.ImportExport, error)
 	ListImportNumbers(ctx context.Context, principal domain.Principal, ref string, before uint64, limit int) (*resource.Page[resource.ImportNumber], error)
 	ListImports(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Import], error)
+	ImportsOf(ctx context.Context, principal domain.Principal, kind string, ids []string) (*resource.Page[service.ImportOfThings], error)
 }
 
 type hostGroupService interface {

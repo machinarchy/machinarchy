@@ -19,7 +19,7 @@
   },
   {
    "id": "run",
-   "name": "Run window (planned)"
+   "name": "Run window"
   },
   {
    "id": "runs2",
@@ -32,6 +32,10 @@
   {
    "id": "config",
    "name": "Configuration"
+  },
+  {
+   "id": "imports",
+   "name": "Imports and files"
   },
   {
    "id": "env",
@@ -84,7 +88,7 @@
    "y": 0,
    "w": 1280,
    "h": 1040,
-   "title": "Sign in",
+   "title": "Signing in",
    "expand": "fill",
    "is_interactive": true,
    "page": "start"
@@ -209,7 +213,7 @@
    "x": 4080,
    "y": 1600,
    "w": 1280,
-   "h": 1040,
+   "h": 1117,
    "title": "A host",
    "expand": "fill",
    "is_interactive": true,
@@ -279,8 +283,8 @@
    "x": 0,
    "y": 0,
    "w": 1280,
-   "h": 1040,
-   "title": "The Run window",
+   "h": 1132,
+   "title": "The Run window: your last commands, templates, and a few that only look",
    "page": "run",
    "is_interactive": true,
    "expand": "fill"
@@ -289,78 +293,78 @@
    "x": 1360,
    "y": 0,
    "w": 1280,
-   "h": 1040,
-   "title": "The Run window, Day shift",
+   "h": 1132,
+   "title": "Day shift",
    "page": "run",
    "is_interactive": true,
    "expand": "fill"
   },
   "RunPanel.dc.html": {
-   "x": 2720,
-   "y": 0,
+   "x": 0,
+   "y": 3212,
    "w": 640,
    "h": 1040,
-   "title": "Just opened",
+   "title": "The same window, for what is planned",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelHosts.dc.html": {
-   "x": 3440,
+   "x": 2720,
    "y": 0,
    "w": 640,
    "h": 1040,
-   "title": "Choosing the hosts",
+   "title": "Where: search, tags, and who can't run now",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelTemplate.dc.html": {
-   "x": 4160,
+   "x": 3440,
    "y": 0,
    "w": 640,
    "h": 1040,
-   "title": "From a template, options open",
+   "title": "A template, and how it runs",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelInfo.dc.html": {
-   "x": 0,
-   "y": 1560,
+   "x": 1440,
+   "y": 1652,
    "w": 640,
    "h": 1040,
-   "title": "You may run. Asking is your choice",
+   "title": "What the (i) says",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelAsk.dc.html": {
    "x": 720,
-   "y": 1560,
+   "y": 1652,
    "w": 640,
    "h": 1040,
-   "title": "You choose to ask",
+   "title": "You ask for approval yourself",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelReady.dc.html": {
-   "x": 1440,
-   "y": 1560,
+   "x": 0,
+   "y": 1652,
    "w": 640,
    "h": 1040,
-   "title": "A rule asks for approval",
+   "title": "A rule asks for a second person",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelAlone.dc.html": {
-   "x": 2160,
-   "y": 1560,
+   "x": 2880,
+   "y": 1652,
    "w": 640,
    "h": 1040,
-   "title": "A rule asks, but you are the only owner",
+   "title": "Nobody else can say yes",
    "page": "run",
    "is_interactive": true
   },
   "RunPanelReaderInfo.dc.html": {
-   "x": 2880,
-   "y": 1560,
+   "x": 3600,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "You may only look. The button asks",
@@ -368,8 +372,8 @@
    "is_interactive": true
   },
   "RunPanelWaiting.dc.html": {
-   "x": 0,
-   "y": 3120,
+   "x": 720,
+   "y": 3212,
    "w": 640,
    "h": 1040,
    "title": "Waiting for approval",
@@ -377,8 +381,8 @@
    "is_interactive": true
   },
   "RunPanelLive.dc.html": {
-   "x": 720,
-   "y": 3120,
+   "x": 1440,
+   "y": 3212,
    "w": 640,
    "h": 1040,
    "title": "Running",
@@ -386,8 +390,8 @@
    "is_interactive": true
   },
   "RunPanelDone.dc.html": {
-   "x": 1440,
-   "y": 3120,
+   "x": 2160,
+   "y": 3212,
    "w": 640,
    "h": 1040,
    "title": "Done",
@@ -435,7 +439,7 @@
    "y": 3120,
    "w": 1280,
    "h": 1040,
-   "title": "Waiting for approval",
+   "title": "A run that waits",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
@@ -485,7 +489,7 @@
    "y": 4680,
    "w": 1280,
    "h": 1040,
-   "title": "Approvals, Day shift",
+   "title": "A run waits for you",
    "expand": "fill",
    "is_interactive": true,
    "page": "runs2"
@@ -499,11 +503,11 @@
    "page": "runs2"
   },
   "PhoneApprove.dc.html": {
-   "x": 4080,
+   "x": 5440,
    "y": 4680,
    "w": 390,
    "h": 844,
-   "title": "Approve on a phone",
+   "title": "Approving",
    "page": "runs2"
   },
   "Templates.dc.html": {
@@ -669,14 +673,14 @@
    "y": 0,
    "w": 1280,
    "h": 1040,
-   "title": "Members",
+   "title": "Members, and who may do what",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "Access.dc.html": {
-   "x": 0,
-   "y": 7840,
+   "x": 2720,
+   "y": 9430,
    "w": 1280,
    "h": 1040,
    "title": "SSH access and secrets",
@@ -685,8 +689,8 @@
    "page": "admin"
   },
   "Audit.dc.html": {
-   "x": 1360,
-   "y": 7840,
+   "x": 4080,
+   "y": 9430,
    "w": 1280,
    "h": 1040,
    "title": "Audit log",
@@ -695,7 +699,7 @@
    "page": "admin"
   },
   "NoAccess.dc.html": {
-   "x": 5910,
+   "x": 8160,
    "y": 0,
    "w": 1280,
    "h": 1040,
@@ -706,17 +710,17 @@
   },
   "Settings.dc.html": {
    "x": 0,
-   "y": 1560,
+   "y": 9430,
    "w": 1280,
    "h": 1040,
-   "title": "Server",
+   "title": "Settings of the server",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "Agents.dc.html": {
    "x": 1360,
-   "y": 1560,
+   "y": 9430,
    "w": 1280,
    "h": 1040,
    "title": "Agents",
@@ -726,7 +730,7 @@
   },
   "Account.dc.html": {
    "x": 2720,
-   "y": 1560,
+   "y": 2488,
    "w": 1280,
    "h": 1040,
    "title": "Your account",
@@ -1048,7 +1052,7 @@
   },
   "RunPanelFailed.dc.html": {
    "x": 0,
-   "y": 4680,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "One host failed",
@@ -1057,7 +1061,7 @@
   },
   "RunPanelMixed.dc.html": {
    "x": 720,
-   "y": 4680,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "Different problems at once",
@@ -1066,7 +1070,7 @@
   },
   "RunPanelNoStart.dc.html": {
    "x": 1440,
-   "y": 4680,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "Nothing started",
@@ -1075,7 +1079,7 @@
   },
   "RunPanelFailedLight.dc.html": {
    "x": 2160,
-   "y": 4680,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "One host failed, Day shift",
@@ -1084,7 +1088,7 @@
   },
   "RunPanelRetry.dc.html": {
    "x": 2880,
-   "y": 4680,
+   "y": 4772,
    "w": 640,
    "h": 1040,
    "title": "Retry: the same window, filled in",
@@ -1096,25 +1100,25 @@
    "y": 1364,
    "w": 390,
    "h": 844,
-   "title": "The Run window, just opened",
+   "title": "The Run window",
    "page": "phone",
    "is_interactive": true
   },
   "PhoneRunReady.dc.html": {
-   "x": 470,
-   "y": 1364,
-   "w": 390,
-   "h": 844,
-   "title": "Ready to run",
-   "page": "phone",
-   "is_interactive": true
-  },
-  "PhoneRunHosts.dc.html": {
    "x": 940,
    "y": 1364,
    "w": 390,
    "h": 844,
-   "title": "Choosing the hosts",
+   "title": "Ready to ask",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneRunHosts.dc.html": {
+   "x": 470,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "Where: search, and pick",
    "page": "phone",
    "is_interactive": true
   },
@@ -1296,8 +1300,8 @@
    "x": 0,
    "y": 2728,
    "w": 390,
-   "h": 1483,
-   "title": "A host, the whole page",
+   "h": 1689,
+   "title": "A host",
    "page": "phone",
    "is_interactive": true
   },
@@ -1527,18 +1531,18 @@
    "page": "config"
   },
   "FactorSetup.dc.html": {
-   "x": 0,
-   "y": 3120,
+   "x": 1360,
+   "y": 4510,
    "w": 1280,
    "h": 1040,
-   "title": "Set it up",
+   "title": "Scan it, and check that it works",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "FactorCodes.dc.html": {
-   "x": 1360,
-   "y": 3120,
+   "x": 2720,
+   "y": 4510,
    "w": 1280,
    "h": 1040,
    "title": "The recovery codes, shown once",
@@ -1547,18 +1551,18 @@
    "page": "admin"
   },
   "SignInCode.dc.html": {
-   "x": 2720,
-   "y": 3120,
+   "x": 5440,
+   "y": 4510,
    "w": 1280,
    "h": 1040,
-   "title": "Signing in asks for the code",
+   "title": "The code from the phone",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "SignInCodeWrong.dc.html": {
-   "x": 4080,
-   "y": 3120,
+   "x": 6800,
+   "y": 4510,
    "w": 1280,
    "h": 1040,
    "title": "A wrong code",
@@ -1567,8 +1571,8 @@
    "page": "admin"
   },
   "SignInRecovery.dc.html": {
-   "x": 5440,
-   "y": 3120,
+   "x": 8160,
+   "y": 4510,
    "w": 1280,
    "h": 1040,
    "title": "Without the phone",
@@ -1577,40 +1581,40 @@
    "page": "admin"
   },
   "PhoneSignInCode.dc.html": {
-   "x": 6800,
-   "y": 3120,
+   "x": 9520,
+   "y": 4510,
    "w": 390,
    "h": 844,
-   "title": "On a phone",
+   "title": "The code from the phone",
    "is_interactive": true,
    "page": "admin"
   },
   "FactorConfirm.dc.html": {
    "x": 0,
-   "y": 4680,
+   "y": 6070,
    "w": 1280,
    "h": 1040,
-   "title": "Allowing more asks for a fresh code",
+   "title": "A new owner: with a fresh code",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "FactorNeeded.dc.html": {
    "x": 1360,
-   "y": 4680,
+   "y": 6070,
    "w": 1280,
    "h": 1040,
-   "title": "Not set up yet",
+   "title": "No second factor yet",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
   },
   "OnlyOwner.dc.html": {
    "x": 2720,
-   "y": 4680,
+   "y": 6070,
    "w": 1280,
    "h": 1040,
-   "title": "The only owner confirms",
+   "title": "The only owner confirms with a fresh code",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
@@ -1655,11 +1659,11 @@
    "page": "runs2"
   },
   "RunPanelCareful.dc.html": {
-   "x": 4880,
+   "x": 4160,
    "y": 0,
    "w": 640,
    "h": 1040,
-   "title": "It can cut the connection, or cannot be undone",
+   "title": "A command that needs care",
    "page": "run",
    "is_interactive": true
   },
@@ -1823,7 +1827,7 @@
   },
   "PhoneRuns.dc.html": {
    "x": 0,
-   "y": 4732,
+   "y": 4937,
    "w": 390,
    "h": 844,
    "title": "Runs",
@@ -1832,7 +1836,7 @@
   },
   "PhonePlan.dc.html": {
    "x": 470,
-   "y": 4732,
+   "y": 4937,
    "w": 390,
    "h": 869,
    "title": "A plan",
@@ -1841,7 +1845,7 @@
   },
   "PhoneList.dc.html": {
    "x": 940,
-   "y": 4732,
+   "y": 4937,
    "w": 390,
    "h": 844,
    "title": "Any other list",
@@ -1927,7 +1931,7 @@
   },
   "MessagesFirst.dc.html": {
    "x": 0,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "Nobody is told yet",
@@ -1937,7 +1941,7 @@
   },
   "MessagesSetup.dc.html": {
    "x": 1360,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "Where to, and when",
@@ -1947,7 +1951,7 @@
   },
   "MessagesTested.dc.html": {
    "x": 2720,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "The test arrived",
@@ -1957,7 +1961,7 @@
   },
   "MessagesRefused.dc.html": {
    "x": 4080,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "The test did not arrive",
@@ -1967,7 +1971,7 @@
   },
   "Messages.dc.html": {
    "x": 5440,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "On",
@@ -1977,7 +1981,7 @@
   },
   "MessagesFailing.dc.html": {
    "x": 6800,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "It stopped working",
@@ -1987,7 +1991,7 @@
   },
   "MessagesLight.dc.html": {
    "x": 8160,
-   "y": 6240,
+   "y": 7630,
    "w": 1280,
    "h": 1040,
    "title": "On, Day shift",
@@ -1997,7 +2001,7 @@
   },
   "PhoneMessages.dc.html": {
    "x": 9520,
-   "y": 6240,
+   "y": 7630,
    "w": 390,
    "h": 1280,
    "title": "On a phone, the whole page",
@@ -2006,7 +2010,7 @@
   },
   "PhoneMessage.dc.html": {
    "x": 9990,
-   "y": 6240,
+   "y": 7630,
    "w": 390,
    "h": 844,
    "title": "The message, on the phone of an owner",
@@ -2015,7 +2019,7 @@
   },
   "RunPanelTold.dc.html": {
    "x": 10460,
-   "y": 6240,
+   "y": 7630,
    "w": 640,
    "h": 1040,
    "title": "The Run window says who was told",
@@ -2026,7 +2030,7 @@
    "x": 6800,
    "y": 1600,
    "w": 1280,
-   "h": 1040,
+   "h": 1117,
    "title": "Its details, asked again",
    "page": "operate",
    "is_interactive": true,
@@ -2052,7 +2056,7 @@
    "is_interactive": true
   },
   "MembersLink.dc.html": {
-   "x": 1360,
+   "x": 2720,
    "y": 0,
    "w": 1280,
    "h": 1040,
@@ -2062,7 +2066,7 @@
    "expand": "fill"
   },
   "MembersRole.dc.html": {
-   "x": 2720,
+   "x": 4080,
    "y": 0,
    "w": 1280,
    "h": 1040,
@@ -2072,7 +2076,7 @@
    "expand": "fill"
   },
   "MembersRemove.dc.html": {
-   "x": 4080,
+   "x": 5440,
    "y": 0,
    "w": 1280,
    "h": 1040,
@@ -2082,19 +2086,361 @@
    "expand": "fill"
   },
   "PhoneMembers.dc.html": {
-   "x": 5440,
+   "x": 9520,
    "y": 0,
    "w": 390,
-   "h": 1161,
+   "h": 1968,
    "title": "On a phone, the whole page",
    "page": "admin",
    "is_interactive": true
+  },
+  "Imports.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Imports",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportPage.dc.html": {
+   "x": 0,
+   "y": 1565,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "One import: its numbers and its things",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportNumber.dc.html": {
+   "x": 1360,
+   "y": 1565,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "One number, with its file",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportBack.dc.html": {
+   "x": 2720,
+   "y": 1565,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Going back to an earlier number",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportRemove.dc.html": {
+   "x": 4080,
+   "y": 1565,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Taking an import back",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportsEmpty.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "No imports yet",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportFile.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Choose a file: one that it names is missing",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportMistakes.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1045,
+   "title": "Something is wrong in the file",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportList.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "The list, before anything is saved",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportSaved.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Saved, and what is left to do",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ImportListLight.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "The list, day shift",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "Files.dc.html": {
+   "x": 0,
+   "y": 3125,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Files: every file a configuration names",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "FilePage.dc.html": {
+   "x": 1360,
+   "y": 3125,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "One file",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "FilePageLight.dc.html": {
+   "x": 2720,
+   "y": 3125,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "One file, day shift",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "FileReader.dc.html": {
+   "x": 4080,
+   "y": 3125,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "One file, for a reader",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "ConfigImport.dc.html": {
+   "x": 5440,
+   "y": 1565,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "A configuration says which import it is from",
+   "expand": "fill",
+   "page": "imports"
+  },
+  "PhoneImports.dc.html": {
+   "x": 0,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 844,
+   "title": "Imports",
+   "page": "imports"
+  },
+  "PhoneImportPage.dc.html": {
+   "x": 1410,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 949,
+   "title": "One import",
+   "page": "imports"
+  },
+  "PhoneFiles.dc.html": {
+   "x": 1880,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 844,
+   "title": "Files",
+   "page": "imports"
+  },
+  "PhoneFilePage.dc.html": {
+   "x": 2350,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 1034,
+   "title": "One file",
+   "page": "imports"
+  },
+  "PhoneImportFile.dc.html": {
+   "x": 470,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 1116,
+   "title": "Choose a file",
+   "page": "imports"
+  },
+  "PhoneImportList.dc.html": {
+   "x": 940,
+   "y": 4685,
+   "w": 390,
+   "is_interactive": true,
+   "h": 855,
+   "title": "The list",
+   "page": "imports"
+  },
+  "RightsRoles.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1421,
+   "title": "What each role may do, unfolded",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "RightsOwn.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Everybody else: their own rights",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "PhoneRightsOwn.dc.html": {
+   "x": 9990,
+   "y": 0,
+   "w": 390,
+   "is_interactive": true,
+   "h": 896,
+   "title": "Everybody else: their own rights",
+   "page": "admin"
+  },
+  "FactorOn.dc.html": {
+   "x": 4080,
+   "y": 4510,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Two-factor sign-in is on",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "SettingsWorkspace.dc.html": {
+   "x": 0,
+   "y": 2488,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Workspace",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "SettingsServer.dc.html": {
+   "x": 1360,
+   "y": 2488,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Server",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "PhoneAccount.dc.html": {
+   "x": 4080,
+   "y": 2488,
+   "w": 390,
+   "is_interactive": true,
+   "h": 1502,
+   "title": "Your account",
+   "page": "admin"
+  },
+  "RunPanelCode.dc.html": {
+   "x": 2160,
+   "y": 1652,
+   "w": 640,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "The only owner, with a code",
+   "page": "run"
+  },
+  "RunPanelRefused.dc.html": {
+   "x": 3600,
+   "y": 1652,
+   "w": 640,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "This server does not allow the program",
+   "page": "run"
+  },
+  "FactorOff.dc.html": {
+   "x": 0,
+   "y": 4510,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Turning it on: your password first",
+   "expand": "fill",
+   "page": "admin"
+  },
+  "LastSignIn.dc.html": {
+   "x": 7270,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1156,
+   "title": "After signing in: the time before this one",
+   "expand": "fill",
+   "page": "start"
+  },
+  "LastSignInFailed.dc.html": {
+   "x": 8630,
+   "y": 0,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1156,
+   "title": "Somebody tried to sign in to your account",
+   "expand": "fill",
+   "page": "start"
+  },
+  "ApprovalPrepare.dc.html": {
+   "x": 4080,
+   "y": 4680,
+   "w": 1280,
+   "is_interactive": true,
+   "h": 1040,
+   "title": "Preparing hosts: every line that would be allowed",
+   "expand": "fill",
+   "page": "runs2"
   }
  },
  "order": [
   "AppLoading.dc.html",
   "ServerDown.dc.html",
   "SignIn.dc.html",
+  "LastSignIn.dc.html",
+  "LastSignInFailed.dc.html",
   "Invite.dc.html",
   "InviteUsed.dc.html",
   "PhoneInvite.dc.html",
@@ -2127,15 +2473,16 @@
   "HostEditPanel.dc.html",
   "RunNew.dc.html",
   "RunNewLight.dc.html",
-  "RunPanel.dc.html",
   "RunPanelHosts.dc.html",
   "RunPanelTemplate.dc.html",
   "RunPanelCareful.dc.html",
-  "RunPanelInfo.dc.html",
-  "RunPanelAsk.dc.html",
   "RunPanelReady.dc.html",
+  "RunPanelAsk.dc.html",
+  "RunPanelInfo.dc.html",
+  "RunPanelCode.dc.html",
   "RunPanelAlone.dc.html",
-  "RunPanelReaderInfo.dc.html",
+  "RunPanelRefused.dc.html",
+  "RunPanel.dc.html",
   "RunPanelWaiting.dc.html",
   "RunPanelLive.dc.html",
   "RunPanelDone.dc.html",
@@ -2144,11 +2491,13 @@
   "RunPanelNoStart.dc.html",
   "RunPanelFailedLight.dc.html",
   "RunPanelRetry.dc.html",
+  "RunPanelReaderInfo.dc.html",
   "Runs.dc.html",
   "RunsEmpty.dc.html",
   "ApprovalsAll.dc.html",
   "Approvals.dc.html",
   "ApprovalsEmpty.dc.html",
+  "ApprovalPrepare.dc.html",
   "PhoneApprove.dc.html",
   "StopRuns.dc.html",
   "StopRunsOn.dc.html",
@@ -2180,16 +2529,43 @@
   "Compliance.dc.html",
   "PlanMany.dc.html",
   "Members.dc.html",
+  "RightsRoles.dc.html",
   "MembersLink.dc.html",
   "MembersRole.dc.html",
   "MembersRemove.dc.html",
-  "PhoneMembers.dc.html",
-  "Access.dc.html",
-  "Audit.dc.html",
+  "RightsOwn.dc.html",
   "NoAccess.dc.html",
+  "PhoneMembers.dc.html",
+  "PhoneRightsOwn.dc.html",
+  "SettingsWorkspace.dc.html",
+  "SettingsServer.dc.html",
+  "Account.dc.html",
+  "PhoneAccount.dc.html",
+  "FactorOff.dc.html",
+  "FactorSetup.dc.html",
+  "FactorCodes.dc.html",
+  "FactorOn.dc.html",
+  "SignInCode.dc.html",
+  "SignInCodeWrong.dc.html",
+  "SignInRecovery.dc.html",
+  "PhoneSignInCode.dc.html",
+  "FactorConfirm.dc.html",
+  "FactorNeeded.dc.html",
+  "OnlyOwner.dc.html",
+  "MessagesFirst.dc.html",
+  "MessagesSetup.dc.html",
+  "MessagesTested.dc.html",
+  "MessagesRefused.dc.html",
+  "Messages.dc.html",
+  "MessagesFailing.dc.html",
+  "MessagesLight.dc.html",
+  "PhoneMessages.dc.html",
+  "PhoneMessage.dc.html",
+  "RunPanelTold.dc.html",
   "Settings.dc.html",
   "Agents.dc.html",
-  "Account.dc.html",
+  "Access.dc.html",
+  "Audit.dc.html",
   "Home.dc.html",
   "HomeCalm.dc.html",
   "PhoneHosts.dc.html",
@@ -2200,8 +2576,8 @@
   "PhoneMenuLight.dc.html",
   "PhoneBar.dc.html",
   "PhoneRun.dc.html",
-  "PhoneRunReady.dc.html",
   "PhoneRunHosts.dc.html",
+  "PhoneRunReady.dc.html",
   "PhoneRunLive.dc.html",
   "PhoneRunFailed.dc.html",
   "PhoneHost.dc.html",
@@ -2264,15 +2640,28 @@
   "PlansEmpty.dc.html",
   "RolloutsEmpty.dc.html",
   "PoliciesEmpty.dc.html",
-  "FactorSetup.dc.html",
-  "FactorCodes.dc.html",
-  "SignInCode.dc.html",
-  "SignInCodeWrong.dc.html",
-  "SignInRecovery.dc.html",
-  "PhoneSignInCode.dc.html",
-  "FactorConfirm.dc.html",
-  "FactorNeeded.dc.html",
-  "OnlyOwner.dc.html",
+  "Imports.dc.html",
+  "ImportsEmpty.dc.html",
+  "ImportFile.dc.html",
+  "ImportMistakes.dc.html",
+  "ImportList.dc.html",
+  "ImportListLight.dc.html",
+  "ImportSaved.dc.html",
+  "ImportPage.dc.html",
+  "ImportNumber.dc.html",
+  "ImportBack.dc.html",
+  "ImportRemove.dc.html",
+  "ConfigImport.dc.html",
+  "Files.dc.html",
+  "FilePage.dc.html",
+  "FilePageLight.dc.html",
+  "FileReader.dc.html",
+  "PhoneImports.dc.html",
+  "PhoneImportFile.dc.html",
+  "PhoneImportList.dc.html",
+  "PhoneImportPage.dc.html",
+  "PhoneFiles.dc.html",
+  "PhoneFilePage.dc.html",
   "Live.dc.html",
   "LiveMany.dc.html",
   "LiveGoing.dc.html",
@@ -2294,17 +2683,7 @@
   "RulesDraft.dc.html",
   "RulesReview.dc.html",
   "RulesHistory.dc.html",
-  "RulesBroken.dc.html",
-  "MessagesFirst.dc.html",
-  "MessagesSetup.dc.html",
-  "MessagesTested.dc.html",
-  "MessagesRefused.dc.html",
-  "Messages.dc.html",
-  "MessagesFailing.dc.html",
-  "MessagesLight.dc.html",
-  "PhoneMessages.dc.html",
-  "PhoneMessage.dc.html",
-  "RunPanelTold.dc.html"
+  "RulesBroken.dc.html"
  ],
  "notes": {
   "start-row-1": {
@@ -2312,7 +2691,7 @@
    "y": -300,
    "text": "Starting up, signing in and joining",
    "kind": "title1",
-   "maxW": 7190,
+   "maxW": 9910,
    "page": "start"
   },
   "start-row-2": {
@@ -2357,18 +2736,18 @@
   },
   "run-row-2": {
    "x": 0,
-   "y": 1260,
+   "y": 1352,
    "text": "Who may run, and who has to ask",
    "kind": "title1",
-   "maxW": 3520,
+   "maxW": 4240,
    "page": "run"
   },
   "run-row-3": {
    "x": 0,
-   "y": 2820,
-   "text": "After the button",
+   "y": 2912,
+   "text": "After the button (planned)",
    "kind": "title1",
-   "maxW": 2080,
+   "maxW": 2800,
    "page": "run"
   },
   "runs2-row-1": {
@@ -2392,7 +2771,7 @@
    "y": 4380,
    "text": "Approvals",
    "kind": "title1",
-   "maxW": 4470,
+   "maxW": 5830,
    "page": "runs2"
   },
   "automation-row-1": {
@@ -2422,17 +2801,17 @@
   "admin-row-1": {
    "x": 0,
    "y": -300,
-   "text": "Members",
+   "text": "Members, and who may do what",
    "kind": "title1",
-   "maxW": 7190,
+   "maxW": 10380,
    "page": "admin"
   },
   "admin-row-2": {
    "x": 0,
-   "y": 1260,
-   "text": "Server, and your account",
+   "y": 2188,
+   "text": "Workspace, server and your account",
    "kind": "title1",
-   "maxW": 4000,
+   "maxW": 4470,
    "page": "admin"
   },
   "next-row-1": {
@@ -2468,7 +2847,7 @@
    "page": "ideas"
   },
   "how": {
-   "x": 7270,
+   "x": 9990,
    "y": 0,
    "w": 300,
    "text": "Press Play on any screen: the tabs, the sidebar and the main buttons lead to the other screens. Begin with “Start here”, which is what a new server shows. All hosts, names and numbers are sample data. “Planned” means the app does not have it yet.",
@@ -2517,16 +2896,16 @@
   },
   "run-row-4": {
    "x": 0,
-   "y": 4380,
-   "text": "When something went wrong",
+   "y": 4472,
+   "text": "When something went wrong, and for a reader (planned)",
    "kind": "title1",
-   "maxW": 3520,
+   "maxW": 4240,
    "page": "run"
   },
   "phone-row-2": {
    "x": 0,
    "y": 1064,
-   "text": "The Run window (planned)",
+   "text": "The Run window (its last two are planned)",
    "kind": "title1",
    "maxW": 2270,
    "page": "phone"
@@ -2550,7 +2929,7 @@
   "phone-row-3": {
    "x": 0,
    "y": 2428,
-   "text": "One host (planned)",
+   "text": "One host",
    "kind": "title1",
    "maxW": 860,
    "page": "phone"
@@ -2589,18 +2968,18 @@
   },
   "admin-row-3": {
    "x": 0,
-   "y": 2820,
-   "text": "Two-factor sign-in for owners (planned)",
+   "y": 4210,
+   "text": "Two-factor sign-in",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 9910,
    "page": "admin"
   },
   "admin-row-4": {
    "x": 0,
-   "y": 4380,
-   "text": "A fresh code for one action (planned)",
+   "y": 5770,
+   "text": "A fresh code for one action",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 4000,
    "page": "admin"
   },
   "runs2-row-1b": {
@@ -2637,8 +3016,8 @@
   },
   "phone-row-4": {
    "x": 0,
-   "y": 4432,
-   "text": "Runs, plans and lists (built)",
+   "y": 4637,
+   "text": "Runs, plans and lists",
    "kind": "title1",
    "maxW": 1330,
    "page": "phone"
@@ -2653,19 +3032,51 @@
   },
   "admin-row-5": {
    "x": 0,
-   "y": 5940,
+   "y": 7330,
    "text": "A message when somebody is needed (planned)",
    "kind": "title1",
-   "maxW": 5360,
+   "maxW": 11100,
    "page": "admin"
   },
   "admin-row-6": {
    "x": 0,
-   "y": 7540,
-   "text": "Access and audit log (planned)",
+   "y": 9130,
+   "text": "More settings, access and the audit log (planned)",
    "kind": "title1",
-   "maxW": 2640,
+   "maxW": 5360,
    "page": "admin"
+  },
+  "imports-row-1": {
+   "kind": "title1",
+   "x": 0,
+   "y": -300,
+   "text": "Importing a file",
+   "maxW": 9440,
+   "page": "imports"
+  },
+  "imports-row-2": {
+   "kind": "title1",
+   "x": 0,
+   "y": 1265,
+   "text": "One import",
+   "maxW": 6720,
+   "page": "imports"
+  },
+  "imports-row-3": {
+   "kind": "title1",
+   "x": 0,
+   "y": 2825,
+   "text": "Files",
+   "maxW": 5360,
+   "page": "imports"
+  },
+  "imports-row-4": {
+   "kind": "title1",
+   "x": 0,
+   "y": 4385,
+   "text": "On a phone",
+   "maxW": 2740,
+   "page": "imports"
   }
  },
  "designSystems": [

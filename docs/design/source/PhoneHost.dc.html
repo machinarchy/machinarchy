@@ -20,7 +20,7 @@ body{margin:0;background:var(--ground)}
 .app button { font: inherit; color: inherit; }
 .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app code, .app .mono { font-family: var(--font-mono); }
-.app code { font-size: 13px; }
+.app code, .app .mono { font-size: 13px; }
 .app .muted { color: var(--ink-muted); }
 .app .small { font-size: 13px; line-height: 18px; }
 .app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
@@ -42,7 +42,7 @@ body{margin:0;background:var(--ground)}
 .app .head-actions { gap: var(--space-2); display: flex; }
 .app .label-chips { gap: var(--space-2); flex-wrap: wrap; margin: 0px; padding: 0px; list-style: none; display: flex; }
 .app .label-chips li { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px 8px; }
-.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
 .app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
 .app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
 .app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
@@ -71,7 +71,7 @@ body{margin:0;background:var(--ground)}
 .app .environment { white-space: nowrap; }
 .app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
 .app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
-.app .host-title { align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; min-width: 0px; display: flex; }
+.app .host-title { align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; flex: 1 1 320px; min-width: 0px; display: flex; }
 .app .host-title h1 { overflow-wrap: anywhere; }
 .app .host-title .label-chips { flex-basis: 100%; }
 .app .says { overflow: hidden; }
@@ -86,12 +86,14 @@ body{margin:0;background:var(--ground)}
 .app .lane { margin: 0px; padding: 0px; list-style: none; }
 .app .lane li { align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); grid-template-columns: minmax(0px, 1fr) minmax(0px, auto); display: grid; }
 .app .lane li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 2fr) minmax(0px, 1.6fr) 88px; }
+.app .files-here li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 3fr) minmax(0px, 1.3fr) auto; }
 .app .lane li > a { overflow-wrap: anywhere; }
 .app .details dl { gap: var(--space-4); padding: var(--space-1) var(--space-4) var(--space-4); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin: 0px; display: grid; }
 .app .details dd { overflow-wrap: anywhere; margin: 0px; font-size: 13px; line-height: 20px; }
 .app .host-lanes { gap: var(--space-4); grid-template-columns: minmax(0px, 1fr); }
 .app .says > div { padding: var(--space-4); }
 .app .lane li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 1fr) auto; }
+.app .files-here li:has(> :nth-child(3)) { grid-template-columns: minmax(0px, 1fr) auto; }
 .app .lane li > :nth-child(3) { grid-area: 1 / 2; }
 .app .details dl { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
@@ -100,44 +102,50 @@ body{margin:0;background:var(--ground)}
 [data-theme="light"] .app { color-scheme: light; }
 </style>
 </helmet>
-<div style="position: relative; width: 390px; min-height: 1483px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
-<dc-import name="PhoneBar"  hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
+<div style="position: relative; width: 390px; min-height: 1689px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="PhoneBar" env="all" hint-size="390px,56px" style="display: block; width: 100%"></dc-import>
 <main class="app">
 <div class="page">
-<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">web-02</span></nav>
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">web-01</span></nav>
 <header class="page-head">
 <div class="host-title">
-<h1 class="title mono">web-02 <span class="tag">SSH</span></h1><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span><span class="small muted">checked <time class="ago" datetime="2026-12-26T01:41:33.833Z" title="Dec 26, 2026, 3:41:33 AM GMT+2">2 min ago<span class="sr">, Dec 26, 2026, 3:41:33 AM GMT+2</span></time></span>
+<h1 class="title mono">web-01 <span class="tag">SSH</span></h1><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Healthy</span><span class="small muted">checked <time class="ago" datetime="2026-12-31T13:38:47.632Z" title="Dec 31, 2026, 3:38:47 PM GMT+2">2 min ago<span class="sr">, Dec 31, 2026, 3:38:47 PM GMT+2</span></time></span>
 <ul class="label-chips" aria-label="Environment and labels">
 <li class="small"><span class="environment">production</span></li>
 <li class="mono small">role=web</li></ul></div>
 <div class="head-actions"><button type="button" class="mx-btn">Check now</button><button type="button" class="mx-btn mx-btn-primary">Run a command</button></div></header>
+<p class="small muted">From the import <a href="ImportPage.dc.html">shop</a>, number 2. You can change it here; the next import sets it back to what the file says.</p>
 <section class="card says" aria-label="How it is">
 <div>
-<h2 class="heading">web-02 is working</h2>
+<h2 class="heading">web-01 is working</h2>
 <p>Machinarchy can sign in to it, so runs can start here.</p></div>
 <div class="needs drifted">
-<div><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>2 items differ</span>
-<p><span class="mono">site, nginx</span> are not as <span class="mono">web-nginx</span> says. <span class="small muted">Checked <time class="ago" datetime="2026-12-26T01:36:33.833Z" title="Dec 26, 2026, 3:36:33 AM GMT+2">7 min ago<span class="sr">, Dec 26, 2026, 3:36:33 AM GMT+2</span></time></span></p></div><a class="mx-btn" aria-label="See how it differs from web-nginx" href="AssignmentRO.dc.html">See the drift</a></div></section>
+<div><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>1 item differs</span>
+<p><span class="mono">site</span> is not as <span class="mono">web-nginx</span> says. <span class="small muted">Checked <time class="ago" datetime="2026-12-31T13:33:47.632Z" title="Dec 31, 2026, 3:33:47 PM GMT+2">7 min ago<span class="sr">, Dec 31, 2026, 3:33:47 PM GMT+2</span></time></span></p></div><a class="mx-btn" aria-label="See how it differs from web-nginx" href="AssignmentRO.dc.html">See the drift</a></div></section>
 <div class="host-lanes">
-<section class="card" aria-label="Last runs on this host">
+<section class="card" aria-label="Files on this host">
 <header class="lane-head">
-<h2>Last runs on this host</h2><a class="small" aria-label="All runs on web-02" href="Runs.dc.html">All runs</a></header>
-<ul class="lane">
-<li><a href="Live.dc.html">disk-space</a><span><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span><span class="small muted"> on 8 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-26T01:05:33.833Z" title="Dec 26, 2026, 3:05:33 AM GMT+2">38 min ago<span class="sr">, Dec 26, 2026, 3:05:33 AM GMT+2</span></time></span></li>
-<li><a href="Live.dc.html">systemctl restart nginx</a><span><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span></span><span class="small muted"><time class="ago" datetime="2026-12-25T23:55:33.833Z" title="Dec 26, 2026, 1:55:33 AM GMT+2">1 h ago<span class="sr">, Dec 26, 2026, 1:55:33 AM GMT+2</span></time></span></li>
-<li><a href="Live.dc.html">systemctl restart nginx</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 3 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-25T23:39:33.833Z" title="Dec 26, 2026, 1:39:33 AM GMT+2">2 h ago<span class="sr">, Dec 26, 2026, 1:39:33 AM GMT+2</span></time></span></li>
-<li><a href="Live.dc.html">uptime</a><span><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span><span class="small muted"> on 8 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-25T16:43:33.833Z" title="Dec 25, 2026, 6:43:33 PM GMT+2">9 h ago<span class="sr">, Dec 25, 2026, 6:43:33 PM GMT+2</span></time></span></li>
-<li><a href="Live.dc.html">uname -a</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 12 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-24T01:43:33.833Z" title="Dec 24, 2026, 3:43:33 AM GMT+2">2 d ago<span class="sr">, Dec 24, 2026, 3:43:33 AM GMT+2</span></time></span></li></ul></section>
+<h2>Files on this host</h2><a class="small" aria-label="All files on this host" href="Files.dc.html">All files</a></header>
+<ul class="lane files-here">
+<li><a class="mono" href="FilePage.dc.html">/etc/nginx/conf.d/web.conf</a><span class="small muted">nginx-web <span class="mono">r2</span></span><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Differs</span></li>
+<li><a class="mono" href="FilePage.dc.html">/etc/motd</a><span class="small muted">base <span class="mono">r1</span></span><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Same</span></li></ul></section>
 <section class="card" aria-label="Configurations on this host">
 <header class="lane-head">
 <h2>Configurations on this host</h2><a class="small" href="Assignments.dc.html">Assignments</a></header>
 <ul class="lane">
 <li><a class="mono" href="AssignmentRO.dc.html">web-nginx</a><span><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Differs</span></span></li>
 <li><a class="mono" href="AssignmentRO.dc.html">base-everywhere</a><span><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Matches</span></span></li></ul></section></div>
+<section class="card" aria-label="Last runs on this host">
+<header class="lane-head">
+<h2>Last runs on this host</h2><a class="small" aria-label="All runs on web-01" href="Runs.dc.html">All runs</a></header>
+<ul class="lane">
+<li><a href="Live.dc.html">df -h</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 12 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-31T13:28:47.632Z" title="Dec 31, 2026, 3:28:47 PM GMT+2">12 min ago<span class="sr">, Dec 31, 2026, 3:28:47 PM GMT+2</span></time></span></li>
+<li><a href="Live.dc.html">disk-space</a><span><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span><span class="small muted"> on 8 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-31T13:02:47.632Z" title="Dec 31, 2026, 3:02:47 PM GMT+2">38 min ago<span class="sr">, Dec 31, 2026, 3:02:47 PM GMT+2</span></time></span></li>
+<li><a href="Live.dc.html">systemctl restart nginx</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 3 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-31T11:36:47.632Z" title="Dec 31, 2026, 1:36:47 PM GMT+2">2 h ago<span class="sr">, Dec 31, 2026, 1:36:47 PM GMT+2</span></time></span></li>
+<li><a href="Live.dc.html">uptime</a><span><span class="lamp lamp-done"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Done</span><span class="small muted"> on 8 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-31T04:40:47.632Z" title="Dec 31, 2026, 6:40:47 AM GMT+2">9 h ago<span class="sr">, Dec 31, 2026, 6:40:47 AM GMT+2</span></time></span></li></ul></section>
 <section class="card details" aria-label="Details">
 <header class="lane-head">
-<h2>Details</h2><span class="small muted">reported <time class="ago" datetime="2026-12-25T22:43:33.833Z" title="Dec 26, 2026, 12:43:33 AM GMT+2">3 h ago<span class="sr">, Dec 26, 2026, 12:43:33 AM GMT+2</span></time></span><button type="button" class="mx-btn mx-btn-sm">Collect details</button></header>
+<h2>Details</h2><span class="small muted">reported <time class="ago" datetime="2026-12-31T10:40:47.632Z" title="Dec 31, 2026, 12:40:47 PM GMT+2">3 h ago<span class="sr">, Dec 31, 2026, 12:40:47 PM GMT+2</span></time></span><button type="button" class="mx-btn mx-btn-sm">Collect details</button></header>
 <dl>
 <div>
 <dt class="small muted">System</dt>
@@ -153,13 +161,13 @@ body{margin:0;background:var(--ground)}
 <dd class="mono">8.0 GiB</dd></div>
 <div>
 <dt class="small muted">Disk /</dt>
-<dd class="mono">44% of 80.0 GiB</dd></div>
+<dd class="mono">31% of 80.0 GiB</dd></div>
 <div>
 <dt class="small muted">Address (eth0)</dt>
-<dd class="mono">10.0.4.12</dd></div>
+<dd class="mono">10.0.4.11</dd></div>
 <div>
 <dt class="small muted">Reached at</dt>
-<dd class="mono">10.0.4.12:22</dd></div></dl></section>
+<dd class="mono">10.0.4.11:22</dd></div></dl></section>
 <details class="in-terminal">
 <summary>Conditions</summary>
 <p class="small muted">What the server stores about this host, as it stands there. It helps in a bug report.</p>
@@ -170,12 +178,12 @@ body{margin:0;background:var(--ground)}
 <li><strong>Executor</strong> <span class="mono small">True</span><span class="muted small">ExecutorInstalled: executor 0.12.0, protocol 1</span></li></ul></details>
 <details class="in-terminal for-terminal">
 <summary>In the terminal</summary>
-<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts show web-02</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
-<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts check web-02</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts show web-01</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy hosts check web-01</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1483}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1689}}'>
 class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>

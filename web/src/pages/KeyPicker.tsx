@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type AccessProfile, type GeneratedProfile } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Icon } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
 import { useMay } from "../may";
@@ -189,7 +190,8 @@ export function NewKey({
           {create.error.message}
         </p>
       )}
-      <CopyCommand label={own ? "Run this on your computer:" : "In the terminal:"} command={own ? `${cli} --key-file ~/.ssh/id_ed25519` : `${cli} --generate-key`} />
+      {/* The page never takes a private key, so for one of your own the command is the only way. */}
+      {own ? <CopyCommand label="Run this on your computer:" command={`${cli} --key-file ~/.ssh/id_ed25519`} /> : <InTerminal commands={[`${cli} --generate-key`]} />}
       {own && <Spinner size="sm" label="Waiting for the key. It is picked by itself as soon as it is here." />}
       {(!own || onBack) && (
         <div className="chips">

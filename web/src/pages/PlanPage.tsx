@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api";
 import { quote } from "../config/format";
 import { PlanChanges } from "../config/PlanChanges";
-import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { InTerminal } from "../components/InTerminal";
@@ -199,7 +198,7 @@ function ApplyButton({ planId, hash, items, hosts, allowed, again }: { planId: s
                 <input className="field mono" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
               </label>
             )}
-            <CopyCommand label="In the terminal:" command={`machinarchy assignments apply ${quote(planId)}`} />
+            <InTerminal commands={[`machinarchy assignments apply ${quote(planId)}`]} />
             <div className="chips">
               <button type="submit" className="btn btn-primary" disabled={apply.isPending}>
                 Apply

@@ -2,6 +2,76 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The design shows the pages as they are built
+
+- `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.
+- Drawn again from the app: the Run window as far as it is built, signing in with a code, the account, the members, the page of a host and a run that waits. What waits for a decision or a later step stays as it was drawn, and is no longer mixed with what exists.
+- The menu in the screens has **Files** and **Imports**; `built` shows it as the app has it today.
+- `docs/developer/design-parity.md` says for each of them that it matches, or what does not. Two faults of the app were found on the way and are drawn right (156.10): on a phone the role in the list of members is cut after three letters, and the line under the field of a fresh code touches it.
+- Affected: `docs/design/`, `docs/developer/design-parity.md`.
+
+Checks: every new and changed picture was looked at; no two screens overlap in the design file; the docs tests pass. The screens come from the made-up servers of the demo, built from this branch. Not compared again: the lists of runs, configurations, assignments, workflows and schedules, whose rows say what differs.
+
+## 2026-12-31 — Imports, rights and files in the web UI
+
+- **Imports** (157.10): choose a file with the files it names, see the list or every mistake, then **Save**. The page of an import has its numbers, what belongs to it, going back, the file as it is now, and removing. Each step is the request of the CLI: first a list, then the same with the hash of that list, and the typed names of protected environments. When something changed meanwhile, the new list is shown and nothing was saved.
+- Hosts, templates, configurations and assignments say which import they belong to.
+- **Members** (159.5) shows an owner who may do what in each environment, with API tokens. Everybody else sees their own rights there instead of "No permission". The page only shows; the server says what each role may do.
+- **Files** (159.5): every file that a configuration names, one file with its text, what changed and who changed it, and the files on the page of a host. A reader sees no text.
+- Known limits: the web UI finds the names of the files in an import by reading its text, as a hint; the server decides. The long example with comments is only in the CLI.
+- Affected: `web/src/`, `docs/user/`, `docs/developer/design-parity.md`.
+
+Checks: all 611 web tests, type check, `make fmt`. In a browser with a server built from this branch: an import with a missing file, the list, **Save** with a protected environment, going back, the file, removing; every new page in light or dark at 1280 px and in light at 390 px, where no page is wider than the screen. With the made-up servers of the demo: the same pages in dark. "Your rights" was seen with changed answers for the role, not with a second account. Not run: a plan from the page after an import, a file with drift from a real host, the end-to-end tests, the lint.
+
+## 2026-12-31 — The API says which import a thing belongs to
+
+- `GET /api/v1/managed/imports` takes `kind` and up to 100 `thing` (IDs), and answers with the imports that hold them; `holds` names which. The web UI needs it to say on a host, template, configuration or assignment where it comes from.
+- No new route, and nobody sees an import that they did not see before: a token that is limited to environments gets only the imports that hold nothing outside of them. An older server ignores the filter, so a client must read `holds`.
+- Affected: `internal/domain/resource/import.go`, `internal/store/resources/operations/imports.go`, `internal/service/managed_import_read.go`, `internal/transport/http/v1/managedresource/`, `docs/api/`.
+
+Checks: `go vet ./internal/...`; the tests of service, store, transport, bootstrap, domain and docs; `make api-docs`, `make api-compat` (clients of v0.65.0 keep working), `make fmt`. Not run: the race detector, the lint, the end-to-end tests.
+
+## 2026-12-31 — The Careful note for workflows
+
+- A workflow run that waits for approval names the steps whose command can cut the connection or cannot be undone: on its card in the web UI, and in `workflows status` and `start`. `workflows create` and `publish` say it when the document is stored. Steps that undo others count too.
+- It is the same list and text as for a run, and a hint: it blocks nothing. The hosts are "the hosts" where they are not known yet (a new workflow, a step with `when`). Who may not see the arguments gets no hint, and neither does a version that cannot be read.
+- `schedules create` showed the note already, because it shares the preview of `run`; it has a test now. Schedules and workflows cannot be created in the web UI. `workflows start` shows it after the start, and only when the run waits.
+- Affected: `internal/cli/commands/workflows/` (new `careful.go`), `internal/cli/commands/shared/caution.go`, `web/src/run/WorkflowApproval.tsx`, `web/src/news.ts`, `docs/user/`.
+
+- Checks: 588 web tests and `tsc` passed (longer waits, because the computer was busy). `go vet` of `internal/cli` passed. `go test ./internal/cli/... ./docs/...` passed except `TestPortTaken` in `commands/server`, which this change does not touch; that package passed when run again, and the test 5 times alone. The new tests fail without the change. Looked at a waiting workflow run in the browser in both themes at 1280 and 390 px, with made-up answers for it in the demo. Not run: a real server, `make lint`, race and end-to-end tests.
+
+## 2026-12-31 — Commands for the terminal are folded away in one style
+
+- Where a button does the same, the command is now under **In the terminal**, closed: the page of an assignment (three lines of its own: plan, pause and resume), the windows for an assignment, a pause, a configuration, an apply, a retry and a new key, the lists of configurations and assignments, Compliance, and the key check in the setup guide.
+- Where the page has no button for it (a new schedule, workflow, template, group or policy), the command stays open in its dashed line, as the design draws it.
+- Affected: `web/src/pages/`, `web/src/run/RetryFailed.tsx`, `web/src/components/CopyCommand.tsx` (its comment only), `web/src/styles.css`.
+
+Checks: four changed tests failed before the change; 181 web tests of 12 files around these pages, type check. Looked at in a browser with the made-up servers of the demo, in both themes at 1280 and 390 px. Not run for this change alone: the other web tests.
+
+## 2026-12-31 — Monospace text has one size
+
+- Names of hosts, commands, output, plans and files are 13 px with lines of 20 px, as `.code` in `docs/brand/tokens.css` says. They were 12, 14 or 15 px, depending on the page.
+- As before: the title of a page, what is typed into a field, the first line of a row on a phone (15 px), and small marks such as SSH.
+- Affected: `web/src/styles.css`.
+
+Checks: a script read the size of all monospace text on 19 pages, two hosts, four runs, an assignment and a plan in a browser, with the made-up servers of the demo, at 1280 and 390 px; no page became wider than the screen. Looked at in both themes. `make fmt`. Not run: the web tests, which do not read styles.
+
+## 2026-12-31 — Rows of the Hosts table are 48 px high
+
+- They were 65 px, so a screen of 900 px showed 7 hosts and now shows 10. The two lines of a row stay; the air around them is less. A phone keeps its rows, because a finger needs them.
+- Affected: `web/src/styles.css`.
+
+Checks: measured in a browser with the made-up servers of the demo, 47.5 px at 1280 px and as before at 390 px; looked at in both themes. `make fmt`. Not run: the web tests, which do not read styles.
+
+## 2026-12-31 — The Run window offers the commands you used lately
+
+- The list under the box begins with **You used lately**: the last three programs this person started by hand, found among the 50 newest runs. Left out: runs of schedules, of API tokens and of templates, and a command that the list of runs does not hold as it was sent (cut at 200 characters, or with control characters spelled out).
+- Nothing is stored in the browser and no route is new. If the runs cannot be read, there is no such list.
+- The lines of **What's new** were in 0.65.0 and make way for the ones of this branch. Their `id` is the next day, because today's is taken by 0.65.0.
+- Affected: `web/src/run/` (`WhatToRun.tsx`, `command.ts`), `web/src/news.ts`, `docs/user/web-ui.md`.
+
+Checks: the new test failed before the change; all 587 web tests (with longer waits, because the computer was busy), type check and docs tests pass. Looked at with the made-up servers of the demo in a browser, both themes at 1280 and 390 px. Not tried on a real server or a real phone.
+
 ## 2026-12-31 — A page: remove Machinarchy from a host
 
 - New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.

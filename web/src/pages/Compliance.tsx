@@ -5,6 +5,7 @@ import { quote } from "../config/format";
 import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { unknownWords } from "../reasons";
@@ -52,7 +53,7 @@ export function Compliance() {
             ))}
           </div>
           <p>{pack.title}</p>
-          <CopyCommand label="In the terminal:" command={`machinarchy compliance report ${quote(pack.name)}`} />
+          <InTerminal commands={[`machinarchy compliance report ${quote(pack.name)}`]} />
           {(pack.warnings ?? []).map((w) => (
             <p key={w} className="small muted">{w}</p>
           ))}

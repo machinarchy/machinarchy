@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sign in: a recovery code</title>
+<title>Without the phone</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -13,66 +13,73 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input{font:inherit}
-
-* { color-scheme: dark; }
-[data-theme="light"] * { color-scheme: light; }
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,button{font:inherit}
-.muted{color:var(--ink-muted)}.mono{font-family:var(--font-mono)}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.f{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:18px;font-weight:500}
-.f input{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:15px;font-weight:400}
-.f .muted{font-weight:400}
-.f input.six{font-family:var(--font-mono);font-size:20px;letter-spacing:.28em;width:190px}
-.st{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:20px 24px;border-top:1px solid var(--line)}
-.st:first-child{border-top:0}
-.no{width:28px;height:28px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
-.st h2{margin:0;font-size:16px;line-height:28px;font-weight:600}
-.key{font-family:var(--font-mono);font-size:14px;line-height:24px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
-.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;margin:0;padding:20px 24px;list-style:none;font-family:var(--font-mono);font-size:16px;line-height:26px}
-.codes li{display:flex;gap:14px}.codes span{color:var(--ink-muted);width:22px;text-align:right}
-.bad{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:14px;line-height:20px}
-.bad svg{flex:none;color:var(--danger);margin-top:2px}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p { margin: 0px; }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code, .app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app main { flex: 1 1 0%; min-width: 0px; }
+.app .sign-in { min-height: 100vh; display: flex; }
+.app .sign-in-brand, .app .sign-in-side { gap: var(--space-8); min-width: 0px; padding: var(--space-12) var(--space-8); flex-direction: column; flex: 1 1 0%; display: flex; }
+.app .sign-in-brand { background: var(--surface); border-right: 1px solid var(--line); justify-content: space-between; }
+.app .sign-in-side { justify-content: center; align-items: center; }
+.app .wordmark { align-items: center; gap: var(--space-2); font-family: var(--font-display); letter-spacing: 0.04em; font-size: 17px; font-weight: 600; display: flex; }
+.app .sign-in-hero { align-items: flex-end; gap: var(--space-8); flex-wrap: wrap; display: flex; }
+.app .sign-in-lines { gap: var(--space-3); padding-bottom: var(--space-6); font-family: var(--font-display); flex-direction: column; flex: 1 1 260px; font-size: 40px; font-weight: 600; line-height: 44px; display: flex; }
+.app .sign-in-lines p + p { color: var(--ember-text); }
+.app .sign-in form { gap: var(--space-4); flex-direction: column; width: 100%; max-width: 360px; display: flex; }
+.app .sign-in label { font-weight: 500; }
+.app .sign-in .field, .app .sign-in .mx-btn { height: 40px; }
+.app .sign-in .field { font-size: 15px; font-weight: 400; }
+.app .rivet { overflow: visible; }
+.app .rivet-shine { fill: var(--ink); opacity: 0.8; }
+.app .rivet-eyes { transform-box: fill-box; transform-origin: 50% center; animation: 6s ease-in-out 0s infinite normal none running blink; }
+.app .rivet-tip { animation: 3s ease-in-out 0s infinite normal none running pulse; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .factor-code { letter-spacing: 0.12em; font-size: 18px; }
+.app .sign-in .factor-code { font-size: 18px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
 </style>
 </helmet>
-<div style="display: flex; flex-wrap: wrap; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-
-<section style="flex: 1 1 480px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-8); background: var(--surface); border-right: 1px solid var(--line)">
-<div style="display: flex; align-items: center; gap: var(--space-2)">
-<img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 32px; height: 32px">
-<span style="font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.04em">MACHINARCHY</span>
-</div>
-<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-8)">
-<x-import component-from-global-scope="Machinarchy.Rivet" pose="banner" size="240"></x-import>
-<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-6)">
-<p class="display" style="margin: 0; font-size: 40px; line-height: 44px">The machines have organized.</p>
-<p class="display" style="margin: 0; font-size: 40px; line-height: 44px; color: var(--ember-text)">They still ask first.</p>
-</div>
-</div>
-<p class="small" style="margin: 0; color: var(--ink-muted)">Born from anarchy. Built for order.</p>
-</section>
-
-<section style="flex: 1 1 420px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; align-items: center; justify-content: center">
-<form style="width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: var(--space-4)">
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<div class="app">
+<main class="sign-in">
+<section class="sign-in-brand">
+<div class="wordmark"><svg width="32" height="32" aria-hidden="true" style="display: block; flex: none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Machinarchy" xmlns:c2pa="http://c2pa.org/manifest"><title>Machinarchy</title><style>@media (prefers-color-scheme: light){.ring{fill:#5F656D}}</style><defs><mask id="sm-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/></mask></defs><path class="ring" d="M91.26 28.50 L93.25 16.26 L106.75 16.26 L108.74 28.50 L117.61 30.07 L123.66 19.24 L136.35 23.86 L134.03 36.04 L141.84 40.55 L151.23 32.45 L161.57 41.13 L155.22 51.78 L161.01 58.69 L172.61 54.28 L179.36 65.98 L169.75 73.82 L172.83 82.29 L185.24 82.12 L187.58 95.41 L175.87 99.49 L175.87 108.51 L187.58 112.59 L185.24 125.88 L172.83 125.71 L169.75 134.18 L179.36 142.02 L172.61 153.72 L161.01 149.31 L155.22 156.22 L161.57 166.87 L151.23 175.55 L141.84 167.45 L134.03 171.96 L136.35 184.14 L123.66 188.76 L117.61 177.93 L108.74 179.50 L106.75 191.74 L93.25 191.74 L91.26 179.50 L82.39 177.93 L76.34 188.76 L63.65 184.14 L65.97 171.96 L58.16 167.45 L48.77 175.55 L38.43 166.87 L44.78 156.22 L38.99 149.31 L27.39 153.72 L20.64 142.02 L30.25 134.18 L27.17 125.71 L14.76 125.88 L12.42 112.59 L24.13 108.51 L24.13 99.49 L12.42 95.41 L14.76 82.12 L27.17 82.29 L30.25 73.82 L20.64 65.98 L27.39 54.28 L38.99 58.69 L44.78 51.78 L38.43 41.13 L48.77 32.45 L58.16 40.55 L65.97 36.04 L63.65 23.86 L76.34 19.24 L82.39 30.07 Z M160.00 104.00 A60.0 60.0 0 1 0 40.00 104.00 A60.0 60.0 0 1 0 160.00 104.00 Z" fill="#9AA0A8" fill-rule="evenodd" mask="url(#sm-m)"/><path class="m" d="M48.00 190.00 L48.00 14.00 L70.00 14.00 L100.00 88.00 L130.00 14.00 L152.00 14.00 L152.00 190.00 L132.00 190.00 L132.00 72.00 L108.00 134.00 L92.00 134.00 L68.00 72.00 L68.00 190.00 Z" fill="#FF8A00"/></svg><span>MACHINARCHY</span></div>
+<div class="sign-in-hero"><x-import component-from-global-scope="Machinarchy.Rivet" pose="banner" size="240"></x-import>
+<div class="sign-in-lines">
+<p>The machines have organized.</p>
+<p>They still ask first.</p></div></div>
+<p class="small muted">Born from anarchy. Built for order.</p></section>
+<div class="sign-in-side">
+<form>
 <div>
-<h1 class="title" style="margin: 0">Use a recovery code</h1>
-<p class="small muted" style="margin: 4px 0 0">One of the 10 you got when you turned two-factor sign-in on. Each works once.</p>
+<h1 class="title">Use a recovery code</h1>
+<p class="small muted">One of the 10 you got when you turned two-factor sign-in on. Each works once.</p></div><label>Recovery code<input class="field mono factor-code" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required="{{ true }}" maxlength="40" value=""></label><button type="submit" class="mx-btn mx-btn-primary">Sign in</button>
+<p class="small muted">Next you can set up the new phone in your account menu, under Two-factor sign-in. The old one stops working then.</p>
+<p class="small"><button type="button" class="link">Back to the 6 digits</button></p>
+<details class="in-terminal">
+<summary>No codes either?</summary>
+<p class="small muted">Another owner can remove your second factor under Settings, Members. If you are the only owner, run <code>reset-second-factor olena</code> with the server program, on the server itself.</p></details>
+<p class="small"><span class="muted">You are signing in as</span> <strong>olena</strong>. <button type="button" class="link">Somebody else?</button></p></form></div></main>
 </div>
-<label class="f">Recovery code<input class="mono" value="7KQM-2RWX-5HTD-4VZB" style="height: 44px; font-size: 16px" autocomplete="off" spellcheck="false"></label>
-<a href="Main.dc.html" class="mx-btn mx-btn-primary" style="justify-content: center; height: 40px; text-decoration: none">Sign in</a>
-<p class="small muted" style="margin: 0">Next you can set up the new phone. The old one stops working then.</p>
-<p class="small muted" style="margin: 0"><a href="SignInCode.dc.html">Back to the 6 digits</a></p>
-<details class="small muted" style="border-top: 1px solid var(--line); padding-top: 14px"><summary style="cursor: pointer; color: var(--ink)">No codes either?</summary><p style="margin: 8px 0 0">Another owner can turn it off for you under Members. If you are the only owner, somebody who can sign in to the server itself runs <code class="code">machinarchy-monolith reset-second-factor maxim</code> there.</p></details>
-</form>
-</section>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

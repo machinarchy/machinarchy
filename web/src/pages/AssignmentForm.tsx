@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api, type AssignmentBody, type ConfigAssignment, type PauseBody, type TargetRule } from "../api";
-import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { quote } from "../run/shared";
 import { useMay } from "../may";
 
@@ -195,7 +195,7 @@ export function AssignmentForm({ existing, onClose }: { existing?: ConfigAssignm
             {message}
           </span>
         )}
-        <CopyCommand command={cli} />
+        <InTerminal commands={[cli]} />
         <div className="chips">
           <button type="submit" className="btn btn-primary" disabled={!filled || !fresh || save.isPending}>
             {existing ? "Save assignment" : "Create assignment"}
@@ -287,7 +287,7 @@ export function PauseForm({ assignment, hosts, onClose }: { assignment: string; 
             {save.error.message}
           </span>
         )}
-        <CopyCommand command={cli} />
+        <InTerminal commands={[cli]} />
         <div className="chips">
           <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
             Pause

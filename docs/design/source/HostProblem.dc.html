@@ -20,7 +20,7 @@ body{margin:0;background:var(--ground)}
 .app button { font: inherit; color: inherit; }
 .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app code, .app .mono { font-family: var(--font-mono); }
-.app code { font-size: 13px; }
+.app code, .app .mono { font-size: 13px; }
 .app .muted { color: var(--ink-muted); }
 .app .small { font-size: 13px; line-height: 18px; }
 .app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
@@ -41,7 +41,7 @@ body{margin:0;background:var(--ground)}
 .app .head-actions { gap: var(--space-2); display: flex; }
 .app .label-chips { gap: var(--space-2); flex-wrap: wrap; margin: 0px; padding: 0px; list-style: none; display: flex; }
 .app .label-chips li { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px 8px; }
-.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 12px; line-height: 20px; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
 .app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
 .app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
 .app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
@@ -60,7 +60,7 @@ body{margin:0;background:var(--ground)}
 .app .environment { white-space: nowrap; }
 .app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
 .app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
-.app .host-title { align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; min-width: 0px; display: flex; }
+.app .host-title { align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; flex: 1 1 320px; min-width: 0px; display: flex; }
 .app .host-title h1 { overflow-wrap: anywhere; }
 .app .host-title .label-chips { flex-basis: 100%; }
 .app .bad { box-shadow: inset 3px 0 0 var(--danger); }
@@ -89,14 +89,14 @@ body{margin:0;background:var(--ground)}
 <dc-import name="TopBar" env="all" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="hosts" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="hosts" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
 <div class="page">
 <nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Main.dc.html">Hosts</a> / <span class="mono">edge-kharkiv-02</span></nav>
 <header class="page-head">
 <div class="host-title">
-<h1 class="title mono">edge-kharkiv-02 <span class="tag">SSH</span></h1><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Can't connect</span><span class="small muted">checked <time class="ago" datetime="2026-12-26T01:41:31.640Z" title="Dec 26, 2026, 3:41:31 AM GMT+2">2 min ago<span class="sr">, Dec 26, 2026, 3:41:31 AM GMT+2</span></time></span>
+<h1 class="title mono">edge-kharkiv-02 <span class="tag">SSH</span></h1><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Can't connect</span><span class="small muted">checked <time class="ago" datetime="2026-12-31T13:38:45.035Z" title="Dec 31, 2026, 3:38:45 PM GMT+2">2 min ago<span class="sr">, Dec 31, 2026, 3:38:45 PM GMT+2</span></time></span>
 <ul class="label-chips" aria-label="Environment and labels">
 <li class="small"><span class="environment">edge</span></li>
 <li class="mono small">site=kharkiv</li></ul></div>
@@ -113,14 +113,14 @@ body{margin:0;background:var(--ground)}
 <header class="lane-head">
 <h2>Last runs on this host</h2><a class="small" aria-label="All runs on edge-kharkiv-02" href="Runs.dc.html">All runs</a></header>
 <ul class="lane">
-<li><a href="Live.dc.html">uname -a</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 12 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-24T01:43:31.640Z" title="Dec 24, 2026, 3:43:31 AM GMT+2">2 d ago<span class="sr">, Dec 24, 2026, 3:43:31 AM GMT+2</span></time></span></li></ul></section>
+<li><a href="Live.dc.html">df -h</a><span><span class="lamp lamp-danger"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Partly failed</span><span class="small muted"> on 12 hosts</span></span><span class="small muted"><time class="ago" datetime="2026-12-31T13:28:45.035Z" title="Dec 31, 2026, 3:28:45 PM GMT+2">12 min ago<span class="sr">, Dec 31, 2026, 3:28:45 PM GMT+2</span></time></span></li></ul></section>
 <section class="card" aria-label="Configurations on this host">
 <header class="lane-head">
 <h2>Configurations on this host</h2><a class="small" href="Assignments.dc.html">Assignments</a></header>
 <p class="small muted">No check of a configuration has included this host yet.</p></section></div>
 <section class="card details" aria-label="Details">
 <header class="lane-head">
-<h2>Details</h2><span class="small muted">reported <time class="ago" datetime="2026-12-25T22:43:31.640Z" title="Dec 26, 2026, 12:43:31 AM GMT+2">3 h ago<span class="sr">, Dec 26, 2026, 12:43:31 AM GMT+2</span></time></span></header>
+<h2>Details</h2><span class="small muted">reported <time class="ago" datetime="2026-12-31T10:40:45.035Z" title="Dec 31, 2026, 12:40:45 PM GMT+2">3 h ago<span class="sr">, Dec 31, 2026, 12:40:45 PM GMT+2</span></time></span></header>
 <dl>
 <div>
 <dt class="small muted">System</dt>

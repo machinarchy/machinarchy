@@ -162,7 +162,7 @@ func runWorkflowStart(command *cobra.Command, f *cli.Factory, ref string, o work
 	}
 	id := sanitize.Line(run.ID)
 	shared.WriteLine(f.Streams.ErrOut, "Workflow run "+id+" requested.")
-	if err := printWorkflowRun(command, f, printer, run); err != nil {
+	if err := printWorkflowRun(command, f, workflows, printer, run); err != nil {
 		return err
 	}
 	if run.State == workflowPendingApproval {
@@ -330,10 +330,10 @@ func runWorkflowRun(command *cobra.Command, f *cli.Factory, action, id, step str
 		}
 	}
 
-	return printWorkflowRun(command, f, printer, run)
+	return printWorkflowRun(command, f, workflows, printer, run)
 }
 
-func printWorkflowRun(command *cobra.Command, f *cli.Factory, printer *output.Printer, run *api.WorkflowRun) error {
+func printWorkflowRun(command *cobra.Command, f *cli.Factory, client api.WorkflowClient, printer *output.Printer, run *api.WorkflowRun) error {
 	switch {
 	case f.Config().Quiet():
 		shared.WriteLine(command.OutOrStdout(), sanitize.Line(run.ID))
@@ -341,6 +341,9 @@ func printWorkflowRun(command *cobra.Command, f *cli.Factory, printer *output.Pr
 		return printer.Document(run)
 	default:
 		showWorkflowRun(command.OutOrStdout(), run)
+		if run.State == workflowPendingApproval {
+			writeRunCautions(command.Context(), command.OutOrStdout(), client, run)
+		}
 	}
 
 	return nil

@@ -6,6 +6,8 @@ One file holds your servers and what should be on them. The same command brings 
 machinarchy import shop.yaml
 ```
 
+In the web UI the same is under **Configuration**, **Imports** ([how](web-ui.md#import-a-file)).
+
 It adds what is missing, changes what differs and leaves the rest alone. Before it saves, it shows a list and asks. An import changes no server: it says what is left to do.
 
 ## Four ways to a first file

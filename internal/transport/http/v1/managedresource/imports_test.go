@@ -57,6 +57,29 @@ func TestImportRoute(t *testing.T) {
 		}
 	}
 
+	id := ""
+	things, _ := f.do(domain.RoleReader, http.MethodGet, "/managed/imports/shop", nil).body["things"].([]any)
+	for _, thing := range things {
+		if one, _ := thing.(map[string]any); one["kind"] == "host" {
+			id, _ = one["id"].(string)
+		}
+	}
+	if id == "" {
+		t.Fatalf("no host in %v", things)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports?kind=host&thing=nothing&thing="+id, nil); got.status != http.StatusOK || !strings.Contains(got.raw, `"name":"shop"`) || !strings.Contains(got.raw, `"holds":["`+id+`"]`) {
+		t.Errorf("the import of a host = %d %s", got.status, got.raw)
+	}
+	if got := f.do(domain.RoleReader, http.MethodGet, "/managed/imports?kind=template&thing="+id, nil); got.status != http.StatusOK || !strings.Contains(got.raw, `"items":[]`) {
+		t.Errorf("the ID of a host as a template = %d %s", got.status, got.raw)
+	}
+	many := "/managed/imports?kind=host" + strings.Repeat("&thing=x", 101)
+	for _, path := range []string{"/managed/imports?kind=host", "/managed/imports?thing=" + id, "/managed/imports?kind=group&thing=" + id, "/managed/imports?kind=host&thing=", many} {
+		if got := f.do(domain.RoleOwner, http.MethodGet, path, nil); got.status != http.StatusBadRequest {
+			t.Errorf("%.60s = %d %s", path, got.status, got.raw)
+		}
+	}
+
 	wrong := "name: shop\nhosts:\n  - {name: web-01, adddress: 192.0.2.1, env: stagin, access: deplo}\n"
 	got = f.do(domain.RoleOwner, http.MethodPost, "/managed/imports", body(wrong, true))
 	mistakes, _ := got.body["mistakes"].([]any)

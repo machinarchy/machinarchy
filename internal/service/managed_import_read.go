@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -77,6 +80,50 @@ func (s *ImportService) ListImports(ctx context.Context, principal domain.Princi
 		}
 		after = last
 	}
+}
+
+// MaxImportThings is how many things ImportsOf looks up at once.
+const MaxImportThings = 100
+
+// ImportOfThings is an import with those of the asked things that belong to it.
+type ImportOfThings struct {
+	resource.Import
+	Holds []string `json:"holds,omitempty"`
+}
+
+// ImportsOf finds the imports that the given things of one kind, by ID, belong
+// to. A thing without an import is in no answer, and neither is one whose import
+// the principal does not see.
+func (s *ImportService) ImportsOf(ctx context.Context, principal domain.Principal, kind string, ids []string) (*resource.Page[ImportOfThings], error) {
+	if err := s.mayRead(principal); err != nil {
+		return nil, err
+	}
+	if !slices.Contains([]string{ImportEnv, ImportHost, ImportTemplate, ImportConfig, ImportAssignment}, kind) {
+		return nil, fmt.Errorf("%w: kind is one of env, host, template, config and assignment", domain.ErrInvalidInput)
+	}
+	if len(ids) == 0 || len(ids) > MaxImportThings || slices.Contains(ids, "") {
+		return nil, fmt.Errorf("%w: name between 1 and %d things by their ID", domain.ErrInvalidInput, MaxImportThings)
+	}
+	things, err := s.imports.FindImportThings(ctx, principal.WorkspaceID, kind, ids)
+	if err != nil {
+		return nil, err
+	}
+	holds := map[resource.ID][]string{}
+	for _, thing := range things {
+		holds[thing.ImportID] = append(holds[thing.ImportID], thing.ID)
+	}
+	page := &resource.Page[ImportOfThings]{Items: []ImportOfThings{}}
+	for _, id := range slices.Sorted(maps.Keys(holds)) {
+		imported, err := s.getImport(ctx, principal, string(id))
+		if errors.Is(err, resource.ErrImportNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		page.Items = append(page.Items, ImportOfThings{Import: *imported, Holds: holds[id]})
+	}
+	return page, nil
 }
 
 // importsWithin are the next imports that a token limited to some environments

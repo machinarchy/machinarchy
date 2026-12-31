@@ -4,10 +4,10 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2026-12-31",
+  id: "2027-01-01",
   lines: [
-    "The Run window is new: one box for commands and templates, and it says before you press whether the run needs approval.",
-    "Your account shows where you are signed in, and ends one sign-in or all of them. In the CLI: `machinarchy sessions`.",
-    "After signing in you see when and from where you signed in before, and how many tries failed since.",
+    "New under Configuration: import one file with your hosts and configurations, and see every file they name.",
+    "Members shows who may do what in each environment. Everybody else sees their own rights there.",
+    "The Run window offers your last commands, and a waiting workflow says which steps need care.",
   ],
 };

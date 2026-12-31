@@ -5,6 +5,7 @@ import { api } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { useShell } from "../components/Frame";
 import { Icon, type IconName } from "../components/Icon";
+import { InTerminal } from "../components/InTerminal";
 import { Rivet } from "../components/Rivet";
 import { firstDay } from "../people";
 import { usePreference } from "../prefs";
@@ -66,7 +67,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
           <span className="small muted">An owner checks host keys.</span>
         )
       ) : undefined,
-      more: waiting && <CopyCommand label="In the terminal:" command={`machinarchy hosts trust ${quote(waiting.metadata.name)}`} />,
+      more: waiting && <InTerminal commands={[`machinarchy hosts trust ${quote(waiting.metadata.name)}`]} />,
     },
     {
       title: "Run a read-only check",

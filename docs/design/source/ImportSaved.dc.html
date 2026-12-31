@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saved, and what is left to do</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .mono { font-family: var(--font-mono); }
+.app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app a.mx-btn { text-decoration: none; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .section-title { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .steps { margin: 0px; padding: 0px; list-style: none; }
+.app .steps > li { gap: var(--space-3); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); flex-direction: column; display: flex; }
+.app .steps > li:first-child { border-top: 0px; }
+.app .todo { justify-content: space-between; align-items: center; gap: var(--space-3) var(--space-6); flex-wrap: wrap; display: flex; }
+.app .todo > :first-child { flex: 1 1 280px; }
+.app .todo-do { align-items: flex-start; gap: var(--space-2); flex-direction: column; min-width: 0px; display: flex; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="all" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="imports" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Imports.dc.html">Imports</a> / shop, number 3</nav>
+<header class="page-head">
+<h1 class="title">Saved shop, number 3</h1><a class="mx-btn" href="ImportPage.dc.html">See the import</a></header>
+<p role="status">1 new, 2 changed, 1 no longer in the file. No server was changed.</p>
+<section class="card" aria-label="Left to do">
+<h2 class="section-title">Left to do</h2>
+<ol class="steps">
+<li>
+<div class="todo">
+<div><strong>Approve the SSH key of <span class="mono">web-04</span></strong>
+<p class="small muted">Compare its fingerprint once. Until then nothing runs there.</p></div>
+<div class="todo-do"><a class="mx-btn" href="Main.dc.html">See the hosts</a></div></div></li>
+<li>
+<div class="todo">
+<div><strong>Look at what <span class="mono">web-nginx</span> would change on its servers</strong>
+<p class="small muted">A plan only looks. You apply it afterwards.</p></div>
+<div class="todo-do"><button type="button" class="mx-btn" aria-label="Make a plan of web-nginx">Make a plan</button></div></div></li></ol></section></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

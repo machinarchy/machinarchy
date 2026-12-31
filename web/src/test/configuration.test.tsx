@@ -87,6 +87,9 @@ function mount(path: string) {
   );
 }
 
+/** A command for what a button does as well is there, but folded away. */
+const folded = (command: HTMLElement) => expect(command.closest("details")).not.toHaveAttribute("open");
+
 test("configurations list items of the latest revision as text, and the CLI line", async () => {
   mount("/configurations");
   expect(await screen.findByRole("heading", { name: /base-hardening/ })).toBeInTheDocument();
@@ -149,10 +152,10 @@ test("an assignment shows hosts, explains a differing item, and lists pauses wit
   await userEvent.click(await screen.findByRole("button", { name: "ssh" }));
   const panel = within(await screen.findByRole("complementary", { name: "Explain ssh on db-primary" }));
   expect(await panel.findByText("state: running")).toBeInTheDocument();
-  expect(panel.getByText(/machinarchy assignments pause base --host db-primary/)).toBeInTheDocument();
+  folded(panel.getByText(/machinarchy assignments pause base --host db-primary/));
   const pauses = within(screen.getByRole("region", { name: "Pauses" }));
   expect(pauses.getByText("maintenance <b>window</b>")).toBeInTheDocument();
-  expect(pauses.getByText("machinarchy assignments resume base p-31")).toBeInTheDocument();
+  folded(pauses.getByText("machinarchy assignments resume base p-31"));
   expect(screen.getByText("kept drifting")).toBeInTheDocument();
 });
 
@@ -212,7 +215,7 @@ test("an operator creates a configuration with the body the CLI sends", async ()
   await userEvent.type(dialog.getByLabelText(/^Name/), "motd");
   await userEvent.click(dialog.getByLabelText(/^Document/));
   await userEvent.paste("items: []");
-  expect(dialog.getByText("machinarchy configs create motd --file FILE")).toBeInTheDocument();
+  folded(dialog.getByText("machinarchy configs create motd --file FILE"));
   await userEvent.click(dialog.getByRole("button", { name: "Create configuration" }));
   await vi.waitFor(() => expect(sent).toHaveLength(1));
   // The CLI sends the same two fields and, without --git, no source or review.
@@ -311,7 +314,7 @@ test("an operator creates an assignment after a preview, with the body the CLI s
   expect(dialog.getByRole("button", { name: "Create assignment" })).toBeDisabled();
   await userEvent.click(dialog.getByRole("button", { name: "Preview hosts" }));
   expect(await dialog.findByText(/Matches 1 host: web-01/)).toBeInTheDocument();
-  expect(dialog.getByText("machinarchy assignments create web-motd --configuration nginx --revision 1 --mode detect --on tier=web --max-targets 10")).toBeInTheDocument();
+  folded(dialog.getByText("machinarchy assignments create web-motd --configuration nginx --revision 1 --mode detect --on tier=web --max-targets 10"));
   await userEvent.click(dialog.getByRole("button", { name: "Create assignment" }));
   await vi.waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]).toEqual({
@@ -377,7 +380,7 @@ test("an operator pauses one host and resumes a pause", async () => {
   await userEvent.selectOptions(dialog.getByLabelText("Host"), "web-01");
   await userEvent.type(dialog.getByLabelText("Until"), "2099-01-01T10:00");
   await userEvent.type(dialog.getByLabelText(/^Why/), "patching");
-  expect(dialog.getByText("machinarchy assignments pause base --host web-01 --until TIME --reason TEXT")).toBeInTheDocument();
+  folded(dialog.getByText("machinarchy assignments pause base --host web-01 --until TIME --reason TEXT"));
   await userEvent.click(dialog.getByRole("button", { name: "Pause" }));
   await vi.waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].method).toBe("POST");

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, type Environment, type Host, type HostDrift, type HostFacts } from "../api";
+import { api, ApiError, type Environment, type FileEntry, type Host, type HostDrift, type HostFacts } from "../api";
 import { Ago } from "../components/Ago";
 import { CopyCommand } from "../components/CopyCommand";
 import { CheckAnswer } from "../components/CheckSteps";
 import { Explained, HostProblem } from "../components/Explained";
 import { Failure } from "../components/Failure";
+import { FromImport } from "../components/FromImport";
 import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
@@ -14,6 +15,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { EnvironmentName } from "../components/Where";
 import { driftLook } from "../config/format";
+import { fileLook, filePath, revisions } from "../files";
 import { reasonWords } from "../reasons";
 import { rememberHost } from "../recent";
 import { protectedNames, quote, useCanRun, useConfirmation } from "../run/shared";
@@ -29,6 +31,7 @@ export function HostDetail() {
   const { hosts, me, environments, openRun, openTrust } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
   const drift = useQuery({ queryKey: ["host", id, "drift"], queryFn: () => api.hostDrift(id), retry: false });
+  const files = useQuery({ queryKey: ["files", id], queryFn: () => api.files(id), retry: false });
   const queries = useQueryClient();
   const check = useMutation({
     mutationFn: () => api.checkHost(id),
@@ -126,6 +129,7 @@ export function HostDetail() {
           </button>
         </div>
       </header>
+      <FromImport kind="host" id={host.metadata.id} />
       {query.error && <Failure title="Couldn't refresh this host" error={query.error} onRetry={() => void query.refetch()} />}
       <section className={!problem ? "card says" : state.lamp === "danger" ? "card says bad" : "card says needs"} aria-label="How it is">
         <div>
@@ -188,10 +192,26 @@ export function HostDetail() {
         ))}
       </section>
       <CheckAnswer check={check} said={problem?.explanation?.summary} />
-      <div className="host-lanes">
-        <LastRuns host={host} />
-        <OnThisHost drift={drift} />
-      </div>
+      {files.data?.length ? (
+        <>
+          <div className="host-lanes">
+            <FilesHere hostId={host.metadata.id} files={files.data} />
+            <OnThisHost drift={drift} />
+          </div>
+          <LastRuns host={host} />
+        </>
+      ) : (
+        <div className="host-lanes">
+          <LastRuns host={host} />
+          <OnThisHost drift={drift} />
+        </div>
+      )}
+      {files.error && !(files.error instanceof ApiError && files.error.status === 403) && (
+        <section className="card section" aria-label="Files on this host">
+          <h2>Files on this host</h2>
+          <Missed error={files.error} onRetry={() => void files.refetch()} />
+        </section>
+      )}
       <Details host={host} ready={ready} />
       <details className="in-terminal">
         <summary>Conditions</summary>
@@ -272,6 +292,40 @@ function LastRuns({ host }: { host: Host }) {
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+const FIRST_FILES = 8;
+
+/** The files that its configurations name, those that need a look first. */
+function FilesHere({ hostId, files }: { hostId: string; files: FileEntry[] }) {
+  const needs = (f: FileEntry) => f.state === "drift" || f.state === "error";
+  const sorted = [...files.filter(needs), ...files.filter((f) => !needs(f))];
+  return (
+    <section className="card" aria-label="Files on this host">
+      <header className="lane-head">
+        <h2>Files on this host</h2>
+        <Link to={`/files?host=${encodeURIComponent(hostId)}`} className="small" aria-label="All files on this host">
+          {files.length > FIRST_FILES ? `All ${files.length} files` : "All files"}
+        </Link>
+      </header>
+      <ul className="lane files-here">
+        {sorted.slice(0, FIRST_FILES).map((f) => {
+          const look = fileLook(f.state);
+          return (
+            <li key={`${f.configurationId}/${f.path}`}>
+              <Link to={filePath(f.path)} className="mono">
+                {visible(f.path)}
+              </Link>
+              <span className="small muted">
+                {f.configuration} <span className="mono">{revisions((f.environments ?? []).flatMap((e) => e.versions ?? []))}</span>
+              </span>
+              <Lamp state={look.lamp} label={look.label} />
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

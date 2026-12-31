@@ -197,13 +197,15 @@ func refusedFile(err error) (any, error) {
 }
 
 // @Summary List imports
-// @Description Names with the last number, who saved it and when. Needs inventory:read.
+// @Description Names with the last number, who saved it and when. With kind and thing it lists only the imports that these things belong to, without pages: holds says which of them each import has, and a thing without an import is in none. Needs inventory:read.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
 // @Param cursor query string false "nextCursor of the previous page"
 // @Param limit query int false "Page size, at most 500"
-// @Success 200 {object} resource.Page[resource.Import]
+// @Param kind query string false "With thing: what the things are" Enums(env, host, template, config, assignment)
+// @Param thing query []string false "ID of a thing, at most 100" collectionFormat(multi)
+// @Success 200 {object} resource.Page[service.ImportOfThings]
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
@@ -212,6 +214,11 @@ func refusedFile(err error) (any, error) {
 // @Router /api/v1/managed/imports [get]
 func (h *Handler) ListImports(c echo.Context) error {
 	var limit int
+	if kind, things := c.QueryParam("kind"), c.QueryParams()["thing"]; kind != "" || len(things) > 0 {
+		return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Page[service.ImportOfThings], error) {
+			return h.imports.ImportsOf(ctx, p, kind, things)
+		})
+	}
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Import], error) {
 		return h.imports.ListImports(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})

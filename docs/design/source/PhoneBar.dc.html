@@ -55,7 +55,7 @@
 <span class="pl" style="padding-top: 14px">Do</span><a href="PhoneRun.dc.html" class="pr"><span class="pn">Run on hosts</span></a><a href="AddHost.dc.html" class="pr"><span class="pn">Add a host</span></a></div></div></div></sc-if>
 </header>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"open":{"editor":"enum","options":["","menu","settings","env","search"],"default":""},"active":{"editor":"text","default":"hosts"},"stopped":{"editor":"boolean","default":false},"$preview":{"width":390,"height":56}}'>
+<script type="text/x-dc" data-dc-script data-props='{"open":{"editor":"enum","options":["","menu","settings","env","search"],"default":""},"env":{"editor":"text","default":"production"},"active":{"editor":"text","default":"hosts"},"stopped":{"editor":"boolean","default":false},"$preview":{"width":390,"height":56}}'>
 const ENVS = [
   { id: 'all', name: 'All environments', n: 22 },
   { id: 'production', name: 'production', n: 14, lock: true, say: '2 need you', state: 'attention' },
@@ -66,10 +66,10 @@ const ENVS = [
 ];
 // one thing is open at a time: the menu, the environments or the search
 class Component extends DCLogic {
-  state = { open: undefined, env: 'production' };
+  state = { open: undefined, env: undefined };
   renderVals() {
     const open = this.state.open === undefined ? this.props.open || '' : this.state.open;
-    const now = ENVS.find((e) => e.id === this.state.env), to = (v) => () => this.setState({ open: open === v ? '' : v });
+    const now = ENVS.find((e) => e.id === (this.state.env || this.props.env || 'production')), to = (v) => () => this.setState({ open: open === v ? '' : v });
     return {
       side: open === 'menu' || open === 'settings', on: open === 'settings' ? 'settings' : this.props.active || 'hosts', envOpen: open === 'env', find: open === 'search',
       menuSay: open === 'menu' ? 'true' : 'false', envSay: open === 'env' ? 'true' : 'false', toMenu: to('menu'), toEnv: to('env'), toFind: to('search'), close: () => this.setState({ open: '' }),

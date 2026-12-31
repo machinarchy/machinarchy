@@ -355,6 +355,18 @@ func (s *Store) GetImportThing(ctx context.Context, workspaceID domain.Workspace
 	return &found[0], nil
 }
 
+// FindImportThings implements resource.ImportRepository.
+func (s *Store) FindImportThings(ctx context.Context, workspaceID domain.WorkspaceID, kind string, ids []string) ([]resource.ImportThing, error) {
+	if len(ids) == 0 {
+		return []resource.ImportThing{}, nil
+	}
+	args := []any{workspaceID, kind}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	return s.queryImportThings(ctx, `t.workspace_id=? AND t.kind=? AND t.thing_id IN (`+core.Placeholders(len(ids))+`) ORDER BY t.import_id,t.thing_id`, args...)
+}
+
 func (s *Store) queryImportThings(ctx context.Context, where string, args ...any) ([]resource.ImportThing, error) {
 	// #nosec G202 -- where is one of the constant clauses above; values are bound.
 	rows, err := s.core.Reader(ctx).QueryContext(ctx, s.bind(`SELECT t.kind,t.thing_id,t.import_id,i.name,t.existed,t.tags
