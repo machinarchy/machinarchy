@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The Run window, just opened</title>
+<title>The Run window</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -12,15 +12,133 @@
 <x-dc>
 <helmet>
 <style>
-body{margin:0}
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h2, .app p { margin: 0px; }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app .mono { font-family: var(--font-mono); }
+.app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn:disabled { opacity: 0.55; cursor: default; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .icon-button { border: 1px solid var(--line-strong); border-radius: var(--radius-md); cursor: pointer; background: 0px 0px; flex: 0 0 auto; justify-content: center; align-items: center; width: 32px; height: 32px; display: inline-flex; position: relative; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-idle .eye { background: var(--steel); }
+.app .drawer { background: var(--surface-raised); border: 1px solid var(--line); box-shadow: var(--shadow-raised); position: absolute; }
+.app .drawer { flex-direction: column; width: min(560px, 100%); display: flex; top: 0px; bottom: 0px; right: 0px; }
+.app .drawer-head { padding: var(--space-4) var(--space-6) 0; justify-content: space-between; align-items: center; display: flex; }
+.app .drawer-foot-copy { margin-right: auto; }
+.app .run-window { background: var(--surface); border-left-color: var(--line-strong); width: min(640px, 100%); }
+.app .run-window .drawer-head { justify-content: flex-start; gap: var(--space-3); height: 60px; padding: 0 var(--space-4) 0 var(--space-6); border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+.app .run-window .drawer-head .icon-button { border-color: rgba(0, 0, 0, 0); margin-left: auto; }
+.app .run-form { flex-direction: column; flex: 1 1 0%; min-height: 0px; display: flex; }
+.app .run-body { min-height: 0px; padding: 22px var(--space-6) var(--space-6); flex-direction: column; flex: 1 1 auto; gap: 26px; display: flex; overflow: auto; }
+.app .run-body > * { flex: 0 0 auto; }
+.app .run-part { flex-direction: column; gap: 10px; display: flex; }
+.app .run-part h3 { flex: 1 1 0%; margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .run-part > p { font-size: 14px; line-height: 20px; }
+.app .run-part > p.small { font-size: 13px; line-height: 18px; }
+.app .run-part-head { align-items: baseline; display: flex; }
+.app .run-change { border-radius: var(--radius-md); color: var(--accent-text); cursor: pointer; background: 0px 0px; border: 0px; margin: -4px -8px; padding: 4px 8px; font-size: 13px; }
+.app .run-change:hover { background: var(--surface-raised); }
+.app .run-box { min-height: 50px; padding: 0 var(--space-2) 0 14px; border: 1px solid var(--line-strong); background: var(--ground); color: var(--ink-muted); border-radius: 10px; align-items: center; gap: 10px; display: flex; }
+.app .run-box:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.app .run-box > svg { flex: 0 0 auto; }
+.app .run-box input { min-width: 0px; height: 48px; color: var(--ink); appearance: none; background: 0px 0px; border: 0px; outline: 0px; flex: 1 1 0%; padding: 0px; font-size: 15px; }
+.app .run-box input::placeholder { color: var(--ink-muted); opacity: 1; }
+.app .run-list { border: 1px solid var(--line); background: var(--ground); border-radius: 10px; padding: 6px 0px; overflow: hidden; }
+.app .run-list-head { padding: var(--space-2) 14px 4px; color: var(--ink-muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+.app .run-option { align-items: center; gap: var(--space-3); cursor: pointer; min-height: 38px; padding: 0px 14px; font-size: 14px; display: flex; }
+.app .run-option svg { color: var(--ink-muted); flex: 0 0 auto; }
+.app .run-option:hover { background: var(--select-soft); }
+.app .run-option-more { color: var(--ink-muted); text-align: right; margin-left: auto; font-size: 13px; }
+.app .run-hosts { align-items: center; gap: var(--space-3); border: 1px solid var(--line); background: var(--ground); border-radius: 10px; min-height: 48px; padding: 0px 14px; display: flex; }
+.app .run-hosts .lamp { gap: 0px; }
+.app .run-hosts-names { text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0%; min-width: 0px; overflow: hidden; }
+.app .run-foot { max-height: 70%; padding: var(--space-4) var(--space-6) 18px; border-top: 1px solid var(--line-strong); background: var(--surface-raised); flex-direction: column; flex: 0 0 auto; gap: 14px; display: flex; overflow: auto; }
+.app .run-foot > * { flex: 0 0 auto; }
+.app .run-careful:empty { margin-bottom: -14px; }
+.app .run-acts { justify-content: flex-end; align-items: center; gap: var(--space-2); display: flex; }
+.app .run-acts .drawer-foot-copy { padding: 0 var(--space-3); margin-left: -12px; }
+.app p { text-wrap: pretty; }
+.app .mx-btn { height: 44px; }
+.app .field { height: 44px; font-size: 16px; }
+.app :is(.news, .last-sign-in, .modal-head, .drawer-head, .key-row) .icon-button { width: 44px; height: 44px; }
+.app .run-window { width: 100%; top: var(--seen-top,0); height: var(--seen-height,100%); border: 0px; bottom: auto; }
+.app .run-window .drawer-head { height: 56px; padding: 0 var(--space-1) 0 var(--space-4); }
+.app .run-body { padding: 18px var(--space-4) 20px; gap: 22px; }
+.app .run-foot { gap: var(--space-3); padding: var(--space-3) var(--space-4) 20px; }
+.app .run-box input { font-size: 16px; }
+.app .run-change { padding: var(--space-3); margin: -12px; }
+.app .run-option { align-content: center; gap: 0 var(--space-3); flex-wrap: wrap; min-height: 48px; padding: 6px 14px; }
+.app .run-option-more { text-align: left; width: 100%; margin-left: 28px; font-size: 12px; line-height: 16px; }
+.app .run-acts .drawer-foot-copy { display: none; }
+.app .run-acts .mx-btn { flex: 1 1 0%; height: 48px; font-size: 15px; }
+.app .run-acts .mx-btn-primary { flex: 2 1 0%; }
+.app .drawer-foot-copy { display: none; }
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .drawer, .app .drawer * { scrollbar-width: none; }
+.app .drawer { position: relative; inset: auto; width: 100%; max-width: none; height: 844px; border: 0; }
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; background: var(--ground); font-family: var(--font-sans); color: var(--ink)"><dc-import name="RunPanel" view="start" phone="{{ true }}" hint-size="390px,844px"></dc-import></div>
+<div style="position: relative; width: 390px; min-height: 844px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<div class="app">
+<div class="drawer run-window" role="dialog" aria-modal="true" aria-label="Run on hosts" style="--seen-height: 844px; --seen-top: 0px;">
+<header class="drawer-head">
+<h2 class="heading">Run on hosts</h2><span class="small muted"></span><button type="button" class="icon-button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<form class="run-form">
+<div class="run-body">
+<section class="run-part" aria-label="What to run">
+<h3>What</h3>
+<div class="run-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12.5 17H19"></path></svg><input class="mono" role="combobox" aria-label="Command or template" aria-expanded="true" aria-autocomplete="list" placeholder="Type a command, or find a template" spellcheck="false" autocapitalize="off" autocomplete="off" value=""></div>
+<div class="run-list" role="listbox" aria-label="Commands and templates">
+<div role="group" aria-label="You used lately">
+<p class="run-list-head" aria-hidden="true">You used lately</p>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.6V12l3 2.2"></path></svg><span class="mono">systemctl restart nginx</span> <span class="run-option-more">1 h ago</span></div>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.6V12l3 2.2"></path></svg><span class="mono">systemctl restart postgresql</span> <span class="run-option-more">1 d ago</span></div></div>
+<div role="group" aria-label="Templates of your team">
+<p class="run-list-head" aria-hidden="true">Templates of your team</p>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg><span>restart-service</span> <span class="run-option-more">asks for: service</span></div>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg><span>disk-space</span> <span class="run-option-more">How full the disks are</span></div></div>
+<div role="group" aria-label="Only look, change nothing">
+<p class="run-list-head" aria-hidden="true">Only look, change nothing</p>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg><span class="mono">uptime</span> <span class="run-option-more">how long it is on, and the load</span></div>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg><span class="mono">df -h</span> <span class="run-option-more">free disk space</span></div>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg><span class="mono">free -m</span> <span class="run-option-more">memory</span></div>
+<div role="option" aria-selected="false" class="run-option"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg><span class="mono">uname -a</span> <span class="run-option-more">the system and its kernel</span></div></div></div></section>
+<section class="run-part" aria-label="Where to run it">
+<div class="run-part-head">
+<h3>Where</h3><button type="button" class="run-change" aria-expanded="false" aria-label="Change the hosts">Change</button></div>
+<div class="run-hosts"><span class="lamp lamp-idle"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span></span><span class="run-hosts-names mono">No host yet</span></div></section>
+<section class="run-part" aria-label="How to run it">
+<div class="run-part-head">
+<h3>How</h3><button type="button" class="run-change" aria-expanded="false" aria-label="Change how it runs">Change</button></div>
+<p class="muted">Up to 60 seconds. You see the output as it comes.</p></section>
+<div class="run-part"><label>Why (optional)<input class="field" maxlength="200" value=""></label>
+<p class="small muted">Whoever approves or reads the run sees this. Do not write passwords here.</p></div></div>
+<footer class="run-foot">
+<p class="muted">Type a command, or pick one from the list.</p>
+<div class="run-careful" role="status"></div>
+<div class="run-acts"><button type="button" class="mx-btn mx-btn-ghost drawer-foot-copy" title="machinarchy run --on HOST --timeout 60s --detach -- PROGRAM" disabled="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg>Copy as CLI</button><button type="button" class="mx-btn mx-btn-ghost">Cancel</button><button type="submit" class="mx-btn mx-btn-primary" disabled="{{ true }}">Run on 0 hosts</button></div></footer></form></div>
+</div>
+</div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

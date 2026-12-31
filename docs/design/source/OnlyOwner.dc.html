@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The only owner confirms</title>
+<title>The only owner confirms with a fresh code</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -10,47 +10,99 @@
 </head>
 <body>
 <x-dc>
-<helmet><style>body{margin:0}body{background:var(--ground)}
-* { color-scheme: dark; }
-[data-theme="light"] * { color-scheme: light; }
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,button{font:inherit}
-.muted{color:var(--ink-muted)}.mono{font-family:var(--font-mono)}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.f{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:18px;font-weight:500}
-.f input{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:15px;font-weight:400}
-.f .muted{font-weight:400}
-.f input.six{font-family:var(--font-mono);font-size:20px;letter-spacing:.28em;width:190px}
-.st{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:20px 24px;border-top:1px solid var(--line)}
-.st:first-child{border-top:0}
-.no{width:28px;height:28px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
-.st h2{margin:0;font-size:16px;line-height:28px;font-weight:600}
-.key{font-family:var(--font-mono);font-size:14px;line-height:24px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
-.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;margin:0;padding:20px 24px;list-style:none;font-family:var(--font-mono);font-size:16px;line-height:26px}
-.codes li{display:flex;gap:14px}.codes span{color:var(--ink-muted);width:22px;text-align:right}
-.bad{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:14px;line-height:20px}
-.bad svg{flex:none;color:var(--danger);margin-top:2px}
-</style></helmet>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono, .app pre { font-family: var(--font-mono); }
+.app code, .app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn:disabled { opacity: 0.55; cursor: default; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .count { border-radius: var(--radius-pill); text-align: center; background: var(--surface-raised); min-width: 18px; color: var(--ink-muted); border: 1px solid var(--line); padding: 0px 6px; font-size: 12px; font-weight: 600; line-height: 18px; display: inline-block; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .chip { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); cursor: pointer; background: 0px 0px; align-items: center; gap: 6px; height: 28px; padding: 0px 10px; font-size: 13px; display: inline-flex; }
+.app .chip.on { background: var(--select-soft); border-color: var(--select); }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .approval-label { color: var(--attention); margin: 0px; font-weight: 600; }
+.app .note { padding: var(--space-3) var(--space-4); }
+.app .needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .nowrap { white-space: nowrap; }
+.app .ink { color: var(--ink); }
+.app strong.ink { font-weight: 600; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+.app .command { gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); font-family: var(--font-mono); flex-wrap: wrap; font-size: 13px; line-height: 20px; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .approval { gap: var(--space-3); flex-direction: column; display: flex; }
+.app .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; margin: 0px; font-size: 13px; line-height: 20px; display: block; overflow: auto; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .approval .mono { overflow-wrap: anywhere; }
+.app .environment { white-space: nowrap; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .only-owner { gap: 0.75rem; display: grid; }
+.app .only-owner > *, .app .only-owner p { margin: 0px; }
+.app .only-owner .field { max-width: 14rem; margin: 0.25rem 0px; display: block; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+@media (max-width: 720px) { .app .people { grid-template-columns: 52px minmax(112px, 1fr) auto; } }
+.app .people-do { flex-wrap: wrap; }
+.app label:has(.mono) + p.small { margin-top: var(--space-2); }
+</style>
+</helmet>
 <div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
-<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
+<dc-import name="TopBar" env="all" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="approvals" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="approvals" waits="1" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
-<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: 20px">
-<header><h1 class="title" style="margin: 0">Approvals</h1>
-<p class="small muted" style="margin: 4px 0 0">What waits for a yes. Nothing runs until then.</p></header>
-<article class="card" style="max-width: 760px; box-shadow: inset 3px 0 0 var(--attention)">
-<div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="Waiting"></x-import><span class="small muted">you asked 4 min ago · expires in 56 min</span></div>
-<div class="mono" style="padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--ground); font-size: 15px; line-height: 22px">systemctl restart nginx</div>
-<p class="small" style="margin: 0">On <b>web-01</b>, <b>web-02</b> and <b>web-03</b> in production.</p>
-</div>
-<div style="padding: 20px 24px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px">
-<p style="margin: 0; font-size: 15px; line-height: 22px">You are the only owner, so nobody else can say yes. Confirm it yourself with a fresh code.</p>
-<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px"><label class="f">Code from your authenticator app<input class="six" value="" placeholder="······" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><button type="button" class="mx-btn mx-btn-primary" style="height: 40px">Confirm and run</button><button type="button" class="mx-btn mx-btn-ghost" style="height: 40px">Cancel the request</button></div>
-<p class="small muted" style="margin: 0">The history will say <b style="color: var(--ink)">confirmed by the only owner</b>, not approved. <a href="Members.dc.html">Invite a second owner</a>, and this goes away: then they decide.</p>
-</div></article>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Approvals</h1>
+<p class="small muted">Runs, rollouts, workflow steps and enforcement that need a second person. 1 is waiting. Nothing runs until someone says yes.</p></div></header>
+<p><a href="Main.dc.html">2 hosts also need you</a></p>
+<div class="chips"><button type="button" class="chip on" aria-pressed="true">Waiting for you <span class="count">1</span></button><button type="button" class="chip" aria-pressed="false">Your requests <span class="count">0</span></button></div>
+<section class="card needs note approval" aria-label="Run acc057f9-7c61-4dbc-a223-4f3fdd858f5a">
+<p class="approval-label small">Run · waiting for you</p>
+<p><span class="mono">systemctl restart nginx</span> <a class="small mono nowrap" title="acc057f9-7c61-4dbc-a223-4f3fdd858f5a" href="Live.dc.html">r-acc057f9</a> <span class="small muted">· asked <time class="ago" datetime="2026-12-31T13:42:10.613Z" title="Dec 31, 2026, 3:42:10 PM GMT+2">just now<span class="sr">, Dec 31, 2026, 3:42:10 PM GMT+2</span></time></span></p>
+<p class="small muted">Asked by you · <strong class="ink">3 hosts<span> in <span class="environment">production</span></span></strong>: <span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-02</span>, <span class="nowrap">web-03</span></span></p>
+<p>Reason: New TLS certificate</p><pre class="command" aria-label="What would run">systemctl restart nginx</pre>
+<p class="small muted">Up to 60 s on each host · keeps running after the connection closes</p>
+<form class="only-owner">
+<p>You are the only owner, so nobody else can say yes. Confirm it yourself with a fresh code.</p>
+<div><label>Code from your authenticator app<input class="field mono" inputmode="numeric" autocomplete="one-time-code" maxlength="12" value=""></label>
+<p class="small muted">This needs a fresh code, so a stolen session can't do it. A recovery code doesn't work here.</p></div>
+<div class="chips decide"><button type="submit" class="mx-btn mx-btn-primary" disabled="{{ true }}">Confirm and run</button><button type="button" class="mx-btn mx-btn-ghost">Cancel the request</button></div>
+<p class="small muted">The history will say <strong class="ink">confirmed by the only owner</strong>, not approved. <a href="Members.dc.html">Invite a second owner</a>, and this goes away: then they decide.</p></form>
+<p class="small muted" title="12/31/2026, 4:42:10 PM">Cancelled in 1 h if nobody decides.</p>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-acc057f9 --approve</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-acc057f9 --reject</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details>
+<p class="small"><a href="Live.dc.html">View details</a></p></section></div>
 </main>
 </div>
 </div>

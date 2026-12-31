@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Taking an import back</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button, .app input { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code, .app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app a.mx-btn { text-decoration: none; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-danger { color: var(--danger); }
+.app .mx-btn-danger:not(:disabled):hover { background: var(--danger); border-color: var(--danger); color: var(--ground); }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .tag { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 5px; font-size: 10px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+.app .crumbs { margin: 0px; }
+.app .crumbs a { color: var(--ink-muted); }
+.app .section { padding: var(--space-4) var(--space-6) var(--space-6); gap: var(--space-3); flex-direction: column; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .imp { margin: 0px; padding: 0px; list-style: none; }
+.app .imp > li { gap: var(--space-1) var(--space-4); padding: var(--space-3) var(--space-4); grid-template-columns: 88px minmax(0px, 1fr) minmax(0px, 1.2fr); align-items: center; display: grid; }
+.app .imp > li + li { border-top: 1px solid var(--line); }
+.app .imp-act { white-space: nowrap; justify-self: start; }
+.app .imp-act.on { color: var(--ink); }
+.app .imp-what, .app .imp-say { overflow-wrap: anywhere; }
+.app .confirm { gap: var(--space-2); flex-direction: column; font-size: 14px; display: flex; }
+.app .section .confirm .field { max-width: 280px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="all" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="imports" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<nav aria-label="Breadcrumb" class="crumbs small muted"><a href="Imports.dc.html">Imports</a> / <a href="ImportPage.dc.html">shop</a> / remove</nav>
+<header class="page-head">
+<div>
+<h1 class="title">Remove the import shop</h1>
+<p class="small muted">Takes out of Machinarchy what this import brought, with its numbers and files.</p></div></header>
+<ul class="card imp" aria-label="What goes and what stays">
+<li><span class="tag imp-act">stays</span><span class="imp-what"><span class="small muted">host</span> <strong class="mono">web-01</strong><span class="small muted"> · production</span></span><span class="small imp-say">It was there before the import.</span></li>
+<li><span class="tag imp-act on">goes</span><span class="imp-what"><span class="small muted">configuration</span> <strong class="mono">nginx-web</strong></span><span class="small imp-say"></span></li>
+<li><span class="tag imp-act on">goes</span><span class="imp-what"><span class="small muted">assignment</span> <strong class="mono">web-nginx</strong><span class="small muted"> · production</span></span><span class="small imp-say"></span></li></ul>
+<form class="card section" aria-label="Confirm">
+<p>Nothing is removed from a server: files and programs stay there.</p><label class="confirm"><span>This cannot be undone. Type <strong class="mono">shop</strong> to remove it.</span><input class="field" autocomplete="off" autocapitalize="off" spellcheck="false" value="shop"></label>
+<div class="chips"><button type="submit" class="mx-btn mx-btn-danger">Remove the import</button><a class="mx-btn mx-btn-ghost" href="ImportPage.dc.html">Keep it</a></div></form>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy imports remove shop --dry-run</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

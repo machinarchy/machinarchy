@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preparing hosts: every line that would be allowed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code, .app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.app .count { border-radius: var(--radius-pill); text-align: center; background: var(--surface-raised); min-width: 18px; color: var(--ink-muted); border: 1px solid var(--line); padding: 0px 6px; font-size: 12px; font-weight: 600; line-height: 18px; display: inline-block; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .chip { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); cursor: pointer; background: 0px 0px; align-items: center; gap: 6px; height: 28px; padding: 0px 10px; font-size: 13px; display: inline-flex; }
+.app .chip.on { background: var(--select-soft); border-color: var(--select); }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .approval-label { color: var(--attention); margin: 0px; font-weight: 600; }
+.app .note { padding: var(--space-3) var(--space-4); }
+.app .needs { box-shadow: inset 3px 0 0 var(--attention); }
+.app .nowrap { white-space: nowrap; }
+.app .ink { color: var(--ink); }
+.app strong.ink { font-weight: 600; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .approval { gap: var(--space-3); flex-direction: column; display: flex; }
+.app .approval .item { gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); flex-direction: column; display: flex; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .approval li { overflow-wrap: anywhere; white-space: pre-wrap; }
+.app .approval .mono { overflow-wrap: anywhere; }
+.app .environment { white-space: nowrap; }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: 11px; font-weight: 500; line-height: 16px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="all" inbox="2" hint-size="100%,56px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 248px; max-width: 248px; display: flex">
+<dc-import name="SidebarNew" active="approvals" waits="1" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
+</div>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Approvals</h1>
+<p class="small muted">Runs, rollouts, workflow steps and enforcement that need a second person. 1 is waiting. Nothing runs until someone says yes.</p></div>
+<p class="small muted">You can't approve your own requests.</p></header>
+<p><a href="Main.dc.html">2 hosts also need you</a></p>
+<div class="chips"><button type="button" class="chip on" aria-pressed="true">Waiting for you <span class="count">1</span></button><button type="button" class="chip" aria-pressed="false">Your requests <span class="count">0</span></button></div>
+<section class="card needs note approval" aria-label="Run 44e5080d-5524-44f4-aa26-aa2b2086c64a">
+<p class="approval-label small">Run · waiting for you</p>
+<p><span class="mono">Prepare hosts</span> <a class="small mono nowrap" title="44e5080d-5524-44f4-aa26-aa2b2086c64a" href="Live.dc.html">r-44e5080d</a> <span class="small muted">· asked <time class="ago" datetime="2026-12-31T13:42:44.384Z" title="Dec 31, 2026, 3:42:44 PM GMT+2">just now<span class="sr">, Dec 31, 2026, 3:42:44 PM GMT+2</span></time></span></p>
+<p class="small muted">Asked by olena · <strong class="ink">3 hosts<span> in <span class="environment">production</span></span></strong>: <span class="mono"><span class="nowrap">web-01</span>, <span class="nowrap">web-02</span>, <span class="nowrap">web-03</span></span></p>
+<p>Reason: New TLS certificate</p>
+<p>Prepares hosts for tasks that need root. It signs in once with the access entry <strong>sudo-admin</strong>, login <span class="mono">admin</span>, revision 7, which has sudo.</p>
+<p class="small muted">For web-nginx, revision 4</p>
+<section class="item" aria-label="List of web-01, web-02, web-03">
+<h3 class="mono">web-01, web-02, web-03</h3>
+<p class="small">Not prepared yet: the root service is installed.</p>
+<p class="small">Login <span class="mono">deploy</span> may use the root service <span class="muted">(access entry of the host, revision 3)</span></p>
+<p class="label">Stays</p>
+<ul class="small" aria-label="Stays">
+<li><span class="mono">executor.probe</span> <span class="muted">written by hand</span></li></ul>
+<p class="label">Is added</p>
+<ul class="small" aria-label="Is added">
+<li><span class="mono">config.apply package nginx</span> <span class="muted">for the assignment</span></li>
+<li><span class="mono">config.apply file /etc/nginx/conf.d/web.conf</span> <span class="muted">for the assignment</span></li>
+<li><span class="mono">config.apply service nginx.service</span> <span class="muted">for the assignment</span></li></ul></section>
+<p>These lines stay. From then on Machinarchy can change what they name as root, also with other content than today.</p>
+<div class="chips decide"><button type="button" class="mx-btn mx-btn-primary">Approve run</button><button type="button" class="mx-btn">Reject</button></div>
+<p class="small muted" title="12/31/2026, 4:42:44 PM">Cancelled in 1 h if nobody decides.</p>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-44e5080d --approve</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy run r-44e5080d --reject</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details>
+<p class="small"><a href="Live.dc.html">View details</a></p></section></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

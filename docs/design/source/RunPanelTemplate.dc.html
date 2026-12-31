@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>From a template</title>
+<title>A template, and how it runs</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -12,15 +12,133 @@
 <x-dc>
 <helmet>
 <style>
-body{margin:0}
+body{margin:0;background:var(--ground)}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h2, .app p { margin: 0px; }
+.app button, .app input, .app select { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--select); }
+.app .mono { font-family: var(--font-mono); }
+.app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .icon-button { border: 1px solid var(--line-strong); border-radius: var(--radius-md); cursor: pointer; background: 0px 0px; flex: 0 0 auto; justify-content: center; align-items: center; width: 32px; height: 32px; display: inline-flex; position: relative; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-ok .eye { background: var(--ok); }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .drawer { background: var(--surface-raised); border: 1px solid var(--line); box-shadow: var(--shadow-raised); position: absolute; }
+.app .drawer { flex-direction: column; width: min(560px, 100%); display: flex; top: 0px; bottom: 0px; right: 0px; }
+.app .drawer-head { padding: var(--space-4) var(--space-6) 0; justify-content: space-between; align-items: center; display: flex; }
+.app .drawer-foot-copy { margin-right: auto; }
+.app .run-window { background: var(--surface); border-left-color: var(--line-strong); width: min(640px, 100%); }
+.app .run-window .drawer-head { justify-content: flex-start; gap: var(--space-3); height: 60px; padding: 0 var(--space-4) 0 var(--space-6); border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+.app .run-window .drawer-head .icon-button { border-color: rgba(0, 0, 0, 0); margin-left: auto; }
+.app .run-form { flex-direction: column; flex: 1 1 0%; min-height: 0px; display: flex; }
+.app .run-body { min-height: 0px; padding: 22px var(--space-6) var(--space-6); flex-direction: column; flex: 1 1 auto; gap: 26px; display: flex; overflow: auto; }
+.app .run-body > * { flex: 0 0 auto; }
+.app .run-part { flex-direction: column; gap: 10px; display: flex; }
+.app .run-part h3 { flex: 1 1 0%; margin: 0px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .run-part > p { font-size: 14px; line-height: 20px; }
+.app .run-part > p.small { font-size: 13px; line-height: 18px; }
+.app .run-part-head { align-items: baseline; display: flex; }
+.app .run-change { border-radius: var(--radius-md); color: var(--accent-text); cursor: pointer; background: 0px 0px; border: 0px; margin: -4px -8px; padding: 4px 8px; font-size: 13px; }
+.app .run-change:hover { background: var(--surface-raised); }
+.app .run-box { min-height: 50px; padding: 0 var(--space-2) 0 14px; border: 1px solid var(--line-strong); background: var(--ground); color: var(--ink-muted); border-radius: 10px; align-items: center; gap: 10px; display: flex; }
+.app .run-box:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.app .run-box .icon-button { color: var(--ink-muted); border-color: rgba(0, 0, 0, 0); }
+.app .run-box .icon-button:hover { background: var(--surface-raised); color: var(--ink); }
+.app .run-box-template { color: var(--select); display: flex; }
+.app .run-box-name { min-width: 0px; color: var(--ink); overflow-wrap: anywhere; flex: 1 1 0%; }
+.app .run-box-name strong { font-weight: 600; }
+.app .run-hosts { align-items: center; gap: var(--space-3); border: 1px solid var(--line); background: var(--ground); border-radius: 10px; min-height: 48px; padding: 0px 14px; display: flex; }
+.app .run-hosts .lamp { gap: 0px; }
+.app .run-hosts-names { text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0%; min-width: 0px; overflow: hidden; }
+.app .run-hosts > .small { flex: 0 0 auto; }
+.app .run-how { gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); background: var(--ground); border-radius: 10px; flex-direction: column; font-size: 14px; display: flex; }
+.app .run-how > label:not(.mx-switch) { align-items: center; gap: var(--space-4); flex-direction: row; display: flex; }
+.app .run-how > label:not(.mx-switch) > span:first-child { flex: 1 1 0%; }
+.app .run-how .field { text-align: right; width: 88px; height: 40px; }
+.app .run-unit { width: 58px; }
+.app .run-foot { max-height: 70%; padding: var(--space-4) var(--space-6) 18px; border-top: 1px solid var(--line-strong); background: var(--surface-raised); flex-direction: column; flex: 0 0 auto; gap: 14px; display: flex; overflow: auto; }
+.app .run-foot > * { flex: 0 0 auto; }
+.app .run-careful:empty { margin-bottom: -14px; }
+.app .run-parts { flex-wrap: wrap; align-items: center; gap: 6px; max-height: 96px; font-size: 14px; line-height: 24px; display: flex; overflow: auto; }
+.app .run-parts .part { border: 1px solid var(--line-strong); background: var(--ground); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 5px; padding: 0px 7px; font-size: 13px; }
+.app .run-parts .part.first { background: var(--select-soft); border-color: rgba(0, 0, 0, 0); font-weight: 500; }
+.app .gate { align-items: center; gap: var(--space-3); border: 1px solid var(--line); background: var(--ground); border-radius: 10px; padding: 10px 14px; display: flex; }
+.app .gate > .lamp { align-self: flex-start; gap: 0px; padding-top: 2px; }
+.app .gate.must { background: var(--attention-soft); border-color: rgba(0, 0, 0, 0); }
+.app .gate-words { flex: 1 1 0%; min-width: 0px; }
+.app .gate-title { align-items: center; gap: 0 var(--space-2); flex-wrap: wrap; font-size: 14px; line-height: 20px; display: flex; }
+.app .gate-title strong { font-weight: 600; }
+.app .gate-short { color: var(--ink-muted); overflow-wrap: anywhere; }
+.app .gate.must .gate-short { color: var(--ink); }
+.app .run-acts { justify-content: flex-end; align-items: center; gap: var(--space-2); display: flex; }
+.app .run-acts .drawer-foot-copy { padding: 0 var(--space-3); margin-left: -12px; }
+.app .info { display: inline-flex; }
+.app .info-button { border: 1px solid var(--line-strong); border-radius: var(--radius-pill); width: 20px; height: 20px; color: var(--ink-muted); cursor: pointer; background: 0px 0px; flex: 0 0 auto; padding: 0px; font-size: 11px; font-weight: 700; line-height: 1; }
+.app .info-button:hover { color: var(--ink); border-color: var(--ink-muted); background: var(--surface-raised); }
+.app .info-tip strong { font-size: 14px; line-height: 20px; }
+.app .environment { white-space: nowrap; }
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .drawer, .app .drawer * { scrollbar-width: none; }
+.app .mx-switch { flex-direction: row; }
+.app input.mx-switch-track { width: 36px; height: 20px; }
+.app .drawer { position: relative; inset: auto; width: 100%; max-width: none; height: 1040px; border: 0; }
 </style>
 </helmet>
-<div style="width: 640px; height: 1040px; background: var(--ground); font-family: var(--font-sans); color: var(--ink)"><dc-import name="RunPanel" view="template" hint-size="640px,1040px"></dc-import></div>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<div class="app">
+<div class="drawer run-window" role="dialog" aria-modal="true" aria-label="Run on hosts" style="--seen-height: 1040px; --seen-top: 0px;">
+<header class="drawer-head">
+<h2 class="heading">Run on hosts</h2><span class="small muted"></span><button type="button" class="icon-button" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<form class="run-form">
+<div class="run-body">
+<section class="run-part" aria-label="What to run">
+<h3>What</h3>
+<div class="run-box"><span class="run-box-template"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h9l3 3v9H8zM4 16V4h11"></path></svg></span>
+<p class="run-box-name"><strong>restart-service</strong> <span class="small muted">template, revision 2</span></p><button type="button" class="icon-button" aria-label="Choose something else"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p class="small muted">Restart one service on the chosen hosts</p><label>Service<select class="field mono"><option value="postgresql">postgresql</option><option value="nginx">nginx</option><option value="redis-server">redis-server</option></select></label></section>
+<section class="run-part" aria-label="Where to run it">
+<div class="run-part-head">
+<h3>Where</h3><button type="button" class="run-change" aria-expanded="false" aria-label="Change the hosts">Change</button></div>
+<div class="run-hosts"><span class="lamp lamp-ok"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span></span><span class="run-hosts-names mono">web-01, web-02, web-03</span><span class="small muted">3 hosts · all ready</span></div></section>
+<section class="run-part" aria-label="How to run it">
+<div class="run-part-head">
+<h3>How</h3><button type="button" class="run-change" aria-expanded="true" aria-label="Done with how it runs">Done</button></div>
+<div class="run-how"><label><span>Hosts at once <span class="small muted">At most 200</span></span><input class="field mono" inputmode="numeric" autocomplete="off" placeholder="3" aria-invalid="false" value=""><span class="run-unit muted">hosts</span></label><label><span>Stop on a host after</span><input class="field mono" inputmode="numeric" autocomplete="off" aria-invalid="false" value="60"><span class="run-unit muted">seconds</span></label><label class="mx-switch"><span class="mx-switch-words"><span>Show the output while it runs</span></span><input role="switch" class="mx-switch-track" type="checkbox" checked="{{ true }}"></label></div></section>
+<div class="run-part"><label>Why (optional)<input class="field" maxlength="200" value=""></label>
+<p class="small muted">Whoever approves or reads the run sees this. Do not write passwords here.</p></div></div>
+<footer class="run-foot">
+<div class="run-parts" role="group" aria-label="Exactly what will run"><span>Runs</span><span class="part first">systemctl</span><span class="part">restart</span><span class="part">postgresql</span><span>on <strong>3 hosts</strong><span> in <span class="environment">production</span></span></span></div>
+<div class="run-careful" role="status"></div>
+<div class="gate must"><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span></span>
+<div class="gate-words">
+<div class="gate-title"><strong aria-hidden="true">Needs approval</strong><span class="info"><button type="button" class="info-button" aria-label="Why this needs approval" aria-expanded="false"><span aria-hidden="true">i</span></button>
+<div role="tooltip" class="info-tip small" hidden="{{ true }}"><strong>Why this needs approval</strong>
+<p>This server has a rule: a run for systemctl always needs a yes from a second person. It counts for everyone, owners too.</p>
+<p>Another owner sees this exact command and these hosts, then says yes or no. Nothing starts before that, and no answer in 1 hour cancels it.</p></div></span></div>
+<p class="small gate-short" role="status"><span class="sr">Needs approval. </span>A rule here asks for it for systemctl. </p></div></div>
+<div class="run-acts"><button type="button" class="mx-btn mx-btn-ghost drawer-foot-copy" title="machinarchy run --template restart-service --revision 2 --param service=postgresql --on web-01,web-02,web-03 --detach"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg>Copy as CLI</button><button type="button" class="mx-btn mx-btn-ghost">Cancel</button><button type="submit" class="mx-btn mx-btn-primary">Ask for approval</button></div></footer></form></div>
+</div>
+</div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":1040}}'>
-class Component extends DCLogic {
-  renderVals() { return {}; }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>

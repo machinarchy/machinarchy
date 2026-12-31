@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The design shows the pages as they are built
+
+- `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.
+- Drawn again from the app: the Run window as far as it is built, signing in with a code, the account, the members, the page of a host and a run that waits. What waits for a decision or a later step stays as it was drawn, and is no longer mixed with what exists.
+- The menu in the screens has **Files** and **Imports**; `built` shows it as the app has it today.
+- `docs/developer/design-parity.md` says for each of them that it matches, or what does not. Two faults of the app were found on the way and are drawn right (156.10): on a phone the role in the list of members is cut after three letters, and the line under the field of a fresh code touches it.
+- Affected: `docs/design/`, `docs/developer/design-parity.md`.
+
+Checks: every new and changed picture was looked at; no two screens overlap in the design file; the docs tests pass. The screens come from the made-up servers of the demo, built from this branch. Not compared again: the lists of runs, configurations, assignments, workflows and schedules, whose rows say what differs.
+
 ## 2026-12-31 — Imports, rights and files in the web UI
 
 - **Imports** (157.10): choose a file with the files it names, see the list or every mistake, then **Save**. The page of an import has its numbers, what belongs to it, going back, the file as it is now, and removing. Each step is the request of the CLI: first a list, then the same with the hash of that list, and the typed names of protected environments. When something changed meanwhile, the new list is shown and nothing was saved.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>This needs two-factor sign-in</title>
+<title>No second factor yet</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="../../brand/tokens.css">
 <link rel="stylesheet" href="../../brand/components/bundle.css">
@@ -13,116 +13,218 @@
 <helmet>
 <style>
 body{margin:0;background:var(--ground)}
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input{font:inherit}
-
-* { color-scheme: dark; }
-[data-theme="light"] * { color-scheme: light; }
-a{color:var(--accent-text)}a:hover{color:var(--ink)}
-input,button{font:inherit}
-.muted{color:var(--ink-muted)}.mono{font-family:var(--font-mono)}
-.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
-.f{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:18px;font-weight:500}
-.f input{height:40px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:15px;font-weight:400}
-.f .muted{font-weight:400}
-.f input.six{font-family:var(--font-mono);font-size:20px;letter-spacing:.28em;width:190px}
-.st{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:20px 24px;border-top:1px solid var(--line)}
-.st:first-child{border-top:0}
-.no{width:28px;height:28px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
-.st h2{margin:0;font-size:16px;line-height:28px;font-weight:600}
-.key{font-family:var(--font-mono);font-size:14px;line-height:24px;padding:8px 12px;border:1px dashed var(--line-strong);border-radius:8px;display:inline-flex;gap:12px;align-items:center;flex-wrap:wrap}
-.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 32px;margin:0;padding:20px 24px;list-style:none;font-family:var(--font-mono);font-size:16px;line-height:26px}
-.codes li{display:flex;gap:14px}.codes span{color:var(--ink-muted);width:22px;text-align:right}
-.bad{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:14px;line-height:20px}
-.bad svg{flex:none;color:var(--danger);margin-top:2px}
+.app * { box-sizing: border-box; }
+.app { font-family: var(--font-sans); color: var(--ink); font-size: 15px; line-height: 22px; }
+.app h1, .app h2, .app p, .app ul { margin: 0px; }
+.app a { color: var(--accent-text); }
+.app button, .app input, .app select { font: inherit; color: inherit; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app code, .app .mono { font-family: var(--font-mono); }
+.app code, .app .mono { font-size: 13px; }
+.app .muted { color: var(--ink-muted); }
+.app .small { font-size: 13px; line-height: 18px; }
+.app .sr { clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
+.app .mx-btn { height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; justify-content: center; align-items: center; gap: var(--space-2); white-space: nowrap; flex: 0 0 auto; font-size: 14px; font-weight: 500; display: inline-flex; }
+.app .mx-btn:hover { background: var(--surface-raised); }
+.app a.mx-btn { text-decoration: none; }
+.app .mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.app .mx-btn-ghost { color: var(--ink-muted); background: 0px 0px; border-color: rgba(0, 0, 0, 0); }
+.app .mx-btn-primary, .app .mx-btn-primary:hover { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.app .field { width: 100%; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 14px; }
+.app label { gap: var(--space-1); flex-direction: column; font-size: 13px; display: flex; }
+.app .title { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 34px; }
+.app .heading { font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.app .page { padding: var(--space-8); gap: var(--space-4); flex-direction: column; display: flex; }
+.app .page-head { justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; display: flex; }
+.app .chips { gap: var(--space-2); flex-wrap: wrap; align-items: center; display: flex; }
+.app .card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.app .table { border-collapse: separate; border-spacing: 0px; width: 100%; position: relative; overflow: hidden; }
+.app .table th { text-align: left; padding: var(--space-2) var(--space-4); }
+.app .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
+.app .nowrap { white-space: nowrap; }
+.app .cli { color: var(--ink-muted); overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+.app .lamp { align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; display: inline-flex; }
+.app .eyes { border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); gap: 3px; padding: 3px 4px; display: inline-flex; }
+.app .eye { border-radius: var(--radius-pill); background: var(--line-strong); width: 7px; height: 7px; }
+.app .lamp-attention .eye:first-child { background: var(--attention); box-shadow: 0 0 6px 1px var(--attention); }
+.app .scrim { z-index: 10; position: fixed; inset: 0px; }
+.app .scrim::before { content: ""; background: var(--ground); opacity: 0.65; position: absolute; inset: 0px; }
+.app .modal { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); width: min(600px, 100% - 32px); max-height: 84vh; box-shadow: var(--shadow-raised); padding: var(--space-6); gap: var(--space-4); flex-direction: column; display: flex; position: absolute; top: 8vh; left: 50%; overflow: auto; transform: translate(-50%); }
+.app .modal > * { flex: 0 0 auto; }
+.app .choice { align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); cursor: pointer; flex-direction: row; font-size: 14px; }
+.app .choice.on { border-color: var(--select); background: var(--select-soft); }
+.app .choice input { width: 16px; height: 16px; accent-color: var(--select); flex: 0 0 auto; margin: 2px 0px 0px; }
+.app .choice > span { flex-direction: column; gap: 2px; display: flex; }
+.app .copy-command { align-items: center; gap: var(--space-1) var(--space-2); flex-wrap: wrap; display: flex; }
+.app .copy-line { align-items: center; gap: var(--space-2); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); max-width: 100%; min-height: 32px; color: var(--ink-muted); padding: 1px 1px 1px 10px; display: inline-flex; }
+.app .copy-line > svg { flex: 0 0 auto; }
+.app .copy-line .cli { color: var(--ink); text-align: left; }
+.app .in-terminal > summary { width: fit-content; color: var(--ink-muted); cursor: pointer; font-size: 13px; }
+.app .in-terminal > .copy-command { margin-top: var(--space-2); }
+.app .ago:focus-visible::after { content: " (" attr(data-exact) ")" / ""; color: var(--ink-muted); }
+.app .link { padding: var(--space-1) 0; color: var(--accent-text); text-underline-offset: 2px; cursor: pointer; background: 0px 0px; border: 0px; font-family: inherit; text-decoration: underline; }
+.app .members { gap: var(--space-6); grid-template-columns: minmax(0px, 1fr) 340px; align-items: start; display: grid; }
+.app .members-main { gap: var(--space-4); flex-direction: column; min-width: 0px; display: flex; }
+.app .people { column-gap: var(--space-3); grid-template-columns: 52px minmax(0px, 1fr) 128px auto; margin: 0px; padding: 0px; list-style: none; display: grid; }
+.app .people li { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: var(--space-1); padding: var(--space-3) var(--space-4); display: grid; }
+.app .people li + li { border-top: 1px solid var(--line); }
+.app .people-who { overflow-wrap: anywhere; min-width: 0px; }
+.app .people-who .small { display: block; }
+.app .people-who .lamp { margin-left: var(--space-3); }
+.app .people-do { justify-content: flex-end; gap: var(--space-1); display: flex; }
+.app .invite { gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-6); flex-direction: column; display: flex; }
+.app .invite-roles + .mx-btn { align-self: flex-start; }
+.app .invite-roles { gap: var(--space-2); flex-direction: column; display: flex; }
+.app .invite .choice:has(:disabled) { cursor: default; border-style: dashed; }
+.app .stack { gap: var(--space-3); flex-direction: column; min-width: 0px; display: flex; }
+.app .wide-table { overflow-x: auto; }
+.app .given { display: block; }
+.app .may > summary { padding: var(--space-3) var(--space-4); cursor: pointer; }
+.app .may-lines { gap: var(--space-4) var(--space-6); padding: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); display: grid; }
+.app details.may > .may-lines { border-top: 1px solid var(--line); }
+.app .may-foot { padding: 0 var(--space-4) var(--space-4); }
+.app .may-lines h3 { margin: 0 0 var(--space-2); font-size: 14px; font-weight: 600; line-height: 20px; }
+.app .may-lines ul { padding-left: var(--space-4); gap: var(--space-1); flex-direction: column; margin: 0px; display: flex; }
+.app .heading { font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 28px; }
+.app .small { font-family: var(--font-sans); font-size: 13px; font-weight: 400; line-height: 18px; }
+.app .label { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: 11px; font-weight: 500; line-height: 16px; }
+.app { color-scheme: dark; }
+[data-theme="light"] .app { color-scheme: light; }
+.app .scrim { position: absolute; }
+.app .modal { top: 72px; max-height: none; }
+.app .drawer { bottom: auto; min-height: 100%; }
+@media (max-width: 720px) { .app .people { grid-template-columns: 52px minmax(112px, 1fr) auto; } }
+.app .people-do { flex-wrap: wrap; }
+.app label:has(.mono) + p.small { margin-top: var(--space-2); }
 </style>
 </helmet>
-<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" settings="{{ true }}" hint-size="100%,56px"></dc-import>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); overflow: hidden">
+<dc-import name="TopBar" env="all" inbox="2" settings="{{ true }}" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" active="server" hint-size="248px,984px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" active="members" built="{{ true }}" height="984" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
-<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
-
-<header>
-<h1 class="title" style="margin: 0">Server</h1>
-<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Settings that change while the server runs. Each save is a new revision you can roll back to.</p>
-</header>
-
-<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3)">
-<sc-for list="{{status}}" as="s" hint-placeholder-count="4">
-<div style="padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); display: flex; flex-direction: column; gap: 6px">
-<span class="small" style="color: var(--ink-muted)">{{s.k}}</span>
-<x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{s.state}}" label="{{s.v}}"></x-import>
-</div>
-</sc-for>
-</div>
-
-<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
-<section style="flex: 999 1 460px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4)">
-<h2 class="heading" style="margin: 0; font-size: 16px; flex-grow: 1">Running settings · revision 14</h2>
-<x-import component-from-global-scope="Machinarchy.Button" size="sm">Check</x-import>
-<x-import component-from-global-scope="Machinarchy.Button" size="sm" variant="primary">Save as revision 15</x-import>
-</div>
-<sc-for list="{{settings}}" as="s" hint-placeholder-count="6">
-<label style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); {{s.bg}}">
-<span style="flex: 1 1 240px; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 500">{{s.name}}</span><span class="small" style="color: var(--ink-muted)">{{s.help}}</span></span>
-<input value="{{s.value}}" style="width: 120px; height: 32px; box-sizing: border-box; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-family: var(--font-mono); font-size: 13px; text-align: right">
-<span class="small" style="width: 90px; color: var(--accent-text)">{{s.changed}}</span>
-</label>
-</sc-for>
-</section>
-
-<div style="flex: 1 1 280px; max-width: 360px; display: flex; flex-direction: column; gap: var(--space-4)">
-<section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2)">
-<h2 class="heading" style="margin: 0; font-size: 16px">Earlier revisions</h2>
-<sc-for list="{{revs}}" as="r" hint-placeholder-count="3">
-<div style="display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); font-size: 13px"><span style="font-family: var(--font-mono); width: 32px">{{r.n}}</span><span style="flex-grow: 1; color: var(--ink-muted)">{{r.what}}</span><a href="#">Roll back</a></div>
-</sc-for>
-</section>
-</div>
-</div>
-<span class="small" style="color: var(--ink-muted)">Sample data. Startup settings, like the database and listen address, come from environment variables and are not shown here.</span>
+<main class="app" style="flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+<div class="page">
+<header class="page-head">
+<div>
+<h1 class="title">Members</h1>
+<p class="small muted">Who can sign in to this server, and what they may do.</p></div></header>
+<div class="members">
+<div class="members-main">
+<ul class="card people" aria-label="Members">
+<li><span class="mx-menu-avatar" aria-hidden="true">M</span>
+<div class="people-who"><strong>maria</strong><span class="small muted">maria@example.com · <span class="nowrap">added <time class="ago" datetime="2026-11-20T13:39:51Z" title="Nov 20, 2026, 3:39:51 PM GMT+2">41 d ago<span class="sr">, Nov 20, 2026, 3:39:51 PM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of maria"><option value="owner">Owner</option><option value="reader">Reader</option><option value="operator">Operator</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove the second factor of maria">Lost their phone</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove maria">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">O</span>
+<div class="people-who"><strong>olena</strong> (you)<span class="small muted">olena@example.com · <span class="nowrap">added <time class="ago" datetime="2026-11-21T13:39:51Z" title="Nov 21, 2026, 3:39:51 PM GMT+2">40 d ago<span class="sr">, Nov 21, 2026, 3:39:51 PM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of olena"><option value="owner">Owner</option><option value="reader">Reader</option><option value="operator">Operator</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove olena">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">P</span>
+<div class="people-who"><strong>petro</strong><span class="small muted">petro@example.com · <span class="nowrap">added <time class="ago" datetime="2026-12-19T13:39:51Z" title="Dec 19, 2026, 3:39:51 PM GMT+2">12 d ago<span class="sr">, Dec 19, 2026, 3:39:51 PM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of petro"><option value="reader">Reader</option><option value="operator">Operator</option><option value="owner">Owner</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove petro">Remove</button></div></li>
+<li><span class="mx-menu-avatar" aria-hidden="true">T</span>
+<div class="people-who"><strong>taras</strong><span class="lamp lamp-attention"><span class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>Has not joined yet</span><span class="small muted"><span class="nowrap">added <time class="ago" datetime="2026-12-31T13:25:27Z" title="Dec 31, 2026, 3:25:27 PM GMT+2">16 min ago<span class="sr">, Dec 31, 2026, 3:25:27 PM GMT+2</span></time></span></span></div><select class="field" aria-label="Role of taras"><option value="operator">Operator</option><option value="reader">Reader</option><option value="owner" disabled="{{ true }}">Owner, when they have joined</option></select>
+<div class="people-do"><button type="button" class="mx-btn mx-btn-sm" aria-label="New link for taras">New link</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Remove taras">Remove</button></div></li></ul>
+<section aria-label="Who may do what, and where" class="stack">
+<div>
+<h2 class="heading">Who may do what, and where</h2>
+<p class="small muted">The role that counts in each environment. It only shows: you change a role in the list above.</p></div>
+<div class="wide-table">
+<table class="card table fits" aria-label="Who may do what">
+<thead>
+<tr class="label">
+<th>Name</th>
+<th><span class="nowrap">production </span></th>
+<th><span class="nowrap">staging </span></th>
+<th><span class="nowrap">edge </span></th></tr></thead>
+<tbody>
+<tr>
+<td data-column="Name"><strong>maria</strong><span class="small muted"></span></td>
+<td data-column="production ">Owner</td>
+<td data-column="staging ">Owner</td>
+<td data-column="edge ">Owner</td></tr>
+<tr>
+<td data-column="Name"><strong>olena</strong><span class="small muted"> you</span></td>
+<td data-column="production ">Owner</td>
+<td data-column="staging ">Owner</td>
+<td data-column="edge ">Owner</td></tr>
+<tr>
+<td data-column="Name"><strong>petro</strong><span class="small muted"></span></td>
+<td data-column="production ">Reader</td>
+<td data-column="staging "><strong>Operator</strong><span class="small muted given"> given here</span></td>
+<td data-column="edge ">Reader</td></tr>
+<tr>
+<td data-column="Name"><strong class="mono">ci</strong><span class="small muted"> token of maria, only imports</span></td>
+<td data-column="production ">Operator</td>
+<td data-column="staging ">Operator</td>
+<td data-column="edge ">Operator</td></tr>
+<tr>
+<td data-column="Name"><strong class="mono">grafana</strong><span class="small muted"> token of olena</span></td>
+<td data-column="production "><span class="muted">Nothing</span></td>
+<td data-column="staging ">Reader</td>
+<td data-column="edge "><span class="muted">Nothing</span></td></tr></tbody></table></div></section>
+<details class="card may">
+<summary><strong>What each role may do</strong></summary>
+<div class="may-lines">
+<section>
+<h3>Everybody</h3>
+<ul class="small">
+<li><span>Sign in, see your own rights, and change your own password and second factor</span></li>
+<li><span>See hosts, runs, configurations and imports</span></li></ul></section>
+<section>
+<h3>Operators, where they are operator</h3>
+<ul class="small">
+<li><span>Add, change, move, check and remove hosts</span></li>
+<li><span>Run commands and templates, cancel runs, and read what they printed</span></li>
+<li><span>Put configurations on hosts: plan, apply, roll out, pause, promote and go back</span></li>
+<li><span>Import a file, go back to an earlier one, and remove what it brought</span></li></ul></section>
+<section>
+<h3>Operators in at least one environment</h3>
+<ul class="small">
+<li><span>Write configurations and publish new versions</span></li></ul></section>
+<section>
+<h3>Operators in the whole workspace</h3>
+<ul class="small">
+<li><span>Make, change and delete templates and workflows</span></li></ul></section>
+<section>
+<h3>Owners</h3>
+<ul class="small">
+<li><span>Approve or reject what waits for approval</span></li>
+<li><span>Invite and remove people, give roles and make API tokens</span></li></ul></section></div>
+<p class="small muted may-foot">Operators may also do what everybody may, and owners all of it.</p></details>
+<details class="in-terminal for-terminal">
+<summary>In the terminal</summary>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy rights --env production</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members add NAME --role operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members env NAME ENVIRONMENT operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div>
+<div class="copy-command"><span class="copy-line"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l3 3-3 3M13 15h3M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><code class="cli">machinarchy members invite EMAIL --role operator</code><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Copy</button></span><span class="small muted"></span></div><button type="button" class="link small">Get the CLI</button></details></div>
+<form class="card invite" aria-label="Invite someone">
+<h2 class="heading">Invite someone</h2><label>Username<input class="field" required="{{ true }}" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="olena" value=""></label>
+<p class="small muted">They sign in with it. No spaces and no @.</p>
+<div class="invite-roles" role="radiogroup" aria-label="Role"><label class="choice"><input type="radio" value="reader" name="_r_0_-role"><span><strong>Reader</strong><span class="small muted">Looks at hosts and runs. Changes nothing.</span></span></label><label class="choice on"><input type="radio" value="operator" checked="{{ true }}" name="_r_0_-role"><span><strong>Operator</strong><span class="small muted">Also runs commands and applies plans.</span></span></label><label class="choice"><input disabled="{{ true }}" type="radio" value="owner" name="_r_0_-role"><span><strong>Owner</strong><span class="small muted">Give it in the list, when they have joined. Only owners say yes to changes.</span></span></label></div><button type="submit" class="mx-btn mx-btn-primary">Make a link</button>
+<p class="small muted">You send the link yourself. They choose their own password.</p></form></div>
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Two-factor sign-in comes first">
+<h2 class="heading">Two-factor sign-in comes first</h2>
+<p>Making somebody an owner asks for a code from your phone, and you have not set that up yet. It takes about a minute.</p>
+<p class="small muted">Nothing has changed.</p>
+<div class="chips"><a class="mx-btn mx-btn-primary" href="FactorSetup.dc.html">Set it up</a><button type="button" class="mx-btn mx-btn-ghost">Not now</button></div></div></div></div>
 </main>
 </div>
-<div style="position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) 65%, transparent)"></div>
-<div role="dialog" aria-modal="true" aria-label="This needs two-factor sign-in" style="position: absolute; top: 120px; left: 50%; transform: translateX(-50%); width: 520px; box-sizing: border-box; padding: 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-raised); box-shadow: var(--shadow-raised); display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 600">Two-factor sign-in comes first</h2><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm" aria-label="Close" style="width: 32px; padding: 0; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
-<p style="margin: 0; font-size: 15px; line-height: 22px">Allowing a new program asks for a code from your phone, and you have not set that up yet. It takes about a minute.</p>
-<div class="mono" style="padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--ground); font-size: 14px; line-height: 22px"><span style="color: var(--ok)">+</span> docker compose pull</div>
-<p class="small muted" style="margin: 0">Nothing has changed. What you typed is still here when you come back.</p>
-<div style="display: flex; gap: 8px"><a href="FactorSetup.dc.html" class="mx-btn mx-btn-primary" style="text-decoration: none">Set it up</a><button type="button" class="mx-btn mx-btn-ghost">Not now</button></div>
+<div class="app">
+<div class="scrim">
+<div class="modal" role="dialog" aria-modal="true" aria-label="Two-factor sign-in comes first">
+<h2 class="heading">Two-factor sign-in comes first</h2>
+<p>Making somebody an owner asks for a code from your phone, and you have not set that up yet. It takes about a minute.</p>
+<p class="small muted">Nothing has changed.</p>
+<div class="chips"><a class="mx-btn mx-btn-primary" href="FactorSetup.dc.html">Set it up</a><button type="button" class="mx-btn mx-btn-ghost">Not now</button></div></div></div>
 </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
-class Component extends DCLogic {
-  renderVals() {
-    const dot = (c) => 'width: 10px; height: 10px; border-radius: 999px; background: var(' + c + ');';
-    return {
-      status: [
-        { k: 'Server', state: 'ok', v: 'v0.55.0 · ready' },
-        { k: 'Database', state: 'ok', v: 'PostgreSQL 16' },
-        { k: 'Running commands', state: 'ok', v: 'On · 12 programs allowed' },
-        { k: 'Audit anchor', state: 'ok', v: 'Last 6 min ago' },
-      ],
-      settings: [
-        { name: 'Hosts checked at once', help: 'SSH checks that run in parallel', value: '32', changed: '', bg: '' },
-        { name: 'SSH connect timeout', help: 'Before a host counts as unreachable', value: '10s', changed: 'was 15s', bg: 'background: var(--accent-soft);' },
-        { name: 'Drift check every', help: 'How often detect assignments are checked', value: '15m', changed: '', bg: '' },
-        { name: 'Output kept for', help: 'Run output is cleared after this', value: '30d', changed: '', bg: '' },
-        { name: 'Agent lease', help: 'How long an offline agent keeps its authority', value: '24h', changed: '', bg: '' },
-      ],
-      revs: [
-        { n: 'r13', what: 'maxim · drift check 10m → 15m · 3 Dec' },
-        { n: 'r12', what: 'anna · output kept 14d → 30d · 2 Dec' },
-        { n: 'r11', what: 'maxim · first settings · 1 Dec' },
-      ],
-    };
-  }
-}
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
 </body>
 </html>
