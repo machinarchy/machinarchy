@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The server hands out the installer and the agent
+
+- 162.4 (ADR-135 §3, ADR-137 §7). `GET /install/agent.sh` is the installer of the release in the image with this server's address, its address for agents, its public keys and the checksums filled in; `GET /install/machinarchy-agent_vX.Y.Z_linux_….tar.gz` is the packed file as released. No sign-in, 404 when agents are off or the name is another one, no redirect, no `Content-Encoding`, `Range` answered.
+- Each value is checked before it goes into the script. In production the address comes from the settings, never from the request. `GET /api/v1/agents/controller-key` says `installUrl` and `installSha256` of exactly the script that is handed out.
+- Downloads have limits of their own: 512 at once, 64 for one address, a turn within 45 seconds, 30 seconds without progress, 15 minutes in all; requests are counted apart from the API's.
+- Affected: `internal/transport/http/` (new package `agentinstall`, `agent_install.go`), `internal/bootstrap`, `internal/platform/bootconfig`, API docs, `docs/operator/agents.md`, `threat-model.md`, `settings.md`, `deploy.md`, upgrade notes.
+
+Checks: race tests of `internal/transport/http/...`, `internal/bootstrap`, `internal/platform/bootconfig`, `docs` and `internal`; the authorization matrix with both routes; golangci-lint on the changed packages; `make api-docs`, `make api-compat`. Measured: 200 machines at once with 5.3 MB each took 0.7 to 1.8 s on one computer, none broken off, and a page took 0.02 to 0.1 s meanwhile (median). By hand with the released agent 0.16.0 in containers with systemd: Debian 13, Ubuntu 24.04 and Alma 9 joined; Alma first needed `diffutils`, which the installer names. Not run: a real server, a slow line, arm64, an independent security review.
+
 ## 2026-12-31 — The image carries one agent release, packed as it was published
 
 - 162.3 (ADR-135 §3). `internal/hostaccess/executor/checksums.txt` is now the `checksums.txt` of machinarchy-agent v0.16.0 as published (before: the two bare programs of v0.12.0). The image holds the two `.tar.gz` files and `install.sh`; `make executors` fetches the same.

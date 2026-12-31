@@ -48,6 +48,13 @@ func Dir(t testing.TB) (dir, checksums string) {
 	return built.dir, built.checksums
 }
 
+// installerPlaces is what a server fills in, as the real installer has it.
+const installerPlaces = `readonly SERVER_BASE="@SERVER_BASE@"
+readonly SERVER_SUMS="@SERVER_SUMS@"
+readonly SERVER_AGENT_URL="@SERVER_AGENT_URL@"
+readonly SERVER_KEYS="@SERVER_KEYS@"
+`
+
 // Pack writes a release of version into dir as the agent repository publishes
 // it, with program for both platforms, and returns its checksum list.
 func Pack(dir, version string, program []byte) (checksums string, err error) {
@@ -67,7 +74,7 @@ func Pack(dir, version string, program []byte) (checksums string, err error) {
 		// The program is listed too, and lies in the archive only.
 		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(program), name)
 	}
-	return checksums, write("install.sh", []byte("#!/usr/bin/env bash\nreadonly DEFAULT_VERSION=\"v"+version+"\"\n"))
+	return checksums, write("install.sh", []byte("#!/usr/bin/env bash\nreadonly DEFAULT_VERSION=\"v"+version+"\"\n"+installerPlaces))
 }
 
 // Archive packs program as a release does: in a folder called name, with other

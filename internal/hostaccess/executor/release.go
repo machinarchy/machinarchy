@@ -58,7 +58,21 @@ func (b build) length() string { return strconv.FormatInt(b.size, 10) }
 type Release struct {
 	Version string
 	builds  map[string]build // by architecture
+	// installer is install.sh of the release.
+	installer []byte
+	archives  []Archive
 }
+
+// Archive is a packed file of the release.
+type Archive struct {
+	Name, SHA256 string
+	Data         []byte
+}
+
+// Installer and Archives are the files as they were released, for a server that
+// hands them out (ADR-135 §3).
+func (r *Release) Installer() []byte   { return r.installer }
+func (r *Release) Archives() []Archive { return r.archives }
 
 // PinnedVersion is the agent release this server is built to carry, without a
 // "v"; "" if the checksum list is not readable.
@@ -114,7 +128,7 @@ func LoadPinned(dir, checksums string) (*Release, error) {
 		return nil, fmt.Errorf("%w: %w", ErrBuildRefused, err)
 	}
 	release := &Release{Version: version, builds: map[string]build{}}
-	if _, err := readPinned(dir, installerName, sums); err != nil {
+	if release.installer, err = readPinned(dir, installerName, sums); err != nil {
 		return nil, err
 	}
 	for _, arch := range []string{"amd64", "arm64"} {
@@ -131,6 +145,7 @@ func LoadPinned(dir, checksums string) (*Release, error) {
 			return nil, fmt.Errorf("%w: %s.tar.gz: the program in it differs from the pinned release", ErrBuildRefused, program)
 		}
 		release.builds[arch] = found
+		release.archives = append(release.archives, Archive{Name: program + ".tar.gz", SHA256: sums[program+".tar.gz"], Data: archive})
 	}
 	return release, nil
 }

@@ -84,6 +84,15 @@ definitions:
         description: AgentURL is the address agents connect to, when the server knows
           one.
         type: string
+      installSha256:
+        type: string
+      installUrl:
+        description: |-
+          InstallURL is the installer that this server hands out, for a machine
+          that is to join (ADR-137), and InstallSHA256 its checksum, for one that
+          does not know the server's certificate. Both are missing when agents are
+          off or the server carries no release of the agent.
+        type: string
       nextPublicKey:
         description: NextPublicKey is announced for a rotation; empty otherwise.
         type: string
@@ -16635,6 +16644,82 @@ paths:
       summary: Readiness check
       tags:
       - Operations
+  /install/{file}:
+    get:
+      description: |-
+        machinarchy-agent_vX.Y.Z_linux_amd64.tar.gz or _arm64, as it was released. The installer fetches it. Ranges are answered, so a
+        download that broke off goes on. Many downloads at once wait their turn. 404 when agents are off.
+      parameters:
+      - description: File name
+        in: path
+        name: file
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "206":
+          description: Partial Content
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "416":
+          description: The range is outside the file
+          schema:
+            type: string
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "503":
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      summary: Packed agent
+      tags:
+      - Agents
+  /install/agent.sh:
+    get:
+      description: |-
+        The shell script that installs the agent and joins with a one-time token. It knows the address and the public keys of this
+        server and the checksums of the packed agent, and holds no secret. 404 when agents are off.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: Shell script
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      summary: Installer of the agent
+      tags:
+      - Agents
   /metrics:
     get:
       produces:

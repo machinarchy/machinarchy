@@ -14978,6 +14978,115 @@
                 }
             }
         },
+        "/install/agent.sh": {
+            "get": {
+                "description": "The shell script that installs the agent and joins with a one-time token. It knows the address and the public keys of this\nserver and the checksums of the packed agent, and holds no secret. 404 when agents are off.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Installer of the agent",
+                "responses": {
+                    "200": {
+                        "description": "Shell script",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/install/{file}": {
+            "get": {
+                "description": "machinarchy-agent_vX.Y.Z_linux_amd64.tar.gz or _arm64, as it was released. The installer fetches it. Ranges are answered, so a\ndownload that broke off goes on. Many downloads at once wait their turn. 404 when agents are off.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Packed agent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "File name",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "206": {
+                        "description": "Partial Content",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "416": {
+                        "description": "The range is outside the file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/metrics": {
             "get": {
                 "produces": [
@@ -15101,6 +15210,13 @@
             "properties": {
                 "agentUrl": {
                     "description": "AgentURL is the address agents connect to, when the server knows one.",
+                    "type": "string"
+                },
+                "installSha256": {
+                    "type": "string"
+                },
+                "installUrl": {
+                    "description": "InstallURL is the installer that this server hands out, for a machine\nthat is to join (ADR-137), and InstallSHA256 its checksum, for one that\ndoes not know the server's certificate. Both are missing when agents are\noff or the server carries no release of the agent.",
                     "type": "string"
                 },
                 "nextPublicKey": {

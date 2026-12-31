@@ -48,7 +48,9 @@ var matrix = map[string]access{
 	"GET /api/v1/version":                    public,
 	"GET /healthz/ready":                     public,
 	"GET /metrics":                           public,
-	"POST /api/auth/login":                   public, "POST /api/auth/logout": public, "POST /api/auth/signup": public,
+	// A machine that joins has no credential yet; the files hold no secret (ADR-135 §3).
+	"GET /install/agent.sh": public, "GET /install/{file}": public,
+	"POST /api/auth/login": public, "POST /api/auth/logout": public, "POST /api/auth/signup": public,
 	"POST /api/auth/invitations/accept": public,
 
 	"GET /api/v1/me": authenticated,
@@ -422,7 +424,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 				path = strings.Replace(path, "{revision}", id, 1)
 			}
 		}
-		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{number}", "1", "{hostId}", host.Metadata.ID, "{environmentId}", "1").Replace(path)
+		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{number}", "1", "{hostId}", host.Metadata.ID, "{environmentId}", "1", "{file}", "missing").Replace(path)
 	}
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.

@@ -5,13 +5,16 @@ import (
 	"crypto/ed25519"
 	"fmt"
 	"log/slog"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
 )
 
@@ -51,6 +54,41 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 	}
 	slog.Info("agent gateway configured", attrs...)
 	return gateway, keys, nil
+}
+
+// loadedRelease is the agent release of this process, read once: the
+// dispatcher sends it to SSH hosts, and the API hands it out.
+type loadedRelease struct {
+	once    sync.Once
+	release *executor.Release
+	err     error
+}
+
+// agentRelease reads and checks the release in executorDir.
+func (r *Runtime) agentRelease() (*executor.Release, error) {
+	r.release.once.Do(func() {
+		if r.release.release, r.release.err = executor.Load(r.executorDir); r.release.err != nil {
+			r.release.err = fmt.Errorf("load executor builds: %w", r.release.err)
+		}
+	})
+	return r.release.release, r.release.err
+}
+
+// agentFiles is the release for machines that join (ADR-135 §3); nil when
+// agents are off in this process.
+func (r *Runtime) agentFiles(cfg bootconfig.AgentGatewayConfig) (*agentinstall.Release, error) {
+	if !cfg.Enabled() {
+		return nil, nil
+	}
+	release, err := r.agentRelease()
+	if err != nil {
+		return nil, err
+	}
+	files := &agentinstall.Release{Script: release.Installer()}
+	for _, archive := range release.Archives() {
+		files.Archives = append(files.Archives, agentinstall.Archive(archive))
+	}
+	return files, nil
 }
 
 // agentKeyAPI adapts the manager for the HTTP API. Processes without a

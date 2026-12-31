@@ -285,7 +285,7 @@ registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
 The command needs an agent release that publishes `install.sh` (all but v0.1.0). It runs the script as root trusting HTTPS and the agent repository; the agent
 repository's `docs/deployment/systemd.md` shows how to verify the script first.
 
-The controller does not serve agent downloads. For a release without `install.sh`, download
+For a release without `install.sh`, download
 `machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and the `checksums.txt` of the **same tag**
 from <https://github.com/machinarchy/machinarchy-agent/releases>, then verify before installing:
 
@@ -298,6 +298,35 @@ Then follow `INSTALL.md` in the archive, adding the decoded blob (`base64 -d`) t
 environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in the blob: remove
 that line, or the agent refuses to start. Use an agent release whose protocol the controller
 supports; a version mismatch shows up when the agent registers.
+
+### The installer that the server hands out
+
+With agents on, the server that answers the API hands out its own copy of the agent
+([ADR-135](../adr/ADR-135-agents-join-with-one-paste.md) §3), so a machine needs no internet and gets
+the version that fits:
+
+| Path | What |
+|---|---|
+| `/install/agent.sh` | The installer of the release in the image, with the address for agents, the server's public keys and the checksums of the packed files filled in |
+| `/install/machinarchy-agent_vX.Y.Z_linux_amd64.tar.gz`, `…_arm64.tar.gz` | The packed files, byte for byte as they were released |
+
+- Nobody signs in for them, and nothing in them is secret: the program is public, and the token of a
+  host is never in the script. Both answer 404 while agents are off. Other names answer 404 too.
+- The script names the web address of the server: the one of `MACHINARCHY_PUBLIC_URL` and
+  `MACHINARCHY_CORS_ALLOWED_ORIGINS` that the request came to, else the first of them. Outside
+  production, without `MACHINARCHY_PUBLIC_URL`, it is the address of the request.
+- The same server always gives the same bytes, so a checksum of the script can be compared.
+  `GET /api/v1/agents/controller-key` says it, with the address (`installSha256`, `installUrl`). The
+  script changes when the server is updated, its signing key is rotated or an address changes.
+- A download that broke off goes on where it stopped (`Range`). Each may take 15 minutes, and ends
+  when the machine takes nothing for 30 seconds. At most 512 run at once on a server process, 64 of
+  them for one address; up to 2048 wait 45 seconds for their turn, then get 503 with `Retry-After`,
+  and the installer tries again. Each network may ask 600 times at once and then once a second.
+- **Behind a proxy**, pass `/install/` on to the API like `/api/`, do not send it through a sign-in
+  page, and do not compress or change it: the machine checks the bytes. Without
+  [trusted proxies](settings.md#behind-a-reverse-proxy) all machines count as one address.
+- With an API process of its own (`machinarchy-api`), set `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`
+  there too; otherwise it answers 404 and only the installer from GitHub is offered.
 
 ### Two machines with one identity
 
