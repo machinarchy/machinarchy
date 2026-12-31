@@ -1565,6 +1565,11 @@ definitions:
     type: object
   managedresource.operationRequest:
     properties:
+      askApproval:
+        description: |-
+          AskApproval holds the run until another owner approves it, though no rule
+          asks for that. 409 when nobody else could approve it.
+        type: boolean
       concurrency:
         type: integer
       confirmEnvironment:
@@ -1610,6 +1615,13 @@ definitions:
     type: object
   managedresource.previewRequest:
     properties:
+      run:
+        allOf:
+        - $ref: '#/definitions/service.RunPreview'
+        description: |-
+          Run is the run itself, in place of task. The answer then also says, in
+          run, whether it needs approval, why, and who could give it; to a caller
+          who may not run on these hosts it says nothing.
       targets:
         $ref: '#/definitions/domain.TargetRule'
       task:
@@ -2047,6 +2059,21 @@ definitions:
           Root says that the line is known to amount to root. It helps the reader;
           other lines can lead there too.
         type: boolean
+    type: object
+  resource.ApprovalReason:
+    properties:
+      code:
+        enum:
+        - program
+        - program_unknown
+        - hosts
+        - root
+        - asked
+        type: string
+      moreThan:
+        type: integer
+      program:
+        type: string
     type: object
   resource.AuthenticationMethod:
     enum:
@@ -3223,6 +3250,12 @@ definitions:
         items:
           $ref: '#/definitions/resource.LeftOutHost'
         type: array
+      run:
+        allOf:
+        - $ref: '#/definitions/resource.RunForecast'
+        description: |-
+          Run says what would happen to the previewed run. It is missing when the
+          preview named no run, or the caller may not run it on these hosts.
       targetsHash:
         description: |-
           TargetsHash identifies the exact Host IDs and generations matched, so a
@@ -3396,6 +3429,13 @@ definitions:
     type: object
   resource.OperationSpec:
     properties:
+      approvalReasons:
+        description: |-
+          ApprovalReasons say why the run waited for a second person: the rules, or
+          whoever started it asked by choice. Runs from before the field have none.
+        items:
+          $ref: '#/definitions/resource.ApprovalReason'
+        type: array
       concurrency:
         description: |-
           Concurrency and Retry say how targets are scheduled; the task table
@@ -3842,6 +3882,35 @@ definitions:
         type: integer
       maxAttempts:
         description: MaxAttempts counts every attempt, the first included.
+        type: integer
+    type: object
+  resource.RunForecast:
+    properties:
+      allowed:
+        description: |-
+          Allowed is false when the execution policy refuses the program; Refusal
+          says why, and the rest is empty.
+        type: boolean
+      approver:
+        description: |-
+          Approver is who could let it go on. Only with "other" can a run ask for
+          approval by choice.
+        enum:
+        - other
+        - self
+        - nobody
+        type: string
+      needsApproval:
+        description: NeedsApproval is true when a rule holds the run, for Reasons.
+        type: boolean
+      reasons:
+        items:
+          $ref: '#/definitions/resource.ApprovalReason'
+        type: array
+      refusal:
+        type: string
+      waitSeconds:
+        description: WaitSeconds is how long a held run waits before it is cancelled.
         type: integer
     type: object
   resource.RunTemplate:
@@ -6218,6 +6287,13 @@ definitions:
         items:
           $ref: '#/definitions/service.ImportHostSeen'
         type: array
+    type: object
+  service.RunPreview:
+    properties:
+      task:
+        $ref: '#/definitions/resource.TaskSpec'
+      template:
+        $ref: '#/definitions/service.TemplateRun'
     type: object
   service.RunTemplateCheck:
     properties:
@@ -12941,10 +13017,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'targets.groups (Host Group names or IDs) selects the union of
-        the groups'' members, narrowed by selector; it cannot be combined with all.
-        The response echoes the applied groups: a client that sends groups must require
-        the echo and submit with expectTargetsHash.'
+      description: |-
+        targets.groups (Host Group names or IDs) selects the union of the groups' members, narrowed by selector; it cannot be combined with all. The response echoes the applied groups: a client that sends groups must require the echo and submit with expectTargetsHash.
+        With run (a task or a template, as in a submission) the answer also says whether it needs approval, why, who could give it, and whether the program is allowed. The submission decides again. A caller who may not run on these hosts gets no such answer.
       parameters:
       - description: Request
         in: body

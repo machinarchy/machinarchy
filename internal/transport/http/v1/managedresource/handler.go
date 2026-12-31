@@ -65,6 +65,9 @@ type operationRequest struct {
 	// same program or the same capability input.
 	RetryOf resource.ID `json:"retryOf,omitempty"`
 	Reason  string      `json:"reason,omitempty"` // why, one line of at most 200 characters; shown as the arguments are
+	// AskApproval holds the run until another owner approves it, though no rule
+	// asks for that. 409 when nobody else could approve it.
+	AskApproval bool `json:"askApproval,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -90,6 +93,10 @@ type previewRequest struct {
 	// Task names what would run. For exec.run the answer names apart, in
 	// leftOut, the hosts that cannot run programs.
 	Task string `json:"task,omitempty"`
+	// Run is the run itself, in place of task. The answer then also says, in
+	// run, whether it needs approval, why, and who could give it; to a caller
+	// who may not run on these hosts it says nothing.
+	Run *service.RunPreview `json:"run,omitempty"`
 }
 
 // call runs one use case: it resolves the principal, lets parse read the
@@ -522,13 +529,13 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
 		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
-			SkipUnsupported: request.SkipUnsupported}
+			SkipUnsupported: request.SkipUnsupported, AskApproval: request.AskApproval}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Template != nil {
 				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
 					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
 					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
-					SkipUnsupported: request.SkipUnsupported})
+					SkipUnsupported: request.SkipUnsupported, AskApproval: request.AskApproval})
 			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
@@ -563,6 +570,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 
 // @Summary Preview the hosts a target rule selects
 // @Description targets.groups (Host Group names or IDs) selects the union of the groups' members, narrowed by selector; it cannot be combined with all. The response echoes the applied groups: a client that sends groups must require the echo and submit with expectTargetsHash.
+// @Description With run (a task or a template, as in a submission) the answer also says whether it needs approval, why, who could give it, and whether the program is allowed. The submission decides again. A caller who may not run on these hosts gets no such answer.
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -580,6 +588,17 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 func (h *Handler) PreviewOperation(c echo.Context) error {
 	var request previewRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostTargetSet, error) {
+		if request.Run != nil {
+			if request.Task != "" {
+				return nil, domainInput("give either task or run, not both")
+			}
+			set, err := h.hosts.PreviewRun(ctx, p, request.Targets, request.Run.TaskName())
+			if err != nil {
+				return nil, err
+			}
+			set.Run, err = h.operations.ForecastRun(ctx, p, set.Matched, *request.Run)
+			return set, err
+		}
 		if request.Task != "" {
 			return h.hosts.PreviewRun(ctx, p, request.Targets, request.Task)
 		}

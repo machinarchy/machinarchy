@@ -144,6 +144,9 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	}
 	if op.Status.State == "PendingApproval" && !f.Config().Quiet() {
 		shared.WriteLine(f.Streams.ErrOut, "\n"+shared.PendingApprovalText(op))
+		if why := shared.WhyItWaits(op.Spec.ApprovalReasons); why != "" {
+			shared.WriteLine(f.Streams.ErrOut, why)
+		}
 		if note := shared.SoleOwnerNote(command.Context(), client); note != "" {
 			shared.WriteLine(f.Streams.ErrOut, note)
 		}

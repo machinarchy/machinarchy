@@ -95,8 +95,8 @@ test("a list that cannot be read is an error, not a missing run", async () => {
   await waitFor(() => expect(screen.queryByText(/There is no run with this ID/)).toBeNull());
 });
 
-test("the tab that is not chosen in the Run window has a colour and a ground of its own", () => {
-  const rule = /^\.drawer-tabs \.tab \{([^}]*)\}/m.exec(readFileSync("src/styles.css", "utf8"))?.[1];
+test("the words to change a part of the Run window have a colour and a ground of their own", () => {
+  const rule = /^\.run-change \{([^}]*)\}/m.exec(readFileSync("src/styles.css", "utf8"))?.[1];
   expect(rule).toMatch(/background: transparent/);
-  expect(rule).toMatch(/color: var\(--ink-muted\)/);
+  expect(rule).toMatch(/color: var\(--accent-text\)/);
 });

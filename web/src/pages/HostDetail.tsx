@@ -5,7 +5,7 @@ import { api, ApiError, type Environment, type Host, type HostDrift, type HostFa
 import { Ago } from "../components/Ago";
 import { CopyCommand } from "../components/CopyCommand";
 import { CheckAnswer } from "../components/CheckSteps";
-import { Explained } from "../components/Explained";
+import { Explained, HostProblem } from "../components/Explained";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
@@ -19,7 +19,7 @@ import { rememberHost } from "../recent";
 import { protectedNames, quote, useCanRun, useConfirmation } from "../run/shared";
 import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
-import { conditionText, explain, hostProblem, hostState, keyPending, shortReason, via } from "../status";
+import { conditionText, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
 import { CollectDetails } from "./CollectDetails";
 import { may } from "../may";
@@ -144,11 +144,7 @@ export function HostDetail() {
           ) : problem ? (
             <>
               <h2 className="heading">{shortReason(problem.reason) ?? state.label}</h2>
-              {problem.explanation ? (
-                <Explained explanation={problem.explanation} message={["TargetNotAllowed", "AgentOnTwoMachines", "AgentClockWrong"].includes(problem.reason) ? problem.message : undefined} />
-              ) : (
-                <p>{explain(problem)}</p>
-              )}
+              <HostProblem problem={problem} />
               {problem.reason === "AgentOnTwoMachines" &&
                 (me.role === "owner" ? <SettleAgent host={host} environments={environments} /> : <p className="small muted">An owner says which machine is this host.</p>)}
               <div className="chips">

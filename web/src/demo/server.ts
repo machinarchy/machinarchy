@@ -3,9 +3,17 @@
 // data.ts. Runs, approvals, retries, host keys, adding a host and collecting its
 // details work; anything else that would change something is refused with a
 // sentence that says so.
-import type { Host, HostCheck, HostDrift, NewHost, NewKeyProfile, OperationSummary, TargetRule } from "../api";
+import type { Host, HostCheck, HostDrift, NewHost, NewKeyProfile, OperationSummary, RunForecast, TargetRule } from "../api";
 import * as data from "./data";
 import type { Person, Run } from "./data";
+
+/** What a request wants to run. */
+interface Asked {
+  task?: { name?: string; input?: { argv?: string[] } };
+  template?: { ref: string; revision: number; values?: Record<string, string> };
+}
+const refusal = (program: string) =>
+  `command execution is not permitted: program "${program}" is not on the allowed list. This demo allows uptime, df -h, free -m, uname -a and systemctl restart SERVICE`;
 
 interface Answer {
   status: number;
@@ -188,24 +196,39 @@ export class DemoServer {
     return page(found.slice(0, Number(query.get("limit") ?? 50)).map((run) => this.summary(run, who)));
   }
 
-  private submit(body: { hostIds?: string[]; targets?: TargetRule; task?: { name?: string; input?: { argv?: string[] } }; template?: { ref: string; revision: number; values?: Record<string, string> }; reason?: string; retryOf?: string }, who: Person): Answer {
+  /** The command of a run, also when a template makes it; nothing for an unknown template. */
+  private command({ task, template }: Asked) {
+    if (!template) return { argv: task?.input?.argv ?? [] };
+    const found = data.templates.find((t) => t.id === template.ref || t.name === template.ref);
+    const spec = found && data.templateRevisions[found.id].find((r) => r.number === template.revision)?.spec;
+    if (!found || !spec) return undefined;
+    return {
+      argv: [spec.program, ...(spec.args ?? []).map((a) => (a.param ? template.values?.[a.param.name] || a.param.default || "" : (a.value ?? "")))],
+      template: { id: found.id, name: found.name, revision: template.revision },
+    };
+  }
+
+  /** What submit would do. In the demo a rule holds every systemctl. */
+  private forecast(run: Asked, hosts: Host[]): RunForecast | undefined {
+    const argv = this.command(run)?.argv;
+    if (!argv?.length || !hosts.length) return undefined;
+    if (!data.output(argv, hosts[0])) return { allowed: false, refusal: refusal(argv[0]), needsApproval: false };
+    const held = argv[0] === "systemctl";
+    return { allowed: true, needsApproval: held, reasons: held ? [{ code: "program", program: argv[0] }] : undefined, approver: "other", waitSeconds: 3600 };
+  }
+
+  private submit(body: Asked & { hostIds?: string[]; targets?: TargetRule; reason?: string; retryOf?: string; askApproval?: boolean }, who: Person): Answer {
     const hosts = body.hostIds ? this.hosts.filter((h) => body.hostIds!.includes(h.metadata.id)) : this.matching(body.targets);
-    let argv = body.task?.input?.argv ?? [];
-    let template: OperationSummary["template"];
-    if (body.template) {
-      const found = data.templates.find((t) => t.id === body.template!.ref || t.name === body.template!.ref);
-      const spec = found && data.templateRevisions[found.id].find((r) => r.number === body.template!.revision)?.spec;
-      if (!found || !spec) return missing();
-      argv = [spec.program, ...(spec.args ?? []).map((a) => (a.param ? body.template!.values?.[a.param.name] || a.param.default || "" : (a.value ?? "")))];
-      template = { id: found.id, name: found.name, revision: body.template.revision };
-    }
+    const command = this.command(body);
+    if (!command) return missing();
+    const { argv, template } = command;
     const facts = body.task?.name === "system.facts";
     if (!hosts.length || (!argv.length && !facts)) return no(400, "invalid request", "invalid_request");
     if (!facts && !data.output(argv, hosts[0]))
-      return no(403, `command execution is not permitted: program "${argv[0]}" is not on the allowed list. This demo allows uptime, df -h, free -m, uname -a and systemctl restart SERVICE`, "execution_not_allowed");
+      return no(403, refusal(argv[0]), "execution_not_allowed");
     const run = data.newRun({ id: fresh(), by: data.people[who].id, at: now(), argv: facts ? undefined : argv, hosts, reason: body.reason, template, retryOf: body.retryOf });
     this.runs.unshift(run);
-    if (argv[0] === "systemctl") {
+    if (argv[0] === "systemctl" || body.askApproval) {
       run.status.state = "PendingApproval";
       run.status.approval = { expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
       this.onStep("asked", who, run);
@@ -376,7 +399,7 @@ export class DemoServer {
     if (area === "operations" && id === "preview") {
       const hosts = this.matching(body.targets);
       const unknown = (body.targets?.include ?? []).filter((x: string) => !this.hosts.some((h) => h.metadata.id === x || h.metadata.name === x));
-      return ok({ hosts, unknownIncludes: unknown, targetsHash: "sha256:" + hosts.map((h) => h.metadata.name).join("+") });
+      return ok({ hosts, unknownIncludes: unknown, targetsHash: "sha256:" + hosts.map((h) => h.metadata.name).join("+"), run: body.run && this.forecast(body.run, hosts) });
     }
     if (area === "operations" && !id) return this.submit(body, who);
     if (area === "operations" && run && part === "cancel") {

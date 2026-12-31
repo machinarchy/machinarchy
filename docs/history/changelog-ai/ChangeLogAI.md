@@ -2,6 +2,34 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The Run window says why a host is locked
+
+- Each host under **Can't run now** has an (i): what its status means, why it cannot run and the next step, with hover, focus, Enter, Space or a tap; Escape closes only the message. The text is the catalogue's and comes from the same component as on the Host page. Only a key that waits for its check reads differently there: that page has its own sentence and a button.
+- Fixed on the way: with one message open on a phone, a tap on the (i) of a host below it did nothing, because the rows moved under the finger.
+- A host whose agent runs no programs says so in the server's words. Runs from the CLI are not affected.
+- Affected: `web/src/run/WhereToRun.tsx`, `web/src/components/` (`Explained.tsx`, `Info.tsx`), `web/src/pages/HostDetail.tsx`, `docs/user/web-ui.md`.
+
+Checks: all 573 web tests, type check, build and docs tests pass; the new tests failed before the change. Looked at in a browser on a local server, both themes at 1280 and 390 px, with pointer, keyboard and touch events. Not tried with a real screen reader or phone.
+
+## 2026-12-31 — The new Run window
+
+- One box takes a command or finds a template (no tabs any more), one line names the hosts and opens a list with search by name, tag and group, one sentence says how it runs. The foot always says what will happen and the button reads **Run on N hosts** or **Ask for approval**, from the preview of the entry below. Without a rule the switch **Ask for approval first** holds the run by choice; when nobody could approve it, or the program is not allowed, the button is off and the panel says why.
+- An older server refuses the new question: the window then says that it cannot tell and blocks nothing. The answer is a forecast only; the server decides at the submission.
+- Hosts that wait for a key check or cannot be reached are listed as locked and cannot be picked; one picked before is left out by name. The **Careful** note, the hosts left out behind an agent, the protected environment to type and the optional reason stay.
+- Not part of it: what follows the button, and the window that retries failed hosts (125.3).
+- Affected: `web/src/run/`, `web/src/components/Info.tsx`, `web/src/api.ts`, styles, the demo, `docs/user/web-ui.md` and its pictures, `site/pictures.py`, the parity rows.
+
+Checks: all 565 web tests, type check, production and demo builds and the docs tests pass. Used in a browser against two local servers, one with a rule for `systemctl` and one without: both themes at 1280 and 390 px, 210 hosts picked, and one held run on each server with the keyboard only. No program was run on a real host, and no phone or screen reader was used. `site/pictures.py` itself was not run (no Playwright here): the two pictures were taken the same way with another script.
+
+## 2026-12-31 — A preview says whether a run needs approval, and a run can ask for it
+
+- `POST /managed/operations/preview` takes an optional `run` (a task or a template) and then also says whether the run needs approval, why, who could give it (another owner, only you with a code, nobody) and whether the program is allowed. The preview and the submission use the same functions, and the submission decides. Who may not run on all of these hosts gets no such answer. Without `run` the preview answers as before.
+- `askApproval` in a submission, and `machinarchy run --ask-approval`, hold a run though no rule asks. It is refused (409) when nobody else could approve it. Schedules cannot set it; the fingerprint of an idempotency key without it is unchanged.
+- A held run keeps why it waits (`spec.approvalReasons`, in the encrypted spec, so no migration); a reader sees only that somebody asked. The audit event says `approval_asked: by_choice`. `run ID` and `run ID --approve` print the reasons.
+- Affected: `internal/domain/`, `internal/service/` (`operation_forecast.go`, `approver_rule.go`), `internal/store/`, the managed API and its docs, `internal/cli/`, `docs/user/commands.md`, `docs/operator/execution.md`.
+
+Checks: `go test -race` on `internal/domain`, `service`, `transport` and `cli`; two tests with a time budget failed there while the computer was overloaded and pass alone, with race. PostgreSQL: all of `internal/store` (the package itself ran into the 10 minute limit under load and passes alone) and `internal/service`. `golangci-lint`, `make api-docs`, docs and authorization tests pass. The change was reviewed for security by its author; nothing found. No migration.
+
 ## 2026-12-31 — ADR-138 proposed: `machinarchy doctor` checks the server's own settings (107.5)
 
 - A proposal for the owner, not accepted; nothing is built. An owner would ask one new route which settings stand in the way before the first run: sign-in, database, Control Manager, execution and allowed programs, executor builds, SSH ports and networks, agent gateway. Each finding names the setting to change; no secret values, no change, no contact with hosts. It would reverse decision 11 of the CLI specification for `doctor`; the specification itself changes only on acceptance.

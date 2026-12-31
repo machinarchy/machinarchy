@@ -71,16 +71,16 @@ async function pick(...names: string[]) {
 
 test("a host that cannot run a program is named, and left out only when the person says so", async () => {
   const drawer = await pick("web-01", "edge-01");
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
 
   expect(await drawer.findByText(REASON, { exact: false })).toHaveTextContent("edge-01");
   expect(previews).toContainEqual({ targets: { include: ["2", "1"] }, task: "exec.run" });
   const run = drawer.getByRole("button", { name: "Run on 1 host" });
   expect(run).toBeDisabled();
-  expect(within(drawer.getByRole("table", { name: "Will run on" })).queryByText("edge-01")).toBeNull();
+  expect(drawer.getByText("web-01")).toHaveClass("run-hosts-names");
 
   await userEvent.click(drawer.getByRole("checkbox", { name: "Leave 1 host out and run on 1" }));
-  expect(drawer.getByRole("button", { name: "Copy CLI command" })).toHaveAttribute("title", expect.stringContaining("--skip-unsupported"));
+  expect(drawer.getByRole("button", { name: "Copy as CLI" })).toHaveAttribute("title", expect.stringContaining("--skip-unsupported"));
   await userEvent.click(run);
   await drawer.findByRole("alert");
   expect(posted).toEqual({
@@ -95,7 +95,7 @@ test("a host that cannot run a program is named, and left out only when the pers
 test("with no host that can run a program there is nothing to agree to", async () => {
   replies[PREVIEW] = { hosts: [], leftOut: [{ hostId: "2", displayName: "edge-01", reason: REASON }], targetsHash: "h-none" };
   const drawer = await pick("edge-01");
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
 
   expect(await drawer.findByText("None of these hosts can run a program.")).toBeInTheDocument();
   expect(drawer.queryByRole("checkbox", { name: /Leave/ })).toBeNull();
@@ -110,6 +110,7 @@ test("a template's default hosts name what they leave out", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Run" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
 
+  await userEvent.click(await drawer.findByRole("option", { name: /^uptime template|^uptime$/ }));
   expect(await drawer.findByText(REASON, { exact: false })).toHaveTextContent("edge-01");
   expect(previews).toContainEqual({ targets: { all: true }, task: "exec.run" });
   const run = drawer.getByRole("button", { name: "Run on 1 host" });
@@ -123,7 +124,7 @@ test("a template's default hosts name what they leave out", async () => {
 test("a picked host that is gone stops the run instead of being dropped", async () => {
   replies[PREVIEW] = { ...(replies[PREVIEW] as object), hosts: [], unknownIncludes: ["1"] };
   const drawer = await pick("web-01", "edge-01");
-  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "uptime");
 
   expect(await drawer.findByRole("alert")).toHaveTextContent("web-01 is no longer there");
   expect(drawer.queryByRole("checkbox", { name: /Leave/ })).toBeNull();

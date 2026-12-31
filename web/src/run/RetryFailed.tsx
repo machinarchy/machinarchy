@@ -151,7 +151,7 @@ function RetryDialog({
         )}
         <Skipped plan={plan} />
         <CopyCommand label="In the terminal:" command={`machinarchy run ${operation.id} --retry-failed`} />
-        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} argv={commandOf(task)} />
+        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} argv={commandOf(task)} />
       </form>
     </Dialog>
   );

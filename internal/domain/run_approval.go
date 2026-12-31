@@ -23,13 +23,22 @@ func (p RunApprovalPolicy) Enabled() bool { return p.MinTargets > 0 || len(p.Pro
 
 // Required reports whether a task on targets hosts needs approval (ADR-066,
 // ADR-081 §2). names are what the program list is matched against: the task
-// name and, for a command, its program and base name. The target-count rule
-// skips read-only tasks.
+// name and, for a command, its program and base name.
 func (p RunApprovalPolicy) Required(names []string, targets int, readOnly bool) bool {
+	return p.Listed(names) != "" || p.TooMany(targets, readOnly)
+}
+
+// Listed returns the first of names that is on the program list, "" for none.
+func (p RunApprovalPolicy) Listed(names []string) string {
 	for _, name := range names {
 		if slices.Contains(p.Programs, name) {
-			return true
+			return name
 		}
 	}
+	return ""
+}
+
+// TooMany is the target-count rule. It skips read-only tasks.
+func (p RunApprovalPolicy) TooMany(targets int, readOnly bool) bool {
 	return p.MinTargets > 0 && targets > p.MinTargets && !readOnly
 }
