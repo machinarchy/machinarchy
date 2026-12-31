@@ -3,6 +3,7 @@
 package executor
 
 import (
+	"archive/tar"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -14,29 +15,46 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
-// pins are the release checksums.txt lines of the pinned agent release. The
-// image build downloads exactly these files (Dockerfile).
+// pins is checksums.txt of the pinned agent release, as it was published: the
+// two packed files, the program in each of them, and the installer. The image
+// build downloads exactly these files (Dockerfile).
 //
 //go:embed checksums.txt
 var pins string
 
-// maxBuildBytes bounds one executor binary.
-const maxBuildBytes = 64 << 20
+// The limits of one release file and of the program in it.
+const (
+	maxFileBytes  = 32 << 20
+	maxBuildBytes = 64 << 20
+)
 
-var pinLine = regexp.MustCompile(`^([0-9a-f]{64})  (machinarchy-agent_v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})_linux_(amd64|arm64))$`)
+var (
+	pinLine   = regexp.MustCompile(`^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$`)
+	buildName = regexp.MustCompile(`^machinarchy-agent_v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})_linux_(?:amd64|arm64)(?:\.tar\.gz)?$`)
+)
 
-// ErrBuildRefused means an executor build is missing or is not the pinned one.
+const installerName = "install.sh"
+
+// ErrBuildRefused means a file of the release is missing or is not the pinned one.
 var ErrBuildRefused = errors.New("executor build refused")
 
+// build is one platform's packed file and where the program lies in it: sum is
+// the program's SHA-256, offset and size are bytes of the unpacked archive.
 type build struct {
-	sum        string
-	compressed []byte
+	sum          string
+	archive      []byte
+	offset, size int64
 }
 
-// Release is the verified builds of one executor version, one per platform.
+// from and length are the arguments takeProgram takes.
+func (b build) from() string   { return strconv.FormatInt(b.offset+1, 10) }
+func (b build) length() string { return strconv.FormatInt(b.size, 10) }
+
+// Release is the verified files of one agent release.
 type Release struct {
 	Version string
 	builds  map[string]build // by architecture
@@ -45,67 +63,136 @@ type Release struct {
 // PinnedVersion is the agent release this server is built to carry, without a
 // "v"; "" if the checksum list is not readable.
 func PinnedVersion() string {
-	first, _, _ := strings.Cut(strings.TrimSpace(pins), "\n")
-	if match := pinLine.FindStringSubmatch(first); match != nil {
-		return match[3]
+	version, _, err := parsePins(pins)
+	if err != nil {
+		return ""
 	}
-	return ""
+	return version
 }
 
-// Load reads the pinned builds from dir. Any build that is missing or whose
+// parsePins returns the version and the checksum of each file. A list with
+// another set of files than a release has is refused.
+func parsePins(checksums string) (version string, sums map[string]string, err error) {
+	sums = map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(checksums), "\n") {
+		match := pinLine.FindStringSubmatch(line)
+		if match == nil {
+			return "", nil, errors.New("invalid checksum line")
+		}
+		sum, name := match[1], match[2]
+		if sums[name] != "" {
+			return "", nil, fmt.Errorf("%s is listed twice", name)
+		}
+		sums[name] = sum
+		if name == installerName {
+			continue
+		}
+		named := buildName.FindStringSubmatch(name)
+		if named == nil {
+			return "", nil, fmt.Errorf("unexpected file %s", name)
+		}
+		if version != "" && version != named[1] {
+			return "", nil, errors.New("checksums name more than one version")
+		}
+		version = named[1]
+	}
+	// Two packed files, two programs, one installer; no other name got here.
+	if len(sums) != 5 || sums[installerName] == "" {
+		return "", nil, errors.New("the checksums are not those of a whole release")
+	}
+	return version, sums, nil
+}
+
+// Load reads the pinned release from dir. Any file that is missing or whose
 // checksum differs from the pinned one refuses the whole release.
 func Load(dir string) (*Release, error) { return LoadPinned(dir, pins) }
 
 // LoadPinned is Load with another checksum list, for tests.
 func LoadPinned(dir, checksums string) (*Release, error) {
-	release := &Release{builds: map[string]build{}}
-	for _, line := range strings.Split(strings.TrimSpace(checksums), "\n") {
-		match := pinLine.FindStringSubmatch(line)
-		if match == nil {
-			return nil, fmt.Errorf("%w: invalid checksum line", ErrBuildRefused)
-		}
-		sum, name, version, arch := match[1], match[2], match[3], match[4]
-		if release.Version != "" && release.Version != version {
-			return nil, fmt.Errorf("%w: checksums name more than one version", ErrBuildRefused)
-		}
-		release.Version = version
-		compressed, err := readBuild(filepath.Join(dir, name), sum)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s: %w", ErrBuildRefused, name, err)
-		}
-		release.builds[arch] = build{sum: sum, compressed: compressed}
+	version, sums, err := parsePins(checksums)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBuildRefused, err)
+	}
+	release := &Release{Version: version, builds: map[string]build{}}
+	if _, err := readPinned(dir, installerName, sums); err != nil {
+		return nil, err
 	}
 	for _, arch := range []string{"amd64", "arm64"} {
-		if _, ok := release.builds[arch]; !ok {
-			return nil, fmt.Errorf("%w: no pinned linux %s build", ErrBuildRefused, arch)
+		program := "machinarchy-agent_v" + version + "_linux_" + arch
+		archive, err := readPinned(dir, program+".tar.gz", sums)
+		if err != nil {
+			return nil, err
 		}
+		found, err := findProgram(archive, program+"/machinarchy-agent")
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s.tar.gz: %w", ErrBuildRefused, program, err)
+		}
+		if found.sum != sums[program] {
+			return nil, fmt.Errorf("%w: %s.tar.gz: the program in it differs from the pinned release", ErrBuildRefused, program)
+		}
+		release.builds[arch] = found
 	}
 	return release, nil
 }
 
-// readBuild returns the file gzipped, only if its checksum is sum. The bytes
-// checked are the bytes later uploaded.
-func readBuild(path, sum string) ([]byte, error) {
-	file, err := os.Open(path) // #nosec G304 -- operator-configured directory and a pinned file name
+// readPinned returns a file of the release, only if its checksum is the pinned
+// one. The bytes checked are the bytes later sent.
+func readPinned(dir, name string, sums map[string]string) ([]byte, error) {
+	refuse := func(err error) ([]byte, error) { return nil, fmt.Errorf("%w: %s: %w", ErrBuildRefused, name, err) }
+	file, err := os.Open(filepath.Join(dir, name)) // #nosec G304 -- operator-configured directory and a pinned file name
 	if err != nil {
-		return nil, err
+		return refuse(err)
 	}
 	defer func() { _ = file.Close() }()
-	var out bytes.Buffer
-	writer := gzip.NewWriter(&out)
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(writer, hash), io.LimitReader(file, maxBuildBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
 	if err != nil {
-		return nil, err
+		return refuse(err)
 	}
-	if n > maxBuildBytes {
-		return nil, errors.New("larger than the build limit")
+	if len(data) > maxFileBytes {
+		return refuse(errors.New("larger than the limit of a release file"))
 	}
-	if hex.EncodeToString(hash.Sum(nil)) != sum {
-		return nil, errors.New("checksum differs from the pinned release")
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != sums[name] {
+		return refuse(errors.New("checksum differs from the pinned release"))
 	}
-	if err := writer.Close(); err != nil {
-		return nil, err
+	return data, nil
+}
+
+// counter counts what was read through it.
+type counter struct {
+	io.Reader
+	n int64
+}
+
+func (c *counter) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// findProgram looks for the file name in archive and says where it lies.
+func findProgram(archive []byte, name string) (build, error) {
+	unzipped, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return build{}, err
 	}
-	return out.Bytes(), nil
+	// The tar reader takes whole blocks and nothing ahead, so after Next the
+	// count is where the file starts.
+	position := &counter{Reader: io.LimitReader(unzipped, maxBuildBytes)}
+	files := tar.NewReader(position)
+	for {
+		header, err := files.Next()
+		if err != nil {
+			return build{}, fmt.Errorf("%s: %w", name, err)
+		}
+		if header.Name != name || header.Typeflag != tar.TypeReg {
+			continue
+		}
+		found := build{archive: archive, offset: position.n, size: header.Size}
+		hash := sha256.New()
+		if _, err := io.Copy(hash, files); err != nil { // #nosec G110 -- limited above
+			return build{}, err
+		}
+		found.sum = hex.EncodeToString(hash.Sum(nil))
+		return found, nil
+	}
 }

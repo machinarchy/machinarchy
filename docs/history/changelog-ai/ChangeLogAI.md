@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The image carries one agent release, packed as it was published
+
+- 162.3 (ADR-135 §3). `internal/hostaccess/executor/checksums.txt` is now the `checksums.txt` of machinarchy-agent v0.16.0 as published (before: the two bare programs of v0.12.0). The image holds the two `.tar.gz` files and `install.sh`; `make executors` fetches the same.
+- At the start the server checks each file and the program inside each packed file against the list, and stops on any difference. It no longer packs the programs itself.
+- An SSH host gets the released file and takes the program out of it with `gzip`, `tail` and `head`; it needs no `tar`. `hosts prepare` does the same as root. The checksum of the program is still checked on the host.
+- Image (amd64): 70.7 MB before, 55.5 MB after; the folder of the agent went from 25.3 MB to 10.1 MB.
+- Upgrade notes: every SSH host gets the program once, and a folder of one's own needs the new files.
+
+Checks: race tests of `internal/hostaccess`, `internal/dispatch`, `docs` and `internal`; `go vet`; golangci-lint on the changed packages; `scripts/dev/test-download-executors.sh`; the files of a real `make executors` equal the release; `test/systemd/run.sh` with the released program; the root-executor e2e with agent 0.16.0. Six tests ran out of time while the computer was very busy (load above 100) and pass alone. `make test-ssh-reliability` reached 95.4 %, 98.8 % and, with less load, 99.3 % (wants 99 %); the code that connects did not change. Not run: zizmor of `make lint-workflows` (not installed; actionlint passes), `TestSystemFactsAreTheSameOverSSHAndAgent` (needs Linux), HA, an independent security review.
+
 ## 2026-12-31 — A page: remove Machinarchy from a host
 
 - New `docs/user/remove-from-host.md`: what Machinarchy puts on a host over SSH and with the agent, how to take it away, and what stays. Linked from `README.md`, `docs/README.md`, `docs/user/README.md` and the message of `hosts remove`, which named only the agent's uninstall script.

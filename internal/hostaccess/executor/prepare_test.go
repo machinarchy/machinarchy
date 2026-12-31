@@ -56,7 +56,7 @@ func prepareWith(t *testing.T, runner *scriptedRunner, login string, before func
 		t.Fatal(err)
 	}
 	installer := &Installer{runner: runner, signer: testSigner(t), now: time.Now,
-		release: &Release{Version: "0.4.0", builds: map[string]build{"amd64": {sum: strings.Repeat("a", 64), compressed: []byte("build")}}}}
+		release: &Release{Version: "0.4.0", builds: map[string]build{"amd64": {sum: strings.Repeat("a", 64), archive: []byte("build")}}}}
 	_, err = installer.Prepare(context.Background(), host, &resource.AccessProfileRevision{}, "op",
 		PrepareRequest{LoginUser: login, BeforeSum: resource.NoAllowFile, List: "executor.probe\n",
 			AfterSum: sumOf("executor.probe\n"), Before: before})

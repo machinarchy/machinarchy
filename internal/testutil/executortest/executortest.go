@@ -6,9 +6,13 @@
 package executortest
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -42,6 +46,52 @@ func Dir(t testing.TB) (dir, checksums string) {
 		t.Fatalf("build the stand-in executor: %v", built.err)
 	}
 	return built.dir, built.checksums
+}
+
+// Pack writes a release of version into dir as the agent repository publishes
+// it, with program for both platforms, and returns its checksum list.
+func Pack(dir, version string, program []byte) (checksums string, err error) {
+	write := func(name string, data []byte) error {
+		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
+		return os.WriteFile(filepath.Join(dir, name), data, 0o600)
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		name := "machinarchy-agent_v" + version + "_linux_" + arch
+		archive, err := Archive(name, program)
+		if err != nil {
+			return "", err
+		}
+		if err := write(name+".tar.gz", archive); err != nil {
+			return "", err
+		}
+		// The program is listed too, and lies in the archive only.
+		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(program), name)
+	}
+	return checksums, write("install.sh", []byte("#!/usr/bin/env bash\nreadonly DEFAULT_VERSION=\"v"+version+"\"\n"))
+}
+
+// Archive packs program as a release does: in a folder called name, with other
+// files before and after it. The last one does not fit into a pipe, so a host
+// that stops reading at the end of the program is noticed.
+func Archive(name string, program []byte) ([]byte, error) {
+	filler := make([]byte, 256<<10)
+	if _, err := rand.Read(filler); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	zipped := gzip.NewWriter(&out)
+	archive := tar.NewWriter(zipped)
+	err := archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: name + "/", Mode: 0o755})
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{{"INSTALL.md", []byte("read me\n")}, {"machinarchy-agent", program}, {"NOTICE", filler}} {
+		err = errors.Join(err, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name + "/" + file.name, Mode: 0o755, Size: int64(len(file.data))}))
+		_, writeErr := archive.Write(file.data)
+		err = errors.Join(err, writeErr)
+	}
+	err = errors.Join(err, archive.Close(), zipped.Close())
+	return out.Bytes(), err
 }
 
 // Release is Dir, loaded.
@@ -80,12 +130,8 @@ func build() (dir, checksums string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v" + Version + "_linux_" + arch
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil { // #nosec G703 -- fixed names in a new directory
-			return "", "", err
-		}
-		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
+	if checksums, err = Pack(dir, Version, data); err != nil {
+		return "", "", err
 	}
 	if runtime.GOOS != "linux" {
 		bin := filepath.Join(dir, "bin")
