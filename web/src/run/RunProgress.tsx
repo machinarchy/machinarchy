@@ -159,7 +159,7 @@ export function RunProgress({
                 : left.length > 0 && `Retry leaves out ${someNames(left)}.`}
           </p>
           {runCancellable(state) && (
-            <button type="button" className="btn btn-ghost" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+            <button type="button" className="btn btn-ghost" data-stops disabled={cancel.isPending || cancel.isSuccess} onClick={() => cancel.mutate()}>
               Cancel the run
             </button>
           )}

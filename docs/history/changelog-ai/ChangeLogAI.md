@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Quick clicks on "Cancel the run" cancel it
+
+- Every click that the Run window did not take started its half second again, so somebody who clicked **Cancel the run** every 300 ms never got through. That button no longer starts the time again: it works half a second after it came, however fast somebody clicks (found by the second review of 125.6b).
+- It sends one request. Before, it worked again until the server had said that the run is stopping, and each click sent another.
+- "Cancelling" counts as something new in the window. On a phone **Open the run page** moves to the spot of **Cancel the run** then, and the next click would have left the window.
+- Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`, `web/src/run/RunProgress.tsx`.
+
+Checks: a failing test first; then all web tests, type check, build and docs tests. In a browser with three throwaway SSH containers, dark, at 1280 and 390 px: 14 clicks 300 ms apart on **Cancel the run** (by script) sent one request after 0.6 seconds and stayed in the window; a double click with the mouse on **Retry** started nothing, and one on **Run** started one run, left nothing and cancelled nothing. Not run: lint (no Go changed), the end-to-end tests, a real phone, light.
+
 ## 2026-12-31 — Four branches combined and tested together
 
 - Phases 125 (the Run window to its end, ADR-139), 137 (sorted tables, the keys, two small faults), 162 (a machine joins with one paste) and 166 (a confirmed authority counts alone) are on one branch, on top of 0.66.0. Conflicts were only in the changelog, the ADR index, the upgrade notes, `design-parity.md` and `web/src/news.ts`.
@@ -60,7 +69,7 @@ Checks: failing tests first, then the Go tests of the package and of the routes,
 ## 2026-12-31 — A double click in the Run window presses one button
 
 - **Retry on N hosts** and **Run on N hosts** stand on the same spot, so a double click started the new run before anybody could read the form. The same way a second click on **Run** left the window through **Open the run page**, or pressed **Cancel the run** on a phone (found by the review of 125.3).
-- When the Run window shows something new, it takes no click for half a second, and longer while somebody goes on clicking. After that the mouse, a finger and the keyboard work as before.
+- When the Run window shows something new, it takes no click for half a second, and longer while somebody goes on clicking anywhere but on **Cancel the run**. After that the mouse, a finger and the keyboard work as before.
 - Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`.
 
 Checks: a failing test first, then the web tests of the Run window, type check and docs tests. The browser: see the entry about lost updates.

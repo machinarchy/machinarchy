@@ -420,6 +420,27 @@ test("a second click on Retry does not start the run, and a second click on Run 
   await waitFor(() => expect(sent).toHaveLength(2));
 });
 
+test("clicking on and on at Cancel the run cancels it once, and presses nothing that comes in its place", async () => {
+  const drawer = await send();
+  const clicks = async (role: string, name: string) => {
+    for (let click = 0; click < 10; click++) {
+      ahead += 300;
+      await userEvent.click(drawer.getByRole(role, { name }));
+    }
+  };
+  await clicks("button", "Cancel the run");
+  await waitFor(() => expect(cancelled).toBe(1));
+
+  stream().emit("operation", afterCancel);
+  await clicks("link", "Open the run page");
+  expect(title(drawer)).toBe("Cancelling");
+  stream().emit("operation", run("Cancelled", [target(1, "Cancelled"), target(2, "Cancelled")]));
+  await clicks("button", "Run something else");
+  expect(title(drawer)).toMatch(/^Cancelled/);
+  expect(cancelled).toBe(1);
+  expect(sent).toHaveLength(1);
+});
+
 test("closing the window sends nothing, and the lists are read again", async () => {
   const drawer = await send();
   await press(drawer.getByRole("button", { name: "Close" }));

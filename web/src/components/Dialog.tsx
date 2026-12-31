@@ -42,8 +42,8 @@ export function Dialog({
   }, [view]);
   const settle = (event: MouseEvent) => {
     if (performance.now() - since.current >= SETTLE) return;
-    // Somebody who goes on clicking has not read it yet.
-    since.current = performance.now();
+    // Somebody who goes on clicking has not read it yet. But a button that stops something must let them through.
+    if (!(event.target as Element).closest("[data-stops]")) since.current = performance.now();
     event.preventDefault();
     event.stopPropagation();
   };
