@@ -31,6 +31,7 @@ export function WhereToRun({
   picked,
   onPicked,
   standard,
+  again = [],
   open,
   onOpen,
   onLeave,
@@ -44,6 +45,8 @@ export function WhereToRun({
   onPicked: (ids: string[]) => void;
   /** They are the template's own hosts. */
   standard: boolean;
+  /** The hosts of a retry: they failed, so what is known about them locks none. */
+  again?: string[];
   open: boolean;
   onOpen: (open: boolean) => void;
   /** A link was followed out of the window. */
@@ -59,7 +62,7 @@ export function WhereToRun({
         </button>
       </div>
       {open ? (
-        <HostList hosts={hosts} picked={picked} onPicked={onPicked} standard={standard} onLeave={onLeave} />
+        <HostList hosts={hosts} picked={picked} onPicked={onPicked} standard={standard} again={again} onLeave={onLeave} />
       ) : (
         <div className="run-hosts">
           <Lamp state={running.length === 0 ? "idle" : readiness(running) === "all ready" ? "ok" : "attention"} label="" />
@@ -76,7 +79,7 @@ export function WhereToRun({
   );
 }
 
-function HostList({ hosts, picked, onPicked, standard, onLeave }: { hosts: Host[]; picked: string[]; onPicked: (ids: string[]) => void; standard: boolean; onLeave: () => void }) {
+function HostList({ hosts, picked, onPicked, standard, again, onLeave }: { hosts: Host[]; picked: string[]; onPicked: (ids: string[]) => void; standard: boolean; again: string[]; onLeave: () => void }) {
   const [query, setQuery] = useState("");
   const typed = query.trim().toLowerCase();
   const groups = useQuery({ queryKey: ["host-groups"], queryFn: api.hostGroups });
@@ -99,7 +102,7 @@ function HostList({ hosts, picked, onPicked, standard, onLeave }: { hosts: Host[
   const fitting = hosts
     .filter((h) => !typed || h.metadata.name.toLowerCase().includes(typed) || tagsOf(h).some((t) => t.toLowerCase().includes(typed)) || members.has(h.metadata.id))
     .sort(compareHosts);
-  const isLocked = (h: Host) => hostState(h).needsYou || unable.has(h.metadata.id);
+  const isLocked = (h: Host) => (hostState(h).needsYou && !again.includes(h.metadata.id)) || unable.has(h.metadata.id);
   const ready = fitting.filter((h) => !isLocked(h));
   const locked = fitting.filter(isLocked);
   const chosen = new Set(picked);

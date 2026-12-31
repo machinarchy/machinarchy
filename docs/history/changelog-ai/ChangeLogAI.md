@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The Run window follows a run to its end
+
+- After the button the same window says what happens now (125.3): who has to say yes and until when; a bar and a line for each host with the output as it comes; and how it ended. Equal answers are one, with the names of the hosts. What failed comes first, in one card for each kind of failure, with the errors before the output. A host whose result is unknown is yellow and not counted as failed.
+- A run that is rejected, not answered in time or cancelled while the window is open says so in place of the waiting card. The design does not draw these three; they use the words of the run page, as the owner decided.
+- Cancelling a waiting run goes back to the filled-in form. Cancelling a running one keeps the window until it has ended.
+- **Retry on N hosts** fills in the form with the hosts that failed or timed out, and sends what the retry on the page of a run sends. Hosts with an unknown result, cancelled hosts and hosts that are no longer managed are left out and named. With another command or another host it is an ordinary new run.
+- A screen reader hears the title once for each change of state, and nothing for each line of output.
+- The reason stays in the form when nothing ran. The typed name of a protected environment is asked for again each time.
+- What's new: the line about the Run window now speaks of this; that a waiting workflow says which steps need care is no longer in it, because three short lines are the most.
+- Known limits: no time for each host, because the API has none. The page of a run keeps its own window for the retry.
+- Affected: `web/src/run/`, `web/src/styles.css`, `web/src/news.ts`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: all 632 web tests (21 new), type check, `make fmt`, the docs tests. In a browser with a server built from this branch and three throwaway SSH containers: done, failed, timed out, nothing started, unknown after a host went away, waiting, approved and rejected by an owner in the CLI, not answered in time, cancelled while waiting and while running, and the retry. Dark at 1280 px: running, cancelled, failed, retry. Light at 1280 px: running, unknown. Light at 390 px: waiting, running, done, timed out, rejected, not answered in time. Dark at 390 px: failed, nothing started, retry. Not seen in a browser, only in tests: cancelled by somebody else while waiting, and the only owner who asks. Not run: the end-to-end tests, `make lint`.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.

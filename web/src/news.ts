@@ -8,6 +8,6 @@ export const NEWS = {
   lines: [
     "New under Configuration: import one file with your hosts and configurations, and see every file they name.",
     "Members shows who may do what in each environment. Everybody else sees their own rights there.",
-    "The Run window offers your last commands, and a waiting workflow says which steps need care.",
+    "The Run window offers your last commands, shows how a run ended, and retries where it failed.",
   ],
 };

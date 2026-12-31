@@ -392,9 +392,33 @@ yes, the panel says so before you press. If the server cannot tell in advance,
 for example an older one, the panel says that and blocks nothing: the server
 decides when you press.
 
-The panel shows each Host's state, exit code and output, and **Cancel run**
-stops a run that has not finished. **Copy as CLI** copies the matching
-`machinarchy run` command; a phone does not show it.
+**Copy as CLI** copies the matching `machinarchy run` command; a phone does not
+show it.
+
+After you press the button, the same panel follows the run:
+
+- **Waiting for approval** says who can say yes and until when. Nothing has
+  started. **Copy a link for them** copies the address of the run's page.
+  **Cancel the run** takes you back to the filled-in form.
+- **Running on N hosts** has a line for each Host and the output as it comes. You
+  can close the panel: the run goes on. **Cancel the run** stops it; the panel
+  stays and shows which Hosts were done and which stopped.
+- **Done on N hosts** shows the same answer only once, with the names of the Hosts
+  that gave it.
+- **Failed on N of M hosts** has a card for each kind of failure: the Hosts, the
+  exit code, what happened, and the output with the errors first. Hosts where it
+  worked are one line that opens. **Nothing started** means that no Host got the
+  command.
+- **Result unknown**, in yellow, means that the command may have run there. It does
+  not count as failed. Look at the Host before you run it again.
+- **Rejected**, **Nobody answered in time** and **This run was cancelled** say that
+  nothing ran.
+
+**Retry on N hosts** fills in the form again with the Hosts that failed or timed
+out. Hosts with an unknown result, cancelled Hosts and Hosts that are no longer
+managed are left out and named. You can take Hosts out or change how it runs; with
+another command or another Host it is an ordinary new run. **Run something else**
+goes back to the form, still filled in.
 
 - **Show the output while it runs** (on by default) makes the run
   [detached](../operator/execution.md#detached-execution). It is always on for a
@@ -408,8 +432,8 @@ stops a run that has not finished. **Copy as CLI** copies the matching
   confirm it with a fresh code.
 - A run that needs a second person waits (see [run
   approval](../operator/execution.md#run-approval)). An owner sees it at the
-  bell. Machinarchy sends no message, so to be quicker press **Copy the link**
-  and send it to them yourself: it opens the page of the run, where they approve
+  bell. Machinarchy sends no message, so to be quicker press **Copy a link for
+  them** and send it to them yourself: it opens the page of the run, where they approve
   or reject it after signing in. In the CLI it is `machinarchy run ID --approve`.
 - If no answer came, the run may have been created all the same. Press **Run on
   N hosts** again without changing anything: it does not run twice. After a

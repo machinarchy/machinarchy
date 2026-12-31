@@ -12,9 +12,11 @@ interface Props {
   partial: boolean;
   /** The host still prints: the newest lines stay in view until somebody scrolls up. */
   live?: boolean;
+  /** After a failure the errors say more than what was printed before them. */
+  errorsFirst?: boolean;
 }
 
-export function TargetOutput({ host, stdout, stderr, partial, live }: Props) {
+export function TargetOutput({ host, stdout, stderr, partial, live, errorsFirst }: Props) {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
@@ -43,7 +45,7 @@ export function TargetOutput({ host, stdout, stderr, partial, live }: Props) {
   // The clipboard exists only over HTTPS or on localhost.
   const copy = () =>
     Promise.resolve()
-      .then(() => navigator.clipboard.writeText(joined(stdout, stderr)))
+      .then(() => navigator.clipboard.writeText(errorsFirst ? joined(stderr, stdout) : joined(stdout, stderr)))
       .then(
         () => setCopied(partial ? "Copied what is shown. Part of the output was not kept." : "Copied"),
         () =>
@@ -57,6 +59,17 @@ export function TargetOutput({ host, stdout, stderr, partial, live }: Props) {
     setFinding(false);
     setQuery("");
   };
+
+  const outBox = stdout && (
+    <pre key="out" tabIndex={0} aria-label={`Output from ${host}`} onScroll={scrolled}>
+      {marked(out, errorsFirst ? current - matches(errors) : current)}
+    </pre>
+  );
+  const errorBox = stderr && (
+    <pre key="errors" tabIndex={0} className="stderr" aria-label={`Errors from ${host}`} onScroll={scrolled}>
+      {marked(errors, errorsFirst ? current : current - matches(out))}
+    </pre>
+  );
 
   return (
     <div ref={box}>
@@ -105,16 +118,7 @@ export function TargetOutput({ host, stdout, stderr, partial, live }: Props) {
           {copied}
         </span>
       </div>
-      {stdout && (
-        <pre tabIndex={0} aria-label={`Output from ${host}`} onScroll={scrolled}>
-          {marked(out, current)}
-        </pre>
-      )}
-      {stderr && (
-        <pre tabIndex={0} className="stderr" aria-label={`Errors from ${host}`} onScroll={scrolled}>
-          {marked(errors, current - matches(out))}
-        </pre>
-      )}
+      {errorsFirst ? [errorBox, outBox] : [outBox, errorBox]}
     </div>
   );
 }
@@ -140,5 +144,4 @@ function marked(parts: string[], current: number) {
   );
 }
 
-const joined = (stdout: string, stderr: string) =>
-  stdout && stderr && !stdout.endsWith("\n") ? `${stdout}\n${stderr}` : stdout + stderr;
+const joined = (first: string, second: string) => (first && second && !first.endsWith("\n") ? `${first}\n${second}` : first + second);

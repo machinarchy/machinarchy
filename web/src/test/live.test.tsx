@@ -148,7 +148,7 @@ test("a run shows its output as it arrives, and Escape still closes the panel", 
   await userEvent.click(await screen.findByRole("button", { name: "Run a command" }));
   await userEvent.type(screen.getByLabelText("Command or template"), "uptime");
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
-  await screen.findByRole("button", { name: "Cancel run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
 
   const run = FakeEventSource.at("/operations/op-1/events")[0];
   run.emit("operation", operation("Running", "Running"));
@@ -157,7 +157,7 @@ test("a run shows its output as it arrives, and Escape still closes the panel", 
   run.emit("operation", operation("Succeeded", "Succeeded"));
   run.emit("done");
   expect(run.readyState).toBe(FakeEventSource.CLOSED);
-  expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel the run" })).toBeNull();
 
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();

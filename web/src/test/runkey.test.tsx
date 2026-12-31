@@ -12,7 +12,7 @@ let keys: (string | null)[];
 let previewHash: string;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const created = () => json(202, { id: "op-2", status: { state: "Queued", targets: [] } });
+const created = () => json(202, { id: "op-2", status: { state: "Succeeded", targets: [] } });
 const lost = () => {
   throw new TypeError("Failed to fetch");
 };
@@ -93,7 +93,7 @@ test("the same key goes with a run until it is answered, and a changed run gets 
 test("the same command run once more on purpose is a new run", async () => {
   const { dialog, press } = await openRunWindow();
   await press();
-  await userEvent.click(await dialog.findByRole("button", { name: "New run" }));
+  await userEvent.click(await dialog.findByRole("button", { name: "Run something else" }));
   await press();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBeTruthy();
