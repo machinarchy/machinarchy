@@ -221,6 +221,8 @@ main { flex: 1; min-width: 0; }
 .table th { text-align: left; padding: var(--space-2) var(--space-4); }
 .table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: middle; }
 .table .pick { width: 48px; }
+/* A long list: two short lines and little air make a row of 48 px. */
+@media (min-width: 721px) { .hosts-table tbody td { padding-block: var(--space-1); line-height: 20px; } }
 .table tr.selected { background: var(--select-soft); }
 .table tr.needs { box-shadow: none; }
 .table tr.needs td:first-child { box-shadow: inset 3px 0 0 var(--attention); }

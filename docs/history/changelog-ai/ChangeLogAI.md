@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — Rows of the Hosts table are 48 px high
+
+- They were 65 px, so a screen of 900 px showed 7 hosts and now shows 10. The two lines of a row stay; the air around them is less. A phone keeps its rows, because a finger needs them.
+- Affected: `web/src/styles.css`.
+
+Checks: measured in a browser with the made-up servers of the demo, 47.5 px at 1280 px and as before at 390 px; looked at in both themes. `make fmt`. Not run: the web tests, which do not read styles.
+
 ## 2026-12-31 — The Run window offers the commands you used lately
 
 - The list under the box begins with **You used lately**: the last three programs this person started by hand, found among the 50 newest runs. Left out: runs of schedules, of API tokens and of templates, and a command that the list of runs does not hold as it was sent (cut at 200 characters, or with control characters spelled out).
