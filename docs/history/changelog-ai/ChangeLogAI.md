@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The preview route has a file of its own
+
+- 125.1 let `managedresource/handler.go` grow over the size limit that `TestNoFileExceedsSizeLimit` holds it to. The route `POST /api/v1/managed/operations/preview` is now in `preview.go`, unchanged, and the limit of `handler.go` is lowered. The API docs do not change.
+
+Checks: `TestNoFileExceedsSizeLimit` failed on the merged branch and passes; tests of `managedresource`; `make api-docs` makes no difference.
+
 ## 2026-12-31 — `server init` shows every wrong setting
 
 - The CLI kept only the last 800 characters of what Docker said. Since a server names all its mistakes at once (107.4b), many of them cut off the first ones and the words that mark them, and `init` said that the settings could not be checked. It now says how many settings are wrong and shows each on its own line; a single one reads as before. What Docker printed before them is not shown.
