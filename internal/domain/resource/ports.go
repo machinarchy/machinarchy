@@ -42,6 +42,7 @@ type ApplicationOperationStore interface {
 	OperationViewReader
 	OperationApprovalRepository
 	OperationExportRecorder
+	ExecutorLinesRecorder
 	IdempotencyRepository
 	ScheduleRepository
 	ScheduleFiringRepository

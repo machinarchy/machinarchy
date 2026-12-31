@@ -282,7 +282,9 @@ It needs the same permission and approval as any task that changes a host. It
 is sent once and never retried.
 
 **Install**, once per host, as root:
-- agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
+- agent hosts: the command of `hosts add --agent` installs it
+  ([installing the agent](agents.md#enrolling-a-host)); with the installer from
+  GitHub, `install.sh --privileged --host-id ID` (see the agent
   repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
 - SSH hosts: [`hosts prepare`](#preparing-an-ssh-host), or the same files from
   your own tooling with the login user added to `machinarchy-exec`.
@@ -299,7 +301,8 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely. Configuration tasks take scope lines instead of a bare name
 (`config.apply file /etc/myapp/`, see the agent repository's systemd guide);
-`hosts prepare --for ASSIGNMENT` adds them to an SSH host, and
+`hosts prepare --for ASSIGNMENT` adds them to an SSH host, or prints a command to
+paste on a [host with the agent](agents.md#enrolling-a-host), and
 `machinarchy assignments allow-list NAME` [prints them](../user/commands.md#what-a-host-must-allow).
 
 #### Preparing an SSH host

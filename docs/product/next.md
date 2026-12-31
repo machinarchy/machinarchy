@@ -28,7 +28,8 @@ already there is in the [changelog](../../CHANGELOG.md).
   fingerprint in it, and turns agents on for a new server.
 - **The agent comes with one paste**, in the next release
   ([how](../operator/agents.md#enrolling-a-host)): the server hands out the
-  installer and the agent, so a host needs no internet for it.
+  installer and the agent, so a host needs no internet for it. With an assignment
+  named, what it may change as root stands in the same line.
 
 ## Now
 

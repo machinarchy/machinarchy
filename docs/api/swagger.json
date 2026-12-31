@@ -6565,6 +6565,99 @@
                 }
             }
         },
+        "/api/v1/managed/host-permissions": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner login session only. Answers with the exact lines that each host needs for the named assignments, by the rules of POST /host-preparations: no folder, no exec.run, no executor.upgrade. Somebody who is root on the host pastes them there with the installer of the agent (--allow); the server cannot write them. For each host an audit event executor.lines_issued says which lines were handed out and to whom, and without it nothing is answered. With validateOnly nothing is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get the allow list lines for hosts with the agent",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.hostPermissionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostPermissions"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before the next request"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/host-preparations": {
             "post": {
                 "security": [
@@ -16999,6 +17092,42 @@
                 }
             }
         },
+        "managedresource.hostPermissionRequest": {
+            "type": "object",
+            "properties": {
+                "allow": {
+                    "description": "Allow adds lines: a task name, or a configuration task for one exact target.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "assignments": {
+                    "description": "Assignments (IDs or names) whose lines the Hosts need.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names every protected environment the Hosts are in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hostIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "validateOnly": {
+                    "description": "ValidateOnly answers without a record in the audit trail, to look only.",
+                    "type": "boolean"
+                }
+            }
+        },
         "managedresource.hostPreparationRequest": {
             "type": "object",
             "properties": {
@@ -21873,7 +22002,7 @@
             "type": "object",
             "properties": {
                 "agent": {
-                    "description": "Agent says that the Host has the agent, which hosts prepare does not\nchange: its lines are added by hand (ADR-133 §8).",
+                    "description": "Agent says that the Host has the agent, which hosts prepare does not\nchange: an owner makes a command to paste there (ADR-135 §5).",
                     "type": "boolean"
                 },
                 "hostId": {
@@ -23263,6 +23392,47 @@
             "properties": {
                 "inventory": {
                     "$ref": "#/definitions/resource.HostPackages"
+                }
+            }
+        },
+        "service.HostPermission": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.AllowLine"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.HostPermissions": {
+            "type": "object",
+            "properties": {
+                "assignments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.PrepareAssignment"
+                    }
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.HostPermission"
+                    }
+                },
+                "usersWithUnknownGroups": {
+                    "description": "UsersWithUnknownGroups are accounts that may lose groups only the Host\nknows. Each such group also needs a line: config.apply group NAME.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

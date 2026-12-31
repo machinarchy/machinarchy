@@ -118,9 +118,12 @@ func tryInstaller(ctx context.Context, installer agentInstaller, target profile.
 
 // printInstallCommand prints the command, and before it, on standard error,
 // where to run it and what it does. The token is in the command only.
-func printInstallCommand(command *cobra.Command, f *cli.Factory, printer *output.Printer, installer agentInstaller, target profile.Target, document agentIssue, token string) error {
+func printInstallCommand(command *cobra.Command, f *cli.Factory, printer *output.Printer, installer agentInstaller, target profile.Target, document agentIssue, token string, lines *api.HostPermissions) error {
 	known, warning := tryInstaller(command.Context(), installer, target)
-	document.InstallCommand = installer.command(known, token, nil)
+	if lines != nil {
+		document.Allow = lines.Hosts[0].Lines
+	}
+	document.InstallCommand = installer.command(known, token, lineTexts(document.Allow))
 	out := command.ErrOrStderr()
 	if warning != "" {
 		if _, err := fmt.Fprintf(out, "%s\n\n", warning); err != nil {
@@ -141,6 +144,10 @@ func printInstallCommand(command *cobra.Command, f *cli.Factory, printer *output
 		if _, err := fmt.Fprintf(out, "On %s (Linux with systemd, amd64 or arm64), run %s. The token in it works once, until %s.\n%s%s\nThen: machinarchy hosts show %s\n\n",
 			sanitize.Line(document.Host), what, shared.LocalTime(document.ExpiresAt), why, without, shellWord(document.Host)); err != nil {
 			return err
+		}
+		if lines != nil {
+			writeLineNotes(out, lines)
+			shared.WriteLine(out, "")
 		}
 	}
 	_, err := fmt.Fprintln(command.OutOrStdout(), document.InstallCommand)

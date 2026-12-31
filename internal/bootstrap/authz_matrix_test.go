@@ -101,6 +101,7 @@ var matrix = map[string]access{
 	"PATCH /api/v1/managed/hosts/{id}/labels": writers, "DELETE /api/v1/managed/hosts/{id}": writers,
 	"POST /api/v1/managed/hosts/{id}/check":  writers,    // opens an outbound SSH connection
 	"POST /api/v1/managed/host-preparations": ownerHuman, // prepares a change made with sudo (ADR-133)
+	"POST /api/v1/managed/host-permissions":  ownerHuman, // hands out lines that root pastes (ADR-135 §5)
 	"POST /api/v1/managed/hosts/{id}/trust":  ownerOnly,  // trusting keys decides where credentials go (S-02)
 	// decides which machine is the host (ADR-134 §3)
 	"POST /api/v1/managed/hosts/{id}/trust-agent": ownerHuman,

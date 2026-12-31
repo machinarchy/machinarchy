@@ -121,7 +121,7 @@ func Rights() []RightsLine {
 			"GET /api/v1/secrets", "POST /api/v1/secrets", "GET /api/v1/secrets/{id}", "DELETE /api/v1/secrets/{id}",
 			"GET /api/v1/secrets/{id}/versions", "POST /api/v1/secrets/{id}/rotate", "DELETE /api/v1/secrets/{id}/versions/{version}",
 			"POST /api/v1/secrets/rewrap", "POST access-profiles", "PUT access-profiles/{id}", "DELETE access-profiles/{id}",
-			"POST access-profiles/{id}/rotate-credential", "POST hosts/{id}/trust", "POST hosts/{id}/trust-agent", "POST host-preparations",
+			"POST access-profiles/{id}/rotate-credential", "POST hosts/{id}/trust", "POST hosts/{id}/trust-agent", "POST host-preparations", "POST host-permissions",
 			"POST /api/v1/agents/{id}/revoke", "GET /api/v1/agents/enrollment-tokens", "POST /api/v1/agents/enrollment-tokens",
 			"DELETE /api/v1/agents/enrollment-tokens/{id}", "GET /api/v1/agents/signing-keys", "POST /api/v1/agents/signing-keys/next",
 			"POST /api/v1/agents/signing-keys/next/activate", "DELETE /api/v1/agents/signing-keys/next",

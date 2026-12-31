@@ -300,6 +300,28 @@ sudo bash agent.sh TOKEN
   the checksum: make a new one.
 - In a script use the three lines: in a pipe the exit status of `curl` is lost.
 
+**What the root service may do.** With `hosts add NAME --agent --for ASSIGNMENT` the command also
+holds the lines that the assignment needs, one below the other and never packed
+(ADR-137 §4):
+
+```sh
+curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN \
+  --allow 'config.observe file /etc/nginx/nginx.conf' \
+  --allow 'config.apply file /etc/nginx/nginx.conf'
+```
+
+- They are the lines of [`hosts prepare --for`](execution.md#preparing-an-ssh-host), by the same
+  rules: no folder, no `exec.run`, no `executor.upgrade`. Without `--for` the root service allows
+  nothing.
+- For a host that has joined, `machinarchy hosts prepare NAME --for ASSIGNMENT` prints the command
+  with only the lines and no token.
+- The script checks every line before it installs anything; one bad line installs nothing. It puts
+  them into the marked block of `/etc/machinarchy/executor/allow`, leaves what somebody wrote there
+  by hand as it is, and shows the list at its end. Running it again changes nothing.
+- Only root on the machine can add them, so no second owner is asked. The audit trail says which
+  lines were handed out, for which host and to whom (`executor.lines_issued`), not whether somebody
+  used them.
+
 **With the installer from GitHub instead.** `--token-out FILE`, `--agent-url` and a server that
 hands out no installer give an install blob (address for agents, public keys, one-time token, as
 base64) and this command:

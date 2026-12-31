@@ -1385,6 +1385,34 @@ definitions:
       validateOnly:
         type: boolean
     type: object
+  managedresource.hostPermissionRequest:
+    properties:
+      allow:
+        description: 'Allow adds lines: a task name, or a configuration task for one
+          exact target.'
+        items:
+          type: string
+        type: array
+      assignments:
+        description: Assignments (IDs or names) whose lines the Hosts need.
+        items:
+          type: string
+        type: array
+      confirmEnvironment:
+        description: ConfirmEnvironment names every protected environment the Hosts
+          are in.
+        items:
+          type: string
+        type: array
+      hostIds:
+        items:
+          type: string
+        type: array
+      validateOnly:
+        description: ValidateOnly answers without a record in the audit trail, to
+          look only.
+        type: boolean
+    type: object
   managedresource.hostPreparationRequest:
     properties:
       accessProfileId:
@@ -4946,7 +4974,7 @@ definitions:
       agent:
         description: |-
           Agent says that the Host has the agent, which hosts prepare does not
-          change: its lines are added by hand (ADR-133 §8).
+          change: an owner makes a command to paste there (ADR-135 §5).
         type: boolean
       hostId:
         type: string
@@ -5953,6 +5981,35 @@ definitions:
     properties:
       inventory:
         $ref: '#/definitions/resource.HostPackages'
+    type: object
+  service.HostPermission:
+    properties:
+      hostId:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/resource.AllowLine'
+        type: array
+      name:
+        type: string
+    type: object
+  service.HostPermissions:
+    properties:
+      assignments:
+        items:
+          $ref: '#/definitions/resource.PrepareAssignment'
+        type: array
+      hosts:
+        items:
+          $ref: '#/definitions/service.HostPermission'
+        type: array
+      usersWithUnknownGroups:
+        description: |-
+          UsersWithUnknownGroups are accounts that may lose groups only the Host
+          knows. Each such group also needs a line: config.apply group NAME.
+        items:
+          type: string
+        type: array
     type: object
   service.HostPreparation:
     properties:
@@ -11007,6 +11064,72 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a Host Group definition
+      tags:
+      - Managed
+  /api/v1/managed/host-permissions:
+    post:
+      consumes:
+      - application/json
+      description: 'Owner login session only. Answers with the exact lines that each
+        host needs for the named assignments, by the rules of POST /host-preparations:
+        no folder, no exec.run, no executor.upgrade. Somebody who is root on the host
+        pastes them there with the installer of the agent (--allow); the server cannot
+        write them. For each host an audit event executor.lines_issued says which
+        lines were handed out and to whom, and without it nothing is answered. With
+        validateOnly nothing is recorded.'
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.hostPermissionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostPermissions'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next request
+              type: integer
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get the allow list lines for hosts with the agent
       tags:
       - Managed
   /api/v1/managed/host-preparations:

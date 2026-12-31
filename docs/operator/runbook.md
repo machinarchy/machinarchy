@@ -180,7 +180,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 |---|---|
 | `privileged_executor_missing` | The host has no root executor service |
 | `privileged_executor_denied` | The agent or login user is not in `machinarchy-exec` |
-| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task. For a configuration, add the lines that `machinarchy assignments allow-list NAME` prints |
+| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task. For a configuration, an owner runs `machinarchy hosts prepare --for NAME`, with `--access ENTRY` for hosts over SSH; for hosts with the agent it prints a command to paste there |
 | `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
 | `wrong_target` | The service's `host-id` is not this host's ID |
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
@@ -296,7 +296,7 @@ it may have run, in full or in part. After several tries of a run
 | `output_withheld` | yes | The task ran, but its output was not kept. The host's password or key is too long to be hidden in the output. | Look at the result on the host itself. |
 | `prepare_failed` | unknown | Preparing the host stopped halfway. A step as root failed. Some files may already be there. | Correct what the output names, then prepare the host again. |
 | `privileged_executor_denied` | no | The host's root service does not accept this user. The agent or sign-in user is not in the machinarchy-exec group. | Add it to the group on the host, sign it in again, then run it again. |
-| `privileged_executor_missing` | no | The host has no root service. Tasks that need root go through it, and it is not installed. | Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (an agent host: install.sh --privileged). |
+| `privileged_executor_missing` | no | The host has no root service. Tasks that need root go through it, and it is not installed. | Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (for a host with the agent leave --access out: it prints a command to paste there). |
 | `privileged_reply_lost` | unknown | The host's root service did not answer. The task was handed over, and no result came back. | Look at the host before you run it again. |
 | `queue_full` | no | The agent had too much to do. It refused the command because its line was full. | Run it again on the hosts that failed. |
 | `rejected` | no | The agent refused the task without saying why. The agent sent no code. | Look at the host and its agent. |
@@ -311,7 +311,7 @@ it may have run, in full or in part. After several tries of a run
 | `supervisor_lost` | unknown | The host stopped following the command. The host restarted, ran out of memory, or someone stopped the unit. | Look at the host before you run it again. |
 | `systemd_unavailable` | no | The host does not use systemd. The root service is installed as a systemd unit. | Choose a host that uses systemd. |
 | `target_not_allowed` | no | This server's network rules do not allow that address or port. Whoever runs the server decides where it may connect. | See which rule refused it, then change the address or the rule. |
-| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Ask an owner to add it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (without an assignment, --allow TASK). On an agent host, add the line to that list by hand. Then run it again. |
+| `task_not_allowed_on_host` | no | The host does not allow this task. Its list /etc/machinarchy/executor/allow does not name it. | Ask an owner to add it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (without an assignment, --allow TASK). For a host with the agent leave --access out: it prints a command to paste there. Then run it again. |
 | `timed_out` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host before you run it again. |
 | `timeout` | unknown | It took longer than its time limit and was stopped. It may have done all of its work, part of it or nothing. | Look at the host, then run it again with a longer --timeout if it needs one. |
 | `unavailable` | no | The host's root service could not start the task. Its directory or systemd did not work. | Look at the service on the host, then run it again. |

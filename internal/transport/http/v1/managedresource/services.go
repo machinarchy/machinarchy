@@ -64,6 +64,7 @@ type hostGroupService interface {
 }
 
 type hostPrepareService interface {
+	IssueHostPermissions(ctx context.Context, principal domain.Principal, request service.HostPermissionRequest, validateOnly bool) (*service.HostPermissions, error)
 	PrepareHosts(ctx context.Context, principal domain.Principal, request service.HostPrepareRequest, validateOnly bool) (*service.HostPreparation, error)
 }
 

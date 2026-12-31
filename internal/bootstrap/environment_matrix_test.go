@@ -131,6 +131,7 @@ var environmentVerdicts = map[string]environmentVerdict{
 	"POST /api/v1/managed/groups":                                      {why: workspace},
 	"POST /api/v1/managed/host-relationships":                          {why: workspace},
 	"POST /api/v1/managed/host-preparations":                           {why: owner},
+	"POST /api/v1/managed/host-permissions":                            {why: owner},
 	"POST /api/v1/managed/hosts":                                       {rows: "host.create"},
 	"POST /api/v1/managed/hosts/batch":                                 {rows: "host.batch"},
 	"POST /api/v1/managed/hosts/{id}/check":                            {rows: "host.check"},

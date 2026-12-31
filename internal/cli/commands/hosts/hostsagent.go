@@ -44,6 +44,8 @@ type agentIssue struct {
 	// InstallCommand holds the token too. Empty when the server hands out no
 	// installer, and with --token-out or --agent-url.
 	InstallCommand string `json:"installCommand,omitempty" yaml:"installCommand,omitempty"`
+	// Allow are the lines for the root service in it (--for).
+	Allow []api.AllowLine `json:"allow,omitempty" yaml:"allow,omitempty"`
 }
 
 func validateEnrollTTL(ttl time.Duration) error {
@@ -164,6 +166,8 @@ type enrollOptions struct {
 	tokenOut  string
 	agentURL  string
 	revokeOld bool
+	// lines go into the command as --allow; nil without --for.
+	lines *api.HostPermissions
 	// retired holds the removed broker flags; any of them being set is refused.
 	retired retiredBrokerFlags
 }
@@ -262,7 +266,10 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 	// The script knows the server's own address for agents, so another one
 	// needs the blob, as does a file and an unusual token.
 	if offer.installer != nil && o.tokenOut == "" && o.agentURL == "" && agentTokenShape.MatchString(issued.Token) {
-		return printInstallCommand(command, f, printer, *offer.installer, target, document, issued.Token)
+		return printInstallCommand(command, f, printer, *offer.installer, target, document, issued.Token, o.lines)
+	}
+	if o.lines != nil { // a token of an unknown shape: the blob holds no lines
+		shared.WriteAgentLines(command.ErrOrStderr(), []string{name}, "", lineTexts(o.lines.Hosts[0].Lines))
 	}
 	if printer.Format() != output.FormatTable {
 		return printer.Document(document)
@@ -392,8 +399,8 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
-// runHostsAddAgent registers a host reached through an agent and issues its install blob.
-func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
+// checkAgentFlags refuses flags that do not go with --agent.
+func checkAgentFlags(command *cobra.Command, args []string, o hostsAddOptions) error {
 	if err := refuseRetiredBrokerFlags(command); err != nil {
 		return err
 	}
@@ -407,6 +414,33 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 	if err := validateAgentURL(o.agentURL); err != nil {
+		return err
+	}
+	if len(o.assignments) > 0 && (o.tokenOut != "" || o.agentURL != "") {
+		return clierr.Usagef("--for goes into the command of the server, so it takes no --token-out and no --agent-url")
+	}
+
+	return nil
+}
+
+// checkAgentAssignments refuses --for before a host is made: when there is no
+// command for the lines to go into, or an assignment that does not exist.
+func checkAgentAssignments(command *cobra.Command, client api.Client, offer *gatewayOffer, assignments []string) error {
+	if len(assignments) == 0 {
+		return nil
+	}
+	if offer.installer == nil {
+		return clierr.Detailed(clierr.ExitFailure, errors.New("this server hands out no installer, so --for has no command to go into"),
+			"nothing was changed", "machinarchy hosts add NAME --agent")
+	}
+	_, err := readAssignments(command.Context(), client, assignments)
+
+	return err
+}
+
+// runHostsAddAgent registers a host reached through an agent and issues its install blob.
+func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
+	if err := checkAgentFlags(command, args, o); err != nil {
 		return err
 	}
 	labels, removals, err := parseLabels(o.tags)
@@ -440,6 +474,9 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 	if err != nil {
 		return err
 	}
+	if err := checkAgentAssignments(command, client, offer, o.assignments); err != nil {
+		return err
+	}
 	entryID, err := agentEntry(command, f, client, inventory, o.access)
 	if err != nil {
 		return err
@@ -466,7 +503,14 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 
-	return issueAgentEnrolment(command, f, access, *host, offer, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL})
+	enrol := enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL}
+	if len(o.assignments) > 0 {
+		if enrol.lines, err = linesForNewHost(command.Context(), client, *host, o.assignments); err != nil {
+			return err
+		}
+	}
+
+	return issueAgentEnrolment(command, f, access, *host, offer, enrol)
 }
 
 // agentEntry returns the id of the agent access entry: the one named, else the shared entry "agents" (created if missing).

@@ -117,7 +117,7 @@ func TestImportShowsTheListAndSaves(t *testing.T) {
 		"Note: nginx.conf has the line ends of Windows",
 		"Left to do:", "machinarchy hosts trust --all-pending", "machinarchy assignments plan web-nginx",
 		"Prepare web-01, web-03 for configurations", "\n      machinarchy hosts prepare --for web-nginx --access ENTRY\n", "2026-12-20",
-		"web-04 has the agent", "\n      machinarchy assignments allow-list web-nginx\n",
+		"web-04 has the agent. An owner gets a command to paste there with:\n      machinarchy hosts prepare --for web-nginx --access ENTRY\n",
 	} {
 		if !strings.Contains(got.stderr, want) {
 			t.Errorf("no %q in:\n%s", want, got.stderr)

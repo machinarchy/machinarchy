@@ -81,10 +81,11 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 		return nil, err
 	}
 	out := &HostPreparation{PrepareInput: resource.PrepareInput{Profile: request.AccessProfileID, Access: access, Look: request.LookID, Remove: request.Remove}}
-	lines, err := s.assignmentLines(ctx, principal, request.Assignments, hostIDs, out)
+	needs, err := s.assignmentLines(ctx, principal, request.Assignments, hostIDs)
 	if err != nil {
 		return nil, err
 	}
+	out.Assignments, out.UsersWithUnknownGroups = needs.assignments, needs.usersWithUnknownGroups
 	var needed map[resource.ID]map[string]bool
 	if request.DropUnused {
 		if needed, err = s.neededLines(ctx, principal, hostIDs); err != nil {
@@ -98,7 +99,7 @@ func (s *HostPrepareService) PrepareHosts(ctx context.Context, principal domain.
 	}
 	for _, id := range hostIDs {
 		file := resource.ParseAllowFile(looks[id].List)
-		add := slices.Clone(lines[id])
+		add := slices.Clone(needs.lines[id])
 		for _, line := range request.Allow {
 			add = append(add, resource.AllowLine{Line: line, From: resource.AllowFromPerson})
 		}
@@ -222,53 +223,60 @@ func (s *HostPrepareService) looked(ctx context.Context, principal domain.Princi
 	return looks, ids, nil
 }
 
+// hostNeeds is what Hosts need for some assignments.
+type hostNeeds struct {
+	assignments            []resource.PrepareAssignment
+	lines                  map[resource.ID][]resource.AllowLine
+	byHost                 map[resource.ID][]resource.PrepareAssignment
+	usersWithUnknownGroups []string
+}
+
 // assignmentLines returns the lines each Host needs for the named assignments.
 // Every assignment has to match one of the Hosts, and every Host one of them.
-func (s *HostPrepareService) assignmentLines(ctx context.Context, principal domain.Principal, refs []string, hostIDs []resource.ID,
-	out *HostPreparation) (map[resource.ID][]resource.AllowLine, error) {
-	lines := map[resource.ID][]resource.AllowLine{}
-	matched := map[resource.ID]bool{}
+func (s *HostPrepareService) assignmentLines(ctx context.Context, principal domain.Principal, refs []string, hostIDs []resource.ID) (*hostNeeds, error) {
+	out := &hostNeeds{lines: map[resource.ID][]resource.AllowLine{}, byHost: map[resource.ID][]resource.PrepareAssignment{}}
 	for _, ref := range refs {
 		assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(out.Assignments, func(other resource.PrepareAssignment) bool { return other.ID == assignment.ID }) {
+		if slices.ContainsFunc(out.assignments, func(other resource.PrepareAssignment) bool { return other.ID == assignment.ID }) {
 			continue
 		}
 		list, hosts, err := s.assignmentNeeds(ctx, principal, assignment)
 		if err != nil {
 			return nil, err
 		}
+		used := resource.PrepareAssignment{ID: assignment.ID, Name: assignment.Name, Revision: assignment.Revision}
 		reached := false
 		for _, id := range hostIDs {
 			if !hosts[id] {
 				continue
 			}
-			reached, matched[id] = true, true
+			reached, out.byHost[id] = true, append(out.byHost[id], used)
 			for _, line := range list.Lines {
-				lines[id] = append(lines[id], resource.AllowLine{Line: line, From: resource.AllowFromAssignment})
+				out.lines[id] = append(out.lines[id], resource.AllowLine{Line: line, From: resource.AllowFromAssignment})
 			}
 		}
 		if !reached {
 			return nil, fmt.Errorf("%w: assignment %s matches none of these hosts", domain.ErrInvalidInput, assignment.Name)
 		}
-		out.Assignments = append(out.Assignments, resource.PrepareAssignment{ID: assignment.ID, Name: assignment.Name, Revision: assignment.Revision})
+		out.assignments = append(out.assignments, used)
 		for _, user := range list.UsersWithUnknownGroups {
-			if !slices.Contains(out.UsersWithUnknownGroups, user) {
-				out.UsersWithUnknownGroups = append(out.UsersWithUnknownGroups, user)
+			if !slices.Contains(out.usersWithUnknownGroups, user) {
+				out.usersWithUnknownGroups = append(out.usersWithUnknownGroups, user)
 			}
 		}
 	}
 	if len(refs) == 0 {
-		return lines, nil
+		return out, nil
 	}
 	for _, id := range hostIDs {
-		if !matched[id] {
+		if len(out.byHost[id]) == 0 {
 			return nil, fmt.Errorf("%w: none of these assignments matches host %s", domain.ErrInvalidInput, s.hostName(ctx, principal, id))
 		}
 	}
-	return lines, nil
+	return out, nil
 }
 
 func (s *HostPrepareService) hostName(ctx context.Context, principal domain.Principal, id resource.ID) string {

@@ -23,3 +23,15 @@ func (s *Store) auditHost(ctx context.Context, workspaceID domain.WorkspaceID, a
 		return s.audit(ctx, tx, workspaceID, action, domain.AuditTargetResourceHost, string(hostID), details)
 	})
 }
+
+// RecordExecutorLines implements resource.ExecutorLinesRecorder.
+func (s *Store) RecordExecutorLines(ctx context.Context, workspaceID domain.WorkspaceID, issued []resource.IssuedLines) error {
+	return s.inTx(ctx, "executor lines audit", func(ctx context.Context, tx *sql.Tx) error {
+		for _, one := range issued {
+			if err := s.audit(ctx, tx, workspaceID, domain.AuditExecutorLinesIssued, domain.AuditTargetResourceHost, string(one.HostID), one.Details); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

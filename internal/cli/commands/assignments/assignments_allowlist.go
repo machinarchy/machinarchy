@@ -96,6 +96,9 @@ func writeAllowListNotes(out io.Writer, list *api.ConfigAllowList) {
 			shared.Summarize(list.UsersWithUnknownGroups, maxAllowListHosts)))
 	}
 	shared.WriteLine(out, "An owner adds them to SSH hosts with: machinarchy hosts prepare --for "+sanitize.Line(list.Name)+" --access ENTRY")
+	if slices.ContainsFunc(list.Hosts, func(host api.ConfigAllowListHost) bool { return host.Agent }) {
+		shared.WriteLine(out, "For hosts with the agent the same command prints one to paste there; if all have it, leave --access out.")
+	}
 	shared.WriteLine(out, "Or add these lines as root to "+allowListFile+" on each host:")
 	shared.WriteLine(out, "")
 }
@@ -114,7 +117,7 @@ func writeAllowListHint(out io.Writer, refused bool, assignment string) {
 }
 
 // writeAgentLines prints the lines for the refusing hosts that have the agent:
-// hosts prepare does not change them. A list that cannot be read says nothing,
+// nothing here can change them. A list that cannot be read says nothing,
 // and the command above it still names the way.
 func writeAgentLines(ctx context.Context, configurations api.ConfigurationClient, out io.Writer, assignment string, refused []string) {
 	if len(refused) == 0 {
@@ -130,5 +133,5 @@ func writeAgentLines(ctx context.Context, configurations api.ConfigurationClient
 			agents = append(agents, host.Name)
 		}
 	}
-	shared.WriteAgentLines(out, agents, list.Lines)
+	shared.WriteAgentLines(out, agents, "machinarchy hosts prepare --for "+shared.ShellQuote(sanitize.Line(assignment)), list.Lines)
 }

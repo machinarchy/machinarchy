@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — What the root service may do stands readable in the line
+
+- 162.6 (ADR-137 §4, ADR-135 §5, amends ADR-133 §8). `hosts add NAME --agent --for ASSIGNMENT` adds `--allow 'LINE'` for each line the assignment needs. `hosts prepare NAME --for ASSIGNMENT` prints, for a host with the agent, the command with only the lines and no token, instead of refusing it; it needs no `--access` and no second owner, because root on the host pastes it.
+- New `POST /api/v1/managed/host-permissions`, for an owner in a login session. It works the lines out with the code of `hosts prepare` (no folder, no `exec.run`, no `executor.upgrade`, every host matched, a protected environment confirmed) and records `executor.lines_issued` for each host before it answers; without the record there is no answer.
+- The CLI refuses lines of a kind it does not know or with characters nobody sees, and marks lines that amount to root. Hosts over SSH and with the agent may stand in one `hosts prepare --for`; then the command goes to standard error.
+- A server that hands out no installer still gives the lines to add by hand. Import, `assignments plan` and the explanations name the new way.
+- Known limits: the assignment has to match the new host, else the host is added without a command and the answer says how to go on. An event holds up to 14 texts of 256 characters; of more lines it has the number, the SHA-256 and the assignment with its revision. The web UI does not offer the lines, and two hints in `web/src/reasons.ts` still name only the older ways (a separate step, because phase 156 works there).
+- Affected: `internal/service/managed_host_permissions.go`, `internal/cli/commands/hosts/` (`hostslines.go`, `hostsprepare.go`, `hostsagent.go`), store, API documentation, docs.
+
+Checks: the full suite (its only failure, the 600-line limit of `internal/domain/audit.go`, is fixed and that package passes); race tests of the changed packages; golangci-lint; `make api-compat`; govulncheck; `make smoke`; the agent end-to-end tests with agent 0.16.0, also the one with the root service; PostgreSQL store tests (the first run hit the total limit of ten minutes on a busy computer, with 30 minutes they pass) and the service tests of these lines. gosec names five constants, all from before. By hand with agent 0.16.0: the line pasted in bash (Debian 13) and zsh (Ubuntu 24.04), and on Alma 9 the join first and the lines after; a file name with a quote, a space and a dollar sign; lines and comments by hand stayed the same bytes; a second run did not touch the file; a bad line installed nothing on a new machine and changed nothing on a joined one; a configuration was planned and applied through the lines. Not run: a real server, SELinux, arm64, HA, an independent security review.
+
 ## 2026-12-31 — One short line adds a host with the agent
 
 - 162.5 (ADR-137 §1 to §3). `hosts add NAME --agent` and `hosts enroll NAME` print `curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN`. For an IP address, an inner name, no HTTPS or a server trusted through a file or fingerprint they print three lines that save the script, compare its checksum and run it. `curl -k … | sudo bash` is never made; tests in the CLI and the web UI say so.

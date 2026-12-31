@@ -197,6 +197,8 @@ const (
 	// no credential is recorded.
 	AuditExecutorPrepare  = "executor.prepare"
 	AuditExecutorPrepared = "executor.prepared"
+	// AuditExecutorLinesIssued: an owner was given lines to paste on a Host (ADR-135 §5).
+	AuditExecutorLinesIssued = "executor.lines_issued"
 	// Runtime-configuration and Secret Store changes (ADR-083). Details carry
 	// revisions, versions, checksums, key IDs and purposes only.
 	AuditRuntimeConfigSeeded    = "runtime_config.seeded"

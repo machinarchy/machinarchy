@@ -296,6 +296,11 @@ the host's allow list.
 - Known ways to root (the group `sudo`, files below `/etc/systemd` and others) are
   marked. This is a help and not a guarantee.
 - Folder lines, `exec.run` and `executor.upgrade` are never added.
+- **Hosts with the agent** (ADR-135 §5): the server only hands the lines out, to an
+  owner in a login session, and records them first (`executor.lines_issued`).
+  Root on the host pastes them, so one owner is enough. Who controls the server can
+  hand out other lines: read what stands after `--allow` before you paste it. The CLI
+  refuses a line that is not of the known kinds, or that has characters nobody sees.
 
 - Owner only, and never without a second yes: another owner's approval, or in a
   workspace with one owner that owner's confirmation with a fresh code, for at

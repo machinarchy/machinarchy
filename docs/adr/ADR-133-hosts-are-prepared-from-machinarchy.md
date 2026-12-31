@@ -4,6 +4,7 @@
 **Date:** 2026-12-26
 **Decides:** phase M6 of the [product vision](../product/product-vision.md); how a server with one owner prepares hosts, which ADR-123 §6 left open
 **Amends:** ADR-075 (§4.4: prepare adds to the allow list instead of replacing it), ADR-078 (§2: scope lines may also come from an approved prepare), ADR-123 (§5 and §6: the only owner may confirm a prepare)
+**Amended by:** [ADR-135](ADR-135-agents-join-with-one-paste.md) (2026-12-27, §5; built 2026-12-31): §8, hosts with the agent get a command with the lines to paste, without a second owner
 **Builds on:** ADR-066, ADR-083, ADR-121, ADR-122, ADR-124, ADR-128, ADR-131
 
 ## Context
