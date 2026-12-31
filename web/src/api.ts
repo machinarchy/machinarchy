@@ -232,6 +232,15 @@ export interface HostCheck {
   steps?: CheckStep[];
 }
 
+/** What the server says about agents that join. */
+export interface AgentServer {
+  /** The address it tells agents, when it knows one. */
+  agentUrl?: string;
+  /** Where it hands out the installer, and the checksum of it. An older server hands out none. */
+  installUrl?: string;
+  installSha256?: string;
+}
+
 export interface NewHost {
   name: string;
   environmentId?: number;
@@ -969,8 +978,17 @@ export const api = {
   trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
   agents: () => list<Agent>("/api/v1/agents"),
-  // agentUrl is the address the server tells agents, when it knows one.
-  agentServer: () => request<{ agentUrl?: string }>("/api/v1/agents/controller-key"),
+  agentServer: () => request<AgentServer>("/api/v1/agents/controller-key"),
+  createAgentProfile: () =>
+    request<AccessProfile>("/api/v1/managed/access-profiles", {
+      method: "POST",
+      body: JSON.stringify({ name: "agents", description: "Agent-reached hosts", spec: { connectorKind: "agent", enabled: true } }),
+    }),
+  createAgentHost: (body: { name: string; environmentId?: number; spec: { accessProfileId: string } }) =>
+    request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
+  /** The token is in this answer only. */
+  createEnrollmentToken: (hostId: string) =>
+    request<{ token: string; expiresAt: string }>("/api/v1/agents/enrollment-tokens", { method: "POST", body: JSON.stringify({ hostId, ttlSeconds: 3600 }) }),
   trustAgent: (id: string, body: { expectedRevision: number; agentId: string; expectedAddress: string; confirmEnvironment?: string[] }) =>
     request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust-agent`, { method: "POST", body: JSON.stringify(body) }),
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),

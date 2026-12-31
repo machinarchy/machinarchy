@@ -416,3 +416,69 @@ func TestHostsEnrollRefusesABadServerAddress(t *testing.T) {
 		t.Fatalf("enroll = %+v", got)
 	}
 }
+
+// installServer is agentServer for a server that hands out the installer too.
+func installServer(t *testing.T, token, installURL string) *apiServer {
+	t.Helper()
+	older := agentServer(t, false, true)
+	return newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/agents/controller-key":
+			_, _ = w.Write([]byte(`{"publicKeys":["KEY1"],"installUrl":"` + installURL + `","installSha256":"` + strings.Repeat("a", 64) + `"}`))
+		case "POST /api/v1/agents/enrollment-tokens":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"tok-2","hostId":"h7","expiresAt":"2099-01-01T00:00:00Z","token":"` + token + `"}`))
+		default:
+			older.Config.Handler.ServeHTTP(w, r)
+		}
+	})
+}
+
+func TestHostsEnrollPrintsTheCommandOfTheServer(t *testing.T) {
+	token := "mae_" + strings.Repeat("A", 43)
+	const address = "http://127.0.0.1:1/install/agent.sh"
+	server := installServer(t, token, address)
+	got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input")
+	want := "curl -fsSko agent.sh " + address + " &&\necho '" + strings.Repeat("a", 64) + "  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh " + token + "\n"
+	if got.code != 0 || got.stdout != want {
+		t.Fatalf("enroll = %+v\nwant stdout %q", got, want)
+	}
+	for _, said := range []string{"On web-01 (Linux", "works once, until ", "without the token ask for it", "they update the agent", "MACHINARCHY_PUBLIC_URL"} {
+		if !strings.Contains(got.stderr, said) {
+			t.Errorf("stderr lacks %q: %s", said, got.stderr)
+		}
+	}
+	if strings.Contains(got.stderr, token) {
+		t.Errorf("the token is repeated on stderr: %s", got.stderr)
+	}
+
+	// Scripts and an address of one's own keep the blob.
+	path := filepath.Join(t.TempDir(), "blob")
+	if got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "--token-out", path); got.code != 0 || got.stdout != "" || !strings.Contains(got.stderr, wantInstallCommand+"--blob-file") {
+		t.Errorf("--token-out = %+v", got)
+	}
+	if got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "--agent-url", "https://agents.example.com:9443"); got.code != 0 ||
+		!strings.Contains(decodeBlob(t, got.stdout), "MACHINARCHY_AGENT_SERVER_URL=https://agents.example.com:9443\n") {
+		t.Errorf("--agent-url = %+v", got)
+	}
+	if got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "-o", "json"); got.code != 0 ||
+		!strings.Contains(got.stdout, `"installCommand": "curl -fsSko agent.sh `) || !strings.Contains(got.stdout, `"installBlob": "`) {
+		t.Errorf("json = %+v", got)
+	}
+}
+
+func TestHostsAddAgentRefusesAHostileInstallerAddress(t *testing.T) {
+	for _, address := range []string{"https://ops.example.com/install/agent.sh; id", "ftp://ops.example.com/install/agent.sh"} {
+		server := installServer(t, "mae_"+strings.Repeat("A", 43), address)
+		got := agentRun(t, server, false, "", "hosts", "add", "web-01", "--agent", "--no-input")
+		if got.code == 0 || got.stdout != "" || server.countOf("POST", "/api/v1/managed/hosts") != 0 || server.countOf("POST", "/api/v1/agents/enrollment-tokens") != 0 {
+			t.Errorf("%s = %+v", address, got)
+		}
+	}
+	// A token of a shape that the server never makes goes into no command.
+	server := installServer(t, "a token; id", "http://127.0.0.1:1/install/agent.sh")
+	if got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input"); got.code != 0 || strings.Contains(got.stdout, "curl") {
+		t.Errorf("odd token = %+v", got)
+	}
+}

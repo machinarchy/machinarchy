@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — One short line adds a host with the agent
+
+- 162.5 (ADR-137 §1 to §3). `hosts add NAME --agent` and `hosts enroll NAME` print `curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN`. For an IP address, an inner name, no HTTPS or a server trusted through a file or fingerprint they print three lines that save the script, compare its checksum and run it. `curl -k … | sudo bash` is never made; tests in the CLI and the web UI say so.
+- Before it prints, the CLI asks for the script as the machine will (no credential, no redirect) and warns when the address redirects, does not answer or gives something else; a certificate it does not know gives the three lines.
+- What the server names goes into a command for root, so the address, checksum and token must have an exact shape; else nothing is added.
+- The page **With an agent** now adds the host and shows the same command; "curl reports a certificate problem" shows the three lines. The token is kept in the open page only. An older server gets the CLI command as before.
+- `--token-out`, `--agent-url` and an older server still give the base64 block, and `-o json` has both.
+- Affected: `internal/cli/api/installer.go`, `internal/cli/commands/hosts/` (`installline.go`, `hostsagent.go`), `web/src/pages/AddHostSteps.tsx`, `web/src/api.ts`, `docs/operator/agents.md`, `docs/user/`, `docs/product/next.md`, upgrade notes.
+
+Checks: race tests of `internal/cli/...` and `docs`, golangci-lint on them, `tsc`, web build. The web tests passed once in full (591); other full runs lost one to six different tests to their time limit while the computer was busy, and those pass alone. The commands are read the same by sh, bash, zsh and dash. By hand against a server behind Caddy with its own authority, agent 0.16.0, containers with systemd: the one line pasted into a terminal in bash (Debian 13), zsh (Ubuntu 24.04) and sh (Alma 9) with `sudo` asking for its password; the three lines, also with a wrong checksum (nothing installed) and without the token (it asked, joined, and updated the second time); the short line with an unknown certificate (nothing installed). In a browser at 1280 and 390 px, light and dark, a host added on the page joined and turned healthy there. Not run: SELinux, a real server, an independent security review.
+
 ## 2026-12-31 — The server hands out the installer and the agent
 
 - 162.4 (ADR-135 §3, ADR-137 §7). `GET /install/agent.sh` is the installer of the release in the image with this server's address, its address for agents, its public keys and the checksums filled in; `GET /install/machinarchy-agent_vX.Y.Z_linux_….tar.gz` is the packed file as released. No sign-in, 404 when agents are off or the name is another one, no redirect, no `Content-Encoding`, `Range` answered.

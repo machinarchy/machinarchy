@@ -492,6 +492,7 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
 .steps { list-style: none; margin: 0; padding: 0; }
 .steps > li { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); }
 .steps > li:first-child { border-top: 0; }
+.steps form { display: flex; flex-direction: column; gap: var(--space-3); }
 .guide-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6); }
 .palette-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; max-height: calc(88vh - 140px); max-height: calc(88dvh - 140px); overflow-y: auto; }
 .palette-item { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
@@ -555,7 +556,7 @@ label.run-row:has(input:checked) { background: var(--select-soft); }
 .copy-command { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .copy-line { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-height: 32px; padding: 1px 1px 1px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted); }
 .copy-line > svg { flex: none; }
-.copy-line .cli { color: var(--ink); text-align: left; }
+.copy-line .cli { color: var(--ink); text-align: left; white-space: pre-wrap; }
 .empty .copy-command { justify-content: center; }
 /* A command that is only named has the mark of a terminal, so it does not read as a stray line. */
 p.cli.mono::before { content: "$ " / ""; opacity: .7; }

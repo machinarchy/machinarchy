@@ -77,10 +77,10 @@ func newHostsAddCommand(f *cli.Factory) *cobra.Command {
 	flags.StringArrayVar(&o.tags, "tag", nil, "Tag as KEY=VALUE (repeatable)")
 	flags.StringVar(&o.trustFingerprint, "trust-fingerprint", "", "Trust the host key with this fingerprint, if the server sees it (SHA256:...)")
 	flags.DurationVar(&o.wait, "wait", defaultAddWait, "How long to wait for the host (0 registers it and returns)")
-	flags.BoolVar(&o.agent, "agent", false, "Add a machine reached through an agent: registers it and prints the install blob (no address)")
+	flags.BoolVar(&o.agent, "agent", false, "Add a machine reached through an agent: registers it and prints the command that installs the agent (no address)")
 	flags.DurationVar(&o.ttl, "ttl", time.Hour, "With --agent: how long the one-time token stays valid (1m to 24h)")
 	addRetiredBrokerFlags(command, &o.retired)
-	flags.StringVar(&o.tokenOut, "token-out", "", "With --agent: write the install blob to this new file (mode 0600)")
+	flags.StringVar(&o.tokenOut, "token-out", "", "With --agent: write an install blob for the installer from GitHub to this new file (mode 0600)")
 	flags.StringVar(&o.agentURL, "agent-url", "", "With --agent: "+agentURLUsage)
 
 	return command

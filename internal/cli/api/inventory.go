@@ -50,6 +50,10 @@ type ControllerKey struct {
 	PublicKey     string   `json:"publicKey" yaml:"publicKey"`
 	PublicKeys    []string `json:"publicKeys" yaml:"publicKeys"`
 	NextPublicKey string   `json:"nextPublicKey,omitempty" yaml:"nextPublicKey,omitempty"`
+	// InstallURL is where the server hands out the installer of the agent, and
+	// InstallSHA256 the checksum of it. Empty when it hands out none.
+	InstallURL    string `json:"installUrl,omitempty" yaml:"installUrl,omitempty"`
+	InstallSHA256 string `json:"installSha256,omitempty" yaml:"installSha256,omitempty"`
 }
 
 // CreateEnvironment sends the name, the description, and the protection and the

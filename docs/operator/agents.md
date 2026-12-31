@@ -263,18 +263,57 @@ curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remot
 ```
 
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
-distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
-print the install blob (server URL, controller public key, one-time token) and one command to run
-on the machine:
+distribution is tested or certified. `machinarchy hosts add NAME --agent`, `hosts enroll NAME` and
+the web UI (**Add host**, **With an agent**) print what to run on the machine
+([ADR-137](../adr/ADR-137-one-short-line-adds-a-host.md)). Only the token in it differs from host
+to host; it works once, for one hour unless `--ttl` says otherwise.
+
+With a certificate that every machine knows:
+
+```sh
+curl -fsS https://ops.example.com/install/agent.sh | sudo bash -s -- TOKEN
+```
+
+With an IP address, an inner name such as `ops.lan`, no HTTPS, or a server that the CLI trusts only
+through a file or fingerprint, three lines that belong together:
+
+```sh
+curl -fsSko agent.sh https://192.168.1.20/install/agent.sh &&
+echo 'SHA256  agent.sh' | sha256sum -c --quiet &&
+sudo bash agent.sh TOKEN
+```
+
+- `-k` is right there: the checksum comes from the signed-in answer of the server and proves the
+  script, whatever the certificate is. Never pipe a script into `sudo bash` with `-k`: whoever
+  stands in between could send another one.
+- If `curl` reports a certificate problem with the short line, nothing was installed. Take the three
+  lines: in the web UI under **curl reports a certificate problem**; the CLI prints them by itself
+  when it does not know the certificate either.
+- **Without the token** the script asks for it, so it stays out of the shell's history and the list
+  of processes. On a machine that has joined, the same without a token updates the agent to the
+  version that the server has. The short form is then `curl -fsS … | sudo bash`.
+- With the token in the command, other accounts on the machine can see it while the script runs. It
+  is worth nothing after the join; if the join fails, `hosts enroll NAME --revoke-old` ends it.
+- The CLI first asks for the script itself, and warns when the address redirects (the command
+  follows no redirect), does not answer or gives another script. The address comes from
+  `MACHINARCHY_PUBLIC_URL`. A line made before the server was updated or its key rotated can stop at
+  the checksum: make a new one.
+- In a script use the three lines: in a pipe the exit status of `curl` is lost.
+
+**With the installer from GitHub instead.** `--token-out FILE`, `--agent-url` and a server that
+hands out no installer give an install blob (address for agents, public keys, one-time token, as
+base64) and this command:
 
 ```sh
 curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
 ```
 
-The blob's agent address is, in this order: `--agent-url https://HOST[:PORT]`;
+The address for agents, in the blob and in the script of the server, is in this order:
+`--agent-url https://HOST[:PORT]` (blob only);
 `MACHINARCHY_AGENT_GATEWAY_URL` on the server; the host name of
 `MACHINARCHY_PUBLIC_URL` with the port of `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`;
-else the URL the CLI itself uses. Set `MACHINARCHY_AGENT_GATEWAY_URL` when agents
+else the web address of the server (in the blob the URL the CLI itself uses). Set
+`MACHINARCHY_AGENT_GATEWAY_URL` when agents
 reach the port under another name or number, for example a published container
 port. The CLI and the web UI warn about an address that only the same machine
 reaches, such as `localhost`.

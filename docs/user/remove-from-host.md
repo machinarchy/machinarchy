@@ -119,7 +119,7 @@ The agent needs no SSH key, no login for Machinarchy and no sudo rule.
 
    It asks you to type `PURGE`; in a script add `--yes`.
 
-3. Delete `install.sh`, and `agent.blob` if it is still there.
+3. Delete `install.sh`, and `agent.sh` or `agent.blob` if it is still there.
 
 Without `--purge` the programs and services go, but the settings, the state, the
 record of the root service, the user `machagent` and both groups stay. Running it

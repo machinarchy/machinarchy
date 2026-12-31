@@ -41,6 +41,9 @@ type agentIssue struct {
 	ControllerPublicKeys []string  `json:"controllerPublicKeys" yaml:"controllerPublicKeys"`
 	InstallBlob          string    `json:"installBlob,omitempty" yaml:"installBlob,omitempty"`
 	InstallBlobFile      string    `json:"installBlobFile,omitempty" yaml:"installBlobFile,omitempty"`
+	// InstallCommand holds the token too. Empty when the server hands out no
+	// installer, and with --token-out or --agent-url.
+	InstallCommand string `json:"installCommand,omitempty" yaml:"installCommand,omitempty"`
 }
 
 func validateEnrollTTL(ttl time.Duration) error {
@@ -100,8 +103,16 @@ func sameMachineOnly(raw string) bool {
 	return err == nil && (address.Unmap().IsLoopback() || address.Unmap().IsUnspecified())
 }
 
-// agentGatewayKeys reads the controller's public keys; a server without an agent gateway says so.
-func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]string, error) {
+// gatewayOffer is what the server says about joining before a token is issued.
+type gatewayOffer struct {
+	keys []string
+	// installer is nil when the server hands out none.
+	installer *agentInstaller
+}
+
+// agentGateway reads the controller's public keys and where its installer is; a
+// server without an agent gateway says so.
+func agentGateway(command *cobra.Command, inventory api.InventoryClient) (*gatewayOffer, error) {
 	key, err := inventory.ControllerKey(command.Context())
 	if err != nil {
 		var apiErr *api.Error
@@ -119,8 +130,12 @@ func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]
 	if len(keys) == 0 {
 		return nil, clierr.Detailed(clierr.ExitFailure, errors.New("the server reported no controller key"), "an agent cannot be installed without it", "")
 	}
+	installer, err := installerOf(key)
+	if err != nil {
+		return nil, err
+	}
 
-	return keys, nil
+	return &gatewayOffer{keys: keys, installer: installer}, nil
 }
 
 // installCommand fetches the agent release's installer and runs it as root. The
@@ -187,8 +202,9 @@ func refuseRetiredBrokerFlags(command *cobra.Command) error {
 	return nil
 }
 
-// issueAgentEnrolment issues a one-time token for host and prints the install blob.
-func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.AccessClient, host api.Host, keys []string, o enrollOptions) error {
+// issueAgentEnrolment issues a one-time token for host and prints the command
+// that installs the agent, or the install blob for the installer from GitHub.
+func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.AccessClient, host api.Host, offer *gatewayOffer, o enrollOptions) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
@@ -215,8 +231,8 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 		}
 		return err
 	}
-	blob := installBlob(agentURL, issued.Token, keys)
-	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: keys}
+	blob := installBlob(agentURL, issued.Token, offer.keys)
+	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: offer.keys}
 	if o.tokenOut != "" {
 		if err := writeNewPrivateFile(o.tokenOut, blob+"\n"); err != nil {
 			revokeErr := access.RevokeEnrollmentToken(command.Context(), issued.ID)
@@ -243,6 +259,11 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 		}
 	}
 
+	// The script knows the server's own address for agents, so another one
+	// needs the blob, as does a file and an unusual token.
+	if offer.installer != nil && o.tokenOut == "" && o.agentURL == "" && agentTokenShape.MatchString(issued.Token) {
+		return printInstallCommand(command, f, printer, *offer.installer, target, document, issued.Token)
+	}
 	if printer.Format() != output.FormatTable {
 		return printer.Document(document)
 	}
@@ -322,9 +343,12 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	var showKey bool
 	command := &cobra.Command{
 		Use:   "enroll NAME",
-		Short: "Issue a one-time install blob for an agent host (owner)",
-		Long: "Issues a new one-time enrolment token for an existing host and prints the install blob: the controller's\n" +
-			"public key, the server URL and the token, as base64 settings. The token is shown once. One command on the machine installs and enrols it.",
+		Short: "Print the command that installs the agent of a host, with a new one-time token (owner)",
+		Long: "Issues a new one-time token for an existing host and prints the command to run on the machine. It fetches the\n" +
+			"installer from the server and holds the token, which is shown once. With a certificate that not every machine knows,\n" +
+			"it is three lines that compare the installer first.\n" +
+			"With --token-out or --agent-url, and from a server that hands out no installer, it is an install blob instead:\n" +
+			"the server's address, its public keys and the token as base64, for the installer from GitHub.",
 		Example: "  machinarchy hosts enroll web-01\n  machinarchy hosts enroll web-01 --ttl 30m --token-out web-01.blob\n  machinarchy hosts enroll web-01 --revoke-old",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -345,21 +369,21 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			keys, err := agentGatewayKeys(command, inventory)
+			offer, err := agentGateway(command, inventory)
 			if err != nil {
 				return err
 			}
 			if showKey {
-				if _, err := fmt.Fprintf(command.ErrOrStderr(), "Controller public key: %s\n", sanitize.Line(strings.Join(keys, ","))); err != nil {
+				if _, err := fmt.Fprintf(command.ErrOrStderr(), "Controller public key: %s\n", sanitize.Line(strings.Join(offer.keys, ","))); err != nil {
 					return err
 				}
 			}
 
-			return issueAgentEnrolment(command, f, access, host, keys, o)
+			return issueAgentEnrolment(command, f, access, host, offer, o)
 		},
 	}
 	command.Flags().DurationVar(&o.ttl, "ttl", time.Hour, "How long the token stays valid (1m to 24h)")
-	command.Flags().StringVar(&o.tokenOut, "token-out", "", "Write the install blob to this new file (mode 0600, never overwrites)")
+	command.Flags().StringVar(&o.tokenOut, "token-out", "", "Write an install blob for the installer from GitHub to this new file (mode 0600, never overwrites)")
 	command.Flags().StringVar(&o.agentURL, "agent-url", "", agentURLUsage)
 	command.Flags().BoolVar(&o.revokeOld, "revoke-old", false, "Also revoke this host's earlier unused tokens")
 	addRetiredBrokerFlags(command, &o.retired)
@@ -412,7 +436,7 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 	if err != nil {
 		return err
 	}
-	keys, err := agentGatewayKeys(command, inventory)
+	offer, err := agentGateway(command, inventory)
 	if err != nil {
 		return err
 	}
@@ -442,7 +466,7 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 
-	return issueAgentEnrolment(command, f, access, *host, keys, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL})
+	return issueAgentEnrolment(command, f, access, *host, offer, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL})
 }
 
 // agentEntry returns the id of the agent access entry: the one named, else the shared entry "agents" (created if missing).
