@@ -44,7 +44,8 @@ func newAgentInstall(cfg bootconfig.Config, repositories v1.Repositories) (*agen
 		return nil, nil
 	}
 	installer, err := agentinstall.New(*repositories.AgentFiles, agentinstall.Config{
-		WebURLs: append([]string{cfg.AgentGateway.PublicURL}, cfg.HTTP.CORSAllowedOrigins...),
+		PublicURL: cfg.AgentGateway.PublicURL,
+		Origins:   cfg.HTTP.CORSAllowedOrigins,
 		// A configured address counts more than the one of the request.
 		AnyHost: cfg.Environment != bootconfig.Production && cfg.AgentGateway.PublicURL == "",
 		// The same order as the CLI and the web UI: the setting, the name of
@@ -91,8 +92,6 @@ func (a *agentInstall) script(c echo.Context) error {
 	}
 	offer, ok := a.installer.Offer(c.Request())
 	if !ok {
-		slog.Warn("the agent installer is not handed out: this server knows no usable web address, address for agents or signing key",
-			"settings", "MACHINARCHY_PUBLIC_URL, MACHINARCHY_AGENT_GATEWAY_URL")
 		return echo.ErrNotFound
 	}
 	// no-transform: a changed byte does not pass the checksum of the command.

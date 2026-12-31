@@ -36,7 +36,7 @@ func release() agentinstall.Release {
 }
 
 func config() agentinstall.Config {
-	return agentinstall.Config{WebURLs: []string{"https://ops.example.com"},
+	return agentinstall.Config{PublicURL: "https://ops.example.com",
 		AgentURL: func(string) string { return "https://ops.example.com:9443" }, Keys: func() []string { return []string{key('a')} }}
 }
 
@@ -80,26 +80,29 @@ func TestTheScriptKnowsItsServer(t *testing.T) {
 // cannot put another one into the script by asking under another name.
 func TestTheWebAddressIsAConfiguredOne(t *testing.T) {
 	for name, tc := range map[string]struct {
-		webURLs    []string
+		public     string
+		origins    []string
 		anyHost    bool
 		host, want string
 	}{
-		"the one asked for":        {webURLs: []string{"https://a.example.com", "https://b.example.com"}, host: "b.example.com", want: "https://b.example.com"},
-		"with its port":            {webURLs: []string{"https://a.example.com", "http://10.0.0.5:8080"}, host: "10.0.0.5:8080", want: "http://10.0.0.5:8080"},
-		"default port":             {webURLs: []string{"https://a.example.com", "https://b.example.com"}, host: "b.example.com:443", want: "https://b.example.com"},
-		"case":                     {webURLs: []string{"https://a.example.com", "https://b.example.com"}, host: "B.example.com", want: "https://b.example.com"},
-		"another name":             {webURLs: []string{"https://a.example.com"}, host: "evil.example.net", want: "https://a.example.com"},
-		"a path":                   {webURLs: []string{"https://a.example.com/ops/"}, host: "a.example.com", want: "https://a.example.com/ops"},
-		"an unusable one":          {webURLs: []string{`https://a.example.com/"$(id)`, "https://b.example.com"}, host: "a.example.com", want: "https://b.example.com"},
-		"development":              {webURLs: []string{"http://localhost:5173"}, anyHost: true, host: "192.168.1.7:8080", want: "http://192.168.1.7:8080"},
-		"development, a bad name":  {webURLs: []string{"http://localhost:5173"}, anyHost: true, host: `x";id;"`, want: "http://localhost:5173"},
+		"the public URL":           {public: "https://a.example.com", host: "a.example.com", want: "https://a.example.com"},
+		"an origin asked for":      {public: "https://a.example.com", origins: []string{"https://b.example.com"}, host: "b.example.com", want: "https://b.example.com"},
+		"with its port":            {public: "https://a.example.com", origins: []string{"http://10.0.0.5:8080"}, host: "10.0.0.5:8080", want: "http://10.0.0.5:8080"},
+		"default port":             {origins: []string{"https://b.example.com"}, host: "b.example.com:443", want: "https://b.example.com"},
+		"case":                     {origins: []string{"https://b.example.com"}, host: "B.example.com", want: "https://b.example.com"},
+		"another name":             {public: "https://a.example.com", origins: []string{"https://b.example.com"}, host: "evil.example.net", want: "https://a.example.com"},
+		"only another site":        {origins: []string{"https://portal.partner.example"}, host: "ops.example.com"},
+		"a path":                   {public: "https://a.example.com/ops/", host: "a.example.com", want: "https://a.example.com/ops"},
+		"an unusable one":          {public: `https://a.example.com/"$(id)`, origins: []string{"https://b.example.com"}, host: "a.example.com"},
+		"development":              {origins: []string{"http://localhost:5173"}, anyHost: true, host: "192.168.1.7:8080", want: "http://192.168.1.7:8080"},
+		"development, a bad name":  {origins: []string{"http://localhost:5173"}, anyHost: true, host: `x";id;"`},
 		"development, IPv6":        {anyHost: true, host: "[::1]:8080", want: "http://[::1]:8080"},
-		"nothing usable":           {webURLs: []string{"ftp://a.example.com"}, host: "a.example.com"},
+		"nothing usable":           {public: "ftp://a.example.com", host: "a.example.com"},
 		"development, nothing fit": {anyHost: true, host: "`id`"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := config()
-			c.WebURLs, c.AnyHost = tc.webURLs, tc.anyHost
+			c.PublicURL, c.Origins, c.AnyHost = tc.public, tc.origins, tc.anyHost
 			installer, err := agentinstall.New(release(), c)
 			if err != nil {
 				t.Fatal(err)

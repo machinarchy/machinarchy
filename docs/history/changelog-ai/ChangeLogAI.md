@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The install command never names another site
+
+- 162.7b, finding S2 of the security review. Without `MACHINARCHY_PUBLIC_URL` the server took the first allowed CORS origin when a request came to none of them. That can be another site which may only call the API, and the machine would have run its script as root.
+- An origin now counts only for a request that came to it. Otherwise the server uses `MACHINARCHY_PUBLIC_URL`, or hands out nothing and names the setting in its log; the CLI then prints the way with the installer from GitHub.
+- Affected: `internal/transport/http/agentinstall/agentinstall.go`, `agent_install.go`, `docs/operator/agents.md`, `threat-model.md`.
+
+Checks: the new test with the settings of the report failed first (it named `https://portal.partner.example`); tests of `internal/transport/http/...`, `internal/bootstrap` and `docs`, golangci-lint.
+
 ## 2026-12-31 — A few addresses cannot stop new installations
 
 - 162.7b, finding S1 of the security review of 162.3 to 162.6. Four addresses with 600 connections each filled the common queue of downloads, and every other machine got 503. Now a network has at most 192 of the 2048 places in the queue, a free place goes to the network with the fewest downloads, and in a full queue a network with less waiting takes a place of the one with the most.

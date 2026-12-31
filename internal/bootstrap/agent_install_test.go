@@ -106,14 +106,32 @@ func TestTheServerHandsOutTheAgent(t *testing.T) {
 	}
 }
 
-func TestAProductionServerNamesOnlyItsOwnAddress(t *testing.T) {
+// Without MACHINARCHY_PUBLIC_URL only the origins are known, and one of them may
+// be another site that is allowed to call the API. A machine would run its
+// script as root (security review of 162, S2).
+func TestAnotherSiteIsNeverTheOneOfTheInstaller(t *testing.T) {
 	handler, _ := agentInstallServer(t, func(cfg *bootconfig.Config) {
 		cfg.Environment = bootconfig.Production
-		cfg.HTTP.CORSAllowedOrigins = []string{"https://ops.example.com"}
+		cfg.HTTP.CORSAllowedOrigins = []string{"https://portal.partner.example", "https://ops.example.com"}
 	})
-	script := ask(handler, http.MethodGet, "/install/agent.sh", "evil.example.net", "", "").Body.String()
-	if !strings.Contains(script, `SERVER_BASE="https://ops.example.com"`) || strings.Contains(script, "evil") {
-		t.Errorf("a caller chose the address in the script:\n%s", script)
+	token := signIn(t, handler)
+	for host, want := range map[string]string{
+		"ops.example.com":     "https://ops.example.com",
+		"evil.example.net":    "",
+		"10.0.0.5:8080":       "",
+		"machinarchy.example": "",
+	} {
+		script := ask(handler, http.MethodGet, "/install/agent.sh", host, "", "")
+		key := ask(handler, http.MethodGet, "/api/v1/agents/controller-key", host, token, "")
+		if want == "" {
+			if script.Code != http.StatusNotFound || strings.Contains(key.Body.String(), "install") {
+				t.Errorf("asked at %s: %d %s\n%s", host, script.Code, key.Body, script.Body)
+			}
+			continue
+		}
+		if !strings.Contains(script.Body.String(), `SERVER_BASE="`+want+`"`) || !strings.Contains(key.Body.String(), `"installUrl":"`+want+`/install/agent.sh"`) {
+			t.Errorf("asked at %s: %s\n%s", host, key.Body, script.Body)
+		}
 	}
 }
 

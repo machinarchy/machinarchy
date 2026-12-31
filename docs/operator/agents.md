@@ -374,7 +374,10 @@ the version that fits:
 - Nobody signs in for them, and nothing in them is secret: the program is public, and the token of a
   host is never in the script. Both answer 404 while agents are off. Other names answer 404 too.
 - The script names the web address of the server: the one of `MACHINARCHY_PUBLIC_URL` and
-  `MACHINARCHY_CORS_ALLOWED_ORIGINS` that the request came to, else the first of them. Outside
+  `MACHINARCHY_CORS_ALLOWED_ORIGINS` that the request came to, else `MACHINARCHY_PUBLIC_URL`. Without
+  that setting and at any other address, such as behind a proxy that changes the `Host` header, the
+  server hands out no installer, because an origin can be another site: the script answers 404, the
+  log names the setting, and the CLI prints the way with the installer from GitHub. Outside
   production, without `MACHINARCHY_PUBLIC_URL`, it is the address of the request.
 - The same server always gives the same bytes, so a checksum of the script can be compared.
   `GET /api/v1/agents/controller-key` says it, with the address (`installSha256`, `installUrl`). The

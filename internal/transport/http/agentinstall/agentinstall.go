@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -37,9 +38,12 @@ type Archive struct {
 
 // Config is what the script is told about this server.
 type Config struct {
-	// WebURLs are the addresses the operator configured for this server, the
-	// preferred one first. One that cannot stand in the script is left out.
-	WebURLs []string
+	// PublicURL is the address of this server, "" when the operator named none.
+	// An address that cannot stand in the script is left out, here and below.
+	PublicURL string
+	// Origins are the web addresses that may call the API. Other sites can be
+	// among them, so one counts only for a request that came to it.
+	Origins []string
 	// AnyHost also takes the address a caller used, for development, where none
 	// has to be configured.
 	AnyHost bool
@@ -53,6 +57,7 @@ type Config struct {
 // Installer renders the script of this server.
 type Installer struct {
 	config   Config
+	public   *url.URL
 	webURLs  []*url.URL
 	script   string
 	archives map[string][]byte
@@ -100,10 +105,13 @@ func New(release Release, config Config) (*Installer, error) {
 		}
 	}
 	installer.script = strings.Replace(installer.script, "@SERVER_SUMS@", strings.Join(sums, "\n"), 1)
-	for _, raw := range config.WebURLs {
+	for i, raw := range append([]string{config.PublicURL}, config.Origins...) {
 		raw = strings.TrimRight(raw, "/")
 		if parsed, err := url.Parse(raw); err == nil && fits(webURLShape, raw) {
 			installer.webURLs = append(installer.webURLs, parsed)
+			if i == 0 {
+				installer.public = parsed
+			}
 		}
 	}
 	return installer, nil
@@ -123,7 +131,17 @@ func (i *Installer) Archive(name string) ([]byte, bool) {
 
 // Offer is the script for a machine that reaches the server where r did, and
 // false while there is nothing safe to fill in, such as before the first key.
+// The log then names the settings.
 func (i *Installer) Offer(r *http.Request) (Offer, bool) {
+	offer, ok := i.offer(r)
+	if !ok {
+		slog.Warn("the agent installer is not handed out: this server has no signing key yet, or knows no address of its own that this request came to",
+			"settings", "MACHINARCHY_PUBLIC_URL, MACHINARCHY_AGENT_GATEWAY_URL")
+	}
+	return offer, ok
+}
+
+func (i *Installer) offer(r *http.Request) (Offer, bool) {
 	base := i.webURL(r)
 	if base == "" {
 		return Offer{}, false
@@ -145,8 +163,8 @@ func (i *Installer) Offer(r *http.Request) (Offer, bool) {
 	return Offer{URL: base + Path + ScriptName, Script: []byte(script), SHA256: hex.EncodeToString(sum[:])}, true
 }
 
-// webURL is the configured address that r was sent to, else the preferred one.
-// A machine that fetches the script from the address in Offer.URL so gets the
+// webURL is the configured address that r was sent to, else the public URL. It
+// never guesses: a machine runs as root what that address answers. A machine that fetches the script from the address in Offer.URL so gets the
 // script that the checksum was made of.
 func (i *Installer) webURL(r *http.Request) string {
 	for _, configured := range i.webURLs {
@@ -163,10 +181,10 @@ func (i *Installer) webURL(r *http.Request) string {
 			return asked
 		}
 	}
-	if len(i.webURLs) == 0 {
+	if i.public == nil {
 		return ""
 	}
-	return i.webURLs[0].String()
+	return i.public.String()
 }
 
 // sameHost compares a Host header, which may name the default port.
