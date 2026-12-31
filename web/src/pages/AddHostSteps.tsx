@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type AgentServer, type Host } from "../api";
+import { privateFolder } from "../cli";
 import { CopyCommand } from "../components/CopyCommand";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -118,12 +119,6 @@ export function knownCertificate(address: string): boolean {
   const host = url.hostname.replace(/\.$/, "");
   return url.protocol === "https:" && !host.startsWith("[") && !/^\d+(\.\d+){3}$/.test(host) && !INNER.test(host);
 }
-
-/**
- * Starts each command that saves a script and runs it as root, as in the CLI: no
- * other account can change this folder, and it is removed at the closing parenthesis.
- */
-export const privateFolder = `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&`;
 
 /**
  * What to run on the machine (ADR-137), the same as the CLI prints. Where the

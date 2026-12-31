@@ -2,11 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-31 — The CLI is installed from a private folder too
+
+- The same gap as finding S3: the commands for macOS and Linux saved the program in the current folder, where another local account that may write there could exchange it between the checksum and `sudo install`. They now use the private folder, which is removed at the end, after an error and after Ctrl-C.
+- This is the way with curl in **Get the CLI** and the block in `docs/user/install-and-start.md` and on the website. That block now also stops at the first line that fails.
+- A new test runs the block of the page with stand-ins for `curl` and `sudo`, and compares it with the one of the website.
+- Not changed: the way with a click, which takes the file from the person's own Downloads folder; Windows, where nothing runs as administrator; the manual steps in `README.md`; the CI example, which works in the runner's own folder.
+- Affected: `web/src/cli.ts`, `AddHostSteps.tsx`, `HostDetail.tsx`, `docs/user/install-and-start.md`, `site/index.html`, `internal/cli/commands/install_unix_test.go`.
+
+Checks: the new tests failed first; the full web run (594), tsc, the demo build, race tests of `internal/cli/commands` and `docs`, golangci-lint of `internal/cli/...`. By hand on Ubuntu 24.04 without network, with a stand-in for the download, pasted in bash, zsh and dash while another account writes to every file of that name it can reach: the right program was installed, nothing after a wrong checksum or Ctrl-C, and no folder was left. Looked at in a browser: the dialog in light and dark at 1280 px (at 390 px it shows no command), the website at 1280 px light and 390 px dark. Not run: a download from GitHub, the macOS command of the dialog in a terminal.
+
 ## 2026-12-31 — The installer from GitHub runs from a private folder too
 
 - Follow-up to finding S3. The commands that fetch `install.sh` from GitHub saved it in the current folder before `sudo` ran it, so where another local account may write, that account could exchange it. They now use the same private folder, which is removed at the end, after an error and after Ctrl-C.
 - This is the command with an install blob (`--token-out`, `--agent-url`, a server that hands out no installer), the update hint of `hosts`, `hosts show` and the page of the host, and the uninstall steps in the user docs. With a blob file the command names `"$OLDPWD/agent.blob"`, the file in the folder where the person is.
-- Not changed: the page that installs the CLI saves its download in the current folder and then runs `sudo install`.
 - Affected: `internal/cli/commands/hosts/`, `web/src/pages/AddHostSteps.tsx`, `HostDetail.tsx`, `docs/operator/agents.md`, `docs/user/remove-from-host.md`.
 
 Checks: the changed tests failed first (CLI and web); race tests of `internal/cli/...` and `docs`, golangci-lint of `internal/cli/...`, tsc. Web: 588 of 592 passed in the full run beside other checks, the other four pass alone. By hand on Ubuntu 24.04 without network, pasted in bash, zsh and dash, with another account that writes to every `install.sh` it can reach: that script never ran, the blob was read from the file and from the terminal, nothing was left, also after Ctrl-C. The real installer of 0.16.0 from a local copy: update, blob file up to the wait for a server, uninstall. Not run: a download from GitHub, a join with a blob, Debian and Alma, a look at the page in a browser.
