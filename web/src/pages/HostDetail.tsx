@@ -23,7 +23,8 @@ import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
 import { conditionText, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
-import { installCommand, knownCertificate, privateFolder } from "./AddHostSteps";
+import { privateFolder } from "../cli";
+import { installCommand, knownCertificate } from "./AddHostSteps";
 import { CollectDetails } from "./CollectDetails";
 import { may } from "../may";
 

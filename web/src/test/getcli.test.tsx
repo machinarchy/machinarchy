@@ -62,6 +62,14 @@ test("every command checks the file against the release before it installs", () 
   expect(fileLink("v0.60.0", "windows", "arm64")).toBe("https://github.com/machinarchy/machinarchy/releases/download/v0.60.0/machinarchy-windows-arm64.exe");
 });
 
+test.each(["darwin", "linux"] as const)("on %s no other account can change the file before sudo installs it", (system) => {
+  const command = installCommand("v0.60.0", system);
+  expect(command.startsWith(`(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&\n`)).toBe(true);
+  expect(command.endsWith("machinarchy version)")).toBe(true);
+  // Each line hangs on the one before: a folder that cannot be made stops all.
+  for (const line of command.split("\n").slice(0, -1)) expect(line).toMatch(/&&$/);
+});
+
 test("the browser's own system is picked", () => {
   expect(systemHere("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("darwin");
   expect(systemHere("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");

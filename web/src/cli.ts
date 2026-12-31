@@ -73,28 +73,34 @@ machinarchy version || echo "That did not work. Download the file again."`;
 }`;
 }
 
+/**
+ * Starts each command that saves a file and gives it to sudo, as in the CLI: no
+ * other account can change this folder, and it is removed at the closing parenthesis.
+ */
+export const privateFolder = `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&`;
+
 /** Downloads, checks and installs in one go; it finds the processor itself. */
 export function installCommand(tag: string, system: System): string {
   if (system === "darwin")
-    return String.raw`from=${files(tag)}
-file=machinarchy-darwin-$(uname -m | sed 's/x86_64/amd64/')
-
+    return String.raw`${privateFolder}
+from=${files(tag)} &&
+file=machinarchy-darwin-$(uname -m | sed 's/x86_64/amd64/') &&
 curl -fsSLO "$from/$file" &&
 curl -fsSLO "$from/checksums.txt" &&
 grep "  $file\$" checksums.txt | shasum -a 256 -c - &&
 sudo mkdir -p /usr/local/bin &&
 sudo install -m 0755 "$file" /usr/local/bin/machinarchy &&
-machinarchy version`;
+machinarchy version)`;
   if (system === "linux")
-    return String.raw`from=${files(tag)}
-file=machinarchy-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-
+    return String.raw`${privateFolder}
+from=${files(tag)} &&
+file=machinarchy-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
 curl -fsSLO "$from/$file" &&
 curl -fsSLO "$from/checksums.txt" &&
 grep "  $file\$" checksums.txt | sha256sum -c - &&
 sudo mkdir -p /usr/local/bin &&
 sudo install -m 0755 "$file" /usr/local/bin/machinarchy &&
-machinarchy version`;
+machinarchy version)`;
   return String.raw`& {
   $ErrorActionPreference = 'Stop'
   $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
