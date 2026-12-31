@@ -65,6 +65,9 @@ type operationRequest struct {
 	// same program or the same capability input.
 	RetryOf resource.ID `json:"retryOf,omitempty"`
 	Reason  string      `json:"reason,omitempty"` // why, one line of at most 200 characters; shown as the arguments are
+	// AskApproval holds the run until another owner approves it, though no rule
+	// asks for that. 409 when nobody else could approve it.
+	AskApproval bool `json:"askApproval,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -84,12 +87,6 @@ type trustRequest struct {
 	Replace bool `json:"replace,omitempty"`
 	// ConfirmEnvironment names the host's environment when it is protected.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
-}
-type previewRequest struct {
-	Targets domain.TargetRule `json:"targets"`
-	// Task names what would run. For exec.run the answer names apart, in
-	// leftOut, the hosts that cannot run programs.
-	Task string `json:"task,omitempty"`
 }
 
 // call runs one use case: it resolves the principal, lets parse read the
@@ -522,13 +519,13 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
 		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
-			SkipUnsupported: request.SkipUnsupported}
+			SkipUnsupported: request.SkipUnsupported, AskApproval: request.AskApproval}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Template != nil {
 				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
 					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
 					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
-					SkipUnsupported: request.SkipUnsupported})
+					SkipUnsupported: request.SkipUnsupported, AskApproval: request.AskApproval})
 			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
@@ -558,32 +555,6 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 			operation, err := submit(ctx)
 			return locate(c, operation, err)
 		}
-	})
-}
-
-// @Summary Preview the hosts a target rule selects
-// @Description targets.groups (Host Group names or IDs) selects the union of the groups' members, narrowed by selector; it cannot be combined with all. The response echoes the applied groups: a client that sends groups must require the echo and submit with expectTargetsHash.
-// @Tags Managed
-// @Produce json
-// @Accept json
-// @Security BearerAuth
-// @Param request body previewRequest true "Request"
-// @Success 200 {object} resource.HostTargetSet
-// @Failure 400 {object} httperr.Body
-// @Failure 401 {object} httperr.Body
-// @Failure 403 {object} httperr.Body
-// @Failure 413 {object} httperr.Body
-// @Failure 415 {object} httperr.Body
-// @Failure 429 {object} httperr.Body
-// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
-// @Router /api/v1/managed/operations/preview [post]
-func (h *Handler) PreviewOperation(c echo.Context) error {
-	var request previewRequest
-	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostTargetSet, error) {
-		if request.Task != "" {
-			return h.hosts.PreviewRun(ctx, p, request.Targets, request.Task)
-		}
-		return h.hosts.PreviewTargets(ctx, p, request.Targets)
 	})
 }
 

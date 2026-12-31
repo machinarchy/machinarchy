@@ -117,6 +117,11 @@ func groups(local bool) []group {
 		}}
 	}
 
+	agents := "on, at port " + usualAgentPort + ", for hosts that the server does not reach over SSH"
+	if local {
+		agents = "off, the server reaches hosts over SSH only"
+	}
+
 	return []group{
 		first,
 		{"Owner", owner + ", with a random password that is shown at the end", (*questions).owner},
@@ -139,7 +144,7 @@ func groups(local bool) []group {
 			q.setting("How long an approval may take", "RUN_APPROVAL_TTL", "1h")
 		}},
 		{"Database", "SQLite, on a volume of this computer", (*questions).database},
-		{"Agents", "off, the server reaches hosts over SSH only", (*questions).agents},
+		{"Agents", agents, (*questions).agents},
 		{"Mail", "off", (*questions).mail},
 		{"Logs and metrics", "level info, no port for metrics, command output is kept for 30 days", func(q *questions) {
 			q.setting("Log level: debug, info, warn or error", "LOG_LEVEL", "info")
@@ -200,14 +205,11 @@ func (q *questions) database() {
 }
 
 func (q *questions) agents() {
-	if !q.yes("May hosts connect with the agent?", true) {
-		return
+	on := q.yes("May hosts connect with the agent?", true)
+	q.set("AGENT_GATEWAY_ENABLED", strconv.FormatBool(on), strconv.FormatBool(q.a.Port == 0))
+	if on {
+		q.set("AGENT_GATEWAY_GRPC_ADDR", net.JoinHostPort("", q.line("Port for agents", usualAgentPort)), ":"+usualAgentPort)
 	}
-	q.set("AGENT_GATEWAY_ENABLED", "true", "false")
-	q.set("AGENT_GATEWAY_GRPC_ADDR", net.JoinHostPort("", q.line("Port for agents", usualAgentPort)), "")
-	q.i.say("Agents need HTTPS too, on this port, with a certificate for the address they use.")
-	q.set("AGENT_GATEWAY_GRPC_CERT_FILE", q.file("Path of the certificate (PEM)"), "")
-	q.set("AGENT_GATEWAY_GRPC_KEY_FILE", q.file("Path of its key (PEM, without a password)"), "")
 }
 
 func (q *questions) mail() {

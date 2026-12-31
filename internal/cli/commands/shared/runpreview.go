@@ -54,6 +54,9 @@ func ShowPreview(f *cli.Factory, s scope, r *RunRequest, set *api.TargetSet, ind
 	if r.Reason != "" {
 		_, _ = fmt.Fprintf(out, "  Reason    %s\n", sanitize.Line(r.Reason))
 	}
+	if r.AskApproval {
+		_, _ = fmt.Fprintln(out, "  Approval  you ask for it: the run waits until another owner says yes")
+	}
 	for i, line := range r.Skipped {
 		label := "          "
 		if i == 0 {

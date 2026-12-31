@@ -201,6 +201,17 @@ func init() {
 		Primary: "This server requires a second factor of its owners. Until you set one up, this session can do nothing else.",
 		Why:     "A stolen password is then not enough to control every host.",
 		Next:    "Open {server} in a browser, sign in and follow the setup. Then: machinarchy login"})
+	register(Message{ID: "auth.previous_sign_in", Kind: KindInfo,
+		Primary: "You last signed in on {when} with {with}.",
+		Why:     "If that was not you, change your password.",
+		Next:    "machinarchy password"})
+	register(Message{ID: "auth.previous_sign_in_failures", Kind: KindWarning,
+		Primary: "{tries} failed since your last sign-in, with a wrong password or code.",
+		Why:     "That was on {when} with {with}. If it was not you, change your password.",
+		Next:    "machinarchy password"})
+	register(Message{ID: "auth.session_ended", Kind: KindSuccess,
+		Primary: "Ended your sign-in on {server} with {client}. It stopped working at once.",
+		Next:    "machinarchy sessions"})
 	register(Message{ID: "auth.logged_out", Kind: KindSuccess,
 		Primary: "Signed out of {server}.",
 		Why:     "{detail}"})
@@ -375,7 +386,7 @@ func init() {
 	register(Message{ID: "auth.own_authority", Kind: KindPrompt,
 		Primary: "This server signs its own certificate, and this computer does not know it yet."})
 	register(Message{ID: "auth.compare_fingerprint", Kind: KindPrompt,
-		Primary: "Compare it with the one that `machinarchy server init` showed, or ask the person who runs the server.",
+		Primary: "Compare it with the one that `machinarchy server init` showed or the server's machine shows, or ask the person who runs the server.",
 		Why:     "If it differs, somebody else may get your password."})
 	register(Message{ID: "auth.invite_accepted", Kind: KindSuccess,
 		Primary: "Account {user} created with the {role} role.",

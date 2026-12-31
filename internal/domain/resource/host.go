@@ -109,6 +109,9 @@ var (
 	ErrApprovalExpired = errors.New("the approval window has closed and the run was cancelled")
 	// ErrSelfApproval refuses a decision by the person who started the run.
 	ErrSelfApproval = errors.New("the person who started a run cannot decide its approval")
+	// ErrNobodyCanApprove refuses a run that asks for approval by choice while no
+	// other person could give it: it would wait for nobody.
+	ErrNobodyCanApprove = errors.New("nobody else can approve this run now, so it was not started: a second owner is needed. Run it without asking for approval, or add an owner")
 	// ErrPrepareNeedsApproval refuses the only owner to confirm more hosts than
 	// MaxPrepareHostsAlone.
 	ErrPrepareNeedsApproval = errors.New("the only owner confirms a preparation of at most 10 hosts: ask again with fewer")

@@ -8,6 +8,10 @@ import (
 // LeftOutAgent says why a host with the agent is left out of a program.
 const LeftOutAgent = "reached through an agent, which runs capabilities, not programs"
 
+// MaxLeftOutHosts bounds the hosts one run leaves out: the run keeps all their
+// names, and every read of it brings them.
+const MaxLeftOutHosts = 1000
+
 // LeftOutHost is a host that a rule selects and a run does not take, and why.
 type LeftOutHost struct {
 	HostID      ID     `json:"hostId"`

@@ -1,7 +1,6 @@
 package bootconfig
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -12,17 +11,10 @@ const MinPackagesRefreshInterval = 6 * time.Hour
 
 // loadPackagesRefreshInterval reads MACHINARCHY_PACKAGES_REFRESH_INTERVAL.
 // Empty or 0 turns the refresh off.
-func loadPackagesRefreshInterval(get func(string, ...string) string) (time.Duration, error) {
+func loadPackagesRefreshInterval(get getter) (time.Duration, error) {
 	raw := strings.TrimSpace(get("MACHINARCHY_PACKAGES_REFRESH_INTERVAL"))
 	if raw == "" || raw == "0" {
 		return 0, nil
 	}
-	interval, err := parseDurationBounds(raw, "MACHINARCHY_PACKAGES_REFRESH_INTERVAL", false)
-	if err != nil {
-		return 0, err
-	}
-	if interval < MinPackagesRefreshInterval {
-		return 0, fmt.Errorf("MACHINARCHY_PACKAGES_REFRESH_INTERVAL must be at least %s (0 turns the refresh off)", MinPackagesRefreshInterval)
-	}
-	return interval, nil
+	return parsePeriod(raw, "MACHINARCHY_PACKAGES_REFRESH_INTERVAL", MinPackagesRefreshInterval, "turns the refresh off")
 }

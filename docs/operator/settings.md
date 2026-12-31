@@ -6,8 +6,8 @@ Environment variables and runtime settings of the server.
 
 Configuration comes from environment variables, a JSON file (`--config FILE`)
 and non-secret flags; precedence is flags, environment, file, defaults.
-Everything is validated at startup and the process exits with a message
-naming the setting. `.env.example` lists the common settings; the page of each
+Everything is validated at startup and the process exits with one line for each
+wrong setting: its name and what is allowed, never a secret. `.env.example` lists the common settings; the page of each
 feature names the others. `check-config` as the first argument of the
 monolith does only this check: no database, no port.
 
@@ -177,6 +177,16 @@ no `Domain`) and `auth_token` in development; it expires with the session,
 after `MACHINARCHY_SESSION_TTL`. Upgrading from a release that named the
 production cookie `auth_token` signs browsers out once: log in again. Bearer
 tokens are not affected.
+
+The answer to a sign-in (`POST /api/auth/login`) also holds `previousSignIn`: the
+time, the program in fixed words (as "Firefox on macOS") and the address of the
+account's sign-in before, and how many tries failed since then for a wrong
+password or code. A try that was refused because it had to wait is not checked
+and not counted, so during an attack the number is too low; the audit trail has
+more. A refused sign-in never holds any of it. For this the server keeps one row
+per account, the last sign-in only, until the member is removed; ended
+sessions themselves still go after 7 days. The first sign-in after the
+upgrade that brings this has nothing to tell.
 
 These need a login session: API tokens are refused, and logout does not
 affect them (revoke them with `DELETE /api/v1/tokens/{id}`).

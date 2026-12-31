@@ -32,6 +32,9 @@ func TestRunShowSaysWhoAskedAndWhoDecided(t *testing.T) {
 				t.Errorf("%s: no %s in %s", decision, want, asJSON.stdout)
 			}
 		}
+		if quietJSON := runCLI(t, fake, runCfg{}, "run", "r-4b2d9e10", "-q", "-o", "json"); quietJSON.stdout != asJSON.stdout {
+			t.Errorf("%s: -q changes the JSON: %s", decision, quietJSON.stdout)
+		}
 		quiet := runCLI(t, fake, runCfg{}, "run", "r-4b2d9e10", "-q")
 		if strings.Contains(quiet.stderr+quiet.stdout, "alice") || strings.Contains(quiet.stderr+quiet.stdout, "Command:") {
 			t.Errorf("%s: -q = %+v", decision, quiet)

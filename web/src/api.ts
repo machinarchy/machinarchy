@@ -124,6 +124,26 @@ export interface FactorSetup {
   expiresAt: string;
 }
 
+/** One of the caller's sign-ins with the password. */
+export interface SignInSession {
+  id: string;
+  /** The one this browser uses. */
+  current: boolean;
+  createdAt: string;
+  clientIp?: string;
+  /** "Firefox on macOS" or "CLI on Linux". An older server does not say it. */
+  client?: string;
+}
+
+/** The sign-in before the one just made, told to who made it. */
+export interface PreviousSignIn {
+  at: string;
+  client: string;
+  clientIp?: string;
+  /** Refused since then for a wrong password or code. */
+  failedTries: number;
+}
+
 /** What a password change left of the caller's API tokens. */
 export interface PasswordChange {
   revokedTokens: number;
@@ -256,6 +276,7 @@ export interface RunTemplateRevision {
     args?: { value?: string; param?: RunTemplateParam }[];
     targets?: TargetRule;
     timeoutSeconds: number;
+    concurrency?: number;
     retry?: { maxAttempts: number };
   };
 }
@@ -400,6 +421,31 @@ export interface Provenance {
 }
 
 /** A host a run does not go to, and why. */
+/** Why a run waits for a second person. */
+export interface ApprovalReason {
+  code: "program" | "program_unknown" | "hosts" | "root" | "asked";
+  program?: string;
+  moreThan?: number;
+}
+
+/** What the server would do with a run if it was sent now. */
+export interface RunForecast {
+  allowed: boolean;
+  /** Why the program is not allowed. */
+  refusal?: string;
+  needsApproval: boolean;
+  reasons?: ApprovalReason[];
+  /** Who could let it go on; "self" is the only owner, with a fresh code. */
+  approver?: "other" | "self" | "nobody";
+  /** How long a held run waits before it is cancelled. */
+  waitSeconds?: number;
+}
+
+/** A run as a submission names it: a task, or a template in its place. */
+export type RunPreview =
+  | { task: { name: "exec.run"; input: { argv: string[]; detach: boolean }; timeoutSeconds: number } }
+  | { template: { ref: string; revision: number; values: Record<string, string>; detach: boolean; timeoutSeconds: number } };
+
 export interface LeftOutHost {
   hostId: string;
   displayName: string;
@@ -891,13 +937,18 @@ export const api = {
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
   ready: () => fetch("/healthz/ready").then((response) => response.ok),
-  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. */
+  /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. Gives the sign-in before this one. */
   login: (login: string, password: string, code?: string) =>
-    request("/api/auth/login", {
+    request<{ previousSignIn?: PreviousSignIn } | undefined>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ ...(login.includes("@") ? { email: login } : { username: login }), password, code }),
-    }),
+    }).then((answer) => answer?.previousSignIn),
   logout: () => request("/api/auth/logout", { method: "POST" }),
+  /** Where the caller is signed in. API tokens are not among them. */
+  sessions: () => request<{ items: SignInSession[] }>("/api/v1/sessions").then((found) => found.items),
+  endSession: (id: string) => request(`/api/v1/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Ends every login session of the caller, this one included. */
+  endAllSessions: () => request("/api/v1/sessions", { method: "DELETE" }),
   /** Ends every login session of the caller, this one included. */
   changePassword: (currentPassword: string, newPassword: string, revokeTokens: boolean) =>
     request<PasswordChange>("/api/v1/me/password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword, revokeTokens }) }),
@@ -931,6 +982,9 @@ export const api = {
       "/api/v1/managed/operations/preview",
       { method: "POST", body: JSON.stringify({ targets, task }) },
     ),
+  /** The same for a run as it would be sent: `run` says what the server would do with it. An older server answers 400. */
+  previewRun: (targets: TargetRule, run: RunPreview) =>
+    request<{ run?: RunForecast }>("/api/v1/managed/operations/preview", { method: "POST", body: JSON.stringify({ targets, run }) }),
   // One page at a time, newest first: a workspace keeps many runs.
   runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
     const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });

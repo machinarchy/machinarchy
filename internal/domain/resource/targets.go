@@ -166,6 +166,9 @@ type HostTargetSet struct {
 	// LeftOut are the hosts the rule selects that the previewed task cannot
 	// run on. Only a preview of a program has any.
 	LeftOut []LeftOutHost `json:"leftOut,omitempty"`
+	// Run says what would happen to the previewed run. It is missing when the
+	// preview named no run, or the caller may not run it on these hosts.
+	Run *RunForecast `json:"run,omitempty"`
 }
 
 // ResolveHostTargets applies rule to hosts. Include and Exclude entries are

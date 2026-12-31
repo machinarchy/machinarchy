@@ -27,7 +27,7 @@ func testSessions(t *testing.T, f *fixture) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: user.ID, WorkspaceID: user.WorkspaceID,
+		if _, err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: user.ID, WorkspaceID: user.WorkspaceID,
 			CreatedAt: created, ExpiresAt: created.Add(ttl), UserAgent: "ua", ClientIP: "192.0.2.1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func testSessions(t *testing.T, f *fixture) {
 	// (PostgreSQL rejects invalid UTF-8).
 	long := strings.Repeat("é", 300)
 	id, _ := domain.NewSessionID()
-	if err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: alice.ID, WorkspaceID: alice.WorkspaceID,
+	if _, err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: alice.ID, WorkspaceID: alice.WorkspaceID,
 		CreatedAt: now, ExpiresAt: now.Add(time.Hour), UserAgent: long}); err != nil {
 		t.Fatalf("long user agent: %v", err)
 	}
@@ -312,7 +312,7 @@ func testRenewPasswordHash(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: user.ID, WorkspaceID: domain.DefaultWorkspaceID,
+	if _, err := f.stores.Sessions.CreateSession(ctx, domain.Session{ID: id, UserID: user.ID, WorkspaceID: domain.DefaultWorkspaceID,
 		CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

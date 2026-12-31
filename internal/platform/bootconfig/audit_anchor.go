@@ -2,6 +2,7 @@ package bootconfig
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -57,6 +58,7 @@ func (a AuditAnchorConfig) WithDefaults() AuditAnchorConfig {
 // Validate checks the settings of the chosen sink. environment only relaxes
 // the http scheme rule in development.
 func (a AuditAnchorConfig) Validate(environment Environment) error {
+	var wrong Mistakes
 	switch a.Sink {
 	case AuditAnchorOff:
 		if a.Required {
@@ -65,30 +67,43 @@ func (a AuditAnchorConfig) Validate(environment Environment) error {
 		return nil
 	case AuditAnchorFile:
 		if a.File == "" || !filepath.IsAbs(a.File) {
-			return errors.New("MACHINARCHY_AUDIT_ANCHOR_FILE must be an absolute path when the sink is file")
+			wrong.add(errors.New("MACHINARCHY_AUDIT_ANCHOR_FILE must be an absolute path when the sink is file"))
 		}
 	case AuditAnchorHTTP:
 		parsed, err := url.Parse(a.URL)
 		if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" ||
 			(parsed.Scheme != "https" && (parsed.Scheme != "http" || environment != Development)) {
-			return errors.New("MACHINARCHY_AUDIT_ANCHOR_URL must be an https URL without credentials (http only in development)")
+			wrong.add(errors.New("MACHINARCHY_AUDIT_ANCHOR_URL must be an https URL without credentials (http only in development)"))
 		}
 	default:
 		return errors.New("MACHINARCHY_AUDIT_ANCHOR_SINK must be off, file or http")
 	}
 	if a.Interval < minAuditAnchorInterval {
-		return errors.New("MACHINARCHY_AUDIT_ANCHOR_INTERVAL must be at least 10s")
+		wrong.add(errAuditAnchorInterval)
 	}
-	return nil
+	return wrong.err()
+}
+
+var errAuditAnchorInterval = fmt.Errorf("MACHINARCHY_AUDIT_ANCHOR_INTERVAL must be a duration of at least %s, %s", minAuditAnchorInterval, writtenLike)
+
+// loadAnchor reads the audit anchor with its defaults and checks it.
+func (c *Config) loadAnchor(get getter) error {
+	var wrong Mistakes
+	anchor, err := loadAuditAnchor(get)
+	wrong.add(err)
+	c.AuditAnchor = anchor.WithDefaults()
+	wrong.add(c.AuditAnchor.Validate(c.Environment))
+	return wrong.err()
 }
 
 // loadAuditAnchor reads MACHINARCHY_AUDIT_ANCHOR_* without applying defaults
 // or validating; callers run WithDefaults and Validate.
-func loadAuditAnchor(get func(string, ...string) string) (AuditAnchorConfig, error) {
+func loadAuditAnchor(get getter) (AuditAnchorConfig, error) {
 	cfg := AuditAnchorConfig{
 		Sink:     strings.ToLower(strings.TrimSpace(get("MACHINARCHY_AUDIT_ANCHOR_SINK", AuditAnchorOff))),
 		Required: strings.EqualFold(strings.TrimSpace(get("MACHINARCHY_AUDIT_ANCHOR_REQUIRED")), "true"),
 	}
+	var wrong Mistakes
 	if cfg.Sink == "" {
 		cfg.Sink = AuditAnchorOff
 	}
@@ -100,20 +115,19 @@ func loadAuditAnchor(get func(string, ...string) string) (AuditAnchorConfig, err
 	if cfg.Sink == AuditAnchorHTTP {
 		if file := strings.TrimSpace(get("MACHINARCHY_AUDIT_ANCHOR_TOKEN_FILE")); file != "" {
 			data, err := readSecretFile(file, "MACHINARCHY_AUDIT_ANCHOR_TOKEN_FILE")
-			if err != nil {
-				return AuditAnchorConfig{}, err
-			}
+			wrong.add(err)
 			cfg.Token = strings.TrimRight(string(data), "\r\n")
 		} else {
 			cfg.Token = GetEnv("MACHINARCHY_AUDIT_ANCHOR_TOKEN")
 		}
 	}
 	if raw := strings.TrimSpace(get("MACHINARCHY_AUDIT_ANCHOR_INTERVAL")); raw != "" {
-		interval, err := parseDurationBounds(raw, "MACHINARCHY_AUDIT_ANCHOR_INTERVAL", false)
-		if err != nil {
-			return AuditAnchorConfig{}, err
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval < minAuditAnchorInterval {
+			wrong.add(errAuditAnchorInterval)
+			interval = 0 // the default
 		}
 		cfg.Interval = interval
 	}
-	return cfg, nil
+	return cfg, wrong.err()
 }

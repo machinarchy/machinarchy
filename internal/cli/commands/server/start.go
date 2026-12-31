@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -52,8 +53,10 @@ func (i *initializer) start(ctx context.Context, p plan, format output.Format) e
 	if err := i.docker.show(ctx, i.docker.composeCommand(ctx, true, up...)); err != nil {
 		return i.notStarted(ctx, true)
 	}
+	var fingerprint string
 	if p.site.https == httpsOwn {
-		if err := i.fetchAuthority(ctx); err != nil {
+		var err error
+		if fingerprint, err = i.fetchAuthority(ctx); err != nil {
 			return err
 		}
 	}
@@ -67,7 +70,8 @@ func (i *initializer) start(ctx context.Context, p plan, format output.Format) e
 		return i.notStarted(ctx, false)
 	}
 
-	done := summary{URL: p.site.url(), Username: p.ownerName, Password: p.ownerPassword, Directory: i.dir, CAFile: endpoint.CAFile, Reached: reached}
+	done := summary{URL: p.site.url(), Username: p.ownerName, Password: p.ownerPassword, Directory: i.dir, Reached: reached,
+		CAFile: endpoint.CAFile, CAFingerprint: fingerprint, handsOut: i.handsOutAuthority()}
 	if p.ownerChosen {
 		done.Password = ""
 	}
@@ -112,11 +116,34 @@ func (i *initializer) checkSettings(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	if _, reason, found := strings.Cut(err.Error(), "The settings are not valid: "); found {
-		return i.failed(ctx, "the server does not accept its settings: "+reason, i.whereToCorrect())
+	switch mistakes := settingMistakes(err); len(mistakes) {
+	case 0:
+		return i.failed(ctx, "the settings could not be checked: "+err.Error(), "")
+	case 1:
+		return i.failed(ctx, "the server does not accept its settings: "+mistakes[0], i.whereToCorrect())
+	default:
+		return i.failed(ctx, fmt.Sprintf("the server does not accept %d of its settings", len(mistakes)),
+			i.whereToCorrect()+"\n  "+strings.Join(mistakes, "\n  "))
+	}
+}
+
+// settingMistakes returns the lines with which `check-config` refused the
+// settings, one for each mistake, and none when it was docker that failed. What
+// docker said before them is left out.
+func settingMistakes(err error) []string {
+	var failure *dockerError
+	if !errors.As(err, &failure) {
+		return nil
+	}
+	_, refusal, _ := strings.Cut(failure.said, "The settings are not valid: ")
+	var mistakes []string
+	for line := range strings.Lines(refusal) {
+		if line = sanitize.Bounded(strings.TrimSpace(line), 800); line != "" {
+			mistakes = append(mistakes, line)
+		}
 	}
 
-	return i.failed(ctx, "the settings could not be checked: "+err.Error(), "")
+	return mistakes
 }
 
 func (i *initializer) whereToCorrect() string {
@@ -153,6 +180,10 @@ func (i *initializer) notStarted(ctx context.Context, first bool) error {
 		"Look at the lines above. What they mean: https://github.com/machinarchy/machinarchy/blob/main/docs/operator/install.md#when-it-does-not-start")
 }
 
+// authorityPath is where the compose file hands out the certificate of the
+// server's own authority (ADR-136 §1).
+const authorityPath = "/install/ca.crt"
+
 // tries is how often something is tried that needs a moment after the start.
 const tries = 15
 
@@ -166,22 +197,36 @@ func (i *initializer) wait(ctx context.Context) error {
 }
 
 // fetchAuthority copies the certificate of Caddy's own authority, never its
-// key, next to the files. Caddy makes it just after its start.
-func (i *initializer) fetchAuthority(ctx context.Context) error {
+// key, next to the files, and returns its fingerprint. It comes out of the
+// container on this computer, so nobody can stand between. Caddy makes it just
+// after its start.
+func (i *initializer) fetchAuthority(ctx context.Context) (string, error) {
 	target := filepath.Join(i.dir, authorityFile)
 	for try := 1; ; try++ {
 		_, err := i.docker.output(ctx, i.docker.composeCommand(ctx, true, "cp",
 			proxyService+":/data/caddy/pki/authorities/local/root.crt", authorityFile))
 		if err == nil {
-			return os.Chmod(target, 0o600)
+			if fingerprint := api.SavedFingerprint(target); fingerprint != "" {
+				return fingerprint, os.Chmod(target, 0o600)
+			}
+			err = errors.New("it is not one certificate")
 		}
 		if try == tries {
-			return i.failed(ctx, "the certificate of the server could not be read: "+err.Error(), "")
+			return "", i.failed(ctx, "the certificate of the server could not be read: "+err.Error(), "")
 		}
 		if err := i.wait(ctx); err != nil {
-			return err
+			return "", err
 		}
 	}
+}
+
+// handsOutAuthority reports whether another computer can fetch the authority's
+// certificate, which --ca-fingerprint needs. An unfinished folder of an older
+// command has a compose file without it.
+func (i *initializer) handsOutAuthority() bool {
+	compose, err := readSmall(filepath.Join(i.dir, composeFile))
+
+	return err == nil && strings.Contains(string(compose), "handle "+authorityPath+" ")
 }
 
 // checkSignIn signs in as the new owner through the public API, and returns

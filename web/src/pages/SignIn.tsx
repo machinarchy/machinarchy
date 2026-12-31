@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ApiError, api } from "../api";
+import { ApiError, api, type PreviousSignIn } from "../api";
 import { GetCli } from "../components/GetCli";
 import { Rivet } from "../components/Rivet";
 import { useQuiet } from "../quiet";
@@ -58,7 +58,7 @@ export function Doorway({ children }: { children: ReactNode }) {
   );
 }
 
-export function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: () => void }) {
+export function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: (previous?: PreviousSignIn) => void }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState("");
@@ -74,8 +74,7 @@ export function SignIn({ notice, onSignedIn }: { notice?: string; onSignedIn: ()
     setBusy(true);
     setProblem("");
     try {
-      await api.login(login, password, asking && code);
-      onSignedIn();
+      onSignedIn(await api.login(login, password, asking && code));
     } catch (error) {
       const why = error instanceof ApiError ? error.code : "";
       setCode("");

@@ -44,5 +44,10 @@ const SHELL = /^(\|\|?|&&?|;|[0-9]?>>?|<)$|;$|^\$[A-Za-z_({]/;
 /** The first word that would need a shell to mean what it looks like. */
 export const shellWord = (words: string[]) => words.find((w) => SHELL.test(w));
 
-/** Read-only programs to try first. The server still decides what may run. */
-export const SAFE_COMMANDS = ["uptime", "df -h", "free -m", "uname -a"];
+/** Read-only programs to try first, with what they show. The server still decides what may run. */
+export const SAFE_COMMANDS: { command: string; shows: string }[] = [
+  { command: "uptime", shows: "how long it is on, and the load" },
+  { command: "df -h", shows: "free disk space" },
+  { command: "free -m", shows: "memory" },
+  { command: "uname -a", shows: "the system and its kernel" },
+];

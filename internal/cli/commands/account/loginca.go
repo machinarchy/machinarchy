@@ -59,7 +59,7 @@ func otherFingerprint(server string) error {
 	return clierr.Detailed(clierr.ExitUnavailable,
 		fmt.Errorf("the certificate authority of %s is not the one with this fingerprint", server),
 		"the server was set up anew, the fingerprint belongs to another server, or somebody is in between",
-		"Look up the fingerprint on the server's machine, in the folder of the server:\n"+
+		"`machinarchy server init` shows the fingerprint when it sets up a server. To look it up on the server's machine, in the folder of the server:\n"+
 			"  "+api.FingerprintCommand)
 }
 
@@ -79,7 +79,8 @@ func askAboutAuthority(ctx context.Context, p *ui.Prompter, out io.Writer, style
 
 	question := ui.Render(msg.Get("auth.own_authority"), style) +
 		"\n  Fingerprint of its authority (SHA-256):\n  " + authority.Fingerprint() + "\n\n" +
-		ui.Render(msg.Get("auth.compare_fingerprint"), style) + "\n"
+		ui.Render(msg.Get("auth.compare_fingerprint"), style) +
+		"\nOn the server's machine, in the folder of the server, this shows it:\n  " + api.FingerprintCommand + "\n\n"
 	if _, err := io.WriteString(out, question); err != nil {
 		return nil, err
 	}

@@ -90,11 +90,11 @@ func newMemSessions() *memSessions {
 	return &memSessions{sessions: map[string]*domain.Session{}, revoked: map[string]string{}, hashes: map[int]string{}}
 }
 
-func (m *memSessions) CreateSession(_ context.Context, session domain.Session) error {
+func (m *memSessions) CreateSession(_ context.Context, session domain.Session) (*domain.PreviousSignIn, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sessions[session.ID] = &session
-	return nil
+	return nil, nil
 }
 
 func (m *memSessions) active(id string, now time.Time) (*domain.Session, bool) {

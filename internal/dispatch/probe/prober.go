@@ -44,7 +44,7 @@ type Dependencies struct {
 	Checker Checker
 	// Leases fence the result write between replicas; nil for one process.
 	Leases resource.LeaseStore
-	// Slots bounds concurrent probes (default slots.DefaultProbe).
+	// Slots bounds concurrent probes (default domain.DefaultProbeSlots).
 	Slots int
 	// Capacity bounds the queue (default DefaultCapacity).
 	Capacity int
@@ -97,7 +97,7 @@ func New(deps Dependencies) (*Prober, error) {
 		return nil, errors.New("prober requires Host storage and a checker")
 	}
 	if deps.Slots == 0 {
-		deps.Slots = slots.DefaultProbe
+		deps.Slots = domain.DefaultProbeSlots
 	}
 	if err := slots.Check(slots.Probe, deps.Slots); err != nil {
 		return nil, fmt.Errorf("prober: %w", err)

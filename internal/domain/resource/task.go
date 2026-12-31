@@ -238,16 +238,29 @@ func (t TaskSpec) approvalPrograms() (names []string, hidden bool) {
 // NeedsApproval reports whether the task on targets hosts waits for a second
 // person (ADR-066, ADR-081 §2).
 func (t TaskSpec) NeedsApproval(policy domain.RunApprovalPolicy, targets int) bool {
+	return len(t.ApprovalReasons(policy, targets)) > 0
+}
+
+// ApprovalReasons are the rules that make the task on targets hosts wait for a
+// second person, none when it may start at once. It is the one place that
+// decides this, for a run that is sent and for one that is only previewed.
+func (t TaskSpec) ApprovalReasons(policy domain.RunApprovalPolicy, targets int) []ApprovalReason {
+	var reasons []ApprovalReason
 	definition, err := t.Definition()
 	// No setting turns approval off for an elevation task.
 	if err == nil && definition.Elevation {
-		return true
+		reasons = append(reasons, ApprovalReason{Code: ApprovalForRoot})
 	}
-	// With a program list, a command whose program cannot be told waits.
-	if _, hidden := t.approvalPrograms(); hidden && len(policy.Programs) > 0 {
-		return true
+	if listed := policy.Listed(t.ApprovalNames()); listed != "" {
+		reasons = append(reasons, ApprovalReason{Code: ApprovalForProgram, Program: listed})
+	} else if _, hidden := t.approvalPrograms(); hidden && len(policy.Programs) > 0 {
+		// With a program list, a command whose program cannot be told waits.
+		reasons = append(reasons, ApprovalReason{Code: ApprovalForHiddenProgram})
 	}
-	return policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
+	if policy.TooMany(targets, err == nil && definition.ReadOnly) {
+		reasons = append(reasons, ApprovalReason{Code: ApprovalForHosts, MoreThan: policy.MinTargets})
+	}
+	return reasons
 }
 
 // CheckPolicy applies the execution setting and allow list to the tasks they

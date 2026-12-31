@@ -118,7 +118,7 @@ export function TwoFactor() {
             {factor.data.codesStoppedUntil && (
               <p className="alert" role="alert">
                 Too many wrong codes were entered, so codes are stopped until {new Date(factor.data.codesStoppedUntil).toLocaleString()}. A recovery code still works. If that was not you,{" "}
-                <Link to="/account/password">change your password</Link>: whoever did it knows the password or uses a session of yours.
+                <Link to="/account">change your password</Link>: whoever did it knows the password or uses a session of yours.
               </p>
             )}
             <div className="chips">

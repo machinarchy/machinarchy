@@ -64,7 +64,7 @@ beforeEach(() => {
   posted = undefined;
   vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    if (init?.method === "POST") {
+    if (init?.method === "POST" && !path.endsWith("/preview")) {
       posted = JSON.parse(String(init.body));
       return new Response(JSON.stringify({ error: "no" }), { status: 403 });
     }
@@ -93,7 +93,7 @@ async function openRunWindow(...names: string[]) {
 
 test("the Run window says what a restart does and where, and lets it start", async () => {
   const drawer = await openRunWindow("web-01", "web-02");
-  const program = await drawer.findByLabelText("Program");
+  const program = await drawer.findByLabelText("Command or template");
   await userEvent.type(program, "sudo reboot");
   expect(drawer.getByText(/^Careful\.$/).closest("p")).toHaveTextContent(
     "Careful. This restarts 2 hosts in production (protected). The connection ends with it, so the run cannot always say how it went.",
@@ -109,9 +109,9 @@ test("the Run window says what a restart does and where, and lets it start", asy
 
 test("other commands get the hosts and the environment beside the button, and no promise", async () => {
   const drawer = await openRunWindow("stg-01");
-  await userEvent.type(await drawer.findByLabelText("Program"), "my-script");
-  const says = drawer.getAllByRole("status").find((s) => s.textContent)!;
-  expect(says).toHaveTextContent(/^1 host in staging$/);
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "my-script");
+  expect(drawer.getByRole("group", { name: "Exactly what will run" })).toHaveTextContent(/on 1 host in staging$/);
+  expect(drawer.queryByText(/Careful/)).toBeNull();
 });
 
 test("who approves a run is told too, on every host it is for", async () => {
@@ -130,8 +130,8 @@ test("a host without an environment is not counted as one of an environment", as
 
 test("the Run window says it too", async () => {
   const drawer = await openRunWindow("stg-01", "lone-01");
-  await userEvent.type(await drawer.findByLabelText("Program"), "my-script");
-  expect(drawer.getAllByRole("status").find((s) => s.textContent)).toHaveTextContent(/^2 hosts in staging and no environment$/);
+  await userEvent.type(await drawer.findByLabelText("Command or template"), "my-script");
+  expect(drawer.getByRole("group", { name: "Exactly what will run" })).toHaveTextContent(/on 2 hosts in staging and no environment$/);
 });
 
 test("a reader does not learn the command from it", async () => {

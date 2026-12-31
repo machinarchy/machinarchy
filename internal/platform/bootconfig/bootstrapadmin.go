@@ -25,18 +25,18 @@ func (b BootstrapAdminConfig) WithDefaults() BootstrapAdminConfig {
 	return b
 }
 
-// loadBootstrapAdmin reads MACHINARCHY_BOOTSTRAP_ADMIN_*. Validate checks the
-// values.
-func loadBootstrapAdmin(get func(string, ...string) string) (BootstrapAdminConfig, error) {
+// loadBootstrapAdmin reads MACHINARCHY_BOOTSTRAP_ADMIN_*.
+func (c *Config) loadBootstrapAdmin(get getter) error {
 	password, err := secretSetting(get, "MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD")
-	if err != nil {
-		return BootstrapAdminConfig{}, err
-	}
-	return BootstrapAdminConfig{
+	c.BootstrapAdmin = BootstrapAdminConfig{
 		Username: strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME", DefaultBootstrapAdminUsername)),
 		Email:    strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_EMAIL")),
 		Password: password,
-	}.WithDefaults(), nil
+	}.WithDefaults()
+	if err != nil {
+		return err
+	}
+	return c.BootstrapAdmin.Validate()
 }
 
 // Validate checks the account when a password is configured; without one
@@ -45,11 +45,12 @@ func (b BootstrapAdminConfig) Validate() error {
 	if b.Password == "" {
 		return nil
 	}
+	var wrong Mistakes
 	if n := len([]byte(b.Password)); n < 12 || n > 72 {
-		return errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD must be between 12 and 72 bytes")
+		wrong.add(errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD must be between 12 and 72 bytes"))
 	}
 	if strings.ContainsAny(b.Username, " \t\r\n") {
-		return errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME must not contain whitespace")
+		wrong.add(errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME must not contain whitespace"))
 	}
-	return nil
+	return wrong.err()
 }

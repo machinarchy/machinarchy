@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // approverRule keeps one person from approving their own change with a second
@@ -50,6 +51,45 @@ func (s *approverRule) mayRelease(ctx context.Context, principal domain.Principa
 		return "", &domain.OnlyOwnerWaitError{From: from}
 	}
 	return domain.OnlyOwnerNote(refusal), nil
+}
+
+// whoCanApprove says who could let a run of principal go on at the time at:
+// another owner, only principal with a fresh code, or nobody. It asks the same
+// rules as mayRelease, for everybody who might decide.
+func (s *approverRule) whoCanApprove(ctx context.Context, principal domain.Principal, at time.Time) (string, error) {
+	if s.memberGrants == nil {
+		return "", errors.New("check the approver: this service cannot read who is an owner")
+	}
+	owners, err := s.memberGrants.ListOwners(ctx, principal.WorkspaceID)
+	if err != nil {
+		return "", fmt.Errorf("check the approver: %w", err)
+	}
+	for _, owner := range owners {
+		if owner == principal.UserID {
+			continue
+		}
+		err := s.checkApprover(ctx, principal.WorkspaceID, owner, at, principal.UserID)
+		if err == nil {
+			return resource.ApproverOther, nil
+		}
+		if !errors.Is(err, domain.ErrOnePerson) {
+			return "", err
+		}
+	}
+	if len(owners) != 1 || s.fresh == nil {
+		return resource.ApproverNobody, nil
+	}
+	_, lost, err := s.memberGrants.CountOwners(ctx, principal.WorkspaceID)
+	if err != nil {
+		return "", fmt.Errorf("check the approver: %w", err)
+	}
+	if !lost.IsZero() && at.Before(lost.Add(domain.OnlyOwnerWait)) {
+		return resource.ApproverNobody, nil
+	}
+	if owners[0] == principal.UserID {
+		return resource.ApproverSelf, nil
+	}
+	return resource.ApproverOther, nil
 }
 
 // spendConfirmation uses up the fresh code of a confirmation; an approval needs

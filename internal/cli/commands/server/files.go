@@ -231,6 +231,15 @@ func readPlan(dir string) (plan, error) {
 	if p.ownerName == "" {
 		p.ownerName = owner
 	}
+	settings, err := readSmall(filepath.Join(dir, settingsFile))
+	if err != nil {
+		return plan{}, clierr.Usage(err)
+	}
+	chosen := map[string]string{}
+	readEnv(settings, chosen)
+	if port, found := agentPort(chosen[setAgentAddr]); found && isOn(chosen[setAgents]) {
+		p.agentPort = port
+	}
 	for key, port := range map[string]*int{keyPort: &p.site.port, keyProxyPort: &p.site.proxyPort} {
 		if values[key] == "" {
 			continue

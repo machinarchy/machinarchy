@@ -20,6 +20,7 @@ function changed({ revokedTokens, liveTokens }: PasswordChange): string {
   return text;
 }
 
+/** The password part of the account page. */
 export function ChangePassword({ onChanged }: { onChanged: (notice: string) => void }) {
   const { me } = useShell();
   const queries = useQueryClient();
@@ -60,95 +61,86 @@ export function ChangePassword({ onChanged }: { onChanged: (notice: string) => v
   };
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <h1 className="title">Change password</h1>
-          <p className="small muted">
-            For your account, <strong>{me.username}</strong>, on this server.
-          </p>
-        </div>
-      </header>
-      <form className="card password-form" onSubmit={submit}>
-        {/* Tells a password manager which account this is. */}
-        <input type="text" name="username" autoComplete="username" value={me.username} readOnly hidden />
-        <div>
-          <label htmlFor={`${id}-current`}>Current password</label>
+    <form className="card password-form" aria-label="Password" onSubmit={submit}>
+      <h2 className="heading">Password</h2>
+      {/* Tells a password manager which account this is. */}
+      <input type="text" name="username" autoComplete="username" value={me.username} readOnly hidden />
+      <div>
+        <label htmlFor={`${id}-current`}>Current password</label>
+        <input
+          ref={currentField}
+          id={`${id}-current`}
+          className="field"
+          type="password"
+          autoComplete="current-password"
+          required
+          aria-describedby={`${id}-current-hint`}
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+        <p id={`${id}-current-hint`} className="small muted">
+          A wrong one counts as a failed sign-in. After several you have to wait.
+        </p>
+      </div>
+      <div>
+        <label htmlFor={`${id}-next`}>New password</label>
+        <input
+          id={`${id}-next`}
+          className="field"
+          type="password"
+          autoComplete="new-password"
+          required
+          aria-describedby={`${id}-rules`}
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <p id={`${id}-rules`} className="small muted">
+          {passwordRules}
+        </p>
+      </div>
+      <div>
+        <label htmlFor={`${id}-again`}>New password again</label>
+        <input
+          id={`${id}-again`}
+          className="field"
+          type="password"
+          autoComplete="new-password"
+          required
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
+        />
+      </div>
+      <section aria-label="What happens">
+        <h3>What happens</h3>
+        <ul className="small">
+          <li>The change ends every sign-in of your account, on every computer and in the CLI, this one too. You sign in again.</li>
+          <li>API tokens keep working, also those a computer got from “stay signed in”, unless you end them here.</li>
+          <li>Schedules you made while signed in with your password keep running. Look through them if someone else knew it.</li>
+        </ul>
+      </section>
+      <div>
+        <label className="check">
           <input
-            ref={currentField}
-            id={`${id}-current`}
-            className="field"
-            type="password"
-            autoComplete="current-password"
-            required
-            aria-describedby={`${id}-current-hint`}
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            type="checkbox"
+            checked={endTokens}
+            aria-describedby={`${id}-tokens-hint`}
+            onChange={(e) => setEndTokens(e.target.checked)}
           />
-          <p id={`${id}-current-hint`} className="small muted">
-            A wrong one counts as a failed sign-in. After several you have to wait.
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-next`}>New password</label>
-          <input
-            id={`${id}-next`}
-            className="field"
-            type="password"
-            autoComplete="new-password"
-            required
-            aria-describedby={`${id}-rules`}
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-          />
-          <p id={`${id}-rules`} className="small muted">
-            {passwordRules}
-          </p>
-        </div>
-        <div>
-          <label htmlFor={`${id}-again`}>New password again</label>
-          <input
-            id={`${id}-again`}
-            className="field"
-            type="password"
-            autoComplete="new-password"
-            required
-            value={again}
-            onChange={(e) => setAgain(e.target.value)}
-          />
-        </div>
-        <section aria-label="What happens">
-          <h2>What happens</h2>
-          <ul className="small">
-            <li>The change ends every sign-in of your account, on every computer and in the CLI, this one too. You sign in again.</li>
-            <li>API tokens keep working, also those a computer got from “stay signed in”, unless you end them here.</li>
-            <li>Schedules you made while signed in with your password keep running. Look through them if someone else knew it.</li>
-          </ul>
-        </section>
-        <div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={endTokens}
-              aria-describedby={`${id}-tokens-hint`}
-              onChange={(e) => setEndTokens(e.target.checked)}
-            />
-            Also end my API tokens
-          </label>
-          <p id={`${id}-tokens-hint`} className="small muted">
-            Choose this if someone else may know your password. Every script and computer that uses one of your tokens needs a new one, and
-            schedules made with one stop.
-          </p>
-        </div>
-        {problem && (
-          <p className="small" role="alert">
-            {problem}
-          </p>
-        )}
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          Change password
-        </button>
-      </form>
-    </div>
+          Also end my API tokens
+        </label>
+        <p id={`${id}-tokens-hint`} className="small muted">
+          Choose this if someone else may know your password. Every script and computer that uses one of your tokens needs a new one, and
+          schedules made with one stop.
+        </p>
+      </div>
+      {problem && (
+        <p className="small" role="alert">
+          {problem}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        Change password
+      </button>
+    </form>
   );
 }

@@ -135,6 +135,10 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 			return fmt.Errorf("insert Operation approval: %w", err)
 		}
 		details["approval"] = "required"
+		// Who asked is the actor of the event.
+		if resource.AskedByChoice(operation.Spec.ApprovalReasons) {
+			details["approval_asked"] = "by_choice"
+		}
 	}
 	if from := operation.Spec.Template; from != nil {
 		details["template_id"], details["template_name"] = string(from.ID), from.Name

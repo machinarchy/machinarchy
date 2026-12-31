@@ -25,6 +25,7 @@ beforeEach(() => {
   const replies: Record<string, unknown> = {
     "/api/v1/me": { id: 1, username: "maria", email: "maria@example.com", role: "reader" },
     "/api/v1/environments": [],
+    "/api/v1/sessions": { items: [] },
     "/api/v1/managed/hosts?limit=100": { items: [] },
   };
   vi.stubGlobal("EventSource", class { static CLOSED = 2; addEventListener() {} close() {} });
@@ -43,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function mount(path = "/account/password") {
+function mount(path = "/account") {
   localStorage.setItem("machinarchy.guide", "skipped");
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -70,10 +71,10 @@ async function fill(user: ReturnType<typeof userEvent.setup>, old = CURRENT, fre
 test("the account menu leads to the page", async () => {
   const user = mount("/runs");
   await user.click(await screen.findByRole("button", { name: "Your account" }));
-  await user.click(within(screen.getByRole("region", { name: "Your account" })).getByRole("link", { name: "Change password" }));
-  expect(await screen.findByRole("heading", { name: "Change password" })).toBeInTheDocument();
+  await user.click(within(screen.getByRole("region", { name: "Your account" })).getByRole("link", { name: "Your account" }));
+  expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Your account" })).toBeNull();
-  await waitFor(() => expect(document.title).toBe("Change password · Machinarchy"));
+  await waitFor(() => expect(document.title).toBe("Your account · Machinarchy"));
 });
 
 test("the rules and what happens are said before anything is typed", async () => {

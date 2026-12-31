@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -11,7 +12,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
+
+// pendingApproval is the state of a run that waits for an owner.
+const pendingApproval = "PendingApproval"
 
 // pendingApprovalText says that a run waits and what an owner does about it.
 func PendingApprovalText(op *api.Operation) string {
@@ -87,4 +92,29 @@ func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 	}
 
 	return clierr.Reported(clierr.ExitApprovalPending)
+}
+
+// WhyItWaits says in one line why a run waits for approval, "" when the server
+// does not say.
+func WhyItWaits(reasons []api.ApprovalReason) string {
+	var why []string
+	for _, reason := range reasons {
+		switch reason.Code {
+		case "program":
+			why = append(why, sanitize.Line(reason.Program)+" needs approval on this server")
+		case "program_unknown":
+			why = append(why, "which program it starts cannot be told")
+		case "hosts":
+			why = append(why, "it runs on more than "+Plural(reason.MoreThan, "host"))
+		case "root":
+			why = append(why, "it gives root on the hosts")
+		case "asked":
+			why = append(why, "who started it asked for approval")
+		}
+	}
+	if len(why) == 0 {
+		return ""
+	}
+
+	return "Why it waits: " + strings.Join(why, "; ") + "."
 }

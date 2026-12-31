@@ -29,4 +29,6 @@ type MemberGrantStore interface {
 	// CountOwners returns how many owners the workspace has now, and when an
 	// owner last was removed or lost the role; the zero time is never.
 	CountOwners(ctx context.Context, workspaceID WorkspaceID) (int, time.Time, error)
+	// ListOwners returns the user IDs of the workspace's owners.
+	ListOwners(ctx context.Context, workspaceID WorkspaceID) ([]int, error)
 }

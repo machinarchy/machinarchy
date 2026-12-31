@@ -43,6 +43,12 @@ go run ./cmd/machinarchy whoami
 go run ./cmd/machinarchy hosts
 ```
 
+A server with an IP address or an inner name signs its own certificate. The CLI then shows a fingerprint to compare, or takes the one that `machinarchy server init` printed, so there is no file to copy:
+
+```sh
+machinarchy login https://192.168.1.20 --ca-fingerprint 4F:0A:…:C2
+```
+
 On a terminal it also offers to "stay signed in" with a 90-day device token. With an API token instead of a password (for example one from `machinarchy tokens create`), read it from stdin so it does not appear in shell history or process arguments:
 
 ```sh
@@ -57,9 +63,10 @@ In a script or CI, set `MACHINARCHY_SERVER` and `MACHINARCHY_TOKEN` instead; not
 machinarchy hosts [--status ready|attention|all] | hosts show|tag|remove NAME | hosts add|enroll|trust ...
 machinarchy hosts import FILE [--format yaml|csv|ssh-config|ansible] [--access NAME]
 machinarchy hosts join-tokens | join-tokens create NAME --access ENTRY --max N | join-tokens revoke NAME
-machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in]
+machinarchy login [SERVER] [--with-token] [--name NAME] [--email EMAIL --password-stdin] [--stay-signed-in] [--ca-fingerprint FINGERPRINT]
 machinarchy logout [--everywhere]
 machinarchy password [--revoke-tokens] [--password-stdin]
+machinarchy sessions | sessions end ID
 machinarchy whoami
 machinarchy switch [SERVER]
 machinarchy tokens | tokens create NAME --role reader|operator [--expires 90d] [--out FILE] | tokens revoke NAME
@@ -224,7 +231,7 @@ For common authentication, connection, environment, and config errors, see [trou
 
 - A password or a token is never a flag: it is typed without echo or read from stdin. A credential prints as `***` in every error, log and output format; `tokens create` shows a new token once.
 - Credentials live in their own file (`config.credentials.yaml`, mode `0600`, in a `0700` directory), apart from the settings. The CLI refuses a credentials file that other users can read. Protect backups and any copied config files accordingly.
-- A saved credential is sent only to the server it was saved for, over TLS with certificate verification that cannot be switched off (`login --ca-file` trusts a private CA for one server). Plain `http://` to a host that is not on this computer needs `--insecure-http`.
+- A saved credential is sent only to the server it was saved for, over TLS with certificate verification that cannot be switched off (`login --ca-fingerprint` or `--ca-file` trusts a private CA for one server). Plain `http://` to a host that is not on this computer needs `--insecure-http`.
 - Commands that act as the owner use the login session only: an API token can never be an owner, and the CLI says so before sending anything.
 - Text that comes from a server or a remote host (host names, command output, error messages) is cleaned of terminal escape sequences and control characters before it is printed, so a remote command cannot clear your screen or write to your clipboard. `-o json` and `-o yaml` escape control characters instead.
 - Treat `--verbose` output as operational logs. Debug logging records the selected server and environment, never a credential.

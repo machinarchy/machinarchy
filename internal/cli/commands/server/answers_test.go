@@ -227,7 +227,7 @@ func TestAdvancedAnswers(t *testing.T) {
 		"y", "back", "y", "y", "uptime,systemctl is-active {unit}",
 		"y", "5", "reboot", "30m",
 		"y", "2", "db.txt", "y", "ca.pem",
-		"y", "y", "9443", "web.pem", "web.key",
+		"y", "y", "9444", // no word about a certificate
 		"y", "mail.example.com", "tls", "", "robot", "mail.txt", "robot@example.com", "",
 		"y", "warn", "9100", "0",
 		"n",
@@ -245,11 +245,11 @@ func TestAdvancedAnswers(t *testing.T) {
 		settingsFile: {
 			"\nMACHINARCHY_SSH_ALLOWED_CIDRS=10.1.0.0/16\n", "\nMACHINARCHY_SSH_ALLOWED_PORTS=22,2222\n", "\nMACHINARCHY_SSH_DENIED_CIDRS=10.1.2.0/24\n",
 			"\nMACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime,systemctl is-active {unit}\n", "\nMACHINARCHY_RUN_APPROVAL_MIN_TARGETS=5\n",
-			"\nMACHINARCHY_DATABASE_ENGINE=postgres\n", "\nMACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9443\n", "\nMACHINARCHY_SMTP_TLS=tls\n",
+			"\nMACHINARCHY_DATABASE_ENGINE=postgres\n", "\nMACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9444\n", "\nMACHINARCHY_AGENT_GATEWAY_ENABLED=true\n", "\nMACHINARCHY_SMTP_TLS=tls\n",
 			"\nMACHINARCHY_PUBLIC_URL=https://machinarchy.example.com\n", "\nMACHINARCHY_LOG_LEVEL=warn\n", "\nMACHINARCHY_RUN_OUTPUT_RETENTION=0\n",
 		},
 		overrideFile: {
-			"- 127.0.0.1:9100:9090\n", "- 9443:9443\n", "MACHINARCHY_DATABASE_URL_FILE: /run/secrets/database_url\n",
+			"- 127.0.0.1:9100:9090\n", "- 9444:9444\n", "MACHINARCHY_DATABASE_URL_FILE: /run/secrets/database_url\n",
 			"MACHINARCHY_SMTP_PASSWORD_FILE: /run/secrets/smtp_password\n", "environment: INSTALL_TLS_KEY\n", " mode: 0400\n",
 		},
 		secretsFile: {
@@ -349,6 +349,7 @@ func TestFileRefuses(t *testing.T) {
 		"wrong proxy":       {"address: a.example.com\nhttps: proxy\nproxyAddress: 0.0.0.0\n", "", "proxyAddress must be"},
 		"same port":         {"address: localhost\nmetricsPort: 8080\n", "", "port 8080 is chosen for two"},
 		"agent address":     {"address: localhost\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: true, MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: \"10.0.0.5:9443\"}\n", "", "for example :9443"},
+		"port of agents":    {"address: 10.0.0.5\nmetricsPort: 9443\n", "", "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"},
 		"agent port":        {"address: localhost\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: true, MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: \":8080\"}\n", "", "itself uses"},
 		"mail here":         {"address: localhost\nsettings: {MACHINARCHY_SMTP_HOST: localhost}\n", "", "SMTP_HOST: the server runs in a container"},
 		"no engine":         {"address: localhost\nsettings: {MACHINARCHY_DATABASE_URL_FILE: secret.txt}\n", "postgres://m:hunter22@db/m", "MACHINARCHY_DATABASE_ENGINE: postgres"},
@@ -403,11 +404,11 @@ func TestFileGoesOnAfterACorrection(t *testing.T) {
 		t.Fatalf("second try = %+v", got)
 	}
 	after := serverFiles(t, defaultDir)
-	if _, found := after[overrideFile]; found || !strings.Contains(after[settingsFile], "\nMACHINARCHY_LOG_LEVEL=warn\n") ||
+	if strings.Contains(after[overrideFile], "9100") || !strings.Contains(after[settingsFile], "\nMACHINARCHY_LOG_LEVEL=warn\n") ||
 		!strings.Contains(after[secretsFile], keySession+"="+strings.Repeat("1", 64)+"\n") || !strings.Contains(after[secretsFile], keyEncryption+"="+strings.Repeat("e", 40)+"\n") {
 		t.Errorf("files = %v", after)
 	}
-	if calls := strings.Join(l.calls(), "\n"); !strings.Contains(calls, laterWeb+"up --detach --wait") {
+	if calls := strings.Join(l.calls(), "\n"); !strings.Contains(calls, laterLocal+"up --detach --wait") {
 		t.Errorf("docker was started as\n%s", calls)
 	}
 }
@@ -475,9 +476,9 @@ func TestOverride(t *testing.T) {
 		"this computer": {"address: localhost\n", "127.0.0.1:${INSTALL_PORT}:8080", "", false},
 		"agents here": {"address: localhost\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: true, MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: \":9443\"}\n",
 			"127.0.0.1:${INSTALL_PORT}:8080 127.0.0.1:9443:9443", "", false},
-		"proxy here":      {"address: a.example.com\nhttps: proxy\nproxyPort: 9000\n", "127.0.0.1:9000:8080", "172.31.250.1", false},
-		"proxy elsewhere": {"address: a.example.com\nhttps: proxy\nproxyAddress: 10.0.0.9\n", "8080:8080", "10.0.0.9", false},
-		"metrics":         {"address: a.example.com\nmetricsPort: 9100\n", "127.0.0.1:9100:9090", nil, true},
+		"proxy here":      {"address: a.example.com\nhttps: proxy\nproxyPort: 9000\n", "127.0.0.1:9000:8080 9443:9443", "172.31.250.1", false},
+		"proxy elsewhere": {"address: a.example.com\nhttps: proxy\nproxyAddress: 10.0.0.9\n", "8080:8080 9443:9443", "10.0.0.9", false},
+		"metrics":         {"address: a.example.com\nmetricsPort: 9100\n", "127.0.0.1:9100:9090 9443:9443", nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newLab(t)
@@ -542,7 +543,7 @@ func TestOwnCertificate(t *testing.T) {
 			save(t, "owner.txt", "correct horse battery")
 			save(t, "server.yaml", "address: 10.0.0.5\nhttps: certificate\ncertificateFile: a.pem\ncertificateKeyFile: a.key\nsettings: {MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD_FILE: owner.txt}\n")
 			got := l.init("--file", "server.yaml")
-			if got.code != 0 || strings.Contains(got.stdout, "--ca-file") == trusted || strings.Contains(got.stdout+got.stderr, "horse") || !strings.Contains(got.stdout, "the password you chose") {
+			if got.code != 0 || strings.Contains(got.stdout, "--ca-file") == trusted || strings.Contains(got.stdout, "ingerprint") || strings.Contains(got.stdout, "Authority") || strings.Contains(got.stdout+got.stderr, "horse") || !strings.Contains(got.stdout, "the password you chose") {
 				t.Fatalf("init = %+v", got)
 			}
 			files := serverFiles(t, defaultDir)
@@ -552,6 +553,130 @@ func TestOwnCertificate(t *testing.T) {
 			if _, found := files[ownerFile]; found {
 				t.Error("the owner's password stayed")
 			}
+		})
+	}
+}
+
+// agentFiles is what the files of a server say about agents.
+func agentFiles(t *testing.T) (settings, override string) {
+	t.Helper()
+	files := serverFiles(t, defaultDir)
+	for _, line := range strings.Split(files[settingsFile], "\n") {
+		if strings.HasPrefix(line, prefix+"AGENT_") {
+			settings += line + "\n"
+		}
+	}
+
+	return settings, files[overrideFile]
+}
+
+const agentsOn = "MACHINARCHY_AGENT_GATEWAY_ENABLED=true\nMACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9443\n"
+
+// Agents are on where other computers reach the server, without a question
+// (ADR-135 §2), and off on a laptop.
+func TestAgentsWithoutAnAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text     string
+		settings string
+		url      string // what the override says, "" for nothing
+		says     string // about the port, "" for nothing
+	}{
+		"own certificate":   {"address: 192.168.1.20\n", agentsOn, "https://${INSTALL_ADDRESS}:9443", "ports 80, 443 and 9443"},
+		"public":            {"address: m.example.com\n", agentsOn, "https://${INSTALL_ADDRESS}:9443", "ports 80, 443 and 9443"},
+		"proxy here":        {"address: m.example.com\nhttps: proxy\n", agentsOn, "https://${INSTALL_ADDRESS}:9443", "port 9443"},
+		"proxy elsewhere":   {"address: m.example.com\nhttps: proxy\nproxyAddress: 10.0.0.9\n", agentsOn, "https://${INSTALL_ADDRESS}:9443", "ports 8080 and 9443"},
+		"this computer":     {"address: localhost\n", "", "", ""},
+		"on this computer":  {"address: localhost\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: \"true\"}\n", agentsOn, "https://${INSTALL_ADDRESS}:9443", ""},
+		"turned off":        {"address: m.example.com\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: \"false\"}\n", "MACHINARCHY_AGENT_GATEWAY_ENABLED=false\n", "", ""},
+		"another port":      {"address: m.example.com\nsettings: {MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR: \":7443\"}\n", strings.Replace(agentsOn, "9443", "7443", 1), "https://${INSTALL_ADDRESS}:7443", "ports 80, 443 and 7443"},
+		"an address of its": {"address: m.example.com\nsettings: {MACHINARCHY_AGENT_GATEWAY_URL: \"https://agents.example.com\"}\n", agentsOn + "MACHINARCHY_AGENT_GATEWAY_URL=https://agents.example.com\n", "", "9443"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLab(t)
+			save(t, "server.yaml", tc.text)
+			got := l.init("--file", "server.yaml", "--no-start")
+			if got.code != 0 {
+				t.Fatalf("init = %+v", got)
+			}
+			settings, override := agentFiles(t)
+			if settings != tc.settings {
+				t.Errorf("server.env says\n%s\nwant\n%s", settings, tc.settings)
+			}
+			if want := "MACHINARCHY_AGENT_GATEWAY_URL: " + tc.url + "\n"; tc.url != "" && !strings.Contains(override, want) || tc.url == "" && strings.Contains(override, "AGENT_GATEWAY_URL") {
+				t.Errorf("override lacks or has %q:\n%s", want, override)
+			}
+			if !strings.Contains(got.stderr, tc.says) || tc.says == "" && strings.Contains(got.stderr, "443 ") && strings.Contains(got.stderr, "9443") {
+				t.Errorf("stderr lacks or has %q:\n%s", tc.says, got.stderr)
+			}
+		})
+	}
+}
+
+// One answer turns agents off, and nothing is asked about certificates.
+func TestAdvancedTurnsAgentsOff(t *testing.T) {
+	l := newLab(t)
+	l.tty = true
+	l.stdin = "2\n\n" + strings.Repeat("\n", 6) + "y\nn\n" + strings.Repeat("\n", 4)
+	got := l.init("--advanced", "--no-start")
+	if got.code != 0 || !strings.Contains(got.stderr, "Agents: on, at port 9443") {
+		t.Fatalf("init = %+v", got)
+	}
+	settings, override := agentFiles(t)
+	if settings != "MACHINARCHY_AGENT_GATEWAY_ENABLED=false\n" || override != "" || strings.Contains(got.stderr, "80, 443 and 9443") {
+		t.Errorf("agents are not off: %q %q %s", settings, override, got.stderr)
+	}
+}
+
+// A folder that an older command wrote keeps its version of the server, which
+// may not make the certificate of the agent port, so agents stay as they were.
+func TestAnEarlierTryKeepsItsAgents(t *testing.T) {
+	for name, tc := range map[string]struct {
+		version string // of the second try
+		off     bool   // in the first one
+		text    string // of the second one
+		want    string
+	}{
+		"same version":         {"1.2.3", true, "", agentsOn},
+		"older, without":       {"1.3.0", true, "", "MACHINARCHY_AGENT_GATEWAY_ENABLED=false\n"},
+		"older, with":          {"1.3.0", false, "", agentsOn},
+		"older, and an answer": {"1.3.0", true, "settings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: \"true\"}\n", agentsOn},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLab(t)
+			save(t, "server.yaml", "address: 10.0.0.5\n")
+			if tc.off {
+				save(t, "server.yaml", "address: 10.0.0.5\nsettings: {MACHINARCHY_AGENT_GATEWAY_ENABLED: \"false\"}\n")
+			}
+			if got := l.init("--file", "server.yaml", "--no-start"); got.code != 0 {
+				t.Fatalf("first try = %+v", got)
+			}
+			l.pc.version = tc.version
+			save(t, "server.yaml", "address: 10.0.0.5\n"+tc.text)
+			if got := l.init("--file", "server.yaml", "--no-start"); got.code != 0 {
+				t.Fatalf("second try = %+v", got)
+			}
+			if settings, _ := agentFiles(t); settings != tc.want {
+				t.Errorf("server.env says\n%s\nwant\n%s", settings, tc.want)
+			}
+		})
+	}
+}
+
+// Going on with the files looks at the port for agents too, and an earlier try
+// without agents gets none.
+func TestGoingOnKnowsThePortForAgents(t *testing.T) {
+	for address, code := range map[string]int{"10.0.0.5": clierr.ExitConflict, "localhost": 0} {
+		t.Run(address, func(t *testing.T) {
+			l := newLab(t)
+			if got := l.init("--address", address, "--no-start"); got.code != 0 {
+				t.Fatalf("init = %+v", got)
+			}
+			before := serverFiles(t, defaultDir)
+			l.pc.portTaken = func(_ context.Context, p int) bool { return p == 9443 }
+			if got := l.init("--no-start"); got.code != code || code != 0 && !strings.Contains(got.stderr, "uses port 9443") {
+				t.Errorf("second try = %+v", got)
+			}
+			sameFiles(t, serverFiles(t, defaultDir), before)
 		})
 	}
 }
