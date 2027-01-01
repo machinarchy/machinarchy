@@ -483,6 +483,8 @@ export interface Operation {
     /** The input is left out for a reader. */
     task?: { name: string; input?: TaskInput; timeoutSeconds: number };
     concurrency?: number;
+    /** A host that fails is tried again, up to this many times in all. */
+    retry?: { maxAttempts: number };
     /** The run this one retries. */
     retryOf?: string;
     /** The hosts that cannot run its program, which it does not run on. */

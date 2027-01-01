@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — The approval says how often a command can run (125.7)
+
+- Under the command of a run with retries, the web UI now says that a host that fails is tried again and how many times the command can run on each host. Only the CLI said it before.
+- Affected: `web/src/run/Approval.tsx`, `web/src/api.ts`.
+
+Checks: all web tests, type check and build pass; two tests are new. Seen on a real server: Approvals in the dark theme at 1280 px, the page of the run in the light theme at 390 px.
+
 ## 2027-01-02 — A waiting config plan needs the author's missing role named too (125.7)
 
 - With `config.observe` in the approval program list, an owner could approve a waiting plan without naming where its author had lost the role. The exception of ADR-139 §6 now covers `config.apply` alone, which has a stricter check of its own.

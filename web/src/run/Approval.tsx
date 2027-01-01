@@ -155,6 +155,7 @@ function Task({ operation, task }: { operation: Operation; task: NonNullable<Non
   const argv = task.input?.argv;
   const template = operation.spec?.template;
   const retryOf = operation.spec?.retryOf;
+  const tries = operation.spec?.retry?.maxAttempts;
   return (
     <>
       <pre className="command" tabIndex={0} aria-label="What would run">
@@ -166,6 +167,11 @@ function Task({ operation, task }: { operation: Operation; task: NonNullable<Non
         {template && ` · from template ${visible(template.name)}, revision ${template.revision}`}
         {retryOf && ` · retry of ${retryOf}`}
       </p>
+      {!!tries && tries > 1 && (
+        <p className="small">
+          A host that fails is tried again: this can run <strong>up to {tries} times</strong> on each host.
+        </p>
+      )}
     </>
   );
 }
