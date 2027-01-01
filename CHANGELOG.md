@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.0](https://github.com/machinarchy/machinarchy/compare/v0.66.0...v0.67.0) (2027-01-01)
+
+
+### Features
+
+* join a machine with one paste and follow a run to its end ([#267](https://github.com/machinarchy/machinarchy/issues/267)) ([cfbce0b](https://github.com/machinarchy/machinarchy/commit/cfbce0b051d2190afcdcbbd518bdf6c22e835ac2))
+
 ## [0.66.0](https://github.com/machinarchy/machinarchy/compare/v0.65.0...v0.66.0) (2026-12-31)
 
 
