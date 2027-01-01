@@ -25,6 +25,7 @@ import { Keys } from "./Keys";
 import { Palette } from "./Palette";
 import { ReportProblem } from "./ReportProblem";
 import { Segmented } from "./Segmented";
+import { ConnectionLost } from "./ServerStatus";
 import { Sidebar } from "./Sidebar";
 import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
@@ -78,7 +79,7 @@ export function useShell(): Shell {
 }
 
 export function Frame({ me, notice }: { me: Me; /** A line above every page. */ notice?: ReactNode }) {
-  useHostEvents();
+  const lost = useHostEvents();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
@@ -387,6 +388,7 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
               </div>
             )}
           </div>
+          {lost && <ConnectionLost lost={lost} />}
         </header>
         <div className="body">
           {!phone && sidebar}

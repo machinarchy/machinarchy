@@ -325,6 +325,15 @@ the page of the Host.
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.
 
+### When the server does not answer
+
+A red line under the top bar says **No connection to the server**, and from when
+the page is. What you see stays, but it may be old: nothing on it changes now. The
+line comes some seconds after the connection is lost, on every page. You need not
+reload. As soon as the server answers, the page is read again, and then the line
+goes away by itself. **The server is not ready** means that the server answers but
+cannot read its data, for example because its database is away.
+
 ### The page of a Host
 
 <picture>

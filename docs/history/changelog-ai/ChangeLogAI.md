@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Without a connection every page says so (137.4)
+
+- A line under the top bar says that there is no connection, or that the server cannot read its data, and from when the page is. Until now only a run said it, and every other page looked live; without a network the foot of the menu even went on saying "Server ok".
+- The line goes away by itself, but only after everything shown was read again, so old data never stands there without it.
+- The foot of the menu, **Settings › Server** and the line share one check (`useServerStatus`): every 30 seconds, every 5 while the server is gone, and at once when the event stream breaks or the browser goes offline. No answer in 10 seconds counts as none. A server that is not ready but still gives its data, for example when only its agent gateway is down, shows no line.
+- When only the event stream fails, for example behind a proxy, the hosts are read with every check instead.
+- Reads no longer wait for what the browser thinks of the network (`networkMode: "always"`). `useRunEvents` is unchanged.
+- Affected: `web/src/live.ts`, `web/src/components/ServerStatus.tsx`, `Frame.tsx`, `web/src/pages/Settings.tsx`, `web/src/api.ts`, `start.tsx`, `styles.css`, `news.ts`, `docs/user/web-ui.md`.
+
+Checks: seven failing tests first (`connection.test.tsx`); then all 670 web tests, type check, build, docs tests and lint. In a browser with a local server on SQLite that was stopped and started again: the line came, and went without a reload, in both themes at 1280 and 390 px. Not run: the end-to-end tests, a real phone, a real proxy, a network that swallows everything (by test only).
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

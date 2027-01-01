@@ -1,15 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api } from "../api";
+import { useServerStatus, type Lost } from "../live";
+import { ago } from "../status";
+
+/** Under the top bar while nothing new arrives: that it is so, and how old what the page shows is. */
+export function ConnectionLost({ lost }: { lost: Lost }) {
+  // The age grows while nothing else happens.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(timer);
+  }, []);
+  const at = new Date(lost.since);
+  const today = at.toDateString() === new Date(now).toDateString();
+  return (
+    <section className="connection-lost" aria-label="Connection">
+      {/* Only this is read out: the age changes. */}
+      <strong role="alert">{lost.why === "unreachable" ? "No connection to the server." : "The server is not ready."}</strong>{" "}
+      What you see is from{" "}
+      <time dateTime={at.toISOString()}>
+        {at.toLocaleString(undefined, { ...(today ? {} : { dateStyle: "medium" }), timeStyle: "short" })} ({ago(at.toISOString(), now)})
+      </time>{" "}
+      or earlier. It is read again by itself as soon as the server answers.
+    </section>
+  );
+}
 
 // The sidebar's foot: whether the server is ready, and which release it runs.
 export function ServerStatus() {
-  const status = useQuery({
-    queryKey: ["server-status"],
-    queryFn: async () => ({ ready: await api.ready(), version: (await api.version()).version }),
-    refetchInterval: 30_000,
-    retry: false,
-  });
+  const status = useServerStatus();
   let lamp = "idle";
   let text = "Checking server…";
   let release = "";
