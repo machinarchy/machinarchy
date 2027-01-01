@@ -6,6 +6,7 @@
 **Amended by:** [ADR-142](ADR-142-agents-are-updated-from-machinarchy.md) (2027-01-01, proposed, not decided): §4.4, `agent.update` takes the place of `executor.upgrade`, and a release signature has to vouch for the program
 **Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): host allow list by task name only
 **Amended by:** [ADR-133](ADR-133-hosts-are-prepared-from-machinarchy.md) (2026-12-26, not built yet): §4.4, `hosts prepare` adds to the allow list instead of replacing it
+**Amended by:** [ADR-143](ADR-143-programs-over-the-agent-as-a-named-user.md) (2027-01-01, proposed, not decided): implementation notes of 2026-12-04, programs also run over the agent, as a normal user that the host names
 **Decides:** `docs/product/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)
 **Background:** `docs/history/architecture-review-cm.md` Option B, §6.6, §8–§10; ADR-074

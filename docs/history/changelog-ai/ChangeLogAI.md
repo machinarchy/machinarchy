@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-143 proposed: programs over the agent, as a user that the host names
+
+- New, for the owner to decide; nothing is built. A host with the agent would run programs and templates as one normal user. Root on the host names it in the allow list; the message has no user.
+- It says which users are refused, what a program inherits, and how a service of its own is protected, directive by directive. It also says what a stolen signing key could do then, alone and together with ADR-142.
+- Four questions are open. ADR-075 and ADR-081 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). Nothing of the design was tried: no systemd, no real host.
+
 ## 2027-01-01 — ADR-142 proposed: agents are updated from Machinarchy
 
 - New, for the owner to decide; nothing is built. An owner updates the agents of a few hosts first and then the rest, only where the host allows it, and only the difference is sent.
