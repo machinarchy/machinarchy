@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-140 proposed: one webhook tells the team
+
+- A draft for the owner to decide; nothing is built. A run that waits for approval expires when nobody looks, and nobody hears of a schedule that stopped. One address for the workspace gets a short message, with no arguments, output or typed reason.
+- It differs from the first idea in one place: chat tools get `text` alone, because Google Chat is reported to refuse fields it does not know.
+- Affected: `docs/adr/ADR-140-one-webhook-tells-the-team.md`, the index, and the "Amended by" lines of ADR-066, ADR-073 and ADR-123.
+
+Checks: the docs tests pass. No code changed, so nothing else was run. The chat tools were read in their documentation, not tried.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
