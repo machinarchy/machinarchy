@@ -25,7 +25,7 @@ COPY scripts/release/third-party-notices.sh /usr/local/bin/
 RUN third-party-notices.sh npm . > /web-notices.txt
 
 # golang:1.27.5-alpine
-FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
+FROM --platform=$BUILDPLATFORM golang@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 # No defaults: a default overrides the value BuildKit sets for each platform.
 ARG TARGETOS
 ARG TARGETARCH
@@ -58,7 +58,7 @@ ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
 # join (ADR-075 §2, ADR-135 §3): the packed files and the installer as they were
 # released, named in checksums.txt and refused on any mismatch. The program that
 # the list names too is in the packed file; the server checks it at the start.
-FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS executors
+FROM --platform=$BUILDPLATFORM golang@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS executors
 WORKDIR /executors
 COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
 RUN version=$(sed -n 's/^.*  machinarchy-agent_\(v[0-9.]*\)_linux_amd64\.tar\.gz$/\1/p' /tmp/checksums.txt) \
