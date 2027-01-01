@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-142 and ADR-143 accepted
+
+- The owner accepted both and answered the nine open questions, each as recommended. A release key has to sign each agent release too; `sudo` stays without effect in programs that run over the agent.
+- ADR-142 is built first. Nothing is built yet, and the agent repository did not change.
+- Affected: both ADRs, the "Amended by" lines in ADR-075, ADR-081 and ADR-135, and the ADR index.
+
+Checks: docs tests (links, ADR index). No code, so no other tests were run.
+
 ## 2027-01-01 — ADR-143 proposed: programs over the agent, as a user that the host names
 
 - New, for the owner to decide; nothing is built. A host with the agent would run programs and templates as one normal user. Root on the host names it in the allow list; the message has no user.

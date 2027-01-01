@@ -3,7 +3,7 @@
 **Status:** Accepted 2026-12-27 (owner), as proposed that day. The main parts were tried in a throwaway copy. Built in phase 162; what stands where is in the [index](README.md).
 **Date:** 2026-12-27
 **Amended by:** [ADR-137](ADR-137-one-short-line-adds-a-host.md) (2026-12-30, accepted; built 2026-12-31): §3 to §5, one short line with only the token in it
-**Amended by:** [ADR-142](ADR-142-agents-are-updated-from-machinarchy.md) (2027-01-01, proposed, not decided): §3, the image also carries the signature and the differences of its agent release; §5, a paste may hold the line `agent.update`
+**Amended by:** [ADR-142](ADR-142-agents-are-updated-from-machinarchy.md) (2027-01-01, not built yet): §3, the image also carries the signature and the differences of its agent release; §5, a paste may hold the line `agent.update`
 **Decides:** how the agent gets onto a machine, how it knows that it talks to the right server, and what is packed on the way
 **Amends:** ADR-059 (§2 and §6: the server makes the certificate of the agent port itself, and knows the address for agents), ADR-069 (§1.3: `required` works without certificate files), ADR-075 (§2: SSH hosts and agents get the same release), ADR-100 (§3: the same), ADR-129 (§2 and §6: the installer finds out the ID of the host by itself, and can prepare the server for configurations)
 **Builds on:** ADR-050, ADR-060, ADR-078, ADR-125, ADR-128, ADR-134

@@ -1,6 +1,6 @@
 # ADR-143: Programs run over the agent as one normal user that the host names, and never without that name
 
-**Status:** Proposed 2027-01-01 (from an idea the owner liked on 2026-12-27; for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed that day, from an idea of 2026-12-27. Nothing is built yet.
 **Date:** 2027-01-01
 **Decides:** whether a host with the agent runs programs and templates, as whom, and who says so
 **Amends:** ADR-075 (implementation notes of 2026-12-04: command runs are no longer only for SSH), ADR-081 (§2: `exec.run` also runs on hosts with the agent)
@@ -160,7 +160,7 @@ What a thief of the **signing key** can do. They also have to speak to the agent
 
 1. **Agent repository first:** the task and the field in the facts, then the new service with its units, then the forwarding and the installer.
 2. **This repository:** `exec.run` for hosts with the agent, the preview and the record, then schedules and workflows, then the web UI, the threat model and the guide.
-3. New units come only with the installer. So each host needs it once. If ADR-142 is accepted too, both sets of units go into the same agent release, and once is enough.
+3. New units come only with the installer. So each host needs it once. ADR-142 is built first; when both sets of units go into the same agent release, once is enough for both.
 
 A security review by somebody who did not write the code comes before the agent release.
 
@@ -185,9 +185,11 @@ A security review by somebody who did not write the code comes before the agent 
 - **SSH through the connection of the agent:** everything works as over SSH. But then there are two ways to do one thing, and a login more on each host.
 - **A list of programs on the host as well:** it would hold back a thief too. But a list that is useful has an interpreter or an editor in it. It can come later.
 
-## Open questions
+## Owner decisions
 
-1. Does `sudo` stay without effect, also where the user may use it? **Recommended: yes.** Otherwise a stolen signing key is root on each host whose user has such a rule.
-2. Are users with an ID below 1000, such as `postgres`, refused? **Recommended: yes.** They own the data of a service, and a user for this purpose is made in a minute.
-3. If the host names another user by the time of the run, does the program run and say so? **Recommended: yes.** Root on the host decides, and a check would need a user in the message.
-4. Is ADR-142 built first? **Recommended: yes.** A fault in the new service has to reach every host quickly, and by hand it does not.
+Answered by the owner on 2027-01-01, each as recommended:
+
+1. Does `sudo` stay without effect, also where the user may use it? **Yes.**
+2. Are users with an ID below 1000, such as `postgres`, refused? **Yes.**
+3. If the host names another user by the time of the run, does the program run and say so? **Yes.** Root on the host decides.
+4. Is ADR-142 built first? **Yes.** A fault in the new service has to reach every host quickly.

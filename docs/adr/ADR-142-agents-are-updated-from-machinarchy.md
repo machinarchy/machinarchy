@@ -1,6 +1,6 @@
 # ADR-142: Agents are updated from Machinarchy, a few hosts first, and a host goes back by itself when its new agent does not return
 
-**Status:** Proposed 2027-01-01 (from an idea the owner liked on 2026-12-27; for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed that day, from an idea of 2026-12-27. Nothing is built yet.
 **Date:** 2027-01-01
 **Decides:** how a host with the agent gets a new version without anybody on the machine, and what has to vouch for that version
 **Amends:** ADR-075 (§4.4: `agent.update` takes the place of `executor.upgrade`), ADR-135 (§3: the image also carries the signature and the differences of its agent release; §5: a paste may hold the line `agent.update`)
@@ -207,10 +207,14 @@ A security review by somebody who did not write the code comes before each of th
 - **Only packages for `apt` and `dnf`:** known to every admin. But we would keep a package source, closed networks would need a copy, and nothing goes back by itself.
 - **Send the whole program each time:** no differences to make. It is 1 GB instead of 60 MB for 200 hosts.
 
-## Open questions
+## Owner decisions
 
-1. Must a release key vouch for each program, besides the signing key? The idea of 2026-12-27 did not have it. **Recommended: yes.** It costs a second key to keep, but without it whoever steals the signing key is root on every host with the line.
-2. If so, where does the release key lie? **Recommended: in a protected environment of the agent repository at GitHub, where the owner confirms each release; the spare one offline.** It is away from every server, and a release does not depend on one laptop.
-3. May only owners start an update, or operators too? **Recommended: only owners.** It replaces a program that runs as root, as `hosts prepare` does.
-4. After the first hosts, does the rest go on by itself? **Recommended: yes, and `--pause-after-first` waits for a person.** A failure stops it anyway, and a rollout that waits is easily forgotten.
-5. May the line come with the paste for a new host? **Recommended: yes, when the person asks for it with `--updates`.** With the release signature it is no longer a way to root, and otherwise somebody has to log in once more.
+Answered by the owner on 2027-01-01, each as recommended:
+
+1. Must a release key vouch for each program, besides the signing key? **Yes,** at the cost of a second key to keep. The idea of 2026-12-27 did not have it.
+2. Where does the release key lie? **In a protected environment of the agent repository at GitHub, where the owner confirms each release; the spare one offline.**
+3. May only owners start an update? **Yes.**
+4. After the first hosts, does the rest go on by itself? **Yes,** and `--pause-after-first` waits for a person.
+5. May the line come with the paste for a new host? **Yes,** when the person asks for it with `--updates`.
+
+This ADR is built before ADR-143.
