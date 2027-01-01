@@ -1,6 +1,6 @@
 # ADR-141: A run can try one host first and wait for a person, and it stops before more than N hosts fail
 
-**Status:** Proposed 2027-01-01 (Claude, for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed that day. Nothing is built yet.
 **Date:** 2027-01-01
 **Decides:** how a plain run is tried on one host before the others, when it stops because hosts fail, and what the hosts are called that it never reached
 **Amends:** ADR-066 (§3: one approval covers a first host and the hosts that a person starts up to 24 hours later)
@@ -147,12 +147,12 @@
 - **A new state of a run, `Waiting`:** easier to read in the API. It makes the main table of runs anew on SQLite, every query that lists states has to learn it, and one that is forgotten would, for example, let a host be deleted under a waiting run.
 - **Store a counter of failures:** it would have to change in the same transaction as each result, and could then differ from the results.
 
-## Open questions
+## Owner decisions
 
-The text above follows each recommendation.
+2027-01-01, accepted as proposed:
 
-1. Does the limit hold exactly, at the price of speed (§5)? **Recommended: yes.** "No more than 3" is a promise that people can rely on. The other way is faster, and the text then says "about".
-2. Is one approval enough for both parts (§4)? **Recommended: yes.** Today the same approval lets all hosts start at once, so a first host only makes it safer. The other way is a second approval after the first host, as for rollouts.
-3. Does the run end when its first host fails (§3)? **Recommended: yes.** The other way, going on after a warning, helps with programs that end with 1 by nature, but puts "Run on the other 46" beside a failure.
-4. Are "a few random hosts" the whole run, or a first part before the others (§10)? **Recommended: the whole run.** As a first part they are a batch, and then the next wish is a third part.
-5. Should schedules take the limit in the first version (§9)? **Recommended: no, as the next step.** A scheduled command has mostly run well before, and the limit needs a rule for a changing number of hosts.
+1. The limit holds exactly, at the price of speed: at most N hosts work at once (§5). The other way was faster, with "about N".
+2. One approval is enough for the first host and the others (§4). The other way was a second approval after the first host, as for rollouts.
+3. The run ends when its first host fails or nobody knows how it ended (§3). The other way was to go on after a warning.
+4. "A few random hosts" are the whole run, not a first part before the others (§10).
+5. Schedules do not take the limit in the first version; it is the next step (§9).
