@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-127 and ADR-138 are accepted (134.6 in part, 107.6)
+
+- The owner accepted both as proposed: one switch that stops new runs, and `machinarchy doctor`. For `doctor`, only owners may ask, and "execution off" is a warning. Nothing of either is built; that is 134.9 and 107.7.
+- The CLI specification has decision D19, which reverses decision 11 for `doctor`. The product vision calls the connection test of a new host `hosts check`, its real name.
+- Affected: `docs/adr/`, `docs/reference/cli-spec/01-summary.md`, `docs/product/`, `docs/design/README.md`, `docs/developer/design-parity.md`.
+
+Checks: docs tests and the tests of the documented commands pass. Not run: everything else; only documents changed.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

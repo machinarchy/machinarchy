@@ -1,6 +1,6 @@
 # ADR-138: `machinarchy doctor` says which of the server's own settings stand in the way
 
-**Status:** Proposed 2026-12-31 (Claude, for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed 2026-12-31, with both recommended answers. Nothing is built yet.
 **Date:** 2026-12-31
 **Decides:** whether `machinarchy doctor` exists, where it checks, what it checks and who may ask
 **Amends:** no ADR. It reverses fixed decision 11 of the [CLI specification](../reference/cli-spec/01-summary.md) for `doctor`; `fix` stays out (§8)
@@ -133,7 +133,9 @@ https://ops.example.com as anna (owner), settings revision 14
 - **A page in the web UI:** the route could feed one later. The first version is for the person who sets up the server, in the terminal.
 - **`doctor --fix`:** the dangerous changes need a fresh code and a look at what is allowed. The variables of a process cannot be changed from outside at all.
 
-## Open questions
+## Owner decisions
 
-1. May only owners ask? **Recommended: yes.** The other way is to show operators the states without values (Alternatives).
-2. Is "execution off" a warning, with exit code 0? **Recommended: yes.** It is the safe default, and some servers only look at hosts. As a problem, `doctor` would fail there for ever.
+2027-01-01, accepted as recommended:
+
+1. Only owners may ask. The other way was to show operators the states without values (Alternatives).
+2. "Execution off" is a warning, with exit code 0. It is the safe default, and some servers only look at hosts. As a problem, `doctor` would fail there for ever.

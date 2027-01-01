@@ -1,6 +1,6 @@
 # ADR-127: One switch stops everything new that can change a host
 
-**Status:** Proposed 2026-12-25 (Claude, for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed 2026-12-25. Nothing is built yet. ADR-123 §5 has been built since, so allowing new runs again needs a fresh code from the start (§4).
 **Date:** 2026-12-25
 **Decides:** what "Stop new runs" stops, who may use it and how it ends
 **Amends:** ADR-102 (§2: one more action in the web UI), ADR-123 (§5: allowing new runs again needs a fresh code)
