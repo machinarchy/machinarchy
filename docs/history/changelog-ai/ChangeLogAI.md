@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Three tests that failed only in CI
+
+- The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
+- `FuzzReadDocument` still asked for an address that can be connected to. Reading the config checks only the form on purpose, and `http://0` is refused when it is used. The target checks the same, and has this address as a seed.
+- The test of the install command looks for the mode `drwx------` of the private folder everywhere but on Windows, whose shells show no such mode.
+- Only tests changed. Affected: `internal/transport/http/agent_install_test.go`, `internal/cli/profile/fuzz_test.go`, `internal/cli/commands/hosts/installline_test.go`.
+
+Checks: both download tests failed in a Linux container as in CI; the install tests of the package pass there now, three times with the race detector. The tests of the two CLI packages, 20 seconds of the fuzz target, lint of the three packages and `go vet` for Windows pass. With the real limits, 5.3 MB arrived whole over lines of 1 Mbit/s, 400 and 256 kbit/s. Not run: the tests on Windows, the whole suite.
+
 ## 2027-01-01 — A cancelled host is not marked as failed in the Run window
 
 - The red stripe of the page of a host also reached the cards of the Run window, because both use the class `bad`. It belongs to the host page alone now: in the Run window a cancelled host has the grey stripe, one with an unknown result the yellow, a failed one the red.

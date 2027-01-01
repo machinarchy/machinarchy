@@ -161,7 +161,10 @@ func slowDownload(t *testing.T, server *httptest.Server, from string) net.Conn {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if err := conn.(*net.TCPConn).SetReadBuffer(4096); err != nil {
+	// Small, so that most of the file stays with the server, but not smaller: with
+	// 4 KiB Linux sends a few bytes at a time, and the client is slow even while
+	// it reads.
+	if err := conn.(*net.TCPConn).SetReadBuffer(64 << 10); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fmt.Fprintf(conn, "GET /install/%s HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: %s\r\nConnection: close\r\n\r\n", packedAgent, from); err != nil {

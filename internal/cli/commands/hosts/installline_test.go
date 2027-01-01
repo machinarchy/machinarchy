@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -187,8 +188,10 @@ func TestInstallCommandIsReadTheSameByEveryShell(t *testing.T) {
 					t.Errorf("%s: curl got %q", shell, got)
 				}
 				// Another account can write into neither the folder nor the script, and
-				// both are gone afterwards (security review of 162, S3).
-				if got := read("folder"); !known && (!strings.HasPrefix(got, "drwx------") || !strings.HasSuffix(got, "\nagent.sh\n")) {
+				// both are gone afterwards (security review of 162, S3). The shells on
+				// Windows show no such mode, and the line is for Linux machines.
+				private := runtime.GOOS == "windows" || strings.HasPrefix(read("folder"), "drwx------")
+				if got := read("folder"); !known && (!private || !strings.HasSuffix(got, "\nagent.sh\n")) {
 					t.Errorf("%s: the script ran in %q", shell, got)
 				}
 				nothingLeft(t, shell, dir, temporary)
