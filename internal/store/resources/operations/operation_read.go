@@ -111,12 +111,12 @@ func (s *Store) readOperationRow(ctx context.Context, tx *sql.Tx, workspaceID do
 	var created, scheduledFor string
 	var started, finished sql.NullString
 	err := tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, state, revision,
-		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for, owner_kind, owner_id
+		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for, owner_kind, owner_id, requested
 		FROM operations WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)).Scan(
 		&operation.ID, &operation.WorkspaceID, &state, &operation.Revision,
 		&operation.CreatedBy.UserID, &operation.CreatedBy.APITokenID, &encrypted, &cancelAsked, &conditionsText,
 		&created, &started, &finished, &operation.IdempotencyKey, &operation.ScheduleID, &scheduledFor,
-		&operation.OwnerKind, &operation.OwnerID)
+		&operation.OwnerKind, &operation.OwnerID, &operation.Requested)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrOperationNotFound
 	}

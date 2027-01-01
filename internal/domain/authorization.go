@@ -37,6 +37,10 @@ const (
 	PermissionMembersManage  Permission = "members:manage"
 	PermissionAuditRead      Permission = "audit:read"
 	PermissionRunsExecute    Permission = "runs:execute"
+	// PermissionRunsRequest asks an owner to start a command that the person may
+	// not start themselves (ADR-139). It starts nothing, and it counts only for
+	// people and where the server allows it (RunApprovalPolicy.Requests).
+	PermissionRunsRequest Permission = "runs:request"
 	// PermissionRunsApprove decides runs that wait for approval (ADR-066). Owners only.
 	PermissionRunsApprove Permission = "runs:approve"
 	// The permissions below are held by owners only today. They name the
@@ -160,9 +164,11 @@ func (r Role) Allows(permission Permission) bool {
 		return permission == PermissionInventoryRead ||
 			permission == PermissionInventoryWrite ||
 			permission == PermissionOperationsRead ||
-			permission == PermissionRunsExecute
+			permission == PermissionRunsExecute ||
+			permission == PermissionRunsRequest
 	case RoleReader:
-		return permission == PermissionInventoryRead || permission == PermissionOperationsRead
+		return permission == PermissionInventoryRead || permission == PermissionOperationsRead ||
+			permission == PermissionRunsRequest
 	default:
 		return false
 	}

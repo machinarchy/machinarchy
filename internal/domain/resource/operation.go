@@ -224,6 +224,12 @@ type Operation struct {
 	// fixed at creation and internal to the control plane.
 	OwnerKind string `json:"-"`
 	OwnerID   ID     `json:"-"`
+	// Requested says that the author had no right to run this and asked an owner
+	// for it (ADR-139). It never changes, and it counts for the limits.
+	Requested bool `json:"requested,omitempty"`
+	// RoleMissingIn are the environments where the author may not run commands,
+	// for the audit event of what is stored now. It is not stored or read.
+	RoleMissingIn []string `json:"-"`
 }
 
 // NewOperation creates a queued Operation of spec.Task on spec.Targets.
@@ -330,64 +336,6 @@ func (o *Operation) Validate() error {
 		}
 	}
 	return nil
-}
-
-// RequireApproval holds a new Operation until an owner other than its
-// initiator approves it before expires (ADR-066).
-func (o *Operation) RequireApproval(expires time.Time) error {
-	if o == nil || o.Status.State != OperationQueued || o.Status.Approval != nil || expires.IsZero() {
-		return ErrInvalidTransition
-	}
-	o.Status.State = OperationPendingApproval
-	o.Status.Approval = &OperationApproval{ExpiresAt: expires.UTC()}
-	return o.Validate()
-}
-
-// ApprovedBySecondPerson says someone other than the initiator approved the run.
-// A confirmation by the only owner is no such approval, whoever asked.
-func (o *Operation) ApprovedBySecondPerson() bool {
-	approval := o.Status.Approval
-	return approval != nil && approval.Decision == ApprovalApproved && approval.DecidedByUserID > 0 &&
-		approval.DecidedByUserID != o.CreatedBy.UserID
-}
-
-// Reject cancels a pending run; nothing has run.
-func (o *Operation) Reject(by int, now time.Time) error {
-	if err := o.decide(by, now, ApprovalRejected); err != nil {
-		return err
-	}
-	o.cancelUnstarted(now)
-	return nil
-}
-
-// ExpireApproval cancels a pending run whose window closed.
-func (o *Operation) ExpireApproval(now time.Time) error {
-	if err := o.decide(0, now, ApprovalExpired); err != nil {
-		return err
-	}
-	o.cancelUnstarted(now)
-	return nil
-}
-
-func (o *Operation) decide(by int, now time.Time, decision string) error {
-	if o == nil || o.Status.State != OperationPendingApproval || o.Status.Approval == nil {
-		return ErrNotPendingApproval
-	}
-	decided := now.UTC()
-	o.Status.Approval.Decision, o.Status.Approval.DecidedByUserID, o.Status.Approval.DecidedAt = decision, by, &decided
-	return nil
-}
-
-func (o *Operation) cancelUnstarted(now time.Time) {
-	o.Status.State = OperationCancelled
-	finished := now.UTC()
-	o.FinishedAt = &finished
-	for i := range o.Status.Targets {
-		if o.Status.Targets[i].State == TargetPending {
-			o.Status.Targets[i].State = TargetCancelled
-		}
-	}
-	o.Revision++
 }
 
 func (o *Operation) Start(now time.Time) error {

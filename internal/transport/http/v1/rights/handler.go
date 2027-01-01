@@ -14,10 +14,19 @@ import (
 )
 
 // Handler answers GET /api/v1/rights.
-type Handler struct{ rights *service.RightsService }
+type Handler struct {
+	rights      *service.RightsService
+	runRequests bool
+}
 
 // NewHandler creates the handler.
 func NewHandler(rights *service.RightsService) *Handler { return &Handler{rights: rights} }
+
+// WithRunRequests says that people can ask an owner for a command here.
+func (h *Handler) WithRunRequests(on bool) *Handler {
+	h.runRequests = on
+	return h
+}
 
 // RegisterRoutes mounts /rights for everybody who is signed in; the service
 // decides whose lines they see.
@@ -80,7 +89,7 @@ func (h *Handler) List(c echo.Context) error {
 	if response.Items == nil {
 		response.Items = []domain.RightsSubject{}
 	}
-	for _, line := range domain.Rights() {
+	for _, line := range domain.RightsShown(h.runRequests) {
 		response.May = append(response.May, May{Text: line.Text, Needs: line.Needs, Where: line.Where})
 	}
 	return c.JSON(http.StatusOK, response)

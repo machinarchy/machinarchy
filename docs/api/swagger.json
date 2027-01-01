@@ -8949,7 +8949,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Target hostIds, or a rule; expectTargetsHash binds the run to a preview (409 targets_changed).\nGive task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent\ncapability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.\nResults arrive per target.",
+                "description": "Target hostIds, or a rule; expectTargetsHash binds the run to a preview (409 targets_changed).\nGive task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent\ncapability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.\nResults arrive per target.\nWho may not run a command on one of the hosts can ask an owner for it where the server allows that: send\naskApproval with the task exec.run. Every host then waits for the approval. Without askApproval, with a\ntemplate or another task, and with an API token, it is refused (403). 409 run_request_limit: 5 of one\nperson wait, or they asked 20 times in 24 hours.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9205,7 +9205,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "description": "Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).\nThe run shows a reason \"role\" with the environments where whoever started it may not run commands now; send them as roleMissingIn. 409 author_role_missing when one is not among them: the run goes on waiting, so read it again. 409 when its author is no longer a member (the run is then cancelled), or no longer an owner and the run needs one.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -9220,6 +9223,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Where the author may not run commands, as the run said; not needed when it says nothing",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.approveRequest"
+                        }
                     },
                     {
                         "type": "string",
@@ -9261,6 +9272,18 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -15812,6 +15835,10 @@
                         }
                     ]
                 },
+                "runRequests": {
+                    "description": "RunRequests says that the caller can ask an owner for a command where they\nmay not run it themselves (askApproval, ADR-139). Never for an API token.",
+                    "type": "boolean"
+                },
                 "secondFactorSetupRequired": {
                     "description": "SecondFactorSetupRequired says that this session can only set up a second\nfactor: the server requires one of its owners.",
                     "type": "boolean"
@@ -16666,6 +16693,18 @@
                 "thing": {
                     "description": "Thing says what it is about, such as \"hosts, web-01\".",
                     "type": "string"
+                }
+            }
+        },
+        "managedresource.approveRequest": {
+            "type": "object",
+            "properties": {
+                "roleMissingIn": {
+                    "description": "RoleMissingIn are the environments of the run's reason \"role\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -18100,8 +18139,16 @@
                         "program_unknown",
                         "hosts",
                         "root",
-                        "asked"
+                        "asked",
+                        "role"
                     ]
+                },
+                "environments": {
+                    "description": "Environments are those where the author may not run commands now. An\napproval names them (roleMissingIn).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "moreThan": {
                     "type": "integer"
@@ -19827,6 +19874,10 @@
                     "description": "IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty\nwhen none was sent.",
                     "type": "string"
                 },
+                "requested": {
+                    "description": "Requested says that the author had no right to run this and asked an owner\nfor it (ADR-139). It never changes, and it counts for the limits.",
+                    "type": "boolean"
+                },
                 "revision": {
                     "type": "integer"
                 },
@@ -20027,6 +20078,10 @@
                 },
                 "id": {
                     "type": "string"
+                },
+                "requested": {
+                    "description": "Requested says that the author had no right to run it and asked an owner.",
+                    "type": "boolean"
                 },
                 "scheduleId": {
                     "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created.",
@@ -20542,7 +20597,7 @@
                     ]
                 },
                 "needsApproval": {
-                    "description": "NeedsApproval is true when a rule holds the run, for Reasons.",
+                    "description": "NeedsApproval is true when a rule holds the run, for Reasons, or when the\ncaller may not run it there and can only ask for it. The one reason is then\n\"role\": a rule is not named to them.",
                     "type": "boolean"
                 },
                 "reasons": {

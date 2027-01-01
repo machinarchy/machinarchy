@@ -491,6 +491,10 @@ func (h *Handler) ListOperations(c echo.Context) error {
 // @Description Give task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent
 // @Description capability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.
 // @Description Results arrive per target.
+// @Description Who may not run a command on one of the hosts can ask an owner for it where the server allows that: send
+// @Description askApproval with the task exec.run. Every host then waits for the approval. Without askApproval, with a
+// @Description template or another task, and with an API token, it is refused (403). 409 run_request_limit: 5 of one
+// @Description person wait, or they asked 20 times in 24 hours.
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -513,13 +517,13 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 	var request operationRequest
 	return call(c, http.StatusAccepted, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
-		// Permission first: a reader learns nothing about the request's shape.
-		if !p.AllowsSomewhere(domain.PermissionRunsExecute) {
-			return nil, domain.ErrPermissionDenied
-		}
 		keys := c.Request().Header.Values(idempotencyHeader)
 		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf, Reason: request.Reason,
 			SkipUnsupported: request.SkipUnsupported, AskApproval: request.AskApproval}
+		// Permission first: a reader learns nothing about the request's shape.
+		if err := h.submissions.MaySubmit(p, task, request.Template != nil); err != nil {
+			return nil, err
+		}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Template != nil {
 				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
@@ -636,51 +640,6 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 	})
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.TargetOutput, error) {
 		return h.operations.TargetOutput(ctx, p, id, hostID, stream, from)
-	})
-}
-
-// @Summary Approve a run that waits for approval
-// @Description Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
-// @Tags Managed
-// @Produce json
-// @Security BearerAuth
-// @Param id path string true "Operation ID"
-// @Param Machinarchy-Code header string false "Fresh code of the authenticator app, only for the only owner, who confirms a run of their own or of an account they set up (ADR-123). Without it: 403 fresh_code_required, and nothing has changed. A recovery code is refused."
-// @Success 200 {object} resource.Operation
-// @Failure 400 {object} httperr.Body
-// @Failure 401 {object} httperr.Body
-// @Failure 403 {object} httperr.Body
-// @Failure 404 {object} httperr.Body
-// @Failure 409 {object} httperr.Body
-// @Failure 429 {object} httperr.Body
-// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
-// @Router /api/v1/managed/operations/{id}/approve [post]
-func (h *Handler) ApproveOperation(c echo.Context) error {
-	var id resource.ID
-	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.operations.ApproveOperation(ctx, p, id)
-	})
-}
-
-// @Summary Reject a run that waits for approval
-// @Description Owner-only. The owner who started the run cannot decide it. The run is cancelled and nothing runs.
-// @Tags Managed
-// @Produce json
-// @Security BearerAuth
-// @Param id path string true "Operation ID"
-// @Success 200 {object} resource.Operation
-// @Failure 400 {object} httperr.Body
-// @Failure 401 {object} httperr.Body
-// @Failure 403 {object} httperr.Body
-// @Failure 404 {object} httperr.Body
-// @Failure 409 {object} httperr.Body
-// @Failure 429 {object} httperr.Body
-// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
-// @Router /api/v1/managed/operations/{id}/reject [post]
-func (h *Handler) RejectOperation(c echo.Context) error {
-	var id resource.ID
-	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.operations.RejectOperation(ctx, p, id)
 	})
 }
 

@@ -58,6 +58,9 @@ type Repositories struct {
 	// OperationData is rewrapped together with secrets (AUDIT S-07).
 	OperationData    secretapi.OperationDataRewrapper
 	ManagedResources *service.ManagedResourceService
+	// RunApproval says who can ask an owner for a command, for /me and /rights;
+	// ManagedResources decides with its own.
+	RunApproval domain.RunApprovalPolicy
 	// Agents lists enrolled agents; AgentGateway is nil where the gateway
 	// does not run; AgentKeys is nil when it is not configured.
 	Agents       agents.Lister
@@ -102,6 +105,7 @@ func RegisterRoutes(
 
 	authHandler.SetOwnerSecondFactor(repos.OwnerSecondFactor)
 	authHandler.SetEnvironments(repos.Environments)
+	authHandler.SetRunApproval(repos.RunApproval)
 	if repos.Access != nil {
 		authHandler.SetTokenLookup(repos.Access)
 	}
@@ -136,7 +140,7 @@ func RegisterRoutes(
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))
 	// Without all three stores there is nothing to say.
 	if who, err := service.NewRightsService(repos.Users, repos.Access, repos.Environments); err == nil {
-		rights.RegisterRoutes(v1, rights.NewHandler(who))
+		rights.RegisterRoutes(v1, rights.NewHandler(who).WithRunRequests(repos.RunApproval.Requests))
 	}
 	members.RegisterRoutes(v1, members.NewHandler(memberService))
 	members.RegisterSecondFactorRoutes(v1, members.NewSecondFactorHandler(authServ))

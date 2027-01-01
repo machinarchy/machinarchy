@@ -41,7 +41,7 @@ func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID
 	principal := domain.Principal{UserID: userID, APITokenID: apiTokenID, WorkspaceID: workspaceID}
 	role, err := s.identities.GetWorkspaceRole(ctx, principal.UserID, principal.WorkspaceID)
 	if errors.Is(err, domain.ErrMembershipNotFound) {
-		return principal, "member_removed", nil
+		return principal, domain.AuditReasonMemberRemoved, nil
 	}
 	if err != nil {
 		return principal, "", fmt.Errorf("read the schedule's membership: %w", err)

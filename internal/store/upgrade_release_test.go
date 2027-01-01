@@ -27,12 +27,12 @@ type schemaOf struct {
 // what. A release raises nothing: it adds no migration.
 var (
 	olderRelease = schemaOf{"0.38.2", 45}
-	lastRelease  = schemaOf{"0.64.0", 67}
+	lastRelease  = schemaOf{"0.67.0", 68}
 )
 
 // newestMigration is the newest migration of this build. The next release ends
 // at it, and a later migration then needs that number for lastRelease.
-const newestMigration = 68
+const newestMigration = 70
 
 // baselineProblem says what to raise when the build has a migration that is not
 // counted yet. released is the version Release Please wrote last. The release

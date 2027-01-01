@@ -201,8 +201,14 @@ func (s *OperationService) templateTask(ctx context.Context, workspaceID domain.
 // SubmitFromTemplate builds a run from a stored revision and submits it as any
 // run: the template grants nothing (ADR-106 §2).
 func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal domain.Principal, request TemplateRunRequest) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
+	asked := TaskRequest{AskApproval: request.AskApproval}
+	if err := s.builder.rules.MaySubmit(principal, asked, true); err != nil {
+		return nil, err
+	}
+	// The hosts that were named are checked before the template is looked up, so
+	// that a refusal does not tell whether it exists (ADR-139 §3).
+	if err := s.targets.requireNamed(ctx, principal, request.HostIDs, request.Targets); err != nil {
+		return nil, s.builder.rules.notGranted(principal, asked, true, err)
 	}
 	run := request.Template
 	template, revision, task, err := s.templateTask(ctx, principal.WorkspaceID, run)
@@ -225,12 +231,12 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 	var leftOut []resource.LeftOutHost
 	switch {
 	case rule != nil && request.SkipUnsupported:
-		hostIDs, leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, principal, *rule, request.ExpectTargetsHash)
+		hostIDs, leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, &targetCaller{principal: principal}, *rule, request.ExpectTargetsHash)
 	case rule != nil:
 		hostIDs, err = s.targets.ruleHosts(ctx, principal, *rule, request.ExpectTargetsHash)
 	}
 	if err != nil {
-		return nil, err
+		return nil, s.builder.rules.notGranted(principal, asked, true, err)
 	}
 	concurrency := request.Concurrency
 	if concurrency == 0 {
@@ -248,7 +254,7 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs,
 		TaskRequest{Task: task, Concurrency: concurrency, Retry: retry, Reason: request.Reason, AskApproval: request.AskApproval, leftOut: leftOut})
 	if err != nil {
-		return nil, err
+		return nil, s.builder.rules.notGranted(principal, asked, true, err)
 	}
 	operation.Spec.Template = &resource.RunTemplateRef{ID: template.ID, Name: template.Name, Revision: revision.Number}
 	if err := s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {

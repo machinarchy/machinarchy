@@ -27,15 +27,27 @@ func (r RunPreview) TaskName() string {
 // ForecastRun says what a submission of run on hosts would do now, by the
 // functions that the submission uses. It is nil for a caller who may not run it
 // there: what the rules and the allowed programs are is not for them, and
-// neither is what is wrong with the request.
+// neither is what is wrong with the request. Whoever can ask an owner for it gets
+// the forecast of the request (forecastRequest).
 func (s *OperationService) ForecastRun(ctx context.Context, principal domain.Principal, hosts []resource.Host, run RunPreview) (*resource.RunForecast, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
 		return nil, nil
 	}
-	for _, host := range hosts {
-		if len(principal.MissingEnvironments(domain.PermissionRunsExecute, host.Metadata.EnvironmentID)) > 0 {
-			return nil, nil
-		}
+	asks := run.Template == nil && s.builder.rules.asksAnOwner(principal, TaskRequest{Task: run.Task, AskApproval: true})
+	caller := &targetCaller{principal: principal, asks: asks}
+	environmentIDs := make([]int, len(hosts))
+	for i, host := range hosts {
+		environmentIDs[i] = host.Metadata.EnvironmentID
+	}
+	err := caller.requireRun(ctx, s.scope.environments, environmentIDs)
+	if err == nil && len(caller.missing) > 0 {
+		return s.builder.forecastRequest(ctx, principal, caller.missing, run.Task)
+	}
+	if errors.Is(err, domain.ErrPermissionDenied) || err == nil && !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	task := run.Task
 	if run.Template != nil {

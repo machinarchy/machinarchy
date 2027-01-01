@@ -103,6 +103,14 @@ var (
 	// ErrOperationNotFinished refuses an export of a run that is still queued or running.
 	ErrOperationNotFinished = errors.New("operation has not finished")
 	ErrInvalidResource      = errors.New("invalid resource")
+	// ErrAuthorGone: whoever started the run is no longer a member, so it was
+	// cancelled in place of being approved (ADR-139 §6).
+	ErrAuthorGone = errors.New("whoever started this run is no longer a member; it was cancelled and nothing ran")
+	// ErrAuthorRoleMissing refuses an approval whose owner was not told that the
+	// author may not run the command there. The run goes on waiting.
+	ErrAuthorRoleMissing = errors.New("whoever started this run may not run commands")
+	// ErrAuthorNotOwner: the run needs owner rights, which its author lost.
+	ErrAuthorNotOwner = errors.New("this run needs owner rights and whoever started it is no longer an owner; it can only be rejected")
 	// ErrNotPendingApproval refuses an approve or reject of a run that is not waiting for one.
 	ErrNotPendingApproval = errors.New("operation is not waiting for approval")
 	// ErrApprovalExpired means the approval window closed; the run was cancelled.

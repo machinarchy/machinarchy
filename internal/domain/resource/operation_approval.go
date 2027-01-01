@@ -18,13 +18,19 @@ const (
 	ApprovalForRoot = "root"
 	// ApprovalAsked: whoever started it asked for approval by choice.
 	ApprovalAsked = "asked"
+	// ApprovalForRole: whoever started it may not run commands in Environments.
+	// It is worked out when a waiting run is shown, never stored (ADR-139 §5).
+	ApprovalForRole = "role"
 )
 
 // ApprovalReason is one reason for a run to wait for a second person.
 type ApprovalReason struct {
-	Code     string `json:"code" enums:"program,program_unknown,hosts,root,asked"`
+	Code     string `json:"code" enums:"program,program_unknown,hosts,root,asked,role"`
 	Program  string `json:"program,omitempty"`
 	MoreThan int    `json:"moreThan,omitempty"`
+	// Environments are those where the author may not run commands now. An
+	// approval names them (roleMissingIn).
+	Environments []string `json:"environments,omitempty"`
 }
 
 // AskedByChoice says that whoever started the run asked for approval, whatever
@@ -51,7 +57,9 @@ type RunForecast struct {
 	// says why, and the rest is empty.
 	Allowed bool   `json:"allowed"`
 	Refusal string `json:"refusal,omitempty"`
-	// NeedsApproval is true when a rule holds the run, for Reasons.
+	// NeedsApproval is true when a rule holds the run, for Reasons, or when the
+	// caller may not run it there and can only ask for it. The one reason is then
+	// "role": a rule is not named to them.
 	NeedsApproval bool             `json:"needsApproval"`
 	Reasons       []ApprovalReason `json:"reasons,omitempty"`
 	// Approver is who could let it go on. Only with "other" can a run ask for
@@ -89,4 +97,62 @@ func (o *Operation) Release(by int, now time.Time, note string) error {
 	o.Status.State = OperationQueued
 	o.Revision++
 	return nil
+}
+
+// RequireApproval holds a new Operation until an owner other than its
+// initiator approves it before expires (ADR-066).
+func (o *Operation) RequireApproval(expires time.Time) error {
+	if o == nil || o.Status.State != OperationQueued || o.Status.Approval != nil || expires.IsZero() {
+		return ErrInvalidTransition
+	}
+	o.Status.State = OperationPendingApproval
+	o.Status.Approval = &OperationApproval{ExpiresAt: expires.UTC()}
+	return o.Validate()
+}
+
+// ApprovedBySecondPerson says someone other than the initiator approved the run.
+// A confirmation by the only owner is no such approval, whoever asked.
+func (o *Operation) ApprovedBySecondPerson() bool {
+	approval := o.Status.Approval
+	return approval != nil && approval.Decision == ApprovalApproved && approval.DecidedByUserID > 0 &&
+		approval.DecidedByUserID != o.CreatedBy.UserID
+}
+
+// Reject cancels a pending run; nothing has run.
+func (o *Operation) Reject(by int, now time.Time) error {
+	if err := o.decide(by, now, ApprovalRejected); err != nil {
+		return err
+	}
+	o.cancelUnstarted(now)
+	return nil
+}
+
+// ExpireApproval cancels a pending run whose window closed.
+func (o *Operation) ExpireApproval(now time.Time) error {
+	if err := o.decide(0, now, ApprovalExpired); err != nil {
+		return err
+	}
+	o.cancelUnstarted(now)
+	return nil
+}
+
+func (o *Operation) decide(by int, now time.Time, decision string) error {
+	if o == nil || o.Status.State != OperationPendingApproval || o.Status.Approval == nil {
+		return ErrNotPendingApproval
+	}
+	decided := now.UTC()
+	o.Status.Approval.Decision, o.Status.Approval.DecidedByUserID, o.Status.Approval.DecidedAt = decision, by, &decided
+	return nil
+}
+
+func (o *Operation) cancelUnstarted(now time.Time) {
+	o.Status.State = OperationCancelled
+	finished := now.UTC()
+	o.FinishedAt = &finished
+	for i := range o.Status.Targets {
+		if o.Status.Targets[i].State == TargetPending {
+			o.Status.Targets[i].State = TargetCancelled
+		}
+	}
+	o.Revision++
 }
