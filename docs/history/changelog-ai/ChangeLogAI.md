@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Only a tag keeps a joined server out of a rule by name
+
+- **Fixed (docs):** the advice of the entry below, to name an environment or a tag beside a name, was too weak. A token for web servers in `prod` still reaches `environment=prod,name=db-*`, and the CLI adds only the environment by itself. The docs now say to select by a tag.
+- They also name two limits: an import file that lists the name of a joined server gives it the tags of the file, and limiting selection by name is planned (phase 168), not built.
+- Affected: `docs/user/join.md`, `docs/operator/threat-model.md`, ADR-129 §3 and its open question.
+
+Checks: read in the code (`internal/cli/target/target.go`, `internal/service/managed_import_hosts.go`), not tried. Docs tests pass. Not run: everything else, no code changed.
+
 ## 2027-01-02 — Fixes after the security review of 158.5a
 
 - **Fixed:** `--forget-after` removed an agent that was alive, and its key never got in again: one that came in between the passes but was away at each, and one that came back while a pass was busy. Silence now starts when the agent was last seen, and its last sight and lease are read again, locked, in the transaction that removes the host.

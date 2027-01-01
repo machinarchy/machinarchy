@@ -50,7 +50,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 ### 3. The token decides, not the machine
 
-- Environment, tags and access entry come from the token. The machine can neither choose nor change them, because environment and tags are what most rules select by. They are not all: a rule can also select by name or by `facts.`, and both come from the machine. A rule such as `name=prod-db-*` or `include: [prod-db-07]` therefore also reaches a server that joined under that name, also the name of a host that was removed. Such a rule should name an environment or a tag too. This holds over SSH and for agents (corrected 2027-01-01 after the security review of 158.5a; whether a rule may select a joined host by name alone is open, see below).
+- Environment, tags and access entry come from the token. The machine can neither choose nor change them, because environment and tags are what most rules select by. They are not all: a rule can also select by name or by `facts.`, and both come from the machine. A rule such as `name=prod-db-*` or `include: [prod-db-07]` therefore also reaches a server that joined under that name, also the name of a host that was removed. Such a rule should select by a tag, which the machine cannot set. An environment beside the name is not enough: a token for web servers in `prod` still reaches `environment=prod,name=db-*`, and the CLI puts only `environment=` in front of a selector by itself (corrected 2027-01-02). A tag does not help where an import file lists the name: the import finds a host by its name and environment and gives it the tags of the file. This holds over SSH and for agents (corrected 2027-01-01 after the security review of 158.5a; limiting selection by name is planned as phase 168, not built, see below).
 - The name comes from the machine. A name that is taken is never taken over: the new host gets a short ending, such as `web-01-3f2a`.
 - A join is refused like a wrong token when the token's maker is no longer a workspace owner, or when its environment is protected and was not when the token was made (decided 2026-12-30 after the security review). A token made for a protected environment keeps the confirmation given then.
 - When a host already has this address:
@@ -99,7 +99,7 @@ An owner's yes for each new server · joining by the identity that a cloud gives
 
 ## Open questions
 
-One, since 2027-01-01: may a rule select a host that joined by its name alone, before an owner confirmed the name (§3)? Nothing is restricted until the owner decides.
+One, since 2027-01-01: may a rule select a host that joined by its name alone, before an owner confirmed the name (§3)? Planned as phase 168 with an ADR of its own; not built, so nothing is restricted today.
 
 Answered by the owner on 2026-12-26, each as recommended:
 
