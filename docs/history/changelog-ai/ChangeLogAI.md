@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-142 proposed: agents are updated from Machinarchy
+
+- New, for the owner to decide; nothing is built. An owner updates the agents of a few hosts first and then the rest, only where the host allows it, and only the difference is sent.
+- It asks for a second signature, made with a key that no server has: if the program came from the server with only the signing key behind it, a thief of that key would be root. It shows with times how a host is back on its old version within five minutes, and who puts the root service back.
+- Five questions are open. ADR-075 and ADR-135 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). The sizes from 0.13.4 and 0.12.0 to 0.13.5 were made again from the tags with `zstd`. Nothing of the design was tried: no systemd, no real host.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
