@@ -84,6 +84,9 @@ func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 			}
 		} else {
 			WriteLine(f.Streams.ErrOut, PendingApprovalText(op))
+			if op.Requested {
+				WriteLine(f.Streams.ErrOut, RequestedNote)
+			}
 			if note := SoleOwnerNote(command.Context(), client); note != "" {
 				WriteLine(f.Streams.ErrOut, note)
 			}
@@ -94,12 +97,38 @@ func ReportPendingApproval(command *cobra.Command, f *cli.Factory, client api.Cl
 	return clierr.Reported(clierr.ExitApprovalPending)
 }
 
+// RoleMissingIn are the environments where whoever asked for the run may not
+// run, as the server says them now (ADR-139).
+func RoleMissingIn(reasons []api.ApprovalReason) []string {
+	for _, reason := range reasons {
+		if reason.Code == "role" {
+			return reason.Environments
+		}
+	}
+
+	return nil
+}
+
+func environmentList(names []string) string {
+	clean := make([]string, len(names))
+	for i, name := range names {
+		clean[i] = sanitize.Line(name)
+	}
+
+	return strings.Join(clean, ", ")
+}
+
+// RequestedNote says what whoever asked an owner for a run sees of it.
+const RequestedNote = "You see whether it worked, not what it printed."
+
 // WhyItWaits says in one line why a run waits for approval, "" when the server
 // does not say.
 func WhyItWaits(reasons []api.ApprovalReason) string {
 	var why []string
 	for _, reason := range reasons {
 		switch reason.Code {
+		case "role":
+			why = append(why, "who asked may not run commands in "+environmentList(reason.Environments))
 		case "program":
 			why = append(why, sanitize.Line(reason.Program)+" needs approval on this server")
 		case "program_unknown":

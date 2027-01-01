@@ -78,7 +78,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.IntVar(&o.Retry, "retry", 0, "The program is safe to run again: try each host up to N times in all, 2 to 5")
 	flags.StringVar(&o.RetryBackoff, "retry-backoff", "", "With --retry: wait before the second try, doubling after, like 30s (default 5s, at most 5m)")
 	flags.BoolVar(&o.SkipUnsupported, "skip-unsupported", false, "Run a program on the hosts that can, and leave out those that cannot (an agent host); they are named")
-	flags.BoolVar(&o.AskApproval, "ask-approval", false, "Wait until another owner approves the run, also when no rule of the server asks for that")
+	flags.BoolVar(&o.AskApproval, "ask-approval", false, "Wait until another owner approves the run, also when no rule of the server asks for that. Who may only look asks an owner this way, if the server allows it")
 	flags.BoolVar(&o.Detach, "detach", false, "Return as soon as the run is accepted; it keeps going on the hosts")
 	flags.StringVar(&o.WaitTimeoutText, "wait-timeout", "", "Stop watching after this long and exit 5; the run keeps going")
 	flags.BoolVar(&o.NoGroups, "no-groups", false, "Show one block per host instead of grouping hosts that printed the same")

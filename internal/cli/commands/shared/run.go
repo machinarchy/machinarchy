@@ -78,7 +78,7 @@ var allowedFlags = map[string][]string{
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	ModeHost:    {"host", "stream", "raw", "follow"},
 	ModeFollow:  {"follow", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
-	ModeRetry: {"retry-failed", "idempotency-key", "include-unknown", "include-cancelled", "timeout", "concurrency", "detach", "wait-timeout",
+	ModeRetry: {"retry-failed", "ask-approval", "reason", "idempotency-key", "include-unknown", "include-cancelled", "timeout", "concurrency", "detach", "wait-timeout",
 		"no-groups", "groups", "fail-on-drift"},
 	ModeExport: {"export", "force"},
 	ModeDecide: {"approve", "reject"},

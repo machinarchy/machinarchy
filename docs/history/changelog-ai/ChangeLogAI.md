@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — The CLI asks for a run and shows whose role is missing (125.7)
+
+- `run --ask-approval` asks where one may only look. `run ID --retry-failed` takes `--ask-approval` and `--reason`.
+- `run ID` and `--approve` say first that whoever asked may not run commands, and in which environments, also with `-q`. The approval sends back what was shown; if that changed, nothing starts. A command with unseen characters is pointed out.
+- `server init` and `server settings` know `MACHINARCHY_RUN_REQUESTS_ENABLED`; the advanced questions ask for it.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. The CLI was not tried by hand against a server.
+
 ## 2027-01-01 — Removing a member cancels what of theirs waits (125.7, ADR-139 §6)
 
 - A waiting run survived the removal of its author, and an owner could still start it. Removing a member now cancels their runs, rollouts and workflow runs that wait for a decision and of which nothing has run, in the same transaction, each with an audit event and the reason `member_removed`. This holds with the setting off too. What has begun goes on by its own rules.
