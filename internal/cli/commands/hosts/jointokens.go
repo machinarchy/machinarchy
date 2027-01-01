@@ -37,10 +37,14 @@ var joinScriptText string
 
 var joinScript = template.Must(template.New("join.sh").Parse(joinScriptText))
 
+// agentConnector is the connector kind of an access entry for agents.
+const agentConnector = "agent"
+
 // joinIssue is what `hosts join-tokens create` prints with -o json|yaml.
 type joinIssue struct {
 	api.IssuedJoinToken `yaml:",inline"`
-	Script              string `json:"script" yaml:"script"`
+	// Script is "" for a token of an agent entry.
+	Script string `json:"script,omitempty" yaml:"script,omitempty"`
 }
 
 // renderJoinScript is the start script of a server that joins with issued.
@@ -244,7 +248,7 @@ type joinCreateOptions struct {
 func (o joinCreateOptions) input(name string) (api.JoinTokenInput, error) {
 	input := api.JoinTokenInput{Name: strings.TrimSpace(name), MaxHosts: o.max}
 	if strings.TrimSpace(o.access) == "" {
-		return input, clierr.Usagef("--access names the SSH key entry that signs in to these servers")
+		return input, clierr.Usagef("--access names the access entry of these servers: an SSH key entry, or one for agents")
 	}
 	if o.max < 1 || o.max > maxJoinHosts {
 		return input, clierr.Usagef("--max is how many servers may join, from 1 to %d", maxJoinHosts)
@@ -281,18 +285,20 @@ func newJoinTokenCreateCommand(f *cli.Factory) *cobra.Command {
 			"(cloud-init or Terraform user data), or run it there as root. It installs the SSH server if needed, makes the login of\n" +
 			"the access entry with its public key, and adds the server to --env with the tags of --tag. The entry signs in with an\n" +
 			"SSH key. The script holds the token and is printed only once: keep it with > join.sh. With --forget-after a host that joined and\n" +
-			"then stays silent is removed again; without it nothing is removed. What the servers will get is listed on standard error.",
+			"then stays silent is removed again; without it nothing is removed. What the servers will get is listed on standard error.\n\n" +
+			"With an access entry for agents there is no start script yet: only the token is printed, and an agent that gets it in\n" +
+			"place of its one-time token adds its server.",
 		Example: "  machinarchy hosts join-tokens create web --access deploy --max 20 --tag tier=web\n" +
 			"  machinarchy hosts join-tokens create build --access deploy --max 3 --expires 7d --url https://machinarchy.example.com",
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error { return createJoinToken(command, f, args[0], o) },
 	}
-	command.Flags().StringVar(&o.access, "access", "", "Access entry (SSH key) that signs in to the servers")
+	command.Flags().StringVar(&o.access, "access", "", "Access entry of the servers: an SSH key entry, or one for agents")
 	command.Flags().IntVar(&o.max, "max", 0, "How many servers may join (1 to 200)")
 	command.Flags().StringArrayVar(&o.tags, "tag", nil, "Tag of every server that joins, KEY=VALUE (repeatable)")
 	command.Flags().StringVar(&o.expires, "expires", "", "How long the token lasts, such as 12h or 7d (1m to 90d, default 24h)")
 	command.Flags().StringVar(&o.forgetAfter, "forget-after", "", "Remove a host that joined and has not answered for this long, such as 7d (1h to 90d)")
-	command.Flags().StringVar(&o.url, "url", "", "Address the new servers use to reach Machinarchy, if it differs from the server URL")
+	command.Flags().StringVar(&o.url, "url", "", "Address the start script uses to reach Machinarchy, if it differs from the server URL")
 	cli.CompleteFlag(command, "access", shared.CompleteAccessNames(f, false))
 
 	return command
@@ -352,9 +358,13 @@ func createJoinToken(command *cobra.Command, f *cli.Factory, name string, o join
 	if err != nil {
 		return fmt.Errorf("make the join token: %w", err)
 	}
-	script, err := renderJoinScript(address, issued)
-	if err != nil {
-		return err
+	// Agents have no start script: what goes to the machine is the token.
+	given, script := issued.Token+"\n", ""
+	if issued.ConnectorKind != agentConnector {
+		if script, err = renderJoinScript(address, issued); err != nil {
+			return err
+		}
+		given = script
 	}
 	if printer.Format() != output.FormatTable {
 		return printer.Document(joinIssue{IssuedJoinToken: *issued, Script: script})
@@ -362,21 +372,28 @@ func createJoinToken(command *cobra.Command, f *cli.Factory, name string, o join
 	if err := printJoinNotes(command.ErrOrStderr(), f, issued, parsed); err != nil {
 		return err
 	}
-	_, err = io.WriteString(command.OutOrStdout(), script)
+	_, err = io.WriteString(command.OutOrStdout(), given)
 
 	return err
 }
 
-// printJoinNotes says what goes with the script. It never repeats the token.
+// printJoinNotes says what goes with the script or the token. It never repeats the token.
 func printJoinNotes(w io.Writer, f *cli.Factory, issued *api.IssuedJoinToken, address *url.URL) error {
-	notes := addressNotes(address)
+	var notes []string
+	holds := "The script below holds it; it is shown only now."
+	if issued.ConnectorKind == agentConnector {
+		holds = "It is printed below, only now. Give it to an agent in the file that " +
+			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE names; the installer of the agent does not take join tokens yet."
+	} else {
+		notes = addressNotes(address)
+	}
 	reached := reachNotes(issued.Reaches, issued.MaxHosts)
 	if f.Config().Quiet() {
 		// The warnings are still said.
 		reached = slices.DeleteFunc(reached, func(line string) bool { return !strings.HasPrefix(line, "Warning:") })
 	} else {
-		notes = append(notes, fmt.Sprintf("Join token %s: up to %d servers until %s. The script below holds it; it is shown only now.",
-			sanitize.Line(issued.Name), issued.MaxHosts, shared.LocalTime(issued.ExpiresAt)))
+		notes = append(notes, fmt.Sprintf("Join token %s: up to %d servers until %s. %s",
+			sanitize.Line(issued.Name), issued.MaxHosts, shared.LocalTime(issued.ExpiresAt), holds))
 	}
 	for _, line := range append(notes, reached...) {
 		if _, err := fmt.Fprintln(w, line); err != nil {

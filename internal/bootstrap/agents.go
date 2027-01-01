@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
@@ -41,8 +42,14 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 	if counting, ok := engine.(interface{ RegisterMetrics(prometheus.Registerer) }); ok {
 		counting.RegisterMetrics(registry)
 	}
+	registrar, err := service.NewAgentRegistrar(service.AgentRegistrarDeps{Agents: stores.Agents, Tokens: stores.Agents, Profiles: stores.ResourceProfiles,
+		Hosts: stores.ResourceHosts, Identities: stores.Access, Environments: stores.Environments})
+	if err != nil {
+		return nil, nil, fmt.Errorf("configure agent registration: %w", err)
+	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
-		Delivery: engine, Commands: stores.Operations, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
+		Registrar: registrar,
+		Delivery:  engine, Commands: stores.Operations, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
 		LeaseTTL: cfg.LeaseTTL, Heartbeat: cfg.Heartbeat, Logger: slog.Default(), Registerer: registry,
 	})
 	if err != nil {

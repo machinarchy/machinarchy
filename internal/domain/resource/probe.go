@@ -96,8 +96,8 @@ const (
 )
 
 var (
-	unansweredReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved"}
-	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed"}
+	unansweredReasons = []string{"ConnectionFailed", "ConnectionTimedOut", "ConnectionRefused", "HostNameNotResolved", "AgentDisconnected"}
+	answeredReasons   = []string{"AuthenticationFailed", "HostKeyRejected", "HandshakeFailed", "AgentClockWrong"}
 )
 
 // AnswerOf reports what the conditions of a check say.

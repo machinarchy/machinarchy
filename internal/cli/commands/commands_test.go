@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -783,6 +784,7 @@ func newAPIServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Requ
 		server.requests = append(server.requests, apiRequest{Method: r.Method, Path: r.URL.Path, Auth: r.Header.Get("Authorization"), Body: body.Bytes()})
 		server.mu.Unlock()
 
+		r.Body = io.NopCloser(body) // for a handler that looks at it
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)

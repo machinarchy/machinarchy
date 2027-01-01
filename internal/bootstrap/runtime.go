@@ -464,6 +464,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		InOneStep: r.stores.InOneStep}, converger, r.metrics, componentLogger("join-forget")); err != nil {
 		return nil, fmt.Errorf("forget silent hosts: %w", err)
 	}
+	r.joinForgetter.WaitForAgents(agentsBack)
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
 		DrainTimeout: proberDrainTimeout(r.shutdownTimeout), Metrics: r.dispatchSlots(), Registerer: r.metrics, Logger: componentLogger("host-prober")})

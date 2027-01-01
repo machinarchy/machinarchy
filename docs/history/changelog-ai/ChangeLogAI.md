@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Agents join with a join token (server half, roadmap 158.5a)
+
+- **Added:** a join token may name an access entry for agents. An agent that registers with it becomes a host with the environment, tags and entry of the token; host, agent, binding and audit events come in one transaction, and the limit holds for agents that join at once. Agents of today need no change.
+- Every refusal (full, over, revoked, maker no longer an owner, environment protected since, a token for SSH) is the answer for a wrong token. The same key with the same token gets its own host again. A token moves no host that came in another way.
+- **Migration 69:** a token keeps whether it is for SSH or for agents (`connectorKind` in the API), so a later edit of its access entry does not turn it over. Tokens made before are for SSH.
+- `--forget-after` also counts agents without a live lease, and asks for a witness that is reached the same way: another agent for an agent, an SSH host for an SSH host.
+- `hosts join-tokens create` with an entry for agents prints only the token. **Not built yet:** the start script for agents and the installer that takes a join token (158.5b, 158.5).
+- Affected: `internal/service/join_agent.go`, `internal/store/agents`, `internal/agentgateway`, `internal/jobs/joinforget`, `internal/cli/commands/hosts/jointokens.go`, docs and API docs.
+
+Checks: each new test failed first. The full suite with the race detector passes on SQLite; its one failure, the size of `agents.go`, is fixed by moving the enrolment code to its own file, after which the tests of `internal`, `internal/store`, `internal/agentgateway` and the join tests were run again. The store tests and, with the race detector, the join tests pass on PostgreSQL 16. Lint, `make api-docs` and `make api-compat` (against 0.67.0) pass. Not run: a real agent process, e2e with agent and root executor, HA. The security review in a fresh session is open.
+
 ## 2027-01-01 — The docs name the release of each change
 
 - **Fixed (docs):** 41 rows of the upgrade notes still said "next after" an older release, back to 0.48.0. Each now names the release that brought the change, found from Git tags; one note was written later than its change (migration 56, released in 0.56.0). Two rows moved, because the list goes from new to old. No other text in them changed.

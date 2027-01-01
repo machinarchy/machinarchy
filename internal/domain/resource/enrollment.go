@@ -27,6 +27,22 @@ type Enrollment struct {
 	// Hostname is the registering agent's hostname, checked against tokens
 	// bound to a hostname.
 	Hostname string
+	// Join is asked when no per-host token has TokenHash. It runs in the
+	// transaction of the registration. nil where nothing can be joined.
+	Join AgentJoin
+}
+
+// AgentJoin lets an agent in with a join token (ADR-129 §2): it makes the
+// host, or returns boundHostID when that is the host the agent got with the
+// same token before. boundHostID is "" for an agent without a host.
+// ErrJoinRejected refuses.
+type AgentJoin func(ctx context.Context, agentID, boundHostID string) (JoinedAgentHost, error)
+
+// JoinedAgentHost is the host of an agent that joined with a token.
+type JoinedAgentHost struct {
+	HostID    ID
+	TokenID   string
+	TokenName string
 }
 
 // EnrollmentToken is an owner-issued, single-use enrolment token. Only the

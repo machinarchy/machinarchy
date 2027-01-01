@@ -4,7 +4,7 @@ A **join token** lets a new server add itself as a host. You make the token once
 
 ## Before you start
 
-- An [access entry](commands.md#access-how-machinarchy-reaches-machines) that signs in over SSH with a key whose public half the server knows. The start script lets that key in. Password entries and agent entries cannot be joined.
+- An [access entry](commands.md#access-how-machinarchy-reaches-machines) that signs in over SSH with a key whose public half the server knows. The start script lets that key in. Password entries cannot be joined. With an entry for agents see [servers with an agent](#servers-with-an-agent).
 - The new servers reach Machinarchy over HTTPS, and Machinarchy reaches them on port 22. The address it stores is the one the request comes from, so the [SSH network rules](../operator/settings.md) must allow it: for servers on a private network, allow that network, and keep 22 in `ssh.allowedPorts`.
 - Behind a reverse proxy, `MACHINARCHY_TRUSTED_PROXIES` names the proxy, else every join is refused. For a join `X-Forwarded-For` has to name one address. One proxy that appends or overwrites does so, as the start script sends no such header; with two in a chain, the outer one has to overwrite it and the inner one pass it on unchanged. Name the proxies only, never a range that also holds servers: a server inside a listed range cannot join through the proxy, and whoever holds a token and connects from inside it can name an address of their choice.
 - A token stops working when its maker is no longer an owner of the workspace, or when its environment becomes protected after the token was made: make a new one.
@@ -20,7 +20,7 @@ The script is the only thing on standard output. On standard error the command l
 
 | Flag | Meaning |
 |---|---|
-| `--access ENTRY` | The access entry Machinarchy signs in with |
+| `--access ENTRY` | The access entry Machinarchy signs in with, or one for agents |
 | `--max N` | How many servers may join, 1 to 200 |
 | `--tag KEY=VALUE` | Tag of every server that joins (repeatable) |
 | `--env NAME` | Environment of the servers; a protected one needs its name (`--confirm-env NAME` in a script) |
@@ -51,6 +51,10 @@ The user data is kept in the Terraform state, and most clouds let the server rea
 
 **By hand**: copy the file to the server and run `sudo sh join.sh`.
 
+## Servers with an agent
+
+For servers that Machinarchy cannot reach, name an access entry for agents. There is no start script for them yet: the command prints only the token. An agent that gets it in place of its one-time token adds its server as a host, with the environment and tags of the token ([how](../operator/agents.md#enrolling-a-host)). The installer of the agent does not take join tokens yet. What this page says about addresses and host keys does not apply there; limit, end, `revoke` and `--forget-after` do. A machine that is built again has a new key, so it joins as another host.
+
 ## Watch and end
 
 ```sh
@@ -62,7 +66,7 @@ STATE says when a token is in the last quarter of its life (at most seven days b
 
 ## Servers that are gone
 
-A server that you delete stays in the list as `cannot connect`. With `--forget-after 7d`, Machinarchy removes a host that came in with that token and has not answered for seven days. Only time in which Machinarchy itself was running and asking counts, so a Machinarchy that was off for a week removes nobody when it starts. A server that answers, even with a refused login or a broken SSH handshake, is not gone. Nothing is counted while no SSH host at all answers, because Machinarchy's own network may be down; so the last servers of a fleet stay until another host answers. Nothing is counted either while three or more watched hosts, and more than half of them, are silent: after removing most of a fleet, delete its hosts yourself. A smaller part of the network failing is not noticed: servers behind a broken VPN or route are removed while most others answer, so give `--forget-after` more time than such a repair takes. The machine is never touched, its runs stay, and the audit trail says why the host went (`resource_host.forgotten`). The token keeps removing after it has ended or was revoked. A host with unfinished runs waits for them.
+A server that you delete stays in the list as `cannot connect`. With `--forget-after 7d`, Machinarchy removes a host that came in with that token and has not answered for seven days. Only time in which Machinarchy itself was running and asking counts, so a Machinarchy that was off for a week removes nobody when it starts. A server that answers, even with a refused login or a broken SSH handshake, is not gone. Nothing is counted while no other SSH host answers, or for a server with an agent no other agent comes in, because the fault may then be Machinarchy's own; so the last servers of a fleet stay until another host answers. Nothing is counted either while three or more watched hosts, and more than half of them, are silent: after removing most of a fleet, delete its hosts yourself. A smaller part of the network failing is not noticed: servers behind a broken VPN or route are removed while most others answer, so give `--forget-after` more time than such a repair takes. The machine is never touched, its runs stay, and the audit trail says why the host went (`resource_host.forgotten`). The token keeps removing after it has ended or was revoked. A host with unfinished runs waits for them.
 
 ## Limits
 

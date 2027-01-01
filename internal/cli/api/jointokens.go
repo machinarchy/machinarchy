@@ -40,7 +40,10 @@ type JoinToken struct {
 	EnvironmentID   int               `json:"environmentId" yaml:"environmentId"`
 	Labels          map[string]string `json:"labels" yaml:"labels"`
 	AccessProfileID string            `json:"accessProfileId" yaml:"accessProfileId"`
-	MaxHosts        int               `json:"maxHosts" yaml:"maxHosts"`
+	// ConnectorKind is the way in, "ssh" or "agent"; "" from a server that
+	// knows only SSH.
+	ConnectorKind string `json:"connectorKind,omitempty" yaml:"connectorKind,omitempty"`
+	MaxHosts      int    `json:"maxHosts" yaml:"maxHosts"`
 	// Hosts is how many servers that came in with it are still hosts.
 	Hosts     int        `json:"hosts" yaml:"hosts"`
 	CreatedAt time.Time  `json:"createdAt" yaml:"createdAt"`
