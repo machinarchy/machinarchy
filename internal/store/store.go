@@ -229,6 +229,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if err != nil {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
 	}
+	accountStore.EndWaitingWith(resourceStore.EndWaitingOf)
 	warnUnsealedData(migrationCtx, resourceStore, cfg.logger("store-resources"))
 	stores.Users, stores.Access, stores.Environments, stores.Audit = accountStore, accountStore, accountStore, accountStore
 	stores.Invitations, stores.AuthzDenials, stores.AuditAnchors = accountStore, accountStore, accountStore

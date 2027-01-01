@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Removing a member cancels what of theirs waits (125.7, ADR-139 §6)
+
+- A waiting run survived the removal of its author, and an owner could still start it. Removing a member now cancels their runs, rollouts and workflow runs that wait for a decision and of which nothing has run, in the same transaction, each with an audit event and the reason `member_removed`. This holds with the setting off too. What has begun goes on by its own rules.
+- Affected: `internal/store/accounts`, `internal/store/resources`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestRemovingAMemberEndsWhatWaits` and `TestRolloutsAndWorkflowRunsOfARemovedMember` are new.
+
 ## 2027-01-01 — An open stream of runs or hosts follows a change of rights (125.7)
 
 - A stream kept the rights its caller had when it was opened, for up to 20 seconds. Each step now resolves the session or API token again with its role in every environment. Lost rights end the output at the next step, and an ended session or a revoked token ends the stream.
