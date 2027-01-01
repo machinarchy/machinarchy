@@ -1,6 +1,6 @@
 # ADR-139: Somebody who may only look can ask for a run, and an owner decides whether it starts
 
-**Status:** Accepted 2026-12-31 (owner), as proposed that day, and changed by the owner the same day after a review: no templates at first, and the right is checked again at the approval. Four details that this left open were accepted as proposed, also that day. Built 2027-01-01 (roadmap 125.7); the security review before the release is open.
+**Status:** Accepted 2026-12-31 (owner), as proposed that day, and changed by the owner the same day after a review: no templates at first, and the right is checked again at the approval. Four details that this left open were accepted as proposed, also that day. Built 2027-01-01 (roadmap 125.7) and reviewed for security 2027-01-02.
 **Date:** 2026-12-31
 **Decides:** whether a person without the right to run may ask for a run, what they see of it afterwards, and what an owner is told before they say yes
 **Amends:** ADR-066 (§3: who can start a run that waits, and what the approval checks), ADR-111 (§4: a run that lacks a role in an environment may be asked for), ADR-112 (§3: cancelling what one has asked for), ADR-131 (§2: people read the command of what they asked for)

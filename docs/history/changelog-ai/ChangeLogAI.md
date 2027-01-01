@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Three corrections in the docs of 125.7
+
+- Revoking an API token does not end its waiting runs: an owner can still start them, so reject them after a token leaked. The next approval of a rollout or workflow run that has begun is accepted after its author was removed, and it then pauses. Migration 69 can come after 70.
+- Affected: `docs/operator/execution.md`, the entry of 125.7 below, the status line of ADR-139.
+
+Checks: the tests of `docs`. That a missing version below the newest is applied was tried on PostgreSQL 16 with a temporary test, with 68 in the place of 69.
+
 ## 2027-01-02 — The approval says how often a command can run (125.7)
 
 - Under the command of a run with retries, the web UI now says that a host that fails is tried again and how many times the command can run on each host. Only the CLI said it before.
@@ -57,8 +64,8 @@ Checks: see the entry "Somebody who may only look can ask for a run" of this day
 
 - New permission `runs:request` and setting `MACHINARCHY_RUN_REQUESTS_ENABLED`, off by default. With it, a signed-in person without the right to run on a host can send a command with `askApproval`, and the whole run waits for an owner. Not with an API token, a template, a capability, an apply, a schedule or a workflow. Without `askApproval` the 403 names the way to ask.
 - At most 1,000 bytes and no unseen characters; 5 wait at once and 20 in 24 hours, then 409 `run_request_limit`. The author sees their command and whether it worked, never the output, and can cancel.
-- With and without the setting: whether the author of a waiting run may run is worked out again on each read (reason `role` with the environments) and at the approval. An approval names these environments in `roleMissingIn`, else 409 `author_role_missing`. An author who is gone or whose token is revoked ends the run; a task for owners only needs an author who still is one.
-- Migration 70 adds `operations.requested`. Number 69 is taken by 158.5a and has to be in the same release: a database that has 70 does not go back for 69. The upgrade test now starts from 0.67.0. Approve and reject moved to `approval.go`, the approval part of a run to `operation_approval.go`.
+- With and without the setting: whether the author of a waiting run may run is worked out again on each read (reason `role` with the environments) and at the approval. An approval names these environments in `roleMissingIn`, else 409 `author_role_missing`. An author who is no longer a member ends the run. A revoked token does not: the reason `role` names every environment of the run, and an owner can still start it. A task for owners only needs an author who still is one.
+- Migration 70 adds `operations.requested`. Number 69 is taken by 158.5a and can come later: each version that is not recorded is applied, also below the newest. The upgrade test now starts from 0.67.0. Approve and reject moved to `approval.go`, the approval part of a run to `operation_approval.go`.
 - Known limits: no message to the owner (phase 109), no templates. The security review in a fresh session is open.
 
 Checks: `make fmt`, lint (0 issues), all Go packages with the race detector on SQLite, among them the authorization matrix with the setting on and off; `internal/store` on PostgreSQL 16, and the tests of requests, approvals, removal and rights of `internal/service` and `internal/bootstrap` there; `make api-docs`, and `make api-compat` against 0.67.0. `make test-postgres` itself stopped at Go's limit of 10 minutes on a busy machine; its tests passed in parts with a longer limit. Not run: the end-to-end, HA and load tests against real hosts, the rest of those two packages on PostgreSQL.

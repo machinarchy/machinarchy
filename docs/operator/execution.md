@@ -63,13 +63,19 @@ to another environment while a run waits. The reason `role` says where the autho
 not run now, worked out on each read. An approval must name these environments in
 `roleMissingIn`; when one is not named, also because it came after the owner looked,
 it is refused with 409 `author_role_missing` and nothing starts. The web UI and the CLI send what they
-showed. An author who is gone, or whose API token is revoked, ends the run; where only
-an owner may start a task, the author must still be one.
+showed. An approval of a run whose author is no longer a member cancels it; where only
+an owner may start a task, the author must still be one. A config apply is stricter: it
+cannot be approved while its author lacks the right.
+
+**Revoking an API token does not end its waiting runs.** The reason `role` then
+names every environment of the run, and an owner who names them can still start it (not
+a config apply). After a token leaked, reject what it left waiting (`machinarchy run --state PendingApproval`).
 
 **Removing a member cancels what of theirs waits:** runs, rollouts and workflow runs
 that wait for a decision and of which nothing has run. Each is an audit event with the
-reason `member_removed`. A rollout or workflow run that has begun goes on by its own
-rules, and its next approval is refused.
+reason `member_removed`. A rollout or workflow run that has begun stays: its next
+approval is accepted, and it then pauses instead of starting more, because whoever
+started it is gone.
 
 **Accounts one person set up count as one person for 7 days** (ADR-122), so that
 nobody approves their own change with a second account. An account is set up by
