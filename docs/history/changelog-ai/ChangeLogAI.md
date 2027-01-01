@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — An open stream of runs or hosts follows a change of rights (125.7)
+
+- A stream kept the rights its caller had when it was opened, for up to 20 seconds. Each step now resolves the session or API token again with its role in every environment. Lost rights end the output at the next step, and an ended session or a revoked token ends the stream.
+- Affected: `internal/transport/http/middleware/auth.go`, `internal/transport/http/v1/managedresource/events.go`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestAnOpenStreamLosesItsRights` is new.
+
 ## 2027-01-01 — Somebody who may only look can ask for a run (125.7, ADR-139)
 
 - New permission `runs:request` and setting `MACHINARCHY_RUN_REQUESTS_ENABLED`, off by default. With it, a signed-in person without the right to run on a host can send a command with `askApproval`, and the whole run waits for an owner. Not with an API token, a template, a capability, an apply, a schedule or a workflow. Without `askApproval` the 403 names the way to ask.

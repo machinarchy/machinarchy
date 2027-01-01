@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -56,7 +57,14 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 				rejections.invalid(c, domain.TokenRejectedInvalid)
 				return unauthorized(c)
 			}
-			role, err := sessions.GetSessionRole(c.Request().Context(), claims.SessionID, claims.UserID, claims.WorkspaceID, now)
+			resolve := func(ctx context.Context) (domain.Principal, error) {
+				role, err := sessions.GetSessionRole(ctx, claims.SessionID, claims.UserID, claims.WorkspaceID, time.Now())
+				return domain.Principal{
+					UserID: claims.UserID, WorkspaceID: claims.WorkspaceID,
+					Role: role, Username: claims.Username, SessionID: claims.SessionID,
+				}, err
+			}
+			principal, err := resolve(c.Request().Context())
 			if errors.Is(err, domain.ErrSessionNotFound) {
 				rejections.sessionEnded(c, claims)
 				return unauthorized(c)
@@ -66,10 +74,8 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 			}
 
 			c.Set(cookieAuthKey, viaCookie)
-			SetPrincipal(c, domain.Principal{
-				UserID: claims.UserID, WorkspaceID: claims.WorkspaceID,
-				Role: role, Username: claims.Username, SessionID: claims.SessionID,
-			})
+			SetPrincipal(c, principal)
+			c.Set(principalNowKey, resolve)
 			return next(c)
 		}
 	}
@@ -77,7 +83,17 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 
 func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.AccessStore, rejections *TokenAuditor, token string) error {
 	hash := sha256.Sum256([]byte(token))
-	principal, err := access.ResolveAPIToken(c.Request().Context(), hex.EncodeToString(hash[:]))
+	resolve := func(ctx context.Context) (domain.Principal, error) {
+		principal, err := access.ResolveAPIToken(ctx, hex.EncodeToString(hash[:]))
+		if err == nil && (principal == nil || principal.UserID <= 0 || principal.WorkspaceID <= 0 || !domain.ValidRole(principal.Role)) {
+			err = domain.ErrAPITokenNotFound
+		}
+		if err != nil {
+			return domain.Principal{}, err
+		}
+		return *principal, nil
+	}
+	principal, err := resolve(c.Request().Context())
 	if errors.Is(err, domain.ErrAPITokenNotFound) {
 		rejections.apiToken(c, token)
 		return unauthorized(c)
@@ -85,12 +101,29 @@ func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.A
 	if err != nil {
 		return httperr.Unexpected(c, err, "unable to validate authorization")
 	}
-	if principal == nil || principal.UserID <= 0 || principal.WorkspaceID <= 0 || !domain.ValidRole(principal.Role) {
-		rejections.apiToken(c, token)
-		return unauthorized(c)
-	}
-	SetPrincipal(c, *principal)
+	SetPrincipal(c, principal)
+	c.Set(principalNowKey, resolve)
 	return next(c)
+}
+
+const principalNowKey = "auth.principalNow"
+
+type principalResolver = func(context.Context) (domain.Principal, error)
+
+// PrincipalNow resolves the credential of a request again, for a request that
+// stays open: what a session or token may do can change meanwhile, or it can
+// end, which is an error. Without JWTAuth it is the principal of the request.
+func PrincipalNow(c echo.Context) func(context.Context) (domain.Principal, error) {
+	if resolve, ok := c.Get(principalNowKey).(principalResolver); ok {
+		return resolve
+	}
+	return func(context.Context) (domain.Principal, error) {
+		principal, ok := Principal(c)
+		if !ok {
+			return domain.Principal{}, domain.ErrPermissionDenied
+		}
+		return principal, nil
+	}
 }
 
 // EnvironmentRoles adds a signed-in member's environment roles to the
@@ -101,15 +134,31 @@ func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFu
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			principal, ok := Principal(c)
-			if !ok || store == nil || principal.APITokenID != 0 || principal.Role == domain.RoleOwner {
+			if !ok || store == nil {
 				return next(c)
 			}
-			roles, err := store.MemberEnvironmentRoles(c.Request().Context(), principal.WorkspaceID, principal.UserID)
+			addRoles := func(ctx context.Context, principal domain.Principal) (domain.Principal, error) {
+				if principal.APITokenID != 0 || principal.Role == domain.RoleOwner {
+					return principal, nil
+				}
+				roles, err := store.MemberEnvironmentRoles(ctx, principal.WorkspaceID, principal.UserID)
+				principal.EnvironmentRoles = roles
+				return principal, err
+			}
+			principal, err := addRoles(c.Request().Context(), principal)
 			if err != nil {
 				return httperr.Unexpected(c, err, "unable to validate authorization")
 			}
-			principal.EnvironmentRoles = roles
 			SetPrincipal(c, principal)
+			if resolve, ok := c.Get(principalNowKey).(principalResolver); ok {
+				c.Set(principalNowKey, func(ctx context.Context) (domain.Principal, error) {
+					principal, err := resolve(ctx)
+					if err != nil {
+						return principal, err
+					}
+					return addRoles(ctx, principal)
+				})
+			}
 			return next(c)
 		}
 	}

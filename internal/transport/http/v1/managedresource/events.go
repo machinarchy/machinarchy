@@ -52,6 +52,9 @@ type streamState struct {
 // hold up a shutdown.
 func (h *Handler) SetStopping(stopping <-chan struct{}) { h.stopping = stopping }
 
+// streamStep reads once for principal and sends what is new.
+type streamStep func(ctx context.Context, principal domain.Principal, open func() (eventStream, error)) (bool, error)
+
 type eventStream struct {
 	response *echo.Response
 }
@@ -77,8 +80,10 @@ func (s eventStream) send(event, id string, data any) error {
 // stream refuses a stream over the limits with 429 before it reads anything.
 // It reads once before any header is sent, so that a refusal is a normal
 // error response, then calls step every interval until it says it is done,
-// the client leaves, the server stops or the stream's time is up.
-func (h *Handler) stream(c echo.Context, principal domain.Principal, interval time.Duration, step func(context.Context, func() (eventStream, error)) (bool, error)) error {
+// the client leaves, the server stops or the stream's time is up. Each step gets
+// the caller as they are then: a lost role, an ended session or a revoked token
+// counts at the next step, not at the next connection.
+func (h *Handler) stream(c echo.Context, principal domain.Principal, interval time.Duration, step streamStep) error {
 	if !h.open.take(principal.UserID, maxStreamsPerUser, maxStreams) {
 		c.Response().Header().Set("Retry-After", streamRetryAfter)
 		return httperr.Status(c, http.StatusTooManyRequests, "too many open event streams; close some or retry after the time in Retry-After")
@@ -94,6 +99,7 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	resolve := middleware.PrincipalNow(c)
 	started := false
 	open := func() (eventStream, error) {
 		response := c.Response()
@@ -109,7 +115,7 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 		return eventStream{response: response}, nil
 	}
 	for {
-		done, err := step(ctx, open)
+		done, err := step(ctx, principal, open)
 		if err != nil {
 			if !started {
 				return httperr.FromError(c, err)
@@ -128,6 +134,9 @@ func (h *Handler) stream(c echo.Context, principal domain.Principal, interval ti
 		case <-end.C:
 			return nil
 		case <-ticker.C:
+		}
+		if principal, err = resolve(ctx); err != nil {
+			return nil // the browser asks again and is told why
 		}
 	}
 }
@@ -161,7 +170,7 @@ func (h *Handler) OperationEvents(c echo.Context) error {
 	lastEventID := c.Request().Header.Get("Last-Event-ID")
 	var last []byte
 	var sent *sentOutput // set while the caller may read the output
-	return h.stream(c, principal, runPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
+	return h.stream(c, principal, runPollInterval, func(ctx context.Context, principal domain.Principal, open func() (eventStream, error)) (bool, error) {
 		followed, err := h.operations.FollowOperation(ctx, principal, id)
 		if err != nil {
 			return false, err
@@ -239,7 +248,7 @@ func (h *Handler) HostEvents(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	known := c.Request().Header.Get("Last-Event-ID")
-	return h.stream(c, principal, hostsPollInterval, func(ctx context.Context, open func() (eventStream, error)) (bool, error) {
+	return h.stream(c, principal, hostsPollInterval, func(ctx context.Context, principal domain.Principal, open func() (eventStream, error)) (bool, error) {
 		digest, err := h.hostsDigest(ctx, principal)
 		if err != nil {
 			return false, err
