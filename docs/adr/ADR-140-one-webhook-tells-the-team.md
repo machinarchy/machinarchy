@@ -1,6 +1,6 @@
 # ADR-140: One webhook tells the team that something waits or a schedule does not work
 
-**Status:** Proposed 2027-01-01 (Claude, for the owner to decide). Nothing is built.
+**Status:** Accepted 2027-01-01 (owner), as proposed that day, with the four open questions answered as recommended. Nothing is built yet.
 **Date:** 2027-01-01
 **Decides:** how Machinarchy tells a team outside its own pages that something waits for approval or that a schedule failed, was refused or was suspended: where the address is kept, what is sent, how often it is tried, and where it may go
 **Amends:** ADR-066 (§3: what waits for approval is also told by a message), ADR-073 (§7 and §8: a refusal, a suspension and a failed run also write a message), ADR-123 (§5: turning on an address for messages needs a fresh code)
@@ -240,9 +240,11 @@ The form of [Standard Webhooks](https://github.com/standard-webhooks/standard-we
 - **A sender of its own with its own table**: the same claims, tries and cleaning a second time.
 - **Turn off after many failures**: see §9.
 
-## Open questions
+## Owner decisions
 
-1. **Must turning it on ask for a fresh code?** Recommended: yes. It means that an owner needs a second factor first. Without it, a stolen session can set up a listener that stays.
-2. **May the whole channel see who runs which program in which environment?** Members who may not see that in Machinarchy may be in that channel. Recommended: yes, with one sentence about it on the page. The other way is "Something waits for approval" and a link, which tells an owner too little to hurry.
-3. **Are rollouts and workflow runs part of the first version?** Recommended: yes, for the reason in §3. Leaving them out saves four of the eight places that write a message.
-4. **Once per trouble, and again after 24 hours?** Recommended: yes. The other way is never again until it works, which is quieter and easier to forget.
+2027-01-01, accepted as proposed:
+
+1. Turning an address on needs a fresh code, so the owner needs a second factor first (§1). Without it, a stolen session could set up a listener that stays.
+2. The whole channel may see who asks, which program, how many hosts and which environment (§5). Members who may not see that in Machinarchy may be in that channel, and the page says so in one sentence. Saying only that something waits was the other way.
+3. Rollouts and workflow runs are part of the first version (§3).
+4. A schedule that goes on failing or being refused is told once, and again after 24 hours (§4). Every time, and once until it works again, were the other ways.

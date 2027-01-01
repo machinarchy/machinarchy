@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — ADR-140 accepted: one webhook tells the team
+
+- The owner accepted the ADR as proposed the same day: turning it on needs a fresh code, the channel sees names and counts, rollouts and workflow runs are included, and a broken schedule is told once and again after 24 hours. Nothing is built yet.
+- Affected: `docs/adr/ADR-140-one-webhook-tells-the-team.md`, the index, and the "Amended by" lines of ADR-066, ADR-073 and ADR-123.
+
+Checks: the docs tests pass. No code changed, so nothing else was run.
+
 ## 2027-01-01 — ADR-140 proposed: one webhook tells the team
 
 - A draft for the owner to decide; nothing is built. A run that waits for approval expires when nobody looks, and nobody hears of a schedule that stopped. One address for the workspace gets a short message, with no arguments, output or typed reason.
