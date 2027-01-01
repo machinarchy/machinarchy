@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +15,6 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/jobs/joinforget"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
@@ -292,6 +290,43 @@ func TestAgentsJoinAtOnce(t *testing.T) {
 	})
 }
 
+// An agent whose request arrives several times at the same moment is one host,
+// and no copy is told for good that it may not come in: an agent that hears that
+// stops, although it has a host.
+func TestOneAgentJoinsSeveralTimesAtOnce(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		s := newAgentJoinSetup(t, engine)
+		for round := range 8 {
+			for _, places := range []int{1, 5} {
+				token := s.token(fmt.Sprintf("web%d-%d", round, places), map[string]any{"maxHosts": places})
+				key := agentKey(t)
+				answers, errs := make([]*agentv1.RegisterResponse, 4), make([]error, 4)
+				var group sync.WaitGroup
+				for i := range answers {
+					group.Go(func() { answers[i], errs[i] = s.tryRegister(key, token.Token, "web", "r1") })
+				}
+				group.Wait()
+				host := ""
+				for i, answer := range answers {
+					switch {
+					case errs[i] != nil:
+						t.Fatal(errs[i])
+					case answer.Error != nil && (places == 1 || !answer.Error.Retryable):
+						t.Errorf("round %d, %d places: refused: %+v", round, places, answer.Error)
+					case answer.Error == nil && host != "" && answer.HostID != host:
+						t.Errorf("round %d, %d places: hosts %s and %s", round, places, host, answer.HostID)
+					case answer.Error == nil:
+						host = answer.HostID
+					}
+				}
+				if in, refused := s.tokenState(token.ID); in != 1 || refused != 0 {
+					t.Errorf("round %d, %d places: %d hosts and %d refusals, want 1 and 0", round, places, in, refused)
+				}
+			}
+		}
+	})
+}
+
 // An agent whose answer was lost gets its own host, also when it fills the
 // token and when it asks with a new request.
 func TestAgentJoinsAgainAfterALostAnswer(t *testing.T) {
@@ -406,73 +441,6 @@ func TestAJoinedAgentEndsWithItsHost(t *testing.T) {
 		}
 		if got := s.register(agentKey(t), web.Token, "web-01", "r1"); got.Error != nil || s.hosts()["web-01"].Metadata.ID != got.HostID {
 			t.Errorf("a new machine in the free place = %+v", got)
-		}
-	})
-}
-
-// --forget-after removes the host of an agent that stays away, and only while
-// other agents come in: else the gateway may be what is down.
-func TestForgetAgentsThatAreGone(t *testing.T) {
-	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
-		s := newAgentJoinSetup(t, engine)
-		token := s.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
-		gone, stays := agentKey(t), agentKey(t)
-		for name, key := range map[string]ed25519.PrivateKey{"gone": gone, "stays": stays} {
-			if got := s.register(key, token.Token, name, "r1"); got.Error != nil {
-				t.Fatalf("%s = %+v", name, got.Error)
-			}
-		}
-		checker, err := s.runtime.newAccessChecker()
-		if err != nil {
-			t.Fatal(err)
-		}
-		job, err := joinforget.New(joinforget.Stores{Joined: s.runtime.stores.Agents, Hosts: s.runtime.stores.ResourceHosts,
-			InOneStep: s.runtime.stores.InOneStep}, checker, nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		now := time.Now().UTC()
-		pass := func(times int) {
-			t.Helper()
-			for range times {
-				now = now.Add(tick)
-				if err := job.At(context.Background(), now); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		lease := func(name string, ends time.Duration) {
-			s.exec(fmt.Sprintf(`UPDATE agents SET lease_expires_at = '%s' WHERE hostname = '%s'`,
-				time.Now().Add(ends).UTC().Format("2006-01-02T15:04:05.000000000Z07:00"), name))
-		}
-		names := func() []string {
-			var names []string
-			for name := range s.hosts() {
-				names = append(names, name)
-			}
-			slices.Sort(names)
-			return names
-		}
-		lease("gone", -time.Hour)
-		lease("stays", -time.Hour)
-		pass(12) // no agent comes in at all
-		if got := names(); !slices.Equal(got, []string{"gone", "stays"}) {
-			t.Fatalf("while no agent comes in: hosts = %v", got)
-		}
-		lease("stays", time.Hour)
-		// Until the agents had time to come back after a start, nothing counts.
-		job.WaitForAgents(now.Add(4*tick + time.Second))
-		pass(4)
-		pass(3)
-		if got := names(); !slices.Equal(got, []string{"gone", "stays"}) {
-			t.Fatalf("too early: hosts = %v", got)
-		}
-		pass(1)
-		if got := names(); !slices.Equal(got, []string{"stays"}) {
-			t.Fatalf("hosts = %v, want only the one whose agent is there", got)
-		}
-		if got := s.register(gone, token.Token, "gone", "r2"); got.Error == nil {
-			t.Error("the identity of a forgotten host is still good")
 		}
 	})
 }

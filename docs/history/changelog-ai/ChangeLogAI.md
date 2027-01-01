@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Fixes after the security review of 158.5a
+
+- **Fixed:** `--forget-after` removed an agent that was alive, and its key never got in again: one that came in between the passes but was away at each, and one that came back while a pass was busy. Silence now starts when the agent was last seen, and its last sight and lease are read again, locked, in the transaction that removes the host.
+- **Fixed:** hosts whose check says nothing (`AgentNotEnrolled`) no longer count when the job asks whether most watched hosts are silent. Three of them beside three silent SSH hosts let it remove these during a network fault.
+- **Fixed:** on PostgreSQL an agent whose request arrived twice at once on the last free place of a token got a final refusal, although it had a host. The registration now runs once more in a new transaction before it refuses, and the refusal is not counted.
+- **Fixed (docs):** the threat model and ADR-129 said that only tags decide what a joined server receives. Rules that select by name or by `facts.` reach it too, over SSH and with an agent, and a machine chooses both. Such a rule should also name an environment or a tag. Whether to restrict this is an open question for the owner. The known limit of a change in the same instant now names the access entry.
+- Affected: `internal/jobs/joinforget`, `internal/store/agents/join_tokens.go`, `internal/service/join_agent.go`, `internal/domain/resource/join.go`, `docs/operator/threat-model.md`, `docs/operator/agents.md`, `docs/user/join.md`, ADR-129.
+
+Checks: each new test failed first, on SQLite and PostgreSQL 16 (the repeated request only on PostgreSQL). Lint and `make fmt` pass. With the race detector the tests of the touched packages pass on SQLite, and the forget and agent join tests on PostgreSQL; there all tests of store, bootstrap, service and jobs pass without it. Not run: the whole suite, a real agent process, e2e, HA.
+
 ## 2027-01-01 — Agents join with a join token (server half, roadmap 158.5a)
 
 - **Added:** a join token may name an access entry for agents. An agent that registers with it becomes a host with the environment, tags and entry of the token; host, agent, binding and audit events come in one transaction, and the limit holds for agents that join at once. Agents of today need no change.

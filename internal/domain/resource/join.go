@@ -273,6 +273,8 @@ type JoinedHost struct {
 	Unanswered time.Duration
 	// CheckedAt is when the watch last looked; nil before the first look.
 	CheckedAt *time.Time
+	// AgentSeenAt is when the host's agent last came in; nil without an agent.
+	AgentSeenAt *time.Time
 }
 
 // JoinForgetStore keeps the watch over the hosts that may be forgotten.
@@ -282,6 +284,10 @@ type JoinForgetStore interface {
 	// RecordJoinHostCheck stores what a look found. It does nothing when
 	// somebody else looked since host was read.
 	RecordJoinHostCheck(ctx context.Context, host JoinedHost, unanswered time.Duration, now time.Time) error
+	// AgentCameBack reports whether the host's agent has a live lease at now, or
+	// came in after host was read. Inside a transaction it keeps the host and
+	// the agent as they are until the end.
+	AgentCameBack(ctx context.Context, host JoinedHost, now time.Time) (bool, error)
 	// RecordForgottenHost audits why the host went.
 	RecordForgottenHost(ctx context.Context, host JoinedHost, name string) error
 }

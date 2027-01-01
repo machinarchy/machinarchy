@@ -50,7 +50,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 ### 3. The token decides, not the machine
 
-- Environment, tags and access entry come from the token. The machine can neither choose nor change them, because tags decide what a server receives.
+- Environment, tags and access entry come from the token. The machine can neither choose nor change them, because environment and tags are what most rules select by. They are not all: a rule can also select by name or by `facts.`, and both come from the machine. A rule such as `name=prod-db-*` or `include: [prod-db-07]` therefore also reaches a server that joined under that name, also the name of a host that was removed. Such a rule should name an environment or a tag too. This holds over SSH and for agents (corrected 2027-01-01 after the security review of 158.5a; whether a rule may select a joined host by name alone is open, see below).
 - The name comes from the machine. A name that is taken is never taken over: the new host gets a short ending, such as `web-01-3f2a`.
 - A join is refused like a wrong token when the token's maker is no longer a workspace owner, or when its environment is protected and was not when the token was made (decided 2026-12-30 after the security review). A token made for a protected environment keeps the confirmation given then.
 - When a host already has this address:
@@ -70,7 +70,7 @@ The address is the one the request comes from (`MACHINARCHY_TRUSTED_PROXIES` app
 
 ### 5. A server that is gone
 
-It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself. Each pass of the job checks the watched hosts itself. Decided 2026-12-29 after the security review: only a server that gave no answer to the connection itself counts as silent (not one whose SSH handshake failed, or a check that never dialed), and nothing is counted while no SSH host of the workspace answers, because the fault may then be the network of Machinarchy. Nor is anything counted while three or more watched hosts, and more than half of them, are silent (second review, 2026-12-30). So after a large scale-down the gone hosts stay until the owner removes them or enough others join; an outage of a smaller part of the network is still not noticed. For a server with an agent, silence is an agent without a live lease, and the host that has to answer is one with another agent: an SSH host shows nothing about the port that agents call (2027-01-01).
+It stays in the list as `cannot connect` until somebody removes it. With `--forget-after 7d` on the token, Machinarchy forgets a host that came in with this token and has not answered for so long. The time counts only while Machinarchy itself was running and asking, so a server that was switched off for a week forgets nobody when it starts. The machine is never touched, its runs stay, and the audit trail says why it went. Without the option nothing goes by itself. Each pass of the job checks the watched hosts itself. Decided 2026-12-29 after the security review: only a server that gave no answer to the connection itself counts as silent (not one whose SSH handshake failed, or a check that never dialed), and nothing is counted while no SSH host of the workspace answers, because the fault may then be the network of Machinarchy. Nor is anything counted while three or more watched hosts, and more than half of them, are silent (second review, 2026-12-30). So after a large scale-down the gone hosts stay until the owner removes them or enough others join; an outage of a smaller part of the network is still not noticed. For a server with an agent, silence is an agent without a live lease, and the host that has to answer is one with another agent: an SSH host shows nothing about the port that agents call (2027-01-01). Its silence starts when it last came in, also between two passes, and an agent that comes back before its host is removed keeps it, because the removal ends its identity for good (ADR-134 §5). A host whose check says nothing, such as one without an agent, does not count as one of the watched hosts when most of them are silent (2027-01-01, after the security review).
 
 ### 6. Not in the first version
 
@@ -82,7 +82,7 @@ An owner's yes for each new server · joining by the identity that a cloud gives
 - It is also the shortest way for servers that run already: one line on each. Today somebody installs the key on each server, adds the host and compares the fingerprint of its key.
 - The new server has to reach Machinarchy over HTTPS, and Machinarchy has to reach it over SSH. A Machinarchy on a laptop cannot be joined from a cloud.
 - Commands and templates work at once on a server that joined. For configurations it has to be prepared, as any host (stage M6).
-- Whoever steals a join token can add machines of their own, up to the limit and until the end. These machines see the commands and configurations for the tags. They get no secret, take over no host, start nothing and approve nothing. One token for each group, a short end and `revoke` keep the damage small.
+- Whoever steals a join token can add machines of their own, up to the limit and until the end. These machines see the commands and configurations for the environment and the tags, and those of rules that select by a name or by facts that they choose (§3). They get no secret, take over no host, start nothing and approve nothing. One token for each group, a short end and `revoke` keep the damage small.
 - The start settings of a cloud server can be read by programs on that server, so a token has to be seen as something that will leak one day.
 - A new route needs no sign-in. Unknown tokens are counted against the client's network and slowed down like wrong passwords, and the route has its row in the authorization test. The token is looked up by its hash first, so one that lets a server in never waits for what others sent from the same address (2026-12-30, after the security review): 256 random bits cannot be guessed. Attempts at once are bounded either way. A full token answers like an unknown one whatever stands at the address, unless the join would add no host there.
 - Behind an address that several machines share, SSH cannot reach them one by one. These need the agent. The same holds where something hides the address of the caller, such as a proxy that is not in the trusted list.
@@ -99,7 +99,9 @@ An owner's yes for each new server · joining by the identity that a cloud gives
 
 ## Open questions
 
-None. Answered by the owner on 2026-12-26, each as recommended:
+One, since 2027-01-01: may a rule select a host that joined by its name alone, before an owner confirmed the name (§3)? Nothing is restricted until the owner decides.
+
+Answered by the owner on 2026-12-26, each as recommended:
 
 1. Does a server that joins a protected environment get in at once? **Yes.** An owner made the token for this, with a limit and an end, and typed the name of the environment. Enforcement there waits for an owner anyway.
 2. Do servers that are gone leave the list by themselves? **Only when the token says so** (`--forget-after`).

@@ -264,7 +264,8 @@ machinarchy hosts join-tokens create web --access agents --max 20 --tag tier=web
   script for agents yet.
 - The registration makes the host and binds the agent in one transaction.
   Environment, tags and access entry come from the token, the name from the
-  machine; a name that is taken gets a short ending.
+  machine; a name that is taken gets a short ending. Rules that select by name or
+  by facts [reach it too](../user/join.md#limits).
 - A token that is unknown, full, over or revoked, whose maker is no longer an
   owner, or whose environment was protected since gives the agent the same
   refusal (`enrollment_rejected`), and nothing is written. The log of the server
@@ -275,9 +276,10 @@ machinarchy hosts join-tokens create web --access agents --max 20 --tag tier=web
 - A token is for SSH or for agents from the moment it is made, also when its
   access entry is changed later. An SSH token lets in no agent, and
   `POST /api/v1/join` takes no agent token.
-- `--forget-after` counts the time in which the agent has no live lease, and only
-  while another agent of the workspace comes in. A revoked agent
-  (`hosts revoke-agent`) is not counted: remove its host yourself.
+- `--forget-after` counts the time since the agent last came in, and only while
+  another agent of the workspace comes in. An agent that is back before its host
+  is removed keeps it. A revoked agent (`hosts revoke-agent`) is not counted:
+  remove its host yourself.
 - The audit trail has `resource_host.joined` with the token and the agent, and
   `agent.registered` with `enrollment: join_token`; never the secret.
 

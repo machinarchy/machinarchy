@@ -62,13 +62,12 @@ func (r *AgentRegistrar) RegisterAgent(ctx context.Context, agent resource.Agent
 		}
 		return r.joins.writeAgentJoin(ctx, token.ID, agent, agentID, resource.ID(boundHostID))
 	}
-	var registered resource.Agent
-	// Another join can take the name between the look and the write.
-	for range 3 {
-		registered, err = r.agents.RegisterAgent(ctx, agent, requestID, enrollment)
-		if !errors.Is(err, resource.ErrAlreadyExists) {
-			break
-		}
+	registered, err := r.register(ctx, agent, requestID, enrollment)
+	if refusal == "" && errors.Is(err, resource.ErrEnrollmentRejected) {
+		// The same agent may have asked twice at once: its key was unknown when
+		// this request began, and while it waited for the token the other one
+		// took the last place. A new transaction finds the host it has now.
+		registered, err = r.register(ctx, agent, requestID, enrollment)
 	}
 	if errors.Is(err, resource.ErrEnrollmentRejected) {
 		// The agent is told nothing; whoever runs the server can read why.
@@ -77,6 +76,18 @@ func (r *AgentRegistrar) RegisterAgent(ctx context.Context, agent resource.Agent
 		}
 		slog.Warn("join token refused an agent", "token", token.ID, "hostname", agent.Hostname, "reason", refusal)
 		r.joins.countRefusal(ctx, token)
+	}
+	return registered, err
+}
+
+// register registers the agent, again when another join took the name of its
+// host between the look and the write.
+func (r *AgentRegistrar) register(ctx context.Context, agent resource.Agent, requestID string, enrollment resource.Enrollment) (registered resource.Agent, err error) {
+	for range 3 {
+		registered, err = r.agents.RegisterAgent(ctx, agent, requestID, enrollment)
+		if !errors.Is(err, resource.ErrAlreadyExists) {
+			break
+		}
 	}
 	return registered, err
 }

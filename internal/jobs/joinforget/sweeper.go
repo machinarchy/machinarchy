@@ -6,7 +6,8 @@
 // often hosts are probed. Only time in which Machinarchy was running and asking
 // counts: a pass adds the time since the one before, and only for a host that
 // gives no answer now. A pause longer than maxGap adds nothing, so a server that was off
-// for a week forgets nobody when it starts.
+// for a week forgets nobody when it starts. An agent is silent from when it last
+// came in, so one that is away at each pass but came in between is not gone.
 package joinforget
 
 import (
@@ -236,7 +237,10 @@ func (s *Sweeper) check(ctx context.Context, host *resource.Host, now time.Time)
 // too long.
 func (p *pass) look(ctx context.Context, w *watched) error {
 	s, joined := p.sweeper, w.joined
-	unanswered := joined.Unanswered
+	unanswered, since := joined.Unanswered, joined.CheckedAt
+	if since != nil && joined.AgentSeenAt != nil && joined.AgentSeenAt.After(*since) {
+		unanswered, since = 0, joined.AgentSeenAt
+	}
 	switch w.answer {
 	case resource.ProbeAnswered:
 		unanswered = 0
@@ -249,14 +253,14 @@ func (p *pass) look(ctx context.Context, w *watched) error {
 			p.held = true
 			break
 		}
-		if joined.CheckedAt != nil {
-			if since := p.now.Sub(*joined.CheckedAt); since > 0 && since <= maxGap {
-				unanswered += since
+		if since != nil {
+			if gap := p.now.Sub(*since); gap > 0 && gap <= maxGap {
+				unanswered += gap
 			}
 		}
 		if unanswered >= joined.ForgetAfter {
 			joined.Unanswered = unanswered
-			return s.forget(ctx, joined, w.host)
+			return s.forget(ctx, joined, w.host, p.now)
 		}
 	case resource.ProbeSaysNothing:
 	}
@@ -264,11 +268,12 @@ func (p *pass) look(ctx context.Context, w *watched) error {
 }
 
 // mostSilent reports whether so many of the hosts watched this way are silent
-// that part of a network may be down.
+// that part of a network may be down. One whose check says nothing is no sign
+// that the network is up.
 func (p *pass) mostSilent(by way) bool {
 	all, silent := 0, 0
 	for _, w := range p.watched {
-		if w.way() != by {
+		if w.way() != by || w.answer == resource.ProbeSaysNothing {
 			continue
 		}
 		all++
@@ -345,10 +350,20 @@ func byAgent(conditions []resource.Condition) bool {
 	})
 }
 
+// errCameBack ends the removal of a host whose agent came in since it was read.
+var errCameBack = errors.New("the agent came back")
+
 // forget removes the host as it was read: one that answered since has another
-// revision and stays.
-func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *resource.Host) error {
+// revision and stays, and so does one whose agent came in since.
+func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *resource.Host, now time.Time) error {
 	err := s.stores.InOneStep(ctx, "forget silent host", func(ctx context.Context) error {
+		// The removal ends the agent's identity for good (ADR-134 §5), and a
+		// renewal leaves the revision of the host as it is.
+		if back, err := s.stores.Joined.AgentCameBack(ctx, joined, now); err != nil {
+			return err
+		} else if back {
+			return errCameBack
+		}
 		// The host is locked before the audit trail, as every change of a
 		// host does, or two of them could wait for each other.
 		if err := s.stores.Hosts.DeleteHost(ctx, joined.WorkspaceID, joined.HostID, host.Metadata.Revision); err != nil {
@@ -357,7 +372,7 @@ func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *
 		return s.stores.Joined.RecordForgottenHost(ctx, joined, host.Metadata.Name)
 	})
 	switch {
-	case errors.Is(err, resource.ErrConflict), errors.Is(err, resource.ErrHostNotFound):
+	case errors.Is(err, errCameBack), errors.Is(err, resource.ErrConflict), errors.Is(err, resource.ErrHostNotFound):
 		return nil
 	case errors.Is(err, resource.ErrHostHasRuns):
 		s.logger.Info("a silent host stays while it has unfinished runs", "host", host.Metadata.Name)
