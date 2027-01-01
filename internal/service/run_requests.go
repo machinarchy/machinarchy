@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -150,8 +152,8 @@ func (s *actorDirectory) withRoleReason(ctx context.Context, principal domain.Pr
 
 // checkAuthor is the check at the approval: is the author still a member, and
 // was the owner told where they may not run commands (told)? The approval then
-// takes the place of the missing right. A config apply is stricter and checked
-// by checkApplyApproval.
+// takes the place of the missing right. Only a config apply is stricter and
+// checked by checkApplyApproval; the plan before it is a run like any other.
 func (s *actorDirectory) checkAuthor(ctx context.Context, op *resource.Operation, told []string, now time.Time) error {
 	author, err := s.authorOf(ctx, op, now)
 	if err != nil {
@@ -167,7 +169,7 @@ func (s *actorDirectory) checkAuthor(ctx context.Context, op *resource.Operation
 	if definition.OwnerOnly && !author.owner {
 		return resource.ErrAuthorNotOwner
 	}
-	if !definition.ConfigItems {
+	if op.Spec.Task.Name != agentv1.TaskConfigApply {
 		untold := slices.DeleteFunc(slices.Clone(author.missing), func(name string) bool { return slices.Contains(told, name) })
 		if len(untold) > 0 {
 			return fmt.Errorf("%w in %s; nothing was started: read the run again, then decide", resource.ErrAuthorRoleMissing, strings.Join(untold, ", "))

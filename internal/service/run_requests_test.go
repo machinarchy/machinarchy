@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -453,6 +455,41 @@ func TestALostRoleIsToldBeforeTheApproval(t *testing.T) {
 		missing(f.approve(held.ID), "production")
 		if err := f.approve(held.ID, f.roleReason(held.ID)...); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+// ADR-139 §6: a plan that waits is a run like any other. Only a config apply has
+// its own, stricter check (checkApplyApproval).
+func TestALostRoleHoldsAWaitingPlan(t *testing.T) {
+	t.Parallel()
+	onRequests(t, func(t *testing.T, f *requestFixture) {
+		ctx := context.Background()
+		assign(t, f.managedFixture, "motd", domain.TargetRule{All: true}, "motd")
+		setRunApproval(f.service, domain.RunApprovalPolicy{TTL: time.Hour, Programs: []string{agentv1.TaskConfigObserve}})
+		plan, err := f.service.PlanConfigAssignment(ctx, f.operator, "motd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := plan.Hosts[0].OperationID
+		if state := f.state(id); state != resource.OperationPendingApproval {
+			t.Fatalf("the plan is %s, want it to wait", state)
+		}
+		if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, f.owner.WorkspaceID, f.operator.UserID, domain.RoleReader, 0); err != nil {
+			t.Fatal(err)
+		}
+		shown := f.roleReason(id)
+		if len(shown) == 0 {
+			t.Fatal("the owner does not read where the role is missing")
+		}
+		if err := f.approve(id); !errors.Is(err, resource.ErrAuthorRoleMissing) {
+			t.Errorf("approve without naming %v = %v", shown, err)
+		}
+		if state := f.state(id); state != resource.OperationPendingApproval {
+			t.Errorf("after the refusal the plan is %s", state)
+		}
+		if err := f.approve(id, shown...); err != nil {
+			t.Errorf("approve naming %v = %v", shown, err)
 		}
 	})
 }
